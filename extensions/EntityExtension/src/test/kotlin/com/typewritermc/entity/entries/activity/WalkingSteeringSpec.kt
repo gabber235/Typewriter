@@ -162,4 +162,28 @@ class WalkingSteeringSpec : FunSpec({
             advance(location, node).shouldBeFalse()
         }
     }
+
+    context("slideAlongBlockedAxis") {
+        val speed = 0.2
+
+        fun slide(dx: Double, dz: Double, blockedOnX: Boolean = false, blockedOnZ: Boolean = false) =
+            slideAlongBlockedAxis(0.02, 0.19, dx, dz, speed, blockedOnX, blockedOnZ)
+
+        test("an unblocked move keeps its velocity") {
+            slide(dx = 0.1, dz = 1.0) shouldBe (0.02 to 0.19)
+        }
+
+        test("a move blocked on one axis covers the offset on the other axis") {
+            slide(dx = 0.1, dz = 1.0, blockedOnZ = true) shouldBe (0.1 to 0.19)
+            slide(dx = 0.1, dz = -0.15, blockedOnX = true) shouldBe (0.02 to -0.15)
+        }
+
+        test("the slide does not exceed the walking speed") {
+            slide(dx = -0.7, dz = 1.0, blockedOnZ = true) shouldBe (-speed to 0.19)
+        }
+
+        test("a move blocked on both axes keeps its velocity") {
+            slide(dx = 0.1, dz = 1.0, blockedOnX = true, blockedOnZ = true) shouldBe (0.02 to 0.19)
+        }
+    }
 })

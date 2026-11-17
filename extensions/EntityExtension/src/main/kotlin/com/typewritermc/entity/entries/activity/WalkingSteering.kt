@@ -69,3 +69,26 @@ internal fun canAdvancePastNode(
     if (horizontalDistanceSquared > passRadiusSquared) return false
     return isShortcutClear()
 }
+
+/**
+ * Adjusts the horizontal walking velocity after the previous move was stopped on one axis.
+ *
+ * Steering straight at a target that sits behind a block corner pushes the entity into the blocking
+ * face, and the movement left along the free axis shrinks with the remaining offset. Next to a block
+ * that leaves little room, such as an open trapdoor or a fence, the entity then crawls along the face
+ * for seconds. Covering the offset [dx], [dz] on the free axis at full [speed] lines the entity up with
+ * the target so it walks past the corner.
+ */
+internal fun slideAlongBlockedAxis(
+    velocityX: Double,
+    velocityZ: Double,
+    dx: Double,
+    dz: Double,
+    speed: Double,
+    blockedOnX: Boolean,
+    blockedOnZ: Boolean,
+): Pair<Double, Double> {
+    if (blockedOnX == blockedOnZ) return velocityX to velocityZ
+    if (blockedOnZ) return dx.coerceIn(-speed, speed) to velocityZ
+    return velocityX to dz.coerceIn(-speed, speed)
+}

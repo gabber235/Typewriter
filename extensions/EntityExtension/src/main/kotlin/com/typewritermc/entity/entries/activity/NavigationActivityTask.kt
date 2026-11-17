@@ -248,6 +248,8 @@ sealed interface NavigationActivityTaskState {
         private var stuckTicks: Int = 0
 
         private var lastPhysicsResult: PhysicsResult? = null
+        private var blockedOnX: Boolean = false
+        private var blockedOnZ: Boolean = false
 
         private fun startPathCalculation() {
             // TODO: Pathing capabilities should be generated from the entity type
@@ -463,6 +465,9 @@ sealed interface NavigationActivityTaskState {
             val currentSpeed = speed.toDouble()
             val velocity = calculateVelocity(target, currentSpeed)
             val result = calculateMovement(velocity)
+            val steppedUp = result.newPosition.y > location.y
+            blockedOnX = result.collisionX && !steppedUp
+            blockedOnZ = result.collisionZ && !steppedUp
             location = result.newPosition
             this.velocity = result.newVelocity
 
@@ -509,13 +514,16 @@ sealed interface NavigationActivityTaskState {
             } else Vector.ZERO
 
             val verticalVelocity = (velocity + gravityVelocity).y
-            val isRising = dy > 0 && velocity.y > 0
+            val isRising = dy > 0 && velocity.y > 0 && !isOnGround()
             val world = location.world.toBukkitWorld()
             if (isRising && !isHorizontalMoveClear(targetVelocity.x, targetVelocity.z, world)) {
                 return Vector(0.0, verticalVelocity, 0.0)
             }
 
-            return Vector(targetVelocity.x, verticalVelocity, targetVelocity.z)
+            val (velocityX, velocityZ) = slideAlongBlockedAxis(
+                targetVelocity.x, targetVelocity.z, dx, dz, speed, blockedOnX, blockedOnZ,
+            )
+            return Vector(velocityX, verticalVelocity, velocityZ)
         }
 
         private fun stepHeightToTarget(target: PositionProperty): Double {
