@@ -86,7 +86,8 @@ class WalkingSteeringSpec : FunSpec({
     }
 
     context("canAdvancePastNode") {
-        val arrivalRadiusSquared = 0.5
+        val onNodeRadiusSquared = 0.001
+        val arrivalRadiusSquared = 0.15 * 0.15
         val passRadiusSquared = 1.0
         val maxStepHeight = 0.6
 
@@ -100,17 +101,17 @@ class WalkingSteeringSpec : FunSpec({
             node,
             requiresArrival,
             maxStepHeight,
+            onNodeRadiusSquared,
             arrivalRadiusSquared,
             passRadiusSquared,
         ) { isShortcutClear }
 
-        test("arriving at a node always advances") {
-            val location = positionAt(0.5, 65.0, 0.5)
-            val node = positionAt(1.0, 65.0, 0.5)
+        test("standing on a node always advances") {
+            val location = positionAt(1.0, 65.0, 0.5)
+            val node = positionAt(1.01, 65.0, 0.5)
 
-            advance(location, node).shouldBeTrue()
-            advance(location, node, requiresArrival = true).shouldBeTrue()
             advance(location, node, isShortcutClear = false).shouldBeTrue()
+            advance(location, node, requiresArrival = true, isShortcutClear = false).shouldBeTrue()
         }
 
         test("an intermediate node on the same level can be passed early") {
@@ -127,11 +128,21 @@ class WalkingSteeringSpec : FunSpec({
             advance(location, node, requiresArrival = true).shouldBeFalse()
         }
 
-        test("an intermediate node is not passed early when the way to the next node is blocked") {
-            val location = positionAt(0.5, 65.0, 0.5)
+        test("a node requiring arrival is passed from within the arrival radius") {
+            val location = positionAt(1.0, 65.0, 0.5)
+            val node = positionAt(1.1, 65.0, 0.5)
+
+            advance(location, node, requiresArrival = true).shouldBeTrue()
+        }
+
+        test("a node is not passed while the way to the next node is blocked") {
+            val nearby = positionAt(0.5, 65.0, 0.5)
+            val arrived = positionAt(1.3, 65.0, 0.5)
             val node = positionAt(1.4, 65.0, 0.5)
 
-            advance(location, node, isShortcutClear = false).shouldBeFalse()
+            advance(nearby, node, isShortcutClear = false).shouldBeFalse()
+            advance(arrived, node, isShortcutClear = false).shouldBeFalse()
+            advance(arrived, node, requiresArrival = true, isShortcutClear = false).shouldBeFalse()
         }
 
         test("a node above step height cannot be cut short") {
@@ -141,14 +152,14 @@ class WalkingSteeringSpec : FunSpec({
             advance(location, node).shouldBeFalse()
         }
 
-        test("arrival ignores a height difference within step height") {
+        test("standing on a node ignores a height difference within step height") {
             val location = positionAt(1.0, 65.5, 0.5)
-            val node = positionAt(1.6, 65.0, 0.5)
+            val node = positionAt(1.0, 65.0, 0.5)
 
-            advance(location, node, requiresArrival = true).shouldBeTrue()
+            advance(location, node, requiresArrival = true, isShortcutClear = false).shouldBeTrue()
         }
 
-        test("arrival requires the entity to be within step height of the node") {
+        test("standing on a node requires the entity to be within step height of it") {
             val location = positionAt(1.0, 65.0, 0.5)
             val node = positionAt(1.0, 66.0, 0.5)
 

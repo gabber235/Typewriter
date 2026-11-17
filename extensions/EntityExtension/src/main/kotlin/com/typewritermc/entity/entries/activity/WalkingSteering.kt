@@ -40,20 +40,22 @@ internal fun walkingLookRotation(
 /**
  * Decides whether the entity may advance past the path node it is currently steering towards.
  *
- * A node counts as passed once the entity arrives horizontally within the arrival radius. Height is only
- * compared against [maxStepHeight], because the standing height can differ from the node's surface height
- * when the entity rests partly on a neighboring block. Other nodes on walkable
- * ground may also be passed early within the wider pass radius, which rounds corners instead of forcing
- * the entity onto every block center. The early pass needs [isShortcutClear] to confirm the entity can
- * walk straight on to the following node, so it is not taken around a fence post or wall corner the
- * skipped node was steering around. Nodes that [requiresArrival], such as the last one, never allow the
- * shortcut, and a node more than [maxStepHeight] away in height is not passed, so jumps finish on the correct block.
+ * Turning towards the following node is only safe once the entity can walk straight to it, so the node
+ * is passed when [isShortcutClear] confirms that. Nodes on walkable ground are checked from within the
+ * pass radius, which rounds corners instead of forcing the entity onto every block center. Nodes that
+ * [requiresArrival], such as one with a sidestep, are only checked from within the arrival radius.
+ *
+ * An entity standing on the node, within the on node radius, always advances, because the pathfinder
+ * validated the move from that spot. Height is only compared against [maxStepHeight], because the
+ * standing height can differ from the node's surface height when the entity rests partly on a
+ * neighboring block, and a node further away in height is not passed so jumps finish on the correct block.
  */
 internal fun canAdvancePastNode(
     location: PositionProperty,
     nodeTarget: PositionProperty,
     requiresArrival: Boolean,
     maxStepHeight: Double,
+    onNodeRadiusSquared: Double,
     arrivalRadiusSquared: Double,
     passRadiusSquared: Double,
     isShortcutClear: () -> Boolean,
@@ -64,9 +66,10 @@ internal fun canAdvancePastNode(
     val dx = nodeTarget.x - location.x
     val dz = nodeTarget.z - location.z
     val horizontalDistanceSquared = dx * dx + dz * dz
-    if (horizontalDistanceSquared <= arrivalRadiusSquared) return true
-    if (requiresArrival) return false
-    if (horizontalDistanceSquared > passRadiusSquared) return false
+    if (horizontalDistanceSquared <= onNodeRadiusSquared) return true
+
+    val shortcutRadiusSquared = if (requiresArrival) arrivalRadiusSquared else passRadiusSquared
+    if (horizontalDistanceSquared > shortcutRadiusSquared) return false
     return isShortcutClear()
 }
 

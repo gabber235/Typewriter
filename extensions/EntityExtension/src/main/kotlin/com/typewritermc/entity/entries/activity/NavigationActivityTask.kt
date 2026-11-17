@@ -353,6 +353,7 @@ sealed interface NavigationActivityTaskState {
                     target,
                     requiresArrival,
                     capabilities.maxStepHeight,
+                    MIN_DISTANCE_SQUARED,
                     ARRIVAL_RADIUS_SQUARED,
                     PASS_NODE_RADIUS_SQUARED,
                 ) {
