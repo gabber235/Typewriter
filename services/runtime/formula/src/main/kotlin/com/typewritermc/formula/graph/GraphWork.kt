@@ -19,9 +19,7 @@ class GraphWork
 
         /** What the reads did so far, over every kind of key. */
         fun counts(): Counts =
-            byKind.values.map(Tally::counts).fold(Counts(0, 0, 0)) { sum, it ->
-                Counts(sum.computed + it.computed, sum.verified + it.verified, sum.walked + it.walked)
-            }
+            byKind.values.map(Tally::counts).fold(Counts(0, 0, 0, 0)) { sum, it -> sum + it }
 
         /** What the reads did so far, per kind of key: the simple name of the key's class. */
         fun countsByKind(): Map<String, Counts> =
@@ -36,6 +34,8 @@ class GraphWork
         internal fun verified(key: GraphKey<*>) = tallyOf(key).verified.incrementAndGet()
 
         internal fun walked(key: GraphKey<*>) = tallyOf(key).walked.incrementAndGet()
+
+        internal fun read(key: GraphKey<*>) = tallyOf(key).read.incrementAndGet()
 
         private fun tallyOf(key: GraphKey<*>): Tally {
             check(!closed) { "This work was already recorded, so nothing more can count on it." }
@@ -52,12 +52,13 @@ class GraphWork
             val computed = AtomicLong()
             val verified = AtomicLong()
             val walked = AtomicLong()
+            val read = AtomicLong()
 
-            fun counts() = Counts(computed.get(), verified.get(), walked.get())
+            fun counts() = Counts(computed.get(), verified.get(), walked.get(), read.get())
         }
 
         private operator fun Counts.plus(other: Counts) =
-            Counts(computed + other.computed, verified + other.verified, walked + other.walked)
+            Counts(computed + other.computed, verified + other.verified, walked + other.walked, read + other.read)
 
         companion object {
             /**
@@ -85,5 +86,10 @@ class GraphWork
             val verified: Long,
             /** Keys a walk of what a query read visited. */
             val walked: Long,
+            /**
+             * Reads a caller or a running query made through the graph, each one, also of a memo already current, so a
+             * loop over many keys inside one compute costs what it reads.
+             */
+            val read: Long,
         )
     }

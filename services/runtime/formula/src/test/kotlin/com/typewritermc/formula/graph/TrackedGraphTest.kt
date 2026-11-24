@@ -444,8 +444,21 @@ val TrackedGraphTest by testSuite {
         graph.change("b" to 2)
         val second = GraphWork()
         graph.pin(second).read(top)
-        first.counts() shouldBe GraphWork.Counts(computed = 2, verified = 0, walked = 0)
-        second.counts() shouldBe GraphWork.Counts(computed = 0, verified = 2, walked = 0)
+        first.counts() shouldBe GraphWork.Counts(computed = 2, verified = 0, walked = 0, read = 3)
+        second.counts() shouldBe GraphWork.Counts(computed = 0, verified = 2, walked = 0, read = 1)
+    }
+
+    test("a pin counts every read, also of a memo already current at its revision") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
+        val top = bench.query("top") { read(onA) + read(onA) }
+        val graph = TrackedGraph(cells("a" to 1))
+        graph.read(top)
+        val work = GraphWork()
+        val pinned = graph.pin(work)
+        pinned.read(top)
+        pinned.read(onA)
+        work.counts() shouldBe GraphWork.Counts(computed = 0, verified = 0, walked = 0, read = 2)
     }
 
     test("counted work reaches its recorder with what the reads did, also when they fail") {
@@ -456,7 +469,7 @@ val TrackedGraphTest by testSuite {
         graph.change("a" to null)
         shouldThrow<IllegalStateException> { GraphWork.counted({ recorded += it.counts() }) { work -> graph.pin(work).read(failing) } }
         recorded shouldBe
-            listOf(GraphWork.Counts(computed = 1, verified = 0, walked = 0), GraphWork.Counts(computed = 1, verified = 0, walked = 0))
+            listOf(GraphWork.Counts(computed = 1, verified = 0, walked = 0, read = 2), GraphWork.Counts(computed = 1, verified = 0, walked = 0, read = 2))
     }
 
     test("a pin counts its work by the kind of key it computed, verified or walked") {
@@ -467,8 +480,8 @@ val TrackedGraphTest by testSuite {
         graph.pin(work).readsOf(onA)
         work.countsByKind() shouldBe
             mapOf(
-                "Probe" to GraphWork.Counts(computed = 1, verified = 0, walked = 0),
-                "Cell" to GraphWork.Counts(computed = 0, verified = 0, walked = 1),
+                "Probe" to GraphWork.Counts(computed = 1, verified = 0, walked = 0, read = 1),
+                "Cell" to GraphWork.Counts(computed = 0, verified = 0, walked = 1, read = 1),
             )
     }
 
