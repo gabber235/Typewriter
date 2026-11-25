@@ -542,7 +542,9 @@ class TrackedGraph<E> private constructor(
         // source reaches the table from now on.
         if (keys.isEmpty() && !current.whole) return
         val quiet = frame.withoutRecording()
-        commit(table, keys.map { key -> key to fetch(RowOf(table.any, key), quiet) }, frame.revision)
+        val derived = keys.map { key -> key to fetch(RowOf(table.any, key), quiet) }
+        val indexes = keys.flatMapTo(HashSet()) { key -> memoOf(RowOf(table.any, key))?.indexes.orEmpty() }
+        commit(table, derived, indexes, frame.revision)
     }
 
     /**
@@ -553,10 +555,12 @@ class TrackedGraph<E> private constructor(
     private fun commit(
         table: EachTable<E, *, *, *>,
         derived: List<Pair<Any, Any?>>,
+        indexes: Set<IndexTable<*, *, *, *, *>>,
         revision: Long,
     ) = synchronized(maps) {
         ensureCurrent(revision)
         val state = settled.getValue(table)
+        if (!state.indexes.containsAll(indexes)) state.indexes += indexes
         tablesOver.getOrPut(table.source) { HashSet() } += table
         for ((key, row) in derived) {
             state.pending -= key
@@ -668,9 +672,7 @@ class TrackedGraph<E> private constructor(
         frame: Frame,
     ): PersistentMap<Any, PersistentMap<Any, Any>> {
         val index = part.table.ofIndex<E>()
-        frame.resolving?.let { resolving ->
-            check(index == resolving.source) { "An index reads no index but its source: $resolving read $index" }
-        }
+        readsNoOtherIndex(setOf(index), part, frame)
         if (part !is IndexHealth<*>) follow(IndexHealth(index), frame)
         val state = resolvedState(index, frame)
         val failed = synchronized(maps) { state.failed }
@@ -784,7 +786,8 @@ class TrackedGraph<E> private constructor(
         frame: Frame,
     ): Map<Any, Any> {
         settle(table, frame.withoutRecording())
-        val rows = synchronized(maps) { settled.getValue(table).rows }
+        val (rows, indexes) = synchronized(maps) { settled.getValue(table).let { it.rows to it.indexes } }
+        readsNoOtherIndex(indexes, table, frame)
         return rows.filterKeys { table.pathOf(it).startsWith(prefix) }
     }
 
@@ -843,6 +846,7 @@ class TrackedGraph<E> private constructor(
         val found = lookup(query, frame.revision)
         if (found?.current == true) {
             frame.joinCycle(found.memo.cycle)
+            readsNoOtherIndex(found.memo.indexes, query, frame)
             @Suppress("UNCHECKED_CAST")
             return found.memo.value as T
         }
@@ -853,6 +857,7 @@ class TrackedGraph<E> private constructor(
         try {
             // Cleaning recurses as deep as computing, so both run on a sufficient stack.
             return onSufficientStack(running.depth) { cleanOrCompute(query, found?.memo, running) }
+                .also { readsNoOtherIndex(memoOf(query)?.indexes.orEmpty(), query, frame) }
         } catch (cycle: CycleSignal) {
             if (query !in cycle.members) throw cycle
             val recovered = recover(query, cycle.members, found?.memo, running, frame)
@@ -881,7 +886,8 @@ class TrackedGraph<E> private constructor(
     ): T {
         val recovered = failing(query, running) { query.onCycle(members) }
         val changedAt = if (before != null && before.cycle != null && before.value == recovered) before.changedAt else frame.revision
-        store(query, Memo(recovered, running.edges(query), members, changedAt, frame.revision), frame)
+        val edges = running.edges(query)
+        store(query, Memo(recovered, edges, members, changedAt, frame.revision, indexes = indexesOf(edges)), frame)
         return recovered
     }
 
@@ -925,7 +931,8 @@ class TrackedGraph<E> private constructor(
             unchangedAt
                 ?: before?.takeIf { !it.isVolatile && it.value !== EVICTED && it.value == value }?.changedAt
                 ?: running.revision
-        store(query, Memo(value, running.edges(query), null, changedAt, running.revision), running)
+        val edges = running.edges(query)
+        store(query, Memo(value, edges, null, changedAt, running.revision, indexes = indexesOf(edges)), running)
         return value
     }
 
@@ -961,6 +968,48 @@ class TrackedGraph<E> private constructor(
     ) {
         val table = part.table
         if (table is EachTable<*, *, *, *>) settle(table.of(), frame)
+    }
+
+    /**
+     * Fails when [frame] files an index and [read], which read [indexes], read an index other than that index's source:
+     * an index resolves before anything reads, so an index read while filing could be one not resolved yet. It holds for
+     * a result reused as it is just as for one computed now.
+     */
+    private fun readsNoOtherIndex(
+        indexes: Set<IndexTable<*, *, *, *, *>>,
+        read: Any,
+        frame: Frame,
+    ) {
+        val resolving = frame.resolving ?: return
+        val other = indexes.firstOrNull { it != resolving.source } ?: return
+        error("An index reads no index but its source: $resolving read $other through $read")
+    }
+
+    /** The indexes the reads of [edges] read, directly or through the results and derived tables they read. */
+    private fun indexesOf(edges: List<Edge>): Set<IndexTable<*, *, *, *, *>> {
+        var found: MutableSet<IndexTable<*, *, *, *, *>>? = null
+        for (edge in edges) {
+            val more =
+                when (val dependency = edge.dependency) {
+                    is Query<*, *> -> {
+                        memoOf(dependency)?.indexes.orEmpty()
+                    }
+
+                    is DerivedPart<*, *> -> {
+                        when (val table = dependency.table) {
+                            is IndexTable<*, *, *, *, *> -> setOf(table)
+                            is EachTable<*, *, *, *> -> synchronized(maps) { settled[table]?.indexes }.orEmpty()
+                            else -> emptySet()
+                        }
+                    }
+
+                    is InputKey<*, *> -> {
+                        emptySet()
+                    }
+                }
+            if (more.isNotEmpty()) (found ?: HashSet<IndexTable<*, *, *, *, *>>().also { found = it }) += more
+        }
+        return found ?: emptySet()
     }
 
     /** The revision at which [key] last changed, as far as this graph knows it now. */
@@ -1113,7 +1162,8 @@ class TrackedGraph<E> private constructor(
             if (failure !is QueryControl) {
                 synchronized(maps) {
                     if (state.revision == running.revision && base?.moved != true) {
-                        install(query, Memo(FAILED, running.edges(query), null, running.revision, running.revision), 0)
+                        val edges = running.edges(query)
+                        install(query, Memo(FAILED, edges, null, running.revision, running.revision, indexes = indexesOf(edges)), 0)
                     }
                 }
             }
@@ -1270,7 +1320,7 @@ class TrackedGraph<E> private constructor(
 
         /** A copy of the base's settled state of [table], or null when the base never settled it. */
         fun stateOf(table: EachTable<E, *, *, *>): Settled? =
-            synchronized(graph.maps) { graph.settled[table]?.let { Settled(it.rows, HashSet(it.pending), it.whole) } }
+            synchronized(graph.maps) { graph.settled[table]?.let { Settled(it.rows, HashSet(it.pending), it.whole, it.indexes) } }
 
         /** The base's memo of [key] for the fork, with fresh edges marked dirty where the base marked them or the overlay reaches. */
         fun copyOf(key: GraphKey<*>): Memo? =
@@ -1454,6 +1504,8 @@ private class Settled(
     var rows: PersistentMap<Any, Any>,
     val pending: MutableSet<Any>,
     var whole: Boolean,
+    /** The indexes any of its rows ever read; it only grows, so a reader of the table is never judged too lightly. */
+    var indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
 )
 
 /**
@@ -1617,6 +1669,8 @@ private data class Memo(
     val computedAt: Long,
     /** The graph's sequence when it was stored or last cleaned. */
     val sequence: Long = 0,
+    /** The indexes it read, directly or through what it read, so filing an index cannot reuse it unseen. */
+    val indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
 ) {
     /** A failure or a cycle member, rerun at every revision a reader needs it. */
     val isVolatile: Boolean get() = value === FAILED || cycle != null

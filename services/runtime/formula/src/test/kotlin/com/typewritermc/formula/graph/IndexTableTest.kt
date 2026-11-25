@@ -78,6 +78,17 @@ val IndexTableTest by testSuite {
         shouldThrow<IllegalStateException> { graph.read(reading.keys()) }
     }
 
+    test("an index row that reuses a result which read an index fails too, even when that result was read before") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val queries = QueryBench()
+        val ones = queries.query("ones") { read(byValue.row("n1"))?.size ?: 0 }
+        val reusing = tables.index("reusing", CellTable) { key, _ -> mapOf(key to read(ones)) }
+        val graph = TrackedGraph(cells("el/1" to 1))
+        graph.read(ones) shouldBe 1
+        shouldThrow<IllegalStateException> { graph.read(reusing.keys()) }
+    }
+
     test("the changes of an index list the keys under a prefix it changed after a revision, with their rows now") {
         val tables = TableBench()
         val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
