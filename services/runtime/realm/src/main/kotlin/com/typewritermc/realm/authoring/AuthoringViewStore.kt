@@ -80,15 +80,11 @@ data class AuthoringView internal constructor(
     /** Every judged slice folded together; the planner, publication and relation reads read it, a check pass never does. */
     internal val projection by lazy { linkSlices.keys.map(::judged).fold() }
 
-    /**
-     * This view's values without names: what edit expectations compare, which never ask what a name means. Asking one
-     * throws, so a name answer cannot go uncounted here.
-     */
-    internal val facts by lazy { CapturedAuthoringValues(resources) { id -> judged(id).projections } }
+    /** This view's facts: what edit expectations compare, which never ask what a name means. */
+    internal val facts: AuthoringFacts by lazy { CapturedAuthoringFacts(resources) { id -> judged(id).projections } }
 
-    /** This view's values, whose name answers count their graph work on [work]. */
-    internal fun values(work: GraphWork): CapturedAuthoringValues =
-        CapturedAuthoringValues(resources, { at, name -> scopes.nameAt(this, at, name, work) }) { id -> judged(id).projections }
+    /** What names mean in this view, counting the graph work of each answer on [work]. */
+    internal fun names(work: GraphWork): NameAnswers = NameAnswers(this, work)
 
     /**
      * The graph that reads this view, made on first need: names judged here, binding over it and capture evaluation
