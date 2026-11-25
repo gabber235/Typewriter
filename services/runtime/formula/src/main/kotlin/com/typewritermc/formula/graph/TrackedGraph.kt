@@ -71,6 +71,15 @@ interface QueryReads<E> {
         prefix: List<Any> = emptyList(),
         since: Long,
     ): Map<K, V?>?
+
+    /**
+     * Records a read of [Table.rows] of [table] under [prefix] without reading a row, for a reader that takes those
+     * values another way, such as from its environment: a change of any of them reruns the reader, at no cost per row.
+     */
+    fun follow(
+        table: Table<E, *, *>,
+        prefix: List<Any> = emptyList(),
+    )
 }
 
 /** Control flow of the graph. Code between a query and its caller, such as a provider boundary, rethrows it. */
@@ -585,7 +594,7 @@ class TrackedGraph<E> private constructor(
     ): Collection<Any> =
         when (table) {
             is InputTable<E, *, *> -> {
-                table.readAll(frame.snapshot.environment).keys
+                table.readUnder(frame.snapshot.environment, emptyList()).keys
             }
 
             is EachTable<E, *, *, *> -> {
@@ -1199,18 +1208,7 @@ class TrackedGraph<E> private constructor(
         since: Long,
         frame: Frame,
     ): Map<K, V?>? {
-        when (table) {
-            is EachTable<E, *, *, *> -> {
-                settle(table, frame.withoutRecording())
-            }
-
-            is IndexTable<E, *, *, *, *> -> {
-                resolvedState(table, frame)
-            }
-
-            else -> {}
-        }
-        follow(table.rows(prefix), frame)
+        followRows(table, prefix, frame)
         val own =
             synchronized(maps) {
                 ensureCurrent(frame.revision)
@@ -1222,6 +1220,28 @@ class TrackedGraph<E> private constructor(
         ensureCurrent(frame.revision)
         @Suppress("UNCHECKED_CAST")
         return (inherited + own).associateWith { rowNow(table, it as K, frame) } as Map<K, V?>
+    }
+
+    /** What [QueryReads.follow] does on [frame]: a derived table settles first, then the read of its rows is recorded. */
+    private fun followRows(
+        table: Table<E, *, *>,
+        prefix: List<Any>,
+        frame: Frame,
+    ) {
+        when (table) {
+            is EachTable<E, *, *, *> -> {
+                settle(table, frame.withoutRecording())
+            }
+
+            is IndexTable<E, *, *, *, *> -> {
+                readsNoOtherIndex(setOf(table), table.rows(prefix), frame)
+                resolvedState(table, frame)
+            }
+
+            else -> {}
+        }
+        frame.work.read(table.rows(prefix))
+        follow(table.rows(prefix), frame)
     }
 
     /** Records a read of [part] on [frame] without reading its value. */
@@ -1412,6 +1432,11 @@ class TrackedGraph<E> private constructor(
             prefix: List<Any>,
             since: Long,
         ): Map<K, V?>? = changes(table, prefix, since, top())
+
+        override fun follow(
+            table: Table<E, *, *>,
+            prefix: List<Any>,
+        ) = followRows(table, prefix, top())
     }
 
     /**
@@ -1451,6 +1476,11 @@ class TrackedGraph<E> private constructor(
             prefix: List<Any>,
             since: Long,
         ): Map<K, V?>? = changes(table, prefix, since, this)
+
+        override fun follow(
+            table: Table<E, *, *>,
+            prefix: List<Any>,
+        ) = followRows(table, prefix, this)
 
         fun record(key: GraphKey<*>) {
             recorded?.putIfAbsent(key, NEVER_CHANGED)

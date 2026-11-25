@@ -3,6 +3,7 @@ package com.typewritermc.formula.graph
 import com.typewritermc.formula.testing.CellTable
 import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.QueryBench
+import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
@@ -60,6 +61,31 @@ val InputTableTest by testSuite {
         graph.changeRows("quest/b" to 20)
         graph.read(total) shouldBe 21
         bench.runs(total) shouldBe 2
+    }
+
+    test("a reader that follows the rows under a prefix reruns when a row under it changes, not for a row outside it") {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val bench = QueryBench()
+
+        @OptIn(UntrackedEnvironment::class)
+        val inputs =
+            bench.query("inputs") {
+                follow(CellTable, listOf("quest"))
+                environment.filterKeys { it.startsWith("quest/") }.values.sum()
+            }
+        val derived = bench.query("derived") { follow(doubled, listOf("quest")) }
+        val graph = TrackedGraph(cells("quest/a" to 1, "quest/b" to 2, "other/c" to 3))
+        graph.read(inputs) shouldBe 3
+        graph.read(derived)
+        graph.changeRows("other/c" to 30)
+        graph.read(inputs) shouldBe 3
+        graph.read(derived)
+        listOf(bench.runs(inputs), bench.runs(derived)) shouldBe listOf(1, 1)
+        graph.changeRows("quest/b" to 20)
+        graph.read(inputs) shouldBe 21
+        graph.read(derived)
+        listOf(bench.runs(inputs), bench.runs(derived)) shouldBe listOf(2, 2)
     }
 
     test("the change log lists the rows under a prefix that changed after a revision, with their values now") {

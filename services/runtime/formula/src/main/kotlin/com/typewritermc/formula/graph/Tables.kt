@@ -33,8 +33,11 @@ interface InputTable<E, K : Any, V : Any> : Table<E, K, V> {
         key: K,
     ): V?
 
-    /** Every row at [environment]. Reading the rows or keys under a prefix costs what this costs. */
-    fun readAll(environment: E): Map<K, V>
+    /** Every row at [environment] whose path starts with [prefix]. Reading the rows or keys under a prefix costs what this costs. */
+    fun readUnder(
+        environment: E,
+        prefix: List<Any>,
+    ): Map<K, V>
 
     override fun row(key: K): GraphKey<V?> = Row(this, key)
 
@@ -86,7 +89,7 @@ data class Rows<E, K : Any, V : Any>(
     val table: InputTable<E, K, V>,
     val prefix: List<Any> = emptyList(),
 ) : InputKey<E, Map<K, V>> {
-    override fun read(environment: E): Map<K, V> = table.readAll(environment).filterKeys { table.path(it).startsWith(prefix) }
+    override fun read(environment: E): Map<K, V> = table.readUnder(environment, prefix)
 }
 
 /** The keys of an input [table] whose path starts with [prefix]. */
@@ -94,8 +97,7 @@ data class Keys<E, K : Any>(
     val table: InputTable<E, K, *>,
     val prefix: List<Any> = emptyList(),
 ) : InputKey<E, Set<K>> {
-    override fun read(environment: E): Set<K> =
-        table.readAll(environment).keys.filterTo(LinkedHashSet()) { table.path(it).startsWith(prefix) }
+    override fun read(environment: E): Set<K> = LinkedHashSet(table.readUnder(environment, prefix).keys)
 }
 
 /** One row of a derived [table]: the source's row under [key], derived. */

@@ -38,7 +38,10 @@ object CellTable : InputTable<Cells, String, Int> {
         key: String,
     ): Int? = environment[key]
 
-    override fun readAll(environment: Cells): Map<String, Int> = environment
+    override fun readUnder(
+        environment: Cells,
+        prefix: List<Any>,
+    ): Map<String, Int> = environment.filterKeys { path(it).take(prefix.size) == prefix }
 
     override fun path(key: String): List<Any> = key.split("/")
 }
