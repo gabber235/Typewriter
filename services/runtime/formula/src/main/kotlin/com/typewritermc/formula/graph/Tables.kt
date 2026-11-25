@@ -266,3 +266,42 @@ internal fun List<Any>.startsWith(prefix: List<Any>): Boolean = size >= prefix.s
 
 /** Every prefix of this path, the empty one first and the whole path last. */
 internal val List<Any>.prefixes: List<List<Any>> get() = (0..size).map { take(it) }
+
+/**
+ * Follows the rows of [table] under [prefix] from outside the graph, such as a pass that publishes findings. Each [poll]
+ * reports what changed since the last poll: the changed rows, or every row on the first poll and once the graph no
+ * longer knows what changed that far back. A poll costs the rows that changed, and a derived table derives only those.
+ */
+class Watch<E, K : Any, V : Any>(
+    val table: Table<E, K, V>,
+    val prefix: List<Any> = emptyList(),
+) {
+    /** The revision of the last poll, or null before the first. */
+    private var polledAt: Long? = null
+
+    /**
+     * What changed under [prefix] since the last poll, read at [reads]' revision. A poll at a revision older than the last
+     * one reports every row, so a watch never reports a change backwards as if it were forwards.
+     */
+    @Synchronized
+    fun poll(reads: QueryReads<E>): WatchReport<K, V> {
+        val since = polledAt?.takeIf { it <= reads.revision }
+        val changed = since?.let { reads.changes(table, prefix, it) }
+        val report = if (changed != null) WatchReport.Changed(changed) else WatchReport.Whole(reads.read(table.rows(prefix)))
+        polledAt = reads.revision
+        return report
+    }
+}
+
+/** What one [Watch.poll] reports. */
+sealed interface WatchReport<out K : Any, out V : Any> {
+    /** The rows that changed since the last poll, each with its value now, null for a row that went. */
+    data class Changed<K : Any, V : Any>(
+        val rows: Map<K, V?>,
+    ) : WatchReport<K, V>
+
+    /** Every row now, in place of what changed. */
+    data class Whole<K : Any, V : Any>(
+        val rows: Map<K, V>,
+    ) : WatchReport<K, V>
+}
