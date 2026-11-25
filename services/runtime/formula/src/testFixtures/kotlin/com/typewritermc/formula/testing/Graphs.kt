@@ -3,7 +3,6 @@ package com.typewritermc.formula.testing
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
-import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.graph.InputKey
@@ -278,20 +277,6 @@ private fun Cells.with(vararg values: Pair<String, Int?>): Cells =
     toMutableMap().apply {
         values.forEach { (name, value) -> if (value == null) remove(name) else put(name, value) }
     }
-
-/** Records what a graph reports, in order. */
-class GraphLog : GraphListener {
-    val computed: MutableList<GraphKey<*>> = CopyOnWriteArrayList()
-    val evicted: MutableList<GraphKey<*>> = CopyOnWriteArrayList()
-
-    override fun computed(key: GraphKey<*>) {
-        computed += key
-    }
-
-    override fun evicted(key: GraphKey<*>) {
-        evicted += key
-    }
-}
 
 /**
  * Holds one thread at a point until the test opens it, so a test can change the graph while a run is in flight. Every

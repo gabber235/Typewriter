@@ -9,6 +9,7 @@ import com.typewritermc.operations.PreparationChoices
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.InMemoryAuthoringViewStore
+import com.typewritermc.realm.authoring.PinnedReads
 import com.typewritermc.realm.authoring.RealmGraphTelemetry
 import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
@@ -115,8 +116,12 @@ class RealmFixture private constructor(
     /** How long commits spent reading the query graph to find their realm owned writes so far, in nanoseconds. */
     internal val bindingNanos = AtomicLong()
 
-    /** What the realm's query graph computed, as its listener hears it. A restart keeps counting. */
-    internal val graphRuns = GraphRuns()
+    /** What the realm's query graph gained in each operation, as its work lists it. A restart keeps counting. */
+    internal val graphRuns = GraphRuns(graphWork)
+
+    /** Runs [block] on reads pinned to the current view, reading as a check would: what they make again counts in [graphRuns]. */
+    internal fun <T> pinListed(block: (PinnedReads) -> T): T = graphRuns.listing { work -> views.pin(work).use(block) }
+
     private var generations = 0
     private var edits = 0
 
@@ -207,7 +212,7 @@ class RealmFixture private constructor(
         closeViews()
         val active = catalog.activate("realm-${++generations}")
         activation = active.owner
-        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, graphRuns, graphWork)
+        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, graphRuns)
         val binding = views.commitRepairs()
         owner =
             RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->

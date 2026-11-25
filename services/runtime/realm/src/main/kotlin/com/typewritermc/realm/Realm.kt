@@ -125,7 +125,6 @@ internal class Realm(
                     seed,
                     checkingServices(),
                     graphTelemetry,
-                    graphTelemetry,
                 )
             views = viewStore
             val authoring = RealmAuthoringOwner(storage, viewStore, findings = { checks?.findings().orEmpty() }, telemetry = telemetry)

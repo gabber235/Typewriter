@@ -120,27 +120,6 @@ data class GraphLimits(
 }
 
 /**
- * The graph's per key events: what happened to one key, as it happens; Salsa's event callback is the precedent. Counts
- * of what reads cost are aggregated on their [GraphWork] instead, which keeps no key, so a pass costs no memory per key
- * it touches. It is called outside the graph's lock and must not read the graph. A fork does not report.
- */
-interface GraphListener {
-    /**
-     * The graph gained [key]'s result: it ran the compute here, also when the result turned out equal to the last one,
-     * or ran it in a fork this graph merged. Per key, so a caller can tell which results were made again; what reads
-     * cost is counted on their [GraphWork] instead.
-     */
-    fun computed(key: GraphKey<*>) {}
-
-    /** A memo was forgotten to stay within [GraphLimits.maxMemos]. */
-    fun evicted(key: GraphKey<*>) {}
-
-    companion object {
-        val NONE: GraphListener = object : GraphListener {}
-    }
-}
-
-/**
  * Inputs, memoized queries, recorded reads and early cutoff over an environment [E], after Salsa and Adapton.
  *
  * Every read a query makes is an edge that remembers the revision at which what it read last changed. An [advance]
@@ -156,15 +135,13 @@ interface GraphListener {
 class TrackedGraph<E> private constructor(
     initial: Snapshot<E>,
     private val limits: GraphLimits,
-    private val listener: GraphListener,
     /** The graph this one was forked from, read through for what the fork's overlay does not reach; null for a root. */
     private val base: ForkBase<E>?,
 ) {
     constructor(
         environment: E,
         limits: GraphLimits = GraphLimits(),
-        listener: GraphListener = GraphListener.NONE,
-    ) : this(Snapshot(FIRST_REVISION, environment), limits, listener, null)
+    ) : this(Snapshot(FIRST_REVISION, environment), limits, null)
 
     /** Every result and the edges it read, by key. A fork holds only its own. */
     private val memos = HashMap<GraphKey<*>, Memo>()
@@ -286,7 +263,7 @@ class TrackedGraph<E> private constructor(
      * revision: once this graph advances or is reset, every read of the fork throws [StaleRevision], and a caller that
      * still needs [environment] forks again. It copies nothing. Making it marks, on [work], the results of this graph
      * that read the changed inputs; every other result of this graph it reads as it is. Nothing it computes reaches
-     * this graph unless this graph [merge]s it. It does not report to the listener.
+     * this graph unless this graph [merge]s it, so work that lists its keys lists none of it until then.
      */
     fun fork(
         environment: E,
@@ -305,7 +282,6 @@ class TrackedGraph<E> private constructor(
                     TrackedGraph(
                         next,
                         limits,
-                        GraphListener.NONE,
                         ForkBase(this, current.revision, resets, sequence, changed, cone, pending),
                     )
                 synchronized(forked.maps) {
@@ -329,7 +305,7 @@ class TrackedGraph<E> private constructor(
 
     /**
      * Makes [fork]'s revision this graph's next one, keeping every result it computed, when this graph is still at the
-     * revision [fork] started from and was not reset since; the listener hears each computation the fork ran. So work done
+     * revision [fork] started from and was not reset since; [work] lists each result the fork computed. So work done
      * on a fork of what becomes this graph's next state is not done again. Returns false, changing nothing, when [fork] is
      * not a fork of this graph or this graph moved on; the caller then advances as usual. The edges the fork's changes
      * reach are marked on [work], as an advance marks them.
@@ -340,25 +316,23 @@ class TrackedGraph<E> private constructor(
     ): Boolean {
         val from = fork.base ?: return false
         if (from.graph !== this) return false
-        val (computed, evicted) =
-            synchronized(maps) {
-                if (state.revision != from.revision || resets != from.resets) return false
-                val adopted = synchronized(fork.maps) { Adopted(fork) }
-                val next = adopted.state
-                for (key in from.changed) partChangedAt[key] = next.revision
-                markReadersOf(from.changed, work)
-                adopted.resolvedChanges.forEach { markReadersOf(it.parts, work, it.rows) }
-                markVolatiles(work)
-                log(from.changed, next.revision)
-                adopt(adopted)
-                resolvedAt = adopted.resolvedAt
-                val own = adopted.memos
-                for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
-                state = next
-                own.filterValues { it.computedAt > from.revision }.keys to evictOverLimit()
-            }
-        computed.forEach(listener::computed)
-        evicted.forEach(listener::evicted)
+        synchronized(maps) {
+            if (state.revision != from.revision || resets != from.resets) return false
+            val adopted = synchronized(fork.maps) { Adopted(fork) }
+            val next = adopted.state
+            for (key in from.changed) partChangedAt[key] = next.revision
+            markReadersOf(from.changed, work)
+            adopted.resolvedChanges.forEach { markReadersOf(it.parts, work, it.rows) }
+            markVolatiles(work)
+            log(from.changed, next.revision)
+            adopt(adopted)
+            resolvedAt = adopted.resolvedAt
+            val own = adopted.memos
+            for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
+            state = next
+            work.merged(own.filterValues { it.computedAt > from.revision }.keys)
+            evictOverLimit().forEach(work::evicted)
+        }
         return true
     }
 
@@ -933,8 +907,7 @@ class TrackedGraph<E> private constructor(
         body: context(QueryReads<E>) () -> T = { query.compute() },
     ): T {
         val before = memoOf(query)
-        listener.computed(query)
-        running.work.computed(query)
+        running.work.computed(query, kept = base == null)
         val value = failing(query, running) { body(running) }
         val changedAt =
             unchangedAt
@@ -1132,13 +1105,11 @@ class TrackedGraph<E> private constructor(
         memo: Memo,
         frame: Frame,
     ) {
-        val evicted =
-            synchronized(maps) {
-                ensureCurrent(frame.revision)
-                install(key, memo, 0)
-                evictOverLimit()
-            }
-        evicted.forEach(listener::evicted)
+        synchronized(maps) {
+            ensureCurrent(frame.revision)
+            install(key, memo, 0)
+            evictOverLimit().forEach(frame.work::evicted)
+        }
     }
 
     /** Puts [memo] in place of whatever [key] held, with [dirtyEdges] of its edges marked. Called under the lock. */

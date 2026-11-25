@@ -11,7 +11,7 @@ import io.opentelemetry.api.OpenTelemetry
 val UNOBSERVED_TELEMETRY: ServiceTelemetry = OpenTelemetry.noop().serviceTelemetry("realm.test")
 
 /** Runs [block] on work whose counts a test does not read: its recorder drops them. */
-inline fun <T> unobserved(block: (GraphWork) -> T): T = GraphWork.counted({}, block)
+inline fun <T> unobserved(block: (GraphWork) -> T): T = GraphWork.counted({}, block = block)
 
 /** Runs [block] on reads pinned to the store's current view, on work whose counts a test does not read. */
 inline fun <T> AuthoringViewStore.unobservedPin(block: (PinnedReads) -> T): T = unobserved { work -> pin(work).use(block) }

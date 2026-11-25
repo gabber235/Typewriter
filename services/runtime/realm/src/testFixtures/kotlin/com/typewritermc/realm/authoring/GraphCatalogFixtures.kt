@@ -276,7 +276,7 @@ internal data class Reach(
 }
 
 /** Reads [query] at the realm's current revision, as a check pass does. */
-internal fun <T> RealmFixture.readNow(query: RealmQuery<T>): T = views.unobservedPin { it.reads.read(query) }
+internal fun <T> RealmFixture.readNow(query: RealmQuery<T>): T = pinListed { it.reads.read(query) }
 
 /** The evidence of [query] at the realm's current revision, as a check records it: every fact and name it read. */
 internal fun RealmFixture.evidenceNow(query: RealmQuery<*>): List<CheckEvidence> =

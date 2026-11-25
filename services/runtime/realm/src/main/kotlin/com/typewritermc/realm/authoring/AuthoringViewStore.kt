@@ -2,7 +2,6 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
-import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
@@ -326,23 +325,25 @@ interface AuthoringViewStore : AutoCloseable {
         operation: GraphOperation,
         work: GraphWork,
     )
+
+    /** Whether the work [counting] makes lists the keys it recomputed, for a recorder that reads them. */
+    val listsKeys: Boolean
 }
 
 /** Runs [block] on a fresh [GraphWork] and records what it counted under [operation], also when [block] fails. */
 inline fun <T> AuthoringViewStore.counting(
     operation: GraphOperation,
     block: (GraphWork) -> T,
-): T = GraphWork.counted({ record(operation, it) }, block)
+): T = GraphWork.counted({ record(operation, it) }, listsKeys, block)
 
 /**
- * The view store of one realm. [services] are what every query reads besides the view, [listener] hears what the live
- * graph computes, a fork reports to no one, and [recorder] receives what each operation's graph reads did.
+ * The view store of one realm. [services] are what every query reads besides the view, and [recorder] receives what
+ * each operation's graph reads did, with the keys they recomputed when it asks for them.
  */
 class InMemoryAuthoringViewStore(
     catalog: AuthoringCatalogLease,
     seed: AuthoringSeed,
     private val services: RealmServices = RealmServices(),
-    listener: GraphListener,
     private val recorder: GraphWorkRecorder,
 ) : AuthoringViewStore {
     private val lock = Any()
@@ -358,7 +359,7 @@ class InMemoryAuthoringViewStore(
      */
     private val scopes = ViewScopes { view, at, name, work -> readIn(view, services.names.at(at, name), work) }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
-    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), listener = listener)
+    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services))
 
     override fun <T> read(block: (AuthoringView) -> T): T =
         synchronized(lock) {
@@ -468,6 +469,8 @@ class InMemoryAuthoringViewStore(
         operation: GraphOperation,
         work: GraphWork,
     ) = recorder.record(operation, work)
+
+    override val listsKeys: Boolean get() = recorder.listsKeys
 
     override fun invalidate(reload: () -> AuthoringSeed) =
         synchronized(lock) {

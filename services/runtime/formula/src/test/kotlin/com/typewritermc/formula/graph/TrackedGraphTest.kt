@@ -3,7 +3,6 @@ package com.typewritermc.formula.graph
 import com.typewritermc.formula.testing.Cell
 import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.Gate
-import com.typewritermc.formula.testing.GraphLog
 import com.typewritermc.formula.testing.ProbeFailure
 import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.cells
@@ -15,8 +14,8 @@ import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
@@ -280,15 +279,29 @@ val TrackedGraphTest by testSuite {
         bench.runs(parent) shouldBe 1
     }
 
-    test("the listener sees an equal rerun as a computation") {
+    test("work asked for its keys lists each result the graph gained, also an equal rerun and what a merged fork computed") {
         val bench = QueryBench()
         val parity = bench.query("parity") { (read(Cell("a")) ?: 0) % 2 }
-        val log = GraphLog()
-        val graph = TrackedGraph(cells("a" to 2), listener = log)
-        graph.read(parity)
+        val onB = bench.query("onB") { read(Cell("b")) ?: 0 }
+        val graph = TrackedGraph(cells("a" to 2))
+        val listed = mutableListOf<GraphKey<*>>()
+
+        fun <T> listing(block: (GraphWork) -> T): T = GraphWork.counted({ listed += it.recomputed() }, listKeys = true, block)
+
+        listing { graph.pin(it).read(parity) }
         graph.change("a" to 4)
-        graph.read(parity) shouldBe 0
-        log.computed shouldBe listOf(parity, parity)
+        listing { graph.pin(it).read(parity) } shouldBe 0
+        listed shouldBe listOf(parity, parity)
+        val forked = graph.forkWith("b" to 1)
+        // A fork is scratch until merged: what it computes is listed by the merge that keeps it.
+        listing { forked.pin(it).read(onB) } shouldBe 1
+        listed shouldBe listOf(parity, parity)
+        listing { graph.merge(forked, it) } shouldBe true
+        listed shouldBe listOf(parity, parity, onB)
+    }
+
+    test("work not asked for its keys refuses to list them") {
+        shouldThrow<IllegalStateException> { GraphWork.counted({ it.recomputed() }) {} }
     }
 
     test("a run overtaken by a new revision and then an undo leaves no wrong answer") {
@@ -460,15 +473,16 @@ val TrackedGraphTest by testSuite {
         val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
         val top = bench.query("top") { read(onA) + 1 }
         val others = List(3) { index -> bench.query("other$index") { read(Cell("b")) ?: index } }
-        val log = GraphLog()
-        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 2), log)
+        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 2))
         graph.read(top) shouldBe 2
-        others.forEach { graph.read(it) }
+        val evicting = GraphWork()
+        others.forEach { graph.pin(evicting).read(it) }
         graph.change("a" to 5)
         graph.read(top) shouldBe 6
         graph.read(onA) shouldBe 5
         bench.runs(onA) shouldBe 2
-        log.evicted shouldContain onA
+        // The reads that stored past the limit evicted, so their work carries the evictions.
+        evicting.counts().evicted shouldBeGreaterThan 0
     }
 
     test("reset forgets every memo") {
@@ -545,11 +559,11 @@ val TrackedGraphTest by testSuite {
         val bench = QueryBench()
         val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
         val top = bench.query("top") { read(onA) + 1 }
-        val log = GraphLog()
         // One memo: storing top forgets onA.
-        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 1), log)
-        graph.read(top) shouldBe 2
-        log.evicted shouldContain onA
+        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 1))
+        val first = GraphWork()
+        graph.pin(first).read(top) shouldBe 2
+        first.countsByKind().getValue("Probe").evicted shouldBe 1
         graph.change("b" to 1)
         graph.read(top) shouldBe 2
         bench.runs(top) shouldBe 1
@@ -567,6 +581,13 @@ val TrackedGraphTest by testSuite {
         shouldThrow<IllegalStateException> { GraphWork.counted({ recorded += it.counts() }) { work -> graph.pin(work).read(failing) } }
         recorded shouldBe
             listOf(GraphWork.Counts(computed = 1, read = 2), GraphWork.Counts(computed = 1, read = 2))
+    }
+
+    test("a key's kind is the simple name of its class, and anonymous for a key whose class has none") {
+        Cell("a").kind shouldBe "Cell"
+        object : InputKey<Cells, Int?> {
+            override fun read(environment: Cells): Int? = null
+        }.kind shouldBe "anonymous"
     }
 
     test("a pin counts its work by the kind of key it computed, read or walked") {
