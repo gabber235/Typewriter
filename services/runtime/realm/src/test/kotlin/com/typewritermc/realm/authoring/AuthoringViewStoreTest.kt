@@ -8,8 +8,10 @@ import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.realm.checking.nameFinding
+import com.typewritermc.realm.checking.recount
 import com.typewritermc.realm.checking.rename
 import com.typewritermc.realm.checking.rerunCatalog
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
@@ -21,6 +23,7 @@ import com.typewritermc.realm.testing.openCatalogLeases
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.unobserved
+import com.typewritermc.realm.testing.unobservedPin
 import com.typewritermc.types.actualType
 import com.typewritermc.types.integer
 import com.typewritermc.types.items
@@ -110,6 +113,25 @@ val AuthoringViewStoreTest by testSuite {
                         .read(NameOf(id))
                 } shouldBe "Quest"
             }
+        }
+    }
+    test("an edit of one field reruns no reader of another field of the same resource") {
+        /** The name stored on [id], read through the graph. */
+        data class StoredName(
+            val id: ResourceId,
+        ) : RealmQuery<String?> {
+            context(reads: RealmReads)
+            override fun compute(): String? = tracked().read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
+        }
+        val id = ResourceId(value = "page")
+        RealmFixture.of(DefinitionCatalog(TEST_DEFINITIONS), mapOf(id to record(name = "Quest"))).use { realm ->
+            realm.views.unobservedPin { it.reads.read(StoredName(id)) } shouldBe "Quest"
+            realm.commit(recount(id, 5)).shouldBeCommitted()
+
+            lateinit var counts: GraphWork.Counts
+            GraphWork.counted({ counts = it.counts() }) { work -> realm.views.pin(work).use { it.reads.read(StoredName(id)) } } shouldBe
+                "Quest"
+            counts shouldBe GraphWork.Counts(read = 1)
         }
     }
     test("retained views preserve original values while new reads see installed state") {

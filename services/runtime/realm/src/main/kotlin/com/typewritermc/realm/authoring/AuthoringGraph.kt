@@ -2,6 +2,7 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.links
+import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -20,7 +21,6 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
-import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -58,12 +58,7 @@ typealias RealmQuery<T> = Query<RealmEnvironment, T>
 typealias RealmReads = QueryReads<RealmEnvironment>
 
 // Private to this file: a query reads records, links and ids through Fact, ProjectionAt or tracked(), so its evidence
-// is complete.
-private data class ResourceInput(
-    val id: ResourceId,
-) : InputKey<RealmEnvironment, AuthoringRecord?> {
-    override fun read(environment: RealmEnvironment) = environment.view.resources[id]
-}
+// is complete. Values are read from AuthoredValues, keyed by location.
 
 /** This resource's slice of the view's stored links. */
 private data class LinksInput(
@@ -111,25 +106,31 @@ data class Fact(
             }
 
             else -> {
-                reads.read(ResourceInput(identity.resource()))
+                follow(identity)
                 view.expectations(identity)
             }
         }
     }
 }
 
-private fun InputIdentity.resource(): ResourceId =
-    when (this) {
-        is InputIdentity.Value -> at.resource
-        is InputIdentity.Form -> at.resource
-        is InputIdentity.Membership -> at.resource
-        is InputIdentity.Order -> at.resource
-        is InputIdentity.Existence -> resource
-        is InputIdentity.Resource -> resource
-        is InputIdentity.Types -> resource
-        is InputIdentity.Incoming -> resource
-        is InputIdentity.Selection, is InputIdentity.Catalog -> error("$this reads no single resource.")
+/**
+ * Records what [identity] depends on among the authored values: a value, its members or their order follow every row
+ * under its location; a form, an existence or the declared types read the one row whose shape holds them; a whole
+ * resource follows every row under its root.
+ */
+context(reads: RealmReads)
+private fun follow(identity: InputIdentity) {
+    when (identity) {
+        is InputIdentity.Value -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Membership -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Order -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Form -> reads.read(AuthoredValues.row(identity.at))
+        is InputIdentity.Existence -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Types -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Resource -> reads.follow(AuthoredValues, ValueLocation.of(identity.resource).valuePrefix)
+        is InputIdentity.Incoming, is InputIdentity.Selection, is InputIdentity.Catalog -> error("$identity reads no authored value.")
     }
+}
 
 /** Judges one resource's slice of links through the tracked reader, so every record and declaration it read is its evidence. */
 internal data class ProjectionAt(
@@ -247,14 +248,15 @@ class PinnedReads internal constructor(
 }
 
 /**
- * The inputs whose value may differ between [before] and this view of the same generation. Reference comparisons
- * only, so install runs it under the view lock: an untouched record and an untouched slice keep their identity.
+ * The inputs whose value may differ between [before] and this view of the same generation: the value rows a changed
+ * record changed, found by reference comparisons, so install runs it under the view lock: an untouched record, value
+ * and slice keep their identity.
  */
 internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<RealmEnvironment, *>> =
     buildSet {
         (resources.keys + before.resources.keys)
             .filter { resources[it] !== before.resources[it] }
-            .forEach { add(ResourceInput(it)) }
+            .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
