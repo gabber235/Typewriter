@@ -107,23 +107,83 @@ data class RowOf<E, K : Any, S : Any, V : Any>(
     override fun compute(): V? = reads.read(table.source.row(key))?.let { table.derive(key, it) }
 }
 
-/** A part of a derived table under a prefix, which the graph answers from the rows it settled. */
+/**
+ * An index of [source]: each source row files under keys of its own choosing, such as its name, and the index row under
+ * a key holds every source row filed there, by source key. A reader of an index row is told when a source row starts or
+ * stops filing under that key, also a key nothing filed under before, which no edge of the source could tell it.
+ *
+ * The graph resolves an index at the first read of each revision, before any other read, from the source rows that may
+ * have changed, so its rows are known when anything reads them. [entries] therefore reads no index, except the rows of
+ * its [source] when that is an index too: an index over an index resolves after it.
+ */
+interface IndexTable<E, SK : Any, S : Any, K : Any, V : Any> : Table<E, K, Map<SK, V>> {
+    val source: Table<E, SK, S>
+
+    /** The keys the source row under [key] files under, each with what it files there. Reads no index but its source. */
+    context(reads: QueryReads<E>)
+    fun entries(
+        key: SK,
+        row: S,
+    ): Map<K, V>
+
+    override fun row(key: K): GraphKey<Map<SK, V>?> = IndexRow(this, key)
+
+    override fun rows(prefix: List<Any>): GraphKey<Map<K, Map<SK, V>>> = IndexRows(this, prefix)
+
+    override fun keys(prefix: List<Any>): GraphKey<Set<K>> = IndexKeys(this, prefix)
+}
+
+/** What the source row under [key] files in [index]: nothing where the source has no row. */
+data class EntriesOf<E, SK : Any, S : Any, K : Any, V : Any>(
+    val index: IndexTable<E, SK, S, K, V>,
+    val key: SK,
+) : Query<E, Map<K, V>> {
+    context(reads: QueryReads<E>)
+    override fun compute(): Map<K, V> = reads.read(index.source.row(key))?.let { index.entries(key, it) }.orEmpty()
+}
+
+/** A part of a derived table or an index, which the graph answers from the rows it settled or resolved. */
 sealed interface DerivedPart<E, T> : GraphKey<T> {
-    val table: EachTable<E, *, *, *>
-    val prefix: List<Any>
+    val table: Table<E, *, *>
 }
 
 /** Every row of a derived [table] whose path starts with [prefix]. */
 data class DerivedRows<E, K : Any, S : Any, V : Any>(
     override val table: EachTable<E, K, S, V>,
-    override val prefix: List<Any> = emptyList(),
+    val prefix: List<Any> = emptyList(),
 ) : DerivedPart<E, Map<K, V>>
 
 /** The keys of a derived [table] whose path starts with [prefix]. */
 data class DerivedKeys<E, K : Any, S : Any, V : Any>(
     override val table: EachTable<E, K, S, V>,
-    override val prefix: List<Any> = emptyList(),
+    val prefix: List<Any> = emptyList(),
 ) : DerivedPart<E, Set<K>>
+
+/** One row of an [index][table]: every source row filed under [key], or null when none is. */
+data class IndexRow<E, SK : Any, K : Any, V : Any>(
+    override val table: IndexTable<E, SK, *, K, V>,
+    val key: K,
+) : DerivedPart<E, Map<SK, V>?>
+
+/** Every row of an [index][table] whose path starts with [prefix]. */
+data class IndexRows<E, SK : Any, K : Any, V : Any>(
+    override val table: IndexTable<E, SK, *, K, V>,
+    val prefix: List<Any> = emptyList(),
+) : DerivedPart<E, Map<K, Map<SK, V>>>
+
+/** The keys of an [index][table] whose path starts with [prefix]. */
+data class IndexKeys<E, K : Any>(
+    override val table: IndexTable<E, *, *, K, *>,
+    val prefix: List<Any> = emptyList(),
+) : DerivedPart<E, Set<K>>
+
+/**
+ * Whether every source row of an [index][table] filed without failing. Every read of the index reads it too, so a
+ * reader fails while a source row's entries fail, and reruns once they file again.
+ */
+internal data class IndexHealth<E>(
+    override val table: IndexTable<E, *, *, *, *>,
+) : DerivedPart<E, Unit>
 
 /**
  * A query that can bring its last result up to date instead of computing from nothing. The graph calls [update] in

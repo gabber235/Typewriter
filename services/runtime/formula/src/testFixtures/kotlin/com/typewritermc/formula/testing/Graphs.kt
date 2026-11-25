@@ -5,6 +5,7 @@ import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
@@ -52,6 +53,7 @@ fun row(name: String): Row<Cells, String, Int> = Row(CellTable, name)
 class TableBench {
     private val derived = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
     private val applied = ConcurrentHashMap<String, AtomicInteger>()
+    private val filed = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
 
     /** A table whose row under a key is [derive] of [source]'s row under it, absent where [derive] gives null. */
     fun <S : Any> each(
@@ -59,6 +61,13 @@ class TableBench {
         source: Table<Cells, String, S>,
         derive: QueryReads<Cells>.(key: String, row: S) -> Int?,
     ): EachTable<Cells, String, S, Int> = Derived(name, this, source, derive)
+
+    /** An index of [source]: the source row under a key files under each key of [entries], with its value there. */
+    fun <S : Any> index(
+        name: String,
+        source: Table<Cells, String, S>,
+        entries: QueryReads<Cells>.(key: String, row: S) -> Map<String, Int>,
+    ): IndexTable<Cells, String, S, String, Int> = Indexed(name, this, source, entries)
 
     /** The sum of the rows of [table] under [prefix]. */
     fun sum(
@@ -69,6 +78,9 @@ class TableBench {
 
     /** The keys of every row [table] derived, in every graph and fork, one entry per derivation. */
     fun derived(table: EachTable<Cells, String, *, Int>): List<String> = derived[(table as Derived<*>).name].orEmpty()
+
+    /** The source keys of every row [index] filed, in every graph and fork, one entry per filing. */
+    fun filed(index: IndexTable<Cells, String, *, String, Int>): List<String> = filed[(index as Indexed<*>).name].orEmpty()
 
     /** How many rows [sum] added or removed, in every graph and fork. */
     fun applied(sum: Fold<Cells, String, Int, Int>): Int = applied[(sum as Sum).name]?.get() ?: 0
@@ -89,6 +101,28 @@ class TableBench {
         }
 
         override fun equals(other: Any?): Boolean = other is Derived<*> && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+
+    private class Indexed<S : Any>(
+        val name: String,
+        private val bench: TableBench,
+        override val source: Table<Cells, String, S>,
+        private val body: QueryReads<Cells>.(String, S) -> Map<String, Int>,
+    ) : IndexTable<Cells, String, S, String, Int> {
+        context(reads: QueryReads<Cells>)
+        override fun entries(
+            key: String,
+            row: S,
+        ): Map<String, Int> {
+            bench.filed.computeIfAbsent(name) { CopyOnWriteArrayList() } += key
+            return reads.body(key, row)
+        }
+
+        override fun equals(other: Any?): Boolean = other is Indexed<*> && other.name == name && other.bench === bench
 
         override fun hashCode(): Int = name.hashCode()
 
