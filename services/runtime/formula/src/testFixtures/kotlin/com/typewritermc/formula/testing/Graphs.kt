@@ -4,8 +4,10 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.Row
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import java.util.concurrent.ConcurrentHashMap
@@ -24,6 +26,21 @@ data class Cell(
 ) : InputKey<Cells, Int?> {
     override fun read(environment: Cells): Int? = environment[name]
 }
+
+/** The cells as a table: a cell's name split at "/" is its path, so "quest/a" sits under the prefix ["quest"]. */
+object CellTable : InputTable<Cells, String, Int> {
+    override fun row(
+        environment: Cells,
+        key: String,
+    ): Int? = environment[key]
+
+    override fun rows(environment: Cells): Map<String, Int> = environment
+
+    override fun path(key: String): List<Any> = key.split("/")
+}
+
+/** The row of [CellTable] named [name]. */
+fun row(name: String): Row<Cells, String, Int> = Row(CellTable, name)
 
 /** A query's own failure, as a provider would throw it. */
 class ProbeFailure(
@@ -114,6 +131,18 @@ fun TrackedGraph<Cells>.change(
 ) {
     advance(cells.with(*values), values.map { Cell(it.first) }.toSet(), work)
 }
+
+/** Advances to the current cells with [values] applied as changed rows of [CellTable], counting the marking on [work]. */
+fun TrackedGraph<Cells>.changeRows(
+    vararg values: Pair<String, Int?>,
+    work: GraphWork = GraphWork(),
+) {
+    advance(cells.with(*values), values.map { row(it.first) }.toSet(), work)
+}
+
+/** A fork at the current cells with [values] applied as changed rows of [CellTable]. */
+fun TrackedGraph<Cells>.forkRows(vararg values: Pair<String, Int?>): TrackedGraph<Cells> =
+    fork(cells.with(*values), values.map { row(it.first) }.toSet())
 
 /** A fork at the current cells with [values] applied as its overlay. */
 fun TrackedGraph<Cells>.forkWith(vararg values: Pair<String, Int?>): TrackedGraph<Cells> =

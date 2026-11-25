@@ -57,6 +57,17 @@ interface QueryReads<E> {
         key: Query<E, *>,
         stopAt: (GraphKey<*>) -> Boolean = { false },
     ): Set<GraphKey<*>>
+
+    /**
+     * The keys of [table]'s rows under [prefix] that changed after revision [since], up to this revision, or null when
+     * the graph no longer keeps changes that far back. It records nothing: a reader that follows changes also reads the
+     * part it follows, so a change of that part reruns it.
+     */
+    fun <K : Any> changedKeys(
+        table: InputTable<E, K, *>,
+        prefix: List<Any> = emptyList(),
+        since: Long,
+    ): Set<K>?
 }
 
 /** Control flow of the graph. Code between a query and its caller, such as a provider boundary, rethrows it. */
@@ -87,9 +98,12 @@ class QueryCycle(
 data class GraphLimits(
     /** Above this many memos, the least recently used ones are forgotten. */
     val maxMemos: Int = 200_000,
+    /** Above this many logged row changes of one table, the oldest are forgotten, and asking that far back answers null. */
+    val maxChanges: Int = 100_000,
 ) {
     init {
         require(maxMemos > 0) { "maxMemos must be positive, got $maxMemos" }
+        require(maxChanges > 0) { "maxChanges must be positive, got $maxChanges" }
     }
 }
 
@@ -158,6 +172,15 @@ class TrackedGraph<E> private constructor(
     /** The revision at which each input last read differently; an input missing here never changed, or for a fork, did not change in it. */
     private val inputChangedAt = HashMap<InputKey<E, *>, Long>()
 
+    /** Which rows of each input table changed when, for [QueryReads.changedKeys]. A fork logs only its own changes. */
+    private val logs = HashMap<InputTable<E, *, *>, ChangeLog>()
+
+    /**
+     * The oldest revision every log still answers from: when the graph was made or last reset. A fork's own log holds all
+     * of its one revision, so its base alone decides how far back the fork answers.
+     */
+    private var logFloor = if (base == null) initial.revision else Long.MIN_VALUE
+
     /** Rises with every memo stored or cleaned, so a fork tells results it saw when it was made from later ones. */
     private var sequence = 0L
 
@@ -187,11 +210,13 @@ class TrackedGraph<E> private constructor(
         synchronized(maps) {
             val previous = state
             val next = previous.revision + 1
-            for (key in changedInputs(previous.environment, environment, candidates)) {
+            val changed = changedInputs(previous.environment, environment, candidates)
+            for (key in changed) {
                 inputChangedAt[key] = next
                 markReadersOf(key, work)
             }
             markVolatiles(work)
+            log(changed, next)
             state = Snapshot(next, environment)
         }
     }
@@ -205,9 +230,11 @@ class TrackedGraph<E> private constructor(
             dirty.clear()
             volatiles.clear()
             inputChangedAt.clear()
+            logs.clear()
             resets++
             // The revision keeps rising, so a run that started before the reset can never store.
             state = Snapshot(state.revision + 1, environment)
+            logFloor = state.revision
         }
     }
 
@@ -241,7 +268,10 @@ class TrackedGraph<E> private constructor(
                     GraphListener.NONE,
                     ForkBase(this, current.revision, resets, sequence, changed, coneOf(changed, work)),
                 )
-            changed.forEach { forked.inputChangedAt[it] = next.revision }
+            synchronized(forked.maps) {
+                changed.forEach { forked.inputChangedAt[it] = next.revision }
+                forked.log(changed, next.revision)
+            }
             forked
         }
 
@@ -277,6 +307,7 @@ class TrackedGraph<E> private constructor(
                     markReadersOf(key, work)
                 }
                 markVolatiles(work)
+                log(from.changed, next.revision)
                 for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
                 state = next
                 own.filterValues { it.computedAt > from.revision }.keys to evictOverLimit()
@@ -286,12 +317,39 @@ class TrackedGraph<E> private constructor(
         return true
     }
 
-    /** The keys of [candidates] that read differently at [after] than at [before]; a failing read counts as changed. */
+    /**
+     * The keys of [candidates] that read differently at [after] than at [before], a failing read counting as changed, and
+     * for each changed [Row] the [Rows] and [Keys] parts it reaches, without reading them.
+     */
     private fun changedInputs(
         before: E,
         after: E,
         candidates: Set<InputKey<E, *>>,
-    ): Set<InputKey<E, *>> = candidates.filterTo(LinkedHashSet()) { runCatching { it.read(before) } != runCatching { it.read(after) } }
+    ): Set<InputKey<E, *>> {
+        val changed = LinkedHashSet<InputKey<E, *>>()
+        for (key in candidates) {
+            val old = runCatching { key.read(before) }
+            val new = runCatching { key.read(after) }
+            if (old == new) continue
+            changed += key
+            if (key is Row<E, *, *>) {
+                val appearedOrWent = old.isFailure || new.isFailure || (old.getOrNull() == null) != (new.getOrNull() == null)
+                changed += key.reached(appearedOrWent)
+            }
+        }
+        return changed
+    }
+
+    /** Logs every [Row] of [changed] as changed at [revision], forgetting the oldest entries above the limit. Called under the lock. */
+    private fun log(
+        changed: Set<InputKey<E, *>>,
+        revision: Long,
+    ) {
+        for (key in changed) {
+            if (key !is Row<E, *, *>) continue
+            logs.getOrPut(key.table) { ChangeLog(logFloor) }.add(LoggedChange(revision, key.key, key.path), limits.maxChanges)
+        }
+    }
 
     /**
      * Marks every edge that reads [key] dirty, and through each reader that had no dirty edge yet, the edges that read
@@ -635,6 +693,45 @@ class TrackedGraph<E> private constructor(
         return evicted
     }
 
+    /**
+     * What [QueryReads.changedKeys] answers at [revision]. A fork answers its base's log, which cannot change while the
+     * fork is valid, and its own. The two locks are taken one after the other, never nested, since merge nests them the
+     * other way.
+     */
+    private fun <K : Any> changedKeys(
+        table: InputTable<E, K, *>,
+        prefix: List<Any>,
+        since: Long,
+        revision: Long,
+    ): Set<K>? {
+        val own =
+            synchronized(maps) {
+                ensureCurrent(revision)
+                if (since < logFloor) return null
+                val log = logs[table]
+                if (log == null) emptyList() else log.since(since, prefix) ?: return null
+            }
+        val inherited = if (base == null) emptyList() else base.graph.logged(table, prefix, since) ?: return null
+        ensureCurrent(revision)
+        @Suppress("UNCHECKED_CAST")
+        return (inherited + own).toSet() as Set<K>
+    }
+
+    /** The keys of [table] under [prefix] this graph logged after [since], oldest first, or null when it no longer knows that far back. */
+    private fun logged(
+        table: InputTable<E, *, *>,
+        prefix: List<Any>,
+        since: Long,
+    ): List<Any>? =
+        synchronized(maps) {
+            val log = logs[table]
+            when {
+                since < logFloor -> null
+                log == null -> emptyList()
+                else -> log.since(since, prefix)
+            }
+        }
+
     private fun ensureCurrent(revision: Long) {
         if (state.revision != revision || base?.moved == true) throw StaleRevision()
     }
@@ -744,6 +841,12 @@ class TrackedGraph<E> private constructor(
             key: Query<E, *>,
             stopAt: (GraphKey<*>) -> Boolean,
         ): Set<GraphKey<*>> = readsOf(key, stopAt, Frame(snapshot, RunningQueries(), null, work, null))
+
+        override fun <K : Any> changedKeys(
+            table: InputTable<E, K, *>,
+            prefix: List<Any>,
+            since: Long,
+        ): Set<K>? = changedKeys(table, prefix, since, snapshot.revision)
     }
 
     /**
@@ -775,6 +878,12 @@ class TrackedGraph<E> private constructor(
             key: Query<E, *>,
             stopAt: (GraphKey<*>) -> Boolean,
         ): Set<GraphKey<*>> = readsOf(key, stopAt, this)
+
+        override fun <K : Any> changedKeys(
+            table: InputTable<E, K, *>,
+            prefix: List<Any>,
+            since: Long,
+        ): Set<K>? = changedKeys(table, prefix, since, snapshot.revision)
 
         fun record(key: GraphKey<*>) {
             recorded?.putIfAbsent(key, NEVER_CHANGED)
@@ -813,6 +922,38 @@ class TrackedGraph<E> private constructor(
         const val FIRST_REVISION = 1L
         const val NEVER_CHANGED = 0L
         const val STACK_SEGMENT = 32
+    }
+}
+
+/** One row of a table that changed at [revision], with where it sits. */
+private class LoggedChange(
+    val revision: Long,
+    val key: Any,
+    val path: List<Any>,
+)
+
+/** The rows of one table that changed, oldest first. It knows every change after [floor], the revision of the last one it forgot. */
+private class ChangeLog(
+    var floor: Long,
+) {
+    private val entries = ArrayDeque<LoggedChange>()
+
+    fun add(
+        entry: LoggedChange,
+        limit: Int,
+    ) {
+        entries.addLast(entry)
+        while (entries.size > limit) floor = entries.removeFirst().revision
+    }
+
+    /** The keys under [prefix] that changed after [since], oldest first, or null when this log forgot some of them. */
+    fun since(
+        since: Long,
+        prefix: List<Any>,
+    ): List<Any>? {
+        if (since < floor) return null
+        val after = entries.asReversed().takeWhile { it.revision > since }
+        return after.asReversed().filter { it.path.startsWith(prefix) }.map { it.key }
     }
 }
 
