@@ -43,7 +43,7 @@ val RealmGraphTelemetryTest by testSuite {
             realm.commitChecked(rename(first, "valid"))
 
             val recorded = realm.telemetry.counts("typewriter.realm.graph_work", "realm.operation")
-            recorded.keys shouldBe setOf("commit.bind", "commit.reply", "checks.pass", "state.reply")
+            recorded.keys shouldBe setOf("view.install", "commit.bind", "commit.reply", "checks.pass", "state.reply")
             recorded.filterValues { it <= 0 }.keys.shouldBeEmpty()
         }
     }

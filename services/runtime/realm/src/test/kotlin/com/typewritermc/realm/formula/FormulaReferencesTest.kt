@@ -559,7 +559,7 @@ val FormulaReferencesTest by testSuite {
             views.capture().use { installed -> checks.evaluateCapture(installed.root) }
 
             val work = telemetry.counts("typewriter.realm.graph_work", listOf("realm.operation", "graph.work"))
-            work[listOf("capture.evaluation", "verified")].shouldNotBeNull() shouldBeGreaterThan 0
+            work[listOf("capture.evaluation", "read")].shouldNotBeNull() shouldBeGreaterThan 0
             work[listOf("capture.evaluation", "computed")] shouldBe 0L
         }
     }

@@ -8,6 +8,7 @@ import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.realm.checking.nameFinding
 import com.typewritermc.realm.checking.rename
 import com.typewritermc.realm.checking.rerunCatalog
@@ -81,6 +82,33 @@ val AuthoringViewStoreTest by testSuite {
                 shouldThrow<com.typewritermc.realm.operation.StaleOperationObservation> {
                     next.operationObservation(WorkingObservation(token, mapOf(id to record(name = "Draft"))))
                 }
+            }
+        }
+    }
+    test("a view no longer current is read through a fork made anew after each install, and still answers that view") {
+        /** The name stored on [id], read through the graph. */
+        data class NameOf(
+            val id: ResourceId,
+        ) : RealmQuery<String?> {
+            context(reads: RealmReads)
+            override fun compute(): String? = tracked().read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
+        }
+        val id = ResourceId(value = "page")
+        RealmFixture.of(DefinitionCatalog(TEST_DEFINITIONS), mapOf(id to record(name = "Quest"))).use { realm ->
+            realm.views.capture().use { earlier ->
+                realm.commit(rename(id, "Story")).shouldBeCommitted()
+                val first = realm.views.forkAt(earlier.root)
+                unobserved { first.pin(it).read(NameOf(id)) } shouldBe "Quest"
+
+                realm.commit(rename(id, "Saga")).shouldBeCommitted()
+
+                shouldThrow<StaleRevision> { unobserved { first.pin(it).read(NameOf(id)) } }
+                unobserved {
+                    realm.views
+                        .forkAt(earlier.root)
+                        .pin(it)
+                        .read(NameOf(id))
+                } shouldBe "Quest"
             }
         }
     }
@@ -203,7 +231,7 @@ val AuthoringViewStoreTest by testSuite {
             (numbers.payload as DataValue.ListValueWrapper).items.map(ListItem::id) shouldBe listOf(ItemId(value = "staged"))
         }
     }
-    test("a capture evaluation of a view retained across installs computes nothing the live graph already verified") {
+    test("a capture evaluation of a view retained across installs computes nothing the live graph already checked") {
         val first = ResourceId(value = "first")
         RealmFixture.of(rerunCatalog(), mapOf(first to record(name = "bad"))).use { realm ->
             realm.checks
@@ -220,7 +248,7 @@ val AuthoringViewStoreTest by testSuite {
                 realm.checks.evaluateCapture(retained.root)
 
                 val work = realm.telemetry.counts("typewriter.realm.graph_work", listOf("realm.operation", "graph.work"))
-                work[listOf("capture.evaluation", "verified")].shouldNotBeNull() shouldBeGreaterThan 0
+                work[listOf("capture.evaluation", "read")].shouldNotBeNull() shouldBeGreaterThan 0
                 work[listOf("capture.evaluation", "computed")] shouldBe 0L
             }
         }

@@ -214,8 +214,8 @@ internal suspend fun RealmFixture.measuredCommit(
     )
 }
 
-/** The operations of a commit: binding its names and judging the findings of its reply. */
-private val COMMIT_WORK = setOf("commit.bind", "commit.reply")
+/** The operations of a commit: binding its names, installing its view and judging the findings of its reply. */
+private val COMMIT_WORK = setOf("commit.bind", "view.install", "commit.reply")
 
 /** The operation of the check pass a commit starts. */
 private val PASS_WORK = setOf("checks.pass")
@@ -226,7 +226,13 @@ private fun RealmFixture.workCounted(operations: Set<String>): GraphWork.Counts 
 
     fun kind(name: String) = sums.filterKeys { (operation, kind) -> operation in operations && kind == name }.values.sum()
 
-    return GraphWork.Counts(kind("computed"), kind("verified"), kind("walked"), kind("read"))
+    return GraphWork.Counts(
+        computed = kind("computed"),
+        cleaned = kind("cleaned"),
+        dirtied = kind("dirtied"),
+        walked = kind("walked"),
+        read = kind("read"),
+    )
 }
 
 /** The median graph work of these commits, so one run that met a cold cache does not move a gate. */
@@ -236,10 +242,22 @@ fun List<CommitCost>.medianWork(): Long = map { it.work.total }.sorted()[size / 
 fun List<CommitCost>.medianReplyBytes(): Int = map { it.replyBytes }.sorted()[size / 2]
 
 private operator fun GraphWork.Counts.minus(other: GraphWork.Counts) =
-    GraphWork.Counts(computed - other.computed, verified - other.verified, walked - other.walked, read - other.read)
+    GraphWork.Counts(
+        computed - other.computed,
+        cleaned - other.cleaned,
+        dirtied - other.dirtied,
+        walked - other.walked,
+        read - other.read,
+    )
 
 private operator fun GraphWork.Counts.plus(other: GraphWork.Counts) =
-    GraphWork.Counts(computed + other.computed, verified + other.verified, walked + other.walked, read + other.read)
+    GraphWork.Counts(
+        computed + other.computed,
+        cleaned + other.cleaned,
+        dirtied + other.dirtied,
+        walked + other.walked,
+        read + other.read,
+    )
 
 /** Every step together. */
-private val GraphWork.Counts.total: Long get() = computed + verified + walked + read
+private val GraphWork.Counts.total: Long get() = computed + cleaned + dirtied + walked + read

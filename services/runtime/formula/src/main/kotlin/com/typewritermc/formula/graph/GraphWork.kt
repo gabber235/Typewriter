@@ -4,9 +4,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * The work reads did on a graph, counted for whoever pinned them by the kind of key each step touched, so an operation
- * can say what it cost in graph steps instead of time, and which kinds of query that work went to. Reads of one pin may
- * run on several threads at once, so the counts are atomic. Outside this module work is made only by [counted], which
+ * The work reads and advances did on a graph, counted for whoever pinned or advanced it by the kind of key each step
+ * touched, so an operation can say what it cost in graph steps instead of time, and which kinds of query that work went
+ * to. Reads of one pin may run on several threads at once, so the counts are atomic. Outside this module work is made only by [counted], which
  * always hands it to a recorder, so no count is dropped unseen.
  */
 class GraphWork
@@ -17,11 +17,10 @@ class GraphWork
         @Volatile
         private var closed = false
 
-        /** What the reads did so far, over every kind of key. */
-        fun counts(): Counts =
-            byKind.values.map(Tally::counts).fold(Counts(0, 0, 0, 0)) { sum, it -> sum + it }
+        /** What the reads and advances did so far, over every kind of key. */
+        fun counts(): Counts = byKind.values.map(Tally::counts).fold(Counts()) { sum, it -> sum + it }
 
-        /** What the reads did so far, per kind of key: the simple name of the key's class. */
+        /** What the reads and advances did so far, per kind of key: the simple name of the key's class. */
         fun countsByKind(): Map<String, Counts> =
             buildMap {
                 byKind.forEach { (kind, tally) ->
@@ -31,7 +30,9 @@ class GraphWork
 
         internal fun computed(key: GraphKey<*>) = tallyOf(key).computed.incrementAndGet()
 
-        internal fun verified(key: GraphKey<*>) = tallyOf(key).verified.incrementAndGet()
+        internal fun cleaned(key: GraphKey<*>) = tallyOf(key).cleaned.incrementAndGet()
+
+        internal fun dirtied(key: GraphKey<*>) = tallyOf(key).dirtied.incrementAndGet()
 
         internal fun walked(key: GraphKey<*>) = tallyOf(key).walked.incrementAndGet()
 
@@ -50,15 +51,22 @@ class GraphWork
 
         private class Tally {
             val computed = AtomicLong()
-            val verified = AtomicLong()
+            val cleaned = AtomicLong()
+            val dirtied = AtomicLong()
             val walked = AtomicLong()
             val read = AtomicLong()
 
-            fun counts() = Counts(computed.get(), verified.get(), walked.get(), read.get())
+            fun counts() = Counts(computed.get(), cleaned.get(), dirtied.get(), walked.get(), read.get())
         }
 
         private operator fun Counts.plus(other: Counts) =
-            Counts(computed + other.computed, verified + other.verified, walked + other.walked, read + other.read)
+            Counts(
+                computed + other.computed,
+                cleaned + other.cleaned,
+                dirtied + other.dirtied,
+                walked + other.walked,
+                read + other.read,
+            )
 
         companion object {
             /**
@@ -81,15 +89,17 @@ class GraphWork
 
         data class Counts(
             /** Queries that ran their compute, also when the result turned out equal. */
-            val computed: Long,
-            /** Memos found unchanged at a new revision without running their compute, each once per revision. */
-            val verified: Long,
+            val computed: Long = 0,
+            /** Results a change marked that were found unchanged without running their compute, each once per revision. */
+            val cleaned: Long = 0,
+            /** Edges an advance marked as possibly changed, each once until a read cleans it. */
+            val dirtied: Long = 0,
             /** Keys a walk of what a query read visited. */
-            val walked: Long,
+            val walked: Long = 0,
             /**
              * Reads a caller or a running query made through the graph, each one, also of a memo already current, so a
              * loop over many keys inside one compute costs what it reads.
              */
-            val read: Long,
+            val read: Long = 0,
         )
     }
