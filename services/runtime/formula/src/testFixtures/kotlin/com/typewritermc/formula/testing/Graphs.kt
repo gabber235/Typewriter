@@ -1,5 +1,7 @@
 package com.typewritermc.formula.testing
 
+import com.typewritermc.formula.graph.EachTable
+import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
@@ -8,6 +10,7 @@ import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Row
+import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import java.util.concurrent.ConcurrentHashMap
@@ -29,18 +32,98 @@ data class Cell(
 
 /** The cells as a table: a cell's name split at "/" is its path, so "quest/a" sits under the prefix ["quest"]. */
 object CellTable : InputTable<Cells, String, Int> {
-    override fun row(
+    override fun read(
         environment: Cells,
         key: String,
     ): Int? = environment[key]
 
-    override fun rows(environment: Cells): Map<String, Int> = environment
+    override fun readAll(environment: Cells): Map<String, Int> = environment
 
     override fun path(key: String): List<Any> = key.split("/")
 }
 
 /** The row of [CellTable] named [name]. */
 fun row(name: String): Row<Cells, String, Int> = Row(CellTable, name)
+
+/**
+ * Builds derived tables and sums over tables that count their own work, so a test observes from outside the graph which
+ * rows were derived and which rows a sum applied. Two tables or sums of one bench with the same name are the same key.
+ */
+class TableBench {
+    private val derived = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
+    private val applied = ConcurrentHashMap<String, AtomicInteger>()
+
+    /** A table whose row under a key is [derive] of [source]'s row under it, absent where [derive] gives null. */
+    fun <S : Any> each(
+        name: String,
+        source: Table<Cells, String, S>,
+        derive: QueryReads<Cells>.(key: String, row: S) -> Int?,
+    ): EachTable<Cells, String, S, Int> = Derived(name, this, source, derive)
+
+    /** The sum of the rows of [table] under [prefix]. */
+    fun sum(
+        name: String,
+        table: Table<Cells, String, Int>,
+        prefix: List<Any> = emptyList(),
+    ): Fold<Cells, String, Int, Int> = Sum(name, this, table, prefix)
+
+    /** The keys of every row [table] derived, in every graph and fork, one entry per derivation. */
+    fun derived(table: EachTable<Cells, String, *, Int>): List<String> = derived[(table as Derived<*>).name].orEmpty()
+
+    /** How many rows [sum] added or removed, in every graph and fork. */
+    fun applied(sum: Fold<Cells, String, Int, Int>): Int = applied[(sum as Sum).name]?.get() ?: 0
+
+    private class Derived<S : Any>(
+        val name: String,
+        private val bench: TableBench,
+        override val source: Table<Cells, String, S>,
+        private val body: QueryReads<Cells>.(String, S) -> Int?,
+    ) : EachTable<Cells, String, S, Int> {
+        context(reads: QueryReads<Cells>)
+        override fun derive(
+            key: String,
+            row: S,
+        ): Int? {
+            bench.derived.computeIfAbsent(name) { CopyOnWriteArrayList() } += key
+            return reads.body(key, row)
+        }
+
+        override fun equals(other: Any?): Boolean = other is Derived<*> && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+
+    private class Sum(
+        val name: String,
+        private val bench: TableBench,
+        override val table: Table<Cells, String, Int>,
+        override val prefix: List<Any>,
+    ) : Fold<Cells, String, Int, Int> {
+        override val empty: Int = 0
+
+        override fun add(
+            total: Int,
+            key: String,
+            row: Int,
+        ): Int = total + row.also { count() }
+
+        override fun remove(
+            total: Int,
+            key: String,
+            row: Int,
+        ): Int = total - row.also { count() }
+
+        private fun count() = bench.applied.computeIfAbsent(name) { AtomicInteger() }.incrementAndGet()
+
+        override fun equals(other: Any?): Boolean = other is Sum && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+}
 
 /** A query's own failure, as a provider would throw it. */
 class ProbeFailure(

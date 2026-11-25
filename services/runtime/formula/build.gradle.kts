@@ -9,6 +9,8 @@ plugins {
 dependencies {
     api(project(":typewriter-api"))
     implementation(project(":internal-utils"))
+    // Persistent maps: derived tables and folds keep their rows across revisions and forks without copying them.
+    implementation(libs.kotlin.collections.immutable)
     testImplementation(libs.kotest.property)
     // The tests' code records and providers get real bindings and invocations.
     kspTestFixtures(project(":typewriter-codegen"))

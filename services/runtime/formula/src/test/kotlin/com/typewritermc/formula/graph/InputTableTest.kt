@@ -62,17 +62,17 @@ val InputTableTest by testSuite {
         bench.runs(total) shouldBe 2
     }
 
-    test("the change log lists the keys under a prefix that changed after a revision") {
+    test("the change log lists the rows under a prefix that changed after a revision, with their values now") {
         val graph = TrackedGraph(cells("quest/a" to 1, "quest/b" to 2, "other/c" to 3))
         val start = graph.revision
         graph.changeRows("quest/a" to 5)
         val middle = graph.revision
         graph.changeRows("other/c" to 30, "quest/b" to null)
         val reads = graph.pin(GraphWork())
-        reads.changedKeys(CellTable, listOf("quest"), since = start) shouldBe setOf("quest/a", "quest/b")
-        reads.changedKeys(CellTable, listOf("quest"), since = middle) shouldBe setOf("quest/b")
-        reads.changedKeys(CellTable, since = middle) shouldBe setOf("quest/b", "other/c")
-        reads.changedKeys(CellTable, since = graph.revision) shouldBe emptySet()
+        reads.changes(CellTable, listOf("quest"), since = start) shouldBe mapOf("quest/a" to 5, "quest/b" to null)
+        reads.changes(CellTable, listOf("quest"), since = middle)?.keys shouldBe setOf("quest/b")
+        reads.changes(CellTable, since = middle)?.keys shouldBe setOf("quest/b", "other/c")
+        reads.changes(CellTable, since = graph.revision)?.keys shouldBe emptySet()
     }
 
     test("the change log answers nothing for a revision older than what it keeps") {
@@ -83,8 +83,8 @@ val InputTableTest by testSuite {
         val middle = graph.revision
         graph.changeRows("quest/c" to 4)
         val reads = graph.pin(GraphWork())
-        reads.changedKeys(CellTable, since = start).shouldBeNull()
-        reads.changedKeys(CellTable, since = middle) shouldBe setOf("quest/c")
+        reads.changes(CellTable, since = start)?.keys.shouldBeNull()
+        reads.changes(CellTable, since = middle)?.keys shouldBe setOf("quest/c")
     }
 
     test("a reset forgets the change log") {
@@ -92,8 +92,12 @@ val InputTableTest by testSuite {
         val start = graph.revision
         graph.changeRows("quest/a" to 2)
         graph.reset(cells("quest/a" to 2))
-        graph.pin(GraphWork()).changedKeys(CellTable, since = start).shouldBeNull()
-        graph.pin(GraphWork()).changedKeys(CellTable, since = graph.revision) shouldBe emptySet()
+        graph
+            .pin(GraphWork())
+            .changes(CellTable, since = start)
+            ?.keys
+            .shouldBeNull()
+        graph.pin(GraphWork()).changes(CellTable, since = graph.revision)?.keys shouldBe emptySet()
     }
 
     test("a fork lists the base's changes and its own, and the base only its own") {
@@ -101,8 +105,8 @@ val InputTableTest by testSuite {
         val start = graph.revision
         graph.changeRows("quest/a" to 2)
         val forked = graph.forkRows("quest/b" to 3)
-        forked.pin(GraphWork()).changedKeys(CellTable, since = start) shouldBe setOf("quest/a", "quest/b")
-        graph.pin(GraphWork()).changedKeys(CellTable, since = start) shouldBe setOf("quest/a")
+        forked.pin(GraphWork()).changes(CellTable, since = start)?.keys shouldBe setOf("quest/a", "quest/b")
+        graph.pin(GraphWork()).changes(CellTable, since = start)?.keys shouldBe setOf("quest/a")
     }
 
     test("a fork that adds a row reruns the readers of the keys under its prefix and reuses every other result") {
