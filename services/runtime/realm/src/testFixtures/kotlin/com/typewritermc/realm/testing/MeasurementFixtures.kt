@@ -148,6 +148,8 @@ data class CommitCost(
     val commitWork: GraphWork.Counts,
     /** The graph work of the check pass the commit started, as the realm's telemetry counts it. */
     val passWork: GraphWork.Counts,
+    /** Where the commit's and the pass's graph work went: steps per kind of query, the largest first. */
+    val workByQuery: List<Pair<String, Long>> = emptyList(),
 ) {
     /** All the graph work the commit caused. */
     val work: GraphWork.Counts get() = commitWork + passWork
@@ -156,8 +158,12 @@ data class CommitCost(
         "$label: commit $commit, pass $pass, graph reads during commit $graphReads, reply $replyBytes bytes " +
             "(findings $findingBytes, saved state ${replyBytes - findingBytes}), " +
             "evidence held $evidence, hints $hints, " +
-            "graph work ${work.total} (commit $commitWork, pass $passWork)"
+            "graph work ${work.total} (commit $commitWork, pass $passWork), " +
+            "most work on ${workByQuery.take(TOP_QUERIES).joinToString { (query, steps) -> "$query $steps" }}"
 }
+
+/** How many kinds of query a commit's printed cost names. */
+private const val TOP_QUERIES = 8
 
 /**
  * Starts the realm's checks with replies that carry their findings, as a running Realm does, settles them, and says
@@ -186,6 +192,7 @@ internal suspend fun RealmFixture.measuredCommit(
     val hintsBefore = hints
     val commitBefore = workCounted(COMMIT_WORK)
     val passBefore = workCounted(PASS_WORK)
+    val byQueryBefore = workByQuery(COMMIT_WORK + PASS_WORK)
     val (reply, commit) = measureTimedValue { commit(edit) }
     val saved = reply.shouldBeCommitted()
     val pass = measureTime { checks.drain() }
@@ -211,8 +218,24 @@ internal suspend fun RealmFixture.measuredCommit(
         hints = hints - hintsBefore,
         commitWork = workCounted(COMMIT_WORK) - commitBefore,
         passWork = workCounted(PASS_WORK) - passBefore,
+        workByQuery =
+            workByQuery(COMMIT_WORK + PASS_WORK)
+                .map { (query, steps) -> query to steps - byQueryBefore[query].orZero() }
+                .filter { it.second > 0 }
+                .sortedByDescending { it.second },
     )
 }
+
+/** Every step the realm's [operations] took on the graph so far, per kind of query, as its telemetry counts it. */
+private fun RealmFixture.workByQuery(operations: Set<String>): Map<String, Long> =
+    telemetry
+        .counts("typewriter.realm.graph_work", listOf("realm.operation", "query.kind"))
+        .filterKeys { (operation, _) -> operation in operations }
+        .entries
+        .groupBy({ (key, _) -> key[1].orEmpty() }, { it.value })
+        .mapValues { (_, steps) -> steps.sum() }
+
+private fun Long?.orZero(): Long = this ?: 0
 
 /** The operations of a commit: binding its names, installing its view and judging the findings of its reply. */
 private val COMMIT_WORK = setOf("commit.bind", "view.install", "commit.reply")
