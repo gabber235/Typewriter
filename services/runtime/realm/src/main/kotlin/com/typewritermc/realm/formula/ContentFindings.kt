@@ -35,7 +35,7 @@ internal data class ContentFindings(
                         skirout.editor.v1.type_catalog.ValuePath
                             .partial(),
                 )
-            reads.read(DynamicOf(resource)).failures.forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
+            hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
             if (reads.read(OwnerChain(resource)).loops) {
                 add(ContentFinding("scope_loop", "This resource is inside its own owner chain.", root))
             }

@@ -1,9 +1,11 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.realm.testing.NAME_KINDS
 import com.typewritermc.realm.testing.SeededSize
 import com.typewritermc.realm.testing.measureSeeded
 import com.typewritermc.realm.testing.medianReplyBytes
 import com.typewritermc.realm.testing.medianWork
+import com.typewritermc.realm.testing.medianWorkOn
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -39,6 +41,15 @@ val SeededRealmMeasurement by testSuite {
             withClue("added element graph work") { large.added.medianWork() shouldBeLessThanOrEqual small.added.medianWork() }
             withClue("renamed element graph work") { large.renamed.medianWork() shouldBeLessThanOrEqual small.renamed.medianWork() }
             withClue("removed element graph work") { large.removed.medianWork() shouldBeLessThanOrEqual small.removed.medianWork() }
+            mapOf(
+                "added" to (small.added to large.added),
+                "renamed" to (small.renamed to large.renamed),
+                "removed" to (small.removed to large.removed),
+            ).forEach { (edit, costs) ->
+                withClue("$edit element graph work on names") {
+                    costs.second.medianWorkOn(NAME_KINDS) shouldBeLessThanOrEqual costs.first.medianWorkOn(NAME_KINDS)
+                }
+            }
             withClue("value edit reply bytes") {
                 large.valueEdits.medianReplyBytes() shouldBeLessThanOrEqual small.valueEdits.medianReplyBytes()
             }

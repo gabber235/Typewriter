@@ -334,6 +334,23 @@ Scope has two directions:
 
 Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scope(contents)`, and exports its variables per instance. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
 
+A scope block says names with `resource(name, id)`, and builds a level from a list with `each` and `include` (decided 2026-11-26):
+
+```kotlin
+each(PageDraftType) { page ->
+    scopeContents { each(PageFields.elements.bind(page.id)) { el -> nameOf(el) } }
+}
+each(BookDraftType) { book ->
+    scopeContents { each(BookFields.pages.bind(book.id)) { page -> include(page.target) } }
+}
+```
+
+- **`each(list) { item -> }`** runs its block per item on its own. Over a list of the resource the hook runs for, adding, removing or renaming one item runs only that item's block again; over another resource's list every block runs whenever the hook does. An item whose value is unavailable says nothing, so a broken field drops only its own item.
+- **One level deep:** the block's receiver (`ItemScopeBuilder`) has `resource` and `include` and no `each`, so the type rules out nesting. A list inside each item still works through a plain `read` and loop, which reruns that one item's block. When the inner list is another resource's contents, as a book's pages are, `include` keeps it per item.
+- **`include(owner)`** makes the level also hold every name `owner`'s contents level holds. The book includes each page instead of walking its elements.
+- **Failures:** a hook that throws outside an item block adds nothing from that hook; an item block that throws drops only that item. Each is one `dynamic_failed` finding on the resource.
+- **Recompute:** the realm keeps what each resource root and each list item said as a row of one derived table, and indexes the rows by (level, name), by (level, resource) and by level for includes. A lookup reads one index row per level it visits, so a name changed elsewhere in a level reruns no formula and no hook.
+
 ## Lookup order
 
 Names resolve innermost first:
@@ -343,7 +360,7 @@ Names resolve innermost first:
 3. Each container, innermost first: the element's own `scope(::field)`, then its page's `scope(contents)`, then its book's `scope(contents)` (which includes the book's imports)
 4. Top level providers, such as `now` and `minecraft` (decided 2026-11-04); `minecraft.item.diamond` is a [domain](domains.md)
 
-The page level holds that page's elements and the book level holds all of them, so the same page wins; otherwise two elements with one name are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`). Element names need no uniqueness check.
+The page level holds that page's elements and the book level includes every page, so it holds all of them, and the same page wins. A level's own names and the names of every level it includes are one level: two entries for one name there are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`), whichever level each came from. Element names need no uniqueness check.
 
 Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. One producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies, so adding a link or an element never silently changes what a formula means. A producer that is not on every path gives a nullable record.
 

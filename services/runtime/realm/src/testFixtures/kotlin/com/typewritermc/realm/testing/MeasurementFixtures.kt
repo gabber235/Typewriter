@@ -261,6 +261,16 @@ private fun RealmFixture.workCounted(operations: Set<String>): GraphWork.Counts 
 /** The median graph work of these commits, so one run that met a cold cache does not move a gate. */
 fun List<CommitCost>.medianWork(): Long = map { it.work.total }.sorted()[size / 2]
 
+/** The median graph work these commits spent on the given [kinds] of query. */
+fun List<CommitCost>.medianWorkOn(kinds: Set<String>): Long =
+    map { cost -> cost.workByQuery.filter { (kind, _) -> kind in kinds }.sumOf { (_, steps) -> steps } }.sorted()[size / 2]
+
+/**
+ * The kinds of query that say what names mean: the hooks, the lookups, and the rows and index entries of what the hooks
+ * said, the realm's only derived table and indexes.
+ */
+val NAME_KINDS = setOf("DynamicOf", "NameAt", "RowOf", "EntriesOf", "IndexRow")
+
 /** The median size of these commits' replies. */
 fun List<CommitCost>.medianReplyBytes(): Int = map { it.replyBytes }.sorted()[size / 2]
 

@@ -69,6 +69,7 @@ import skirout.editor.v1.type_catalog.FieldPatternSegment
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -703,13 +704,19 @@ class CapturedAuthoringReads internal constructor(
             val use = (type?.value as? ResourceType.Complete)?.checked?.use?.named ?: return LocatedValue.Missing(location)
             return LocatedValue.Available(DataValue.named(use, DataValue.RecordWrapper(record.payload)))
         }
+        val segments = location.path.segments
         val result =
             DataValue.RecordWrapper(record.payload).locate(location.path) { step ->
-                val at = ValueLocation(resource = location.resource, path = step.at)
-                when (step) {
-                    is StructuralStep.Form -> observe(InputIdentity.Form(at))
-                    is StructuralStep.Membership -> observe(InputIdentity.Membership(at))
+                val next = segments[step.at.segments.size]
+                // Stepping into one item depends on that item's own row, present or gone, not on the collection's
+                // form, which lists every item: adding an item elsewhere in the list leaves this read alone.
+                if (next is PathSegment.ItemWrapper) {
+                    if (step is StructuralStep.Membership) {
+                        observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at.append(next))))
+                    }
+                    return@locate
                 }
+                observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at)))
             }
         return when (result) {
             is LocatedPortableValue.Value -> {

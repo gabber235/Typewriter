@@ -1,16 +1,26 @@
+@file:OptIn(GeneratedSdkApi::class)
+
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.AuthoredReads
+import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.FieldPath
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.append
+import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.text
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.discovery.DynamicHook
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.DynamicBuilder
 import com.typewritermc.formula.ExportBuilder
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.ItemScopeBuilder
 import com.typewritermc.formula.ScopeBuilder
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CheckedBinding
@@ -30,26 +40,43 @@ import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.ownershipRelations
 import com.typewritermc.realm.authoring.tracked
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.field
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RuleOrigin
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
-/** One level of names. Two resources under one name are an ambiguity where a formula uses it. */
-data class ScopeLevel(
-    val names: Map<String, List<ResourceId>>,
-) {
-    companion object {
-        val EMPTY = ScopeLevel(emptyMap())
-    }
+/** Which level of one resource's names a hook speaks to: one own field's scope, or the scope of its contents. */
+sealed interface ScopeTarget {
+    /** The scope of the resource's contents, which every resource it owns looks names up in. */
+    data object Contents : ScopeTarget
+
+    /** The scope of the own field [name], which only formulas below that field look names up in. */
+    data class Field(
+        val name: String,
+    ) : ScopeTarget
 }
 
-/** The levels a formula's names are looked up in, nearest first. */
-data class ScopeChain(
-    val levels: List<ScopeLevel>,
+/** What hooks said on one level: names, each with the resources it means, and the owners whose contents it includes. */
+data class LevelSaid(
+    val names: Map<String, Set<ResourceId>>,
+    val includes: Set<ResourceId>,
+)
+
+/**
+ * An `each` a hook declared over a list of its own resource: the [ordinal]th `each` of the [hook]th hook, for [target].
+ * Each item of [list] runs its block apart, as a row of [ScopeSaid].
+ */
+data class EachDeclaration(
+    val hook: Int,
+    val ordinal: Int,
+    val target: ScopeTarget,
+    val list: ValueLocation,
 )
 
 /** A hook that failed by itself on one resource. */
@@ -58,10 +85,13 @@ data class HookFailure(
     val message: String,
 )
 
-/** What every hook said about one resource: its own fields' scopes, its contents' scope, its export and its failures. */
+/**
+ * What every hook said about one resource outside the items of its own lists: the names and includes of each level,
+ * the lists whose items speak for themselves, its export and its failures.
+ */
 data class DynamicOutput(
-    val fieldScopes: Map<String, ScopeLevel>,
-    val contents: ScopeLevel,
+    val levels: Map<ScopeTarget, LevelSaid>,
+    val eaches: List<EachDeclaration>,
     val exports: ValueLocation?,
     val failures: List<HookFailure>,
 )
@@ -69,7 +99,8 @@ data class DynamicOutput(
 /**
  * What the hooks say about [resource]. A hook that fails by itself, through its own exception, a LinkageError or a
  * stack overflow, adds a failure and nothing else, so a broken extension costs one finding and the other hooks keep
- * working. Only cancellation, graph control and fatal JVM errors pass through.
+ * working. Only cancellation, graph control and fatal JVM errors pass through. The items of an `each` over a list of
+ * [resource] are not run here: each is a row of [ScopeSaid], so adding, removing or renaming one runs no hook again.
  */
 internal data class DynamicOf(
     val resource: ResourceId,
@@ -78,56 +109,73 @@ internal data class DynamicOf(
     override fun compute(): DynamicOutput {
         val authored = tracked()
         val output = DynamicOutputBuilder()
-        extensions.hooks.forEach { hook -> output.run(hook, authored, resource) }
+        extensions.hooks.forEachIndexed { index, hook -> output.run(index, hook, authored, resource, item = null) }
         return output.build()
     }
 }
 
-private class DynamicOutputBuilder {
-    private val fieldScopes = linkedMapOf<String, LevelBuilder>()
-    private val contents = LevelBuilder()
+/** The one item of one `each` a hook runs for: the item [item] of its [ordinal]th `each`. */
+internal data class ItemPick(
+    val ordinal: Int,
+    val item: ItemId,
+)
+
+/** Collects what hooks said about one resource, each hook kept apart until it finishes. */
+internal class DynamicOutputBuilder {
+    private val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
+    private val eaches = mutableListOf<EachDeclaration>()
     private var exports: ValueLocation? = null
     private val failures = mutableListOf<HookFailure>()
 
+    /** Runs the [index]th [hook] on [resource]; with [item], only that item's block says anything. */
     fun run(
+        index: Int,
         hook: DynamicHook,
         authored: CapturedAuthoringReads,
         resource: ResourceId,
+        item: ItemPick?,
     ) {
         val binding = authored.bindResource(ValueLocation.of(resource), hook.match) ?: return
-        val said = HookOutput(authored, resource)
+        val said = HookRun(authored, resource, index, item)
         runExtension({
             hook.run(said, binding)
-            said.fieldScopes.forEach { (field, level) -> fieldScopes.getOrPut(field) { LevelBuilder() }.addAll(level) }
-            contents.addAll(said.contents)
+            said.levels.forEach { (target, level) -> levels.getOrPut(target) { LevelBuilder() }.addAll(level) }
+            eaches += said.eaches
             said.exports?.let { exports = it }
         }) { failure -> failures += HookFailure(hook.origin, failure.message ?: failure::class.simpleName.orEmpty()) }
     }
 
-    fun build(): DynamicOutput = DynamicOutput(fieldScopes.mapValues { it.value.build() }, contents.build(), exports, failures)
+    fun build(): DynamicOutput = DynamicOutput(levels.mapValues { it.value.build() }, eaches, exports, failures)
 }
 
-/** What one hook said, kept apart until it finishes, so a hook that fails adds nothing. */
-private class HookOutput(
+/**
+ * What one run of hook [hook] said, kept apart until it finishes, so a hook that fails adds nothing. Without [item] it
+ * says what the hook says outside the items of its own lists. With [item] it says only what that item's block says.
+ */
+private class HookRun(
     private val reads: AuthoredReads,
-    val resource: ResourceId,
+    private val resource: ResourceId,
+    private val hook: Int,
+    private val item: ItemPick?,
 ) : DynamicBuilder,
     AuthoredReads by reads {
-    val fieldScopes = linkedMapOf<String, LevelBuilder>()
-    val contents = LevelBuilder()
+    val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
+    val eaches = mutableListOf<EachDeclaration>()
     var exports: ValueLocation? = null
+    private var ordinal = 0
 
     override fun scope(
         field: FieldPath,
         block: ScopeBuilder.() -> Unit,
     ) {
-        val key = field.path.rootField() ?: return
-        Names(reads, fieldScopes.getOrPut(key) { LevelBuilder() }).block()
+        val name = field.path.rootField() ?: return
+        Level(ScopeTarget.Field(name)).block()
     }
 
-    override fun scopeContents(block: ScopeBuilder.() -> Unit) = Names(reads, contents).block()
+    override fun scopeContents(block: ScopeBuilder.() -> Unit) = Level(ScopeTarget.Contents).block()
 
     override fun exports(block: ExportBuilder.() -> Unit) {
+        if (item != null) return
         val output = this
         object : ExportBuilder {
             override fun value(field: FieldPath) {
@@ -135,21 +183,78 @@ private class HookOutput(
             }
         }.block()
     }
+
+    private fun levelOf(target: ScopeTarget) = levels.getOrPut(target) { LevelBuilder() }
+
+    private inner class Level(
+        private val target: ScopeTarget,
+    ) : ScopeBuilder,
+        AuthoredReads by reads {
+        private val run = this@HookRun
+
+        override fun resource(
+            name: String,
+            id: ResourceId,
+        ) {
+            if (run.item == null) run.levelOf(target).add(name, id)
+        }
+
+        override fun include(owner: ResourceId) {
+            if (run.item == null) run.levelOf(target).include(owner)
+        }
+
+        override fun <T> each(
+            list: BoundPath<List<T>>,
+            block: ItemScopeBuilder.(T) -> Unit,
+        ) {
+            val at = run.ordinal++
+            val itemType = list.itemType()
+            val picked = run.item
+            when {
+                picked != null -> if (at == picked.ordinal) runItem(list.location, itemType, picked.item, block)
+                list.location.resource == run.resource -> run.eaches += EachDeclaration(run.hook, at, target, list.location)
+                else -> run.reads.members(boundCollectionPath(list.location)).forEach { runItem(list.location, itemType, it, block) }
+            }
+        }
+
+        private fun <T> runItem(
+            list: ValueLocation,
+            itemType: TypeUse,
+            id: ItemId,
+            block: ItemScopeBuilder.(T) -> Unit,
+        ) {
+            val value = run.reads.read(boundPath<T>(list.item(id), itemType)) as? Availability.Available ?: return
+            run.Item(target).block(value.value)
+        }
+    }
+
+    private inner class Item(
+        private val target: ScopeTarget,
+    ) : ItemScopeBuilder,
+        AuthoredReads by reads {
+        private val run = this@HookRun
+
+        override fun resource(
+            name: String,
+            id: ResourceId,
+        ) = run.levelOf(target).add(name, id)
+
+        override fun include(owner: ResourceId) = run.levelOf(target).include(owner)
+    }
 }
 
-private class Names(
-    reads: AuthoredReads,
-    private val level: LevelBuilder,
-) : ScopeBuilder,
-    AuthoredReads by reads {
-    override fun resource(
-        name: String,
-        id: ResourceId,
-    ) = level.add(name, id)
-}
+/** The type of each item of a list this path holds; a hook that runs `each` over anything else fails. */
+private fun BoundPath<*>.itemType(): TypeUse =
+    (expected as? TypeUse.NamedWrapper)
+        ?.value
+        ?.takeIf { it.definition == StandardTypes.list }
+        ?.arguments
+        ?.singleOrNull()
+        ?: throw IllegalArgumentException("each runs over a list, but ${location.path.text} holds another type.")
 
 private class LevelBuilder {
     private val names = linkedMapOf<String, LinkedHashSet<ResourceId>>()
+    private val includes = linkedSetOf<ResourceId>()
 
     fun add(
         name: String,
@@ -158,9 +263,16 @@ private class LevelBuilder {
         names.getOrPut(name) { linkedSetOf() } += id
     }
 
-    fun addAll(other: LevelBuilder) = other.names.forEach { (name, ids) -> ids.forEach { add(name, it) } }
+    fun include(owner: ResourceId) {
+        includes += owner
+    }
 
-    fun build(): ScopeLevel = ScopeLevel(names.mapValues { it.value.toList() })
+    fun addAll(other: LevelBuilder) {
+        other.names.forEach { (name, ids) -> ids.forEach { add(name, it) } }
+        includes += other.includes
+    }
+
+    fun build(): LevelSaid = LevelSaid(names.mapValues { it.value.toSet() }, includes.toSet())
 }
 
 /** The name of the first field of this path: the own field a formula below it belongs to. */
@@ -190,7 +302,7 @@ internal data class HoldsContent(
     override fun compute(): Boolean =
         reads.read(FormulasOf(resource)).isNotEmpty() ||
             reads.read(FitOf(resource)).isNotEmpty() ||
-            reads.read(DynamicOf(resource)).failures.isNotEmpty() ||
+            reads.read(HookFailures.row(resource)) != null ||
             reads.read(OwnerChain(resource)).loops
 }
 
@@ -232,21 +344,11 @@ internal data class OwnerChain(
     }
 }
 
-/** The scope levels at a formula: its own field's scope, then each owner's contents, nearest first. */
-internal data class ScopeAt(
-    val at: ValueLocation,
-) : RealmQuery<ScopeChain> {
-    context(reads: RealmReads)
-    override fun compute(): ScopeChain {
-        val own = at.path.rootField()?.let { reads.read(DynamicOf(at.resource)).fieldScopes[it] }
-        val levels = reads.read(OwnerChain(at.resource)).chain.map { reads.read(DynamicOf(it)).contents }
-        return ScopeChain(listOfNotNull(own) + levels)
-    }
-}
-
 /**
- * What [name] means at a formula: the resources at the nearest level that has it. The firewall between a scope and a
- * formula: a changed scope reruns this, and only a changed answer reruns the formula.
+ * What [name] means at a formula: the resources at the nearest level that has it, that level's own names and the names
+ * of every level it includes together. The firewall between a scope and a formula: a changed scope reruns this, and
+ * only a changed answer reruns the formula. It reads one row of each index per level it visits, so a name changed
+ * elsewhere in a level never reruns it.
  */
 internal data class NameAt(
     val at: ValueLocation,
@@ -255,11 +357,20 @@ internal data class NameAt(
     EvidenceEntry {
     context(reads: RealmReads)
     override fun compute(): List<ResourceId> =
-        reads
-            .read(ScopeAt(at))
-            .levels
-            .firstNotNullOfOrNull { it.names[name] }
-            .orEmpty()
+        levelsAt(at)
+            .firstNotNullOfOrNull { level ->
+                withIncludes(level)
+                    .flatMapTo(
+                        sortedSetOf(compareBy { it.value }),
+                    ) {
+                        reads
+                            .read(ScopeNames.row(it.named(name)))
+                            .orEmpty()
+                            .values
+                            .flatten()
+                    }.takeIf { it.isNotEmpty() }
+                    ?.toList()
+            }.orEmpty()
 
     /** One entry for the whole scope: a check that looked [name] up depends on its answer, not on every name beside it. */
     context(reads: RealmReads)

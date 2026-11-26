@@ -2,6 +2,7 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.with
 import com.typewritermc.realm.testing.BrokenDynamics
+import com.typewritermc.realm.testing.ItemFailingDynamics
 import com.typewritermc.realm.testing.UnlinkableDynamics
 import com.typewritermc.realm.testing.allFindingCodes
 import com.typewritermc.realm.testing.commit
@@ -9,12 +10,14 @@ import com.typewritermc.realm.testing.contentEvidence
 import com.typewritermc.realm.testing.contentJudged
 import com.typewritermc.realm.testing.contentSet
 import com.typewritermc.realm.testing.createEntry
+import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.formulaChecksSince
 import com.typewritermc.realm.testing.formulaLibrary
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.hookCatalog
+import com.typewritermc.realm.testing.hookRuns
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
 import com.typewritermc.realm.testing.meaningOf
@@ -110,6 +113,46 @@ val ScopeLookupTest by testSuite {
 
             meaningOf(lib.named("pair_user"), "twin") shouldBe listOf(lib.named("twin_a"))
             errorCodesOn(lib.named("pair_user")) shouldNotContain "formula_ambiguous_name"
+        }
+    }
+
+    test("renaming an element on another page of the book moves it to its new name") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(rename(lib.named("farmer"), "plower")).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "farmer").shouldBeEmpty()
+            meaningOf(lib.named("user"), "plower") shouldBe listOf(lib.named("farmer"))
+        }
+    }
+
+    test("deleting an element on another page of the book takes it out of scope") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(delete(lib.named("farmer"))).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "farmer").shouldBeEmpty()
+        }
+    }
+
+    test("renaming an element runs no hook of its page or its book again") {
+        withSetup(library, catalog = catalog) { lib ->
+            meaningOf(lib.named("user"), "farmer")
+            val owners = listOf("first", "second", "main").map(lib::named)
+            val before = owners.associateWith { hookRuns(it) }
+            commit(rename(lib.named("farmer"), "plower")).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "plower") shouldBe listOf(lib.named("farmer"))
+            owners.associateWith { hookRuns(it) } shouldBe before
+        }
+    }
+
+    test("adding an element runs no hook of its page again") {
+        withSetup(onePage, catalog = catalog) { page ->
+            meaningOf(page.named("naming"), "new_name").shouldBeEmpty()
+            val before = hookRuns(page.pageId)
+            commit(createEntry("new_name")).shouldBeCommitted()
+
+            meaningOf(page.named("naming"), "new_name").shouldNotBeEmpty()
+            hookRuns(page.pageId) shouldBe before
         }
     }
 
@@ -221,6 +264,21 @@ val ScopeLookupTest by testSuite {
             }
         withSetup(hooked, catalog = catalog) { page ->
             errorCodesOn(page.named("throw")) shouldBe listOf("dynamic_failed")
+            meaningOf(page.named("user"), "smith") shouldBe listOf(page.named("smith"))
+        }
+    }
+
+    test("an item block that throws gives one finding on its resource, and every other item keeps its names") {
+        val hooked =
+            setup("scope-item-throw") {
+                formulaPage {
+                    smith("explode")
+                    smith("smith")
+                    formula("user", entryRef, "smith")
+                }
+            }
+        withSetup(hooked, catalog = hookCatalog(ItemFailingDynamics)) { page ->
+            errorCodesOn(page.pageId) shouldBe listOf("dynamic_failed")
             meaningOf(page.named("user"), "smith") shouldBe listOf(page.named("smith"))
         }
     }

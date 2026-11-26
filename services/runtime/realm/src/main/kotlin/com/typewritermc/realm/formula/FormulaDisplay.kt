@@ -60,11 +60,16 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
     return Displayed(text.toString(), moved)
 }
 
-/** The name a formula at this location sees for [target]: the innermost scope level that lists it. Null when it is out of scope. */
+/** The name a formula at this location sees for [target]: the nearest level that holds it, with what that level includes. Null when it is out of scope. */
 context(reads: RealmReads)
 private fun ValueLocation.nameOf(target: ResourceId): String? =
-    reads.read(ScopeAt(this)).levels.firstNotNullOfOrNull { level ->
-        level.names.entries
-            .firstOrNull { target in it.value }
-            ?.key
+    levelsAt(this).firstNotNullOfOrNull { level ->
+        withIncludes(level)
+            .flatMap {
+                reads
+                    .read(ScopeHolders.row(HolderKey(it, target)))
+                    .orEmpty()
+                    .values
+                    .flatten()
+            }.minOrNull()
     }

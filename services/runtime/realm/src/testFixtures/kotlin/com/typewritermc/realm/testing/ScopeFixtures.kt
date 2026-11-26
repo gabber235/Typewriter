@@ -13,9 +13,11 @@ import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.library.PageDraftType
 import com.typewritermc.library.PageFields
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.catalog.CONTENT_RULE
+import com.typewritermc.realm.formula.DynamicOf
 import com.typewritermc.realm.formula.NameAt
 import com.typewritermc.realm.formula.NamedAs
 import com.typewritermc.realm.routeFixtureCatalog
@@ -132,6 +134,19 @@ object BrokenDynamics : DynamicProvider {
     override fun Dynamics.register(): Unit = error("The fixture dynamic provider broke.")
 }
 
+/** A page hook whose block for an element named `explode` throws, as one broken item of an extension's list might. */
+object ItemFailingDynamics : DynamicProvider {
+    override fun Dynamics.register() {
+        each(PageDraftType) { page ->
+            scopeContents {
+                each(PageFields.elements.bind(page.id)) { element ->
+                    if (read(ElementFields.name.bind(element.target)).orNull() == "explode") error("The fixture item hook broke.")
+                }
+            }
+        }
+    }
+}
+
 /** A dynamic provider whose register fails to link a class it needs. */
 object UnlinkableDynamics : DynamicProvider {
     override fun Dynamics.register(): Unit = throw NoClassDefFoundError("com/example/RemovedDynamicClass")
@@ -145,6 +160,9 @@ fun RealmFixture.meaningOf(
     resource: ResourceId,
     name: String,
 ): List<ResourceId> = readNow(NameAt(ValueLocation.of(resource, ValuePath.root.field("value")), name))
+
+/** How often the hooks of [resource] ran so far, in a check pass or in a commit's binding. */
+internal fun RealmFixture.hookRuns(resource: ResourceId): Long = graphRuns.runsOf(DynamicOf(resource))
 
 /** What a formula gets when it names [resource]: its export's type, or a Ref to its type. */
 fun RealmFixture.namingType(resource: ResourceId): TypeUse? = readNow(NamedAs(resource))
