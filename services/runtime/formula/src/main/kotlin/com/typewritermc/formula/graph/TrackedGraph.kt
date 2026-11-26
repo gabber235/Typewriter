@@ -54,7 +54,9 @@ interface QueryReads<E> {
 
     /**
      * Everything [key] reads at this revision, transitively, without entering a key [stopAt] names. It reads [key]
-     * first, so its memos are current, and the caller depends on [key].
+     * first, so its memos are current. The caller depends on [key] and on every key the walk found but did not enter,
+     * the inputs and table parts and the results [stopAt] names, so it reads again whenever what the walk finds could
+     * change, also below a result that kept its value.
      */
     fun readsOf(
         key: Query<E, *>,
@@ -71,6 +73,18 @@ interface QueryReads<E> {
         prefix: List<Any> = emptyList(),
         since: Long,
     ): Map<K, V?>?
+
+    /**
+     * The keys of [table] under [prefix] whose rows may differ from their rows at revision [since], without deriving a
+     * row or recording a read: the rows logged as changed since, and for a derived table also the rows that may have
+     * changed and are not derived yet. Null when the graph no longer knows that far back, when the derived table never
+     * settled, or for an index, whose keys are known only once it files its source rows.
+     */
+    fun <K : Any> mayHaveChanged(
+        table: Table<E, K, *>,
+        prefix: List<Any> = emptyList(),
+        since: Long,
+    ): Set<K>?
 
     /**
      * Records a read of [Table.rows] of [table] under [prefix] without reading a row, for a reader that takes those
@@ -1015,7 +1029,7 @@ class TrackedGraph<E> private constructor(
                 @Suppress("UNCHECKED_CAST")
                 if (!found.add(dependency)) continue
                 frame.work.walked(dependency)
-                if (dependency is Query<*, *> && !stopAt(dependency)) pending += dependency as Query<E, *>
+                if (dependency is Query<*, *> && !stopAt(dependency)) pending += dependency as Query<E, *> else follow(dependency, frame)
             }
         }
         return found
@@ -1191,6 +1205,29 @@ class TrackedGraph<E> private constructor(
         ensureCurrent(frame.revision)
         @Suppress("UNCHECKED_CAST")
         return (inherited + own).associateWith { rowNow(table, it as K, frame) } as Map<K, V?>
+    }
+
+    /** What [QueryReads.mayHaveChanged] answers at [revision]. A fork adds its base's log, as [changes] does. */
+    @Suppress("UNCHECKED_CAST")
+    private fun <K : Any> mayHaveChanged(
+        table: Table<E, K, *>,
+        prefix: List<Any>,
+        since: Long,
+        revision: Long,
+    ): Set<K>? {
+        if (table is IndexTable<E, *, *, *, *>) return null
+        val pending = (table as? EachTable<E, *, *, *>)?.let(::stateOf)
+        val own =
+            synchronized(maps) {
+                ensureCurrent(revision)
+                if (since < logFloor || pending?.whole == true) return null
+                val log = logs[table]
+                val logged = if (log == null) emptyList() else log.since(since, prefix) ?: return null
+                logged + pending?.pending.orEmpty().filter { (table as EachTable<E, *, *, *>).pathOf(it).startsWith(prefix) }
+            }
+        val inherited = if (base == null) emptyList() else base.graph.logged(table, prefix, since) ?: return null
+        ensureCurrent(revision)
+        return (inherited + own).toSet() as Set<K>
     }
 
     /** What [QueryReads.follow] does on [frame]: a derived table settles first, then the read of its rows is recorded. */
@@ -1404,6 +1441,12 @@ class TrackedGraph<E> private constructor(
             since: Long,
         ): Map<K, V?>? = changes(table, prefix, since, top())
 
+        override fun <K : Any> mayHaveChanged(
+            table: Table<E, K, *>,
+            prefix: List<Any>,
+            since: Long,
+        ): Set<K>? = mayHaveChanged(table, prefix, since, revision)
+
         override fun follow(
             table: Table<E, *, *>,
             prefix: List<Any>,
@@ -1447,6 +1490,12 @@ class TrackedGraph<E> private constructor(
             prefix: List<Any>,
             since: Long,
         ): Map<K, V?>? = changes(table, prefix, since, this)
+
+        override fun <K : Any> mayHaveChanged(
+            table: Table<E, K, *>,
+            prefix: List<Any>,
+            since: Long,
+        ): Set<K>? = mayHaveChanged(table, prefix, since, revision)
 
         override fun follow(
             table: Table<E, *, *>,

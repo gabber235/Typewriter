@@ -25,6 +25,35 @@ val WatchTest by testSuite {
         }
     }
 
+    test("a watch names the rows its next poll could report without deriving any, also before its first poll") {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val watch = Watch(doubled)
+        val graph = TrackedGraph(cells("r/1" to 1, "r/2" to 2, "r/3" to 3))
+        watch.candidates(graph.pin(GraphWork())) shouldBe WatchCandidates(setOf("r/1", "r/2", "r/3"), whole = true)
+        tables.derived(doubled) shouldBe emptyList()
+        watch.poll(graph.pin(GraphWork()))
+        val derived = tables.derived(doubled).size
+        graph.changeRows("r/2" to 20, "r/new" to 1)
+        watch.candidates(graph.pin(GraphWork())) shouldBe WatchCandidates(setOf("r/2", "r/new"), whole = false)
+        tables.derived(doubled).size shouldBe derived
+        watch.poll(graph.pin(GraphWork())) shouldBe WatchReport.Changed(mapOf("r/2" to 40, "r/new" to 2))
+    }
+
+    test("a report the poller did not take is reported again with what changed since, and a taken one is not") {
+        val watch = Watch(CellTable)
+        val graph = TrackedGraph(cells("a" to 1))
+        watch.poll(graph.pin(GraphWork())) { true }
+        graph.changeRows("b" to 2)
+        watch.poll(graph.pin(GraphWork())) { false }
+        graph.changeRows("c" to 3)
+        var taken: WatchReport<String, Int>? = null
+        watch.poll(graph.pin(GraphWork())) { report -> taken = report; true }
+        taken shouldBe WatchReport.Changed(mapOf("b" to 2, "c" to 3))
+        watch.poll(graph.pin(GraphWork())) { report -> taken = report; true }
+        taken shouldBe WatchReport.Changed(emptyMap())
+    }
+
     test("a watch reports nothing when nothing under its prefix changed") {
         val watch = Watch(CellTable, listOf("quest"))
         val graph = TrackedGraph(cells("quest/a" to 1, "other/b" to 2))

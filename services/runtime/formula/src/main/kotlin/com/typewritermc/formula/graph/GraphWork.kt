@@ -142,6 +142,28 @@ class GraphWork
 
 /**
  * What kind of key this is, the one name work counts and telemetry use for it: the simple name of its class, or
- * `anonymous` for a class that has none.
+ * `anonymous` for a class that has none. A part of a table names its table too, as `RowOf(ScopeSaid)`, so work on one
+ * table counts apart from another's.
  */
-val GraphKey<*>.kind: String get() = javaClass.simpleName.ifEmpty { "anonymous" }
+val GraphKey<*>.kind: String
+    get() {
+        val table = tableOf(this) ?: return javaClass.simpleName.ifEmpty { "anonymous" }
+        return tableKinds.computeIfAbsent(table) { ConcurrentHashMap() }.computeIfAbsent(javaClass) {
+            "${javaClass.simpleName}(${table.javaClass.simpleName.ifEmpty { "anonymous" }})"
+        }
+    }
+
+/** The table [key] is a part of, if it is one. */
+private fun tableOf(key: GraphKey<*>): Any? =
+    when (key) {
+        is Row<*, *, *> -> key.table
+        is Rows<*, *, *> -> key.table
+        is Keys<*, *> -> key.table
+        is RowOf<*, *, *, *> -> key.table
+        is EntriesOf<*, *, *, *, *> -> key.index
+        is DerivedPart<*, *> -> key.table
+        else -> null
+    }
+
+/** The kind of each part of each table, built once, so counting a step builds no name. */
+private val tableKinds = ConcurrentHashMap<Any, ConcurrentHashMap<Class<*>, String>>()

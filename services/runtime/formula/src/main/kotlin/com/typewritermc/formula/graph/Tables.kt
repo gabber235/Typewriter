@@ -278,22 +278,50 @@ class Watch<E, K : Any, V : Any>(
     val table: Table<E, K, V>,
     val prefix: List<Any> = emptyList(),
 ) {
-    /** The revision of the last poll, or null before the first. */
+    /** The revision of the last poll whose report was taken, or null before the first. */
     private var polledAt: Long? = null
 
     /**
-     * What changed under [prefix] since the last poll, read at [reads]' revision. A poll at a revision older than the last
-     * one reports every row, so a watch never reports a change backwards as if it were forwards.
+     * The keys whose rows the next poll could report, without deriving any: what [QueryReads.mayHaveChanged] lists since
+     * the last taken poll, or, before the first or once the graph no longer knows, every key of a derived table's source
+     * and of any other table. A poller that reads those rows apart first, such as in parallel, leaves the poll nothing to
+     * derive.
      */
-    @Synchronized
-    fun poll(reads: QueryReads<E>): WatchReport<K, V> {
-        val since = polledAt?.takeIf { it <= reads.revision }
+    fun candidates(reads: QueryReads<E>): WatchCandidates<K> {
+        val since = synchronized(this) { polledAt?.takeIf { it <= reads.revision } }
+        since?.let { reads.mayHaveChanged(table, prefix, it) }?.let { return WatchCandidates(it, whole = false) }
+        @Suppress("UNCHECKED_CAST")
+        val keyed = (table as? EachTable<E, K, *, *>)?.source as Table<E, K, *>? ?: table
+        return WatchCandidates(reads.read(keyed.keys(prefix)), whole = true)
+    }
+
+    /**
+     * What changed under [prefix] since the last poll [take] took, read at [reads]' revision. [take] applies the report and
+     * says whether it took it; a report it did not take, as by a pass a newer revision overtook, is reported again with
+     * what changed since on the next poll. The watch is locked only while [take] runs, never while the poll reads. A poll
+     * at a revision older than the last taken one reports every row, so a watch never reports a change backwards as if it
+     * were forwards.
+     */
+    fun poll(
+        reads: QueryReads<E>,
+        take: (WatchReport<K, V>) -> Boolean = { true },
+    ): WatchReport<K, V> {
+        val since = synchronized(this) { polledAt?.takeIf { it <= reads.revision } }
         val changed = since?.let { reads.changes(table, prefix, it) }
         val report = if (changed != null) WatchReport.Changed(changed) else WatchReport.Whole(reads.read(table.rows(prefix)))
-        polledAt = reads.revision
+        synchronized(this) { if (take(report)) polledAt = reads.revision }
         return report
     }
 }
+
+/**
+ * The keys whose rows a [Watch.poll] could report: some of them changed or may have; when [whole], they are every key
+ * there may be a row under, so a row under any other key went.
+ */
+data class WatchCandidates<K : Any>(
+    val keys: Set<K>,
+    val whole: Boolean,
+)
 
 /** What one [Watch.poll] reports. */
 sealed interface WatchReport<out K : Any, out V : Any> {

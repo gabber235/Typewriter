@@ -1,6 +1,7 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.Cell
+import com.typewritermc.formula.testing.CellTable
 import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.Gate
 import com.typewritermc.formula.testing.ProbeFailure
@@ -277,6 +278,20 @@ val TrackedGraphTest by testSuite {
         graph.change("useA" to 0)
         graph.pin(GraphWork()).readsOf(parent) shouldBe setOf(child, Cell("useA"), Cell("b"))
         bench.runs(parent) shouldBe 1
+    }
+
+    test("a query that walked another's reads walks again when they change below a result that kept its value") {
+        val bench = QueryBench()
+        val child = bench.query("child") { if (read(Cell("useA")) == 1) read(Cell("a")) else read(Cell("b")) }
+        val parent = bench.query("parent") { read(child) }
+        val found = bench.query("found") { readsOf(parent) }
+        val graph = TrackedGraph(cells("useA" to 1, "a" to 5, "b" to 5))
+        graph.read(found) shouldBe setOf(child, Cell("useA"), Cell("a"))
+        graph.change("useA" to 0)
+        graph.read(found) shouldBe setOf(child, Cell("useA"), Cell("b"))
+        graph.change("a" to 6)
+        graph.read(found)
+        bench.runs(found) shouldBe 2
     }
 
     test("work asked for its keys lists each result the graph gained, also an equal rerun and what a merged fork computed") {
@@ -590,6 +605,13 @@ val TrackedGraphTest by testSuite {
         }.kind shouldBe "anonymous"
     }
 
+    test("a part of a table names its table in its kind, so work on one table counts apart from another's") {
+        Row(CellTable, "a").kind shouldBe "Row(CellTable)"
+        Rows(CellTable).kind shouldBe "Rows(CellTable)"
+        RowOf(Doubled, "a").kind shouldBe "RowOf(Doubled)"
+        DerivedRows(Doubled).kind shouldBe "DerivedRows(Doubled)"
+    }
+
     test("a pin counts its work by the kind of key it computed, read or walked") {
         val onA = QueryBench().query("onA") { read(Cell("a")) ?: 0 }
         val graph = TrackedGraph(cells("a" to 1))
@@ -694,4 +716,15 @@ val TrackedGraphTest by testSuite {
         base.isCurrentFork(reset) shouldBe false
         TrackedGraph(cells("a" to 1)).isCurrentFork(base.forkWith("a" to 2)) shouldBe false
     }
+}
+
+/** A derived table that doubles each row of [CellTable]. */
+private data object Doubled : EachTable<Cells, String, Int, Int> {
+    override val source = CellTable
+
+    context(reads: QueryReads<Cells>)
+    override fun derive(
+        key: String,
+        row: Int,
+    ): Int = row * 2
 }
