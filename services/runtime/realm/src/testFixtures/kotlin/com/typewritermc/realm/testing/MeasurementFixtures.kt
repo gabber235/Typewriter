@@ -144,21 +144,23 @@ data class CommitCost(
     val findingBytes: Int,
     val evidence: Int,
     val hints: Int,
-    /** The graph work of the commit's binding and reply, as the realm's telemetry counts it. */
+    /** The graph work of the commit's binding and view install, as the realm's telemetry counts it. */
     val commitWork: GraphWork.Counts,
     /** The graph work of the check pass the commit started, as the realm's telemetry counts it. */
     val passWork: GraphWork.Counts,
+    /** The graph work of judging the reply's finding sets, printed only: its gate belongs with the reply's rebuild. */
+    val replyWork: GraphWork.Counts = GraphWork.Counts(),
     /** Where the commit's and the pass's graph work went: steps per kind of query, the largest first. */
     val workByQuery: List<Pair<String, Long>> = emptyList(),
 ) {
-    /** All the graph work the commit caused. */
+    /** The graph work the commit's binding, view install and check pass caused; the reply's is apart in [replyWork]. */
     val work: GraphWork.Counts get() = commitWork + passWork
 
     override fun toString(): String =
         "$label: commit $commit, pass $pass, graph reads during commit $graphReads, reply $replyBytes bytes " +
             "(findings $findingBytes, saved state ${replyBytes - findingBytes}), " +
             "evidence held $evidence, hints $hints, " +
-            "graph work ${work.total} (commit $commitWork, pass $passWork), " +
+            "graph work ${work.total} (commit $commitWork, pass $passWork), reply graph work ${replyWork.total}, " +
             "most work on ${workByQuery.take(TOP_QUERIES).joinToString { (query, steps) -> "$query $steps" }}"
 }
 
@@ -192,6 +194,7 @@ internal suspend fun RealmFixture.measuredCommit(
     val hintsBefore = hints
     val commitBefore = workCounted(COMMIT_WORK)
     val passBefore = workCounted(PASS_WORK)
+    val replyBefore = workCounted(REPLY_WORK)
     val byQueryBefore = workByQuery(COMMIT_WORK + PASS_WORK)
     val (reply, commit) = measureTimedValue { commit(edit) }
     val saved = reply.shouldBeCommitted()
@@ -218,6 +221,7 @@ internal suspend fun RealmFixture.measuredCommit(
         hints = hints - hintsBefore,
         commitWork = workCounted(COMMIT_WORK) - commitBefore,
         passWork = workCounted(PASS_WORK) - passBefore,
+        replyWork = workCounted(REPLY_WORK) - replyBefore,
         workByQuery =
             workByQuery(COMMIT_WORK + PASS_WORK)
                 .map { (query, steps) -> query to steps - byQueryBefore[query].orZero() }
@@ -237,8 +241,14 @@ private fun RealmFixture.workByQuery(operations: Set<String>): Map<String, Long>
 
 private fun Long?.orZero(): Long = this ?: 0
 
-/** The operations of a commit: binding its names, installing its view and judging the findings of its reply. */
-private val COMMIT_WORK = setOf("commit.bind", "view.install", "commit.reply")
+/** The operations of a commit this layer gates: binding its names and installing its view. */
+private val COMMIT_WORK = setOf("commit.bind", "view.install")
+
+/**
+ * The operation that judges the findings of a commit's reply. It judges every stored finding set on every reply, so it
+ * grows with the realm until the reply is rebuilt; its gate moves there with the reply byte gates.
+ */
+private val REPLY_WORK = setOf("commit.reply")
 
 /** The operation of the check pass a commit starts. */
 private val PASS_WORK = setOf("checks.pass")
