@@ -5,6 +5,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.reason
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
+import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.ViewReadHealth
 import com.typewritermc.realm.catalog.CheckPlan
 import com.typewritermc.realm.catalog.ExtensionCatalog
@@ -16,16 +17,20 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * The subjects every plan of these extensions finds on [resource], and the health of each plan whose discovery there did
- * not finish. Each plan reads the view only through a reader [newReads] gives it, so its reads and its health are its
- * own. [holdsContent] says whether the resource has something for the content rule to report. Realm wide plans find
- * nothing here; [realmSubjects] gives theirs.
+ * The subjects every plan of these extensions finds at the authored node [at], whose own row is [shape], and the health
+ * of each plan whose discovery there did not finish. A resource root finds the subjects of the whole resource (each,
+ * content, and a root that represents a plan's owner); any other node finds the occurrences it holds through its own
+ * nominal type, so adding an item discovers only that item's nodes. Each plan reads the view only through a reader
+ * [newReads] gives it, so its reads and its health are its own. [holdsContent] says whether the resource has something
+ * for the content rule to report. Realm wide plans find nothing here; [realmSubjects] gives theirs.
  */
-internal fun ExtensionCatalog.discoverSubjectsOn(
-    resource: ResourceId,
+internal fun ExtensionCatalog.discoverSubjectsAt(
+    at: ValueLocation,
+    shape: ValueShape,
     newReads: () -> CapturedAuthoringReads,
     holdsContent: () -> Boolean,
 ): Discovered {
+    val root = at.path.segments.isEmpty()
     val subjects = mutableListOf<CheckSubject>()
     val unfinished = linkedMapOf<RuleId, ViewReadHealth>()
     plans.forEach { plan ->
@@ -33,13 +38,11 @@ internal fun ExtensionCatalog.discoverSubjectsOn(
         subjects +=
             when (plan) {
                 is CheckPlan.Simple -> {
-                    reads.discoverOccurrences(plan.owned.recipe.owner.owner, resource).map { binding ->
-                        plan.subject(binding.location)
-                    }
+                    reads.occurrencesAt(plan.owned.recipe.owner.owner, at, shape).map { binding -> plan.subject(binding.location) }
                 }
 
                 is CheckPlan.Portable -> {
-                    reads.discoverOccurrences(plan.recipe.origin.owner, resource).flatMap { binding ->
+                    reads.occurrencesAt(plan.recipe.origin.owner, at, shape).flatMap { binding ->
                         if (!reads.matchesRepresentation(binding, plan.recipe.relativePath, plan.recipe.representationCondition)) {
                             emptyList()
                         } else {
@@ -51,11 +54,11 @@ internal fun ExtensionCatalog.discoverSubjectsOn(
                 }
 
                 is CheckPlan.Each<*> -> {
-                    listOfNotNull(reads.discoverResource(plan.type, resource)?.let { binding -> plan.subject(binding.location) })
+                    if (root) listOfNotNull(reads.discoverResource(plan.type, at.resource)?.let { plan.subject(it.location) }) else emptyList()
                 }
 
                 is CheckPlan.Content -> {
-                    if (holdsContent()) listOf(plan.subject(ValueLocation.of(resource))) else emptyList()
+                    if (root && holdsContent()) listOf(plan.subject(at)) else emptyList()
                 }
 
                 is CheckPlan.Realm, is CheckPlan.RegistrationFailure, is CheckPlan.DiscoveryFailure -> {
@@ -72,16 +75,16 @@ internal fun ExtensionCatalog.discoverSubjectsOn(
 
 /**
  * The realm wide subjects of these extensions: one per realm and registration failure plan, and one discovery failure
- * per rule whose discovery did not finish on some resource, with [unfinished]'s health of each resource it did not
- * finish on together, in resource order.
+ * per rule whose discovery did not finish at some node, with [unfinished]'s health of each node it did not finish at
+ * together, in node order.
  */
-internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<ResourceId, ViewReadHealth>>): SubjectDiscovery {
+internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<ValueLocation, ViewReadHealth>>): SubjectDiscovery {
     val subjects = mutableListOf<CheckSubject>()
     plans.forEach { plan ->
         if (plan is CheckPlan.Realm || plan is CheckPlan.RegistrationFailure) subjects += plan.subject(REALM_SUBJECT_KEY)
         val health = unfinished[plan.rule] ?: return@forEach
         val diagnostics = CheckRunDiagnostics.of(plan.rule, "discovery")
-        val outcome = health.toSortedMap(compareBy { it.value }).values.merged().outcome(plan.rule.origin, diagnostics)
+        val outcome = health.toSortedMap(compareBy({ it.resource.value }, { it.path.toString() })).values.merged().outcome(plan.rule.origin, diagnostics)
         val findings =
             if (outcome is CheckOutcome.IncompleteWrapper) {
                 listOf(diagnostics.error(plan.rule.origin, "check_discovery_incomplete", outcome.reason, at = null))
@@ -93,7 +96,7 @@ internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<Resource
     return SubjectDiscovery(subjects, unfinished.keys)
 }
 
-/** What discovery found on one resource: its subjects, and the health of each rule whose discovery there did not finish. */
+/** What discovery found at one node: its subjects, and the health of each rule whose discovery there did not finish. */
 internal data class Discovered(
     val subjects: List<CheckSubject>,
     val unfinished: Map<RuleId, ViewReadHealth>,

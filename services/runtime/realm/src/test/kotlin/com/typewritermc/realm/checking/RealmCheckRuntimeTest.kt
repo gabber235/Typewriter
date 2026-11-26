@@ -24,7 +24,6 @@ import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.TEXT_USE
 import com.typewritermc.realm.authoring.TestDraft
 import com.typewritermc.realm.authoring.TestDraftType
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.conflicts
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
@@ -174,17 +173,6 @@ val RealmCheckRuntimeTest by testSuite {
                     RepresentationTemplate.createMapping(
                         key = duplicateMapKeyParameter.template,
                         value = duplicateMapValueParameter.template,
-                    ),
-            ),
-        )
-
-    val discoveryLocationForTest =
-        ValueLocation.of(
-            ResourceId(value = "typewriter.discovery"),
-            ValuePath(
-                segments =
-                    listOf(
-                        PathSegment.createField(name = "subjects"),
                     ),
             ),
         )
@@ -703,33 +691,6 @@ val RealmCheckRuntimeTest by testSuite {
                 realm.views.read { it.facts.conflicts(evidence) }.isEmpty() shouldBe true
                 realm.commit(rename(firstResource, "renamed")).shouldBeCommitted()
                 realm.views.read { it.facts.conflicts(evidence) }.isNotEmpty() shouldBe true
-            }
-        }
-    }
-
-    test("bounded subject discovery publishes a failure and blocks captured coverage without dropping partial subjects") {
-        runTest {
-            val catalog = DefinitionCatalog(TEST_DEFINITIONS, configuration = portableNameRule(nameIsNotEmpty()))
-            checking(
-                catalog,
-                mapOf(firstResource to record(name = "valid")),
-                StandardTestDispatcher(testScheduler),
-                readLimits = ViewReadLimits(maxOccurrenceValues = 1),
-            ) { realm, runtime ->
-                runtime.settle()
-
-                val current = runtime.findings()
-                current.any { it.ticket.instance.location == location(firstResource, "name") } shouldBe true
-                val discovery = current.single { it.ticket.instance.location == discoveryLocationForTest }
-                discovery.outcome.shouldBeInstanceOf<CheckOutcome.IncompleteWrapper>()
-                discovery.findings.map { it.code } shouldBe listOf("check_discovery_incomplete")
-
-                val captured = realm.views.capture().use { runtime.evaluateCapture(it.root) }
-                captured.complete shouldBe false
-                captured.results.any { it.ticket.instance.location == location(firstResource, "name") } shouldBe true
-                captured.results.any {
-                    it.ticket.instance.location == discoveryLocationForTest && it.outcome is CheckOutcome.IncompleteWrapper
-                } shouldBe true
             }
         }
     }

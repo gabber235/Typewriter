@@ -85,11 +85,10 @@ internal suspend fun checking(
     catalog: DefinitionCatalog,
     seed: Map<ResourceId, AuthoringRecord>,
     dispatcher: CoroutineDispatcher,
-    readLimits: ViewReadLimits = ViewReadLimits(),
     selectionPredicates: SelectionPredicateEvaluator = RealmSelectionPredicateEvaluator(),
     test: suspend (RealmFixture, RealmCheckRuntime) -> Unit,
 ) {
-    RealmFixture.of(catalog, seed, services = RealmServices(selectionPredicates, readLimits, checkingServices().names)).use { realm ->
+    RealmFixture.of(catalog, seed, services = RealmServices(selectionPredicates, ViewReadLimits(), checkingServices().names)).use { realm ->
         val runtime = RealmCheckRuntime(realm.views, realm.telemetry.telemetry, dispatcher)
         realm.findings = runtime::findings
         try {

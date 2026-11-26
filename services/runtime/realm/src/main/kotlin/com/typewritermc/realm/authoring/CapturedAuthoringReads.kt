@@ -89,7 +89,6 @@ fun interface SelectionPredicateEvaluator {
 data class ViewReadLimits(
     val maxReads: Long = 100_000,
     val maxSelectionCandidates: Long = 100_000,
-    val maxOccurrenceValues: Long = 500_000,
     val maxCheckTuples: Long = 100_000,
 )
 
@@ -498,70 +497,28 @@ class CapturedAuthoringReads internal constructor(
     }
 
     /**
-     * Every place in [resource] that represents [owner]: its root and each nested value, in value order. Its limit counts
-     * the values of this resource alone, so discovering one resource costs what that resource holds.
+     * The bindings of the authored node at [at] that represent [owner]: a resource root through the type its
+     * configuration gives, a nested value through each nominal type its own row [shape] says it holds, outermost first.
+     * It reads that node alone, so discovering one node costs what that node holds.
      */
-    fun discoverOccurrences(
+    internal fun occurrencesAt(
         owner: TypeDefinitionId,
-        resource: ResourceId,
+        at: ValueLocation,
+        shape: ValueShape,
     ): List<DraftBinding> {
-        observeResource(resource)
         observe(InputIdentity.Catalog(catalog))
-        val occurrences = mutableListOf<DraftBinding>()
-        var inspected = 0L
-
-        fun visit(
-            resource: ResourceId,
-            value: DataValue,
-            at: ValueLocation,
-        ) {
-            if (++inspected > limits.maxOccurrenceValues) {
-                markIncomplete("occurrence discovery limit exceeded")
-                return
-            }
-            when (value) {
-                is DataValue.NamedWrapper -> {
-                    observe(InputIdentity.Form(at))
-                    val checked =
-                        value.actualType
-                            .takeIf { it.definition.couldRepresent(owner) }
-                            ?.let { resolve(it.use, at) }
-                    if (checked != null && checked.represents(owner)) {
-                        occurrences += DraftBinding(catalog, readContext, at, ResourceType.Complete(checked))
-                    }
-                    visit(resource, value.payload, at)
-                }
-
-                is DataValue.RecordWrapper -> {
-                    value.fields.forEach { field -> visit(resource, field.value, at.field(field.name)) }
-                }
-
-                is DataValue.ListValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.items.forEach { visit(resource, it.value, at.item(it.id)) }
-                }
-
-                is DataValue.SetValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.items.forEach { visit(resource, it.value, at.item(it.id)) }
-                }
-
-                is DataValue.MapValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.rows.forEach { row ->
-                        visit(resource, row.key, at.item(row.id).mapKey())
-                        visit(resource, row.value, at.item(row.id).mapValue())
-                    }
-                }
-
-                else -> {}
-            }
+        if (at.path.segments.isEmpty()) {
+            observeResource(at.resource)
+            val record = view.resources[at.resource] ?: return emptyList()
+            if (!representsAuthored(record.configuration, owner)) return emptyList()
+            return listOfNotNull(resourceBinding(at.resource, record))
         }
-        val record = view.resources[resource] ?: return occurrences
-        val root = ValueLocation.of(resource)
-        if (representsAuthored(record.configuration, owner)) resourceBinding(resource, record)?.let { occurrences += it }
-        record.fields.forEach { field -> visit(resource, field.value, root.field(field.name)) }
-        return occurrences
+        observe(InputIdentity.Form(at))
+        return generateSequence(shape as? ValueShape.Named) { it.inner as? ValueShape.Named }
+            .mapNotNull { named ->
+                val checked = named.type.takeIf { it.definition.couldRepresent(owner) }?.let { resolve(it.use, at) }
+                checked?.takeIf { it.represents(owner) }?.let { DraftBinding(catalog, readContext, at, ResourceType.Complete(it)) }
+            }.toList()
     }
 
     /** [resource]'s root bound to its type when [type] matches it, else null. */

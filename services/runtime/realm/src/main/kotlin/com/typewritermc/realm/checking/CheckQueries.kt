@@ -1,6 +1,5 @@
 package com.typewritermc.realm.checking
 
-import com.typewritermc.authoring.of
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.Fold
@@ -30,11 +29,11 @@ import skirout.editor.v1.checking.FindingStatus
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.type_catalog.RuleId
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.kernel.v1.resource_id.ResourceId
+import skirout.editor.v1.type_catalog.ValuePath
 
 /**
- * The check subjects of each resource, one row per resource root, left out where it has none: what every plan
- * discovers on it through tracked readers, so a commit rediscovers only the resources whose reads it changed.
+ * The check subjects at each authored node, left out where it has none: what every plan discovers there through
+ * tracked readers, so a commit rediscovers only the nodes whose reads it changed, such as the nodes of one added item.
  */
 internal data object SubjectsOf : EachTable<RealmEnvironment, ValueLocation, ValueShape, Discovered> {
     override val source = AuthoredValues
@@ -44,33 +43,32 @@ internal data object SubjectsOf : EachTable<RealmEnvironment, ValueLocation, Val
         key: ValueLocation,
         row: ValueShape,
     ): Discovered? {
-        if (key.path.segments.isNotEmpty()) return null
-        val discovered = extensions.discoverSubjectsOn(key.resource, { tracked() }) { reads.read(HoldsContent(key.resource)) }
+        val discovered = extensions.discoverSubjectsAt(key, row, { tracked() }) { reads.read(HoldsContent(key.resource)) }
         return discovered.takeUnless { it.subjects.isEmpty() && it.unfinished.isEmpty() }
     }
 }
 
 /**
- * Per rule whose discovery did not finish on some resource, the health of each resource it did not finish on. A commit
- * folds in only the resources it rediscovered; unfinished discovery is rare, so copying its few entries costs little.
+ * Per rule whose discovery did not finish at some node, the health of each node it did not finish at. A commit folds in
+ * only the nodes it rediscovered; unfinished discovery is rare, so copying its few entries costs little.
  */
 internal data object UnfinishedDiscovery :
-    Fold<RealmEnvironment, ValueLocation, Discovered, Map<RuleId, Map<ResourceId, ViewReadHealth>>> {
+    Fold<RealmEnvironment, ValueLocation, Discovered, Map<RuleId, Map<ValueLocation, ViewReadHealth>>> {
     override val table = SubjectsOf
-    override val empty: Map<RuleId, Map<ResourceId, ViewReadHealth>> = emptyMap()
+    override val empty: Map<RuleId, Map<ValueLocation, ViewReadHealth>> = emptyMap()
 
     override fun add(
-        total: Map<RuleId, Map<ResourceId, ViewReadHealth>>,
+        total: Map<RuleId, Map<ValueLocation, ViewReadHealth>>,
         key: ValueLocation,
         row: Discovered,
-    ) = row.unfinished.entries.fold(total) { sum, (rule, health) -> sum + (rule to sum[rule].orEmpty() + (key.resource to health)) }
+    ) = row.unfinished.entries.fold(total) { sum, (rule, health) -> sum + (rule to sum[rule].orEmpty() + (key to health)) }
 
     override fun remove(
-        total: Map<RuleId, Map<ResourceId, ViewReadHealth>>,
+        total: Map<RuleId, Map<ValueLocation, ViewReadHealth>>,
         key: ValueLocation,
         row: Discovered,
     ) = row.unfinished.keys.fold(total) { sum, rule ->
-        val left = sum[rule].orEmpty() - key.resource
+        val left = sum[rule].orEmpty() - key
         if (left.isEmpty()) sum - rule else sum + (rule to left)
     }
 }
@@ -90,13 +88,11 @@ internal data class SubjectOf(
 ) : RealmQuery<CheckSubject?> {
     context(reads: RealmReads)
     override fun compute(): CheckSubject? {
-        val subjects =
-            if (instance.location.realmWide) {
-                reads.read(RealmSubjects).subjects
-            } else {
-                reads.read(SubjectsOf.row(ValueLocation.of(instance.location.resource)))?.subjects.orEmpty()
-            }
-        return subjects.firstOrNull { it.id == instance }
+        if (instance.location.realmWide) return reads.read(RealmSubjects).subjects.firstOrNull { it.id == instance }
+        // A subject sits at the node that found it or, for a portable rule, below it: the nearest row that lists it.
+        return instance.location.selfAndAncestors().firstNotNullOfOrNull { node ->
+            reads.read(SubjectsOf.row(node))?.subjects?.firstOrNull { it.id == instance }
+        }
     }
 }
 
@@ -133,9 +129,9 @@ internal data class Found(
 }
 
 /**
- * The findings of every check whose subject a resource holds, by instance, one row per resource root with subjects.
- * A row is derived again only when one of its checks or its subjects may have changed, so a watch over it names the
- * resources whose findings a commit could change.
+ * The findings of every check whose subject a node found, by instance, one row per node with subjects. A row is derived
+ * again only when one of its checks or its subjects may have changed, so a watch over it names the nodes whose findings
+ * a commit could change.
  */
 internal data object CheckFindings : EachTable<RealmEnvironment, ValueLocation, Discovered, Map<CheckInstanceId, Found>> {
     override val source = SubjectsOf
@@ -146,6 +142,10 @@ internal data object CheckFindings : EachTable<RealmEnvironment, ValueLocation, 
         row: Discovered,
     ): Map<CheckInstanceId, Found>? = row.subjects.associate { it.id to reads.read(CheckFound(it.id)) }.ifEmpty { null }
 }
+
+/** [this] and every location above it in its resource, nearest first. */
+private fun ValueLocation.selfAndAncestors(): List<ValueLocation> =
+    (path.segments.size downTo 0).map { size -> copy(path = ValuePath(segments = path.segments.take(size))) }
 
 /** One check occurrence. The id is the whole key; a pass only asks for ids it discovered at its own revision. */
 internal data class CheckRun(
