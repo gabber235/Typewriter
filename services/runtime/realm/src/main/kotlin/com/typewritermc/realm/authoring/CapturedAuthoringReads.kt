@@ -497,8 +497,15 @@ class CapturedAuthoringReads internal constructor(
         }
     }
 
-    fun discoverOccurrences(owner: TypeDefinitionId): List<DraftBinding> {
-        observe(RESOURCE_SELECTION_INPUT)
+    /**
+     * Every place in [resource] that represents [owner]: its root and each nested value, in value order. Its limit counts
+     * the values of this resource alone, so discovering one resource costs what that resource holds.
+     */
+    fun discoverOccurrences(
+        owner: TypeDefinitionId,
+        resource: ResourceId,
+    ): List<DraftBinding> {
+        observeResource(resource)
         observe(InputIdentity.Catalog(catalog))
         val occurrences = mutableListOf<DraftBinding>()
         var inspected = 0L
@@ -550,25 +557,24 @@ class CapturedAuthoringReads internal constructor(
                 else -> {}
             }
         }
-        view.resources.entries.sortedBy { it.key.value }.forEach { (resource, record) ->
-            observeResource(resource)
-            val root = ValueLocation.of(resource)
-            if (representsAuthored(record.configuration, owner)) resourceBinding(resource, record)?.let { occurrences += it }
-            record.fields.forEach { field -> visit(resource, field.value, root.field(field.name)) }
-        }
+        val record = view.resources[resource] ?: return occurrences
+        val root = ValueLocation.of(resource)
+        if (representsAuthored(record.configuration, owner)) resourceBinding(resource, record)?.let { occurrences += it }
+        record.fields.forEach { field -> visit(resource, field.value, root.field(field.name)) }
         return occurrences
     }
 
-    fun <D> discoverResources(type: DraftType<D>): List<DraftBinding> {
-        observe(RESOURCE_SELECTION_INPUT)
+    /** [resource]'s root bound to its type when [type] matches it, else null. */
+    fun <D> discoverResource(
+        type: DraftType<D>,
+        resource: ResourceId,
+    ): DraftBinding? {
+        observeResource(resource)
         observe(InputIdentity.Catalog(catalog))
-        return view.resources.entries.sortedBy { it.key.value }.mapNotNull { (resource, record) ->
-            observeResource(resource)
-            val root = ValueLocation.of(resource)
-            observe(InputIdentity.Form(root))
-            if (typeCatalog.fits(record.configuration, type.match, owner = null) != Fit.YES) return@mapNotNull null
-            resourceBinding(resource, record)
-        }
+        val record = view.resources[resource] ?: return null
+        observe(InputIdentity.Form(ValueLocation.of(resource)))
+        if (typeCatalog.fits(record.configuration, type.match, owner = null) != Fit.YES) return null
+        return resourceBinding(resource, record)
     }
 
     fun health(): ViewReadHealth = ViewReadHealth(missing.toList(), failures.toList(), incomplete.toList())

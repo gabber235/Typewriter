@@ -258,6 +258,14 @@ private fun RealmFixture.workCounted(operations: Set<String>): GraphWork.Counts 
     )
 }
 
+/** Every graph step the realm took while [block] ran, over every operation, as its telemetry counts it. */
+internal suspend fun RealmFixture.graphWorkOf(block: suspend () -> Unit): Long {
+    fun total() = telemetry.counts("typewriter.realm.graph_work", listOf("graph.work")).values.sum()
+    val before = total()
+    block()
+    return total() - before
+}
+
 /** The median graph work of these commits, so one run that met a cold cache does not move a gate. */
 fun List<CommitCost>.medianWork(): Long = map { it.work.total }.sorted()[size / 2]
 
@@ -266,10 +274,12 @@ fun List<CommitCost>.medianWorkOn(kinds: Set<String>): Long =
     map { cost -> cost.workByQuery.filter { (kind, _) -> kind in kinds }.sumOf { (_, steps) -> steps } }.sorted()[size / 2]
 
 /**
- * The kinds of query that say what names mean: the hooks, the lookups, and the rows and index entries of what the hooks
- * said, the realm's only derived table and indexes.
+ * The kinds of query that say what names mean: the hooks, the lookups, the rows of what the hooks said, and the entries
+ * and rows of the indexes over them.
  */
-val NAME_KINDS = setOf("DynamicOf", "NameAt", "RowOf", "EntriesOf", "IndexRow")
+val NAME_KINDS =
+    setOf("DynamicOf", "NameAt", "RowOf(ScopeSaid)") +
+        listOf("ScopeNames", "ScopeHolders", "ScopeIncludes", "HookFailures").flatMap { listOf("EntriesOf($it)", "IndexRow($it)") }
 
 /** The median size of these commits' replies. */
 fun List<CommitCost>.medianReplyBytes(): Int = map { it.replyBytes }.sorted()[size / 2]

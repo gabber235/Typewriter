@@ -34,15 +34,18 @@ import com.typewritermc.realm.testing.computedVar
 import com.typewritermc.realm.testing.contentLink
 import com.typewritermc.realm.testing.createEntry
 import com.typewritermc.realm.testing.declares
+import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.graphLinkRuns
 import com.typewritermc.realm.testing.graphLinksOf
+import com.typewritermc.realm.testing.graphWorkOf
 import com.typewritermc.realm.testing.grewFrom
 import com.typewritermc.realm.testing.hookCatalog
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.marked
 import com.typewritermc.realm.testing.notOneRule
 import com.typewritermc.realm.testing.openCatalogLeases
 import com.typewritermc.realm.testing.plain
@@ -67,9 +70,11 @@ import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.inspectors.forAll
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.property.Arb
@@ -193,6 +198,27 @@ val CheckRerunsTest by testSuite {
 
             rerunLabelsSince(before) shouldBe setOf("count@second", "name@second", "selection")
         }
+    }
+
+    test("a value edit, a created and a removed resource cost no more graph work in a realm with twice the resources") {
+        suspend fun costs(resources: Int): List<Long> {
+            val others = (0 until resources).associate { ResourceId(value = "other_$it") to record(name = "valid") }
+            lateinit var costs: List<Long>
+            reruns(seed + others, rerunCatalog(checksOf(30, ResourceChecks))) {
+                // The first commit warms what commits read on the live graph; the gate is on the ones after it.
+                commitChecked(recount(first, 1))
+                costs =
+                    listOf(
+                        graphWorkOf { commitChecked(rename(first, "valid")) },
+                        graphWorkOf { commitChecked(create(second)) },
+                        graphWorkOf { commitChecked(EditIntent.createDeleteResource(id = second)) },
+                    )
+            }
+            return costs
+        }
+
+        val small = costs(20)
+        costs(40).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
     }
 
     test("a resource created by a commit gets its checks scheduled, and a removed one loses them") {
@@ -684,6 +710,29 @@ val CheckRerunsTest by testSuite {
             linked.shouldNotBeEmpty()
             graphRuns.judgements().grewFrom(before) - edited shouldBe emptySet()
         }
+    }
+
+    test("adding or removing an element marks no other resource's link judgement, however many elements the page holds") {
+        suspend fun marksOf(elements: Int): Pair<Long, Long> {
+            var marks = 0L to 0L
+            val page = setup("reruns-element-links-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }
+            withSetup(page, catalog = hookCatalog()) {
+                // Reading every judgement clears the marks earlier commits left, so each count below is the edit's own.
+                suspend fun judgementsMarkedBy(edit: suspend () -> Unit): Long {
+                    resources.keys.forEach { readNow(ProjectionAt(it)) }
+                    val before = marked("ProjectionAt")
+                    edit()
+                    return marked("ProjectionAt") - before
+                }
+                val created = createEntry("added")
+                marks =
+                    judgementsMarkedBy { commit(created).shouldBeCommitted() } to
+                    judgementsMarkedBy { commit(delete(created.id)).shouldBeCommitted() }
+            }
+            return marks
+        }
+
+        marksOf(elements = 6) shouldBe marksOf(elements = 3)
     }
 
     test("a declaration edit reruns no graph read that never reached a user of it") {

@@ -139,6 +139,23 @@ internal object RerunChecks : RealmCheckProvider {
     private fun recurse(depth: Int): Int = recurse(depth + 1) + 1
 }
 
+/**
+ * Checks of one test resource each and nothing realm wide: its name must be "valid" and its count not negative, so
+ * what a commit costs them depends only on the resources it touched.
+ */
+internal object ResourceChecks : RealmCheckProvider {
+    override fun RealmChecks.register() {
+        each(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE))) { draft ->
+            check(read(boundPath<String>(location(draft.binding.location.resource, "name"), TEXT_USE))) { it == "valid" }
+                .error("Name is invalid.", draft.binding.location)
+        }
+        each(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE))) { draft ->
+            check(read(boundPath<Int>(location(draft.binding.location.resource, "count"), INT_USE))) { it >= 0 }
+                .error("Count is negative.", draft.binding.location)
+        }
+    }
+}
+
 /** Where the NAME check of a resource named "gated" waits, after its reads, until a test releases it. */
 internal object RerunGate {
     @Volatile

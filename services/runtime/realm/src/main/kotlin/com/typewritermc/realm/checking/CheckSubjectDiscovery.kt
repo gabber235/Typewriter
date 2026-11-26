@@ -5,6 +5,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.reason
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
+import com.typewritermc.realm.authoring.ViewReadHealth
 import com.typewritermc.realm.catalog.CheckPlan
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import skirout.editor.v1.checking.CheckInstanceId
@@ -15,28 +16,30 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * Discovers the current subjects of every plan of these extensions. Each plan reads the view only through a reader
- * [newReads] gives it, so its reads and its health are its own. [contentSubjects] gives the resources that have
- * something for the content rule to report.
+ * The subjects every plan of these extensions finds on [resource], and the health of each plan whose discovery there did
+ * not finish. Each plan reads the view only through a reader [newReads] gives it, so its reads and its health are its
+ * own. [holdsContent] says whether the resource has something for the content rule to report. Realm wide plans find
+ * nothing here; [realmSubjects] gives theirs.
  */
-internal fun ExtensionCatalog.discoverSubjects(
+internal fun ExtensionCatalog.discoverSubjectsOn(
+    resource: ResourceId,
     newReads: () -> CapturedAuthoringReads,
-    contentSubjects: () -> List<ResourceId>,
-): SubjectDiscovery {
+    holdsContent: () -> Boolean,
+): Discovered {
     val subjects = mutableListOf<CheckSubject>()
-    val incompleteRules = linkedSetOf<RuleId>()
+    val unfinished = linkedMapOf<RuleId, ViewReadHealth>()
     plans.forEach { plan ->
         val reads = newReads()
         subjects +=
             when (plan) {
                 is CheckPlan.Simple -> {
-                    reads.discoverOccurrences(plan.owned.recipe.owner.owner).map { binding ->
+                    reads.discoverOccurrences(plan.owned.recipe.owner.owner, resource).map { binding ->
                         plan.subject(binding.location)
                     }
                 }
 
                 is CheckPlan.Portable -> {
-                    reads.discoverOccurrences(plan.recipe.origin.owner).flatMap { binding ->
+                    reads.discoverOccurrences(plan.recipe.origin.owner, resource).flatMap { binding ->
                         if (!reads.matchesRepresentation(binding, plan.recipe.relativePath, plan.recipe.representationCondition)) {
                             emptyList()
                         } else {
@@ -48,58 +51,65 @@ internal fun ExtensionCatalog.discoverSubjects(
                 }
 
                 is CheckPlan.Each<*> -> {
-                    reads.discoverResources(plan.type).map { binding -> plan.subject(binding.location) }
-                }
-
-                is CheckPlan.Realm -> {
-                    listOf(plan.subject(REALM_SUBJECT_KEY))
-                }
-
-                is CheckPlan.RegistrationFailure -> {
-                    listOf(plan.subject(REALM_SUBJECT_KEY))
+                    listOfNotNull(reads.discoverResource(plan.type, resource)?.let { binding -> plan.subject(binding.location) })
                 }
 
                 is CheckPlan.Content -> {
-                    contentSubjects().map { resource -> plan.subject(ValueLocation.of(resource)) }
+                    if (holdsContent()) listOf(plan.subject(ValueLocation.of(resource))) else emptyList()
                 }
 
-                is CheckPlan.DiscoveryFailure -> {
+                is CheckPlan.Realm, is CheckPlan.RegistrationFailure, is CheckPlan.DiscoveryFailure -> {
                     emptyList()
                 }
             }
-        val diagnostics = CheckRunDiagnostics.of(plan.rule, "discovery")
-        val outcome = reads.health().outcome(plan.rule.origin, diagnostics)
-        if (outcome != CheckOutcome.FINISHED) {
-            incompleteRules += plan.rule
-            val findings =
-                if (outcome is CheckOutcome.IncompleteWrapper) {
-                    listOf(
-                        diagnostics.error(
-                            plan.rule.origin,
-                            "check_discovery_incomplete",
-                            outcome.reason,
-                            at = null,
-                        ),
-                    )
-                } else {
-                    emptyList()
-                }
-            subjects +=
-                CheckPlan
-                    .DiscoveryFailure(
-                        rule = plan.rule,
-                        outcome = outcome,
-                        findings = findings,
-                    ).subject(DISCOVERY_SUBJECT_KEY)
+        val health = reads.health()
+        if (health.outcome(plan.rule.origin, CheckRunDiagnostics.of(plan.rule, "discovery")) != CheckOutcome.FINISHED) {
+            unfinished[plan.rule] = health
         }
     }
-    return SubjectDiscovery(subjects, incompleteRules)
+    return Discovered(subjects, unfinished)
 }
+
+/**
+ * The realm wide subjects of these extensions: one per realm and registration failure plan, and one discovery failure
+ * per rule whose discovery did not finish on some resource, with [unfinished]'s health of each resource it did not
+ * finish on together, in resource order.
+ */
+internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<ResourceId, ViewReadHealth>>): SubjectDiscovery {
+    val subjects = mutableListOf<CheckSubject>()
+    plans.forEach { plan ->
+        if (plan is CheckPlan.Realm || plan is CheckPlan.RegistrationFailure) subjects += plan.subject(REALM_SUBJECT_KEY)
+        val health = unfinished[plan.rule] ?: return@forEach
+        val diagnostics = CheckRunDiagnostics.of(plan.rule, "discovery")
+        val outcome = health.toSortedMap(compareBy { it.value }).values.merged().outcome(plan.rule.origin, diagnostics)
+        val findings =
+            if (outcome is CheckOutcome.IncompleteWrapper) {
+                listOf(diagnostics.error(plan.rule.origin, "check_discovery_incomplete", outcome.reason, at = null))
+            } else {
+                emptyList()
+            }
+        subjects += CheckPlan.DiscoveryFailure(rule = plan.rule, outcome = outcome, findings = findings).subject(DISCOVERY_SUBJECT_KEY)
+    }
+    return SubjectDiscovery(subjects, unfinished.keys)
+}
+
+/** What discovery found on one resource: its subjects, and the health of each rule whose discovery there did not finish. */
+internal data class Discovered(
+    val subjects: List<CheckSubject>,
+    val unfinished: Map<RuleId, ViewReadHealth>,
+)
+
+/** These healths as one: every missing location, failure and reason for being incomplete, in order. */
+private fun Collection<ViewReadHealth>.merged(): ViewReadHealth =
+    ViewReadHealth(flatMap { it.missing }, flatMap { it.failures }, flatMap { it.incomplete })
 
 internal data class SubjectDiscovery(
     val subjects: List<CheckSubject>,
     val incompleteRules: Set<RuleId>,
 )
+
+/** Whether this location keys a realm wide subject, which no resource's discovery finds. */
+internal val ValueLocation.realmWide: Boolean get() = this == REALM_SUBJECT_KEY || this == DISCOVERY_SUBJECT_KEY
 
 /**
  * One scheduled rule occurrence. [location] keys the check instance on the wire, where realm-wide

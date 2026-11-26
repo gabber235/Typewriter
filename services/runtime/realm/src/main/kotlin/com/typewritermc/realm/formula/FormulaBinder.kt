@@ -5,11 +5,14 @@ import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.check
+import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.realm.authoring.AuthoredValues
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
-import com.typewritermc.realm.authoring.RealmQuery
+import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.holds
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.EditIntent
@@ -50,16 +53,21 @@ internal data class Unbound(
 )
 
 /**
- * The formulas of [resource] whose check on saved state left a name without a target. Bindable means a commit that
- * failed to bind left it, so the next commit binds it whatever it changes. On the live graph, so it stays warm.
+ * The formulas of each resource whose check on saved state left a name without a target, one row per resource root
+ * that has any. Bindable means a commit that failed to bind left it, so the next commit binds it whatever it changes.
+ * On the live graph, so it stays warm, and a commit reads the rows of the resources it changed again, not every one.
  */
-internal data class UnboundIn(
-    val resource: ResourceId,
-) : RealmQuery<Map<ValueLocation, Unbound>> {
+internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation, ValueShape, Map<ValueLocation, Unbound>> {
+    override val source = AuthoredValues
+
     context(reads: RealmReads)
-    override fun compute(): Map<ValueLocation, Unbound> =
-        reads
-            .read(FormulasOf(resource))
+    override fun derive(
+        key: ValueLocation,
+        row: ValueShape,
+    ): Map<ValueLocation, Unbound>? {
+        if (key.path.segments.isNotEmpty()) return null
+        return reads
+            .read(FormulasOf(key.resource))
             .mapNotNull { site ->
                 val names =
                     reads
@@ -70,6 +78,8 @@ internal data class UnboundIn(
                 if (names.isEmpty()) return@mapNotNull null
                 site.at to Unbound(names = names.mapTo(linkedSetOf()) { it.name }, bindable = names.any { it.candidates.size == 1 })
             }.toMap()
+            .ifEmpty { null }
+    }
 }
 
 private fun NameMeaning.isUnbound(): Boolean = this is NameMeaning.Unknown || this is NameMeaning.Deleted
@@ -107,7 +117,7 @@ internal fun AuthoringViewStore.repairIntents(
     val (broken, lastSeen) =
         pin(work).use { pinned ->
             with(pinned.reads) {
-                brokenFormulas(saved, proposed, work) to
+                brokenFormulas(proposed, work) to
                     emptied.mapValues { (at, formula) -> formula.displayed(at) }
             }
         }
@@ -169,13 +179,14 @@ private fun StoredFormula.emptiedFrom(old: StoredFormula): Boolean =
  */
 context(reads: RealmReads)
 private fun brokenFormulas(
-    saved: AuthoringView,
     proposed: AuthoringView,
     work: GraphWork,
 ): List<ValueLocation> {
     val names = proposed.names(work)
-    return saved.resources.keys
-        .flatMap { reads.read(UnboundIn(it)).entries }
+    return reads
+        .read(UnboundFormulas.rows())
+        .values
+        .flatMap { it.entries }
         .filter { (at, unbound) -> unbound.bindable || !proposed.facts.holds(unbound.names.map { NameAt(at, it).entry() }, names) }
         .map { it.key }
 }

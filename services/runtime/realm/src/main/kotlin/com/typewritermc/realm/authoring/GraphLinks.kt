@@ -15,6 +15,7 @@ import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -104,9 +105,12 @@ internal fun CapturedAuthoringReads.judge(
     }
     occurrences.forEach { occurrence ->
         observeInput(InputIdentity.Value(occurrence.id.location))
-        // A link's slot follows the actual type of each union value above it, so each ancestor's form counts.
+        // A link's slot follows the actual type of each union value above it, so each ancestor's form counts, except a
+        // collection's form above one of its items: it lists every item, and the item's own row says whether it is there,
+        // so adding an item elsewhere in the list leaves this judgement alone.
         occurrence.id.location
             .ancestors()
+            .filter { it.nextIn(occurrence.id.location) !is PathSegment.ItemWrapper }
             .forEach { observeInput(InputIdentity.Form(it)) }
     }
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
@@ -203,6 +207,9 @@ private fun CapturedAuthoringReads.isAvailable(resource: ResourceId): Boolean {
     val selected = view.resources[resource]?.configuration ?: return false
     return typeCatalog.completeTypeOf(resource, selected) != null
 }
+
+/** The segment of [descendant]'s path that follows this location's path. */
+private fun ValueLocation.nextIn(descendant: ValueLocation): PathSegment = descendant.path.segments[path.segments.size]
 
 /** Every location strictly above this one in its resource, the resource root first. */
 private fun ValueLocation.ancestors(): List<ValueLocation> =

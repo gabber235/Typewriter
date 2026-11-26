@@ -165,8 +165,11 @@ fun RealmFixture.meaningOf(
 internal fun RealmFixture.hookRuns(resource: ResourceId): Long = graphRuns.runsOf(DynamicOf(resource))
 
 /** How often the realm's graph marked a lookup of a name as possibly changed so far, over every operation. */
-internal fun RealmFixture.lookupsMarked(): Long =
-    telemetry.counts("typewriter.realm.graph_work", listOf("query.kind", "graph.work"))[listOf("NameAt", "dirtied")] ?: 0
+internal fun RealmFixture.lookupsMarked(): Long = marked("NameAt")
+
+/** How often the realm's graph marked a result of the [kind] of query as possibly changed so far, over every operation. */
+internal fun RealmFixture.marked(kind: String): Long =
+    telemetry.counts("typewriter.realm.graph_work", listOf("query.kind", "graph.work"))[listOf(kind, "dirtied")] ?: 0
 
 /** What a formula gets when it names [resource]: its export's type, or a Ref to its type. */
 fun RealmFixture.namingType(resource: ResourceId): TypeUse? = readNow(NamedAs(resource))
