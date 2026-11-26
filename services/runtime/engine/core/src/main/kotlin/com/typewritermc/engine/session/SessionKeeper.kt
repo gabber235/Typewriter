@@ -6,6 +6,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.Sessions
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
 import io.opentelemetry.api.OpenTelemetry
@@ -71,9 +72,17 @@ class SessionKeeper(
                 (kept.keys - current.keys).forEach { leases.release(it.key) }
                 current.forEach { (session, connected) ->
                     if (kept[session] != connected) {
-                        leases.claim(session.key, connected) { previous, written ->
-                            // A key that expired under this claim ended its session, so the new one begins now.
-                            SessionValue(session.protagonist, previous?.since ?: written?.let { clock.instant() } ?: connected)
+                        leases.claim(session.key, connected) { previous ->
+                            val since =
+                                when (previous) {
+                                    is LeasePrevious.Kept -> previous.value.since
+
+                                    // The key's expiry ended the session it kept, so the session begins again now.
+                                    LeasePrevious.Expired -> clock.instant()
+
+                                    LeasePrevious.None -> connected
+                                }
+                            SessionValue(session.protagonist, since)
                         }
                     }
                 }

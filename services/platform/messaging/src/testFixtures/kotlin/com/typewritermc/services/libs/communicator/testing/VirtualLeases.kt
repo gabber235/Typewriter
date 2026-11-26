@@ -7,6 +7,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
@@ -91,7 +92,7 @@ class LeaseHolder(
     fun claim(
         key: String,
         value: String = "first",
-    ) = leases.claim(key, clock.instant()) { previous, _ -> previous ?: value }
+    ) = leases.claim(key, clock.instant()) { previous -> (previous as? LeasePrevious.Kept)?.value ?: value }
 
     fun release(key: String) = leases.release(key)
 

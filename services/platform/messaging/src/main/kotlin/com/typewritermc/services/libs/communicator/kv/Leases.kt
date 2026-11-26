@@ -72,6 +72,24 @@ sealed interface LeaseState<out H : Comparable<@UnsafeVariance H>> {
     data object Vacant : LeaseState<Nothing>
 }
 
+/**
+ * What a claim's write finds under its key, from which it derives the value it writes: an entry it can read is [Kept],
+ * a key this claim wrote before that no longer holds a readable entry [Expired], and a first write that finds none
+ * [None]. A value no holder can read counts as no entry, as absent does.
+ */
+sealed interface LeasePrevious<out V> {
+    /** The key keeps an entry with [value]. */
+    data class Kept<V>(
+        val value: V,
+    ) : LeasePrevious<V>
+
+    /** This claim wrote the key before, and its entry is gone, so the key expired under the claim. */
+    data object Expired : LeasePrevious<Nothing>
+
+    /** This claim never wrote the key, and the key keeps no entry. */
+    data object None : LeasePrevious<Nothing>
+}
+
 /** Writes a lease's entry and reads it back; [decode] returns null for a value it cannot read, which counts as no entry. */
 interface LeaseCodec<H : Comparable<H>, V> {
     fun encode(entry: LeaseEntry<H, V>): ByteArray
@@ -122,14 +140,13 @@ class Leases<H : Comparable<H>, V>(
     private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), bucketName)
 
     /**
-     * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value] gets
-     * the value the key kept before, null when it kept none it can read, and the value this claim last wrote, null
-     * until its first write landed; so a write after the key expired knows it writes the key again.
+     * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
+     * derives each write's value from what the write finds under the key.
      */
     fun claim(
         key: String,
         claimed: Instant,
-        value: (previous: V?, written: V?) -> V,
+        value: (previous: LeasePrevious<V>) -> V,
     ) {
         val (slot, call) = call(key)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -221,15 +238,14 @@ class Leases<H : Comparable<H>, V>(
 
     /**
      * Reads [key] and writes [claim] over it when the rule lets it: over an absent or unreadable entry, its own, an older
-     * claim, or a vacant entry when [takesVacant]. [written] is the value the claim last wrote, null before its first
-     * write landed. [current] says whether the call is still the slot's latest, checked right before the write.
+     * claim, or a vacant entry when [takesVacant]. [wrote] says whether the claim wrote the key before. [current] says whether the call is still the slot's latest, checked right before the write.
      */
     private suspend fun write(
         bucket: KeyValueBucket,
         key: String,
         claim: Claim<H, V>,
         takesVacant: Boolean,
-        written: V? = null,
+        wrote: Boolean = false,
         current: () -> Boolean = { true },
     ): Write<H, V> =
         when (val read = bucket.get(key)) {
@@ -239,7 +255,7 @@ class Leases<H : Comparable<H>, V>(
 
             KeyValueRead.Absent -> {
                 if (!current()) return Write.Conflict
-                val entry = LeaseEntry(claim.state, claim.value(null, written))
+                val entry = LeaseEntry(claim.state, claim.value(previous(null, wrote)))
                 bucket.create(key, codec.encode(entry), timings.ttl).outcome(entry, claim)
             }
 
@@ -254,7 +270,7 @@ class Leases<H : Comparable<H>, V>(
                 if (other != null && other.newerThan(claim.state)) return Write.Lost
                 if (found?.state == LeaseState.Vacant && !takesVacant) return Write.Lost
                 if (!current()) return Write.Conflict
-                val entry = LeaseEntry(claim.state, claim.value(found?.value, written))
+                val entry = LeaseEntry(claim.state, claim.value(previous(found?.value, wrote)))
                 bucket.update(key, codec.encode(entry), timings.ttl, read.entry.revision).outcome(entry, claim)
             }
         }
@@ -278,7 +294,7 @@ class Leases<H : Comparable<H>, V>(
                 }
 
                 KeyValueWrite.Conflict -> {
-                    when (val again = write(bucket, key, held.claim, takesVacant = false, written = held.entry.value)) {
+                    when (val again = write(bucket, key, held.claim, takesVacant = false, wrote = true)) {
                         is Write.Held -> held = again.held
 
                         Write.Lost -> return slot.lose()
@@ -394,7 +410,7 @@ class Leases<H : Comparable<H>, V>(
     /** A claim as it was made: its instant, and how it derives its value from the value the key kept. */
     private class Claim<H : Comparable<H>, V>(
         val state: LeaseState.Held<H>,
-        val value: (previous: V?, written: V?) -> V,
+        val value: (previous: LeasePrevious<V>) -> V,
     )
 
     /** A key this holder wrote: the entry, the revision it is at, and the claim that keeps it. */
@@ -440,3 +456,14 @@ class Leases<H : Comparable<H>, V>(
         val log: Logger = Logger.getLogger(Leases::class.java.name)
     }
 }
+
+/** What a write finds: the entry's [kept] value, or no readable entry under a key the claim [wrote] before or never wrote. */
+private fun <V> previous(
+    kept: V?,
+    wrote: Boolean,
+): LeasePrevious<V> =
+    when {
+        kept != null -> LeasePrevious.Kept(kept)
+        wrote -> LeasePrevious.Expired
+        else -> LeasePrevious.None
+    }
