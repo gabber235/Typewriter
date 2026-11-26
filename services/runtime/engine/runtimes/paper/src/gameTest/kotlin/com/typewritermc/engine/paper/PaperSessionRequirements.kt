@@ -80,17 +80,18 @@ val PaperSessionRequirements by testSuite(
 
     requirement(
         "GAME-S4",
-        "a player who rejoins holds the session with a claim stamped at that login",
+        "a player who rejoins holds the session with a new claim of this engine, stamped after they left",
     ) {
         StackObserver.fromEnvironment().use { observer ->
+            val engine = observer.engineId(SHARED_PAPER)
             player.quit()
             val left = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
             player.rejoin()
             within(20.ticks) {
-                state("the session's claim is stamped with a login after the player left") {
+                state("the session is held by this engine with a claim stamped after the player left") {
                     val held = observer.session(player.uuid)?.state as? LeaseState.Held
-                    held != null && held.claimed >= left && held.claimed <= Instant.now()
+                    held != null && held.holder == engine && held.claimed >= left && held.claimed <= Instant.now()
                 }
             }
         }
