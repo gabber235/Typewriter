@@ -9,6 +9,7 @@ import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.LinkOccurrence
+import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
@@ -25,6 +26,9 @@ internal data class LinkSlice(
     /** The occurrences whose target is this resource. */
     val into: List<LinkOccurrence>,
 ) {
+    /** [own] by occurrence, built on first need. */
+    val ownById: Map<LinkOccurrenceId, LinkOccurrence> by lazy { own.associateBy { it.id } }
+
     companion object {
         val EMPTY = LinkSlice(emptyList(), emptyList())
     }

@@ -8,8 +8,10 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.Row
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.realm.catalog.ExtensionCatalog
@@ -17,10 +19,12 @@ import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.catalog.DerivedOrigin
 import com.typewritermc.types.ownsResources
 import skirout.editor.v1.authoring.LinkOccurrence
+import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -149,13 +153,38 @@ internal data class LinksAt(
     override fun compute(): NodeLinks = tracked().linksAt(resource, reads.read(ProjectionAt(resource)), selection)
 }
 
-/** The links [resource] itself stores, unjudged: they change only with its record. */
-internal data class OwnLinks(
-    val resource: ResourceId,
-) : RealmQuery<List<LinkOccurrence>> {
-    context(reads: RealmReads)
-    override fun compute(): List<LinkOccurrence> = reads.read(LinksInput(resource)).own
+/**
+ * Every link the view's resources store, unjudged, one row per occurrence, keyed under the resource that holds it, then
+ * its endpoint, then its location. A reader of the links one resource holds at one endpoint follows only those rows, so
+ * a link added elsewhere in that resource, such as an element listed on its page, never reruns it.
+ */
+private data object StoredLinks : InputTable<RealmEnvironment, LinkOccurrenceId, LinkOccurrence> {
+    override fun path(key: LinkOccurrenceId): List<Any> = listOf<Any>(key.location.resource, key.endpoint) + key.location.path.segments
+
+    override fun read(
+        environment: RealmEnvironment,
+        key: LinkOccurrenceId,
+    ): LinkOccurrence? = environment.view.linkSlice(key.location.resource).ownById[key]
+
+    override fun readUnder(
+        environment: RealmEnvironment,
+        prefix: List<Any>,
+    ): Map<LinkOccurrenceId, LinkOccurrence> {
+        val view = environment.view
+        val holders = if (prefix.isEmpty()) view.linkSlices.keys else listOfNotNull(prefix.first() as? ResourceId)
+        return holders
+            .flatMap { view.linkSlice(it).own }
+            .filter { path(it.id).let { at -> at.size >= prefix.size && at.subList(0, prefix.size) == prefix } }
+            .associateByTo(LinkedHashMap()) { it.id }
+    }
 }
+
+/** The links [resource] itself stores at [endpoint], unjudged: they change only with those links of its record. */
+context(reads: RealmReads)
+internal fun ownLinksAt(
+    resource: ResourceId,
+    endpoint: EndpointId,
+): Collection<LinkOccurrence> = reads.read(StoredLinks.rows(listOf(resource, endpoint))).values
 
 // The only opt ins outside Fact. Each builds a tracked reader, or reads what only a new generation changes, and a new
 // generation resets the graph.
@@ -249,7 +278,7 @@ class PinnedReads internal constructor(
 
 /**
  * The inputs whose value may differ between [before] and this view of the same generation: the value rows a changed
- * record changed, found by reference comparisons, so install runs it under the view lock: an untouched record, value
+ * record changed and the stored link rows a changed slice changed, found by reference comparisons, so install runs it under the view lock: an untouched record, value
  * and slice keep their identity.
  */
 internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<RealmEnvironment, *>> =
@@ -260,5 +289,10 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
-            .forEach { add(LinksInput(it)) }
+            .forEach { resource ->
+                add(LinksInput(resource))
+                val earlier = before.linkSlice(resource).ownById
+                val later = linkSlice(resource).ownById
+                (earlier.keys + later.keys).filter { earlier[it] != later[it] }.forEach { add(Row(StoredLinks, it)) }
+            }
     }

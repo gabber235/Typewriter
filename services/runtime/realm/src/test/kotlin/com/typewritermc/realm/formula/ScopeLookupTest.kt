@@ -20,6 +20,7 @@ import com.typewritermc.realm.testing.hookCatalog
 import com.typewritermc.realm.testing.hookRuns
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.lookupsMarked
 import com.typewritermc.realm.testing.meaningOf
 import com.typewritermc.realm.testing.namingType
 import com.typewritermc.realm.testing.record
@@ -154,6 +155,39 @@ val ScopeLookupTest by testSuite {
             meaningOf(page.named("naming"), "new_name").shouldNotBeEmpty()
             hookRuns(page.pageId) shouldBe before
         }
+    }
+
+    test("adding or removing an element marks no lookup of another name, however many formulas look names up") {
+        fun page(users: Int) =
+            setup("scope-marks-$users") {
+                formulaPage {
+                    smith("smith")
+                    formula("naming", entryRef, "new_name")
+                    repeat(users) { formula("user_$it", entryRef, "smith") }
+                }
+            }
+
+        suspend fun marksOf(users: Int): Pair<Long, Long> {
+            var marks = 0L to 0L
+            withSetup(page(users), catalog = catalog) { handles ->
+                // Reading every lookup clears the marks earlier commits left, so each count below is the edit's own.
+                suspend fun marked(edit: suspend () -> Unit): Long {
+                    settledRuns()
+                    meaningOf(handles.named("naming"), "new_name")
+                    repeat(users) { meaningOf(handles.named("user_$it"), "smith") }
+                    val before = lookupsMarked()
+                    edit()
+                    return lookupsMarked() - before
+                }
+                val created = createEntry("new_name")
+                val added = marked { commit(created).shouldBeCommitted() }
+                val removed = marked { commit(delete(created.id)).shouldBeCommitted() }
+                marks = added to removed
+            }
+            return marks
+        }
+
+        marksOf(users = 6) shouldBe marksOf(users = 1)
     }
 
     test("an element's name is not a uniqueness rule, so both commit") {

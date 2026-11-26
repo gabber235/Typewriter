@@ -34,10 +34,10 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.EvidenceEntry
 import com.typewritermc.realm.authoring.Fact
-import com.typewritermc.realm.authoring.OwnLinks
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.ownLinksAt
 import com.typewritermc.realm.authoring.ownershipRelations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.StandardTypes
@@ -308,15 +308,16 @@ internal data class HoldsContent(
 
 /**
  * The resource that owns [resource]: the target of its own link at the owned end of an ownership relation. It reads
- * that one stored value, so a change elsewhere in the record or in the owner never reruns it.
+ * only the links stored at those ends and that one stored value, so a change elsewhere in the record, such as a link
+ * added to a page's elements, or in the owner never reruns it.
  */
 internal data class OwnerOf(
     val resource: ResourceId,
 ) : RealmQuery<ResourceId?> {
     context(reads: RealmReads)
     override fun compute(): ResourceId? {
-        val owned = ownershipRelations.mapTo(hashSetOf()) { it.second.id }
-        val link = reads.read(OwnLinks(resource)).firstOrNull { it.id.endpoint in owned } ?: return null
+        val owned = ownershipRelations.mapTo(linkedSetOf()) { it.second.id }
+        val link = owned.firstNotNullOfOrNull { ownLinksAt(resource, it).firstOrNull() } ?: return null
         reads.read(Fact(InputIdentity.Value(link.id.location)))
         return link.target.resource
     }
