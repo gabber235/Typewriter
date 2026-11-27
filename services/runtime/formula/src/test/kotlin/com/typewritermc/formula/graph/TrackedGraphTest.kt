@@ -20,6 +20,9 @@ import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 
 val TrackedGraphTest by testSuite {
     test("a query computes from an input") {
@@ -126,6 +129,75 @@ val TrackedGraphTest by testSuite {
         checkNotNull(outcome).exceptionOrNull().shouldBeInstanceOf<StaleRevision>()
         graph.read(held) shouldBe 2
         bench.runs(held) shouldBe 2
+    }
+
+    test("a read of a query another thread is computing at the same revision waits for that result instead of computing it again") {
+        val bench = QueryBench()
+        val gate = Gate()
+        lateinit var held: Query<Cells, Int>
+        held =
+            bench.query("held") {
+                val value = read(Cell("a")) ?: 0
+                if (bench.runs(held) == 1) gate.hold()
+                value
+            }
+        val second = CountDownLatch(1)
+        val waiter =
+            bench.query("waiter") {
+                second.countDown()
+                read(held)
+            }
+        val graph = TrackedGraph(cells("a" to 1))
+        var first: Result<Int>? = null
+        var waited: Result<Int>? = null
+        val computing = Thread { first = runCatching { graph.read(held) } }
+        computing.start()
+        gate.awaitHeld()
+        val reading = Thread { waited = runCatching { graph.read(waiter) } }
+        reading.start()
+        second.await(10, TimeUnit.SECONDS) shouldBe true
+        // A read that computed the query itself would be done long before this; one that waits is still waiting.
+        reading.join(500)
+        reading.isAlive shouldBe true
+        gate.open()
+        computing.join()
+        reading.join()
+        checkNotNull(first).getOrThrow() shouldBe 1
+        checkNotNull(waited).getOrThrow() shouldBe 1
+        bench.runs(held) shouldBe 1
+    }
+
+    test("a cycle closed across two threads, each computing one member, is reported as a cycle and never deadlocks") {
+        val bench = QueryBench()
+        // Both first runs start before either reads the other, so each member is being computed when the other reads it.
+        val started = CyclicBarrier(2)
+        lateinit var first: Query<Cells, Int>
+        lateinit var second: Query<Cells, Int>
+        first =
+            bench.query("first") {
+                if (bench.runs(first) == 1) started.await(10, TimeUnit.SECONDS)
+                read(second)
+            }
+        second =
+            bench.query("second") {
+                if (bench.runs(second) == 1) started.await(10, TimeUnit.SECONDS)
+                read(first)
+            }
+        val graph = TrackedGraph(cells())
+        var fromFirst: Result<Int>? = null
+        var fromSecond: Result<Int>? = null
+        val one = Thread { fromFirst = runCatching { graph.read(first) } }
+        val other = Thread { fromSecond = runCatching { graph.read(second) } }
+        one.start()
+        other.start()
+        one.join(10_000)
+        other.join(10_000)
+        one.isAlive shouldBe false
+        other.isAlive shouldBe false
+        listOf(fromFirst, fromSecond).forEach { outcome ->
+            checkNotNull(outcome).exceptionOrNull().shouldBeInstanceOf<QueryCycle>().members shouldContainExactlyInAnyOrder
+                listOf(first, second)
+        }
     }
 
     test("a throwing query is not memoized, and the next read tries again") {

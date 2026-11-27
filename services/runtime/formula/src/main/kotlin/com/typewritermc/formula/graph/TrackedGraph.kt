@@ -3,6 +3,7 @@ package com.typewritermc.formula.graph
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -143,8 +144,10 @@ data class GraphLimits(
  * at with the one the edge saw, and reruns the query at the first difference. A rerun with an equal result keeps the
  * revision it last changed at, so propagation stops there.
  *
- * Queries run with no lock of the graph held; two threads may compute one query at once, and a run overtaken by a newer
- * revision is thrown away. A chain of any depth runs on [DeepStacks].
+ * Queries run with no lock of the graph held. A query runs once per revision however many reads ask for it at once: a
+ * read that finds another cleaning or computing it at the same revision waits for that result, and a wait that would
+ * close a cycle across reads is a cycle, never a deadlock. A run overtaken by a newer revision is thrown away. A chain
+ * of any depth runs on [DeepStacks].
  */
 class TrackedGraph<E> private constructor(
     initial: Snapshot<E>,
@@ -208,6 +211,12 @@ class TrackedGraph<E> private constructor(
 
     /** Rises with every memo stored or cleaned, so a fork tells results it saw when it was made from later ones. */
     private var sequence = 0L
+
+    /** The query each read is cleaning or computing now, so a second read of it at the same revision waits for the first. */
+    private val flights = HashMap<Query<E, *>, Flight>()
+
+    /** The flight each read waits for, so a wait that would close a cycle of waits is never taken. */
+    private val waiting = HashMap<RunningQueries, Flight>()
 
     /** Guards every map above, [sequence], and every swap of [state] and [resets]. Never held while a query runs. */
     private val maps = Any()
@@ -839,15 +848,84 @@ class TrackedGraph<E> private constructor(
         frame: Frame,
     ): T {
         frame.stack.indexOf(query)?.let { index -> throw CycleSignal(query, frame.stack.keysFrom(index)) }
-
-        val found = lookup(query, frame.revision)
-        if (found?.current == true) {
-            frame.joinCycle(found.memo.cycle)
-            readsNoOtherIndex(found.memo.indexes, query, frame)
-            @Suppress("UNCHECKED_CAST")
-            return found.memo.value as T
+        while (true) {
+            val found = lookup(query, frame.revision)
+            if (found?.current == true) {
+                frame.joinCycle(found.memo.cycle)
+                readsNoOtherIndex(found.memo.indexes, query, frame)
+                @Suppress("UNCHECKED_CAST")
+                return found.memo.value as T
+            }
+            // Null once this read waited for another that brought the query up to date, so it looks again.
+            val flight = takeOff(query, frame) ?: continue
+            try {
+                return cleanOrComputeOnStack(query, found, frame)
+            } finally {
+                land(query, flight)
+            }
         }
+    }
 
+    /**
+     * Claims [query] for [frame]'s read and returns the claim, or waits until the read that claimed it at this revision
+     * lands and returns null. A wait that would close a cycle of waits, where the claiming read waits for this one
+     * directly or through others, is not taken: this read cleans or computes the query itself, so the cycle comes back
+     * to this read's own stack and is a cycle there, never a deadlock. No other read can hold a claim while this graph
+     * resolves its indexes at a revision, since every read waits for that before it starts, so the resolve never waits.
+     */
+    private fun takeOff(
+        query: Query<E, *>,
+        frame: Frame,
+    ): Flight? {
+        val reader = frame.stack
+        val claimed =
+            synchronized(maps) {
+                ensureCurrent(frame.revision)
+                val claimed = flights[query]
+                // A claim of an older revision belongs to a read that can no longer store.
+                if (claimed == null || claimed.revision != frame.revision) {
+                    return Flight(reader, frame.revision).also { flights[query] = it }
+                }
+                if (waitsFor(claimed.owner, reader)) return Flight.UNCLAIMED
+                waiting[reader] = claimed
+                claimed
+            }
+        try {
+            claimed.landed.await()
+        } finally {
+            synchronized(maps) { waiting.remove(reader) }
+        }
+        return null
+    }
+
+    /** Whether [owner] waits for [reader], directly or through the reads it waits for. Called under the lock. */
+    private fun waitsFor(
+        owner: RunningQueries,
+        reader: RunningQueries,
+    ): Boolean {
+        val seen = HashSet<RunningQueries>()
+        var next: RunningQueries? = owner
+        while (next != null && seen.add(next)) {
+            if (next === reader) return true
+            next = waiting[next]?.owner
+        }
+        return false
+    }
+
+    /** Ends [flight], whatever its read did, and lets the reads that wait for it look again. */
+    private fun land(
+        query: Query<E, *>,
+        flight: Flight,
+    ) {
+        synchronized(maps) { flights.remove(query, flight) }
+        flight.landed.countDown()
+    }
+
+    private fun <T> cleanOrComputeOnStack(
+        query: Query<E, T>,
+        found: Found?,
+        frame: Frame,
+    ): T {
         // Pushed before cleaning too, so a dependency that reads back while it is cleaned is a cycle, never an unbounded
         // recursion.
         val running = frame.push(query)
@@ -1730,6 +1808,19 @@ private data class Memo(
         reader: GraphKey<*>,
         marked: (Edge) -> Boolean,
     ): Memo = copy(edges = edges.map { edge -> Edge(reader, edge.dependency, edge.seen).also { it.dirty = marked(edge) } })
+}
+
+/** One read cleaning or computing a query at [revision]; [landed] opens once it stops, whatever it did. */
+private class Flight(
+    val owner: RunningQueries,
+    val revision: Long,
+) {
+    val landed = CountDownLatch(1)
+
+    companion object {
+        /** The flight of a read that runs a query it did not claim, so it lands nothing another read waits for. */
+        val UNCLAIMED = Flight(RunningQueries(), NO_REVISION)
+    }
 }
 
 /**
