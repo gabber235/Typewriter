@@ -30,7 +30,13 @@ internal data class FitOf(
         val authored = tracked()
         val record = authored.record(resource) ?: return emptyList()
         val catalog = authored.viewCatalog.checked
-        val all = record.misfits(resource, catalog) { reads.read(LinkFitOf(resource)).total.values.fitInOrder() }
+        val all =
+            record.misfits(resource, catalog) {
+                reads
+                    .read(LinkFitOf(resource))
+                    .total.values
+                    .fitInOrder()
+            }
         // One finding per gone or invalid type, at its outermost use. What sits at or under a use of it is its
         // consequence and is not shown; a misfit elsewhere still is.
         val uses = all.filter { it.cause is MisfitCause.TypeUnavailable }

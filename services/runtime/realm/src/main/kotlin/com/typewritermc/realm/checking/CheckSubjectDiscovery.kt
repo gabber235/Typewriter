@@ -30,47 +30,54 @@ internal fun ExtensionCatalog.discoverSubjectsAt(
     newReads: () -> CapturedAuthoringReads,
     holdsContent: () -> Boolean,
 ): Discovered {
-    val root = at.path.segments.isEmpty()
     val subjects = mutableListOf<CheckSubject>()
     val unfinished = linkedMapOf<RuleId, ViewReadHealth>()
     plans.forEach { plan ->
         val reads = newReads()
-        subjects +=
-            when (plan) {
-                is CheckPlan.Simple -> {
-                    reads.occurrencesAt(plan.owned.recipe.owner.owner, at, shape).map { binding -> plan.subject(binding.location) }
-                }
-
-                is CheckPlan.Portable -> {
-                    reads.occurrencesAt(plan.recipe.origin.owner, at, shape).flatMap { binding ->
-                        if (!reads.matchesRepresentation(binding, plan.recipe.relativePath, plan.recipe.representationCondition)) {
-                            emptyList()
-                        } else {
-                            reads.expand(binding.location, plan.recipe.relativePath).map { location ->
-                                plan.subject(location, binding.location)
-                            }
-                        }
-                    }
-                }
-
-                is CheckPlan.Each<*> -> {
-                    if (root) listOfNotNull(reads.discoverResource(plan.type, at.resource)?.let { plan.subject(it.location) }) else emptyList()
-                }
-
-                is CheckPlan.Content -> {
-                    if (root && holdsContent()) listOf(plan.subject(at)) else emptyList()
-                }
-
-                is CheckPlan.Realm, is CheckPlan.RegistrationFailure, is CheckPlan.DiscoveryFailure -> {
-                    emptyList()
-                }
-            }
+        subjects += reads.subjectsOf(plan, at, shape, holdsContent)
         val health = reads.health()
         if (health.outcome(plan.rule.origin, CheckRunDiagnostics.of(plan.rule, "discovery")) != CheckOutcome.FINISHED) {
             unfinished[plan.rule] = health
         }
     }
     return Discovered(subjects, unfinished)
+}
+
+/** The subjects [plan] finds at the authored node [at], whose own row is [shape], read through these reads. */
+private fun CapturedAuthoringReads.subjectsOf(
+    plan: CheckPlan,
+    at: ValueLocation,
+    shape: ValueShape,
+    holdsContent: () -> Boolean,
+): List<CheckSubject> {
+    val root = at.path.segments.isEmpty()
+    return when (plan) {
+        is CheckPlan.Simple -> {
+            occurrencesAt(plan.owned.recipe.owner.owner, at, shape).map { binding -> plan.subject(binding.location) }
+        }
+
+        is CheckPlan.Portable -> {
+            occurrencesAt(plan.recipe.origin.owner, at, shape).flatMap { binding ->
+                if (!matchesRepresentation(binding, plan.recipe.relativePath, plan.recipe.representationCondition)) {
+                    emptyList()
+                } else {
+                    expand(binding.location, plan.recipe.relativePath).map { location -> plan.subject(location, binding.location) }
+                }
+            }
+        }
+
+        is CheckPlan.Each<*> -> {
+            if (root) listOfNotNull(discoverResource(plan.type, at.resource)?.let { plan.subject(it.location) }) else emptyList()
+        }
+
+        is CheckPlan.Content -> {
+            if (root && holdsContent()) listOf(plan.subject(at)) else emptyList()
+        }
+
+        is CheckPlan.Realm, is CheckPlan.RegistrationFailure, is CheckPlan.DiscoveryFailure -> {
+            emptyList()
+        }
+    }
 }
 
 /**
@@ -84,7 +91,15 @@ internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<ValueLoc
         if (plan is CheckPlan.Realm || plan is CheckPlan.RegistrationFailure) subjects += plan.subject(REALM_SUBJECT_KEY)
         val health = unfinished[plan.rule] ?: return@forEach
         val diagnostics = CheckRunDiagnostics.of(plan.rule, "discovery")
-        val outcome = health.toSortedMap(compareBy({ it.resource.value }, { it.path.toString() })).values.merged().outcome(plan.rule.origin, diagnostics)
+        val outcome =
+            health
+                .toSortedMap(
+                    compareBy({
+                        it.resource.value
+                    }, { it.path.toString() }),
+                ).values
+                .merged()
+                .outcome(plan.rule.origin, diagnostics)
         val findings =
             if (outcome is CheckOutcome.IncompleteWrapper) {
                 listOf(diagnostics.error(plan.rule.origin, "check_discovery_incomplete", outcome.reason, at = null))

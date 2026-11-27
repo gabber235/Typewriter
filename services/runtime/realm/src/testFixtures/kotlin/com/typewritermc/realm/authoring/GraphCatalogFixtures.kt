@@ -281,7 +281,10 @@ internal fun <T> RealmFixture.readNow(query: RealmQuery<T>): T = pinListed { it.
 /** The judgements of every link at [resource], held there or pointing at it, as one slice's projection, read as a check reads them. */
 internal fun RealmFixture.judgedAt(resource: ResourceId): ResourceProjection =
     pinListed { pinned ->
-        val endpoints = pinned.view.catalog.relations.flatMap { listOf(it.first.id, it.second.id) }.distinct()
+        val endpoints =
+            pinned.view.catalog.relations
+                .flatMap { listOf(it.first.id, it.second.id) }
+                .distinct()
         with(pinned.reads) { judgementsAt(resource, endpoints).projection(resource) }
     }
 

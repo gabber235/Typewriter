@@ -35,6 +35,7 @@ import skirout.editor.v1.checking.CheckTicket
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.checking.FindingStatus
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.RuleId
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -182,7 +183,14 @@ class RealmCheckRuntime(
                 try {
                     watch.candidates(reads).let { candidates ->
                         // Every row may have changed: a resource root that holds no row now lost its instances.
-                        val gone = if (candidates.whole) synchronized(lock) { groups.keys.filterIsInstance<ValueLocation>() } else emptyList()
+                        val gone =
+                            if (candidates.whole) {
+                                synchronized(
+                                    lock,
+                                ) { groups.keys.filterIsInstance<ValueLocation>() }
+                            } else {
+                                emptyList()
+                            }
                         (gone + candidates.keys).associateWith { reads.read(SubjectsOf.row(it))?.subjects.orEmpty() }
                     } to reads.read(RealmSubjects)
                 } catch (_: StaleRevision) {
@@ -244,30 +252,37 @@ class RealmCheckRuntime(
                 val finished = kept.filter { it.rule !in incomplete }
                 kept -= finished.toSet()
                 finished.forEach { id -> instances.remove(id)?.let { removed += id } }
-
-                fun regroup(
-                    group: Any,
-                    subjects: List<CheckSubject>,
-                ) {
-                    val now = subjects.mapTo(linkedSetOf(), CheckSubject::id)
-                    (groups[group].orEmpty() - now).forEach { id ->
-                        if (id.rule in incomplete) {
-                            kept += id
-                            instances[id]?.markOutdated()
-                        } else if (instances.remove(id) != null) {
-                            removed += id
-                        }
-                    }
-                    kept -= now
-                    now.forEach { id -> instances.getOrPut(id) { InstanceState() } }
-                    if (now.isEmpty()) groups.remove(group) else groups[group] = now
-                }
-                discovered.forEach { (root, subjects) -> regroup(root, subjects) }
-                regroup(REALM_GROUP, realm.subjects)
+                discovered.forEach { (root, subjects) -> removed += regroup(root, subjects, incomplete) }
+                removed += regroup(REALM_GROUP, realm.subjects, incomplete)
                 removed
             }
         if (removed.isNotEmpty()) mutableFindingChanges.tryEmit(Unit)
         return true
+    }
+
+    /**
+     * Makes [subjects] the instances of [group] and returns the ones it removed: an instance the group no longer finds
+     * is kept outdated while its rule is in [incomplete], and removed otherwise. Called under the lock.
+     */
+    private fun regroup(
+        group: Any,
+        subjects: List<CheckSubject>,
+        incomplete: Set<RuleId>,
+    ): List<CheckInstanceId> {
+        val removed = mutableListOf<CheckInstanceId>()
+        val now = subjects.mapTo(linkedSetOf(), CheckSubject::id)
+        (groups[group].orEmpty() - now).forEach { id ->
+            if (id.rule in incomplete) {
+                kept += id
+                instances[id]?.markOutdated()
+            } else if (instances.remove(id) != null) {
+                removed += id
+            }
+        }
+        kept -= now
+        now.forEach { id -> instances.getOrPut(id) { InstanceState() } }
+        if (now.isEmpty()) groups.remove(group) else groups[group] = now
+        return removed
     }
 
     private companion object {

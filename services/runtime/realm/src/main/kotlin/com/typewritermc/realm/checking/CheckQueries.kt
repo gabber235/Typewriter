@@ -107,9 +107,7 @@ internal data class CheckFound(
     context(reads: RealmReads)
     override fun compute(): Found {
         val run = CheckRun(instance)
-        return try {
-            Found(reads.read(run), run.evidence())
-        } catch (failure: Throwable) {
+        return runCatching { Found(reads.read(run), run.evidence()) }.getOrElse { failure ->
             if (failure is QueryControl) throw failure
             failure.rethrowExceptional()
             val subject = checkNotNull(reads.read(SubjectOf(instance))) { "A check was read for an unknown instance." }

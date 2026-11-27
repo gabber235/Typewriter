@@ -735,7 +735,9 @@ val CheckRerunsTest by testSuite {
         marksOf(elements = 6) shouldBe marksOf(elements = 3)
     }
 
-    test("adding or removing an element costs the same graph work on a page of 100 or 500 elements, discovery and link judgement included") {
+    test(
+        "adding or removing an element costs the same graph work on a page of 100 or 500 elements, discovery and link judgement included",
+    ) {
         suspend fun costs(elements: Int): List<Long> {
             lateinit var costs: List<Long>
             val page = setup("reruns-page-size-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }

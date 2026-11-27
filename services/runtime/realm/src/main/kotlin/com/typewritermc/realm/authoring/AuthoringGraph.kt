@@ -145,7 +145,11 @@ internal data class LinksAt(
     context(reads: RealmReads)
     override fun compute(): NodeLinks {
         val authored = tracked()
-        val endpoints = selectedContracts(authored.viewCatalog.relations, selection).flatMap { listOf(it.first.id, it.second.id) }.distinct()
+        val endpoints =
+            selectedContracts(
+                authored.viewCatalog.relations,
+                selection,
+            ).flatMap { listOf(it.first.id, it.second.id) }.distinct()
         return authored.linksAt(resource, judgementsAt(resource, endpoints).projection(resource), selection)
     }
 }
@@ -162,7 +166,10 @@ internal data object LinkJudgements : EachTable<RealmEnvironment, LinkOccurrence
     override fun derive(
         key: LinkOccurrenceId,
         row: LinkOccurrence,
-    ): LinkJudgement = tracked().judgeLink(row) { location, endpoint -> reads.read(StoredLinks.row(LinkOccurrenceId(endpoint = endpoint, location = location))) }
+    ): LinkJudgement =
+        tracked().judgeLink(
+            row,
+        ) { location, endpoint -> reads.read(StoredLinks.row(LinkOccurrenceId(endpoint = endpoint, location = location))) }
 }
 
 /** Where a link ends: the resource it targets and the endpoint it is stored at. */

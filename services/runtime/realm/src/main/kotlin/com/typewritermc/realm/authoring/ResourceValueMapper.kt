@@ -36,6 +36,7 @@ import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.catalog.EndpointCardinality
+import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.StructuralResult
@@ -86,8 +87,12 @@ internal data class LinkJudgement(
 
 /** Each endpoint of these contracts, with the contract and the end it is. */
 private fun List<RelationContract>.byEndpoint(): Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>> =
-    flatMap { contract -> listOf(contract.first.id to (contract to contract.first.slot), contract.second.id to (contract to contract.second.slot)) }
-        .groupBy({ it.first }, { it.second })
+    flatMap { contract ->
+        listOf(
+            contract.first.id to (contract to contract.first.slot),
+            contract.second.id to (contract to contract.second.slot),
+        )
+    }.groupBy({ it.first }, { it.second })
 
 internal data class DeclaredLinkEvidence(
     val values: List<ValueLocation>,
@@ -274,66 +279,87 @@ internal object ResourceValueMapper {
             return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "target_resource_missing"))
         }
         val (contract, slot) = candidates.single()
-        var fit: ValueProblem? = null
+        val (sourceEndpoint, targetEndpoint) = contract.ends(slot)
         if (catalog != null) {
-            val sourceEndpoint = if (slot == EndpointSlot.FIRST) contract.first else contract.second
-            val targetEndpoint = if (slot == EndpointSlot.FIRST) contract.second else contract.first
-            if (!resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog)) {
-                return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "source_resource_type_mismatch"))
-            }
-            if (!resources.getValue(occurrence.target.resource).matches(targetEndpoint.resource.widest(), catalog)) {
-                return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "target_resource_type_mismatch"))
-            }
-            // Whether the link fits its slot is a judgement against the holder's current schema; the link still projects.
-            // A link where the holder's type has no slot or names another endpoint is the structure's misfit at its location.
-            val sourceRecord = resources.getValue(occurrence.source)
-            // Found by walking only along the link's own path, so judging a few links of a big holder costs what
-            // their paths hold, not what the whole holder holds.
-            val declared = sourceRecord.linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
-            if (declared != null && declared.endpoint == occurrence.id.endpoint) {
-                val expectsCollection = targetEndpoint.cardinality == EndpointCardinality.MANY
-                if (declared.containsCollection && !expectsCollection) {
-                    fit = ValueProblem(location = occurrence.id.location, code = "endpoint_binding_cardinality_mismatch")
-                } else if (!resources.getValue(occurrence.target.resource).matches(declared.target, catalog)) {
-                    fit = ValueProblem(location = occurrence.id.location, code = "binding_target_type_mismatch")
-                }
-            } else if (structurallyValid(occurrence.source, sourceRecord, catalog)) {
-                // A record whose structure fits but holds a link its schema has no slot for still does not fit.
-                fit = ValueProblem(location = occurrence.id.location, code = "endpoint_location_not_declared")
-            }
+            endTypeProblem(
+                occurrence,
+                resources,
+                sourceEndpoint,
+                targetEndpoint,
+                catalog,
+            )?.let { return LinkJudgement(occurrence, problem = it) }
         }
+        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it, structurallyValid) }
+        val expected = targetEndpoint.id
         val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
-        val expected = if (slot == EndpointSlot.FIRST) contract.second.id else contract.first.id
         val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
-        if (oppositeLocation != null &&
-            (
-                opposite == null ||
-                    opposite.id.endpoint != expected ||
-                    opposite.target.resource != occurrence.source ||
-                    opposite.target.opposite != occurrence.id.location.path
+        if (oppositeLocation != null && !opposite.answers(occurrence, expected)) {
+            return LinkJudgement(
+                occurrence,
+                problem = ValueProblem(location = occurrence.id.location, code = "opposite_occurrence_mismatch"),
+                fit = fit,
             )
-        ) {
-            return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "opposite_occurrence_mismatch"), fit = fit)
         }
-        val projection =
-            if (slot == EndpointSlot.FIRST) {
-                LinkProjection(
-                    contract = contract.id,
-                    first = occurrence.source,
-                    second = occurrence.target.resource,
-                    firstLocation = occurrence.id.location.path,
-                    secondLocation = opposite?.id?.location?.path,
-                )
-            } else {
-                LinkProjection(
-                    contract = contract.id,
-                    first = occurrence.target.resource,
-                    second = occurrence.source,
-                    firstLocation = opposite?.id?.location?.path,
-                    secondLocation = occurrence.id.location.path,
-                )
+        return LinkJudgement(occurrence, projection = occurrence.projection(contract, slot, opposite), fit = fit)
+    }
+
+    /** The problem of a link whose source or target is not of its endpoints' resource types, or null when both are. */
+    private fun endTypeProblem(
+        occurrence: LinkOccurrence,
+        resources: Map<ResourceId, AuthoringRecord>,
+        sourceEndpoint: EndpointDefinition,
+        targetEndpoint: EndpointDefinition,
+        catalog: CheckedCatalog,
+    ): ValueProblem? {
+        val code =
+            when {
+                !resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog) -> "source_resource_type_mismatch"
+
+                !resources
+                    .getValue(
+                        occurrence.target.resource,
+                    ).matches(targetEndpoint.resource.widest(), catalog) -> "target_resource_type_mismatch"
+
+                else -> return null
             }
-        return LinkJudgement(occurrence, projection = projection, fit = fit)
+        return ValueProblem(location = occurrence.id.location, code = code)
+    }
+
+    /**
+     * Whether the link fits its slot, a judgement against the holder's current schema; the link still projects. A link
+     * where the holder's type has no slot or names another endpoint is the structure's misfit at its location. The slot
+     * is found by walking only along the link's own path, so judging a few links of a big holder costs what their paths
+     * hold, not what the whole holder holds.
+     */
+    private fun slotFit(
+        occurrence: LinkOccurrence,
+        resources: Map<ResourceId, AuthoringRecord>,
+        targetEndpoint: EndpointDefinition,
+        catalog: CheckedCatalog,
+        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
+    ): ValueProblem? {
+        val sourceRecord = resources.getValue(occurrence.source)
+        val declared = sourceRecord.linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
+        val code =
+            when {
+                declared == null || declared.endpoint != occurrence.id.endpoint -> {
+                    // A record whose structure fits but holds a link its schema has no slot for still does not fit.
+                    if (structurallyValid(occurrence.source, sourceRecord, catalog)) "endpoint_location_not_declared" else return null
+                }
+
+                declared.containsCollection && targetEndpoint.cardinality != EndpointCardinality.MANY -> {
+                    "endpoint_binding_cardinality_mismatch"
+                }
+
+                !resources.getValue(occurrence.target.resource).matches(declared.target, catalog) -> {
+                    "binding_target_type_mismatch"
+                }
+
+                else -> {
+                    return null
+                }
+            }
+        return ValueProblem(location = occurrence.id.location, code = code)
     }
 
     fun declaredLocations(
@@ -679,3 +705,38 @@ internal fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map 
 internal fun projectionKey(value: LinkProjection): String =
     "${value.contract.value}:${value.first.value}:${value.second.value}:" +
         "${value.firstLocation?.let(ValuePath.serializer::toJsonCode)}:${value.secondLocation?.let(ValuePath.serializer::toJsonCode)}"
+
+/** Whether this occurrence is the opposite [occurrence] names: at the [expected] endpoint, pointing back at it. */
+private fun LinkOccurrence?.answers(
+    occurrence: LinkOccurrence,
+    expected: EndpointId,
+): Boolean =
+    this != null && id.endpoint == expected && target.resource == occurrence.source && target.opposite == occurrence.id.location.path
+
+/** The link this occurrence at the [slot] end of [contract] projects, with [opposite] as its other end when it has one. */
+private fun LinkOccurrence.projection(
+    contract: RelationContract,
+    slot: EndpointSlot,
+    opposite: LinkOccurrence?,
+): LinkProjection =
+    if (slot == EndpointSlot.FIRST) {
+        LinkProjection(
+            contract = contract.id,
+            first = source,
+            second = target.resource,
+            firstLocation = id.location.path,
+            secondLocation = opposite?.id?.location?.path,
+        )
+    } else {
+        LinkProjection(
+            contract = contract.id,
+            first = target.resource,
+            second = source,
+            firstLocation = opposite?.id?.location?.path,
+            secondLocation = id.location.path,
+        )
+    }
+
+/** The endpoint of this relation an occurrence at [slot] holds, and the one it points at. */
+private fun RelationContract.ends(slot: EndpointSlot): Pair<EndpointDefinition, EndpointDefinition> =
+    if (slot == EndpointSlot.FIRST) first to second else second to first
