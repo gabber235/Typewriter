@@ -2,13 +2,15 @@ package com.typewritermc.realm.testing
 
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.graph.RowOf
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.GraphWorkRecorder
+import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.LinksAt
-import com.typewritermc.realm.authoring.ProjectionAt
 import com.typewritermc.realm.checking.CheckRun
 import com.typewritermc.realm.formula.CheckFormula
 import com.typewritermc.realm.formula.Evaluate
+import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -60,7 +62,8 @@ class GraphRuns(
     internal fun linkReads(): Map<ResourceId, Long> = counts { (it as? LinksAt)?.resource }
 
     /** How often each resource's slice of links was judged so far. */
-    internal fun judgements(): Map<ResourceId, Long> = counts { (it as? ProjectionAt)?.resource }
+    internal fun judgements(): Map<ResourceId, Long> =
+        counts { key -> ((key as? RowOf<*, *, *, *>)?.takeIf { it.table == LinkJudgements }?.key as? LinkOccurrenceId)?.location?.resource }
 
     private fun <K : Any> counts(keyOf: (GraphKey<*>) -> K?): Map<K, Long> =
         buildMap {

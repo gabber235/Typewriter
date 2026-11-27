@@ -5,13 +5,13 @@ import com.typewritermc.library.BookDefinition
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.GRAPH_CATALOG
 import com.typewritermc.realm.authoring.GRAPH_NODES
-import com.typewritermc.realm.authoring.ProjectionAt
 import com.typewritermc.realm.authoring.Reach
 import com.typewritermc.realm.authoring.apply
 import com.typewritermc.realm.authoring.evidenceNow
 import com.typewritermc.realm.authoring.freshNow
 import com.typewritermc.realm.authoring.graphEdits
 import com.typewritermc.realm.authoring.graphRecord
+import com.typewritermc.realm.authoring.judgedAt
 import com.typewritermc.realm.authoring.liveAndFreshUnderOnePin
 import com.typewritermc.realm.authoring.liveNow
 import com.typewritermc.realm.authoring.location
@@ -689,10 +689,10 @@ val CheckRerunsTest by testSuite {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val reward = commitTypeDefinition("Reward", gold).created()
             val user = commitRecordUser("first", reward, "gold" to DataValue.integer(1))
-            readNow(ProjectionAt(user))
+            judgedAt(user)
             val before = graphRuns.judgements()
             commit(setTypes(reward, silver)).shouldBeCommitted()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
 
             graphRuns.judgements().grewFrom(before) shouldContain user
         }
@@ -702,10 +702,10 @@ val CheckRerunsTest by testSuite {
         val page = setup("reruns-kept-links") { formulaPage { repeat(3) { definition("n$it", intUse, it) } } }
         withSetup(page, catalog = hookCatalog()) { seeded ->
             val edited = seeded.named("n0")
-            val linked = resources.keys.filter { readNow(ProjectionAt(it)).projections.isNotEmpty() }
+            val linked = resources.keys.filter { judgedAt(it).projections.isNotEmpty() }
             val before = graphRuns.judgements()
             commit(setVar(edited, intUse, plain(5))).shouldBeCommitted()
-            linked.forEach { readNow(ProjectionAt(it)) }
+            linked.forEach { judgedAt(it) }
 
             linked.shouldNotBeEmpty()
             graphRuns.judgements().grewFrom(before) - edited shouldBe emptySet()
@@ -719,10 +719,10 @@ val CheckRerunsTest by testSuite {
             withSetup(page, catalog = hookCatalog()) {
                 // Reading every judgement clears the marks earlier commits left, so each count below is the edit's own.
                 suspend fun judgementsMarkedBy(edit: suspend () -> Unit): Long {
-                    resources.keys.forEach { readNow(ProjectionAt(it)) }
-                    val before = marked("ProjectionAt")
+                    resources.keys.forEach { judgedAt(it) }
+                    val before = marked("RowOf(LinkJudgements)")
                     edit()
-                    return marked("ProjectionAt") - before
+                    return marked("RowOf(LinkJudgements)") - before
                 }
                 val created = createEntry("added")
                 marks =
@@ -735,15 +735,42 @@ val CheckRerunsTest by testSuite {
         marksOf(elements = 6) shouldBe marksOf(elements = 3)
     }
 
+    test("adding or removing an element costs the same graph work on a page of 100 or 500 elements, discovery and link judgement included") {
+        suspend fun costs(elements: Int): List<Long> {
+            lateinit var costs: List<Long>
+            val page = setup("reruns-page-size-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }
+            withSetup(page, catalog = hookCatalog()) {
+                checks
+                settle()
+                // The first commit warms what commits read on the live graph; the gate is on the ones after it.
+                commit(createEntry("warm")).shouldBeCommitted()
+                settle()
+                val created = createEntry("added")
+                costs =
+                    listOf(
+                        graphWorkOf {
+                            commit(created).shouldBeCommitted()
+                            settle()
+                        },
+                        graphWorkOf { commitChecked(delete(created.id)) },
+                    )
+            }
+            return costs
+        }
+
+        val small = costs(elements = 100)
+        costs(elements = 500).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
+    }
+
     test("a declaration edit reruns no graph read that never reached a user of it") {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val reward = commitTypeDefinition("Reward", gold).created()
             commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             val bystander = createEntry("bystander").also { commit(it).shouldBeCommitted() }.id
-            readNow(ProjectionAt(bystander))
+            judgedAt(bystander)
             val before = graphRuns.judgements()
             commit(setTypes(reward, silver)).shouldBeCommitted()
-            readNow(ProjectionAt(bystander))
+            judgedAt(bystander)
 
             graphRuns.judgements().grewFrom(before) shouldNotContain bystander
         }
@@ -753,10 +780,10 @@ val CheckRerunsTest by testSuite {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val amount = commitTypeDefinition("Amount", plainType(intUse)).created()
             val user = commitDefinition("user", plainType(fieldKey(amount))) { plainVar(it.use, DataValue.integer(1)) }.created()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
             val before = graphRuns.judgements()
             commit(setDefinitionValue(amount, plainVar(typeUse, DataValue.TypeUseWrapper(textUse)))).shouldBeCommitted()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
 
             graphRuns.judgements().grewFrom(before) shouldContain user
         }
@@ -831,8 +858,8 @@ val CheckRerunsTest by testSuite {
     test("a graph read over Book.pages and Page.book sees each owning link once, with no projection problem") {
         withSetup(staticPage, catalog = routeFixtureCatalog) { page ->
             val book = singleOf(BookDefinition.id)
-            val atBook = readNow(ProjectionAt(book))
-            val atPage = readNow(ProjectionAt(page.resource))
+            val atBook = judgedAt(book)
+            val atPage = judgedAt(page.resource)
             val joining = atBook.projections.filter { setOf(it.first, it.second) == setOf(book, page.resource) }
 
             joining.size shouldBe 1

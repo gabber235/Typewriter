@@ -43,6 +43,7 @@ import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -71,6 +72,22 @@ internal data class ProjectionResult(
      */
     val fit: List<ValueProblem> = emptyList(),
 )
+
+/**
+ * What the catalog says about one stored link: what it projects to, or the hard problem that keeps it from projecting,
+ * and whether it fits its holder's current schema, which a link that projects can also fail.
+ */
+internal data class LinkJudgement(
+    val occurrence: LinkOccurrence,
+    val projection: LinkProjection? = null,
+    val problem: ValueProblem? = null,
+    val fit: ValueProblem? = null,
+)
+
+/** Each endpoint of these contracts, with the contract and the end it is. */
+private fun List<RelationContract>.byEndpoint(): Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>> =
+    flatMap { contract -> listOf(contract.first.id to (contract to contract.first.slot), contract.second.id to (contract to contract.second.slot)) }
+        .groupBy({ it.first }, { it.second })
 
 internal data class DeclaredLinkEvidence(
     val values: List<ValueLocation>,
@@ -197,104 +214,135 @@ internal object ResourceValueMapper {
         contracts: List<RelationContract>,
         catalog: CheckedCatalog? = null,
     ): ProjectionResult {
-        val problems = mutableListOf<ValueProblem>()
-        val fit = mutableListOf<ValueProblem>()
         val structurallyValid = hashMapOf<ResourceId, Boolean>()
         // A holder with many links is asked once for its slots, not once per link.
         val slotsByLocation = hashMapOf<ResourceId, Map<ValuePath?, List<LinkSchemaSlot>>>()
-        val byEndpoint =
-            contracts
-                .flatMap { contract ->
-                    listOf(contract.first.id to (contract to contract.first.slot), contract.second.id to (contract to contract.second.slot))
-                }.groupBy({ it.first }, { it.second })
+        val byEndpoint = contracts.byEndpoint()
         val byLocation = occurrences.associateBy { it.id.location }
-        val projected = linkedSetOf<LinkProjection>()
+        val judged =
+            occurrences.sortedByKeyOnce(::occurrenceKey).map { occurrence ->
+                judge(
+                    occurrence = occurrence,
+                    oppositeAt = { location, _ -> byLocation[location] },
+                    resources = resources,
+                    byEndpoint = byEndpoint,
+                    catalog = catalog,
+                    slotAt = { link, record, checked ->
+                        slotsByLocation
+                            .getOrPut(link.source) { record.linkSlots(link.source, checked).groupBy { it.location } }[link.id.location.path]
+                            ?.singleOrNull()
+                    },
+                    structurallyValid = { holder, record, checked ->
+                        structurallyValid.getOrPut(holder) { record.validateStructure(holder, checked) == StructuralResult.VALID }
+                    },
+                )
+            }
+        return ProjectionResult(
+            judged.mapNotNullTo(linkedSetOf()) { it.projection }.sortedByKeyOnce(::projectionKey),
+            judged.mapNotNull { it.problem }.distinct(),
+            judged.mapNotNull { it.fit }.distinct(),
+        )
+    }
 
-        occurrences.sortedByKeyOnce(::occurrenceKey).forEach { occurrence ->
-            val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
-            if (candidates.size != 1) {
-                problems +=
-                    ValueProblem(
-                        location = occurrence.id.location,
-                        code = if (candidates.isEmpty()) "unknown_endpoint" else "ambiguous_endpoint",
-                    )
-                return@forEach
+    /**
+     * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends, and
+     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be. Its slot is
+     * found by walking only along its own path, so judging every link of a big record one by one costs what the record
+     * holds once, not once per link.
+     */
+    fun judgeLink(
+        occurrence: LinkOccurrence,
+        oppositeAt: (ValueLocation, EndpointId) -> LinkOccurrence?,
+        resources: Map<ResourceId, AuthoringRecord>,
+        contracts: List<RelationContract>,
+        catalog: CheckedCatalog,
+    ): LinkJudgement =
+        judge(
+            occurrence = occurrence,
+            oppositeAt = oppositeAt,
+            resources = resources,
+            byEndpoint = contracts.byEndpoint(),
+            catalog = catalog,
+            slotAt = { link, record, checked -> record.linkSlotAt(link.source, link.id.location.path, checked) },
+            structurallyValid = { holder, record, checked -> record.validateStructure(holder, checked) == StructuralResult.VALID },
+        )
+
+    private fun judge(
+        occurrence: LinkOccurrence,
+        oppositeAt: (ValueLocation, EndpointId) -> LinkOccurrence?,
+        resources: Map<ResourceId, AuthoringRecord>,
+        byEndpoint: Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>>,
+        catalog: CheckedCatalog?,
+        slotAt: (LinkOccurrence, AuthoringRecord, CheckedCatalog) -> LinkSchemaSlot?,
+        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
+    ): LinkJudgement {
+        val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
+        if (candidates.size != 1) {
+            val code = if (candidates.isEmpty()) "unknown_endpoint" else "ambiguous_endpoint"
+            return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = code))
+        }
+        if (occurrence.target.resource !in resources) {
+            return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "target_resource_missing"))
+        }
+        val (contract, slot) = candidates.single()
+        var fit: ValueProblem? = null
+        if (catalog != null) {
+            val sourceEndpoint = if (slot == EndpointSlot.FIRST) contract.first else contract.second
+            val targetEndpoint = if (slot == EndpointSlot.FIRST) contract.second else contract.first
+            if (!resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog)) {
+                return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "source_resource_type_mismatch"))
             }
-            if (occurrence.target.resource !in resources) {
-                problems += ValueProblem(location = occurrence.id.location, code = "target_resource_missing")
-                return@forEach
+            if (!resources.getValue(occurrence.target.resource).matches(targetEndpoint.resource.widest(), catalog)) {
+                return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "target_resource_type_mismatch"))
             }
-            val (contract, slot) = candidates.single()
-            if (catalog != null) {
-                val sourceEndpoint = if (slot == EndpointSlot.FIRST) contract.first else contract.second
-                val targetEndpoint = if (slot == EndpointSlot.FIRST) contract.second else contract.first
-                if (!resources.getValue(occurrence.source).matches(sourceEndpoint.resource.widest(), catalog)) {
-                    problems += ValueProblem(location = occurrence.id.location, code = "source_resource_type_mismatch")
-                    return@forEach
+            // Whether the link fits its slot is a judgement against the holder's current schema; the link still projects.
+            // A link where the holder's type has no slot or names another endpoint is the structure's misfit at its location.
+            val sourceRecord = resources.getValue(occurrence.source)
+            val declared = slotAt(occurrence, sourceRecord, catalog)
+            if (declared != null && declared.endpoint == occurrence.id.endpoint) {
+                val expectsCollection = targetEndpoint.cardinality == EndpointCardinality.MANY
+                if (declared.containsCollection && !expectsCollection) {
+                    fit = ValueProblem(location = occurrence.id.location, code = "endpoint_binding_cardinality_mismatch")
+                } else if (!resources.getValue(occurrence.target.resource).matches(declared.target, catalog)) {
+                    fit = ValueProblem(location = occurrence.id.location, code = "binding_target_type_mismatch")
                 }
-                if (!resources.getValue(occurrence.target.resource).matches(targetEndpoint.resource.widest(), catalog)) {
-                    problems += ValueProblem(location = occurrence.id.location, code = "target_resource_type_mismatch")
-                    return@forEach
-                }
-                // Whether the link fits its slot is a judgement against the holder's current schema; the link still projects.
-                // A link where the holder's type has no slot or names another endpoint is the structure's misfit at its location.
-                val sourceRecord = resources.getValue(occurrence.source)
-                val declared =
-                    slotsByLocation
-                        .getOrPut(
-                            occurrence.source,
-                        ) { sourceRecord.linkSlots(occurrence.source, catalog).groupBy { it.location } }[occurrence.id.location.path]
-                        ?.singleOrNull()
-                if (declared != null && declared.endpoint == occurrence.id.endpoint) {
-                    val expectsCollection = targetEndpoint.cardinality == EndpointCardinality.MANY
-                    if (declared.containsCollection && !expectsCollection) {
-                        fit += ValueProblem(location = occurrence.id.location, code = "endpoint_binding_cardinality_mismatch")
-                    } else if (!resources.getValue(occurrence.target.resource).matches(declared.target, catalog)) {
-                        fit += ValueProblem(location = occurrence.id.location, code = "binding_target_type_mismatch")
-                    }
-                } else if (structurallyValid.getOrPut(
-                        occurrence.source,
-                    ) { sourceRecord.validateStructure(occurrence.source, catalog) == StructuralResult.VALID }
-                ) {
-                    // A record whose structure fits but holds a link its schema has no slot for still does not fit.
-                    fit += ValueProblem(location = occurrence.id.location, code = "endpoint_location_not_declared")
-                }
+            } else if (structurallyValid(occurrence.source, sourceRecord, catalog)) {
+                // A record whose structure fits but holds a link its schema has no slot for still does not fit.
+                fit = ValueProblem(location = occurrence.id.location, code = "endpoint_location_not_declared")
             }
-            val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
-            val opposite = oppositeLocation?.let(byLocation::get)
-            if (oppositeLocation != null) {
-                val expected = if (slot == EndpointSlot.FIRST) contract.second.id else contract.first.id
-                if (
-                    opposite == null ||
+        }
+        val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
+        val expected = if (slot == EndpointSlot.FIRST) contract.second.id else contract.first.id
+        val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
+        if (oppositeLocation != null &&
+            (
+                opposite == null ||
                     opposite.id.endpoint != expected ||
                     opposite.target.resource != occurrence.source ||
                     opposite.target.opposite != occurrence.id.location.path
-                ) {
-                    problems += ValueProblem(location = occurrence.id.location, code = "opposite_occurrence_mismatch")
-                    return@forEach
-                }
-            }
-            val projection =
-                if (slot == EndpointSlot.FIRST) {
-                    LinkProjection(
-                        contract = contract.id,
-                        first = occurrence.source,
-                        second = occurrence.target.resource,
-                        firstLocation = occurrence.id.location.path,
-                        secondLocation = opposite?.id?.location?.path,
-                    )
-                } else {
-                    LinkProjection(
-                        contract = contract.id,
-                        first = occurrence.target.resource,
-                        second = occurrence.source,
-                        firstLocation = opposite?.id?.location?.path,
-                        secondLocation = occurrence.id.location.path,
-                    )
-                }
-            projected += projection
+            )
+        ) {
+            return LinkJudgement(occurrence, problem = ValueProblem(location = occurrence.id.location, code = "opposite_occurrence_mismatch"), fit = fit)
         }
-        return ProjectionResult(projected.sortedByKeyOnce(::projectionKey), problems.distinct(), fit.distinct())
+        val projection =
+            if (slot == EndpointSlot.FIRST) {
+                LinkProjection(
+                    contract = contract.id,
+                    first = occurrence.source,
+                    second = occurrence.target.resource,
+                    firstLocation = occurrence.id.location.path,
+                    secondLocation = opposite?.id?.location?.path,
+                )
+            } else {
+                LinkProjection(
+                    contract = contract.id,
+                    first = occurrence.target.resource,
+                    second = occurrence.source,
+                    firstLocation = opposite?.id?.location?.path,
+                    secondLocation = occurrence.id.location.path,
+                )
+            }
+        return LinkJudgement(occurrence, projection = projection, fit = fit)
     }
 
     fun declaredLocations(
@@ -383,6 +431,28 @@ private fun AuthoringRecord.linkSlots(
         )
     }
     return walk.slots.distinct()
+}
+
+/** The slot this record's schema declares at [path], found by walking only along it, or null when none or several do. */
+private fun AuthoringRecord.linkSlotAt(
+    owner: ResourceId,
+    path: ValuePath,
+    catalog: CheckedCatalog,
+): LinkSchemaSlot? {
+    val first = path.segments.firstOrNull() ?: return null
+    val walk = LinkSlotWalk(catalog, toward = path.segments)
+    resolvedFields(owner, catalog).forEach { field ->
+        val child = ValuePath.root.field(field.key)
+        if (child.segments.single() != first) return@forEach
+        walk.collect(
+            declared = field.type,
+            value = this.field(field.key) ?: DataValue.UNFILLED,
+            path = child,
+            containsCollection = false,
+            directCollection = null,
+        )
+    }
+    return walk.slots.filter { it.location == path }.distinct().singleOrNull()
 }
 
 private fun AuthoringRecord.resolvedFields(
@@ -491,9 +561,13 @@ private class LinkEvidenceWalk(
 
 private const val MAX_SCHEMA_CAPABILITY_DEPTH = 64
 
-/** Walks values for the link slots their types declare, reading types through [catalog], into [slots]. */
+/**
+ * Walks values for the link slots their types declare, reading types through [catalog], into [slots]. With [toward]
+ * set, only the values along that path are walked: the slot at its end is all the caller wants.
+ */
 private class LinkSlotWalk(
     private val catalog: CheckedCatalog,
+    private val toward: List<PathSegment>? = null,
 ) {
     val slots = mutableListOf<LinkSchemaSlot>()
 
@@ -506,6 +580,9 @@ private class LinkSlotWalk(
     ) {
         val nonNull = (if (declared is TypeUse.NullableWrapper) declared.value.value else declared).storedUse
         if (value == DataValue.NULL) return
+        val next = toward?.getOrNull(path.segments.size)
+
+        fun along(child: ValuePath) = toward == null || child.segments.last() == next
         val named = value as? DataValue.NamedWrapper
         // A stored value declares the slots of its own type, also where its position now declares another: whether the
         // value still fits there is judged on the value, and the links it holds keep their slots while it is kept.
@@ -527,6 +604,7 @@ private class LinkSlotWalk(
             is ResolvedRepresentation.RecordWrapper -> {
                 val record = payload as? DataValue.RecordWrapper ?: return
                 representation.value.fields.forEach { field ->
+                    if (!along(path.field(field.key))) return@forEach
                     val child = record.field(field.key) ?: DataValue.UNFILLED
                     collect(
                         field.type,
@@ -553,7 +631,10 @@ private class LinkSlotWalk(
                     val link = directLink
                     slots += LinkSchemaSlot(link.value.endpoint, link.value.target, null, true, path)
                 }
-                items.forEach { item ->
+                // Along a path only its own item is walked, found by its id, never every item of a long list.
+                val wanted = (next as? PathSegment.ItemWrapper)?.value?.id
+                val walked = if (toward == null) items else items.filter { it.id == wanted }
+                walked.forEach { item ->
                     collect(
                         representation.value.item,
                         item.value,
@@ -566,21 +647,17 @@ private class LinkSlotWalk(
 
             is ResolvedRepresentation.MappingWrapper -> {
                 val mapping = payload as? DataValue.MapValueWrapper ?: return
-                mapping.rows.forEach { row ->
-                    collect(
-                        representation.value.key,
-                        row.key,
-                        path.item(row.id).mapKey(),
-                        containsCollection = true,
-                        directCollection = null,
-                    )
-                    collect(
-                        representation.value.value,
-                        row.value,
-                        path.item(row.id).mapValue(),
-                        containsCollection = true,
-                        directCollection = null,
-                    )
+                val wanted = (next as? PathSegment.ItemWrapper)?.value?.id
+                val walked = if (toward == null) mapping.rows else mapping.rows.filter { it.id == wanted }
+                walked.forEach { row ->
+                    val keyAt = path.item(row.id).mapKey()
+                    val valueAt = path.item(row.id).mapValue()
+                    if (toward == null || toward.getOrNull(keyAt.segments.size - 1) == PathSegment.MAP_KEY) {
+                        collect(representation.value.key, row.key, keyAt, containsCollection = true, directCollection = null)
+                    }
+                    if (toward == null || toward.getOrNull(valueAt.segments.size - 1) == PathSegment.MAP_VALUE) {
+                        collect(representation.value.value, row.value, valueAt, containsCollection = true, directCollection = null)
+                    }
                 }
             }
 
@@ -600,6 +677,10 @@ private fun occurrenceKey(value: LinkOccurrence): String =
     "${value.id.endpoint.value}:${value.source.value}:${ValuePath.serializer.toJsonCode(
         value.id.location.path,
     )}:${value.target.resource.value}"
+
+/** The fit problems of these judgements, each once, in the order a projection of their links lists them. */
+internal fun Collection<LinkJudgement>.fitInOrder(): List<ValueProblem> =
+    filter { it.fit != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.fit }.distinct()
 
 /** Sorts by [key] built once per element; the keys serialize paths, which costs too much to repeat on every comparison. */
 internal fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map { key(it) to it }.sortedBy { it.first }.map { it.second }

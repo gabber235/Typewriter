@@ -4,9 +4,10 @@ import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
-import com.typewritermc.realm.authoring.ProjectionAt
+import com.typewritermc.realm.authoring.LinkFitOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.fitInOrder
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.Unavailability
@@ -29,7 +30,7 @@ internal data class FitOf(
         val authored = tracked()
         val record = authored.record(resource) ?: return emptyList()
         val catalog = authored.viewCatalog.checked
-        val all = record.misfits(resource, catalog) { reads.read(ProjectionAt(resource)).fit }
+        val all = record.misfits(resource, catalog) { reads.read(LinkFitOf(resource)).total.values.fitInOrder() }
         // One finding per gone or invalid type, at its outermost use. What sits at or under a use of it is its
         // consequence and is not shown; a misfit elsewhere still is.
         val uses = all.filter { it.cause is MisfitCause.TypeUnavailable }

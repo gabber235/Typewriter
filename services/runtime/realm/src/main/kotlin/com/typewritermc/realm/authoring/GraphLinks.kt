@@ -103,16 +103,7 @@ internal fun CapturedAuthoringReads.judge(
         observeInput(InputIdentity.Existence(end))
         observeInput(InputIdentity.Form(ValueLocation.of(end)))
     }
-    occurrences.forEach { occurrence ->
-        observeInput(InputIdentity.Value(occurrence.id.location))
-        // A link's slot follows the actual type of each union value above it, so each ancestor's form counts, except a
-        // collection's form above one of its items: it lists every item, and the item's own row says whether it is there,
-        // so adding an item elsewhere in the list leaves this judgement alone.
-        occurrence.id.location
-            .ancestors()
-            .filter { it.nextIn(occurrence.id.location) !is PathSegment.ItemWrapper }
-            .forEach { observeInput(InputIdentity.Form(it)) }
-    }
+    occurrences.forEach { observeOccurrence(it) }
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
     val result = ResourceValueMapper.project(occurrences, known, viewCatalog.relations, typeCatalog)
     return ResourceProjection(
@@ -122,6 +113,36 @@ internal fun CapturedAuthoringReads.judge(
         problems = result.problems.filter { it.location.resource == resource },
         fit = result.fit.filter { it.location.resource == resource },
     )
+}
+
+/**
+ * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
+ * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
+ */
+internal fun CapturedAuthoringReads.judgeLink(
+    occurrence: LinkOccurrence,
+    oppositeAt: (ValueLocation, EndpointId) -> LinkOccurrence?,
+): LinkJudgement {
+    val ends = listOf(occurrence.source, occurrence.target.resource).distinct()
+    ends.forEach { end ->
+        observeInput(InputIdentity.Existence(end))
+        observeInput(InputIdentity.Form(ValueLocation.of(end)))
+    }
+    observeOccurrence(occurrence)
+    val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
+    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog)
+}
+
+/** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */
+private fun CapturedAuthoringReads.observeOccurrence(occurrence: LinkOccurrence) {
+    observeInput(InputIdentity.Value(occurrence.id.location))
+    // A link's slot follows the actual type of each union value above it, so each ancestor's form counts, except a
+    // collection's form above one of its items: it lists every item, and the item's own row says whether it is there,
+    // so adding an item elsewhere in the list leaves this judgement alone.
+    occurrence.id.location
+        .ancestors()
+        .filter { it.nextIn(occurrence.id.location) !is PathSegment.ItemWrapper }
+        .forEach { observeInput(InputIdentity.Form(it)) }
 }
 
 /** What a graph read needs at one node, in one selection. */

@@ -5,6 +5,7 @@ package com.typewritermc.realm.checking
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
@@ -17,7 +18,7 @@ import com.typewritermc.checking.check
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.INT_USE
-import com.typewritermc.realm.authoring.ProjectionAt
+import com.typewritermc.realm.authoring.LinksAt
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.TEST_TYPE
@@ -64,6 +65,7 @@ import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.map
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
@@ -483,6 +485,6 @@ internal suspend fun RealmFixture.apply(
     commit(intent)
 }
 
-/** Every read a declaration edit can change: each resource's projection and fit, and who uses [world]'s entry. */
+/** Every read a declaration edit can change: each resource's links and fit, and who uses [world]'s entry. */
 internal fun RealmFixture.declarationReads(world: DeclarationWorld): List<RealmQuery<*>> =
-    resources.keys.flatMap { listOf(ProjectionAt(it), FitOf(it)) } + UsagesOf(world.smith)
+    resources.keys.flatMap { listOf(LinksAt(it, RelationSelection.All(TraversalDirection.BOTH)), FitOf(it)) } + UsagesOf(world.smith)
