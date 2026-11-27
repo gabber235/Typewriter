@@ -215,8 +215,6 @@ internal object ResourceValueMapper {
         catalog: CheckedCatalog? = null,
     ): ProjectionResult {
         val structurallyValid = hashMapOf<ResourceId, Boolean>()
-        // A holder with many links is asked once for its slots, not once per link.
-        val slotsByLocation = hashMapOf<ResourceId, Map<ValuePath?, List<LinkSchemaSlot>>>()
         val byEndpoint = contracts.byEndpoint()
         val byLocation = occurrences.associateBy { it.id.location }
         val judged =
@@ -227,11 +225,6 @@ internal object ResourceValueMapper {
                     resources = resources,
                     byEndpoint = byEndpoint,
                     catalog = catalog,
-                    slotAt = { link, record, checked ->
-                        slotsByLocation
-                            .getOrPut(link.source) { record.linkSlots(link.source, checked).groupBy { it.location } }[link.id.location.path]
-                            ?.singleOrNull()
-                    },
                     structurallyValid = { holder, record, checked ->
                         structurallyValid.getOrPut(holder) { record.validateStructure(holder, checked) == StructuralResult.VALID }
                     },
@@ -246,9 +239,7 @@ internal object ResourceValueMapper {
 
     /**
      * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends, and
-     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be. Its slot is
-     * found by walking only along its own path, so judging every link of a big record one by one costs what the record
-     * holds once, not once per link.
+     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
      */
     fun judgeLink(
         occurrence: LinkOccurrence,
@@ -263,7 +254,6 @@ internal object ResourceValueMapper {
             resources = resources,
             byEndpoint = contracts.byEndpoint(),
             catalog = catalog,
-            slotAt = { link, record, checked -> record.linkSlotAt(link.source, link.id.location.path, checked) },
             structurallyValid = { holder, record, checked -> record.validateStructure(holder, checked) == StructuralResult.VALID },
         )
 
@@ -273,7 +263,6 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         byEndpoint: Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>>,
         catalog: CheckedCatalog?,
-        slotAt: (LinkOccurrence, AuthoringRecord, CheckedCatalog) -> LinkSchemaSlot?,
         structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
     ): LinkJudgement {
         val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
@@ -298,7 +287,9 @@ internal object ResourceValueMapper {
             // Whether the link fits its slot is a judgement against the holder's current schema; the link still projects.
             // A link where the holder's type has no slot or names another endpoint is the structure's misfit at its location.
             val sourceRecord = resources.getValue(occurrence.source)
-            val declared = slotAt(occurrence, sourceRecord, catalog)
+            // Found by walking only along the link's own path, so judging a few links of a big holder costs what
+            // their paths hold, not what the whole holder holds.
+            val declared = sourceRecord.linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
             if (declared != null && declared.endpoint == occurrence.id.endpoint) {
                 val expectsCollection = targetEndpoint.cardinality == EndpointCardinality.MANY
                 if (declared.containsCollection && !expectsCollection) {
