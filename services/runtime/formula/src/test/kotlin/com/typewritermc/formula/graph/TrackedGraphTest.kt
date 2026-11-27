@@ -3,6 +3,7 @@ package com.typewritermc.formula.graph
 import com.typewritermc.formula.testing.Cell
 import com.typewritermc.formula.testing.CellTable
 import com.typewritermc.formula.testing.Cells
+import com.typewritermc.formula.testing.Doubled
 import com.typewritermc.formula.testing.Gate
 import com.typewritermc.formula.testing.ProbeFailure
 import com.typewritermc.formula.testing.QueryBench
@@ -10,6 +11,7 @@ import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.forkWith
 import com.typewritermc.formula.testing.freshComputation
+import com.typewritermc.formula.testing.heldOnFirstRun
 import com.typewritermc.formula.testing.onThread
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
@@ -110,13 +112,7 @@ val TrackedGraphTest by testSuite {
     test("a run overtaken by a new revision leaves no result behind") {
         val bench = QueryBench()
         val gate = Gate()
-        lateinit var held: Query<Cells, Int>
-        held =
-            bench.query("held") {
-                val value = read(Cell("a")) ?: 0
-                if (bench.runs(held) == 1) gate.hold()
-                value
-            }
+        val held = bench.heldOnFirstRun("held", gate)
         val graph = TrackedGraph(cells("a" to 1))
         var outcome: Result<Int>? = null
         val reader = Thread { outcome = runCatching { graph.read(held) } }
@@ -134,13 +130,7 @@ val TrackedGraphTest by testSuite {
     test("a read of a query another thread is computing at the same revision waits for that result instead of computing it again") {
         val bench = QueryBench()
         val gate = Gate()
-        lateinit var held: Query<Cells, Int>
-        held =
-            bench.query("held") {
-                val value = read(Cell("a")) ?: 0
-                if (bench.runs(held) == 1) gate.hold()
-                value
-            }
+        val held = bench.heldOnFirstRun("held", gate)
         val second = CountDownLatch(1)
         val waiter =
             bench.query("waiter") {
@@ -788,15 +778,4 @@ val TrackedGraphTest by testSuite {
         base.isCurrentFork(reset) shouldBe false
         TrackedGraph(cells("a" to 1)).isCurrentFork(base.forkWith("a" to 2)) shouldBe false
     }
-}
-
-/** A derived table that doubles each row of [CellTable]. */
-private data object Doubled : EachTable<Cells, String, Int, Int> {
-    override val source = CellTable
-
-    context(reads: QueryReads<Cells>)
-    override fun derive(
-        key: String,
-        row: Int,
-    ): Int = row * 2
 }

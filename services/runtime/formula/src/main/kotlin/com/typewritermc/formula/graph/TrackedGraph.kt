@@ -1488,36 +1488,36 @@ class TrackedGraph<E> private constructor(
             }
     }
 
-    /** What a pinned [QueryReads] hands out: each read starts with an empty stack of running queries. */
-    private inner class Pinned(
-        private val snapshot: Snapshot<E>,
-        private val work: GraphWork,
+    /** Reads at [snapshot] counting on [work], each through the frame [frame] gives. */
+    private abstract inner class ReadsAt(
+        val snapshot: Snapshot<E>,
+        val work: GraphWork,
     ) : QueryReads<E> {
         @UntrackedEnvironment
         override val environment: E get() = snapshot.environment
 
         override val revision: Long get() = snapshot.revision
 
+        /** The frame a read through these reads runs on. */
+        protected abstract fun frame(): Frame
+
         override fun <T> read(key: GraphKey<T>): T {
             work.read(key)
-            return fetch(key, top())
+            return fetch(key, frame())
         }
-
-        /** A frame with no reader, after the graph resolved its indexes at this revision. */
-        private fun top(): Frame = Frame(snapshot, RunningQueries(), null, work, null).also(::resolveIndexes)
 
         override fun ensureCurrent() = ensureCurrent(snapshot.revision)
 
         override fun readsOf(
             key: Query<E, *>,
             stopAt: (GraphKey<*>) -> Boolean,
-        ): Set<GraphKey<*>> = readsOf(key, stopAt, top())
+        ): Set<GraphKey<*>> = readsOf(key, stopAt, frame())
 
         override fun <K : Any, V : Any> changes(
             table: Table<E, K, V>,
             prefix: List<Any>,
             since: Long,
-        ): Map<K, V?>? = changes(table, prefix, since, top())
+        ): Map<K, V?>? = changes(table, prefix, since, frame())
 
         override fun <K : Any> mayHaveChanged(
             table: Table<E, K, *>,
@@ -1528,7 +1528,16 @@ class TrackedGraph<E> private constructor(
         override fun follow(
             table: Table<E, *, *>,
             prefix: List<Any>,
-        ) = followRows(table, prefix, top())
+        ) = followRows(table, prefix, frame())
+    }
+
+    /** What a pinned [QueryReads] hands out: each read starts with an empty stack of running queries. */
+    private inner class Pinned(
+        snapshot: Snapshot<E>,
+        work: GraphWork,
+    ) : ReadsAt(snapshot, work) {
+        /** A frame with no reader, after the graph resolved its indexes at this revision. */
+        override fun frame(): Frame = Frame(snapshot, RunningQueries(), null, work, null).also(::resolveIndexes)
     }
 
     /**
@@ -1536,49 +1545,17 @@ class TrackedGraph<E> private constructor(
      * if it does, and the query whose direct read this is, if any.
      */
     private inner class Frame(
-        val snapshot: Snapshot<E>,
+        snapshot: Snapshot<E>,
         val stack: RunningQueries,
         private val recorded: LinkedHashMap<GraphKey<*>, Long>?,
-        val work: GraphWork,
+        work: GraphWork,
         private val reader: Query<E, *>?,
         /** The index whose rows are filing on this frame, if any: it reads no index but its source. */
         val resolving: IndexTable<E, *, *, *, *>? = null,
-    ) : QueryReads<E> {
-        @UntrackedEnvironment
-        override val environment: E get() = snapshot.environment
-
-        override val revision: Long get() = snapshot.revision
+    ) : ReadsAt(snapshot, work) {
+        override fun frame(): Frame = this
 
         val depth: Int get() = stack.size
-
-        override fun <T> read(key: GraphKey<T>): T {
-            work.read(key)
-            return fetch(key, this)
-        }
-
-        override fun ensureCurrent() = ensureCurrent(snapshot.revision)
-
-        override fun readsOf(
-            key: Query<E, *>,
-            stopAt: (GraphKey<*>) -> Boolean,
-        ): Set<GraphKey<*>> = readsOf(key, stopAt, this)
-
-        override fun <K : Any, V : Any> changes(
-            table: Table<E, K, V>,
-            prefix: List<Any>,
-            since: Long,
-        ): Map<K, V?>? = changes(table, prefix, since, this)
-
-        override fun <K : Any> mayHaveChanged(
-            table: Table<E, K, *>,
-            prefix: List<Any>,
-            since: Long,
-        ): Set<K>? = mayHaveChanged(table, prefix, since, revision)
-
-        override fun follow(
-            table: Table<E, *, *>,
-            prefix: List<Any>,
-        ) = followRows(table, prefix, this)
 
         fun record(key: GraphKey<*>) {
             recorded?.putIfAbsent(key, NEVER_CHANGED)

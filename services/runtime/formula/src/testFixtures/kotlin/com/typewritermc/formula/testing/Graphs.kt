@@ -236,6 +236,21 @@ fun <T> QueryReads<Cells>.readOr(
 
 fun cells(vararg values: Pair<String, Int>): Cells = mapOf(*values)
 
+/** A query named [name] that reads cell `a`, absent reading 0, and holds at [gate] on its first run only. */
+fun QueryBench.heldOnFirstRun(
+    name: String,
+    gate: Gate,
+): Query<Cells, Int> {
+    lateinit var held: Query<Cells, Int>
+    held =
+        query(name) {
+            val value = read(Cell("a")) ?: 0
+            if (runs(held) == 1) gate.hold()
+            value
+        }
+    return held
+}
+
 /** Reads [key] at the graph's current revision. */
 fun <E, T> TrackedGraph<E>.read(key: GraphKey<T>): T = pin(GraphWork()).read(key)
 
@@ -447,4 +462,15 @@ class GeneratedGraph(
             ): Int = reads.readOr(queries[target], fallback = -1)
         }
     }
+}
+
+/** A derived table that doubles each row of [CellTable]. */
+data object Doubled : EachTable<Cells, String, Int, Int> {
+    override val source = CellTable
+
+    context(reads: QueryReads<Cells>)
+    override fun derive(
+        key: String,
+        row: Int,
+    ): Int = row * 2
 }

@@ -16,6 +16,9 @@ import com.typewritermc.discovery.OwnedPresentation
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.discovery.ProviderLease
 import com.typewritermc.discovery.ProviderOrigin
+import com.typewritermc.formula.graph.Query
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.CollectedExtensions
 import com.typewritermc.realm.catalog.ExtensionCatalog
@@ -342,3 +345,12 @@ internal val PENDING_PAIR_DEFINITION =
             ),
         representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
     )
+
+/** The environment plus [amount]: a query of its own per amount, so two amounts are two memos. */
+internal data class Plus(
+    val amount: Int,
+) : Query<Int, Int> {
+    @OptIn(UntrackedEnvironment::class)
+    context(reads: QueryReads<Int>)
+    override fun compute(): Int = reads.environment + amount
+}

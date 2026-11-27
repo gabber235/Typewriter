@@ -3,10 +3,7 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.formula.graph.Query
-import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
-import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.realm.checking.nameFinding
 import com.typewritermc.realm.checking.rename
 import com.typewritermc.realm.checking.renumber
@@ -82,12 +79,3 @@ val RealmGraphTelemetryTest by testSuite {
 }
 
 private const val GRAPH_WORK = "typewriter.realm.graph_work"
-
-/** The environment plus [amount]: a query of its own per amount, so two amounts are two memos. */
-private data class Plus(
-    val amount: Int,
-) : Query<Int, Int> {
-    @OptIn(UntrackedEnvironment::class)
-    context(reads: QueryReads<Int>)
-    override fun compute(): Int = reads.environment + amount
-}

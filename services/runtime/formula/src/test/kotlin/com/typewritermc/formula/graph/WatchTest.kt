@@ -48,9 +48,15 @@ val WatchTest by testSuite {
         watch.poll(graph.pin(GraphWork())) { false }
         graph.changeRows("c" to 3)
         var taken: WatchReport<String, Int>? = null
-        watch.poll(graph.pin(GraphWork())) { report -> taken = report; true }
+        watch.poll(graph.pin(GraphWork())) { report ->
+            taken = report
+            true
+        }
         taken shouldBe WatchReport.Changed(mapOf("b" to 2, "c" to 3))
-        watch.poll(graph.pin(GraphWork())) { report -> taken = report; true }
+        watch.poll(graph.pin(GraphWork())) { report ->
+            taken = report
+            true
+        }
         taken shouldBe WatchReport.Changed(emptyMap())
     }
 
