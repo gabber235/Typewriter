@@ -1669,10 +1669,10 @@ internal class Pool(
     private fun fail(
         reason: String,
         part: Part?,
-        loss: LossCause?,
+        loss: LossCause,
     ) {
         if (failure != null) return
-        if (part != null && loss != null) runs.lost(partName(part), loss)
+        if (part != null) runs.lost(partName(part), loss)
         if (booted && part != null) stop(partName(part), reason) else couldNotRun(reason)
         sessions.forEach { it.send(Message.createRefused(reason = reason)) }
         game.stop()
