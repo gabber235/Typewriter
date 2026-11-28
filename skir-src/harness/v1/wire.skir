@@ -637,11 +637,6 @@ enum PlayerAction(85020023) {
     millis: int32;
     chat: string;
   };
-  // The player sees a sidebar titled `title` holding `lines`, top to bottom.
-  sidebar: struct {
-    title: string;
-    lines: [string];
-  };
   // The player sees the time of day stand still at `time` ticks: 0 is sunrise, 6000 noon.
   time: struct {
     time: int64;

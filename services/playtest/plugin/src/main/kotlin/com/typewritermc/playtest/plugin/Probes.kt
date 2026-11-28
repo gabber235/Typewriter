@@ -37,8 +37,6 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
-import org.bukkit.scoreboard.Criteria
-import org.bukkit.scoreboard.DisplaySlot
 import org.bukkit.util.Vector
 import skirout.harness.v1.wire.BlockPos
 import skirout.harness.v1.wire.PlayerAction
@@ -177,7 +175,7 @@ internal class Probes(
             }
         }
 
-    /** Shows [player]'s client what [action] names: a chat line, an entity, a command, a sidebar or a time of day. */
+    /** Shows [player]'s client what [action] names: a chat line, an entity, a command or a time of day. */
     private fun show(
         player: Player,
         action: PlayerAction,
@@ -194,10 +192,6 @@ internal class Probes(
 
             is PlayerAction.CommandWrapper -> {
                 command(player, action.value)
-            }
-
-            is PlayerAction.SidebarWrapper -> {
-                sidebar(player, action.value)
             }
 
             is PlayerAction.TimeWrapper -> {
@@ -432,24 +426,6 @@ private fun watch(
     watch: Watch,
 ) {
     send(player, ClientboundCustomPayloadPacket(DiscardedPayload(WATCH, Payload.body(watch))))
-}
-
-/**
- * Gives the player a scoreboard of its own whose sidebar shows the lines top to bottom: each line
- * scores one more than the line below it. The wipe hands the player the main scoreboard again.
- */
-private fun sidebar(
-    player: Player,
-    sidebar: PlayerAction.Sidebar,
-): String? {
-    val lines = sidebar.lines
-    if (lines.toSet().size != lines.size) return "a sidebar shows each line once: $lines"
-    val board = Bukkit.getScoreboardManager().newScoreboard
-    val objective = board.registerNewObjective("playtest_sidebar", Criteria.DUMMY, Component.text(sidebar.title))
-    objective.displaySlot = DisplaySlot.SIDEBAR
-    lines.forEachIndexed { index, line -> objective.getScore(line).score = lines.size - index }
-    player.scoreboard = board
-    return null
 }
 
 private fun gameMode(

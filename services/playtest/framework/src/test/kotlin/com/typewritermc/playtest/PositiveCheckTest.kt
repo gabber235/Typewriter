@@ -51,12 +51,12 @@ val PositiveCheckTest by testSuite {
     test("a captured frame is evidence, never a check: it joins the screenshots, and a body that only captures is refused") {
         val game = StandInGame()
 
-        val captured = game.attempt.outcome { player.capture("sidebar") }
+        val captured = game.attempt.outcome { player.capture("night") }
 
         captured.shouldBeInstanceOf<RequirementRefused>()
         val evidence = game.attempt.evidence
-        evidence.artifacts shouldBe listOf(Artifact(kind = ArtifactKind.SCREENSHOT, path = "sidebar.png"))
-        evidence.file("sidebar.png").toFile().length() shouldBeGreaterThan 0L
+        evidence.artifacts shouldBe listOf(Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"))
+        evidence.file("night.png").toFile().length() shouldBeGreaterThan 0L
     }
 
     test("a holds check of the test kit is a positive check: its body passes, and a body that only marks is refused") {

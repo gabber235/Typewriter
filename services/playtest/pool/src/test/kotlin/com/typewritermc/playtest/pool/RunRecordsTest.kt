@@ -62,15 +62,15 @@ val RunRecordsTest by testSuite {
         val file = Files.createTempDirectory("run-records").resolve("test_run.json")
         val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
         records.record(
-            submitted(1, "FRAME-1 a quest sidebar shows"),
+            submitted(1, "FRAME-1 a floor at night shows"),
             Result.partial(
                 submission = 1,
                 durationMillis = 120,
-                failure = "gv-1 did not see the sidebar",
+                failure = "gv-1 did not see the floor",
                 folder = "FRAME-1/attempt-1",
                 artifacts =
                     listOf(
-                        Artifact(kind = ArtifactKind.SCREENSHOT, path = "sidebar.png"),
+                        Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
                         Artifact(kind = ArtifactKind.CLIP, path = "clips/gv-1.mp4"),
                     ),
             ),
@@ -88,7 +88,7 @@ val RunRecordsTest by testSuite {
         attempt.folder shouldBe "FRAME-1/attempt-1"
         attempt.artifacts shouldBe
             listOf(
-                Artifact(kind = ArtifactKind.SCREENSHOT, path = "sidebar.png"),
+                Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
                 Artifact(kind = ArtifactKind.CLIP, path = "clips/gv-1.mp4"),
             )
     }

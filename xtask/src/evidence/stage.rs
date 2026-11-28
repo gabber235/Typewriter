@@ -235,19 +235,19 @@ mod tests {
     #[test]
     fn a_failed_attempt_publishes_the_frames_the_run_names_and_no_other_file() {
         let root = TempRoot::new();
-        let folder = "results/game/FRAME-1-a-sidebar/attempt-1";
-        for file in ["sidebar.png", "hotbar.png", "stray.png"] {
+        let folder = "results/game/FRAME-1-a-night-floor/attempt-1";
+        for file in ["night.png", "hotbar.png", "stray.png"] {
             root.write(&format!("{folder}/{file}"), "bytes");
         }
         let mut attempt = failed_attempt(
             (0, 1),
             &[
-                (ArtifactKind::Screenshot, "sidebar.png"),
+                (ArtifactKind::Screenshot, "night.png"),
                 (ArtifactKind::Screenshot, "hotbar.png"),
             ],
         );
-        attempt.folder = "FRAME-1-a-sidebar/attempt-1".to_owned();
-        let run = run_of("FRAME-1 a sidebar", vec![attempt]);
+        attempt.folder = "FRAME-1-a-night-floor/attempt-1".to_owned();
+        let run = run_of("FRAME-1 a night floor", vec![attempt]);
         results::write(&run, &root.path("results/game/test_run.json")).unwrap();
 
         staged(&root.path(""), Path::new("results"), &[]).unwrap();
@@ -255,8 +255,8 @@ mod tests {
         assert_eq!(
             files_below(&root.path(PUBLIC)),
             [
-                "game/FRAME-1-a-sidebar/attempt-1/hotbar.png",
-                "game/FRAME-1-a-sidebar/attempt-1/sidebar.png",
+                "game/FRAME-1-a-night-floor/attempt-1/hotbar.png",
+                "game/FRAME-1-a-night-floor/attempt-1/night.png",
                 "game/test_run.json",
             ]
         );
@@ -266,13 +266,13 @@ mod tests {
     fn a_passed_attempt_publishes_its_captured_frames_for_a_reviewer_to_see() {
         let root = TempRoot::new();
         root.write(
-            "results/game/FRAME-1-a-sidebar/attempt-1/sidebar.png",
+            "results/game/FRAME-1-a-night-floor/attempt-1/night.png",
             "bytes",
         );
-        let mut attempt = failed_attempt((0, 1), &[(ArtifactKind::Screenshot, "sidebar.png")]);
+        let mut attempt = failed_attempt((0, 1), &[(ArtifactKind::Screenshot, "night.png")]);
         attempt.outcome = Outcome::Passed;
-        attempt.folder = "FRAME-1-a-sidebar/attempt-1".to_owned();
-        let run = run_of("FRAME-1 a sidebar", vec![attempt]);
+        attempt.folder = "FRAME-1-a-night-floor/attempt-1".to_owned();
+        let run = run_of("FRAME-1 a night floor", vec![attempt]);
         results::write(&run, &root.path("results/game/test_run.json")).unwrap();
 
         staged(&root.path(""), Path::new("results"), &[]).unwrap();
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(
             files_below(&root.path(PUBLIC)),
             [
-                "game/FRAME-1-a-sidebar/attempt-1/sidebar.png",
+                "game/FRAME-1-a-night-floor/attempt-1/night.png",
                 "game/test_run.json"
             ]
         );
