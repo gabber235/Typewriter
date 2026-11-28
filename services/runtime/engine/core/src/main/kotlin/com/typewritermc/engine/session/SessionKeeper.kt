@@ -5,6 +5,8 @@ import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.Sessions
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
@@ -50,7 +52,9 @@ data class SessionTimings(
  * the sessions it starts with and a crashed one lets them expire.
  *
  * The set may change on any thread; the writes run on [parent]'s dispatcher, per session in the order the set changed.
- * A session added and removed again before the keeper saw the set is never written.
+ * A session added and removed again before the keeper saw the set is never written. Every write runs as work for the
+ * session's protagonist, so a write still in flight holds that player's ticks in a stepped game test and a failed one
+ * is reported to it.
  */
 class SessionKeeper(
     engine: EngineId,
@@ -69,10 +73,10 @@ class SessionKeeper(
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
             var kept = emptyMap<Session, Instant>()
             online.sessions.collect { current ->
-                (kept.keys - current.keys).forEach { leases.release(it.key) }
+                (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
                 current.forEach { (session, connected) ->
                     if (kept[session] != connected) {
-                        leases.claim(session.key, connected) { previous ->
+                        leases.claim(session.key, connected, session.protagonist.work) { previous ->
                             val since =
                                 when (previous) {
                                     is LeasePrevious.Kept -> previous.value.since
@@ -101,3 +105,6 @@ class SessionKeeper(
 }
 
 private val Session.key: String get() = sessionKey(protagonist, id)
+
+/** Work for [this] protagonist, whose stall or failure is reported to it. */
+private val Protagonist.work: WorkSubjects get() = WorkSubjects(setOf(WorkSubject(principal.kind, principal.id)))

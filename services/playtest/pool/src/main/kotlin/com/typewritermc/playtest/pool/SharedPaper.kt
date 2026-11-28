@@ -6,11 +6,12 @@ import skirout.harness.v1.test_run.LossCause
 
 /**
  * The life of the shared Paper [name], which the client of every one of [players] joins and every
- * attempt without a restart runs on. It steps once every client is in its world, since a stepped client
- * draws no frame and would never leave the loading screen. The game boots once every client stepped
- * with it; from then on each ready client's player serves claims. Each attempt stands in a region no
- * earlier attempt got. A client that drops off it is lost, and anything that ends the shared Paper ends
- * the game.
+ * attempt without a restart runs on. The clients join only once it is ready: what its plugins bring up,
+ * such as Typewriter's first rollout, is up and no counted work is open. It steps once every client is
+ * in its world, since a stepped client draws no frame and would never leave the loading screen. The game
+ * boots once every client stepped with it; from then on each ready client's player serves claims. Each
+ * attempt stands in a region no earlier attempt got. A client that drops off it is lost, and anything
+ * that ends the shared Paper ends the game.
  */
 internal class SharedPaper(
     private val name: String,
@@ -28,8 +29,13 @@ internal class SharedPaper(
 
     override fun connected(): List<Do> {
         stepping = false
-        return listOf(Do.RegionsAhead(regions.ahead()), Do.Connect)
+        return listOf(Do.RegionsAhead(regions.ahead()))
     }
+
+    override fun paperReady(): List<Do> = listOf(Do.Connect)
+
+    // The shared Paper serves the whole game, so a shared Paper that is never ready ends the game.
+    override fun paperNotReady(cause: String): List<Do> = listOf(Do.Fail("$name was not ready: $cause", LossCause.NEVER_READY))
 
     override fun closed(): List<Do> =
         listOf(Do.Fail("$name closed its pool connection", LossCause.LeftWrapper("it closed its pool connection")))

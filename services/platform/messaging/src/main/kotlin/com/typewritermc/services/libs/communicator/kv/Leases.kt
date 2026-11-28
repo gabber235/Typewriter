@@ -22,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.toJavaDuration
 
 /**
@@ -141,22 +143,24 @@ class Leases<H : Comparable<H>, V>(
 
     /**
      * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
-     * derives each write's value from what the write finds under the key.
+     * derives each write's value from what the write finds under the key. Every write of the claim, its refreshes
+     * included, runs in [context], such as whom the work is for.
      */
     fun claim(
         key: String,
         claimed: Instant,
+        context: CoroutineContext = EmptyCoroutineContext,
         value: (previous: LeasePrevious<V>) -> V,
     ) {
         val (slot, call) = call(key)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
                 slot.refresher = null
                 when (val taken = take(key, Claim(LeaseState.Held(holder, claimed), value), slot, call)) {
                     is Taken.Held -> {
                         slot.held = taken.held
-                        if (slot.calls == call) slot.refresher = scope.launch { keep(key, slot, taken.held) }
+                        if (slot.calls == call) slot.refresher = scope.launch(context) { keep(key, slot, taken.held) }
                     }
 
                     // A newer call came: it leaves the key the way it finds it, so a release still vacates the last held key.
@@ -172,10 +176,16 @@ class Leases<H : Comparable<H>, V>(
         }
     }
 
-    /** Lets [key] go: it stays vacant for the vacancy, held by nobody, so this holder or another can take it over. */
-    fun release(key: String) {
+    /**
+     * Lets [key] go: it stays vacant for the vacancy, held by nobody, so this holder or another can take it over. Its
+     * writes run in [context], such as whom the work is for.
+     */
+    fun release(
+        key: String,
+        context: CoroutineContext = EmptyCoroutineContext,
+    ) {
         val (slot, call) = call(key)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
                 slot.refresher = null

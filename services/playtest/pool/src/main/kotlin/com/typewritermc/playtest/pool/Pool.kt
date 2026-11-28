@@ -52,7 +52,7 @@ fun main() {
     Files.createDirectories(settings.poolDir)
     val lockFile = FileChannel.open(settings.poolDir.resolve("pool.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
     val lock = lockFile.tryLock() ?: exitProcess(0)
-    Files.createDirectories(settings.logs)
+    Files.createDirectories(settings.run.logs)
     val poolFile = settings.poolDir.resolve(PoolFile.NAME)
     ServerSocket(0, BACKLOG, InetAddress.getLoopbackAddress()).use { server ->
         // The build appends the pool's output to its log, which the pool that holds the lock empties, so
@@ -61,11 +61,11 @@ fun main() {
         val pool = Pool(settings, server)
         onEndOf(System.`in`) { pool.stop() }
         // The build's test JVMs find no pool of their run, and point at this log.
-        settings.memoryBudget.overBudget(settings.clients, InputPath.here() == InputPath.XTEST)?.let { reason ->
+        settings.parts.budget.overBudget(settings.parts.clients, InputPath.here() == InputPath.XTEST)?.let { reason ->
             pool.couldNotRun(reason)
             exitProcess(1)
         }
-        PoolFile.of(server.localPort, settings.run).write(poolFile)
+        PoolFile.of(server.localPort, settings.run.id).write(poolFile)
         try {
             pool.run()
         } finally {
@@ -291,12 +291,12 @@ internal class Pool(
 
     private val events = LinkedBlockingQueue<Event>()
     private val clients =
-        (1..settings.clients).map {
+        (1..settings.parts.clients).map {
             Client(Player(name = "gv-$it", uuid = UUID.nameUUIDFromBytes("OfflinePlayer:gv-$it".toByteArray()).toString()))
         }
 
     // An own Paper starts only once its limit fits in what the parts that run the whole run leave of the budget.
-    private val ownPaperRoom = settings.memoryBudget.ownPaperRoom(settings.clients, InputPath.here() == InputPath.XTEST)
+    private val ownPaperRoom = settings.parts.budget.ownPaperRoom(settings.parts.clients, InputPath.here() == InputPath.XTEST)
     private val claims = Claims<Peer, Player>(clients.map { it.player }, ownPaperRoom)
 
     /** Sessions the pool refused as they joined: what they still send is dropped until they leave. */
@@ -313,7 +313,7 @@ internal class Pool(
     private val hung = mutableMapOf<String, HungWork>()
 
     // The run's file is written as the pool takes up the run, naming the players hung work keeps out.
-    private val runs = RunRecords(settings.run, settings.testRun, settings.logs, settings.policy, stillOut = { stillOut() })
+    private val runs = RunRecords(settings.run.id, settings.run.file, settings.run.logs, settings.run.policy, stillOut = { stillOut() })
     private val attempts = Attempts<Attempt>()
     private val requests = Routes<Peer, Long>()
     private val barriers = Routes<Peer, Int>()
@@ -332,19 +332,20 @@ internal class Pool(
 
     // Every restart Paper of the pool boots the same JDK, class path, plugins and flags, its heap share included.
     private val aotKey by lazy {
-        val java = settings.java.toRealPath()
+        val java = settings.launched.java.toRealPath()
         val release = java.parent.parent.resolve("release")
         val jdk = "$java\n" + if (Files.isRegularFile(release)) Files.readString(release) else ""
         AotCache.key(
             jdk,
-            PaperServer.of(settings.paperDir).classPath + listOf(settings.agentJar, settings.coverageAgentJar, settings.pluginJar),
+            PaperServer.of(settings.launched.paperDir).classPath +
+                listOf(settings.launched.agentJar, settings.launched.coverageAgentJar, settings.launched.pluginJar),
             listOf(PartLimit.OWN_PAPER.heapFlag()) + RESTART_FLAGS,
         )
     }
     private var failure: String? = null
 
     // The leaf of the game's cgroup each part runs in, the pool's own first, where the run's tree gives the pool one.
-    private val leaves = settings.cgroup?.let(::PartLeaves)
+    private val leaves = settings.parts.cgroup?.let(::PartLeaves)
     private val leafOf = mutableMapOf<Part, Placed>()
     private val ownLeaf = leaves?.place("pool", ProcessHandle.current().pid(), PartLimit.POOL)
     private var nextAttempt = 0L
@@ -373,7 +374,7 @@ internal class Pool(
             } catch (cannot: IllegalStateException) {
                 throw couldNotStart(cannot)
             }
-        runs.budget(settings.memoryBudget.bytes, settings.memoryBudget.source)
+        runs.budget(settings.parts.budget.bytes, settings.parts.budget.source)
         runs.started("pool", PartKind.POOL, settings.poolLog)
         shared = Server(game.paper, SharedPaper(game.paper.name, clients.map { it.player.name }.toSet()))
         shared.part = game.paperPart
@@ -452,7 +453,7 @@ internal class Pool(
             Role.PAPER -> {
                 val server = papers[peer.hello.name] ?: return peer.close()
                 server.peer = peer
-                System.err.println("${server.name} is up after ${seconds(server.bootedAt)} of boot ${server.boots}")
+                PoolLog.line("${server.name} connected after ${seconds(server.bootedAt)} of boot ${server.boots}")
                 act(server, server.rules.connected())
             }
 
@@ -543,7 +544,7 @@ internal class Pool(
     ) {
         val attempt =
             attemptOf(session, restart.submission)
-                ?: return System.err.println("$session asked to restart the Paper of an attempt that no longer runs")
+                ?: return PoolLog.line("$session asked to restart the Paper of an attempt that no longer runs")
         act(attempt.server, attempt.server.rules.restart(restart.request))
     }
 
@@ -556,9 +557,9 @@ internal class Pool(
         session: Peer,
         join: Message.Join,
     ) {
-        if (join.run == settings.run) return
+        if (join.run == settings.run.id) return
         refused += session
-        session.sendLast(Message.createRefused(reason = "this pool serves the run ${settings.run}, not the run ${join.run}"))
+        session.sendLast(Message.createRefused(reason = "this pool serves the run ${settings.run.id}, not the run ${join.run}"))
     }
 
     /** [session]'s attempt ended with [result]: the run records it and its players serve the next claims. */
@@ -601,7 +602,7 @@ internal class Pool(
         message: Message,
     ) {
         val named = playersNamedBy(message)
-        if (named == null) return System.err.println("$session sent ${message.kind}, which a session never sends")
+        if (named == null) return PoolLog.line("$session sent ${message.kind}, which a session never sends")
         if (named.isEmpty() || !named.all { holds(session, it) }) return
         val paper = serverOf(session, named.first())?.peer
         when (message) {
@@ -654,6 +655,7 @@ internal class Pool(
                 when (val paper = ask.value) {
                     is PaperAsk.ProbeWrapper -> paper.value.players
                     is PaperAsk.QueryWrapper -> listOf(paper.value.player)
+                    is PaperAsk.ExpectWrapper -> paper.value.players
                     else -> null
                 }
             }
@@ -694,11 +696,11 @@ internal class Pool(
         if (attemptHeldBy(session, quit.player) ==
             null
         ) {
-            return System.err.println("$session asked ${quit.player} to quit, which none of its attempts holds")
+            return PoolLog.line("$session asked ${quit.player} to quit, which none of its attempts holds")
         }
         val client =
             clientOf(quit.player)?.takeIf { it.away == null && !it.lost }
-                ?: return System.err.println("$session asked ${quit.player} to quit, whose client is away or lost")
+                ?: return PoolLog.line("$session asked ${quit.player} to quit, whose client is away or lost")
         client.away = Away.Leaving(quit.request)
         client.peer?.send(Message.LEAVE)
     }
@@ -710,10 +712,10 @@ internal class Pool(
     ) {
         val attempt =
             attemptHeldBy(session, rejoin.player)
-                ?: return System.err.println("$session asked ${rejoin.player} to rejoin, which none of its attempts holds")
+                ?: return PoolLog.line("$session asked ${rejoin.player} to rejoin, which none of its attempts holds")
         val client =
             clientOf(rejoin.player)?.takeIf { it.away == Away.Gone && !it.lost }
-                ?: return System.err.println("$session asked ${rejoin.player} to rejoin, which is not away")
+                ?: return PoolLog.line("$session asked ${rejoin.player} to rejoin, which is not away")
         client.away = Away.Joining(rejoin.request)
         moveTo(client, attempt.server)
         connect(client)
@@ -780,6 +782,7 @@ internal class Pool(
     /** The Paper that opened the connection [peer]. */
     private fun serverOf(peer: Peer): Server? = papers.all.firstOrNull { it.peer == peer }
 
+    /** What [server] says about its attempts and itself; the rest is about its players. */
     private fun fromPaper(
         server: Server,
         message: Message,
@@ -805,6 +808,22 @@ internal class Pool(
                 attempts[message.value.id]?.let(::settled)
             }
 
+            is Message.PaperReadyWrapper -> {
+                paperReady(server, message.value.failure)
+            }
+
+            else -> {
+                aboutPlayers(server, message)
+            }
+        }
+    }
+
+    /** What [server] says about its players: their work, their leaving and their clients. */
+    private fun aboutPlayers(
+        server: Server,
+        message: Message,
+    ) {
+        when (message) {
             is Message.PlayerEventWrapper -> {
                 fromPaper(server, message.value)
             }
@@ -827,7 +846,7 @@ internal class Pool(
             }
 
             else -> {
-                System.err.println("${server.name} sent ${message.kind}, which Paper never sends")
+                PoolLog.line("${server.name} sent ${message.kind}, which Paper never sends")
             }
         }
     }
@@ -838,7 +857,8 @@ internal class Pool(
     ) {
         when (event.happened) {
             is PlayerEvent.Happened.WorkHungWrapper -> workHung(event)
-            else -> System.err.println("${server.name} sent ${event.happened.kind}, which Paper never sends")
+            is PlayerEvent.Happened.WorkFailedWrapper -> attemptHolding(event.player)?.session?.send(Message.PlayerEventWrapper(event))
+            else -> PoolLog.line("${server.name} sent ${event.happened.kind}, which Paper never sends")
         }
     }
 
@@ -923,7 +943,7 @@ internal class Pool(
             }
 
             else -> {
-                System.err.println("$name sent ${message.kind}, which a client never sends")
+                PoolLog.line("$name sent ${message.kind}, which a client never sends")
             }
         }
     }
@@ -936,7 +956,7 @@ internal class Pool(
         when (val happened = message.value.happened) {
             is PlayerEvent.Happened.PerceivedWrapper -> attemptHolding(name)?.let { perceived(it, name, message) }
             is PlayerEvent.Happened.BarrierSeenWrapper -> barrierSeen(message.value.player, happened.value.barrier)
-            else -> System.err.println("$name sent ${happened.kind}, which a client never sends")
+            else -> PoolLog.line("$name sent ${happened.kind}, which a client never sends")
         }
     }
 
@@ -952,7 +972,7 @@ internal class Pool(
     ) {
         val server = client.on
         if (message.port != server.port) return
-        System.err.println("The client of ${client.player.name} dropped off ${server.name}: ${message.reason}")
+        PoolLog.line("The client of ${client.player.name} dropped off ${server.name}: ${message.reason}")
         // The client may tell before the pool hears the process exit.
         act(server, server.rules.dropped(client.player.name, message.reason, paperAlive = server.part?.process?.isAlive != false))
     }
@@ -1088,7 +1108,7 @@ internal class Pool(
     /**
      * The Paper of a new attempt of [submission] claims [players]: it wipes them and puts them in a region
      * no attempt on it used before. A restart attempt gets a Paper of its own, named after the attempt:
-     * it boots while they wait on the shared Paper, and they join it once it is up.
+     * it boots while they wait on the shared Paper, and they join it once it is ready.
      */
     private fun claim(
         submission: Submission,
@@ -1103,7 +1123,7 @@ internal class Pool(
         val names = players.joinToString { it.name }
         submission.timing.took("claim $names on ${server.name}")
         attempts.start(id.value, attempt, server.rules)
-        System.err.println("Attempt $id: ${submit.testId} on $names on ${server.name} in region (${attempt.region.x}, ${attempt.region.z})")
+        PoolLog.line("Attempt $id: ${submit.testId} on $names on ${server.name} in region (${attempt.region.x}, ${attempt.region.z})")
         act(server, claiming.todo)
         return attempt
     }
@@ -1220,7 +1240,7 @@ internal class Pool(
             }
 
             is Do.Note -> {
-                System.err.println("${server.name}: ${next.text}")
+                PoolLog.line("${server.name}: ${next.text}")
             }
         }
     }
@@ -1228,7 +1248,7 @@ internal class Pool(
     /** [client]'s player serves claims again: a new client in place of a lost one frees it, as does one back from a restart attempt's Paper. */
     private fun free(client: Client) {
         if (client.lost) {
-            System.err.println("The new client of ${client.player.name} steps with ${client.on.name}; its player serves claims again.")
+            PoolLog.line("The new client of ${client.player.name} steps with ${client.on.name}; its player serves claims again.")
             client.lost = false
             claims.letBack(client.player, Out.LOST_CLIENT)
         }
@@ -1278,7 +1298,7 @@ internal class Pool(
         back: Do.Restarted,
     ) {
         val attempt = running(back.attempt)
-        System.err.println("${server.name} is back ${seconds(server.killedAt)} after its kill")
+        PoolLog.line("${server.name} is back ${seconds(server.killedAt)} after its kill")
         attempt.restarting = false
         attempt.session.send(Message.createReply(request = back.request, answer = Answer.createRestarted(tick = back.tick)))
         attempt.fresh.values.forEach(attempt.session::send)
@@ -1295,7 +1315,7 @@ internal class Pool(
         server.training = boot as? AotCache.Boot.Train
         server.bootedAt = System.nanoTime()
         server.part = game.bootOwn(server.folder, RESTART_FLAGS + boot.flags, again = number > 1).also(::watch)
-        System.err.println(
+        PoolLog.line(
             "${server.name} boots (${if (boot is AotCache.Boot.Use) "from its cache" else "training its cache"}), boot $number",
         )
         bootLimit(server)
@@ -1328,7 +1348,7 @@ internal class Pool(
         }
         val loss = PaperLoss(cause = lossCause, detail = cause, log = server.folder.log.toString())
         val reason = "$cause; see ${loss.log}"
-        System.err.println("The Paper ${server.name} is lost: $reason")
+        PoolLog.line("The Paper ${server.name} is lost: $reason")
         val attempt = running(id)
         sendBack(attempt)
         if (attempt.started) {
@@ -1418,6 +1438,19 @@ internal class Pool(
         claims.holdOut(player, Out.HUNG_WORK)
     }
 
+    /** [server] is ready to serve attempts, or, with [failure], was not ready within its readiness limit. */
+    private fun paperReady(
+        server: Server,
+        failure: String?,
+    ) {
+        if (failure != null) {
+            PoolLog.line("${server.name} was not ready after ${seconds(server.bootedAt)} of boot ${server.boots}: $failure")
+            return act(server, server.rules.paperNotReady(failure))
+        }
+        PoolLog.line("${server.name} is ready after ${seconds(server.bootedAt)} of boot ${server.boots}")
+        act(server, server.rules.paperReady())
+    }
+
     /** Work that hung ended; once none still runs, its player comes back, wiped by its next claim. */
     private fun hungEnded(message: Message.HungEnded) {
         val held = hung[message.player] ?: return
@@ -1446,7 +1479,7 @@ internal class Pool(
     private fun expire(attempt: Attempt) {
         val names = attempt.players.joinToString { it.name }
         val reason = "its lease ran out after $LEASE_SECONDS s while its session still held $names; see ${settings.poolLog}"
-        System.err.println("Attempt ${attempt.id}: ${attempt.submit.testId} $reason")
+        PoolLog.line("Attempt ${attempt.id}: ${attempt.submit.testId} $reason")
         attempt.session.send(playerEvent(attempt.players.first().name, PlayerEvent.Happened.createLeaseExpired(reason = reason)))
         attempt.submission.finish(failed(attempt.submit, TimeUnit.SECONDS.toMillis(LEASE_SECONDS), reason), reason)
     }
@@ -1553,7 +1586,7 @@ internal class Pool(
         }
         client.part = replaced.replacement.also(::watch)
         val loss = ClientLoss(cause = lossCause, detail = cause, log = replaced.lostLog.toString())
-        System.err.println("The client of $name is lost: $cause; see ${loss.log}. A new one starts.")
+        PoolLog.line("The client of $name is lost: $cause; see ${loss.log}. A new one starts.")
         attemptHolding(name)?.let { attempt ->
             if (attempt.started) {
                 attempt.session.send(playerEvent(name, PlayerEvent.Happened.ClientLostWrapper(loss)))
@@ -1684,7 +1717,7 @@ internal class Pool(
         reason: String,
     ) {
         failure = reason
-        System.err.println("The game stopped: $reason")
+        PoolLog.line("The game stopped: $reason")
         val all = submissions.values.toList()
         runs.stopped(
             part,
@@ -1696,7 +1729,7 @@ internal class Pool(
     /** The game cannot serve the run, for [reason]: the pool's log and the run's file say why, also before the game started. */
     fun couldNotRun(reason: String) {
         failure = reason
-        System.err.println("The game failed: $reason")
+        PoolLog.line("The game failed: $reason")
         runs.failed(reason)
     }
 
@@ -1724,7 +1757,7 @@ internal class Pool(
         try {
             while (true) events.put(Event.Received(peer, Wire.read(input)))
         } catch (closed: IOException) {
-            System.err.println("$peer left: ${closed.message}")
+            PoolLog.line("$peer left: ${closed.message}")
             events.put(Event.Left(peer))
         }
     }

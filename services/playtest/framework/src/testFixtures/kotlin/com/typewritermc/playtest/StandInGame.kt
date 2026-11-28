@@ -44,8 +44,12 @@ internal class StandInGame(
         private set
 
     val attempt =
-        Attempt(this, SubmissionId(1), listOf(player), Region(x = 0, z = 0), "paper-1", RequirementCode.of(this), restartsPaper)
-            .also { it.evidence = Evidence(folder, "stand-in", "attempt-1") }
+        Attempt(
+            this,
+            AttemptLease(SubmissionId(1), listOf(player), Region(x = 0, z = 0), "paper-1"),
+            RequirementCode.of(this),
+            restartsPaper,
+        ).also { it.evidence = Evidence(folder, "stand-in", "attempt-1") }
 
     override fun send(message: Message) {
         val step = (message as? Message.StepUntilWrapper)?.value ?: return
@@ -62,6 +66,11 @@ internal class StandInGame(
     ): Int = tick
 
     override suspend fun query(player: GamePlayer): List<StateKind> = marks
+
+    override suspend fun expect(
+        players: List<GamePlayer>,
+        fact: String,
+    ) = Unit
 
     override suspend fun restart(
         attempt: Attempt,

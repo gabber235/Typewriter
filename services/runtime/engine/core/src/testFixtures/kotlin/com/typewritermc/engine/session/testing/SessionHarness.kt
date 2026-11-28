@@ -15,6 +15,7 @@ import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.generated.SessionsBucket
 import com.typewritermc.services.libs.communicator.client.Communicator
+import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
@@ -66,15 +67,16 @@ class SessionHarness(
         online: Map<Session, Instant> = emptyMap(),
     ): HarnessEngine {
         val buckets = store.connect()
+        val recording = SubjectRecordingBuckets(buckets)
         val sessions = OnlineSet(store.clock(), online)
-        return HarnessEngine(EngineId(id), keeper(id, sessions, buckets), buckets, sessions)
+        return HarnessEngine(EngineId(id), keeper(id, sessions, recording), buckets, sessions, recording)
     }
 
     /** Starts engine [id] of the Realm keeping the sessions its engine kind has in [online], through [buckets]. */
     suspend fun keeper(
         id: String,
         online: OnlineSessions,
-        buckets: ScriptedBuckets? = null,
+        buckets: KeyValueBuckets? = null,
     ): SessionKeeper =
         SessionKeeper(EngineId(id), MutableStateFlow(buckets ?: store.connect()), bucket, timings, online, store.scope, store.clock())
             .also(keepers::add)
@@ -153,4 +155,8 @@ class HarnessEngine(
     val keeper: SessionKeeper,
     val buckets: ScriptedBuckets,
     val online: OnlineSet,
-)
+    private val recording: SubjectRecordingBuckets,
+) {
+    /** Every session write of this engine so far, with the work subjects it ran for. */
+    val writes: List<SubjectWrite> get() = recording.writes
+}

@@ -101,13 +101,18 @@ internal class RunRecords(
         val outcome = result.failure?.let { Outcome.createFailed(message = it, firstBroken = result.firstBroken) } ?: Outcome.PASSED
         add(
             submit,
-            outcome,
-            result.durationMillis,
-            (claimed + result.steps).sortedBy { it.atMillis },
-            result.folder,
-            result.artifacts,
-            covered,
-            result.windows,
+            Attempt(
+                outcome = outcome,
+                span = null,
+                durationMillis = result.durationMillis,
+                artifacts = result.artifacts,
+                folder = result.folder,
+                steps = (claimed + result.steps).sortedBy { it.atMillis },
+                taps = listOf(),
+                covered = covered,
+                paceMillis = submit.kind.paceMillis,
+                windows = result.windows,
+            ),
         )
         write()
     }
@@ -230,7 +235,7 @@ internal class RunRecords(
     ) {
         interrupted.forEach {
             this.interrupted += it.submission
-            add(it, Outcome.createInterrupted(part = part), 0, listOf())
+            add(it, bodiless(it, Outcome.createInterrupted(part = part)))
         }
         stop = RunEnd.createLost(part = part, notRun = notRun.map { it.testId }.distinct())
         write()
@@ -244,7 +249,7 @@ internal class RunRecords(
         unfinished: List<Submit>,
         reason: String,
     ) {
-        unfinished.forEach { add(it, Outcome.createFailed(message = reason, firstBroken = null), 0, listOf()) }
+        unfinished.forEach { add(it, bodiless(it, Outcome.createFailed(message = reason, firstBroken = null))) }
         write()
     }
 
@@ -260,29 +265,28 @@ internal class RunRecords(
         write()
     }
 
-    private fun add(
+    /** An attempt of [submit] that ran no body, as it ended [outcome] before any. */
+    private fun bodiless(
         submit: Submit,
         outcome: Outcome,
-        durationMillis: Long,
-        steps: List<Step>,
-        folder: String = "",
-        artifacts: List<Artifact> = listOf(),
-        covered: List<CoveredClass> = listOf(),
-        windows: List<WindowEnd> = listOf(),
+    ) = Attempt(
+        outcome = outcome,
+        span = null,
+        durationMillis = 0,
+        artifacts = listOf(),
+        folder = "",
+        steps = listOf(),
+        taps = listOf(),
+        covered = listOf(),
+        paceMillis = submit.kind.paceMillis,
+        windows = listOf(),
+    )
+
+    /** [attempt] of [submit] joins its case: as one of its attempts, or as one of its paced runs. */
+    private fun add(
+        submit: Submit,
+        attempt: Attempt,
     ) {
-        val attempt =
-            Attempt(
-                outcome = outcome,
-                span = null,
-                durationMillis = durationMillis,
-                artifacts = artifacts,
-                folder = folder,
-                steps = steps,
-                taps = listOf(),
-                covered = covered,
-                paceMillis = submit.kind.paceMillis,
-                windows = windows,
-            )
         val case =
             cases[submit.testId]
                 ?: TestCase(

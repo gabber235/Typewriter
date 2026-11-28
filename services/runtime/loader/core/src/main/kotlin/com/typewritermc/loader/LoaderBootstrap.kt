@@ -1,5 +1,7 @@
 package com.typewritermc.loader
 
+import com.typewritermc.loader.api.HostRollouts
+import com.typewritermc.loader.api.work.InFlightWork
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -16,11 +18,15 @@ enum class HostEntrypoint {
  *
  * Implementations assemble entrypoint specific dependencies, register or restore the host, and return ownership through
  * [RunningHost]. The supplied [CoroutineScope] belongs to the process entrypoint and bounds background loader work.
+ * The entrypoint owns [InFlightWork] and [HostRollouts] too, so it can hand them to observers before the host is up:
+ * every hosted runtime counts its work there, and every projection the host activates is announced there.
  */
 interface LoaderBootstrap {
     suspend fun start(
         entrypoint: HostEntrypoint,
         workDirectory: Path,
+        work: InFlightWork,
+        rollouts: HostRollouts,
         scope: CoroutineScope,
     ): RunningHost
 }

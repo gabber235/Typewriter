@@ -135,7 +135,10 @@ data class RolloutTimings(
  * staged again.
  * Commands to different members run concurrently and one member never waits for another's command. Pass failures are
  * recorded and the next pass starts over from fresh observations.
+ *
+ * The rollout orders membership, commands, deployment contents and the Realm's records, so it holds each of those parts.
  */
+@Suppress("LongParameterList")
 class RealmRollout(
     private val realmId: RealmId,
     private val membership: RealmMembership,
@@ -165,6 +168,8 @@ class RealmRollout(
                     span?.recordDegraded(ErrorSlug.of("artifact-rollout-pass-failed"), failure)
                 }
             }
+            // The rollout's pass period: no tick caused the wait.
+            @Suppress("ForbiddenMethodCall/loaderWaits")
             delay(timings.pass)
         }
     }

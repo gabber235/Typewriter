@@ -3,22 +3,24 @@ package com.typewritermc.playtest.plugin
 import java.util.UUID
 
 /**
- * A step policy whose granted ticks run [grantTick], with nothing left to send, every main thread task
- * run at once and no counted work; [clock] is its wall clock, [reportStalled] hears each stalled client
- * and [connected] says whose connection is open.
+ * A step policy wired only with what a test looks at: each granted tick runs [grantTick], [clock] is its wall clock,
+ * work counts in [work], [reportStalled] hears each stalled client, [connected] says whose connection is open and
+ * barriers go to [barrier]. No tick is pending, every client has sent everything, and main thread tasks run at once.
  */
 internal fun stepPolicy(
     grantTick: () -> Unit,
     clock: () -> Long = { 0L },
+    work: WorkLedger = WorkLedger(ManualWatch()),
     reportStalled: (UUID) -> Unit = {},
     connected: (UUID) -> Boolean = { true },
+    barrier: (UUID, Int) -> Unit = { _, _ -> },
 ) = StepPolicy(
     { false },
     grantTick,
-    { _, _ -> },
+    barrier,
     { true },
     { it.run() },
-    WorkLedger { _, _ -> },
+    work,
     {},
     Acks { clock() },
     { reportStalled(it.player()) },

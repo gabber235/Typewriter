@@ -2,6 +2,7 @@ package com.typewritermc.engine.session
 
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.identity.EngineId
+import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import de.infix.testBalloon.framework.core.testSuite
@@ -245,5 +246,20 @@ val SessionKeeperTest by testSuite {
             .entry(session.protagonist, session.id)
             .shouldNotBeNull()
             .value.since shouldBe connected
+    }
+
+    test("SESSION-14 every session write runs for its protagonist, so work it leaves in flight holds that player's ticks") {
+        val sessions = SessionHarness(KeyValueStore.Memory(testScope)).apply { createBucket() }
+        val engine = sessions.engine("engine-a")
+        val session = sessions.player()
+        engine.online.join(session)
+        sessions.store.advance(sessions.timings.lease.refresh * 2)
+
+        engine.online.quit(session)
+        sessions.store.settle()
+
+        engine.writes.size shouldBeGreaterThan 3
+        engine.writes.map { it.subjects }.toSet() shouldBe
+            setOf(setOf(WorkSubject(session.protagonist.principal.kind, session.protagonist.principal.id)))
     }
 }

@@ -5,14 +5,12 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.HOST_API_VERSION
+import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.HostedMessagingSession
-import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.RuntimePlacement
-import com.typewritermc.loader.api.artifact.SharedArtifactAccess
 import com.typewritermc.loader.artifact.ArtifactInboxReconciler
 import com.typewritermc.loader.artifact.DigestProtectionState
 import com.typewritermc.loader.artifact.FileCandidateRepository
-import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.artifact.StableRealmArtifactRoutes
 import com.typewritermc.loader.artifact.VerifiedArtifactCache
@@ -25,6 +23,8 @@ import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.RealmLoaderIntent
 import com.typewritermc.loader.deployment.ResolutionResult
 import com.typewritermc.loader.deployment.resolveDeployment
+import com.typewritermc.loader.work.HostWork
+import com.typewritermc.loader.work.counted
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.services.libs.communicator.router.CommunicatorRouter
 import com.typewritermc.services.libs.communicator.router.RouterResult
@@ -32,24 +32,22 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.services.libs.registrar.RegistrarResult
 import com.typewritermc.services.libs.registrar.RegistrarState
 import com.typewritermc.services.libs.registrar.ServiceId
-import com.typewritermc.services.libs.telemetry.ServiceTelemetry
-import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import skirout.service.v1.rollout.ParticipantStatus
+import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RealmHostPresence
 import java.nio.file.Path
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
@@ -100,36 +98,37 @@ fun interface ArtifactHostAssignmentSource {
  *
  * Assignment and session replacement share a lifecycle mutex. Assignment changes rotate authorization; selected
  * transient registrar states retain a valid hosted session. Background jobs and assignment resources are released
- * through [stop].
+ * through [stop]. While started, the host exports its [work] in flight as a metric; it drains that work for at most
+ * its bound before it closes its runtimes, as each rollout does for the runtimes it replaces. Each projection a rollout
+ * activates is announced to [rollouts].
+ *
+ * The host is the loader's composition root: each collaborator backs one of the parts it coordinates.
  */
+@Suppress("LongParameterList")
 class ArtifactHost(
     private val serviceId: ServiceId,
     private val workDirectory: Path,
     private val service: LoaderService,
     private val assignments: ArtifactHostAssignmentSource,
-    private val scope: CoroutineScope,
+    private val work: HostWork,
+    private val rollouts: HostRollouts,
+    scope: CoroutineScope,
 ) {
+    private val scope = work.scope(scope, "host")
     private val artifactsRoot = workDirectory.resolve("artifacts")
     private val localBlobs = service.artifactBlobs
     private val candidates = FileCandidateRepository(artifactsRoot)
-    private val inbox = ArtifactInboxReconciler(artifactsRoot, localBlobs, candidates, telemetry = service.telemetry)
+    private val inbox =
+        ArtifactInboxReconciler(
+            artifactsRoot,
+            localBlobs,
+            candidates,
+            telemetry = service.telemetry,
+        )
     private val lifecycle = Mutex()
     private var latestSession: HostedMessagingSession? = null
     private val execution =
-        HostExecutionOwner { assignment ->
-            AssignmentRuntime(
-                assignment,
-                serviceId,
-                workDirectory,
-                artifactsRoot,
-                service.openTelemetry,
-                service.telemetry,
-                localBlobs,
-                candidates,
-                if (RuntimePlacement.REALM in assignment.roles) service.sharedArtifacts(assignment.realmId.value) else null,
-                scope,
-            )
-        }
+        HostExecutionOwner { assignment -> AssignmentRuntime(assignment) }
     private val desiredExecution = MutableStateFlow<DesiredHostExecution?>(null)
     private val executionReporter = BackendHostExecutionReporter()
     private var reconciliationJob: Job? = null
@@ -138,12 +137,14 @@ class ArtifactHost(
     private var inboxJob: Job? = null
     private var assignmentJob: Job? = null
     private var sessionJob: Job? = null
+    private var workMetric: AutoCloseable? = null
 
     suspend fun start() {
-        withContext(Dispatchers.IO) { inbox.reconcile() }
-        inboxJob = scope.launch { inbox.run() }
+        workMetric = work.exportTo(service.telemetry)
+        withContext(work.io) { inbox.reconcile() }
+        inboxJob = scope.launch(CoroutineName("inbox")) { inbox.run(work.waits) }
         sessionJob =
-            scope.launch {
+            scope.launch(CoroutineName("session")) {
                 service.states.collect {
                     while (true) {
                         try {
@@ -165,17 +166,19 @@ class ArtifactHost(
                             break
                         } catch (failure: Throwable) {
                             failure.rethrowExceptional()
+                            // A retry after a failed session replacement: no tick caused the wait.
+                            @Suppress("ForbiddenMethodCall/loaderWaits")
                             delay(1.seconds)
                         }
                     }
                 }
             }
         assignmentJob =
-            scope.launch {
+            scope.launch(CoroutineName("assignments")) {
                 assignments.assignments().collect { desiredExecution.value = it }
             }
         reconciliationJob =
-            scope.launch {
+            scope.launch(CoroutineName("reconciliation")) {
                 while (true) {
                     val desired = desiredExecution.value
                     if (desired != null) {
@@ -206,7 +209,7 @@ class ArtifactHost(
                                     releasePendingAuthorization()
                                     if (desiredExecution.value == desired) {
                                         execution.report(desired, latestSession?.id) { observation ->
-                                            executionReporter.report(observation, requireNotNull(latestSession))
+                                            executionReporter.report(observation, requireNotNull(latestSession).counted(work.inFlight))
                                         }
                                     }
                                 }
@@ -215,6 +218,8 @@ class ArtifactHost(
                             failure.rethrowExceptional()
                         }
                     }
+                    // The reconciliation loop's period: no tick caused the wait.
+                    @Suppress("ForbiddenMethodCall/loaderWaits")
                     delay(1.seconds)
                 }
             }
@@ -255,6 +260,7 @@ class ArtifactHost(
         reconciliationJob?.cancelAndJoin()
         sessionJob?.cancelAndJoin()
         lifecycle.withLock {
+            work.drain("shutdown", service.telemetry)
             execution.close()
             releasePendingAuthorization()
             latestSession = null
@@ -264,189 +270,205 @@ class ArtifactHost(
         sessionJob = null
         reconciliationJob = null
         inboxJob = null
+        workMetric?.close()
+        workMetric = null
         service.stop().requireSuccess()
+    }
+
+    /** What this host runs for one [assignment], from the host's own resources. */
+    private inner class AssignmentRuntime(
+        override val assignment: ArtifactHostAssignment,
+    ) : HostAssignmentRuntime {
+        private val telemetry = service.telemetry
+        private val localShared =
+            if (RuntimePlacement.REALM in assignment.roles) service.sharedArtifacts(assignment.realmId.value) else null
+
+        @Volatile
+        override var status: ParticipantStatus? = null
+            private set
+
+        private val publicationRetention =
+            if (RuntimePlacement.REALM in assignment.roles) {
+                localBlobs.publicationRetention(assignment.realmId.value)
+            } else {
+                null
+            }
+        private val mutableMessaging = MutableStateFlow<HostedMessagingSession?>(null)
+        private val sharedArtifacts = localShared ?: ReconnectingSharedArtifactAccess(assignment.realmId.value, mutableMessaging)
+
+        /** The host as each staged runtime sees it, following the current session. */
+        private val runtimeHosts = SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention)
+
+        // The host's own reads of shared artifacts, to stage projections, count as its own work.
+        private val ownSharedArtifacts = sharedArtifacts.counted(work.inFlight)
+        private val projections = BlobProjectionRepository(ownSharedArtifacts)
+        private val participant =
+            AssignmentPlace(serviceId, assignment, workDirectory).let { place ->
+                HostRolloutParticipant(
+                    place,
+                    ProjectionStager(
+                        place,
+                        runtimeHosts,
+                        projections,
+                        VerifiedArtifactCache(ownSharedArtifacts, localBlobs),
+                        telemetry = telemetry,
+                    ),
+                    object : ParticipantListener {
+                        override fun changed(status: ParticipantStatus) {
+                            this@AssignmentRuntime.status = status
+                        }
+
+                        override fun activated(projection: ProjectionReference) = rollouts.activated(projection.blob.value)
+                    },
+                    scope,
+                    telemetry = telemetry,
+                )
+            }
+        private val rolloutState =
+            if (RuntimePlacement.REALM in assignment.roles) FileRolloutStateRepository(assignment.realmId, artifactsRoot) else null
+        private var router: CommunicatorRouter? = null
+        private var coordinator: Job? = null
+        private val maintenance: Job? =
+            localShared?.let {
+                scope.launch(CoroutineName("artifact maintenance")) {
+                    while (true) {
+                        maintainArtifacts()
+                        // Hourly maintenance: no tick caused the wait.
+                        @Suppress("ForbiddenMethodCall/loaderWaits")
+                        delay(1.hours)
+                    }
+                }
+            }
+
+        override suspend fun replaceSession(session: HostedMessagingSession?) {
+            if (mutableMessaging.value?.id == session?.id && (session != null || router == null)) return
+            coordinator?.cancelAndJoin()
+            coordinator = null
+            router?.stop()?.requireSuccess("replace")
+            router = null
+            mutableMessaging.value = null
+            runtimeHosts.follow(null)
+            router = session?.let { createRouter(it.counted(work.inFlight)) }
+            router?.start()?.requireSuccess("start")
+            mutableMessaging.value = session
+            runtimeHosts.follow(session)
+            coordinator =
+                session?.takeIf { rolloutState != null }?.let { current ->
+                    scope.launch(CoroutineName("deployment coordination")) {
+                        coordinateDeployments(current.counted(work.inFlight), requireNotNull(rolloutState))
+                    }
+                }
+        }
+
+        private fun createRouter(session: HostedMessagingSession): CommunicatorRouter {
+            val artifactAddress = session.realmScope()
+            val routes =
+                communicatorRoutes {
+                    RolloutHostRoutes(
+                        presence = {
+                            RealmHostPresence(
+                                serviceId = serviceId.value,
+                                hostApi = HOST_API_VERSION,
+                                assignedRoles = assignment.roles.map { it.toSkir() },
+                            )
+                        },
+                        participant = participant,
+                    ).register(this, artifactAddress)
+                    if (RuntimePlacement.REALM in assignment.roles) {
+                        StableRealmArtifactRoutes(sharedArtifacts).register(this, artifactAddress)
+                    }
+                }
+            return session.communicator.createRouter(routes, scope)
+        }
+
+        private suspend fun coordinateDeployments(
+            session: HostedMessagingSession,
+            state: FileRolloutStateRepository,
+        ): Nothing {
+            val realmScope = session.realmScope()
+            RealmRollout(
+                assignment.realmId,
+                ProbedRealmMembership(CommunicatorPresenceProbe(realmScope, session.communicator, 5.seconds)),
+                CommunicatorRolloutMessenger(realmScope, session.communicator),
+                AcceptedDeploymentContents(),
+                projections,
+                state,
+                telemetry = telemetry,
+            ).run()
+        }
+
+        /** Resolves deployment content from this Realm host's accepted candidates and its assignment. */
+        private inner class AcceptedDeploymentContents : DeploymentContents {
+            override suspend fun newest(selection: RealmDeploymentSelection): ResolutionResult.Resolved? =
+                telemetry.artifactSpan(
+                    "artifact.deployment.resolve",
+                    "artifact-deployment-resolve-failed",
+                ) { span ->
+                    span?.annotate {
+                        attribute("realm.id", assignment.realmId.value)
+                        attribute("service.id", serviceId.value)
+                    }
+                    resolveDeployment(
+                        CandidateIndex(candidates.candidates()),
+                        selection,
+                        requireNotNull(assignment.primaryEngine),
+                        requireNotNull(assignment.intent),
+                    ) as? ResolutionResult.Resolved
+                }
+
+            override suspend fun manifests(content: DeploymentContent): Map<ArtifactId, ImprintManifest>? =
+                CandidateIndex(candidates.candidates()).manifestsOf(content)
+        }
+
+        private fun HostedMessagingSession.realmScope() =
+            RealmRouteScope(organizationId = organizationId, realmId = assignment.realmId.value)
+
+        override suspend fun close() {
+            maintenance?.cancelAndJoin()
+            coordinator?.cancelAndJoin()
+            coordinator = null
+            router?.stop()?.requireSuccess("stop")
+            router = null
+            mutableMessaging.value = null
+            runtimeHosts.follow(null)
+            participant.close()
+        }
+
+        private suspend fun maintainArtifacts() {
+            telemetry.artifactSpan(
+                "artifact.maintenance",
+                "artifact-maintenance-failed",
+            ) { span ->
+                val current = rolloutState?.committed()
+                val previous = rolloutState?.previous()
+                val shared = requireNotNull(localShared).catalog()
+                val accepted = candidates.candidates()
+                val projectionDigests =
+                    buildSet {
+                        current?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
+                        previous?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
+                    }
+                val protection =
+                    DigestProtectionState(
+                        currentDeployment = current?.snapshot,
+                        previousDeployment = previous?.snapshot,
+                        currentSharedArtifacts = shared.artifacts,
+                        acceptedCandidateDigests = accepted.mapTo(mutableSetOf()) { it.artifact.digest },
+                        rolloutProjectionDigests = projectionDigests,
+                    )
+                val deleted = localBlobs.collectGarbage(protection.protectedDigests())
+                span?.annotate {
+                    attribute("realm.id", assignment.realmId.value)
+                    attribute("service.id", serviceId.value)
+                    attribute("maintenance.deleted_count", deleted.toLong())
+                }
+            }
+        }
     }
 }
 
 internal fun RegistrarState.invalidatesHostedMessagingSession(): Boolean =
     this is RegistrarState.DegradedAfterReady || this is RegistrarState.Failed || this is RegistrarState.Stopped
-
-internal class AssignmentRuntime(
-    override val assignment: ArtifactHostAssignment,
-    private val serviceId: ServiceId,
-    private val workDirectory: Path,
-    private val artifactsRoot: Path,
-    openTelemetry: OpenTelemetry,
-    private val telemetry: ServiceTelemetry,
-    private val localBlobs: FileDigestBlobStore,
-    private val candidates: FileCandidateRepository,
-    private val localShared: SharedArtifactAccess?,
-    private val scope: CoroutineScope,
-) : HostAssignmentRuntime {
-    @Volatile
-    override var status: ParticipantStatus? = null
-        private set
-
-    private val publicationRetention =
-        if (RuntimePlacement.REALM in assignment.roles) {
-            localBlobs.publicationRetention(assignment.realmId.value)
-        } else {
-            null
-        }
-    private val mutableMessaging = MutableStateFlow<HostedMessagingSession?>(null)
-    private val sharedArtifacts = localShared ?: ReconnectingSharedArtifactAccess(assignment.realmId.value, mutableMessaging)
-    private val projections = BlobProjectionRepository(sharedArtifacts)
-    private val participant =
-        HostRolloutParticipant(
-            assignment.realmId,
-            assignment::engineIdOf,
-            serviceId,
-            workDirectory,
-            object : HostedRuntimeHost {
-                override val publicationRetention = this@AssignmentRuntime.publicationRetention
-                override val messaging: StateFlow<HostedMessagingSession?> = mutableMessaging.asStateFlow()
-                override val openTelemetry: OpenTelemetry = openTelemetry
-                override val sharedArtifacts: SharedArtifactAccess = this@AssignmentRuntime.sharedArtifacts
-            },
-            projections,
-            VerifiedArtifactCache(sharedArtifacts, localBlobs),
-            { changed -> status = changed },
-            scope,
-            telemetry = telemetry,
-        )
-    private val rolloutState =
-        if (RuntimePlacement.REALM in assignment.roles) FileRolloutStateRepository(assignment.realmId, artifactsRoot) else null
-    private var router: CommunicatorRouter? = null
-    private var coordinator: Job? = null
-    private val maintenance: Job? =
-        localShared?.let {
-            scope.launch {
-                while (true) {
-                    maintainArtifacts()
-                    delay(1.hours)
-                }
-            }
-        }
-
-    override suspend fun replaceSession(session: HostedMessagingSession?) {
-        if (mutableMessaging.value?.id == session?.id && (session != null || router == null)) return
-        coordinator?.cancelAndJoin()
-        coordinator = null
-        router?.stop()?.requireSuccess("replace")
-        router = null
-        mutableMessaging.value = null
-        router = session?.let { createRouter(it) }
-        router?.start()?.requireSuccess("start")
-        mutableMessaging.value = session
-        coordinator =
-            session?.takeIf { rolloutState != null }?.let { current ->
-                scope.launch { coordinateDeployments(current, requireNotNull(rolloutState)) }
-            }
-    }
-
-    private fun createRouter(session: HostedMessagingSession): CommunicatorRouter {
-        val artifactAddress = session.realmScope()
-        val routes =
-            communicatorRoutes {
-                RolloutHostRoutes(
-                    presence = {
-                        RealmHostPresence(
-                            serviceId = serviceId.value,
-                            hostApi = HOST_API_VERSION,
-                            assignedRoles = assignment.roles.map { it.toSkir() },
-                        )
-                    },
-                    participant = participant,
-                ).register(this, artifactAddress)
-                if (RuntimePlacement.REALM in assignment.roles) {
-                    StableRealmArtifactRoutes(sharedArtifacts).register(this, artifactAddress)
-                }
-            }
-        return session.communicator.createRouter(routes, scope)
-    }
-
-    private suspend fun coordinateDeployments(
-        session: HostedMessagingSession,
-        state: FileRolloutStateRepository,
-    ): Nothing {
-        val realmScope = session.realmScope()
-        RealmRollout(
-            assignment.realmId,
-            ProbedRealmMembership(CommunicatorPresenceProbe(realmScope, session.communicator, 5.seconds)),
-            CommunicatorRolloutMessenger(realmScope, session.communicator),
-            AcceptedDeploymentContents(),
-            projections,
-            state,
-            telemetry = telemetry,
-        ).run()
-    }
-
-    /** Resolves deployment content from this Realm host's accepted candidates and its assignment. */
-    private inner class AcceptedDeploymentContents : DeploymentContents {
-        override suspend fun newest(selection: RealmDeploymentSelection): ResolutionResult.Resolved? =
-            telemetry.artifactSpan(
-                "artifact.deployment.resolve",
-                "artifact-deployment-resolve-failed",
-            ) { span ->
-                span?.annotate {
-                    attribute("realm.id", assignment.realmId.value)
-                    attribute("service.id", serviceId.value)
-                }
-                resolveDeployment(
-                    CandidateIndex(candidates.candidates()),
-                    selection,
-                    requireNotNull(assignment.primaryEngine),
-                    requireNotNull(assignment.intent),
-                ) as? ResolutionResult.Resolved
-            }
-
-        override suspend fun manifests(content: DeploymentContent): Map<ArtifactId, ImprintManifest>? =
-            CandidateIndex(candidates.candidates()).manifestsOf(content)
-    }
-
-    private fun HostedMessagingSession.realmScope() = RealmRouteScope(organizationId = organizationId, realmId = assignment.realmId.value)
-
-    override suspend fun close() {
-        maintenance?.cancelAndJoin()
-        coordinator?.cancelAndJoin()
-        coordinator = null
-        router?.stop()?.requireSuccess("stop")
-        router = null
-        mutableMessaging.value = null
-        participant.close()
-    }
-
-    private suspend fun maintainArtifacts() {
-        telemetry.artifactSpan(
-            "artifact.maintenance",
-            "artifact-maintenance-failed",
-        ) { span ->
-            val current = rolloutState?.committed()
-            val previous = rolloutState?.previous()
-            val shared = requireNotNull(localShared).catalog()
-            val accepted = candidates.candidates()
-            val projectionDigests =
-                buildSet {
-                    current?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
-                    previous?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
-                }
-            val protection =
-                DigestProtectionState(
-                    currentDeployment = current?.snapshot,
-                    previousDeployment = previous?.snapshot,
-                    currentSharedArtifacts = shared.artifacts,
-                    acceptedCandidateDigests = accepted.mapTo(mutableSetOf()) { it.artifact.digest },
-                    rolloutProjectionDigests = projectionDigests,
-                )
-            val deleted = localBlobs.collectGarbage(protection.protectedDigests())
-            span?.annotate {
-                attribute("realm.id", assignment.realmId.value)
-                attribute("service.id", serviceId.value)
-                attribute("maintenance.deleted_count", deleted.toLong())
-            }
-        }
-    }
-}
 
 /** Derives artifact selection from unambiguous responding hosts without inferring absent assignments. */
 internal fun List<RealmHostPresence>.deploymentSelectionOrNull(): RealmDeploymentSelection? {

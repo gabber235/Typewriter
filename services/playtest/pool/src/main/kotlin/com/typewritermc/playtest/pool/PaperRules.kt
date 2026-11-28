@@ -11,14 +11,23 @@ import skirout.harness.v1.wire.Region
  * it talks to.
  */
 internal interface PaperRules {
-    /** How long one boot of this Paper may take, from its start until it serves attempts. */
+    /** How long one boot of this Paper may take, from its start until it serves attempts, readiness included. */
     val bootSeconds: Long
 
     /** An attempt of the pool is [attempt] on this Paper from now on: the region it gets, and what follows. */
     fun claim(attempt: Long): Claiming
 
-    /** The plugin of the Paper booted last connected to the pool: Paper is done starting. */
+    /** The plugin of the Paper booted last connected to the pool: Paper is done starting, though not ready yet. */
     fun connected(): List<Do>
+
+    /**
+     * The Paper booted last is ready to serve attempts: what its plugins bring up is up, such as Typewriter's first
+     * rollout, and no counted work is open. Only from then on may players join it.
+     */
+    fun paperReady(): List<Do>
+
+    /** The Paper booted last was not ready within its readiness limit; [cause] names what it still waited for. */
+    fun paperNotReady(cause: String): List<Do>
 
     /** The Paper's pool connection closed. */
     fun closed(): List<Do>

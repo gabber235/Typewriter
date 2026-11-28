@@ -5,26 +5,16 @@ import com.typewritermc.playtest.Players
 import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.services.libs.communicator.kv.LeaseState
-import de.infix.testBalloon.framework.core.TestConfig
-import de.infix.testBalloon.framework.core.aroundAll
 import de.infix.testBalloon.framework.core.testSuite
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import kotlin.time.Duration.Companion.minutes
 
 /** The service of the shared Paper's loader, as the stack's engine binder names slot 0. */
 private const val SHARED_PAPER = "game_paper_0"
 
-val PaperSessionRequirements by testSuite(
-    compartment = { GameCompartment },
-    // Once, before any requirement claims a player: the shared Paper's engine must run before a
-    // requirement can rely on it. The wait is wall clock, so it stays outside every window.
-    testConfig =
-        TestConfig.aroundAll { requirements ->
-            StackObserver.fromEnvironment().use { it.awaitActive(SHARED_PAPER, 3.minutes) }
-            requirements()
-        },
-) {
+// The shared Paper's engine runs before any requirement here claims a player: the pool lends no player of a
+// Paper before its first rollout is active.
+val PaperSessionRequirements by testSuite(compartment = { GameCompartment }) {
     requirement(
         "GAME-S1",
         "a player who joins the game Paper has a session in the stack's Realm, held by that Paper's engine",
