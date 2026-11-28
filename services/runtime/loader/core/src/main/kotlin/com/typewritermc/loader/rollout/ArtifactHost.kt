@@ -2,7 +2,6 @@ package com.typewritermc.loader.rollout
 
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.imprint.ArtifactId
-import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.HOST_API_VERSION
@@ -428,8 +427,8 @@ internal class AssignmentRuntime(
             val accepted = candidates.candidates()
             val projectionDigests =
                 buildSet {
-                    current?.projections?.values?.mapTo(this) { it.blob.toApi() }
-                    previous?.projections?.values?.mapTo(this) { it.blob.toApi() }
+                    current?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
+                    previous?.projections?.values?.mapTo(this) { it.reference.blob.toApi() }
                 }
             val protection =
                 DigestProtectionState(
@@ -453,17 +452,15 @@ internal class AssignmentRuntime(
 internal fun List<RealmHostPresence>.deploymentSelectionOrNull(): RealmDeploymentSelection? {
     val responsesByService = groupBy { ServiceId(it.serviceId) }
     if (responsesByService.values.any { it.size != 1 }) return null
-    val observations = responsesByService.mapValues { it.value.single() }
-    val realmHosts = observations.filterValues { it.hosts(RuntimePlacement.REALM) }.keys
+    val bases = responsesByService.mapValues { it.value.single().basis }
+    val realmHosts = bases.filterValues { RuntimePlacement.REALM in it.roles }.keys
     if (realmHosts.size != 1) return null
     return RealmDeploymentSelection(
         realmService = realmHosts.single(),
-        primaryEngineServices = observations.filterValues { it.hosts(RuntimePlacement.PRIMARY_ENGINE) }.keys.toCollection(linkedSetOf()),
-        serviceApis = observations.mapValues { ArtifactVersion(it.value.hostApi) },
+        primaryEngineServices = bases.filterValues { RuntimePlacement.PRIMARY_ENGINE in it.roles }.keys.toCollection(linkedSetOf()),
+        serviceApis = bases.mapValues { it.value.hostApi },
     )
 }
-
-private fun RealmHostPresence.hosts(placement: RuntimePlacement): Boolean = placement.toSkir() in assignedRoles
 
 private fun <Value> RegistrarResult<Value>.requireSuccess(): Value =
     when (this) {

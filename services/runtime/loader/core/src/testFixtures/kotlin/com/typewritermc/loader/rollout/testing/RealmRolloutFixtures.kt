@@ -45,7 +45,9 @@ import com.typewritermc.loader.testing.engineManifest
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.registrar.ServiceId
+import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -75,6 +77,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 private val REALM = RealmId("realm")
 
@@ -85,11 +88,17 @@ private val REALM = RealmId("realm")
  */
 class RealmHost internal constructor(
     val id: ServiceId,
-    val roles: Set<RuntimePlacement>,
+    roles: Set<RuntimePlacement>,
     private val scope: CoroutineScope,
     private val projections: ProjectionSource,
     private val artifacts: VerifiedArtifactSource,
 ) {
+    /** The roles the host announces in its presence. */
+    var roles: Set<RuntimePlacement> = roles
+
+    /** The host API the host announces in its presence. */
+    var hostApi: String = FIXTURE_VERSION.value
+
     /** Every command that reached the host, in order. */
     val commands = mutableListOf<ApplyRolloutCommandRequest>()
 
@@ -154,7 +163,7 @@ class RealmHost internal constructor(
         participant = start()
     }
 
-    internal fun presence(): RealmHostPresence? = if (responding && answersProbe()) presence(id, roles) else null
+    internal fun presence(): RealmHostPresence? = if (responding && answersProbe()) presence(id, roles, hostApi) else null
 
     internal suspend fun status(attempt: RolloutAttempt): ParticipantStatus? =
         if (responding) participant.status(attempt).takeIf(answersStatus) else null
@@ -334,6 +343,7 @@ class RealmRolloutFixture(
     private val hosts = mutableListOf<RealmHost>()
     private val realm = FixtureRealm(hosts)
     private var running: Job? = null
+    private val telemetry = TelemetryTestHarness.create()
     val state = FileRolloutStateRepository(REALM, root)
     val projections = BlobProjectionRepository(InMemoryBlobEndpoint())
     val contents = FixtureDeploymentContents()
@@ -358,7 +368,8 @@ class RealmRolloutFixture(
                 projections,
                 state,
                 timings,
-                timeSource = clock,
+                telemetry.telemetry,
+                clock,
             )
         running = test.backgroundScope.launch { rollout.run() }
     }
@@ -373,6 +384,23 @@ class RealmRolloutFixture(
         start()
     }
 
+    /**
+     * Starts the rollout with [away] not answering and waits until the other hosts committed the first generation, so
+     * [away] joins the committed deployment once it answers.
+     */
+    suspend fun startCommittedWithout(away: RealmHost) {
+        away.responding = false
+        start()
+        checkNotNull(until(1.minutes) { committedGeneration() == 1L }) { "The hosts other than ${away.id.value} did not commit." }
+    }
+
+    /** The slug of every degraded outcome the rollout recorded, in order. */
+    fun degradedSlugs(): List<String> =
+        telemetry
+            .finishedSpans()
+            .flatMap { span -> span.events.filter { it.name == "exception.degraded" } }
+            .mapNotNull { it.attributes.get(AttributeKey.stringKey("exception.slug")) }
+
     /** The generation the Realm committed last, or null before its first commit. */
     suspend fun committedGeneration(): Long? =
         state
@@ -383,7 +411,12 @@ class RealmRolloutFixture(
 
     /** Whether [host] runs the projection the committed deployment recorded for it. */
     suspend fun runsCommitted(host: RealmHost): Boolean {
-        val recorded = state.committed()?.projections?.get(host.id) ?: return false
+        val recorded =
+            state
+                .committed()
+                ?.projections
+                ?.get(host.id)
+                ?.reference ?: return false
         return host.runningProjection == recorded
     }
 
@@ -449,9 +482,10 @@ fun deploymentManifests(): Map<ArtifactId, ImprintManifest> {
 fun presence(
     host: ServiceId,
     roles: Set<RuntimePlacement>,
+    hostApi: String = FIXTURE_VERSION.value,
 ) = RealmHostPresence(
     serviceId = host.value,
-    hostApi = FIXTURE_VERSION.value,
+    hostApi = hostApi,
     assignedRoles = roles.map { it.toSkir() },
 )
 

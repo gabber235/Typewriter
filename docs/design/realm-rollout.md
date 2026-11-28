@@ -24,6 +24,12 @@ Decided with a maintainer on 2026-11-28.
   than a grace of 10 s, the rule leased presence gives later.
 - **The committed record keeps exact projection references** (review, 2026-11-28): recorded hosts converge without
   manifests; see "When the committed deployment can no longer be projected".
+- **A recorded reference applies only to the basis it was recorded for** (second review, 2026-11-28): the record keeps
+  each host's host API and roles beside its reference; a host that returns with another host API or other roles is
+  projected fresh from current content, or left alone when that cannot be done.
+- **A returning host is judged by what it runs now** (second review, 2026-11-28): a member seen running its projection
+  healthy is never late, so a host whose deadline passed while it was away proves its projection instead of being
+  staged again.
 - **A member's progress lives as long as the target** (review, 2026-11-28): its deadline, a refused command, its
   attempt and a command in flight survive an absence; only its health window restarts.
 - **A participant commits only under the attempt it staged with**: a projection staged under another attempt is staged
@@ -57,7 +63,10 @@ every pass (1 s)
 - Dropping a real member is not free: it stops counting for the commit, and its window restarts when it returns. The
   grace is there so that a late answer never does that.
 - A host whose host API the target's runtimes cannot run is not a member of that target; the next content resolution
-  includes it.
+  includes it. A recorded projection does not change that: it applies only while the host announces the host API and
+  roles it was recorded for.
+- A member that answers with another host API or other roles than its projection was made for joins again for that
+  basis: a fresh projection, deadline and attempt.
 
 ### Why the grace is 10 s
 
@@ -99,7 +108,9 @@ its new attempts are newer), it is staged again under the member's attempt befor
   30 s. A member that leaves stops counting and the window does not restart for the others. A member that joins has
   to prove its own 30 s. A missing status reply restarts that member's window.
 - **Deadline.** Each member has 5 minutes from joining the candidate to prove it, counted per member: a host that
-  joins late gets its own 5 minutes.
+  joins late gets its own 5 minutes. A member is late only while it is not running its projection healthy: a member
+  seen running it healthy past the deadline (one that returned after its deadline passed while away) proves it within
+  30 s unless that run breaks.
 - **Failure.** A member that refuses a command or misses its deadline fails the candidate. The target returns to the
   committed deployment and the members still present converge back to it (exact rollback to a retained projection, or
   abort when only staged). Hosts that left get nothing; they converge when they return. Once every present member is
@@ -109,8 +120,8 @@ its new attempts are newer), it is staged again under the member's attempt befor
 
 - A host that comes back or boots is converged to the target at once, whatever any other host is doing. A recorded
   host gets exactly its recorded projection.
-- A member that refuses a command, never proves its projection within 5 minutes, or reports the projection it proved
-  unhealthy is staged again. A missing reply alone never restages a host.
+- A member that refuses a command, is late (the deadline rule above), or reports the projection it proved unhealthy
+  is staged again. A missing reply alone never restages a host.
 - A member that joined after the commit has its projection added to the committed record, so artifact maintenance
   keeps it.
 
@@ -118,13 +129,16 @@ its new attempts are newer), it is staged again under the member's attempt befor
 
 Decided with a maintainer on 2026-11-28 (option A).
 
-- The committed record keeps each host's exact projection reference, not only its digest.
-- A recorded host converges to exactly that reference: a revert rolls it back, and a host that lost its projection
-  gets it again, without the deployment's manifests.
-- A host without a recorded projection needs the manifests to be projected. When one of the committed deployment's
-  artifacts is no longer accepted (a newer import of the same release replaced it), such a host is left alone, the
-  same rule as a host whose host API cannot run the target, and a degraded `artifact-rollout-host-unprojectable` span
-  records it once per target.
+- The committed record keeps each host's exact projection reference, not only its digest, and the basis it was made
+  for: the host API and roles the host announced.
+- A recorded host converges to exactly that reference while it announces that basis: a revert rolls it back, and a
+  host that lost its projection gets it again, without the deployment's manifests.
+- A host without a projection recorded for its basis (a new host, or a recorded one that returns with another host API
+  or other roles) needs the manifests to be projected. When one of the committed deployment's artifacts is no longer
+  accepted (a newer import of the same release replaced it), such a host is left alone, the same rule as a host whose
+  host API cannot run the target, and a degraded `artifact-rollout-host-unprojectable` span records it once per target
+  and basis.
+- Once such a host proves its fresh projection, the record keeps the new reference and basis in place of the old one.
 - This also covers a restarted Realm host whose committed artifacts were replaced: the record still gives it a
   target, so a Paper that loses its projection gets it back.
 
@@ -132,7 +146,8 @@ Decided with a maintainer on 2026-11-28 (option A).
 
 1. The Realm host and Papers A and B run generation 4. Generation 5 is imported.
 2. All three stage generation 5; the barrier opens; all three commit.
-3. Paper B restarts at second 10 of the health window. It stops answering the probe and is no longer a member.
+3. Paper B restarts at second 10 of the health window. It stops answering the probe and, 10 s later, is no longer a
+   member.
 4. At second 30 the Realm host and Paper A have proved generation 5: it commits. Before, the Realm waited 5 minutes for
    B, rolled every host back to 4, and waited 5 more minutes for B.
 5. Paper B boots, answers the probe, and is staged and committed to generation 5 within a few seconds.

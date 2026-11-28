@@ -83,8 +83,8 @@ interface RolloutStateRepository {
     /** Makes [deployment] the committed one; the committed one before it becomes the previous one. */
     suspend fun commit(deployment: CommittedDeployment)
 
-    /** Adds host projections of the committed deployment, such as a host that joined after the commit. */
-    suspend fun recordProjections(projections: Map<ServiceId, ProjectionReference>)
+    /** Adds or replaces host projections of the committed deployment, such as a host that joined after the commit. */
+    suspend fun recordProjections(projections: Map<ServiceId, RecordedProjection>)
 }
 
 /** The artifact content a Realm can deploy, read from the Realm host's accepted candidates. */
@@ -150,7 +150,7 @@ class RealmRollout(
     private var target: RealmTarget? = null
     private var commitOpen = false
     private val members = mutableMapOf<ServiceId, Member>()
-    private val leftAlone = mutableSetOf<ServiceId>()
+    private val leftAlone = mutableMapOf<ServiceId, ProjectionBasis>()
 
     /** Runs passes until cancelled; in flight commands belong to the caller's scope and end with it. */
     suspend fun run(): Nothing = coroutineScope { passes(this) }
@@ -194,32 +194,35 @@ class RealmRollout(
 
     /**
      * The members of [target] this pass: present hosts with a selected role that the target admits. Hosts that
-     * arrived for the first time join; members that are absent keep their progress for when they return.
+     * arrived for the first time join; members that are absent keep their progress for when they return; a member
+     * that returns with another projection basis joins again for that basis.
      */
     private suspend fun admit(
         presences: List<RealmHostPresence>,
         selection: RealmDeploymentSelection,
         target: RealmTarget,
     ): Set<ServiceId> {
-        val eligible = mutableSetOf<ServiceId>()
+        val eligible = mutableMapOf<ServiceId, ProjectionBasis>()
         presences
             .filter { ServiceId(it.serviceId) in selection.selectedServices() }
             .forEach { presence ->
                 val host = ServiceId(presence.serviceId)
-                when (target.admission(presence)) {
+                val basis = presence.basis
+                if (members[host]?.basis.let { it != null && it != basis }) members.remove(host)?.command?.cancel()
+                when (target.admission(host, basis)) {
                     Admission.MEMBER -> {
-                        eligible += host
+                        eligible[host] = basis
                     }
 
                     Admission.UNPROJECTABLE -> {
-                        leaveAlone(host, target)
+                        leaveAlone(host, basis, target)
                     }
 
                     Admission.OUTSIDE -> {}
                 }
             }
-        eligible.forEach { host -> if (host !in members) members[host] = join(target, selection, host) }
-        return eligible
+        eligible.forEach { (host, basis) -> if (host !in members) members[host] = join(target, selection, host, basis) }
+        return eligible.keys
     }
 
     /** Commits or reverts [candidate] when its members decide it, and reports whether it did. */
@@ -302,7 +305,7 @@ class RealmRollout(
             attribute("deployment.generation", candidate.generation.value)
             attribute("rollout.members", eligible.size.toLong())
         }
-        val projections = eligible.associateWith { host -> requireNotNull(members.getValue(host).desired) }
+        val projections = eligible.associateWith { host -> members.getValue(host).record() }
         state.commit(CommittedDeployment(candidate.deployment.snapshot, projections))
         eligible.forEach { members.getValue(it).recorded = true }
         target = RealmTarget.Committed(candidate.deployment.copy(recorded = projections), candidate.generation, candidate.attempt)
@@ -346,16 +349,17 @@ class RealmRollout(
                 .map { it to members.getValue(it) }
                 .filter { (_, member) -> member.proven && !member.recorded }
         if (joined.isEmpty()) return
-        state.recordProjections(joined.associate { (host, member) -> host to requireNotNull(member.desired) })
+        state.recordProjections(joined.associate { (host, member) -> host to member.record() })
         joined.forEach { (_, member) -> member.recorded = true }
     }
 
-    /** Records once per target that [host] is left alone: the target can no longer be projected for it. */
+    /** Records once per target and basis that [host] is left alone: the target can no longer be projected for it. */
     private suspend fun leaveAlone(
         host: ServiceId,
+        basis: ProjectionBasis,
         target: RealmTarget,
     ) {
-        if (!leftAlone.add(host)) return
+        if (leftAlone.put(host, basis) == basis) return
         telemetry.artifactSpan(
             "artifact.rollout.leave-alone",
             "artifact-rollout-leave-alone-failed",
@@ -369,8 +373,9 @@ class RealmRollout(
             span?.recordDegraded(
                 ErrorSlug.of("artifact-rollout-host-unprojectable"),
                 IllegalStateException(
-                    "Host ${host.value} has no recorded projection of deployment ${target.generation.value}, which can no longer " +
-                        "be projected because one of its artifacts is no longer accepted.",
+                    "Host ${host.value} has no projection of deployment ${target.generation.value} recorded for host API " +
+                        "${basis.hostApi.value} and roles ${basis.roles.sorted()}, and the deployment can no longer be projected " +
+                        "because one of its artifacts is no longer accepted.",
                 ),
             )
         }
@@ -380,15 +385,16 @@ class RealmRollout(
         target: RealmTarget,
         selection: RealmDeploymentSelection,
         host: ServiceId,
+        basis: ProjectionBasis,
     ): Member {
         val desired =
             target.deployment?.let { deployment ->
-                deployment.recorded[host]
+                deployment.recorded[host]?.takeIf { it.basis == basis }?.reference
                     ?: projections.publish(
                         deployment.snapshot.projectFor(realmId.value, selection, host, requireNotNull(deployment.manifests)),
                     )
             }
-        return Member(desired, target.attempt)
+        return Member(desired, basis, target.attempt)
     }
 
     private suspend fun converge(
@@ -434,11 +440,13 @@ class RealmRollout(
     }
 
     /**
-     * One member's convergence toward its projection of one target: what it should run (null for nothing), the
-     * attempt its commands carry, and the deadline, healthy interval and failure observed so far.
+     * One member's convergence toward its projection of one target: what it should run (null for nothing), the basis
+     * that projection was made for, the attempt its commands carry, and the deadline, healthy interval and failure
+     * observed so far.
      */
     private inner class Member(
         val desired: ProjectionReference?,
+        val basis: ProjectionBasis,
         private var attempt: RolloutAttempt,
     ) {
         private var joined = timeSource.markNow()
@@ -480,10 +488,16 @@ class RealmRollout(
             if (proven) everProven = true
         }
 
-        /** Why the member is late, when it has not proved its projection within the deadline of joining. */
+        /**
+         * Why the member is late: the deadline of joining passed and it is not running its projection healthy now. A
+         * member seen running it healthy is never late; it proves the projection unless that run breaks.
+         */
         fun overdueReason(): String? =
             "did not run its projection healthy within ${timings.memberDeadline}"
-                .takeIf { !proven && joined.elapsedNow() >= timings.memberDeadline }
+                .takeIf { healthySince == null && joined.elapsedNow() >= timings.memberDeadline }
+
+        /** What the committed record keeps for this member. */
+        fun record() = RecordedProjection(requireNotNull(desired), basis)
 
         /** Whether the member staged or runs its projection, which a candidate's commit waits for on every member. */
         fun holds(status: ParticipantStatus?): Boolean =
@@ -529,7 +543,7 @@ private enum class Admission {
     /** The host's API cannot run the target's runtimes; the next content resolution includes it. */
     OUTSIDE,
 
-    /** The host has no recorded projection and the target can no longer be projected for it; it is left alone. */
+    /** No projection is recorded for the host's basis and the target can no longer be projected for it; it is left alone. */
     UNPROJECTABLE,
 }
 
@@ -555,19 +569,24 @@ private sealed interface RealmTarget {
         override val generation: DeploymentGeneration get() = deployment.snapshot.generation
     }
 
-    /** How this target treats [presence]: a recorded host is a member; any other needs the manifests to run it. */
-    fun admission(presence: RealmHostPresence): Admission {
+    /**
+     * How this target treats [host] with [basis]: a host recorded for that basis is a member; any other needs the
+     * manifests to project it.
+     */
+    fun admission(
+        host: ServiceId,
+        basis: ProjectionBasis,
+    ): Admission {
         val deployment = deployment ?: return Admission.MEMBER
-        if (ServiceId(presence.serviceId) in deployment.recorded) return Admission.MEMBER
+        if (deployment.recorded[host]?.basis == basis) return Admission.MEMBER
         val manifests = deployment.manifests ?: return Admission.UNPROJECTABLE
-        val api = ArtifactVersion(presence.hostApi)
         val content = deployment.snapshot.content
         val runtimes =
             buildList {
-                if (RuntimePlacement.REALM.toSkir() in presence.assignedRoles) addAll(listOf(content.realm, content.panelEngine))
-                if (RuntimePlacement.PRIMARY_ENGINE.toSkir() in presence.assignedRoles) add(content.primaryEngine)
+                if (RuntimePlacement.REALM in basis.roles) addAll(listOf(content.realm, content.panelEngine))
+                if (RuntimePlacement.PRIMARY_ENGINE in basis.roles) add(content.primaryEngine)
             }
-        return if (runtimes.all { manifests.supports(it, api) }) Admission.MEMBER else Admission.OUTSIDE
+        return if (runtimes.all { manifests.supports(it, basis.hostApi) }) Admission.MEMBER else Admission.OUTSIDE
     }
 }
 
@@ -578,7 +597,7 @@ private sealed interface RealmTarget {
 private data class TargetDeployment(
     val snapshot: DeploymentSnapshot,
     val manifests: Map<ArtifactId, ImprintManifest>?,
-    val recorded: Map<ServiceId, ProjectionReference> = emptyMap(),
+    val recorded: Map<ServiceId, RecordedProjection> = emptyMap(),
 )
 
 private fun CommittedDeployment.toTarget(manifests: Map<ArtifactId, ImprintManifest>?) = TargetDeployment(snapshot, manifests, projections)

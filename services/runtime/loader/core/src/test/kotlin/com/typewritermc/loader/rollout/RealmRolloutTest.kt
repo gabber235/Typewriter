@@ -6,6 +6,7 @@ import com.typewritermc.loader.rollout.testing.RealmRolloutFixture
 import com.typewritermc.loader.rollout.testing.deploymentContent
 import com.typewritermc.loader.rollout.testing.projectionFor
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
@@ -58,7 +59,10 @@ val RealmRolloutTest by testSuite {
             fixture.until(1.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
 
             val reference = host.commands.first().projectionFor(host.id)
-            fixture.state.committed()?.projections shouldBe mapOf(host.id to reference)
+            fixture.state
+                .committed()
+                ?.projections
+                ?.mapValues { it.value.reference } shouldBe mapOf(host.id to reference)
             fixture.projections
                 .fetch(reference)
                 .runtimes
@@ -292,6 +296,64 @@ val RealmRolloutTest by testSuite {
         }
     }
 
+    test("a host that joins after the committed artifacts were withdrawn is sent nothing and its failure is recorded") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            val realmHost = fixture.host("realm-service", realmAndPanel)
+            val joiner = fixture.host("paper", engine)
+            fixture.startCommittedWithout(joiner)
+
+            fixture.contents.withdraw(fixture.contents.content)
+            fixture.restartRealm(realmHost)
+            joiner.responding = true
+            fixture.wait(1.minutes)
+
+            joiner.commands.shouldBeEmpty()
+            fixture.degradedSlugs() shouldContainExactly listOf("artifact-rollout-host-unprojectable")
+        }
+    }
+
+    test("a recorded host that returns with a host API the committed deployment cannot run is sent nothing") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            fixture.host("realm-service", realmAndPanel)
+            val paper = fixture.host("paper", engine)
+            fixture.start()
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+            val sent = paper.commands.size
+
+            paper.hostApi = "2.0.0"
+            paper.restart()
+            fixture.wait(1.minutes)
+
+            paper.commands.drop(sent).shouldBeEmpty()
+        }
+    }
+
+    test("a recorded host that returns with other roles runs and records a fresh projection of the committed deployment") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            val host = fixture.host("realm-service", realmAndPanel)
+            fixture.start()
+            fixture.until(1.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            host.roles = realmAndPanel + engine
+            host.restart()
+
+            fixture
+                .until(2.minutes) {
+                    val running = host.runningProjection ?: return@until false
+                    val placements =
+                        fixture.projections
+                            .fetch(running)
+                            .runtimes
+                            .map { it.placement }
+                    RuntimePlacement.PRIMARY_ENGINE in placements && fixture.runsCommitted(host)
+                }.shouldNotBeNull()
+            fixture.committedGeneration() shouldBe 1L
+        }
+    }
+
     test("a returning host gets the committed projection while another host is still being repaired") {
         runTest {
             val fixture = RealmRolloutFixture(this)
@@ -375,6 +437,48 @@ val RealmRolloutTest by testSuite {
             revertedAt.shouldNotBeNull() shouldBeGreaterThanOrEqualTo 6.minutes
             revertedAt shouldBeLessThan 6.minutes + 10.seconds
             fixture.committedGeneration().shouldBeNull()
+        }
+    }
+
+    test("a committed host that keeps dropping out before it proves is staged again once its five minutes pass") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            fixture.host("realm-service", realmAndPanel)
+            val paper = fixture.host("paper", engine).apply { health = engineStopped }
+            fixture.startCommittedWithout(paper)
+
+            val joinedAt = fixture.elapsed
+            // Present for 25 s, then silent for 15 s: longer than the presence grace, so every silence ends its membership.
+            val present = { (fixture.elapsed - joinedAt).inWholeSeconds % 40 < 25 }
+            paper.answersProbe = present
+            paper.answersStatus = { present() }
+            paper.responding = true
+            val restagedAt = fixture.until(8.minutes) { paper.commandKinds.count { it == RolloutCommandKind.STAGE } >= 2 }
+
+            val restagedAfter = restagedAt.shouldNotBeNull() - joinedAt
+            restagedAfter shouldBeGreaterThanOrEqualTo 5.minutes
+            restagedAfter shouldBeLessThan 6.minutes
+        }
+    }
+
+    test(
+        "a host that returns after its deadline passed while away and already runs its projection healthy proves it without being staged again",
+    ) {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            fixture.host("realm-service", realmAndPanel)
+            val paper = fixture.host("paper", engine).apply { health = engineStopped }
+            fixture.startCommittedWithout(paper)
+            paper.responding = true
+            fixture.until(1.minutes) { paper.generation == 1L }.shouldNotBeNull()
+
+            paper.responding = false
+            paper.health = RuntimeHealth.Healthy
+            fixture.wait(6.minutes)
+            paper.responding = true
+
+            fixture.until(1.minutes) { fixture.runsCommitted(paper) }.shouldNotBeNull()
+            paper.commandKinds.count { it == RolloutCommandKind.STAGE } shouldBe 1
         }
     }
 
