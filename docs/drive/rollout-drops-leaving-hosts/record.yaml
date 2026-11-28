@@ -88,6 +88,16 @@ decided:
       Maintainer 2026-11-28 (option A): the committed record keeps exact projection references; recorded hosts converge
       without manifests; an unrecorded host that cannot be projected is left alone with a recorded failure.
 
+  - id: recorded-for-basis
+    what: >
+      Maintainer 2026-11-28 (second review): a recorded reference applies only while the host announces the host API and
+      roles it was recorded for; otherwise the host is projected fresh, or left alone with a recorded failure when that
+      cannot be done. The record keeps that basis beside each reference.
+  - id: returning-host-judged-now
+    what: >
+      Maintainer 2026-11-28 (second review): judge a returning host overdue only after observing it since it returned;
+      read as a member seen running its projection healthy is never late.
+
 open: []
 
 slices:
@@ -107,6 +117,11 @@ slices:
       - "RealmRolloutTest: after a Realm host restart, a host that lost its projection gets it back although the artifacts were withdrawn"
       - "RealmRolloutTest: a failed candidate rolls the present hosts back to their recorded projections once the committed artifacts are withdrawn"
       - "ProbedRealmMembershipTest: a host that falls silent stays a member for the grace and leaves after it"
+      - "RealmRolloutTest: a committed host that keeps dropping out before it proves is staged again once its five minutes pass"
+      - "RealmRolloutTest: a host that returns after its deadline passed while away and already runs its projection healthy proves it without being staged again"
+      - "RealmRolloutTest: a host that joins after the committed artifacts were withdrawn is sent nothing and its failure is recorded"
+      - "RealmRolloutTest: a recorded host that returns with a host API the committed deployment cannot run is sent nothing"
+      - "RealmRolloutTest: a recorded host that returns with other roles runs and records a fresh projection of the committed deployment"
     status: done
 
-next: hand back to the orchestrator with the review fixes (checks green, game run green, 106 requirements)
+next: hand back to the orchestrator with the second review fixes
