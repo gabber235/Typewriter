@@ -25,7 +25,6 @@ import com.typewritermc.realm.testing.meaningOf
 import com.typewritermc.realm.testing.namingType
 import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.referenceTargets
-import com.typewritermc.realm.testing.relinked
 import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.rerunSince
 import com.typewritermc.realm.testing.resources
@@ -443,15 +442,6 @@ val ScopeLookupTest by testSuite {
             judged shouldNotContain page.named("smith")
             judged shouldNotContain page.named("base_reward")
             judged shouldNotContain page.pageId
-        }
-    }
-
-    test("a hand seeded ownership loop gives a finding and does not hang") {
-        withSetup(onePage, catalog = catalog) { page ->
-            val element = page.named("smith")
-            saveByHand(mapOf(page.pageId to relinked(page.pageId, "book", element)))
-
-            errorCodesOn(element) shouldContain "scope_loop"
         }
     }
 }

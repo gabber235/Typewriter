@@ -16,7 +16,7 @@ void main() {
     expect(document.relations.ownedBy(_firstBookId), [_pageId]);
   });
 
-  test("ownership reports ambiguous parents", () {
+  test("a resource two owners hold reads as unowned and shows only itself", () {
     final document = _document;
     final ambiguous = document.copyWith(
       links: [
@@ -36,8 +36,8 @@ void main() {
     );
 
     expect(
-      ambiguous.relations.ownerPath(_pageId).problem,
-      "Resource has multiple owners",
+      ambiguous.relations.ownerPath(_pageId),
+      const AuthoringOwnershipPath(owners: []),
     );
   });
 

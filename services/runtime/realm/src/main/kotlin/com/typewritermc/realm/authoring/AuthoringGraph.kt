@@ -18,6 +18,7 @@ import com.typewritermc.formula.graph.Row
 import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
+import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.catalog.DerivedOrigin
@@ -85,14 +86,13 @@ data class Fact(
             // Incoming's value comes from the link judgements, so a retyped end reruns it, not only a stored change.
             is InputIdentity.Incoming -> {
                 view.catalog.relations.filter { identity.relation == null || it.id == identity.relation }.map { contract ->
-                    val judged = judgementsAt(identity.resource, listOf(contract.first.id, contract.second.id).distinct())
                     EditExpectation.links(
                         identity.resource,
                         contract.id,
-                        TraversalDirection.BOTH,
-                        judged
+                        identity.direction,
+                        judgementsAtEnd(identity.resource, contract, identity.direction)
                             .projections(identity.resource)
-                            .filterTo(linkedSetOf()) { it.contract == contract.id },
+                            .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(identity.resource, identity.direction) },
                     )
                 }
             }
@@ -246,6 +246,39 @@ internal fun judgementsAt(
     )
 
 /**
+ * The judgements of the links of [contract] that can put [resource] at [direction]'s end: as the first end it holds
+ * links at the first endpoint and is the target of links at the second, and the reverse as the second end.
+ */
+context(reads: RealmReads)
+private fun judgementsAtEnd(
+    resource: ResourceId,
+    contract: RelationContract,
+    direction: TraversalDirection,
+): NodeJudgements {
+    val (own, into) =
+        when (direction) {
+            TraversalDirection.FORWARD -> listOf(contract.first.id) to listOf(contract.second.id)
+            TraversalDirection.REVERSE -> listOf(contract.second.id) to listOf(contract.first.id)
+            else -> listOf(contract.first.id, contract.second.id).distinct().let { it to it }
+        }
+    return NodeJudgements(
+        own = own.flatMap { reads.read(LinkJudgements.rows(listOf(resource, it))).values },
+        into = into.flatMap { reads.read(LinksInto.row(LinkEnd(resource, it))).orEmpty().values },
+    )
+}
+
+/** Whether [resource] is this link's end on [direction]'s side, either side for [TraversalDirection.BOTH]. */
+private fun LinkProjection.hasEnd(
+    resource: ResourceId,
+    direction: TraversalDirection,
+): Boolean =
+    when (direction) {
+        TraversalDirection.FORWARD -> first == resource
+        TraversalDirection.REVERSE -> second == resource
+        else -> first == resource || second == resource
+    }
+
+/**
  * Every link the view's resources store, unjudged, one row per occurrence, keyed under the resource that holds it, then
  * its endpoint, then its location. A reader of the links one resource holds at one endpoint follows only those rows, so
  * a link added elsewhere in that resource, such as an element listed on its page, never reruns it.
@@ -270,13 +303,6 @@ private data object StoredLinks : InputTable<RealmEnvironment, LinkOccurrenceId,
             .associateByTo(LinkedHashMap()) { it.id }
     }
 }
-
-/** The links [resource] itself stores at [endpoint], unjudged: they change only with those links of its record. */
-context(reads: RealmReads)
-internal fun ownLinksAt(
-    resource: ResourceId,
-    endpoint: EndpointId,
-): Collection<LinkOccurrence> = reads.read(StoredLinks.rows(listOf(resource, endpoint))).values
 
 // The only opt ins outside Fact. Each builds a tracked reader, or reads what only a new generation changes, and a new
 // generation resets the graph.
@@ -306,6 +332,16 @@ internal val formulaTypeNames: Map<String, List<CatalogType>> get() = reads.envi
 @OptIn(UntrackedEnvironment::class)
 context(reads: RealmReads)
 internal val formulaExtensions: Set<ExtensionName> get() = reads.environment.view.catalog.code.formulaExtensions
+
+/** The relations of the view's catalog. */
+@OptIn(UntrackedEnvironment::class)
+context(reads: RealmReads)
+internal val relations: List<RelationContract> get() = reads.environment.view.catalog.relations
+
+/** The view's code catalog, without what its resources declare: only a new generation changes it. */
+@OptIn(UntrackedEnvironment::class)
+context(reads: RealmReads)
+internal val codeCatalog: AuthoringCatalogLease get() = reads.environment.view.catalog
 
 /** The relations of the view's catalog that own resources. */
 @OptIn(UntrackedEnvironment::class)

@@ -132,39 +132,66 @@ void main() {
     expect(issues.savedFor(id).single.current, isTrue);
   });
 
-  test("a saved finding keeps the realm's answer for a scope and is judged by its facts", () {
-    // The scope names a resource this document does not hold: only the
-    // Realm knows what the name means, so the panel keeps its answer.
-    final set = findingSet(
-      realmDiagnostic("title", at),
-      facts: [textExpectation(at, "Harbor")],
-      scopes: [
-        skir.CheckEvidence_Scope(
-          at: at,
-          name: "reward",
-          expected: [skir.ResourceId(value: "item:unseen")],
-        ),
-      ],
-    );
-    final reported = RealmPublicationView.checking(
-      display: skir.PublicationStatus.createChecking(
-        baseline: skir.PublicationBaseline.initial,
-        findings: [set],
+  // A scope names resources this document may not hold, and whether a
+  // resource is on a cycle depends on links far from it: only the Realm knows
+  // either answer, so the panel keeps it and judges the finding by its facts.
+  for (final (kind, set) in [
+    (
+      "scope",
+      findingSet(
+        realmDiagnostic("title", at),
+        facts: [textExpectation(at, "Harbor")],
+        scopes: [
+          skir.CheckEvidence_Scope(
+            at: at,
+            name: "reward",
+            expected: [skir.ResourceId(value: "item:unseen")],
+          ),
+        ],
       ),
-    );
-    final retitled = base.changedRemotely(
-      (edit) => edit.set(at, skir.DataValue.wrapStringValue("Lighthouse")),
-    );
+    ),
+    (
+      "cycle",
+      findingSet(
+        realmDiagnostic("title", at),
+        facts: [textExpectation(at, "Harbor")],
+        cycles: [
+          skir.CheckEvidence_Cycle(
+            resource: at.resource,
+            relation: skir.RelationId(value: "test:parents"),
+            expected: true,
+          ),
+        ],
+      ),
+    ),
+  ]) {
+    test(
+      "a saved finding keeps the realm's answer for a $kind and is judged by its facts",
+      () {
+        final reported = RealmPublicationView.checking(
+          display: skir.PublicationStatus.createChecking(
+            baseline: skir.PublicationBaseline.initial,
+            findings: [set],
+          ),
+        );
+        final retitled = base.changedRemotely(
+          (edit) => edit.set(at, skir.DataValue.wrapStringValue("Lighthouse")),
+        );
 
-    final kept = ResourceIssues.evaluate(document: base, publication: reported);
-    final judged = ResourceIssues.evaluate(
-      document: retitled,
-      publication: reported,
-    );
+        final kept = ResourceIssues.evaluate(
+          document: base,
+          publication: reported,
+        );
+        final judged = ResourceIssues.evaluate(
+          document: retitled,
+          publication: reported,
+        );
 
-    expect(kept.savedFor(id).single.current, isTrue);
-    expect(judged.savedFor(id).single.current, isFalse);
-  });
+        expect(kept.savedFor(id).single.current, isTrue);
+        expect(judged.savedFor(id).single.current, isFalse);
+      },
+    );
+  }
 
   test("missing witnesses never make saved findings current", () {
     final issues = ResourceIssues.evaluate(

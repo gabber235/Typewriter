@@ -15,8 +15,9 @@ abstract class AuthoringOwnershipPath with _$AuthoringOwnershipPath {
 /// Derived ownership lookup for one working document.
 ///
 /// Ownership families and endpoint cardinalities determine direction. Missing
-/// resources, ambiguous owners, and cycles are reported instead of choosing an
-/// arbitrary navigation path. The index stores no independent authored links.
+/// resources and cycles are reported instead of choosing an arbitrary
+/// navigation path, and a resource with more than one owner reads as unowned.
+/// The index stores no independent authored links.
 @freezed
 abstract class AuthoringRelationIndex with _$AuthoringRelationIndex {
   const factory AuthoringRelationIndex({
@@ -115,13 +116,9 @@ abstract class AuthoringRelationIndex with _$AuthoringRelationIndex {
         );
       }
       final owners = parents[current] ?? const <skir.ResourceId>[];
-      if (owners.isEmpty) return AuthoringOwnershipPath(owners: path);
-      if (owners.length != 1) {
-        return AuthoringOwnershipPath(
-          owners: path,
-          problem: "Resource has multiple owners",
-        );
-      }
+      // More than one owner reads as none, as it does everywhere; the realm
+      // reports it as a finding that blocks publish.
+      if (owners.length != 1) return AuthoringOwnershipPath(owners: path);
       current = owners.single;
       if (!visited.add(current)) {
         return AuthoringOwnershipPath(

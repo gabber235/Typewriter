@@ -82,6 +82,21 @@ val OwnershipClosureCompilerTest by testSuite {
         result.diagnostics.single().code shouldBe "missing_owned_resource"
     }
 
+    test("a resource two pages own blocks the shard of each, so it is never published twice") {
+        val other = ResourceId(value = "other")
+        val records =
+            mapOf(
+                pageId to ownershipPageRecord(listOf(childId)),
+                other to ownershipPageRecord(listOf(childId)),
+                childId to ownershipChildRecord("child"),
+            )
+
+        listOf(pageId, other).forEach { root ->
+            val result = compileOwnershipClosure(records, root) as ResourceGraphCompileResult.Blocked
+            result.diagnostics.map { it.code to it.primary } shouldBe listOf("multiple_immediate_owners" to ValueLocation.of(childId))
+        }
+    }
+
     test("parallel occurrences retain distinct endpoint locations") {
         val result =
             compileOwnershipClosure(

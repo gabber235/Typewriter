@@ -26,6 +26,7 @@ import com.typewritermc.library.TaxonomyFields
 import com.typewritermc.library.TaxonomyTags
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.codes
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.link
@@ -69,7 +70,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 /**
  * Generated authoring sessions over the core types: books in the library, pages in books, tags in the taxonomy, tags on
  * books and tag parents. Each step is committed the way an author's edit arrives, and checked against a small model
- * that keeps its own rules for which steps the Realm must refuse.
+ * that keeps its own rules for which steps the Realm must refuse and which structure findings a state has.
  */
 val RealmInvariantsTest by testSuite {
     /** Fixed seed and count, so every run replays the same sessions; change them only on purpose. */
@@ -78,11 +79,15 @@ val RealmInvariantsTest by testSuite {
     /** Long enough sessions that tags gain parents and books gain pages before they are unlinked or deleted again. */
     val stepCounts = 10..40
 
-    test("no sequence of author edits leaves a broken realm or disagrees with the model") {
+    test("no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish") {
         checkAll(sessionConfig, Arb.list(step, stepCounts)) { steps ->
             RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
-                val structure = realm.resources.keys
-                val model = RealmModel(library = realm.singleOf(LibraryDefinition.id), taxonomy = realm.singleOf(TaxonomyDefinition.id))
+                val model =
+                    RealmModel(
+                        realm.resources.keys,
+                        library = realm.singleOf(LibraryDefinition.id),
+                        taxonomy = realm.singleOf(TaxonomyDefinition.id),
+                    )
                 steps.forEachIndexed { index, step ->
                     val action = model.resolve(step) ?: return@forEachIndexed
                     withClue("step ${index + 1} of $steps resolved to $action") {
@@ -98,9 +103,12 @@ val RealmInvariantsTest by testSuite {
                             realm.resources shouldBe before
                         }
                         realm.resources.shouldHoldInvariants()
-                        realm.resources.shouldMatch(model, structure)
+                        realm.resources.shouldMatch(model)
                     }
                 }
+                val structureCodes =
+                    setOf("owner_required", "relation_cycle", "singleton_required", "multiple_immediate_owners", "singleton_exists")
+                realm.blockers().filterTo(hashSetOf()) { it.code in structureCodes } shouldBe model.structureFindings()
             }
         }
     }

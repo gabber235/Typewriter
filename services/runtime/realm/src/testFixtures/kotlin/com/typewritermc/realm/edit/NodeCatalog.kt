@@ -146,8 +146,19 @@ internal fun parentRelation(
 )
 
 /** `manyFirst` to `manySecond`; [second] limits how many targets one source may link. */
-internal fun manyRelation(second: EndpointCardinality = EndpointCardinality.MANY) =
-    relation("many", MANY_FIRST, EndpointCardinality.MANY, RelationDeletePolicy.CLEAR, MANY_SECOND, second, RelationDeletePolicy.CLEAR)
+internal fun manyRelation(
+    second: EndpointCardinality = EndpointCardinality.MANY,
+    families: Set<RelationFamilyId> = emptySet(),
+) = relation(
+    "many",
+    MANY_FIRST,
+    EndpointCardinality.MANY,
+    RelationDeletePolicy.CLEAR,
+    MANY_SECOND,
+    second,
+    RelationDeletePolicy.CLEAR,
+    families,
+)
 
 /** The link inside `wrapper` to `nestedSecond`; [second] limits how many links one wrapper side may hold. */
 internal fun nestedRelation(second: EndpointCardinality = EndpointCardinality.ONE) =

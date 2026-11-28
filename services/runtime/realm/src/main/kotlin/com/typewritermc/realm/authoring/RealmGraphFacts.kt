@@ -55,6 +55,7 @@ internal class RealmGraphFacts(
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
 
+    /** The one owner of [id]: none and more than one both read as no owner, as they do everywhere. */
     private fun ownerOf(id: ResourceId): ResourceId? {
         val ownership = catalog.ownershipRelationIds
         ownership.forEach { relations.reads.observeInput(InputIdentity.Incoming(id, it)) }

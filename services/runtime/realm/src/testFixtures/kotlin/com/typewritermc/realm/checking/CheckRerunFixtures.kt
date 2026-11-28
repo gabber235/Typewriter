@@ -30,6 +30,7 @@ import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.authoring.valueAt
+import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.formula.FitOf
 import com.typewritermc.realm.testing.DefinitionCatalog
@@ -273,11 +274,18 @@ internal suspend fun reruns(
     }
 }
 
-/** The label of one check instance: the check, and for an each check the resource, as "name@first". */
+/**
+ * The label of one check instance: the check, and for an each check the resource, as "name@first"; "content" for the
+ * content check every realm runs on its own.
+ */
 internal val CheckInstanceId.label: String
     get() =
-        RerunCheck.entries[rule.localIndex].let { check ->
-            if (check.each) "${check.name.lowercase()}@${location.resource.value}" else check.name.lowercase()
+        if (rule == CONTENT_RULE) {
+            "content"
+        } else {
+            RerunCheck.entries[rule.localIndex].let { check ->
+                if (check.each) "${check.name.lowercase()}@${location.resource.value}" else check.name.lowercase()
+            }
         }
 
 /** The labels of these instances. */

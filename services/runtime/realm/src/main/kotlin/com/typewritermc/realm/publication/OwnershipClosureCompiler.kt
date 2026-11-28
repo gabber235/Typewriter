@@ -101,6 +101,12 @@ internal class OwnershipClosureCompiler(
                 if (child in snapshot.resources && !child.isCompilationUnit() && owned.add(child)) pending += child
             }
         }
+        // A resource is published in one shard only, so one with more than one owner blocks every closure it is in.
+        val ownersOf = childrenByOwner.flatMap { (owner, children) -> children.map { it to owner } }.groupBy({ it.first }, { it.second })
+        owned.filter { it != root && ownersOf[it].orEmpty().distinct().size > 1 }.forEach { child ->
+            diagnostics +=
+                compilationDiagnostic("multiple_immediate_owners", "Resource ${child.value} has more than one owner.", source = child)
+        }
         diagnostics +=
             projected.problems
                 .filter { problem ->

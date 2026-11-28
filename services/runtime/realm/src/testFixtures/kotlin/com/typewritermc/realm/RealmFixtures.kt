@@ -97,11 +97,13 @@ import com.typewritermc.realm.storage.DatabaseAuthentication
 import com.typewritermc.realm.storage.DatabaseEndpoint
 import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.SchemaMigrator
+import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.codes
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.link
+import com.typewritermc.realm.testing.linkOrNull
 import com.typewritermc.realm.testing.linkTargets
 import com.typewritermc.realm.testing.links
 import com.typewritermc.realm.testing.storeSeed
@@ -362,24 +364,29 @@ internal sealed interface Action {
 }
 
 /**
- * What the realm should hold after the steps it admitted: plain maps, with its own rules for refusals and deletion, and
- * no knowledge of how the planner reaches them.
+ * What the realm should hold after the steps it admitted: plain maps, with its own rules for refusals, deletion and the
+ * structure findings a state has, and no knowledge of how the planner or the graph reaches them. [structure] is the
+ * root and sections the realm provisioned; a deleted section leaves it.
  */
 internal class RealmModel(
-    val library: ResourceId,
-    val taxonomy: ResourceId,
+    structure: Set<ResourceId>,
+    private var library: ResourceId?,
+    private var taxonomy: ResourceId?,
 ) {
+    val structure = structure.toMutableSet()
     val books = linkedMapOf<ResourceId, MutableList<ResourceId>>()
-    val pages = linkedMapOf<ResourceId, ResourceId>()
+
+    /** Each page with the book that lists it, or null once it is unlisted. */
+    val pages = linkedMapOf<ResourceId, ResourceId?>()
     val tags = linkedMapOf<ResourceId, MutableList<ResourceId>>()
     private var created = 0
 
     /** The action [step] names on what the model holds now, or null when it names a resource the model lacks. */
     fun resolve(step: Step): Action? =
         when (step) {
-            Step.CreateBook -> Action.CreateBook(next("book"))
+            Step.CreateBook -> library?.let { Action.CreateBook(next("book")) }
             is Step.CreatePage -> books.keys.pick(step.book)?.let { Action.CreatePage(next("page"), it) }
-            Step.CreateTag -> Action.CreateTag(next("tag"))
+            Step.CreateTag -> taxonomy?.let { Action.CreateTag(next("tag")) }
             is Step.TagBook, is Step.UntagBook, is Step.ParentTag, is Step.UnparentTag -> resolveLink(step)
             is Step.MovePage, is Step.UnlistPage, is Step.Delete, is Step.DeleteSection -> resolveRemoval(step)
         }
@@ -413,11 +420,30 @@ internal class RealmModel(
 
     private fun resolveRemoval(step: Step): Action? =
         when (step) {
-            is Step.MovePage -> both(pages.keys.pick(step.page), books.keys.pick(step.book), Action::MovePage)
-            is Step.UnlistPage -> pages.keys.pick(step.page)?.let { Action.UnlistPage(it, pages.getValue(it)) }
-            is Step.Delete -> idsOf(step.kind).pick(step.index)?.let(Action::Delete)
-            is Step.DeleteSection -> Action.DeleteSection(if (step.library) library else taxonomy)
-            else -> error("$step is no removal step")
+            is Step.MovePage -> {
+                both(pages.keys.pick(step.page), books.keys.pick(step.book), Action::MovePage)
+            }
+
+            is Step.UnlistPage -> {
+                pages
+                    .filterValues { it != null }
+                    .keys
+                    .pick(
+                        step.page,
+                    )?.let { Action.UnlistPage(it, pages.getValue(it)!!) }
+            }
+
+            is Step.Delete -> {
+                idsOf(step.kind).pick(step.index)?.let(Action::Delete)
+            }
+
+            is Step.DeleteSection -> {
+                (if (step.library) library else taxonomy)?.let(Action::DeleteSection)
+            }
+
+            else -> {
+                error("$step is no removal step")
+            }
         }
 
     private fun idsOf(kind: Kind): Collection<ResourceId> =
@@ -429,34 +455,21 @@ internal class RealmModel(
 
     /**
      * The code the realm must refuse [action] for, or null when it must commit it. Tags and parents are sets, so naming
-     * a tag a second time on a book or as a parent is refused as a repeated set value.
+     * a tag a second time on a book or as a parent is refused as a repeated set value. Broken structure is never
+     * refused: it is a finding, as [structureFindings] lists.
      */
     fun refusal(action: Action): String? =
         when (action) {
-            is Action.TagBook -> {
-                "duplicate_set_value".takeIf { action.tag in books.getValue(action.book) }
-            }
-
-            is Action.ParentTag -> {
-                when {
-                    action.child == action.parent || action.child in ancestors(action.parent) -> "relation_cycle"
-                    action.parent in tags.getValue(action.child) -> "duplicate_set_value"
-                    else -> null
-                }
-            }
-
-            is Action.UnlistPage -> {
-                "owner_required"
-            }
-
-            is Action.DeleteSection -> {
-                "singleton_required"
-            }
-
-            else -> {
-                null
-            }
+            is Action.TagBook -> "duplicate_set_value".takeIf { action.tag in books.getValue(action.book) }
+            is Action.ParentTag -> "duplicate_set_value".takeIf { action.parent in tags.getValue(action.child) }
+            else -> null
         }
+
+    /** The structure findings this state has: each unlisted page needs an owner, each tag on a parent cycle, and each deleted section is missing. */
+    fun structureFindings(): Set<Blocker> =
+        pages.filterValues { it == null }.keys.mapTo(hashSetOf()) { Blocker(it.value, "owner_required") } +
+            tags.keys.filter { it in ancestors(it) }.map { Blocker(it.value, "relation_cycle") } +
+            listOfNotNull(Blocker(null, "singleton_required").takeIf { library == null || taxonomy == null })
 
     fun apply(action: Action) {
         when (action) {
@@ -469,8 +482,21 @@ internal class RealmModel(
             is Action.UnparentTag -> tags.getValue(action.child) -= action.parent
             is Action.MovePage -> pages[action.page] = action.book
             is Action.Delete -> delete(action.resource)
-            is Action.UnlistPage, is Action.DeleteSection -> error("$action is always refused")
+            is Action.UnlistPage -> pages[action.page] = null
+            is Action.DeleteSection -> deleteSection(action.section)
         }
+    }
+
+    /** A section takes everything it owns with it, and the realm has no such section until a start provisions one. */
+    private fun deleteSection(section: ResourceId) {
+        if (section == library) {
+            books.keys.toList().forEach(::delete)
+            library = null
+        } else {
+            tags.keys.toList().forEach(::delete)
+            taxonomy = null
+        }
+        structure -= section
     }
 
     /** A book takes its pages with it; a deleted tag disappears from every book and child that named it. */
@@ -645,8 +671,8 @@ internal val AuthoringRecord.type: TypeDefinitionId get() = configuration.defini
 
 /**
  * Rules every saved state keeps, whatever was edited: one root; every link names a saved resource; every resource but
- * the root is listed by exactly one owner and names that owner back; a link that names its opposite field is listed
- * there; no tag is its own ancestor.
+ * the root is listed by at most one owner and names back the owner it has; a link that names its opposite field is
+ * listed there. A resource without an owner or a tag on a parent cycle is saved too, as a structure finding.
  */
 internal fun Map<ResourceId, AuthoringRecord>.shouldHoldInvariants() {
     val root = typesOf(RealmRootDefinition.id).single()
@@ -676,33 +702,20 @@ internal fun Map<ResourceId, AuthoringRecord>.shouldHoldInvariants() {
                 owners[id] shouldBe null
             } else {
                 val owner = owners[id].orEmpty()
-                owner.size shouldBe 1
-                OWNER_FIELDS[getValue(id).type]?.let { getValue(id).link(it) shouldBe owner.single() }
+                (owner.size <= 1) shouldBe true
+                OWNER_FIELDS[getValue(id).type]?.let { getValue(id).linkOrNull(it)?.resource shouldBe owner.singleOrNull() }
             }
-        }
-    }
-    val parents = typesOf(TagDefinition.id).associateWith { getValue(it).links("parents") }
-    parents.keys.forEach { tag ->
-        val seen = mutableSetOf<ResourceId>()
-        val pending = ArrayDeque(parents.getValue(tag))
-        while (pending.isNotEmpty()) {
-            val next = pending.removeFirst()
-            withClue("tag ${tag.value} reaches itself through its parents") { (next == tag) shouldBe false }
-            if (seen.add(next)) pending += parents[next].orEmpty()
         }
     }
 }
 
-/** The saved state holds exactly the model's books, pages and tags beside the provisioned [structure], linked as it says. */
-internal fun Map<ResourceId, AuthoringRecord>.shouldMatch(
-    model: RealmModel,
-    structure: Set<ResourceId>,
-) {
-    keys shouldBe structure + model.books.keys + model.pages.keys + model.tags.keys
+/** The saved state holds exactly the model's structure, books, pages and tags, linked as it says. */
+internal fun Map<ResourceId, AuthoringRecord>.shouldMatch(model: RealmModel) {
+    keys shouldBe model.structure + model.books.keys + model.pages.keys + model.tags.keys
     typesOf(BookDefinition.id).toSet() shouldBe model.books.keys
     typesOf(FixtureTimelinePageDefinition.id).toSet() shouldBe model.pages.keys
     typesOf(TagDefinition.id).toSet() shouldBe model.tags.keys
-    model.pages.forEach { (page, book) -> withClue("book of ${page.value}") { getValue(page).link("book") shouldBe book } }
+    model.pages.forEach { (page, book) -> withClue("book of ${page.value}") { getValue(page).linkOrNull("book")?.resource shouldBe book } }
     model.books.forEach { (book, tags) ->
         withClue("tags of ${book.value}") { getValue(book).links("tags").sortedBy { it.value } shouldBe tags.sortedBy { it.value } }
     }

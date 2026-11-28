@@ -56,10 +56,11 @@ internal sealed interface MutationPlanningResult {
  *
  * Relation values remain canonical: writes synchronize inverse occurrences before projecting declared edges.
  * Consecutive deletions form one deletion request so cascade, restrict, and clear policies see the complete
- * selection. Final validation checks the affected resources' structure, relation bindings, single ownership and
- * endpoint cardinality, the realm structure rules (every resource but the realm root has an owner, and the root and
- * each section exist exactly once), and that no acyclic relation forms a cycle (`relation_cycle`).
- * Expectation comparison and persistence belong to [RealmAuthoringOwner], outside this pure planner.
+ * selection. Final validation checks the affected resources' values and relation bindings. Broken structure (more
+ * or fewer owners than one, link counts past an endpoint's cardinality, cycles, a missing or second realm root or
+ * section) is never refused: it is a content finding that blocks publish, so fixing structure may pass through a
+ * state more broken than the one it started from. Expectation comparison and persistence belong to
+ * [RealmAuthoringOwner], outside this pure planner.
  */
 internal class AuthoringMutationPlanner(
     private val saved: AuthoringView,
@@ -100,7 +101,7 @@ internal class AuthoringMutationPlanner(
         val final = catalog.withContent(saved.staged(resources.toMap()).content)
         val links = TouchedLinks(saved, resources, affected, contracts, final)
         val validator = AuthoringSnapshotValidator(final, catalog, contracts, saved)
-        problems += validator.validate(latestResources, resources, affected, links) { saved.judged(it).fit }
+        problems += validator.validate(latestResources, resources, affected, links.touching) { saved.judged(it).fit }
         if (problems.isNotEmpty()) return MutationPlanningResult.Rejected(problems)
 
         val beforeSet = links.savedTouching()
@@ -395,8 +396,7 @@ private fun projectionKey(value: LinkProjection): String =
 
 /**
  * The links of the state a plan proposes, judged only where the plan touched them: a link can change only when one of
- * its ends is [affected], so the slices of the affected resources are judged once, before and after. A rule that needs
- * another resource's links of one relation at one end judges just those, on first read.
+ * its ends is [affected], so the slices of the affected resources are judged once, before and after.
  */
 private class TouchedLinks(
     private val saved: AuthoringView,
@@ -404,62 +404,16 @@ private class TouchedLinks(
     private val affected: Set<ResourceId>,
     private val contracts: List<RelationContract>,
     private val catalog: CheckedCatalog,
-) : PlannedLinks {
+) {
     private val slices = saved.linkSlices.after(affected, ResourceValueMapper.discover(resources.filterKeys { it in affected }))
-    private val endpoints = contracts.flatMap { listOf(it.first.id to it.first.slot, it.second.id to it.second.slot) }.toMap()
-    private val asked = hashMapOf<Triple<ResourceId, RelationId, EndpointSlot>, List<LinkProjection>>()
 
-    override val touching: ProjectionResult = judge(affected.flatMap { slice(it).let { slice -> slice.own + slice.into } })
+    /** The judged links with an affected end. */
+    val touching: ProjectionResult = judge(affected.flatMap { slice(it).let { slice -> slice.own + slice.into } })
 
     /** The links with an affected end in the saved state: what [touching] replaces. */
     fun savedTouching(): Set<LinkProjection> = affected.flatMapTo(hashSetOf()) { saved.judged(it).projections }
 
-    override fun at(
-        resource: ResourceId,
-        contract: RelationId,
-        slot: EndpointSlot,
-    ): List<LinkProjection> =
-        if (resource in affected) {
-            touchingByEnd[Triple(resource, contract, slot)].orEmpty()
-        } else {
-            asked.getOrPut(Triple(resource, contract, slot)) {
-                // Only the occurrences that can form such a link: of this relation, with [resource] at [slot].
-                val held = slice(resource).let { it.own + it.into }
-                judge(held.filter { endOf(it, resource) == slot && it.id.endpoint in contractEndpoints(contract) })
-                    .projections
-                    .filter { it.contract == contract && (if (slot == EndpointSlot.FIRST) it.first else it.second) == resource }
-            }
-        }
-
-    /** [touching] by each link's end, so asking for one affected resource's links does not scan every touching link. */
-    private val touchingByEnd by lazy(LazyThreadSafetyMode.NONE) {
-        buildMap<Triple<ResourceId, RelationId, EndpointSlot>, MutableList<LinkProjection>> {
-            touching.projections.forEach { link ->
-                getOrPut(Triple(link.first, link.contract, EndpointSlot.FIRST)) { mutableListOf() } += link
-                getOrPut(Triple(link.second, link.contract, EndpointSlot.SECOND)) { mutableListOf() } += link
-            }
-        }
-    }
-
     private fun slice(resource: ResourceId): LinkSlice = slices[resource] ?: LinkSlice.EMPTY
-
-    private fun contractEndpoints(contract: RelationId): Set<EndpointId> =
-        contracts.filter { it.id == contract }.flatMapTo(hashSetOf()) { listOf(it.first.id, it.second.id) }
-
-    /** The end [resource] would be of the link [occurrence] forms: its holder sits at its endpoint's slot, its target at the other. */
-    private fun endOf(
-        occurrence: LinkOccurrence,
-        resource: ResourceId,
-    ): EndpointSlot? {
-        val held = endpoints[occurrence.id.endpoint] ?: return null
-        return if (occurrence.source == resource) {
-            held
-        } else if (held == EndpointSlot.FIRST) {
-            EndpointSlot.SECOND
-        } else {
-            EndpointSlot.FIRST
-        }
-    }
 
     private fun judge(occurrences: List<LinkOccurrence>): ProjectionResult {
         val distinct = occurrences.distinctBy { it.id }

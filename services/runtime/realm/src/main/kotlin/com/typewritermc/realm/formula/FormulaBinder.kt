@@ -182,12 +182,12 @@ private fun brokenFormulas(
     proposed: AuthoringView,
     work: GraphWork,
 ): List<ValueLocation> {
-    val names = proposed.names(work)
+    val answers = proposed.answering(work)
     return reads
         .read(UnboundFormulas.rows())
         .values
         .flatMap { it.entries }
-        .filter { (at, unbound) -> unbound.bindable || !proposed.facts.holds(unbound.names.map { NameAt(at, it).entry() }, names) }
+        .filter { (at, unbound) -> unbound.bindable || !proposed.facts.holds(unbound.names.map { NameAt(at, it).entry() }, answers) }
         .map { it.key }
 }
 

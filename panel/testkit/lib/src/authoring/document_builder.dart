@@ -501,3 +501,44 @@ AuthoredDoc authoredDoc(
   catalog?.snapshot.generation ?? generation ?? realmFixtureGeneration,
   catalog,
 );
+
+/// The fields of a graph placement: its integer `x`, `y`, `width` and
+/// `height`.
+Map<String, Object> get graphPlacementFields => {
+  for (final key in ["x", "y", "width", "height"])
+    key: skir.TypeTemplate.wrapScalar(
+      skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
+    ),
+};
+
+/// The record of [graphPlacementTypeRef], of [graphPlacementFields].
+skir.PublishedType declaredGraphPlacement() =>
+    declaredRecord(graphPlacementTypeRef, fields: graphPlacementFields);
+
+/// The graph resource type [type]: a record the graph places by its
+/// `placement` field, which holds a [graphPlacementTypeRef].
+skir.PublishedType declaredGraphResource(Object type) => declaredRecord(
+  type,
+  fields: {
+    "placement": skir.TypeTemplate.createNamed(
+      definition: graphPlacementTypeRef,
+      arguments: const [],
+    ),
+  },
+  placementField: editorRootPath.field("placement"),
+);
+
+/// The resource [id] of the type [configuration] selects, whose `placement`
+/// field holds [placement].
+skir.AuthoringResource placedResource(
+  skir.ResourceId id, {
+  required skir.TypeSelection configuration,
+  required skir.DataValue placement,
+}) => skir.AuthoringResource(
+  id: id,
+  content: skir.AuthoringRecord(
+    types: const [],
+    configuration: configuration,
+    fields: [skir.FieldValue(name: "placement", value: placement)],
+  ),
+);

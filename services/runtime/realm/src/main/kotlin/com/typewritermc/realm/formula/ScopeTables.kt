@@ -147,7 +147,7 @@ internal fun hookFailures(resource: ResourceId): List<HookFailure> =
 context(reads: RealmReads)
 internal fun levelsAt(at: ValueLocation): List<LevelKey> {
     val own = at.path.rootField()?.let { LevelKey(at.resource, ScopeTarget.Field(it)) }
-    return listOfNotNull(own) + reads.read(OwnerChain(at.resource)).chain.map { LevelKey(it, ScopeTarget.Contents) }
+    return listOfNotNull(own) + reads.read(OwnerChain(at.resource)).map { LevelKey(it, ScopeTarget.Contents) }
 }
 
 /** [level] and every level it includes, also through what those include, each once, so an include loop ends. */

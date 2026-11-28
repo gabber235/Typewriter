@@ -14,7 +14,6 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
-import com.typewritermc.checking.InputIdentity
 import com.typewritermc.discovery.DynamicHook
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.DynamicBuilder
@@ -33,12 +32,9 @@ import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.EvidenceEntry
-import com.typewritermc.realm.authoring.Fact
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
-import com.typewritermc.realm.authoring.ownLinksAt
-import com.typewritermc.realm.authoring.ownershipRelations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.field
@@ -292,8 +288,8 @@ internal data class FormulasOf(
 }
 
 /**
- * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, its owner chain loops, or it
- * does not fit its schema. Its own query, so discovery reruns per resource and stops on an equal answer.
+ * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, or
+ * its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
  */
 internal data class HoldsContent(
     val resource: ResourceId,
@@ -303,45 +299,35 @@ internal data class HoldsContent(
         reads.read(FormulasOf(resource)).isNotEmpty() ||
             reads.read(FitOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
-            reads.read(OwnerChain(resource)).loops
+            reads.read(StructureOf(resource)).isNotEmpty()
 }
 
 /**
- * The resource that owns [resource]: the target of its own link at the owned end of an ownership relation. It reads
- * only the links stored at those ends and that one stored value, so a change elsewhere in the record, such as a link
- * added to a page's elements, or in the owner never reruns it.
+ * The resource that owns [resource], or null when it has none or more than one: a resource with two owners reads as
+ * unowned everywhere, and its `multiple_immediate_owners` finding says why. An equal answer stops here, so an owner
+ * gained or lost elsewhere in [OwnersOf] reruns no scope that already read null.
  */
 internal data class OwnerOf(
     val resource: ResourceId,
 ) : RealmQuery<ResourceId?> {
     context(reads: RealmReads)
-    override fun compute(): ResourceId? {
-        val owned = ownershipRelations.mapTo(linkedSetOf()) { it.second.id }
-        val link = owned.firstNotNullOfOrNull { ownLinksAt(resource, it).firstOrNull() } ?: return null
-        reads.read(Fact(InputIdentity.Value(link.id.location)))
-        return link.target.resource
-    }
+    override fun compute(): ResourceId? = reads.read(OwnersOf(resource)).singleOrNull()
 }
 
-/** The owners above a resource, nearest first, and whether the chain returns to a resource it passed. */
-data class Owners(
-    val chain: List<ResourceId>,
-    val loops: Boolean,
-)
-
 /**
- * The one climb that scopes and the loop finding share. It reads owners only, so a name changed in some scope never
- * reruns it, and it remembers where it has been, so a hand made ownership loop ends.
+ * The owners above a resource, nearest first: the one climb scopes share. It reads owners only, so a name changed in
+ * some scope never reruns it, and it remembers where it has been, so an ownership loop ends; the loop itself is a
+ * `relation_cycle` finding.
  */
 internal data class OwnerChain(
     val resource: ResourceId,
-) : RealmQuery<Owners> {
+) : RealmQuery<List<ResourceId>> {
     context(reads: RealmReads)
-    override fun compute(): Owners {
+    override fun compute(): List<ResourceId> {
         val seen = linkedSetOf(resource)
         var owner = reads.read(OwnerOf(resource))
         while (owner != null && seen.add(owner)) owner = reads.read(OwnerOf(owner))
-        return Owners(chain = seen.drop(1), loops = owner != null)
+        return seen.drop(1)
     }
 }
 
@@ -439,7 +425,7 @@ internal data class Evaluate(
     }
 
     /** Sorted, so the value is equal whichever member a pass entered first, and readers keep early cutoff. */
-    override fun onCycle(members: List<GraphKey<*>>): Evaluation<Any?> =
+    override fun onCycle(members: Set<GraphKey<*>>): Evaluation<Any?> =
         Evaluation.Failed(
             at,
             FormulaFailure.Cycle(

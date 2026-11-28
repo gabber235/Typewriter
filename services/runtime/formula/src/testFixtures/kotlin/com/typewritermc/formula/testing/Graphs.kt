@@ -175,7 +175,7 @@ class QueryBench {
 
     fun <T> query(
         name: String,
-        recovery: ((List<GraphKey<*>>) -> T)? = null,
+        recovery: ((Set<GraphKey<*>>) -> T)? = null,
         body: QueryReads<Cells>.() -> T,
     ): Query<Cells, T> = Probe(name, this, recovery, body)
 
@@ -206,7 +206,7 @@ class QueryBench {
     private class Probe<T>(
         val name: String,
         private val bench: QueryBench,
-        private val recovery: ((List<GraphKey<*>>) -> T)?,
+        private val recovery: ((Set<GraphKey<*>>) -> T)?,
         private val body: QueryReads<Cells>.() -> T,
     ) : Query<Cells, T> {
         context(reads: QueryReads<Cells>)
@@ -215,7 +215,7 @@ class QueryBench {
             return reads.body()
         }
 
-        override fun onCycle(members: List<GraphKey<*>>): T = recovery?.invoke(members) ?: super.onCycle(members)
+        override fun onCycle(members: Set<GraphKey<*>>): T = recovery?.invoke(members) ?: super.onCycle(members)
 
         override fun equals(other: Any?): Boolean = other is Probe<*> && other.name == name && other.bench === bench
 

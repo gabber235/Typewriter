@@ -19,6 +19,7 @@ import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.realm.formula.ContentFindings
 import com.typewritermc.realm.formula.HoldsContent
 import com.typewritermc.realm.formula.NameAt
+import com.typewritermc.realm.formula.RealmStructure
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
@@ -152,7 +153,10 @@ internal data class CheckRun(
     context(reads: RealmReads)
     override fun compute(): CheckRunResult {
         val subject = checkNotNull(reads.read(SubjectOf(instance))) { "A check run was read for an unknown instance." }
-        val evaluator = CheckEvaluator(RealmCheckInputs()) { resource -> reads.read(ContentFindings(resource)) }
+        val evaluator =
+            CheckEvaluator(
+                RealmCheckInputs(),
+            ) { at -> if (at.realmWide) reads.read(RealmStructure) else reads.read(ContentFindings(at.resource)) }
         return evaluator.evaluate(subject, CheckTicket(instance = instance, catalog = generation), tracked())
     }
 

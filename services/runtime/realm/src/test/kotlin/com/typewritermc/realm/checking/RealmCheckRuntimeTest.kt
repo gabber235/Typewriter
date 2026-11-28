@@ -198,7 +198,7 @@ val RealmCheckRuntimeTest by testSuite {
             ) { _, runtime ->
                 runtime.reported() shouldBe setOf(firstResource to "Name is invalid.", REALM to "Realm is invalid.")
                 runtime
-                    .findings()
+                    .registeredFindings()
                     .map { it.ticket.instance.rule }
                     .distinct()
                     .size shouldBe 2
@@ -262,7 +262,7 @@ val RealmCheckRuntimeTest by testSuite {
             checking(catalog, mapOf(firstResource to record()), StandardTestDispatcher(testScheduler)) { _, runtime ->
                 runtime.settle()
 
-                val failed = runtime.findings().single()
+                val failed = runtime.registeredFindings().single()
                 val outcome = failed.outcome.shouldBeInstanceOf<CheckOutcome.FailedWrapper>()
                 outcome.value.map { it.code to it.primary } shouldBe listOf("check_callback_failed" to ValueLocation.of(firstResource))
             }
@@ -346,7 +346,7 @@ val RealmCheckRuntimeTest by testSuite {
                     edited.countDown()
                     runtime.drain()
 
-                    runtime.findings().map { it.status } shouldBe listOf(FindingStatus.CURRENT)
+                    runtime.registeredFindings().map { it.status } shouldBe listOf(FindingStatus.CURRENT)
                     runtime.reported() shouldBe emptySet()
                 }
             }
@@ -464,7 +464,7 @@ val RealmCheckRuntimeTest by testSuite {
             ) { _, runtime ->
                 runtime.settle()
 
-                val finding = runtime.findings().single()
+                val finding = runtime.registeredFindings().single()
                 finding.outcome shouldBe CheckOutcome.IncompleteWrapper("graph traversal limit exceeded")
                 finding.status shouldBe FindingStatus.CURRENT
                 finding.findings.map { it.message } shouldBe listOf("Partial finding.")
@@ -478,7 +478,7 @@ val RealmCheckRuntimeTest by testSuite {
             checking(catalog, mapOf(firstResource to record(name = "")), StandardTestDispatcher(testScheduler)) { realm, runtime ->
                 runtime.settle()
 
-                val current = runtime.findings().single()
+                val current = runtime.registeredFindings().single()
                 current.ticket.instance.location shouldBe location(firstResource, "name")
                 current.findings.map { it.code } shouldBe listOf("name_rule")
 

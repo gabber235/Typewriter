@@ -358,10 +358,9 @@ extension CreatedResourcePlacement on AuthoringEdit {
     final document = toDocument();
     final relations = document.relations;
     final parents = relations.parents[request.id] ?? const <skir.ResourceId>[];
-    if (parents.length > 1) {
-      throw StateError("The created resource has multiple owners");
-    }
-    final siblings = parents.isEmpty
+    // A resource with more than one owner reads as unowned, as it does
+    // everywhere; the realm reports it as a finding that blocks publish.
+    final siblings = parents.length != 1
         ? document.entries.values
               .where(
                 (entry) =>

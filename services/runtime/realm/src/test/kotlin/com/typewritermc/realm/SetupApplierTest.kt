@@ -72,15 +72,16 @@ val SetupApplierTest by testSuite {
     }
 
     test("a refused setup names the setup path of the problem and saves nothing") {
-        val loop = setup("loop") { taxonomy { tags.tag("loop") { parents = setOf(handle) } } }
+        val quest = setup("quest") { taxonomy { tags.tag("quest") { name = "Quest" } } }
 
         RealmFixture.core().use { realm ->
+            realm.withSetup(quest)
             val before = realm.resources
 
-            val error = shouldThrow<SetupRejected> { realm.withSetup(loop) }
+            val error = shouldThrow<SetupRejected> { realm.withSetup(quest) }
 
-            error.problems.single() shouldStartWith "taxonomy / tags loop"
-            error.problems.single() shouldContain "relation_cycle"
+            error.problems.single() shouldStartWith "taxonomy / tags quest"
+            error.problems.single() shouldContain "resource_already_exists"
             realm.resources shouldBe before
         }
     }

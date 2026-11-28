@@ -9,7 +9,10 @@ import com.typewritermc.types.ResourceId
  * Operation scopes provide this as a context; read it through the extensions on [ResourceId].
  */
 interface AuthoringGraphFacts {
-    /** The immediate owner; the planner allows at most one (`multiple_immediate_owners`). */
+    /**
+     * The immediate owner, or null when [id] has none or more than one: a resource with two owners reads as unowned,
+     * and its `multiple_immediate_owners` finding blocks publish until a creator removes all owners but one.
+     */
     fun ownerOf(id: ResourceId): ResourceId?
 
     /**

@@ -21,7 +21,10 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
-/** The saved values of one view, as edit expectations compare them. Facts never say what a name means; [NameAnswers] do. */
+/**
+ * The saved values of one view, as edit expectations compare them. Facts never say what a name means or whether a
+ * resource sits on a cycle; [GraphAnswers] do.
+ */
 internal interface AuthoringFacts {
     fun value(at: ValueLocation): DataValue?
 
@@ -47,10 +50,10 @@ internal interface AuthoringFacts {
 }
 
 /**
- * What names mean in [view], as the realm's graph answers them. Built only with the [GraphWork] the answers count on,
- * so a name answer whose graph work goes uncounted does not compile.
+ * What names mean in [view] and which resources sit on a cycle, as the realm's graph answers them. Built only with the
+ * [GraphWork] the answers count on, so an answer whose graph work goes uncounted does not compile.
  */
-internal class NameAnswers(
+internal class GraphAnswers(
     private val view: AuthoringView,
     private val work: GraphWork,
 ) {
@@ -58,7 +61,13 @@ internal class NameAnswers(
     fun meaning(
         at: ValueLocation,
         name: String,
-    ): List<ResourceId> = view.scopes.nameAt(view, at, name, work)
+    ): List<ResourceId> = view.answers.nameAt(view, at, name, work)
+
+    /** Whether [resource] sits on a cycle of [relation]'s links. */
+    fun onCycle(
+        resource: ResourceId,
+        relation: RelationId,
+    ): Boolean = view.answers.onCycle(view, resource, relation, work)
 }
 
 /** Facts of one view. Links are read per node from [projectionsAt], so reading one node's links judges only that node. */
@@ -117,8 +126,8 @@ internal fun AuthoringView.expectations(identity: InputIdentity): List<EditExpec
                 EditExpectation.links(
                     identity.resource,
                     contract.id,
-                    TraversalDirection.BOTH,
-                    facts.links(identity.resource, contract.id, TraversalDirection.BOTH),
+                    identity.direction,
+                    facts.links(identity.resource, contract.id, identity.direction),
                 )
             }
         }
@@ -180,15 +189,19 @@ internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
         }
     }
 
-/** Whether everything a check read still holds here: each fact as these facts have it, and what each name means in [names]. */
+/**
+ * Whether everything a check read still holds here: each fact as these facts have it, and what each name means and
+ * which resources sit on a cycle as [answers] say.
+ */
 internal fun AuthoringFacts.holds(
     evidence: List<CheckEvidence>,
-    names: NameAnswers,
+    answers: GraphAnswers,
 ): Boolean =
     evidence.all { entry ->
         when (entry) {
             is CheckEvidence.FactWrapper -> actual(entry.value) == entry.value
-            is CheckEvidence.ScopeWrapper -> names.meaning(entry.value.at, entry.value.name) == entry.value.expected
+            is CheckEvidence.ScopeWrapper -> answers.meaning(entry.value.at, entry.value.name) == entry.value.expected
+            is CheckEvidence.CycleWrapper -> answers.onCycle(entry.value.resource, entry.value.relation) == entry.value.expected
             else -> unknownVariant(entry)
         }
     }

@@ -28,8 +28,12 @@ interface Query<E, out T> : GraphKey<T> {
     context(reads: QueryReads<E>)
     fun compute(): T
 
-    /** The value of this query when it is a member of a cycle. The default rethrows, so a cycle is a programming error. */
-    fun onCycle(members: List<GraphKey<*>>): T = throw QueryCycle(members)
+    /**
+     * The value of this query when it is a member of a group of queries that read each other, whether through one loop or
+     * several. Every member of the group takes its own value, whichever member a read met first. The default rethrows,
+     * so a cycle is a programming error.
+     */
+    fun onCycle(members: Set<GraphKey<*>>): T = throw QueryCycle(members)
 }
 
 /**
@@ -103,23 +107,17 @@ sealed class QueryControl : CancellationException()
 /** The revision a read is pinned to is no longer the newest. */
 class StaleRevision : QueryControl()
 
-/** Unwinds from the read that closed a cycle to its first member, the [head]. */
-internal class CycleSignal(
-    val head: GraphKey<*>,
-    val members: List<GraphKey<*>>,
-) : QueryControl()
-
 /**
- * A read of a key whose current result is a cycle the reader is a member of: the reader takes its own recovery value
- * too, whichever member the graph entered first.
+ * A read of a key whose current result is a group the reader is a member of, stored by another read while this one
+ * still runs the reader: the reader takes its own recovery value too.
  */
 internal class CycleMember(
-    val members: List<GraphKey<*>>,
+    val members: Set<GraphKey<*>>,
 ) : QueryControl()
 
-/** A cycle whose members give no recovery value. */
+/** A group of queries that read each other whose members give no recovery value. */
 class QueryCycle(
-    val members: List<GraphKey<*>>,
+    val members: Set<GraphKey<*>>,
 ) : IllegalStateException("Queries read each other in a cycle: $members")
 
 data class GraphLimits(
@@ -172,7 +170,7 @@ class TrackedGraph<E> private constructor(
     /** How many dirty edges each key has; a key missing here has none. */
     private val dirty = HashMap<GraphKey<*>, Int>()
 
-    /** Results that are rerun at every revision a reader needs them: failures and members of a cycle. */
+    /** Results that are rerun at every revision a reader needs them: failures, and group members whose reads are partial. */
     private val volatiles = HashSet<GraphKey<*>>()
 
     /**
@@ -847,7 +845,10 @@ class TrackedGraph<E> private constructor(
         query: Query<E, T>,
         frame: Frame,
     ): T {
-        frame.stack.indexOf(query)?.let { index -> throw CycleSignal(query, frame.stack.keysFrom(index)) }
+        // A read of a query this read is still running, or ran as a member of a group whose first member still runs,
+        // closes a loop. It answers with the query's recovery value for the loop found so far; the whole group takes its
+        // final values once its first member finishes.
+        frame.stack.openVisit(query)?.let { visit -> return query.onCycle(frame.stack.loopTo(visit)) }
         while (true) {
             val found = lookup(query, frame.revision)
             if (found?.current == true) {
@@ -921,26 +922,49 @@ class TrackedGraph<E> private constructor(
         flight.landed.countDown()
     }
 
+    /**
+     * Cleans or computes [query] with it on the read's stack, and settles where its result goes: a query in no group stores
+     * it; a member of a group whose first member still runs keeps it open and answers what it found, which only other
+     * members read; and the first member of a group, once it finishes, gives every member its recovery value. So every
+     * member computes in full and reads everything it would read alone, which finds the whole group of queries that read
+     * each other, after Tarjan, and not only the first loop met.
+     */
     private fun <T> cleanOrComputeOnStack(
         query: Query<E, T>,
         found: Found?,
         frame: Frame,
     ): T {
-        // Pushed before cleaning too, so a dependency that reads back while it is cleaned is a cycle, never an unbounded
+        // Pushed before cleaning too, so a dependency that reads back while it is cleaned closes a loop, never an unbounded
         // recursion.
         val running = frame.push(query)
+        val visit = frame.stack.innermost
         try {
             // Cleaning recurses as deep as computing, so both run on a sufficient stack.
-            return onSufficientStack(running.depth) { cleanOrCompute(query, found?.memo, running) }
-                .also { readsNoOtherIndex(memoOf(query)?.indexes.orEmpty(), query, frame) }
-        } catch (cycle: CycleSignal) {
-            if (query !in cycle.members) throw cycle
-            val recovered = recover(query, cycle.members, found?.memo, running, frame)
-            if (cycle.head != query) throw cycle
-            return recovered
+            val ran =
+                runCatching { onSufficientStack(running.depth) { cleanOrCompute(query, found?.memo, running, visit) } }
+                    .getOrElse { failure ->
+                        when (failure) {
+                            is CycleMember -> {
+                                throw failure
+                            }
+
+                            is QueryControl -> {
+                                frame.stack.drop(visit)
+                                throw failure
+                            }
+
+                            // Its own failure, which failing stored; a group still gives it its recovery value.
+                            else -> {
+                                Ran(null, running.edges(query), null, failure)
+                            }
+                        }
+                    }
+            return settle(query, visit, ran, found?.memo, running, frame)
         } catch (member: CycleMember) {
+            frame.stack.drop(visit)
             if (query !in member.members) throw member
-            val recovered = recover(query, member.members, found?.memo, running, frame)
+            // It stopped at its first read of the group, so its reads are partial and it reruns when next needed.
+            val recovered = recover(query, member.members, found?.memo, running.edges(query), frame, partial = true)
             frame.joinCycle(member.members)
             return recovered
         } finally {
@@ -948,39 +972,68 @@ class TrackedGraph<E> private constructor(
         }
     }
 
-    /**
-     * Stores the recovery value of [query] as a member of the cycle of [members], with the reads it made so far. An equal
-     * recovery value keeps the revision it last changed at, so readers outside the cycle stop there.
-     */
-    private fun <T> recover(
+    /** Stores, keeps open or groups what [query] ran to, as [cleanOrComputeOnStack] says. */
+    private fun <T> settle(
         query: Query<E, T>,
-        members: List<GraphKey<*>>,
+        visit: Visit,
+        ran: Ran,
         before: Memo?,
         running: Frame,
         frame: Frame,
     ): T {
-        val recovered = failing(query, running) { query.onCycle(members) }
+        if (visit.isMember) {
+            // Its reader is in the group too and takes the value it ends with, its recovery value, whatever it computed
+            // or however it failed, so what the reader reads next never depends on which member the read met first.
+            visit.finished = Finished(query, before, ran.edges)
+            return query.onCycle(frame.stack.loopFrom(visit.low))
+        }
+        val group = frame.stack.close(visit)
+        if (group == null) {
+            ran.memo?.let { store(query, it, running) }
+            return ran.result<T>().also { readsNoOtherIndex(memoOf(query)?.indexes.orEmpty(), query, frame) }
+        }
+        val members = group.mapTo(LinkedHashSet(group.size)) { it.key }
+        group.forEach { member ->
+            if (member !== visit) {
+                val finished = checkNotNull(member.finished) { "A member of a group finished before its first member" }
+                @Suppress("UNCHECKED_CAST")
+                attempt { recover(finished.query as Query<E, Any?>, members, finished.before, finished.edges, frame) }
+            }
+        }
+        return recover(query, members, before, ran.edges, frame)
+    }
+
+    /**
+     * Stores the recovery value of [query] as a member of the group of [members], with the reads [edges] it made, which
+     * are [partial] when it did not run in full. An equal recovery value keeps the revision it last changed at, so readers
+     * outside the group stop there. A recovery that fails stores the failure.
+     */
+    private fun <T> recover(
+        query: Query<E, T>,
+        members: Set<GraphKey<*>>,
+        before: Memo?,
+        edges: List<Edge>,
+        frame: Frame,
+        partial: Boolean = false,
+    ): T {
+        val recovered =
+            runCatching { query.onCycle(members) }.getOrElse { failure ->
+                if (failure !is QueryControl) storeFailed(query, edges, frame.revision)
+                throw failure
+            }
         val changedAt = if (before != null && before.cycle != null && before.value == recovered) before.changedAt else frame.revision
-        val edges = running.edges(query)
-        store(query, Memo(recovered, edges, members, changedAt, frame.revision, indexes = indexesOf(edges)), frame)
+        store(query, Memo(recovered, edges, members, changedAt, frame.revision, indexes = indexesOf(edges), partial = partial), frame)
         return recovered
     }
 
+    /** Cleans [memo], or the whole group it is a member of, or reruns [query], returning what it gives without storing it. */
     private fun <T> cleanOrCompute(
         query: Query<E, T>,
         memo: Memo?,
         running: Frame,
-    ): T {
-        if (memo != null && !memo.isVolatile && clean(memo, running)) {
-            if (memo.value !== EVICTED) {
-                // Two reads may clean one memo at once; only the one that clears its marks counts, so counts are repeatable.
-                if (storeCleaned(query, memo, running)) running.work.cleaned(query)
-                @Suppress("UNCHECKED_CAST")
-                return memo.value as T
-            }
-            // Nothing it read changed, so the query, being pure, gives its forgotten value again.
-            return compute(query, memo.changedAt, running)
-        }
+        visit: Visit,
+    ): Ran {
+        if (memo != null && !memo.isVolatile) cleaned(query, memo, running, visit)?.let { return it }
         if (query is IncrementalQuery<E, T> && memo != null && !memo.isVolatile && memo.value !== EVICTED && memo.value !== FAILED) {
             @Suppress("UNCHECKED_CAST")
             return compute(query, null, running) { query.update(memo.value as T, memo.computedAt) }
@@ -989,15 +1042,55 @@ class TrackedGraph<E> private constructor(
     }
 
     /**
-     * Runs [query]'s compute and stores what it gives. It keeps [unchangedAt] when given, the revision a forgotten value
-     * last changed at, and otherwise the revision of an equal earlier value.
+     * What [memo], or the whole group it is a member of, gives when nothing it read changed, or null when [query] must
+     * run. A clean that met a loop does not count: cleaning is not reading, so the clean forgets what it found and the
+     * run finds the group from what it reads now.
+     */
+    private fun <T> cleaned(
+        query: Query<E, T>,
+        memo: Memo,
+        running: Frame,
+        visit: Visit,
+    ): Ran? {
+        val group = memo.cycle
+        val before = running.stack.reachOf(visit)
+        val unchanged = if (group != null) cleanGroup(query, group, running) else clean(memo, running)
+        if (running.stack.entangles(visit)) {
+            running.stack.rewind(visit, before)
+            return null
+        }
+        return when {
+            !unchanged -> {
+                null
+            }
+
+            group != null -> {
+                keepGroup(query, memo, group, running)
+            }
+
+            memo.value !== EVICTED -> {
+                // Two reads may clean one memo at once; only the one that clears its marks counts, so counts are repeatable.
+                if (storeCleaned(query, memo, running)) running.work.cleaned(query)
+                Ran(memo.value, memo.edges, null)
+            }
+
+            // Nothing it read changed, so the query, being pure, gives its forgotten value again.
+            else -> {
+                compute(query, memo.changedAt, running)
+            }
+        }
+    }
+
+    /**
+     * Runs [query]'s compute and gives what it gives with the memo to store. It keeps [unchangedAt] when given, the
+     * revision a forgotten value last changed at, and otherwise the revision of an equal earlier value.
      */
     private fun <T> compute(
         query: Query<E, T>,
         unchangedAt: Long?,
         running: Frame,
         body: context(QueryReads<E>) () -> T = { query.compute() },
-    ): T {
+    ): Ran {
         val before = memoOf(query)
         running.work.computed(query, kept = base == null)
         val value = failing(query, running) { body(running) }
@@ -1006,8 +1099,7 @@ class TrackedGraph<E> private constructor(
                 ?: before?.takeIf { !it.isVolatile && it.value !== EVICTED && it.value == value }?.changedAt
                 ?: running.revision
         val edges = running.edges(query)
-        store(query, Memo(value, edges, null, changedAt, running.revision, indexes = indexesOf(edges)), running)
-        return value
+        return Ran(value, edges, Memo(value, edges, null, changedAt, running.revision, indexes = indexesOf(edges)))
     }
 
     /**
@@ -1018,21 +1110,66 @@ class TrackedGraph<E> private constructor(
     private fun clean(
         memo: Memo,
         frame: Frame,
+    ): Boolean = cleanEdges(memo) { true }.all { unchanged(it, frame) }
+
+    /**
+     * True when no member of [group] read anything outside the group that changed since: then each member would read
+     * what it read before and the group stays as it is, so an edit that never reaches it reruns none of it. Every member
+     * ran in full, so its reads outside the group are all it depends on; reads inside the group give recovery values,
+     * which change only with the group. A member that was stored apart since, or whose reads are partial, means the
+     * group must be found again, and so does another member this read is still running: it is finding the group again
+     * already, so [query] is in what it finds. A fork takes its own copy of each member the base has.
+     */
+    private fun cleanGroup(
+        query: Query<E, *>,
+        group: Set<GraphKey<*>>,
+        frame: Frame,
     ): Boolean {
-        val marked = synchronized(maps) { memo.edges.filter { it.dirty } }
-        for (edge in marked) {
-            val dependency = edge.dependency
-            // Cleaning is not reading, so it records nothing on the running query.
-            val failure =
-                when (dependency) {
-                    is Query<*, *> -> attempt { fetch(dependency, frame.withoutRecording()) }
-                    is DerivedPart<*, *> -> attempt { bringCurrent(dependency, frame.withoutRecording()) }
-                    is InputKey<*, *> -> null
-                }
-            if (failure != null) return false
-            if (changedAtOf(dependency) != edge.seen) return false
-        }
-        return true
+        if (group.any { it != query && frame.stack.openVisit(it) != null }) return false
+        val members =
+            group.map { key ->
+                @Suppress("UNCHECKED_CAST")
+                lookup(key as Query<E, *>, frame.revision)?.memo?.takeIf { it.cycle === group && !it.isVolatile } ?: return false
+            }
+        return members.all { member -> cleanEdges(member) { it.dependency !in group }.all { unchanged(it, frame) } }
+    }
+
+    /** The dirty edges of [memo] that [accept] takes, read under the lock. */
+    private inline fun cleanEdges(
+        memo: Memo,
+        crossinline accept: (Edge) -> Boolean,
+    ): List<Edge> = synchronized(maps) { memo.edges.filter { it.dirty && accept(it) } }
+
+    /** Whether the dependency [edge] read is brought up to date without failing and has not changed since the edge saw it. */
+    private fun unchanged(
+        edge: Edge,
+        frame: Frame,
+    ): Boolean {
+        val dependency = edge.dependency
+        // Cleaning is not reading, so it records nothing on the running query.
+        val failure =
+            when (dependency) {
+                is Query<*, *> -> attempt { fetch(dependency, frame.withoutRecording()) }
+                is DerivedPart<*, *> -> attempt { bringCurrent(dependency, frame.withoutRecording()) }
+                is InputKey<*, *> -> null
+            }
+        return failure == null && changedAtOf(dependency) == edge.seen
+    }
+
+    /**
+     * Keeps every member of [group] as it is, clearing their marks, and gives [query]'s value: its recovery value again
+     * when the limit forgot it, since a member's value depends only on the group.
+     */
+    private fun <T> keepGroup(
+        query: Query<E, T>,
+        memo: Memo,
+        group: Set<GraphKey<*>>,
+        running: Frame,
+    ): Ran {
+        group.forEach { key -> memoOf(key)?.let { member -> storeCleaned(key, member, running) } }
+        running.work.cleaned(query)
+        val value = if (memo.value === EVICTED) query.onCycle(group) else memo.value
+        return Ran(value, memo.edges, memo.takeIf { memo.value === EVICTED }?.copy(value = value))
     }
 
     /** Settles the table of [part], so its revision is current at [frame]'s revision; an index resolved before any read. */
@@ -1129,7 +1266,7 @@ class TrackedGraph<E> private constructor(
 
     /**
      * The memo of [key] and whether it is current at [revision]: a value that is not forgotten, no dirty edge, and for a
-     * failure or a cycle member, computed at [revision]. A failure is never current, so a read tries again. A fork finds
+     * failure or a member whose reads are partial, computed at [revision]. A failure is never current, so a read tries again. A fork finds
      * its own memo, or one of its base's it can use as it is, or copies the base's with the edges its overlay reaches
      * marked dirty.
      */
@@ -1232,15 +1369,23 @@ class TrackedGraph<E> private constructor(
     ): T =
         runCatching(body).getOrElse { failure ->
             if (failure !is QueryControl) {
-                synchronized(maps) {
-                    if (state.revision == running.revision && base?.moved != true) {
-                        val edges = running.edges(query)
-                        install(query, Memo(FAILED, edges, null, running.revision, running.revision, indexes = indexesOf(edges)), 0)
-                    }
-                }
+                storeFailed(query, running.edges(query), running.revision)
             }
             throw failure
         }
+
+    /** Stores [query] as failed at [revision] with the reads [edges] it made, unless the graph moved on. */
+    private fun storeFailed(
+        query: Query<E, *>,
+        edges: List<Edge>,
+        revision: Long,
+    ) {
+        synchronized(maps) {
+            if (state.revision == revision && base?.moved != true) {
+                install(query, Memo(FAILED, edges, null, revision, revision, indexes = indexesOf(edges)), 0)
+            }
+        }
+    }
 
     /**
      * Forgets the values of the least recently used memos above the limit, and returns their keys. A memo keeps its edges
@@ -1476,13 +1621,17 @@ class TrackedGraph<E> private constructor(
             return usable.getValue(key)
         }
 
-        /** The answer for [key] that needs no look at its dependencies, or null when they decide. */
+        /**
+         * The answer for [key] that needs no look at its dependencies, or null when they decide. A group member the base
+         * stored since the fork was made is not reused: its dependencies loop back to it, so they cannot decide first.
+         */
         private fun judge(key: GraphKey<*>): Boolean? =
             synchronized(graph.maps) {
                 val memo = graph.memos[key] ?: return@synchronized false
                 when {
                     memo.isVolatile || memo.value === FAILED || key in graph.dirty -> false
                     memo.sequence <= sequence -> key !in cone
+                    memo.cycle != null -> false
                     else -> null
                 }
             }
@@ -1571,11 +1720,11 @@ class TrackedGraph<E> private constructor(
 
         /** The frame of [query] running on top of this one. */
         fun push(query: Query<E, *>): Frame {
-            stack.push(query)
+            stack.enter(query)
             return Frame(snapshot, stack, LinkedHashMap(), work, query, resolving)
         }
 
-        fun pop() = stack.pop()
+        fun pop() = stack.leave()
 
         /** The same reader, recording nothing: cleaning a dependency is not reading it. */
         fun withoutRecording(): Frame = Frame(snapshot, stack, null, work, reader, resolving)
@@ -1587,7 +1736,7 @@ class TrackedGraph<E> private constructor(
         fun walking(): Frame = Frame(snapshot, stack, null, work, null, resolving)
 
         /** A reader that is a member of [cycle] takes its own recovery value too. */
-        fun joinCycle(cycle: List<GraphKey<*>>?) {
+        fun joinCycle(cycle: Set<GraphKey<*>>?) {
             val reader = reader ?: return
             if (cycle != null && reader in cycle) throw CycleMember(cycle)
         }
@@ -1767,8 +1916,11 @@ private data class Memo(
     val value: Any?,
     /** Direct, in read order. */
     val edges: List<Edge>,
-    /** The members of the cycle this result recovered from, in the order the graph met them; null when it is no cycle's. */
-    val cycle: List<GraphKey<*>>?,
+    /**
+     * The members of the group this result recovered in, in the order the graph met them, one set every member shares;
+     * null when it is no group's.
+     */
+    val cycle: Set<GraphKey<*>>?,
     val changedAt: Long,
     /** The revision its value and edges were last computed at. */
     val computedAt: Long,
@@ -1776,9 +1928,11 @@ private data class Memo(
     val sequence: Long = 0,
     /** The indexes it read, directly or through what it read, so filing an index cannot reuse it unseen. */
     val indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
+    /** A group member that took the group's recovery value before it read everything, so its edges are not all it reads. */
+    val partial: Boolean = false,
 ) {
-    /** A failure or a cycle member, rerun at every revision a reader needs it. */
-    val isVolatile: Boolean get() = value === FAILED || cycle != null
+    /** A failure or a member whose reads are partial, rerun at every revision a reader needs it. */
+    val isVolatile: Boolean get() = value === FAILED || partial
 
     /** A copy for a fork, read by [reader], with fresh edges marked dirty where [marked] says. */
     fun copyFor(
@@ -1801,27 +1955,166 @@ private class Flight(
 }
 
 /**
- * The queries running in one read, innermost last, with an index for cycle checks. A read moves between threads only
- * by handing off and waiting, so it needs no lock.
+ * The queries running in one read, innermost last, and the open visits of its search for groups of queries that read
+ * each other, after Tarjan: every query this read met that still runs, or finished as a member of a group whose first
+ * member still runs, in the order met. A read of an open visit closes a loop. A read moves between threads only by
+ * handing off and waiting, so it needs no lock.
  */
 private class RunningQueries {
-    private val keys = ArrayList<GraphKey<*>>()
-    private val positions = HashMap<GraphKey<*>, Int>()
+    private val calls = ArrayList<Visit>()
+    private val open = ArrayList<Visit>()
+    private val visits = HashMap<GraphKey<*>, Visit>()
+    private var met = 0
 
-    val size: Int get() = keys.size
+    val size: Int get() = calls.size
 
-    fun indexOf(key: GraphKey<*>): Int? = positions[key]
+    /** The visit of the innermost running query. */
+    val innermost: Visit get() = calls.last()
 
-    fun keysFrom(index: Int): List<GraphKey<*>> = keys.subList(index, keys.size).toList()
+    /** The open visit of [key], or null when this read is not in the middle of it. */
+    fun openVisit(key: GraphKey<*>): Visit? = visits[key]
 
-    fun push(key: GraphKey<*>) {
-        positions[key] = keys.size
-        keys += key
+    fun enter(key: GraphKey<*>) {
+        val visit = Visit(key, met++)
+        calls += visit
+        open += visit
+        visits[key] = visit
     }
 
-    fun pop() {
-        positions.remove(keys.removeLast())
+    /** Ends the innermost running query; its caller reaches as far back as it reached. */
+    fun leave() {
+        val visit = calls.removeLast()
+        calls.lastOrNull()?.reached(visit.low)
     }
+
+    /**
+     * The innermost running query read [visit], which is open, so the two are in one group. Returns the loop found so
+     * far, as [loopFrom] gives it.
+     */
+    fun loopTo(visit: Visit): Set<GraphKey<*>> {
+        // A loop through other queries leaves them open above [visit], which marks it already; only a query that reads
+        // itself needs the mark, and marking only then keeps a loop met while cleaning from marking a caller below it.
+        if (innermost === visit) visit.looped = true
+        innermost.reached(visit.number)
+        return loopFrom(visit.number)
+    }
+
+    /**
+     * The keys of the open visits numbered [number] or later, in the order met: the loop found so far. A view, made
+     * without copying, so a deep chain does not copy its members once per member; it holds while the group is open,
+     * which is as long as a value made from it is read, since every member takes a new recovery value when it closes.
+     */
+    fun loopFrom(number: Int): Set<GraphKey<*>> {
+        val first = open.binarySearch { it.number.compareTo(number) }
+        check(first >= 0) { "A loop to a visit that is no longer open" }
+        return OpenLoop(open, visits, first, open.size)
+    }
+
+    /** How far [visit] reached so far, to [rewind] to. */
+    fun reachOf(visit: Visit): Reach = Reach(visit.low, visit.looped)
+
+    /** Forgets what [visit] met since [reach], and every visit opened after it. */
+    fun rewind(
+        visit: Visit,
+        reach: Reach,
+    ) {
+        val index = open.binarySearch { it.number.compareTo(visit.number) }
+        open.subList(index + 1, open.size).also { dropped -> dropped.forEach { visits.remove(it.key) } }.clear()
+        visit.low = reach.low
+        visit.looped = reach.looped
+    }
+
+    /** Whether [visit] met a loop: it is in a group, or a member of one finished above it. */
+    fun entangles(visit: Visit): Boolean = visit.isMember || visit.looped || open.last() !== visit
+
+    /**
+     * Closes [visit], the first of its group, with the members above it: the group in the order met, or null when it is
+     * alone and read no loop back to itself.
+     */
+    fun close(visit: Visit): List<Visit>? {
+        val group = from(visit).toList()
+        drop(visit)
+        return group.takeIf { it.size > 1 || visit.looped }
+    }
+
+    /** Forgets [visit] and every visit opened after it, as a read that stops forgets what it found. */
+    fun drop(visit: Visit) {
+        val index = open.binarySearch { it.number.compareTo(visit.number) }
+        if (index < 0) return
+        open.subList(index, open.size).also { dropped -> dropped.forEach { visits.remove(it.key) } }.clear()
+    }
+
+    private fun from(visit: Visit): List<Visit> {
+        val index = open.binarySearch { it.number.compareTo(visit.number) }
+        check(index >= 0) { "A loop to a visit that is no longer open" }
+        return open.subList(index, open.size)
+    }
+}
+
+/** The keys of [open] from [first] up to [end], each still open in [visits], as [RunningQueries.loopFrom] gives them. */
+private class OpenLoop(
+    private val open: List<Visit>,
+    private val visits: Map<GraphKey<*>, Visit>,
+    private val first: Int,
+    private val end: Int,
+) : AbstractSet<GraphKey<*>>() {
+    private val from = open[first].number
+    private val to = open[end - 1].number
+
+    override val size: Int get() = end - first
+
+    override fun contains(element: GraphKey<*>): Boolean = visits[element]?.number?.let { it in from..to } == true
+
+    override fun iterator(): Iterator<GraphKey<*>> = (first until end).asSequence().map { open[it].key }.iterator()
+}
+
+/** One query met in a read, numbered in the order met, and the lowest number it reached through what it read. */
+private class Visit(
+    val key: GraphKey<*>,
+    val number: Int,
+) {
+    var low = number
+
+    /** A read of this query reached it while it was open, so it is in a group even when alone. */
+    var looped = false
+
+    /** What a member of a group ran to, kept until the group's first member gives it its recovery value. */
+    var finished: Finished? = null
+
+    /** It reached a query met before it that is still open, so it belongs to that query's group. */
+    val isMember: Boolean get() = low < number
+
+    fun reached(number: Int) {
+        if (number < low) low = number
+    }
+}
+
+/** How far a visit reached: the lowest number, and whether a read reached it while it was open. */
+private class Reach(
+    val low: Int,
+    val looped: Boolean,
+)
+
+/** A member of an open group: its query, the memo it had before and the reads it made. */
+private class Finished(
+    val query: Query<*, *>,
+    val before: Memo?,
+    val edges: List<Edge>,
+)
+
+/**
+ * What one run gave: its value or its own [failure], the reads it made, and the memo to store when it stands alone;
+ * none for a memo cleaned in place or a failure, which is stored already.
+ */
+private class Ran(
+    private val value: Any?,
+    val edges: List<Edge>,
+    val memo: Memo?,
+    private val failure: Throwable? = null,
+) {
+    /** The value, or the failure thrown again. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> result(): T = if (failure != null) throw failure else value as T
 }
 
 /**

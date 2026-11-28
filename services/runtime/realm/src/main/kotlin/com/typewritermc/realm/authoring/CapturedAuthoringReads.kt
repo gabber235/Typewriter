@@ -863,6 +863,16 @@ class CapturedAuthoringReads internal constructor(
         return view.resources.keys.sortedBy { it.value }
     }
 
+    /**
+     * The type [resource] is configured as, observed as its root form alone, so an edit to its values never reruns the
+     * reader. Null when it is gone.
+     */
+    internal fun configuredType(resource: ResourceId): TypeDefinitionId? {
+        observeResource(resource)
+        observe(InputIdentity.Form(ValueLocation.of(resource)))
+        return view.resources[resource]?.configuration?.definition
+    }
+
     /** The whole record of [id], observed as one fact. */
     internal fun record(id: ResourceId): AuthoringRecord? {
         observe(InputIdentity.Resource(id))

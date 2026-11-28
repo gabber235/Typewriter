@@ -21,11 +21,11 @@ val OperationObservationTest by testSuite {
         refusedOverlay(saved, removals = setOf(ResourceId(value = "missing"))) shouldBe "An overlay removes an unknown resource"
     }
 
-    test("an overlay whose resource has invalid authored structure is refused") {
+    test("an overlay whose resource holds a field its type lacks is refused") {
         refusedOverlay(
             saved,
             upserts = mapOf(quest to record(name = "Quest").with("unknown", DataValue.StringValueWrapper("stray"))),
         ) shouldStartWith
-            "An overlay violates resource structure or relation policy"
+            "An overlay holds values or links the realm refuses"
     }
 }

@@ -39,11 +39,11 @@ val RealmGraphTelemetryTest by testSuite {
             val checkRuns = listOf("checks.pass", "CheckRun", "computed")
             realm.checks
             realm.settle()
-            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 4L
+            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 5L
 
             realm.commitChecked(rename(first, "valid"))
             realm.commitChecked(renumber(first))
-            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 5L
+            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 6L
         }
     }
 

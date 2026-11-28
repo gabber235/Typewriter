@@ -110,7 +110,7 @@ val CheckRerunsTest by testSuite {
 
     test("start runs every check once") {
         reruns(seed) {
-            runsByLabel() shouldBe mapOf("name@first" to 1L, "count@first" to 1L, "ghost" to 1L, "selection" to 1L)
+            runsByLabel() shouldBe mapOf("name@first" to 1L, "count@first" to 1L, "ghost" to 1L, "selection" to 1L, "content" to 1L)
         }
     }
 
@@ -321,7 +321,7 @@ val CheckRerunsTest by testSuite {
             val before = graphRuns.checkRuns()
             owner.activateCatalog(rerunCatalog().lease(CatalogGeneration(value = "next")), {}, {})
 
-            rerunLabelsSince(before) shouldBe setOf("count@first", "ghost", "name@first", "selection")
+            rerunLabelsSince(before) shouldBe setOf("content", "count@first", "ghost", "name@first", "selection")
         }
     }
 

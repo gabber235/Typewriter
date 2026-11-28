@@ -5,14 +5,10 @@ package com.typewritermc.realm.routes
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.ResourceDraft
-import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
-import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
 import com.typewritermc.capability.RealmCapabilityPermissionDeniedException
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.library.Book
-import com.typewritermc.library.TAXONOMY_TAGS_RELATION_ID
 import com.typewritermc.library.Tag
 import com.typewritermc.library.TagDefinition
 import com.typewritermc.operations.AnyResourceSubjects
@@ -24,7 +20,6 @@ import com.typewritermc.operations.ResourceOperationSpecImpl
 import com.typewritermc.operations.collectOperation
 import com.typewritermc.operations.fillOnDrop
 import com.typewritermc.setup.SetupHandle
-import com.typewritermc.types.endpointId
 import com.typewritermc.types.fieldMap
 import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.namedUse
@@ -32,15 +27,10 @@ import com.typewritermc.types.payload
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
-import skirout.editor.v1.authoring.LinkOccurrenceId
-import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.operation.ResourceOperationId
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResourceMatch
-import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** The saved resource a setup handle names, as routes and saved records address it. */
@@ -128,23 +118,18 @@ internal fun manyCandidates(origin: ProviderOrigin) =
         }
     }
 
-/** A Tag operation that releases its subject from the taxonomy, leaving it without an owner. */
-internal fun orphanTag(origin: ProviderOrigin) =
+/** A Tag operation that creates a resource under its subject's id again, which the planner refuses. */
+internal fun recreateTag(origin: ProviderOrigin) =
     collectOperation<ResourceDraft, Unit>(
         origin,
-        "fixture.OrphanTag",
+        "fixture.RecreateTag",
         ResourceMatch.TypeWrapper(TagDefinition.id.namedUse()),
         AnyResourceSubjects,
         OperationInput.None,
-        "Orphan tag",
+        "Recreate tag",
     ) { spec ->
         with(ResourceOperationSpecImpl(spec)) {
-            prepare {
-                val owner = RelationId(value = TAXONOMY_TAGS_RELATION_ID).endpointId(EndpointSlot.SECOND)
-                disconnect(
-                    LinkOccurrenceId(endpoint = owner, location = ValueLocation.of(subjects.single(), ValuePath.root.field("taxonomy"))),
-                )
-            }
+            prepare { create(subjects.single(), AuthoringRecord.partial()) }
         }
     }
 

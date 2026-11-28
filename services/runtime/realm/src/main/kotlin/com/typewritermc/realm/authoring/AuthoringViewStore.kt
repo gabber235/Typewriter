@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -46,8 +47,8 @@ data class AuthoringView internal constructor(
             .toString(),
     /** Each resource's stored links. A view prepared from another shares every slice its change did not touch. */
     internal val linkSlices: Map<ResourceId, LinkSlice> = links.values.slices(),
-    /** What names mean in this view; only a view of the realm's store can say. */
-    internal val scopes: ViewScopes = ViewScopes.NONE,
+    /** What names mean in this view and which resources sit on a cycle; only a view of the realm's store can say. */
+    internal val answers: ViewAnswers = ViewAnswers.NONE,
 ) {
     internal val readContext = ReadContext(catalog.generation)
     private val judgements =
@@ -82,8 +83,8 @@ data class AuthoringView internal constructor(
     /** This view's facts: what edit expectations compare, which never ask what a name means. */
     internal val facts: AuthoringFacts by lazy { CapturedAuthoringFacts(resources) { id -> judged(id).projections } }
 
-    /** What names mean in this view, counting the graph work of each answer on [work]. */
-    internal fun names(work: GraphWork): NameAnswers = NameAnswers(this, work)
+    /** What names mean in this view and which resources sit on a cycle, counting the graph work of each answer on [work]. */
+    internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
 
     /**
      * The graph that reads this view, made on first need: names judged here, binding over it and capture evaluation
@@ -96,8 +97,11 @@ data class AuthoringView internal constructor(
     internal val fork = AtomicReference<AuthoringGraph?>()
 }
 
-/** What a name means where a formula looks it up in a view, as the realm's graph answers it, counting the work on a [GraphWork]. */
-internal fun interface ViewScopes {
+/**
+ * What the realm's graph answers about a view that its facts cannot: what a name means where a formula looks it up, and
+ * whether a resource sits on a cycle of a relation. Each answer counts its work on a [GraphWork].
+ */
+internal interface ViewAnswers {
     fun nameAt(
         view: AuthoringView,
         at: ValueLocation,
@@ -105,8 +109,30 @@ internal fun interface ViewScopes {
         work: GraphWork,
     ): List<ResourceId>
 
+    fun onCycle(
+        view: AuthoringView,
+        resource: ResourceId,
+        relation: RelationId,
+        work: GraphWork,
+    ): Boolean
+
     companion object {
-        val NONE = ViewScopes { _, _, _, _ -> throw IllegalStateException("Only a view of the realm's store can judge what a name means.") }
+        val NONE: ViewAnswers =
+            object : ViewAnswers {
+                override fun nameAt(
+                    view: AuthoringView,
+                    at: ValueLocation,
+                    name: String,
+                    work: GraphWork,
+                ): List<ResourceId> = throw IllegalStateException("Only a view of the realm's store can judge what a name means.")
+
+                override fun onCycle(
+                    view: AuthoringView,
+                    resource: ResourceId,
+                    relation: RelationId,
+                    work: GraphWork,
+                ): Boolean = throw IllegalStateException("Only a view of the realm's store can judge whether a resource sits on a cycle.")
+            }
     }
 }
 
@@ -357,7 +383,22 @@ class InMemoryAuthoringViewStore(
      * Names in the current view come from the live graph, and in any other view from one fork made for it. A read a commit
      * overtakes reads again, from the live graph when the view became current and otherwise from a fork made anew.
      */
-    private val scopes = ViewScopes { view, at, name, work -> readIn(view, services.names.at(at, name), work) }
+    private val answers =
+        object : ViewAnswers {
+            override fun nameAt(
+                view: AuthoringView,
+                at: ValueLocation,
+                name: String,
+                work: GraphWork,
+            ): List<ResourceId> = readIn(view, services.names.at(at, name), work)
+
+            override fun onCycle(
+                view: AuthoringView,
+                resource: ResourceId,
+                relation: RelationId,
+                work: GraphWork,
+            ): Boolean = readIn(view, OnCycle(resource, relation), work)
+        }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services))
 
@@ -505,7 +546,7 @@ class InMemoryAuthoringViewStore(
         try {
             val immutable = merged.immutableMapCopy()
             return viewOver(catalog, immutable) { viewCatalog ->
-                AuthoringView(viewCatalog, immutable, links, linkSlices = slices.immutableMapCopy(), scopes = scopes)
+                AuthoringView(viewCatalog, immutable, links, linkSlices = slices.immutableMapCopy(), answers = answers)
             }
         } catch (failure: Throwable) {
             catalog.closeAfter(failure)
@@ -521,7 +562,7 @@ class InMemoryAuthoringViewStore(
             val immutable = immutableResources(resources)
             return RootRetention(
                 viewOver(catalog, immutable) { viewCatalog ->
-                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).immutableMapCopy(), scopes = scopes)
+                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).immutableMapCopy(), answers = answers)
                 },
             )
         } catch (failure: Throwable) {

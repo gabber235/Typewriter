@@ -9,6 +9,7 @@ import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.ViewReadHealth
 import com.typewritermc.realm.catalog.CheckPlan
 import com.typewritermc.realm.catalog.ExtensionCatalog
+import com.typewritermc.realm.formula.REALM_SUBJECT
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
 import skirout.editor.v1.type_catalog.RuleId
@@ -88,7 +89,11 @@ private fun CapturedAuthoringReads.subjectsOf(
 internal fun ExtensionCatalog.realmSubjects(unfinished: Map<RuleId, Map<ValueLocation, ViewReadHealth>>): SubjectDiscovery {
     val subjects = mutableListOf<CheckSubject>()
     plans.forEach { plan ->
-        if (plan is CheckPlan.Realm || plan is CheckPlan.RegistrationFailure) subjects += plan.subject(REALM_SUBJECT_KEY)
+        if (plan is CheckPlan.Realm || plan is CheckPlan.RegistrationFailure ||
+            plan is CheckPlan.Content
+        ) {
+            subjects += plan.subject(REALM_SUBJECT)
+        }
         val health = unfinished[plan.rule] ?: return@forEach
         val diagnostics = CheckRunDiagnostics.of(plan.rule, "discovery")
         val outcome =
@@ -127,11 +132,11 @@ internal data class SubjectDiscovery(
 )
 
 /** Whether this location keys a realm wide subject, which no resource's discovery finds. */
-internal val ValueLocation.realmWide: Boolean get() = this == REALM_SUBJECT_KEY || this == DISCOVERY_SUBJECT_KEY
+internal val ValueLocation.realmWide: Boolean get() = this == REALM_SUBJECT || this == DISCOVERY_SUBJECT_KEY
 
 /**
  * One scheduled rule occurrence. [location] keys the check instance on the wire, where realm-wide
- * subjects use the reserved [REALM_SUBJECT_KEY] and [DISCOVERY_SUBJECT_KEY] because the check
+ * subjects use the reserved [REALM_SUBJECT] and [DISCOVERY_SUBJECT_KEY] because the check
  * instance contract requires a location.
  */
 internal data class CheckSubject(
@@ -145,7 +150,8 @@ internal data class CheckSubject(
     val findingLocation: ValueLocation?
         get() =
             when (plan) {
-                is CheckPlan.Simple, is CheckPlan.Portable, is CheckPlan.Each<*>, is CheckPlan.Content -> location
+                is CheckPlan.Simple, is CheckPlan.Portable, is CheckPlan.Each<*> -> location
+                is CheckPlan.Content -> location.takeUnless { it.realmWide }
                 is CheckPlan.Realm, is CheckPlan.RegistrationFailure, is CheckPlan.DiscoveryFailure -> null
             }
 }
@@ -157,5 +163,4 @@ private fun CheckPlan.subject(
     ownerLocation: ValueLocation,
 ): CheckSubject = CheckSubject(this, location, ownerLocation)
 
-private val REALM_SUBJECT_KEY = ValueLocation.of(ResourceId(value = "typewriter.realm"))
 private val DISCOVERY_SUBJECT_KEY = ValueLocation.of(ResourceId(value = "typewriter.discovery"), ValuePath.root.field("subjects"))

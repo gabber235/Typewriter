@@ -7,6 +7,7 @@ import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.GraphWorkRecorder
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.LinksAt
+import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.checking.CheckRun
 import com.typewritermc.realm.formula.CheckFormula
 import com.typewritermc.realm.formula.Evaluate
@@ -60,6 +61,9 @@ class GraphRuns(
 
     /** How often the links of each node were judged for a graph read so far. */
     internal fun linkReads(): Map<ResourceId, Long> = counts { (it as? LinksAt)?.resource }
+
+    /** How often each resource was asked whether it sits on a cycle so far, over every relation. */
+    internal fun cycleChecks(): Map<ResourceId, Long> = counts { (it as? OnCycle)?.resource }
 
     /** How often each resource's slice of links was judged so far. */
     internal fun judgements(): Map<ResourceId, Long> =

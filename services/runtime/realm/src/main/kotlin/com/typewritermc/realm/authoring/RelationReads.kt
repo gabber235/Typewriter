@@ -74,21 +74,30 @@ internal class RelationReads(
 
     /**
      * The occurrence through which the current owner holds [subject], authored on the owner side. A captured origin
-     * occurrence of an ownership relation wins, so a drag from one of several memberships moves that one.
+     * occurrence of an ownership relation wins, so a drag from one of several memberships of one owner moves that one.
+     * A subject held by more than one owner reads as unowned, so it has none.
      */
     fun ownership(
         subject: ResourceId,
         origin: OperationOrigin = OperationOrigin(),
     ): LinkOccurrence? {
         catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it)) }
+        val memberships = memberships(subject)
+        if (memberships.distinctBy { it.source }.size > 1) return null
         val membership =
             origin.occurrences.singleOrNull { it.target.resource == subject && it.holdsOwnership() }
-                ?: links.values.singleOrNull { it.target.resource == subject && it.holdsOwnership() }
+                ?: memberships.singleOrNull()
                 ?: return null
         require(links[membership.id] == membership) { "The source ownership changed" }
         observe(membership)
         return membership
     }
+
+    /** How many resources hold [subject] through an owner side ownership link. */
+    fun ownerCount(subject: ResourceId): Int = memberships(subject).distinctBy { it.source }.size
+
+    private fun memberships(subject: ResourceId): List<LinkOccurrence> =
+        links.values.filter { it.target.resource == subject && it.holdsOwnership() }
 
     /** Whether this occurrence is the owner side of an ownership relation. */
     private fun LinkOccurrence.holdsOwnership(): Boolean {

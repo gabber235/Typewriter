@@ -251,6 +251,61 @@ val TrackedGraphTest by testSuite {
         graph.read(other) shouldBe 7
     }
 
+    test("every query of a group that reads each other recovers with the whole group, whichever member is read first") {
+        listOf(true, false).forEach { firstFirst ->
+            val bench = QueryBench()
+            lateinit var first: Query<Cells, Int>
+            lateinit var second: Query<Cells, Int>
+            // first closes a loop on itself before it reads second, which reads first back.
+            first = bench.query("first", recovery = { it.size }) { read(first) + read(second) }
+            second = bench.query("second", recovery = { 100 + it.size }) { read(first) + 1 }
+            val graph = TrackedGraph(cells())
+            val order = if (firstFirst) listOf(first, second) else listOf(second, first)
+
+            order.associateWith { graph.read(it) } shouldBe mapOf(first to 2, second to 102)
+        }
+    }
+
+    test("a member that fails inside a group still lets the member that read it read on, so the group is the same either way") {
+        listOf(true, false).forEach { fromZ ->
+            val bench = QueryBench()
+            lateinit var z: Query<Cells, Int>
+            lateinit var x: Query<Cells, Int>
+            lateinit var w: Query<Cells, Int>
+            z = bench.query("z", recovery = { -3 }) { read(x) + read(w) }
+            x =
+                bench.query("x", recovery = { -1 }) {
+                    read(z)
+                    throw ProbeFailure()
+                }
+            w = bench.query("w", recovery = { -2 }) { read(x) }
+            val graph = TrackedGraph(cells())
+            val order = if (fromZ) listOf(z, x, w) else listOf(w, x, z)
+
+            order.associateWith { graph.read(it) } shouldBe mapOf(z to -3, x to -1, w to -2)
+        }
+    }
+
+    test("a fork that reads a group the base checked after the fork was made gives every member the group's value") {
+        val bench = QueryBench()
+        lateinit var top: Query<Cells, Int>
+        val outside =
+            bench.query("outside") {
+                read(Cell("c"))
+                0
+            }
+        val bottom = bench.query("bottom", recovery = { -30 }) { read(top) }
+        val middle = bench.query("middle", recovery = { -20 }) { read(bottom) }
+        top = bench.query("top", recovery = { -10 }) { read(middle) + read(outside) }
+        val base = TrackedGraph(cells("c" to 0))
+        base.read(top)
+        base.change("c" to 1)
+        val forked = base.forkWith("c" to 2)
+        base.read(top)
+
+        listOf(top, middle, bottom).associateWith { forked.read(it) } shouldBe mapOf(top to -10, middle to -20, bottom to -30)
+    }
+
     test("a member of a cycle read after its memo was forgotten takes its own recovery value, not a value of the cycle") {
         val bench = QueryBench()
         lateinit var second: Query<Cells, Int>
