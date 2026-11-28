@@ -36,13 +36,6 @@ class Probe internal constructor(
         mode: GameMode,
     ): Mark = run(listOf(player), PlayerAction.GameModeWrapper(mode))
 
-    /** [player] sees a sidebar titled [title] holding [lines], top to bottom, each line once. */
-    suspend fun sidebar(
-        player: GamePlayer,
-        title: String,
-        lines: List<String>,
-    ): Mark = run(listOf(player), PlayerAction.createSidebar(title = title, lines = lines))
-
     /** [player] sees the time of day stand still at [time] ticks: 0 is sunrise, 6000 noon, 18000 midnight. */
     suspend fun time(
         player: GamePlayer,
