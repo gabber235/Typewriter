@@ -253,7 +253,7 @@ every captured frame and clip beside its requirement, passing or failing, for a 
   window checks (the floor block shown, a time of day or weather Paper keeps for the player, the
   spyglass overlay, the lamp's light block shown), and the frame is captured beside it. A scene no
   existing check proves, such as a quest sidebar, has no frame requirement until a perceived check
-  for it exists; the night sky and the lamp's light on the floor are seen only in the frames.
+  for it exists; the night sky, the rain and the lamp's light on the floor are seen only in the frames.
 
 ## Coverage and demo clips
 

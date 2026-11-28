@@ -34,8 +34,9 @@ val FrameRequirements by testSuite(compartment = { GameCompartment }) {
 
     backToBack(
         "FRAME-2",
-        "after an attempt that looked through a spyglass at night in the rain, the next attempt's floor shows " +
-            "without the spyglass, and both frames are kept for review",
+        "after an attempt that looked through a spyglass while Paper kept a time of day or weather of the player's own, " +
+            "the next attempt's floor shows without the spyglass, and both frames, the first at night in the rain, " +
+            "are kept for review",
         first = {
             standOnFloor()
             // Night falls and rain sets in while the player looks through a spyglass: the sky, the fog, the
