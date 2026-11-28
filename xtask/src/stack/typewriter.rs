@@ -725,12 +725,22 @@ fn say_reused(name: &str, outcome: &Outcome) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{ci_cluster, ids, runs_build};
+    use crate::test_support::{TempRoot, ci_cluster, ids, runs_build, stack_context};
 
     #[test]
-    fn a_heap_is_its_share_of_the_limit_in_whole_mib() {
-        assert_eq!(heap_flag(1_000, 60), "-Xmx600m");
-        assert_eq!(heap_flag(1_330, 60), "-Xmx798m");
+    fn the_realm_runs_with_a_heap_that_is_its_share_of_its_memory_limit() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let built = Built::of(&REALM_HOST_BUILD, root.path("loader-standalone"));
+
+        let command = RealmHost.command(&ctx, &built).unwrap();
+
+        let java_opts = command
+            .get_envs()
+            .find(|(key, _)| *key == "JAVA_OPTS")
+            .and_then(|(_, value)| value);
+        // 60% of 1330 MiB.
+        assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx798m")));
     }
 
     #[test]

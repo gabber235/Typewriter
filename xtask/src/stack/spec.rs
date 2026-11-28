@@ -225,6 +225,15 @@ impl Built {
         )
     }
 
+    /// Only `made`, as `build` made it, for a test that starts no build.
+    #[cfg(test)]
+    pub fn of<A: Made>(build: &'static Build<A>, made: A) -> Built {
+        Built(BTreeMap::from([(
+            build_id(build),
+            Arc::new(made) as Arc<dyn Made>,
+        )]))
+    }
+
     /// What `build` made. Fails when the service handed this did not list `build`.
     pub fn get<A: Made>(&self, build: &'static Build<A>) -> Result<&A> {
         let made: &dyn Any = self
