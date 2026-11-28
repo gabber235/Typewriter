@@ -18,13 +18,16 @@ import skirout.harness.v1.wire.StateKind
 // Scenes whose frames a reviewer looks at in the pull request. Each window checks what its scene
 // claims; the frame captured beside it is evidence and decides nothing.
 val FrameRequirements by testSuite(compartment = { GameCompartment }) {
-    requirement("FRAME-1", "a floor under a night sky Paper keeps for the player shows, and its frame is kept for review") {
+    requirement(
+        "FRAME-1",
+        "a floor shows while Paper keeps a time of day or weather of the player's own, and its frame at midnight is kept for review",
+    ) {
         val floor = standOnFloor()
         probe.time(player, 18_000)
 
         within(10.ticks) {
             player sees block(floor).shown()
-            state("Paper keeps a time of day of the player's own") { StateKind.PLAYER_TIME in attempt.query(player) }
+            state("Paper keeps a time of day or weather of the player's own") { StateKind.PLAYER_TIME in attempt.query(player) }
         }
         player.capture("night")
     }
@@ -45,7 +48,7 @@ val FrameRequirements by testSuite(compartment = { GameCompartment }) {
 
             within(45.ticks) {
                 player sees camera.scoped()
-                state("Paper keeps the night and rain of the player's own") { StateKind.PLAYER_TIME in attempt.query(player) }
+                state("Paper keeps a time of day or weather of the player's own") { StateKind.PLAYER_TIME in attempt.query(player) }
             }
             player.capture("in-rain")
         },
@@ -61,7 +64,10 @@ val FrameRequirements by testSuite(compartment = { GameCompartment }) {
         },
     )
 
-    requirement("FRAME-3", "a lamp lighting a floor at night stays shown, and its first and later frames are kept for review") {
+    requirement(
+        "FRAME-3",
+        "a lamp's light block shows, first and 10 ticks later, and both frames of the floor it lights at night are kept for review",
+    ) {
         standOnFloor()
         // An invisible light at its full level 15: a torch would add flame particles of its own. At night
         // the sky hardly lights the floor, so every shade of the lamp's falloff shows instead of the full

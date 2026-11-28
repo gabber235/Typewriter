@@ -248,12 +248,12 @@ the attempt's evidence as `night.png`, a `screenshot` artifact; the pull request
 every captured frame and clip beside its requirement, passing or failing, for a reviewer to look at.
 
 - A capture is not a positive check: a body that captures needs a window that holds as well.
-- The frame requirements (`FRAME-1` to `FRAME-3`) set up a floor under a night sky, a spyglass at night
-  in the rain followed by the next attempt's wiped scene, and a lamp at night. Each window checks what
-  its scene claims (the floor block shown, the time of day or weather Paper keeps for the player, the
+- The frame requirements (`FRAME-1` to `FRAME-3`) set up a floor at midnight, a spyglass at night in
+  the rain followed by the next attempt's wiped scene, and a lamp at night. Each claims only what its
+  window checks (the floor block shown, a time of day or weather Paper keeps for the player, the
   spyglass overlay, the lamp's light block shown), and the frame is captured beside it. A scene no
   existing check proves, such as a quest sidebar, has no frame requirement until a perceived check
-  for it exists.
+  for it exists; the night sky and the lamp's light on the floor are seen only in the frames.
 
 ## Coverage and demo clips
 
