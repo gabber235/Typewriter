@@ -481,7 +481,7 @@ A lease is one key of a KV bucket that one holder keeps alive (decided 2026-11-2
 - **Release.** A release writes the key **vacant**, at its own revision, with a TTL equal to the holder kind's vacancy (decided 2026-11-25). A vacant key is alive, so any new claim takes it over, but held by nobody: listings of holders skip it, while each lease user decides for itself whether a vacant entry still counts (sessions do not; demand may, so a server move leaves no gap). A conflict whose key this holder still holds came from its own write whose answer was lost, so it goes on at the key's current revision, without waiting; a release never writes over another holder's claim.
 - **Order.** Calls apply per key in the order they were made; a newer call stops an older claim before its next write, and a claim released before it wrote anything writes nothing.
 - **Close** stops every write and leaves the keys, so a reloaded holder takes them over and a crashed one lets them expire within the TTL.
-- **A conflict costs one read and one write.** Only a failed request waits before it tries again; the NATS client sends a publish again only when no stream answered (natskt fork `v0.9.2-typewriter.3`).
+- **A conflict costs one read and one write.** Only a failed request waits before it tries again; the NATS client sends a publish again only when no stream answered (natskt fork `v0.9.2-typewriter.4`).
 
 ## Hot publish
 

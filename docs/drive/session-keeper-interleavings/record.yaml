@@ -41,6 +41,13 @@ pieces:
         taught: before the fix a conflict sent 3 publishes, a timeout took 15 s with 3 sends, a cancelled caller failed with a JetStreamException
         state: picked
         evidence: [gabber235/nats.kt PR 1, tag v0.9.2-typewriter.3, PublishRetryTest in the fork]
+      - id: inbox-race
+        what: a JetStream request waits until the persistent inbox share's collector attached before it publishes
+        taught: >
+          a first get on a fresh bucket handle could lose its reply under CI load and end in the 5 s request timeout;
+          the stack observer's read retry let one game tick span the 10 s vacancy, so GAME-S3 failed in CI
+        state: picked
+        evidence: [gabber235/nats.kt commit 0f909bb, tag v0.9.2-typewriter.4, its regression test, the observer reads once]
   - id: lease-primitive
     status: done
     tries:
