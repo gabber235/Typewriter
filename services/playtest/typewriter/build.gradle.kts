@@ -5,6 +5,7 @@
 // gives it the loader's classes from the Typewriter plugin and the framework's from the Playtest plugin.
 plugins {
     id("com.typewritermc.basic-conventions")
+    `java-test-fixtures`
 }
 
 // The Playtest plugin and the patched server's jars are Java 25.
