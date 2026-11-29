@@ -174,7 +174,7 @@ slices:
     evidence: [HostWorkTest.kt, SessionRuntimeHostsTest.kt]
   - id: registrar-io-from-the-caller
     what: The registrar's HTTP exchanges, own requests, file operations and tasks count as the host's own work, for the registrar's own subject
-    evidence: [HostWorkTest.kt, RegistrarMessagingRuntimeTest.kt, RegistrarKoinModuleTest.kt]
+    evidence: [HostWorkTest.kt, LoaderWorkTest.kt, RegistrarMessagingRuntimeTest.kt, RegistrarKoinModuleTest.kt]
   - id: named-host-tasks
     what: Each counted host task is named after what it does, a staging after its projection, so a hung report says it without Paper logs
     evidence: [LoaderWorkTest.kt, HostRolloutParticipantTest.kt]
