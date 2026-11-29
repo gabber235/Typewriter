@@ -46,8 +46,8 @@ internal class ArtifactLoaderBootstrap(
         scope: CoroutineScope,
     ): RunningHost {
         val hostWork = HostWork(work, settings.workDrain())
-        // The registrar and the blob store run as the host's own work; the host counts its own tasks itself.
-        val service = serviceFactory.create(workDirectory, hostWork.scope(scope, "registrar"), hostWork)
+        // The registrar runs as the host's own work for its own subject; the host counts its own tasks itself.
+        val service = serviceFactory.create(workDirectory, hostWork.serviceScope(scope), hostWork)
         val ready =
             when (val result = service.start()) {
                 is RegistrarResult.Success -> result.value
