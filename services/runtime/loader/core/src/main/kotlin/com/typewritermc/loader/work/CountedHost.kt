@@ -32,6 +32,9 @@ import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.BlobMetadata
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.filetransfer.blob.StoreResult
+import com.typewritermc.services.libs.http.core.HttpRequest
+import com.typewritermc.services.libs.http.core.HttpResult
+import com.typewritermc.services.libs.http.core.HttpTransport
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -57,13 +60,42 @@ class HostedConnection(
         HostedMessagingSession(
             id = id,
             organizationId = organizationId,
-            communicator = communicator.over { CountedTransport(it, work) },
+            communicator = communicator.over { it.counted(work) },
             buckets = CountedBuckets(buckets, work),
         )
 }
 
 /** This access with every operation counted in [work], from its start until its result is back in the calling coroutine. */
 internal fun SharedArtifactAccess.counted(work: WorkSource): SharedArtifactAccess = CountedSharedArtifacts(this, work)
+
+/**
+ * This transport with every outbound operation counted in [work], from its start until its result is back in the
+ * calling coroutine: a request until its reply arrives, a subscription until it is set up.
+ */
+internal fun MessageTransport.counted(work: WorkSource): MessageTransport = CountedTransport(this, work)
+
+/**
+ * This HTTP transport with every exchange counted in [work] from its start until its response arrived, its item failed
+ * with the exchange's error when it has one. Closing it closes this transport.
+ */
+internal fun HttpTransport.counted(work: WorkSource): CountedHttpTransport = CountedHttpTransport(this, work)
+
+/** An HTTP transport whose every exchange counts in [work]; see [counted]. */
+internal class CountedHttpTransport(
+    private val transport: HttpTransport,
+    private val work: WorkSource,
+) : HttpTransport,
+    AutoCloseable {
+    override suspend fun execute(request: HttpRequest): HttpResult =
+        work.awaiting("http ${request.method} ${request.operation.value}", { it.failure(request) }) { transport.execute(request) }
+
+    override fun close() {
+        (transport as? AutoCloseable)?.close()
+    }
+
+    private fun HttpResult.failure(request: HttpRequest) =
+        (this as? HttpResult.Failure)?.let { IllegalStateException("HTTP ${request.operation.value} failed: ${it.error}") }
+}
 
 /**
  * Counts [operation] as item [name] for the subjects of the calling coroutine. A result [failure] names a cause for, or

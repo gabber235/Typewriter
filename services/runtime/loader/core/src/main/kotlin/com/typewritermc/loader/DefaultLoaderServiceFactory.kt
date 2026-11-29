@@ -3,7 +3,11 @@ package com.typewritermc.loader
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.shared.FileSharedArtifactRepository
 import com.typewritermc.loader.shared.SharedArtifactService
+import com.typewritermc.loader.work.HostWork
+import com.typewritermc.loader.work.counted
+import com.typewritermc.services.libs.http.jdk.JdkHttpTransport
 import com.typewritermc.services.libs.registrar.RegistrarConfiguration
+import com.typewritermc.services.libs.registrar.ServiceIo
 import com.typewritermc.services.libs.registrar.console.MordantBindingTokenOutput
 import com.typewritermc.services.libs.registrar.console.RegistrarConsoleObserver
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
@@ -15,7 +19,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.CoroutineContext
 
 /**
  * Composes persistent registration, registrar observation, and shared artifact storage for one host. Shared
@@ -23,6 +26,8 @@ import kotlin.coroutines.CoroutineContext
  * joins the registrar observer after registration shutdown. The pending registration token is shown on the console
  * and, only when [registrationTokenFile] is configured, also written to that file resolved against the work
  * directory, so automation can bind a headless host. Production hosts leave it unset and never put the token on disk.
+ * Everything the service does outside the process, HTTP, its own messaging and file operations, counts as the host's
+ * own work; the service close callback closes its HTTP transport last.
  */
 internal class DefaultLoaderServiceFactory(
     private val configuration: RegistrarConfiguration,
@@ -33,8 +38,10 @@ internal class DefaultLoaderServiceFactory(
     override fun create(
         workDirectory: Path,
         scope: CoroutineScope,
-        io: CoroutineContext,
+        work: HostWork,
     ): LoaderService {
+        // The registrar's HTTP, its own messaging and its file operations are the host's own work.
+        val http = JdkHttpTransport().counted(work.inFlight)
         val service =
             TypewriterService.create(
                 configuration,
@@ -42,6 +49,7 @@ internal class DefaultLoaderServiceFactory(
                 scope,
                 telemetry,
                 openTelemetry,
+                ServiceIo(http, { it.counted(work.inFlight) }, work.io),
             )
         val console = MordantBindingTokenOutput()
         val observer =
@@ -52,7 +60,7 @@ internal class DefaultLoaderServiceFactory(
             )
         val observerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { observer.observe(service.states) }
         val artifactsRoot = workDirectory.resolve("artifacts")
-        val blobs = FileDigestBlobStore(artifactsRoot, telemetry = telemetry, io = io)
+        val blobs = FileDigestBlobStore(artifactsRoot, telemetry = telemetry, io = work.io)
         val shared = ConcurrentHashMap<String, SharedArtifactService>()
         return RegistrarLoaderService(
             blobs,
@@ -71,6 +79,7 @@ internal class DefaultLoaderServiceFactory(
             },
         ) {
             observerJob.cancelAndJoin()
+            http.close()
         }
     }
 }

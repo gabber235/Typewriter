@@ -1,9 +1,11 @@
 # Engine code runs every task on its deployment's one dispatcher, which counts the task as in flight
 # work of its host, and reaches the outside through its host, which counts every outbound operation.
 # Loader code does the same for the host's own work: its tasks run on the host's counted scope, its
-# file operations on the host's counted io, and its own messaging through counted sessions.
+# file operations on the host's counted io, and its own messaging through counted sessions. The service
+# SDK's registrar runs as the host's own work too: on the host's scope, through the HTTP transport,
+# messaging and file io the loader hands it counted.
 # A stepped game test holds its ticks with that count, so work that escapes it makes windows race.
-# The engine instances check engine main sources, the loader instances loader main sources.
+# The engine instances check engine main sources, the loader instances loader and service SDK main sources.
 style:
   ForbiddenImport/engineThreads:
     active: true
@@ -61,10 +63,13 @@ style:
         reason: 'A future completes uncounted; suppress it with a comment naming what delivers it.'
   ForbiddenImport/loaderThreads:
     active: true
-    includes: ['**/runtime/loader/**/src/main/**']
+    includes: ['**/runtime/loader/**/src/main/**', '**/sdk/service-sdk/src/main/**']
     excludes:
       # The one place that builds the host's counted dispatchers over Dispatchers.IO.
       - '**/runtime/loader/core/src/main/kotlin/com/typewritermc/loader/work/HostWork.kt'
+      # The JDK HTTP client runs its exchanges on an executor of its own; the loader counts each exchange around the
+      # transport (CountedHttpTransport), from its start until its response arrived.
+      - '**/sdk/service-sdk/src/main/kotlin/com/typewritermc/services/libs/http/jdk/JdkHttpTransport.kt'
       # Process entrypoints: each owns its process's threads and hands its scope to the bootstrap, which counts it.
       - '**/runtime/loader/paper/src/main/kotlin/com/typewritermc/loader/paper/TypewriterLoaderPlugin.kt'
       - '**/runtime/loader/standalone/src/main/kotlin/com/typewritermc/loader/standalone/StandaloneLoader.kt'
@@ -93,7 +98,7 @@ style:
         reason: 'A timer thread runs loader work uncounted; delay in the host scope.'
   ForbiddenMethodCall/loaderThreads:
     active: true
-    includes: ['**/runtime/loader/**/src/main/**']
+    includes: ['**/runtime/loader/**/src/main/**', '**/sdk/service-sdk/src/main/**']
     excludes:
       - '**/runtime/loader/paper/src/main/kotlin/com/typewritermc/loader/paper/TypewriterLoaderPlugin.kt'
       - '**/runtime/loader/standalone/src/main/kotlin/com/typewritermc/loader/standalone/StandaloneLoader.kt'
@@ -103,7 +108,7 @@ style:
   # As in the engine, a wait on the wall clock or on a callback holds no tick, so each one says why.
   ForbiddenMethodCall/loaderWaits:
     active: true
-    includes: ['**/runtime/loader/**/src/main/**']
+    includes: ['**/runtime/loader/**/src/main/**', '**/sdk/service-sdk/src/main/**']
     methods:
       - value: 'kotlinx.coroutines.delay'
         reason: 'A wall clock wait holds no tick; suppress it with a comment naming why the wait is not work.'

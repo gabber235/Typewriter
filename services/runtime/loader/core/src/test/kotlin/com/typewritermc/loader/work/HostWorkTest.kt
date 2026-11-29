@@ -18,6 +18,15 @@ import com.typewritermc.services.libs.communicator.testing.NatsTestServer
 import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
+import com.typewritermc.services.libs.http.core.HttpError
+import com.typewritermc.services.libs.http.core.HttpHeaders
+import com.typewritermc.services.libs.http.core.HttpMethod
+import com.typewritermc.services.libs.http.core.HttpOperation
+import com.typewritermc.services.libs.http.core.HttpRequest
+import com.typewritermc.services.libs.http.core.HttpResponse
+import com.typewritermc.services.libs.http.core.HttpResult
+import com.typewritermc.services.libs.http.core.HttpTransport
+import com.typewritermc.services.libs.telemetry.ErrorSlug
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -25,8 +34,13 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import java.net.URI
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -34,7 +48,9 @@ import kotlin.time.Duration.Companion.seconds
  * hands out its messaging only as sessions counted in the work they are taken for.
  */
 val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    test("each key value operation through a session of the loader's connection counts for the subjects of its coroutine until it returns") {
+    test(
+        "each key value operation through a session of the loader's connection counts for the subjects of its coroutine until it returns",
+    ) {
         NatsTestServer.startWithJetStream().use { server ->
             onBroker(server.url) {
                 val recorded = RecordedWork()
@@ -94,6 +110,30 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         requests.map { it::class } shouldContainExactly
             listOf(WorkEvent.Began::class, WorkEvent.Ended::class, WorkEvent.Began::class, WorkEvent.Failed::class)
         (requests.first() as WorkEvent.Began).subjects shouldBe null
+        recorded.work.count shouldBe 0
+    }
+
+    test("a registrar HTTP request counts from its start until its response arrives, and fails its item when the exchange fails") {
+        val recorded = RecordedWork()
+        val response = CompletableDeferred<HttpResult>()
+        val request =
+            HttpRequest(
+                HttpOperation("registrar.identity", ErrorSlug.of("registrar-http-failed")),
+                HttpMethod.POST,
+                URI("https://api.example.test/service/identity/issue"),
+            )
+
+        coroutineScope {
+            val exchange =
+                async(start = CoroutineStart.UNDISPATCHED) { HttpTransport { response.await() }.counted(recorded.work).execute(request) }
+            recorded.work.count shouldBe 1
+            response.complete(HttpResult.Success(HttpResponse(200, HttpHeaders.Empty, byteArrayOf())))
+            exchange.await()
+        }
+        HttpTransport { HttpResult.Failure(HttpError.Timeout) }.counted(recorded.work).execute(request)
+
+        recorded.eventsOf("http").map { it::class } shouldContainExactly
+            listOf(WorkEvent.Began::class, WorkEvent.Ended::class, WorkEvent.Began::class, WorkEvent.Failed::class)
         recorded.work.count shouldBe 0
     }
 

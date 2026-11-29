@@ -3,13 +3,18 @@
 package com.typewritermc.services.libs.registrar.runtime
 
 import com.typewritermc.protocol.transport.ServiceRouteScope
+import com.typewritermc.protocol.transport.generated.serviceBindingQuery
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.nats.NatsConnectionState
 import com.typewritermc.services.libs.communicator.nats.NatsLifecycleError
 import com.typewritermc.services.libs.communicator.nats.NatsLifecycleResult
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
+import com.typewritermc.services.libs.communicator.transfer.TransportLimits
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
+import com.typewritermc.services.libs.communicator.transport.MessageTransport
+import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.communicator.transport.TransportError
+import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.registrar.BindingObservation
 import com.typewritermc.services.libs.registrar.BindingStatus
 import com.typewritermc.services.libs.registrar.MessagingOperation
@@ -37,8 +42,10 @@ import skirout.service.v1.lifecycle.ServiceHeartbeatNotification
 import skirout.service.v1.lifecycle.ServiceShutdownNotification
 import skirout.service.v1.registration.ServiceBoundNotification
 import skirout.service.v1.status.EnsureRegistrationLeaseResponse
+import skirout.service.v1.status.QueryServiceBindingRequest
 import skirout.service.v1.status.QueryServiceBindingResponse
 import skirout.service.v1.status.ServiceBinding
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TestTimeSource
@@ -66,6 +73,31 @@ val RegistrarMessagingRuntimeTest by testSuite {
                     .filterIsInstance<FakeMessageTransport.Action.Request>()
                     .single()
             action.message.address.value shouldBe "cloud.to.service.service-id.binding.query"
+        } finally {
+            fixture.close()
+        }
+    }
+
+    test("the registrar's own requests go through the messaging its caller hands it, and the communicator it lends out does not") {
+        val own = mutableListOf<String>()
+        val fixture =
+            runtimeFixture { inner ->
+                object : MessageTransport by inner {
+                    override suspend fun request(
+                        message: OutboundMessage,
+                        timeout: Duration,
+                        limits: TransportLimits?,
+                    ): TransportResult<InboundMessage> = inner.request(message, timeout, limits).also { own += message.address.value }
+                }
+            }
+        try {
+            fixture.transport.respondWith(queryResponse(status(ServiceBinding.UNBOUND)))
+            fixture.runtime.queryBinding()
+            fixture.transport.respondWith(queryResponse(status(ServiceBinding.UNBOUND)))
+            val service = ServiceRouteScope("service-id")
+            fixture.runtime.communicator.request(service.serviceBindingQuery.initial, service, QueryServiceBindingRequest())
+
+            own shouldContainExactly listOf("cloud.to.service.service-id.binding.query")
         } finally {
             fixture.close()
         }

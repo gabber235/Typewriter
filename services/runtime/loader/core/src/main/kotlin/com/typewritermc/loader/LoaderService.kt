@@ -2,6 +2,7 @@ package com.typewritermc.loader
 
 import com.typewritermc.loader.api.artifact.SharedArtifactAccess
 import com.typewritermc.loader.api.work.WorkSource
+import com.typewritermc.loader.work.HostWork
 import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.loader.work.counted
 import com.typewritermc.services.libs.registrar.ReadySession
@@ -15,7 +16,6 @@ import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import java.nio.file.Path
-import kotlin.coroutines.CoroutineContext
 
 typealias LoaderServiceSnapshot = RegistrarSnapshot
 typealias LoaderServiceResult<Value> = RegistrarResult<Value>
@@ -113,9 +113,10 @@ class RegistrarLoaderService(
  * store reads and writes its files on [io].
  */
 fun interface LoaderServiceFactory {
+    /** The service of the host in [workDirectory], running on [scope], with everything it does outside counted in [work]. */
     fun create(
         workDirectory: Path,
         scope: CoroutineScope,
-        io: CoroutineContext,
+        work: HostWork,
     ): LoaderService
 }

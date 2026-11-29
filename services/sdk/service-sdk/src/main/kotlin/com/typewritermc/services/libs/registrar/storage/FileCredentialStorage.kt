@@ -10,8 +10,6 @@ import com.typewritermc.services.libs.registrar.RedactedSecret
 import com.typewritermc.services.libs.registrar.ServiceId
 import com.typewritermc.services.libs.registrar.ServiceIdentity
 import com.typewritermc.services.libs.registrar.ServiceRole
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -25,19 +23,21 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermission
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Persists versioned plaintext credentials using a bounded CBOR file and replacement writes.
  *
  * Missing, corrupt, unsupported, and unavailable storage remain distinct. Reads reject symlinks and oversized
  * files. Writes flush temporary bytes and attempt owner only permissions; unsupported permission operations are
- * tolerated. Atomic moves are used when available, with ordinary replacement as fallback.
+ * tolerated. Atomic moves are used when available, with ordinary replacement as fallback. File operations run on
+ * [io], which the caller supplies so it can count them.
  */
 @OptIn(ExperimentalSerializationApi::class)
 class FileCredentialStorage(
     private val path: Path,
+    private val io: CoroutineContext,
     private val maximumBytes: Long = 64 * 1024,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : CredentialStorage {
     private val cbor = Cbor { encodeDefaults = true }
 
@@ -46,7 +46,7 @@ class FileCredentialStorage(
     }
 
     override suspend fun load(): CredentialLoadResult =
-        withContext(dispatcher) {
+        withContext(io) {
             if (!Files.exists(path)) return@withContext CredentialLoadResult.Missing
             if (Files.isSymbolicLink(path) || !Files.isRegularFile(path)) return@withContext corrupt()
             try {
@@ -71,7 +71,7 @@ class FileCredentialStorage(
         }
 
     override suspend fun store(credentials: IdentityCredentials): CredentialStoreResult =
-        withContext(dispatcher) {
+        withContext(io) {
             val encoded = cbor.encodeToByteArray(StoredCredential.serializer(), StoredCredential.from(credentials))
             if (encoded.size.toLong() > maximumBytes) {
                 return@withContext CredentialStoreResult.Failure(CredentialStorageError.Corrupt(STORAGE_LIMIT_SLUG))

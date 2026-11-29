@@ -114,7 +114,9 @@ class Backend(
                 override val telemetry = harness.telemetry
 
                 override suspend fun connectionFor(ready: RegistrarState.Ready) =
-                    RegistrarResult.Success(HostedConnection(ready.connectionGeneration, "organization", communicator, UnreachableKeyValueBuckets))
+                    RegistrarResult.Success(
+                        HostedConnection(ready.connectionGeneration, "organization", communicator, UnreachableKeyValueBuckets),
+                    )
 
                 override suspend fun rotateAuthorization() = error("Not used by assignments.")
 

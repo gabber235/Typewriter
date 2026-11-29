@@ -1,24 +1,23 @@
 package com.typewritermc.services.libs.registrar.koin
 
-import com.typewritermc.services.libs.http.core.HttpMethod
-import com.typewritermc.services.libs.http.core.HttpOperation
-import com.typewritermc.services.libs.http.core.HttpRequest
+import com.typewritermc.services.libs.http.core.HttpError
+import com.typewritermc.services.libs.http.core.HttpResult
 import com.typewritermc.services.libs.http.core.HttpTransport
 import com.typewritermc.services.libs.registrar.CredentialStorage
 import com.typewritermc.services.libs.registrar.OAuthClient
 import com.typewritermc.services.libs.registrar.RegistrarConfiguration
-import com.typewritermc.services.libs.registrar.ServiceRegistrar
+import com.typewritermc.services.libs.registrar.ServiceIo
 import com.typewritermc.services.libs.registrar.ServiceRole
 import com.typewritermc.services.libs.registrar.testing.FakeCredentialStorage
-import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import com.typewritermc.services.libs.utils.CoroutineDelayScheduler
 import com.typewritermc.services.libs.utils.RetryPolicy
 import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.koin.dsl.koinApplication
@@ -28,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 val RegistrarKoinModuleTest by testSuite {
-    test("closing the application closes the registrar HTTP transport") {
+    test("the registrar's HTTP goes through the transport its caller hands it") {
+        val http = HttpTransport { HttpResult.Failure(HttpError.Unavailable) }
         val telemetry = OpenTelemetry.noop()
         val scope = CoroutineScope(SupervisorJob())
         val application =
@@ -56,19 +56,12 @@ val RegistrarKoinModuleTest by testSuite {
                         RetryPolicy.fixed(1.seconds),
                         CoroutineDelayScheduler,
                         TestTimeSource(),
+                        ServiceIo(http, { it }, Dispatchers.Unconfined),
                     ),
                 )
             }
-        val transport = application.koin.get<HttpTransport>()
-        application.koin.get<ServiceRegistrar>()
+        application.koin.get<HttpTransport>() shouldBeSameInstanceAs http
         scope.cancel()
         application.close()
-        val request =
-            HttpRequest(
-                HttpOperation("registrar.closed", ErrorSlug.of("registrar-http-failed")),
-                HttpMethod.GET,
-                URI("https://api.example.test"),
-            )
-        shouldThrow<IllegalStateException> { transport.execute(request) }
     }
 }

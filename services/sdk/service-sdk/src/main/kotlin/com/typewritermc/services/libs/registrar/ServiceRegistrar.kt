@@ -583,6 +583,9 @@ class ServiceRegistrar(
         }
     }
 
+    // Waits for the binding's next event or the refresh interval: no work runs while it waits, and the watch's
+    // requests count through the registrar's own messaging.
+    @Suppress("ForbiddenMethodCall/loaderWaits")
     private suspend fun awaitBindingEvent(active: RegistrarRuntime): BindingEvent? =
         withTimeoutOrNull(configuration.timing.bindingRefreshInterval) {
             merge(
@@ -639,6 +642,9 @@ class ServiceRegistrar(
         coroutineScope {
             val degraded = async { active.connectivity.first { it != RuntimeConnectivity.CONNECTED } }
             val requested = async { reauthorizationRequests.receive() }
+
+            // Waits between heartbeats for a lost connection or a reauthorization request: no work runs while it waits.
+            @Suppress("ForbiddenMethodCall/loaderWaits")
             val event: ReadyEvent =
                 withTimeoutOrNull<ReadyEvent>(configuration.timing.heartbeatInterval) {
                     select<ReadyEvent> {
@@ -1153,6 +1159,9 @@ private fun RegistrarFailure.runtimeCreateStage(fallback: RegistrarStage): Regis
         else -> fallback
     }
 
+// Bounds a shutdown step by its deadline: the step's outbound calls count through the registrar's transports, and
+// the bound itself adds no work.
+@Suppress("ForbiddenMethodCall/loaderWaits")
 private suspend fun withinBudget(
     deadline: TimeMark?,
     block: suspend () -> Unit,
