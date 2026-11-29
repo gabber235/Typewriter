@@ -457,19 +457,99 @@ private fun AuthoringRecord.linkSlotAt(
     catalog: CheckedCatalog,
 ): LinkSchemaSlot? {
     val first = path.segments.firstOrNull() ?: return null
-    val walk = LinkSlotWalk(catalog, toward = path.segments)
-    resolvedFields(owner, catalog).forEach { field ->
-        val child = ValuePath.root.field(field.key)
-        if (child.segments.single() != first) return@forEach
-        walk.collect(
-            declared = field.type,
-            value = this.field(field.key) ?: DataValue.UNFILLED,
-            path = child,
-            containsCollection = false,
-            directCollection = null,
-        )
+    val field =
+        resolvedFields(owner, catalog).firstOrNull {
+            ValuePath.root
+                .field(it.key)
+                .segments
+                .single() == first
+        } ?: return null
+    return LinkSlotPathWalk(
+        path.segments,
+        catalog,
+    ).along(field.type, this.field(field.key) ?: DataValue.UNFILLED, ValuePath.root.field(field.key))
+}
+
+/** Follows [toward] through a record's value to the one link slot at its end. */
+private class LinkSlotPathWalk(
+    private val toward: List<PathSegment>,
+    private val catalog: CheckedCatalog,
+) {
+    /**
+     * The slot [declared] declares at the end of [toward], found by following [toward] from [path] through [value]: one
+     * field of a record, one item of a list or set, one key or value of a map, never the rest of them.
+     */
+    fun along(
+        declared: TypeUse,
+        value: DataValue,
+        path: ValuePath,
+        containsCollection: Boolean = false,
+        directCollection: ValuePath? = null,
+    ): LinkSchemaSlot? {
+        if (value == DataValue.NULL) return null
+        val nonNull = (if (declared is TypeUse.NullableWrapper) declared.value.value else declared).storedUse
+        val named = value as? DataValue.NamedWrapper
+        // As in LinkSlotWalk, a stored value declares the slots of its own type.
+        val resolved = catalog.resolve(named?.actualType?.use ?: nonNull) as? Resolution.Ready ?: return null
+        val payload = named?.payload ?: value
+        val representation = resolved.value.schema.representation
+        if (path.segments.size == toward.size) {
+            val link = (representation as? ResolvedRepresentation.LinkWrapper)?.value ?: return null
+            return LinkSchemaSlot(link.endpoint, link.target, path, containsCollection, directCollection)
+        }
+        return when (representation) {
+            is ResolvedRepresentation.RecordWrapper -> field(representation, payload, path, containsCollection, directCollection)
+            is ResolvedRepresentation.SequenceWrapper -> item(representation, payload, path)
+            is ResolvedRepresentation.MappingWrapper -> row(representation, payload, path)
+            else -> null
+        }
     }
-    return walk.slots.filter { it.location == path }.distinct().singleOrNull()
+
+    private fun field(
+        record: ResolvedRepresentation.RecordWrapper,
+        payload: DataValue,
+        path: ValuePath,
+        containsCollection: Boolean,
+        directCollection: ValuePath?,
+    ): LinkSchemaSlot? {
+        val name = (toward[path.segments.size] as? PathSegment.FieldWrapper)?.value?.name ?: return null
+        val field = record.value.fields.firstOrNull { it.key == name } ?: return null
+        val record = payload as? DataValue.RecordWrapper ?: return null
+        return along(field.type, record.field(name) ?: DataValue.UNFILLED, path.field(name), containsCollection, directCollection)
+    }
+
+    private fun item(
+        sequence: ResolvedRepresentation.SequenceWrapper,
+        payload: DataValue,
+        path: ValuePath,
+    ): LinkSchemaSlot? {
+        val id = (toward[path.segments.size] as? PathSegment.ItemWrapper)?.value?.id ?: return null
+        val items =
+            when (payload) {
+                is DataValue.ListValueWrapper -> payload.items
+                is DataValue.SetValueWrapper -> payload.items
+                else -> emptyList()
+            }
+        val item = items.firstOrNull { it.id == id } ?: return null
+        val direct =
+            (catalog.resolve(sequence.value.item) as? Resolution.Ready)?.value?.schema?.representation is ResolvedRepresentation.LinkWrapper
+        return along(sequence.value.item, item.value, path.item(id), containsCollection = true, directCollection = path.takeIf { direct })
+    }
+
+    private fun row(
+        mapping: ResolvedRepresentation.MappingWrapper,
+        payload: DataValue,
+        path: ValuePath,
+    ): LinkSchemaSlot? {
+        val depth = path.segments.size
+        val id = (toward[depth] as? PathSegment.ItemWrapper)?.value?.id ?: return null
+        val row = (payload as? DataValue.MapValueWrapper)?.rows?.firstOrNull { it.id == id } ?: return null
+        return when (toward.getOrNull(depth + 1)) {
+            PathSegment.MAP_KEY -> along(mapping.value.key, row.key, path.item(id).mapKey(), containsCollection = true)
+            PathSegment.MAP_VALUE -> along(mapping.value.value, row.value, path.item(id).mapValue(), containsCollection = true)
+            else -> null
+        }
+    }
 }
 
 private fun AuthoringRecord.resolvedFields(
@@ -578,13 +658,9 @@ private class LinkEvidenceWalk(
 
 private const val MAX_SCHEMA_CAPABILITY_DEPTH = 64
 
-/**
- * Walks values for the link slots their types declare, reading types through [catalog], into [slots]. With [toward]
- * set, only the values along that path are walked: the slot at its end is all the caller wants.
- */
+/** Walks values for the link slots their types declare, reading types through [catalog], into [slots]. */
 private class LinkSlotWalk(
     private val catalog: CheckedCatalog,
-    private val toward: List<PathSegment>? = null,
 ) {
     val slots = mutableListOf<LinkSchemaSlot>()
 
@@ -597,9 +673,6 @@ private class LinkSlotWalk(
     ) {
         val nonNull = (if (declared is TypeUse.NullableWrapper) declared.value.value else declared).storedUse
         if (value == DataValue.NULL) return
-        val next = toward?.getOrNull(path.segments.size)
-
-        fun along(child: ValuePath) = toward == null || child.segments.last() == next
         val named = value as? DataValue.NamedWrapper
         // A stored value declares the slots of its own type, also where its position now declares another: whether the
         // value still fits there is judged on the value, and the links it holds keep their slots while it is kept.
@@ -621,7 +694,6 @@ private class LinkSlotWalk(
             is ResolvedRepresentation.RecordWrapper -> {
                 val record = payload as? DataValue.RecordWrapper ?: return
                 representation.value.fields.forEach { field ->
-                    if (!along(path.field(field.key))) return@forEach
                     val child = record.field(field.key) ?: DataValue.UNFILLED
                     collect(
                         field.type,
@@ -648,10 +720,7 @@ private class LinkSlotWalk(
                     val link = directLink
                     slots += LinkSchemaSlot(link.value.endpoint, link.value.target, null, true, path)
                 }
-                // Along a path only its own item is walked, found by its id, never every item of a long list.
-                val wanted = (next as? PathSegment.ItemWrapper)?.value?.id
-                val walked = if (toward == null) items else items.filter { it.id == wanted }
-                walked.forEach { item ->
+                items.forEach { item ->
                     collect(
                         representation.value.item,
                         item.value,
@@ -664,17 +733,21 @@ private class LinkSlotWalk(
 
             is ResolvedRepresentation.MappingWrapper -> {
                 val mapping = payload as? DataValue.MapValueWrapper ?: return
-                val wanted = (next as? PathSegment.ItemWrapper)?.value?.id
-                val walked = if (toward == null) mapping.rows else mapping.rows.filter { it.id == wanted }
-                walked.forEach { row ->
-                    val keyAt = path.item(row.id).mapKey()
-                    val valueAt = path.item(row.id).mapValue()
-                    if (toward == null || toward.getOrNull(keyAt.segments.size - 1) == PathSegment.MAP_KEY) {
-                        collect(representation.value.key, row.key, keyAt, containsCollection = true, directCollection = null)
-                    }
-                    if (toward == null || toward.getOrNull(valueAt.segments.size - 1) == PathSegment.MAP_VALUE) {
-                        collect(representation.value.value, row.value, valueAt, containsCollection = true, directCollection = null)
-                    }
+                mapping.rows.forEach { row ->
+                    collect(
+                        representation.value.key,
+                        row.key,
+                        path.item(row.id).mapKey(),
+                        containsCollection = true,
+                        directCollection = null,
+                    )
+                    collect(
+                        representation.value.value,
+                        row.value,
+                        path.item(row.id).mapValue(),
+                        containsCollection = true,
+                        directCollection = null,
+                    )
                 }
             }
 
