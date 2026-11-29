@@ -2,6 +2,7 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.realm.testing.NAME_KINDS
 import com.typewritermc.realm.testing.SeededSize
+import com.typewritermc.realm.testing.measureChurn
 import com.typewritermc.realm.testing.measureSeeded
 import com.typewritermc.realm.testing.medianWork
 import com.typewritermc.realm.testing.medianWorkOn
@@ -26,7 +27,8 @@ import kotlin.time.Duration.Companion.minutes
 // broken formula, nor for twenty, and each of the nineteen more adds at most a few steps, as a commit's binding asks
 // again for the names of every stored broken formula; a broken formula checks less, so what it adds can be below zero.
 // The findings of a reply with 20 broken formulas stay under 1 MB.
-// Commit and pass times are printed only.
+// Commit and pass times are printed only, and so is the heap a round of churn on the shared page keeps: the graph keeps
+// every result it computed, also those only a deleted element could reach, and freeing them is a recorded follow-up.
 val SeededRealmMeasurement by testSuite {
     // Thousands of resources seed, bind and check for real, twice, which outlasts the default minute.
     test(
@@ -58,7 +60,19 @@ val SeededRealmMeasurement by testSuite {
             large.extraForTwenty - large.extraForOne shouldBeLessThanOrEqual 19L * STEPS_PER_BROKEN_FORMULA
         }
     }
+
+    test(
+        "rounds of $CHURN_ELEMENTS elements added to a seeded realm's shared page and deleted again leave its resources as " +
+            "they were, and the live heap each round keeps is printed",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 30.minutes),
+    ) {
+        measureChurn(SeededSize(names = 500, holders = 500, contentHolders = 100), rounds = CHURN_ROUNDS, perRound = CHURN_ELEMENTS)
+    }
 }
+
+/** How many elements one round of churn adds and deletes, and how many rounds follow the warm up. */
+private const val CHURN_ELEMENTS = 50
+private const val CHURN_ROUNDS = 10
 
 /** What one more stored broken formula may add to a commit: its binding asks again for each name it could not bind. */
 private const val STEPS_PER_BROKEN_FORMULA = 4L

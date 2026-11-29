@@ -10,6 +10,8 @@ import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
+import java.lang.management.ManagementFactory
+import javax.management.ObjectName
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.measureTime
@@ -92,6 +94,55 @@ suspend fun measureSeeded(size: SeededSize): SeededCosts {
         println(measuredCommit("$size break nineteen more", *nineteen.toTypedArray()))
         val twentyBroken = edits("twenty broken formulas", 300)
         costs = SeededCosts(size, valueEdits, added, renamed, removed, oneBroken, twentyBroken).also(::println)
+    }
+    return costs
+}
+
+/**
+ * The live heap a seeded realm of [size] kept after each round of churn: [perRound] elements added to its shared page,
+ * one commit each, then deleted in one commit, its check pass settled. The first entry is after a warm up round, so the
+ * rest show what each round kept that nothing reaches any more.
+ */
+data class ChurnCosts(
+    val size: SeededSize,
+    val perRound: Int,
+    val retainedBytes: List<Long>,
+) {
+    /** The live heap one round kept, on average over the rounds after the warm up. */
+    val bytesPerRound: Long get() = (retainedBytes.last() - retainedBytes.first()) / (retainedBytes.size - 1)
+
+    override fun toString(): String =
+        "$size churn of $perRound elements: retained bytes per round ${retainedBytes.joinToString()}, $bytesPerRound bytes kept per round"
+}
+
+/**
+ * Seeds a realm of [size], runs a warm up round and [rounds] rounds of churn on its shared page, and measures the live
+ * heap after each, with the recorded telemetry cleared so only the realm counts. Prints each round.
+ */
+suspend fun measureChurn(
+    size: SeededSize,
+    rounds: Int,
+    perRound: Int,
+): ChurnCosts {
+    lateinit var costs: ChurnCosts
+    withSetup(seededWorkload(size.names, size.holders, size.contentHolders), catalog = hookCatalog()) {
+        println("$size churn: ${startMeasuring()}")
+        val stored = resources.keys.toSet()
+
+        suspend fun round(round: Int): Long {
+            val elements =
+                (0 until perRound).map { index ->
+                    val creation = createEntry("churn_${round}_$index")
+                    commit(creation.edit).shouldBeCommitted()
+                    creation.id
+                }
+            commit(prepare(elements.map(::delete))).shouldBeCommitted()
+            checks.drain()
+            check(resources.keys == stored) { "A churn round must leave the realm's resources as it found them." }
+            telemetry.clear()
+            return liveHeapBytes().also { println("$size churn round $round retained $it bytes") }
+        }
+        costs = ChurnCosts(size, perRound, (0..rounds).map { round(it) }).also(::println)
     }
     return costs
 }
@@ -314,3 +365,16 @@ private operator fun GraphWork.Counts.plus(other: GraphWork.Counts) =
 
 /** Every step together. */
 private val GraphWork.Counts.total: Long get() = computed + cleaned + dirtied + walked + read
+
+/** The live heap in bytes after a full collection: the total of a class histogram, which collects first. */
+internal fun liveHeapBytes(): Long {
+    val histogram =
+        ManagementFactory.getPlatformMBeanServer().invoke(
+            ObjectName("com.sun.management:type=DiagnosticCommand"),
+            "gcClassHistogram",
+            arrayOf<Any>(emptyArray<String>()),
+            arrayOf(Array<String>::class.java.name),
+        ) as String
+    val total = histogram.lineSequence().first { it.trimStart().startsWith("Total") }
+    return total.trim().split(Regex("\\s+"))[2].toLong()
+}

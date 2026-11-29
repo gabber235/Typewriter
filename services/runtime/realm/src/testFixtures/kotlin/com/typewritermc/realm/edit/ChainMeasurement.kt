@@ -3,14 +3,13 @@ package com.typewritermc.realm.edit
 import com.typewritermc.realm.testing.CommitCost
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.link
+import com.typewritermc.realm.testing.liveHeapBytes
 import com.typewritermc.realm.testing.measuredCommit
 import com.typewritermc.realm.testing.startMeasuring
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
-import java.lang.management.ManagementFactory
-import javax.management.ObjectName
 
 /** What a realm of a chain of [size] resources cost: the heap it keeps once started and checked, and its edits. */
 data class ChainCosts(
@@ -81,19 +80,6 @@ suspend fun measureChain(size: Int): ChainCosts {
         val addedUnderLeaf = addedUnder(chain.first(), "leaf")
         ChainCosts(size, retained, labelEdits, addedUnderRoot, addedUnderLeaf).also { println("chain of $size retained $retained bytes") }
     }
-}
-
-/** The live heap in bytes after a full collection: the total of a class histogram, which collects first. */
-private fun liveHeapBytes(): Long {
-    val histogram =
-        ManagementFactory.getPlatformMBeanServer().invoke(
-            ObjectName("com.sun.management:type=DiagnosticCommand"),
-            "gcClassHistogram",
-            arrayOf<Any>(emptyArray<String>()),
-            arrayOf(Array<String>::class.java.name),
-        ) as String
-    val total = histogram.lineSequence().first { it.trimStart().startsWith("Total") }
-    return total.trim().split(Regex("\\s+"))[2].toLong()
 }
 
 /** How many edits of each kind a chain measurement makes; the gates read their median. */
