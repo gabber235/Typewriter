@@ -1,6 +1,7 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.playtest.GameCompartment
+import com.typewritermc.playtest.Players
 import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.services.libs.communicator.kv.LeaseState
@@ -64,7 +65,7 @@ val PaperSessionRequirements by testSuite(
         "GAME-S3",
         "a player who quits leaves their session with no holder, still alive for a rejoin or a server move",
         // The other player stays on Paper, so Paper runs the ticks the window counts while the leaver is away.
-        players = 2,
+        players = Players.count(2),
     ) {
         val (leaver, _) = players
         StackObserver.fromEnvironment().use { observer ->
