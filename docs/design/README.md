@@ -18,6 +18,7 @@ Read `overview.md` first; it introduces the seven primitives. The table below li
 | [domains.md](domains.md) | Types whose valid values live elsewhere (worlds, items, plugin ids): the full flow from code to player |
 | [book-composition.md](book-composition.md) | Conditional books, inlets and outlets, and a book embedded in another book: the full flow |
 | [formula-language.md](formula-language.md) | Formulas, `Var<T, C>`, `dynamic()`, contexts, definitions, books, type checking |
+| [query-graph.md](query-graph.md) | The incremental graph the realm checks on: edges, marking and clean, cycle groups, tables, indexes, watches, forks |
 | [configurations.md](configurations.md) | Typed settings that replace snippets: layers through the owner chain, `Partial<T>`, the entry editor, and the general panel parts |
 | [commands.md](commands.md) | Commands as holds, one shared tree with a tree per player, content commands, and clashes with other plugins |
 | [packets.md](packets.md) | Packets as sources on Typewriter's own wire, Paper's API first, and why not PacketEvents |
