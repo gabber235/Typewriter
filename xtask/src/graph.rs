@@ -252,7 +252,7 @@ pub const CHECKS: &[Step] = &[
     .heavy()
     .coverage("services.xml")
     .junit("services"),
-    // `:realm:test` leaves the measurement out, so it runs here alone.
+    // `:realm:test` leaves the realm measurements out, so they run here alone.
     program(
         "realm-scale",
         Area::RealmScale,

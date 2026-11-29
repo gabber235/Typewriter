@@ -6,8 +6,6 @@ import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.link
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.text
-import de.infix.testBalloon.framework.core.TestConfig
-import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
@@ -15,7 +13,6 @@ import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
-import kotlin.time.Duration.Companion.minutes
 
 val RelationRulesTest by testSuite {
     val first = ResourceId(value = "first")
@@ -47,17 +44,9 @@ val RelationRulesTest by testSuite {
         }
     }
 
-    // A hundred thousand resources load, plan and commit for real, which outlasts the default minute on a busy machine.
-    test(
-        "a long chain through an acyclic relation stays editable and closing it into a cycle blocks publishing on it",
-        testConfig = TestConfig.testScope(isEnabled = true, timeout = 5.minutes),
-    ) {
-        val chain = (0 until 100_000).map { ResourceId(value = "chain_$it") }
-        val seed =
-            chain.withIndex().associate { (index, id) ->
-                id to node(first = chain.getOrNull(index + 1)?.let { link(PAIR_FIRST, it) } ?: DataValue.UNFILLED)
-            }
-        RealmFixture.of(nodeCatalog(pairRelation(families = ACYCLIC_FAMILY)), seed).use { realm ->
+    test("a long chain through an acyclic relation stays editable and closing it into a cycle blocks publishing on it") {
+        val (chain, seed) = chainOf(1_000)
+        RealmFixture.of(chainCatalog(), seed).use { realm ->
             realm
                 .commit(
                     EditIntent.createSetValue(at = at(chain.first(), "label"), value = DataValue.StringValueWrapper("head")),
