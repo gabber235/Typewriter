@@ -120,21 +120,6 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
         }
     }
 
-    test("everything the host's service does outside its process counts as the host's own work: HTTP, its messages and its files") {
-        val recorded = RecordedWork()
-
-        HostServiceIo(HostWork(recorded.work, 1.seconds), ClosableHttpTransport()).use { host ->
-            host.service.http.execute(IDENTITY_REQUEST)
-            host.service.messaging(FakeMessageTransport()).publish(OutboundMessage(MessageAddress.of("registrar.binding"), byteArrayOf()))
-            withContext(host.service.files) {}
-        }
-
-        recorded.events.filterIsInstance<WorkEvent.Began>().map { it.name.substringBefore(' ') } shouldContainExactly
-            listOf("http", "publish", "loader")
-        recorded.events.filterIsInstance<WorkEvent.Ended>().size shouldBe 3
-        recorded.runtimes shouldContainExactly listOf(null, null, null)
-    }
-
     test("closing the host's service io closes its HTTP transport") {
         val http = ClosableHttpTransport()
 
@@ -144,7 +129,8 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
     }
 
     test(
-        "the host's service counts its HTTP and its own messages for its own subject, whatever coroutine runs them, so no player waits on them",
+        "everything the host's service does outside its process, its HTTP, its own messages and its files, counts as the host's own work " +
+            "for the service's own subject, whatever coroutine runs it, so no player waits on it",
     ) {
         val recorded = RecordedWork()
         val player = WorkSubjects(setOf(minecraftSubject("8d6c")))
@@ -158,11 +144,15 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                     .messaging(
                         FakeMessageTransport(),
                     ).publish(OutboundMessage(MessageAddress.of("registrar.binding"), byteArrayOf()))
+                withContext(host.service.files) {}
             }
         }
 
-        recorded.events.filterIsInstance<WorkEvent.Began>().map { it.subjects } shouldContainExactly
-            List(3) { setOf(REGISTRAR) }
+        val began = recorded.events.filterIsInstance<WorkEvent.Began>()
+        began.map { it.name.substringBefore(' ') } shouldContainExactly listOf("http", "http", "publish", "loader")
+        began.map { it.subjects } shouldContainExactly List(4) { setOf(REGISTRAR) }
+        recorded.events.filterIsInstance<WorkEvent.Ended>().size shouldBe 4
+        recorded.runtimes shouldContainExactly List(4) { null }
     }
 
     test("a slow or failed exchange of the host's service fails no player's work, and a drain still waits for it") {

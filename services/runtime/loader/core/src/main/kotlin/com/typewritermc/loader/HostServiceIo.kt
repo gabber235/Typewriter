@@ -17,8 +17,8 @@ internal val REGISTRAR = WorkSubject("service", "registrar")
 /**
  * How the host's service reaches outside its process, everything counted as the host's own work in [work] for
  * [REGISTRAR], whatever coroutine runs it, the messaging client's own included: each whole exchange over [http], each
- * request of its own messaging, and each file operation, which runs on the service's scope ([serviceScope]). Closing it
- * closes [http].
+ * request of its own messaging, and each file operation. Its tasks count the same way on its scope ([serviceScope]).
+ * Closing it closes [http].
  */
 internal class HostServiceIo(
     work: HostWork,
@@ -28,7 +28,7 @@ internal class HostServiceIo(
     private val http = http.counted(registrar)
 
     /** What the host hands its service to reach outside its process. */
-    val service = ServiceIo(this.http, { it.counted(registrar) }, work.io)
+    val service = ServiceIo(this.http, { it.counted(registrar) }, work.io + WorkSubjects(setOf(REGISTRAR)))
 
     override fun close() = http.close()
 

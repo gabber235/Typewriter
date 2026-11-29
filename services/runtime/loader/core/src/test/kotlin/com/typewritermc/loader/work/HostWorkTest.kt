@@ -43,7 +43,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.net.URI
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -159,6 +161,28 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
             recorded.events shouldContainExactly
                 listOf(WorkEvent.Began("blob metadata ${BLOB.digest.value}", null), WorkEvent.Ended("blob metadata ${BLOB.digest.value}"))
             recorded.work.count shouldBe 0
+        }
+    }
+
+    test("a shared artifact read that retries across a connection replacement is one item of the work that made it") {
+        runTest {
+            val recorded = RecordedWork()
+            val lost = FakeMessageTransport()
+            lost.failNextRequest(TransportError.Unavailable())
+            val connections = MutableStateFlow<HostedConnection?>(hostedConnection(lost, id = 1))
+            val shared = HostedConnection.sharedArtifacts(connections, REALM, recorded.runtime)
+
+            val read = async { withTimeout(1.minutes) { shared.metadata(BLOB.digest) } }
+            runCurrent()
+            recorded.work.count shouldBe 1
+            val replacement = FakeMessageTransport()
+            replacement.answerMetadata()
+            connections.value = hostedConnection(replacement, id = 2)
+
+            read.await() shouldBe BlobResult.Success(BLOB)
+            recorded.events shouldContainExactly
+                listOf(WorkEvent.Began("blob metadata ${BLOB.digest.value}", null), WorkEvent.Ended("blob metadata ${BLOB.digest.value}"))
+            replacement.requests.size shouldBe 1
         }
     }
 
