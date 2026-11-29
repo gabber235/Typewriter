@@ -458,7 +458,9 @@ lives in the design doc of the layer that owns it; this list only points there.
 | Effects reach the player through the owner thread | [events-and-handlers.md](../events-and-handlers.md#busy-per-subject) (open against chat from the worker) |
 
 The test side hook the done signal needed is the expected fact: the attempt opens a hold before it
-causes a change outside Paper, and the engine's report of the fact closes it (2026-11-24).
+causes a change outside Paper, and the engine's report of the fact closes it (2026-11-24). The
+harness side is in place; nothing in the engine reports a fact yet, and the event core PR adds that
+producer.
 
 ## Decisions from the developer
 

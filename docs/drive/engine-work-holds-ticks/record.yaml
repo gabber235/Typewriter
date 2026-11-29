@@ -43,7 +43,7 @@ pieces:
         taught: Paper puts every plugin class loader in its global group, so a Bukkit plugin loads the Typewriter Paper plugin's classes (PaperPluginClassLoaderStorage, SpigotPluginClassLoaderGroup); the loader jar does not relocate loader-api
         state: picked
         why: Production jobs of its own (bounded drain before shutdown or rollout, the typewriter.work.in_flight gauge) for one concurrent set insert and removal per task and per outbound call
-        evidence: [WorkPlayersTest.kt]
+        evidence: [WorkPlayersTest.kt, WorkCountingTest.kt]
   - id: proof
     status: done
     open: none
@@ -56,9 +56,14 @@ pieces:
         evidence: [cargo xtask e2e game --only ASYNC-2,FACT-1,FACT-2,GAME-S2 with the hold removed]
       - id: work-requirements-red
         what: ASYNC-2, FACT-1 and FACT-2 prove the hold; GAME-S2 stays a sessions requirement (a quit and a rejoin write the session key)
-        taught: With the hold removed all three fail 4 of 4 attempts; with it restored the whole game suite passes
+        taught: With the hold removed all three fail 4 of 4 attempts; with it restored the whole game suite passes. They run on the framework's own Paper without Typewriter, so they prove the framework's PlayerWork hold, not that engine work reaches it
+        state: dropped
+        why: The claim was wider than the tests (independent review, 2026-11-29)
+      - id: framework-hold-and-unit-chain
+        what: "ASYNC-2, FACT-1 and FACT-2 prove the framework's PlayerWork tick hold, on the framework's own Paper without Typewriter. The chain from engine work to that hold is proved link by link in unit tests: the engine's dispatcher counts its tasks, the host's transport its outbound calls, the bridge turns each counted item into PlayerWork for its players. The end to end proof that engine work holds a game Paper's ticks is a non goal here: it comes with the event core pull request (#580), which adds the engine's fact producer, and with the cells harness"
+        taught: With the hold removed the three requirements fail 4 of 4 attempts; no suite runs Typewriter's engine against the hold since the suite split (#586)
         state: picked
-        evidence: [WorkRequirements.kt, cargo xtask e2e game with the hold removed (3 of 4 failed)]
+        evidence: [WorkRequirements.kt, EngineWorkTest.kt, HostWorkTest.kt, WorkCountingTest.kt, WorkPlayersTest.kt]
 
 decided:
   - id: q-meter-source
@@ -109,6 +114,9 @@ decided:
   - id: nats-connect-counted
     what: "The registrar's NATS connect stays on the host's counted scope (decided 2026-11-28)"
     why: "Its slow slices are class initialization (generated route tables, registrar telemetry) under the coverage agent, and NATS.kt connects by suspending, so no thread waits on an outside event; 2a's model counts it, and with readiness none of it overlaps an attempt"
+  - id: proof-scope
+    what: "A (decided 2026-11-29): the record and the pull request claim what the tests prove, the framework's PlayerWork hold; the end to end engine proof is a non goal, delivered with event core (#580) and the cells harness; the cells design carries the requirement that a broken attempt can never stall the run, an own Paper loading the engine included"
+    why: The independent review found ASYNC-2, FACT-1 and FACT-2 run without Typewriter, and no suite covers an own Paper staging the engine since the suite split
   - id: rollout-drops-leaving-hosts
     what: "The Realm's rollout coordinator drops a host that leaves and lets it pick up the projection when it returns (decided 2026-11-28, option A); built in its own pull request (#588), merged before this one, which this one is rebased on"
     why: "Readiness showed that a restart case's Paper, which stops seconds after its engine activates, held the coordinator for up to 5 minutes plus a rollback, so later Papers of the Realm never got an engine; the same gap holds for a production Paper that leaves during a rollout"
@@ -124,7 +132,7 @@ slices:
     evidence: [StepPolicyTest.kt, WorkLedgerTest.kt, WorkRequirements.kt]
   - id: bridge
     what: PlaytestTypewriter plugin shipped in the runtimes/paper game suite
-    evidence: [WorkPlayersTest.kt]
+    evidence: [WorkPlayersTest.kt, WorkCountingTest.kt]
   - id: expected-fact
     what: expectFact and PlayerWork.factHappened
     evidence: [WorkRequirements.kt]
@@ -144,7 +152,7 @@ slices:
     what: Each staged runtime counts through its own view of the host; a rollout drains only the leaving projection's runtimes
     evidence: [WorkDrainTest.kt, InFlightWorkTest.kt, HostRolloutParticipantTest.kt]
   - id: engine-scope-failure
-    what: A part that throws in the deployment scope makes the engine deployment report unhealthy with its cause
+    what: A part that throws in the deployment scope makes the engine deployment report unhealthy with its cause, and leaves its stack trace in telemetry
     evidence: [EngineScopeFailureTest.kt]
   - id: reading-between-ticks
     what: While a window reads its state checks between two ticks, no tick runs on its Paper; its due barriers still go out
