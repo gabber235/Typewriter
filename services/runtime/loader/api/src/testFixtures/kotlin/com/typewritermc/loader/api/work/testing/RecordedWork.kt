@@ -39,9 +39,13 @@ class RecordedWork {
     /** The work one runtime begins here, as a host hands it to the runtime it stages. */
     val runtime: RuntimeWork = work.of(WorkRuntime("recorded runtime"))
     private val recorded = mutableListOf<WorkEvent>()
+    private val began = mutableListOf<WorkRuntime?>()
 
     /** Every event heard so far, in order. */
     val events: List<WorkEvent> get() = synchronized(recorded) { recorded.toList() }
+
+    /** The runtime of each item begun so far, in order; null for the host's own work. */
+    val runtimes: List<WorkRuntime?> get() = synchronized(recorded) { began.toList() }
 
     /** The events of items whose name starts with [prefix], in order. */
     fun eventsOf(prefix: String): List<WorkEvent> = events.filter { it.name.startsWith(prefix) }
@@ -49,7 +53,10 @@ class RecordedWork {
     init {
         work.observe(
             object : WorkObserver {
-                override fun began(item: WorkItem) = record(WorkEvent.Began(item.name, item.subjects))
+                override fun began(item: WorkItem) {
+                    synchronized(recorded) { began += item.runtime }
+                    record(WorkEvent.Began(item.name, item.subjects))
+                }
 
                 override fun ended(
                     item: WorkItem,

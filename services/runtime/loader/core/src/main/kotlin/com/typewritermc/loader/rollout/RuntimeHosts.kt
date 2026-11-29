@@ -8,6 +8,7 @@ import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.loader.api.work.WorkSource
+import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.work.HostWork
 import com.typewritermc.loader.work.HostedConnection
 import io.opentelemetry.api.OpenTelemetry
@@ -81,3 +82,19 @@ internal class SessionRuntimeHosts(
         }
     }
 }
+
+/**
+ * How the runtimes and the host of an assignment in [realmId] reach the Realm's shared artifacts, given the work that
+ * reaches them and that work's messaging session: a Realm host reads the artifacts it stores itself, [stored] counting
+ * each operation in that work; any other host reads the Realm over the session, which counts each request in it.
+ */
+internal fun realmSharedArtifacts(
+    realmId: String,
+    realmHost: Boolean,
+    stored: (realmId: String, work: WorkSource) -> SharedArtifactAccess,
+): (WorkSource, StateFlow<HostedMessagingSession?>) -> SharedArtifactAccess =
+    if (realmHost) {
+        { work, _ -> stored(realmId, work) }
+    } else {
+        { _, messaging -> ReconnectingSharedArtifactAccess(realmId, messaging) }
+    }

@@ -13,7 +13,6 @@ import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.artifact.ArtifactInboxReconciler
 import com.typewritermc.loader.artifact.DigestProtectionState
 import com.typewritermc.loader.artifact.FileCandidateRepository
-import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.artifact.StableRealmArtifactRoutes
 import com.typewritermc.loader.artifact.VerifiedArtifactCache
 import com.typewritermc.loader.artifact.toApi
@@ -285,8 +284,11 @@ class ArtifactHost(
         /** The host's own session on the current connection, its every outbound operation counted as the host's own work. */
         private val ownMessaging = MutableStateFlow<HostedMessagingSession?>(null)
 
+        /** How this assignment reaches its Realm's shared artifacts, counted in the work that reaches them. */
+        private val sharedArtifacts = realmSharedArtifacts(assignment.realmId.value, realmHost, service::sharedArtifacts)
+
         /** The host as each staged runtime sees it, each taking its own session from the current connection. */
-        private val runtimeHosts = SessionRuntimeHosts(work, ::sharedArtifacts, service.openTelemetry, publicationRetention)
+        private val runtimeHosts = SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention)
 
         // The host's own reads of shared artifacts, to stage, serve and maintain them, count as its own work.
         private val ownSharedArtifacts = sharedArtifacts(work.inFlight, ownMessaging)
@@ -329,20 +331,6 @@ class ArtifactHost(
                         delay(1.hours)
                     }
                 }
-            }
-
-        /**
-         * The shared artifacts of this assignment's Realm as [work] reaches them, each operation counted in it: a
-         * Realm host's own store, or the Realm's over [messaging], a session counted in [work].
-         */
-        private fun sharedArtifacts(
-            work: WorkSource,
-            messaging: StateFlow<HostedMessagingSession?>,
-        ): SharedArtifactAccess =
-            if (realmHost) {
-                service.sharedArtifacts(assignment.realmId.value, work)
-            } else {
-                ReconnectingSharedArtifactAccess(assignment.realmId.value, messaging)
             }
 
         override suspend fun replaceSession(connection: HostedConnection?) {
