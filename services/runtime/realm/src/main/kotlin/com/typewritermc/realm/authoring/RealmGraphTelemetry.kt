@@ -43,7 +43,7 @@ fun interface GraphWorkRecorder {
 /**
  * The realm's graph telemetry. What each operation's graph reads did goes on one counter, split by kind of work, by
  * operation and by kind of query, so an operator sees what every operation cost in graph steps and which queries that
- * work went to, and whether the memo limit forgets results, blamed on the operation whose results went past it.
+ * work went to.
  */
 class RealmGraphTelemetry(
     telemetry: ServiceTelemetry,
@@ -60,7 +60,6 @@ class RealmGraphTelemetry(
             counter.add(counts.dirtied, KIND to "dirtied", OPERATION to operation.label, QUERY to query)
             counter.add(counts.walked, KIND to "walked", OPERATION to operation.label, QUERY to query)
             counter.add(counts.read, KIND to "read", OPERATION to operation.label, QUERY to query)
-            counter.add(counts.evicted, KIND to "evicted", OPERATION to operation.label, QUERY to query)
         }
     }
 

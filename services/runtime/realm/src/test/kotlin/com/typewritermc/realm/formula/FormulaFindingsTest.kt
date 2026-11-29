@@ -154,7 +154,7 @@ val FormulaFindingsTest by testSuite {
     }
 
     test("changing an alias reruns its stored users, and a value that no longer fits gets a finding") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val amount = commitTypeDefinition("Amount", plainType(intUse)).created()
             val holder = commitDefinition("holder", plainType(fieldKey(amount))) { plainVar(it.use, DataValue.integer(3)) }.created()
             val computed = commitDefinition("computed", plainType(fieldKey(amount))) { computedVar(it.use, "2") }.created()

@@ -60,13 +60,17 @@ internal data class Unbound(
 internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation, ValueShape, Map<ValueLocation, Unbound>> {
     override val source = AuthoredValues
 
+    override fun covers(
+        key: ValueLocation,
+        row: ValueShape,
+    ): Boolean = key.path.segments.isEmpty()
+
     context(reads: RealmReads)
     override fun derive(
         key: ValueLocation,
         row: ValueShape,
-    ): Map<ValueLocation, Unbound>? {
-        if (key.path.segments.isNotEmpty()) return null
-        return reads
+    ): Map<ValueLocation, Unbound>? =
+        reads
             .read(FormulasOf(key.resource))
             .mapNotNull { site ->
                 val names =
@@ -79,7 +83,6 @@ internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation
                 site.at to Unbound(names = names.mapTo(linkedSetOf()) { it.name }, bindable = names.any { it.candidates.size == 1 })
             }.toMap()
             .ifEmpty { null }
-    }
 }
 
 private fun NameMeaning.isUnbound(): Boolean = this is NameMeaning.Unknown || this is NameMeaning.Deleted

@@ -134,7 +134,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("renaming an element runs no hook of its page or its book again") {
-        withSetup(library, catalog = catalog) { lib ->
+        withSetup(library, catalog = catalog, countsRuns = true) { lib ->
             meaningOf(lib.named("user"), "farmer")
             val owners = listOf("first", "second", "main").map(lib::named)
             val before = owners.associateWith { hookRuns(it) }
@@ -146,7 +146,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("adding an element runs no hook of its page again") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             meaningOf(page.named("naming"), "new_name").shouldBeEmpty()
             val before = hookRuns(page.pageId)
             commit(createEntry("new_name")).shouldBeCommitted()
@@ -168,7 +168,7 @@ val ScopeLookupTest by testSuite {
 
         suspend fun marksOf(users: Int): Pair<Long, Long> {
             var marks = 0L to 0L
-            withSetup(page(users), catalog = catalog) { handles ->
+            withSetup(page(users), catalog = catalog, countsRuns = true) { handles ->
                 // Reading every lookup clears the marks earlier commits left, so each count below is the edit's own.
                 suspend fun marked(edit: suspend () -> Unit): Long {
                     settledRuns()
@@ -249,7 +249,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("renaming a book does not rerun checks that do not read its contents") {
-        withSetup(library, catalog = catalog) { lib ->
+        withSetup(library, catalog = catalog, countsRuns = true) { lib ->
             val formulas = settledFormulaChecks()
             val runs = settledRuns()
             commit(retitle(lib.named("main"), "Renamed")).shouldBeCommitted()
@@ -260,7 +260,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("adding an unrelated field to a page reruns no formula check") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(rename(page.pageId, "renamed")).shouldBeCommitted()
 
@@ -269,7 +269,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("adding a page element reruns only the formulas that name it") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(createEntry("new_name")).shouldBeCommitted()
 
@@ -278,7 +278,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("a formula with a stored reference does not rerun when an element of that name appears elsewhere") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(createEntry("smith")).shouldBeCommitted()
 

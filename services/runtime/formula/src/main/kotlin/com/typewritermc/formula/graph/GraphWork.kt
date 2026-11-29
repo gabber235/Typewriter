@@ -59,8 +59,6 @@ class GraphWork
 
         internal fun read(key: GraphKey<*>) = tallyOf(key).read.incrementAndGet()
 
-        internal fun evicted(key: GraphKey<*>) = tallyOf(key).evicted.incrementAndGet()
-
         private fun gain(keys: Collection<GraphKey<*>>) {
             val list = gained ?: return
             synchronized(list) { list += keys }
@@ -83,9 +81,8 @@ class GraphWork
             val dirtied = AtomicLong()
             val walked = AtomicLong()
             val read = AtomicLong()
-            val evicted = AtomicLong()
 
-            fun counts() = Counts(computed.get(), cleaned.get(), dirtied.get(), walked.get(), read.get(), evicted.get())
+            fun counts() = Counts(computed.get(), cleaned.get(), dirtied.get(), walked.get(), read.get())
         }
 
         private operator fun Counts.plus(other: Counts) =
@@ -95,7 +92,6 @@ class GraphWork
                 dirtied + other.dirtied,
                 walked + other.walked,
                 read + other.read,
-                evicted + other.evicted,
             )
 
         companion object {
@@ -135,8 +131,6 @@ class GraphWork
              * loop over many keys inside one compute costs what it reads.
              */
             val read: Long = 0,
-            /** Results forgotten to stay within [GraphLimits.maxMemos], counted on the work whose store or merge went past it. */
-            val evicted: Long = 0,
         )
     }
 

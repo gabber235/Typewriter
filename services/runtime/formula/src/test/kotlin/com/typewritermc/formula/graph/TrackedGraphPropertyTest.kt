@@ -50,19 +50,6 @@ val TrackedGraphPropertyTest by testSuite {
         }
     }
 
-    test("under a memo limit that forgets results, every query still equals a fresh computation after any changes") {
-        checkAll(config, Arb.long()) { seed ->
-            val random = Random(seed)
-            val generated = GeneratedGraph(random)
-            val graph = TrackedGraph(generated.cells(random), GraphLimits(maxMemos = random.nextInt(1, 6)))
-            repeat(12) {
-                generated.outcomes(graph) shouldBe generated.outcomes(TrackedGraph(graph.cells))
-                graph.change(*generated.changes(random).toTypedArray())
-            }
-            generated.outcomes(graph) shouldBe generated.outcomes(TrackedGraph(graph.cells))
-        }
-    }
-
     test(
         "after any changes and any overlay, every fork query equals a fresh computation over the fork's environment, " +
             "and every base query one over the base's, read in any interleaving",

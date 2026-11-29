@@ -39,6 +39,35 @@ val EachTableTest by testSuite {
         }
     }
 
+    test("a source row a table does not cover costs the graph no result, and becomes a row once a change covers it") {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable, covers = { _, row -> row > 0 }) { _, row -> row * 2 }
+        val graph = TrackedGraph(cells("r/a" to 1, "r/b" to 0, "r/c" to 0))
+        val work = GraphWork(listKeys = true)
+
+        graph.pin(work).read(doubled.rows()) shouldBe mapOf("r/a" to 2)
+        work.recomputed().filterIsInstance<RowOf<*, *, *, *>>().map { it.key } shouldBe listOf("r/a")
+        graph.read(doubled.row("r/c")) shouldBe null
+
+        graph.changeRows("r/b" to 5, "r/a" to 0)
+        graph.read(doubled.rows()) shouldBe mapOf("r/b" to 10)
+    }
+
+    test("a read of the rows under one prefix looks at the rows under it, not at every row of the table") {
+        val perRead =
+            listOf(100, 1_000).map { size ->
+                val tables = TableBench()
+                val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+                val graph = TrackedGraph(cells(*Array(size) { "g$it/x" to it }))
+                graph.read(doubled.keys())
+                val before = tables.pathsAsked(doubled)
+                (0 until size).forEach { graph.read(doubled.rows(listOf("g$it"))) shouldBe mapOf("g$it/x" to it * 2) }
+                (tables.pathsAsked(doubled) - before) / size
+            }
+
+        perRead[1] shouldBe perRead[0]
+    }
+
     test("a reader of the derived keys under a prefix reruns when a derived row appears or goes, also when only the derive drops it") {
         val tables = TableBench()
         val positive = tables.each("positive", CellTable) { _, row -> row.takeIf { it > 0 } }

@@ -57,6 +57,16 @@ interface InputTable<E, K : Any, V : Any> : Table<E, K, V> {
 interface EachTable<E, K : Any, S : Any, V : Any> : Table<E, K, V> {
     val source: Table<E, K, S>
 
+    /**
+     * Whether the source's [row] under [key] can give a row at all, decided from the two alone with no reads. A source
+     * row it leaves out has no row and costs the graph no result, so a table that speaks at few of its source's rows
+     * stays as small as those rows.
+     */
+    fun covers(
+        key: K,
+        row: S,
+    ): Boolean = true
+
     /** The row under [key] given the source's [row], or null to leave it out. Pure over what it reads through the graph. */
     context(reads: QueryReads<E>)
     fun derive(
@@ -106,7 +116,7 @@ data class RowOf<E, K : Any, S : Any, V : Any>(
     val key: K,
 ) : Query<E, V?> {
     context(reads: QueryReads<E>)
-    override fun compute(): V? = reads.read(table.source.row(key))?.let { table.derive(key, it) }
+    override fun compute(): V? = reads.read(table.source.row(key))?.takeIf { table.covers(key, it) }?.let { table.derive(key, it) }
 }
 
 /**

@@ -134,7 +134,7 @@ val StructureFindingsTest by testSuite {
                 id to
                     node(first = chain.getOrNull(index + 1)?.let { link(PAIR_FIRST, it) } ?: DataValue.UNFILLED)
             }
-        RealmFixture.of(nodeCatalog(pairRelation(families = ACYCLIC_FAMILY)), seed).use { realm ->
+        RealmFixture.of(nodeCatalog(pairRelation(families = ACYCLIC_FAMILY)), seed, countsRuns = true).use { realm ->
             realm.settle()
             val before = realm.graphRuns.cycleChecks()
 
@@ -157,7 +157,7 @@ val StructureFindingsTest by testSuite {
                 target to node(first = link(PAIR_FIRST, first)),
                 bystander to node(),
             )
-        RealmFixture.of(nodeCatalog(pairRelation(families = ACYCLIC_FAMILY)), seed).use { realm ->
+        RealmFixture.of(nodeCatalog(pairRelation(families = ACYCLIC_FAMILY)), seed, countsRuns = true).use { realm ->
             realm.settle()
             val before = realm.graphRuns.cycleChecks()
 

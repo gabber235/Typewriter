@@ -7,6 +7,7 @@ import com.typewritermc.authoring.unavailableType
 import com.typewritermc.realm.authoring.LinkFitOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.fitInOrder
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.DerivedFailure
@@ -23,8 +24,9 @@ import skirout.kernel.v1.resource_id.ResourceId
  * reached that declaration, and a holder fixing its own value reruns it too. Each finding blocks publish.
  */
 internal data class FitOf(
-    val resource: ResourceId,
-) : RealmQuery<List<ContentFinding>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val authored = tracked()

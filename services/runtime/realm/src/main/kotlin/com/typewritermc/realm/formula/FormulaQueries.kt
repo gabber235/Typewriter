@@ -34,6 +34,7 @@ import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.EvidenceEntry
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.StandardTypes
@@ -99,8 +100,9 @@ data class DynamicOutput(
  * [resource] are not run here: each is a row of [ScopeSaid], so adding, removing or renaming one runs no hook again.
  */
 internal data class DynamicOf(
-    val resource: ResourceId,
-) : RealmQuery<DynamicOutput> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<DynamicOutput> {
     context(reads: RealmReads)
     override fun compute(): DynamicOutput {
         val authored = tracked()
@@ -277,8 +279,9 @@ internal fun skirout.editor.v1.type_catalog.ValuePath.rootField(): String? =
 
 /** The formulas [resource] stores, read from its whole record along its current schema. */
 internal data class FormulasOf(
-    val resource: ResourceId,
-) : RealmQuery<List<FormulaSite>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<FormulaSite>> {
     context(reads: RealmReads)
     override fun compute(): List<FormulaSite> {
         val authored = tracked()
@@ -292,8 +295,9 @@ internal data class FormulasOf(
  * its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
  */
 internal data class HoldsContent(
-    val resource: ResourceId,
-) : RealmQuery<Boolean> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Boolean> {
     context(reads: RealmReads)
     override fun compute(): Boolean =
         reads.read(FormulasOf(resource)).isNotEmpty() ||
@@ -308,8 +312,9 @@ internal data class HoldsContent(
  * gained or lost elsewhere in [OwnersOf] reruns no scope that already read null.
  */
 internal data class OwnerOf(
-    val resource: ResourceId,
-) : RealmQuery<ResourceId?> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<ResourceId?> {
     context(reads: RealmReads)
     override fun compute(): ResourceId? = reads.read(OwnersOf(resource)).singleOrNull()
 }
@@ -320,8 +325,9 @@ internal data class OwnerOf(
  * `relation_cycle` finding.
  */
 internal data class OwnerChain(
-    val resource: ResourceId,
-) : RealmQuery<List<ResourceId>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ResourceId>> {
     context(reads: RealmReads)
     override fun compute(): List<ResourceId> {
         val seen = linkedSetOf(resource)

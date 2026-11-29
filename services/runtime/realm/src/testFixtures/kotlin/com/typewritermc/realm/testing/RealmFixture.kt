@@ -3,6 +3,7 @@ package com.typewritermc.realm.testing
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.operations.OperationInvocation
 import com.typewritermc.operations.OperationOrigin
 import com.typewritermc.operations.PreparationChoices
@@ -100,6 +101,7 @@ class RealmFixture private constructor(
     private var catalog: FixtureCatalog,
     private val storage: AuthoringStorage,
     private val services: RealmServices = checkingServices(),
+    countsRuns: Boolean = false,
 ) : AutoCloseable {
     private val authors = mutableListOf<RealmAuthor>()
     private var activation: AutoCloseable? = null
@@ -116,11 +118,22 @@ class RealmFixture private constructor(
     /** How long commits spent reading the query graph to find their realm owned writes so far, in nanoseconds. */
     internal val bindingNanos = AtomicLong()
 
-    /** What the realm's query graph gained in each operation, as its work lists it. A restart keeps counting. */
-    internal val graphRuns = GraphRuns(graphWork)
+    /** What the realm's query graph gained in each operation, kept only for a realm built to count runs. */
+    private val runs = if (countsRuns) GraphRuns(graphWork) else null
 
-    /** Runs [block] on reads pinned to the current view, reading as a check would: what they make again counts in [graphRuns]. */
-    internal fun <T> pinListed(block: (PinnedReads) -> T): T = graphRuns.listing { work -> views.pin(work).use(block) }
+    /**
+     * What the realm's query graph gained in each operation, as its work lists it. A restart keeps counting. Only a realm
+     * built with `countsRuns` keeps it, since it holds every key the graph ever recomputed.
+     */
+    internal val graphRuns: GraphRuns
+        get() = checkNotNull(runs) { "This realm does not count runs: build it with countsRuns = true to read them." }
+
+    /**
+     * Runs [block] on reads pinned to the current view, reading as a check would: what they make again counts in
+     * [graphRuns] when the realm counts runs.
+     */
+    internal fun <T> pinListed(block: (PinnedReads) -> T): T =
+        runs?.listing { work -> views.pin(work).use(block) } ?: GraphWork.counted({}) { work -> views.pin(work).use(block) }
 
     private var generations = 0
     private var edits = 0
@@ -212,7 +225,7 @@ class RealmFixture private constructor(
         closeViews()
         val active = catalog.activate("realm-${++generations}")
         activation = active.owner
-        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, graphRuns)
+        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork)
         val binding = views.commitRepairs()
         owner =
             RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->
@@ -396,29 +409,39 @@ class RealmFixture private constructor(
     )
 
     companion object {
-        /** A provisioned Realm on [catalog], saving into [storage]. */
+        /** A provisioned Realm on [catalog], saving into [storage]; it keeps [graphRuns] when it [countsRuns]. */
         suspend fun core(
             storage: RealmStorage = RealmStorage.Memory,
             catalog: RealmCatalog = RealmCatalog(),
+            countsRuns: Boolean = false,
         ): RealmFixture {
             val database =
                 when (storage) {
                     RealmStorage.Memory -> null
                     RealmStorage.Surreal -> realmDatabase()
                 }
-            return start(RealmFixture(database, catalog, database?.let(::SurrealAuthoringStorage) ?: MemoryAuthoringStorage()))
+            return start(
+                RealmFixture(
+                    database,
+                    catalog,
+                    database?.let(::SurrealAuthoringStorage) ?: MemoryAuthoringStorage(),
+                    countsRuns = countsRuns,
+                ),
+            )
         }
 
         /**
          * A Realm on [catalog] that starts with [seed] already saved, for rules only types no extension declares
-         * reach, or content no author could commit. [storage] holds the seed and can fail on purpose.
+         * reach, or content no author could commit. [storage] holds the seed and can fail on purpose. It keeps [graphRuns]
+         * when it [countsRuns].
          */
         internal suspend fun of(
             catalog: DefinitionCatalog,
             seed: Map<ResourceId, AuthoringRecord> = emptyMap(),
             storage: MemoryAuthoringStorage = MemoryAuthoringStorage(AuthoringSeed(seed)),
             services: RealmServices = checkingServices(),
-        ): RealmFixture = start(RealmFixture(null, catalog, storage, services))
+            countsRuns: Boolean = false,
+        ): RealmFixture = start(RealmFixture(null, catalog, storage, services, countsRuns))
 
         /**
          * A Realm on [catalog] whose authoring is saved in an embedded SurrealDB with the Realm schema, starting with

@@ -27,6 +27,15 @@ data class Said(
 internal data object ScopeSaid : EachTable<RealmEnvironment, ValueLocation, ValueShape, Said> {
     override val source = AuthoredValues
 
+    /** Only a resource's root and the items of lists speak. */
+    override fun covers(
+        key: ValueLocation,
+        row: ValueShape,
+    ): Boolean =
+        key.path.segments
+            .lastOrNull()
+            .let { it == null || it is PathSegment.ItemWrapper }
+
     context(reads: RealmReads)
     override fun derive(
         key: ValueLocation,

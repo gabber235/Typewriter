@@ -621,7 +621,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a commit that changes one link reruns LinksAt only at its two ends") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(x)) shouldBe setOf(x, y, z)
             val before = realm.graphRuns.linkReads()
             realm.commit(relink(y, listOf(w))).shouldBeCommitted()
@@ -632,7 +632,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("creating an unrelated resource keeps a graph read's result, and its evidence holds no resource ids fact") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(x))
             val before = realm.graphRuns.linkReads()
             realm
@@ -650,7 +650,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a check that read incoming links reruns when a link to it appears") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(w)) shouldBe setOf(w)
             val before = realm.graphRuns.runsOf(Reach(w))
             realm.commit(relink(z, listOf(w))).shouldBeCommitted()
@@ -674,7 +674,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a check that read a value of a content type reruns when the declaration on another resource changes") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             val user = commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             val before = settledRuns()
@@ -686,7 +686,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a graph read over a content typed value reruns when a declaration changes") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             val user = commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             judgedAt(user)
@@ -700,7 +700,7 @@ val CheckRerunsTest by testSuite {
 
     test("a value edit that keeps a resource's links rejudges no other resource's links") {
         val page = setup("reruns-kept-links") { formulaPage { repeat(3) { definition("n$it", intUse, it) } } }
-        withSetup(page, catalog = hookCatalog()) { seeded ->
+        withSetup(page, catalog = hookCatalog(), countsRuns = true) { seeded ->
             val edited = seeded.named("n0")
             val linked = resources.keys.filter { judgedAt(it).projections.isNotEmpty() }
             val before = graphRuns.judgements()
@@ -765,7 +765,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a declaration edit reruns no graph read that never reached a user of it") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             val bystander = createEntry("bystander").also { commit(it).shouldBeCommitted() }.id
@@ -779,7 +779,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("changing an alias reruns a graph read over its users") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val amount = commitTypeDefinition("Amount", plainType(intUse)).created()
             val user = commitDefinition("user", plainType(fieldKey(amount))) { plainVar(it.use, DataValue.integer(1)) }.created()
             judgedAt(user)
@@ -792,7 +792,11 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a formula naming an entry does not rerun a check over that entry's graph links") {
-        withSetup(setup("reruns-formula-names") { formulaPage { smith("smith") } }, catalog = routeFixtureCatalog) { page ->
+        withSetup(
+            setup("reruns-formula-names") { formulaPage { smith("smith") } },
+            catalog = routeFixtureCatalog,
+            countsRuns = true,
+        ) { page ->
             val smith = page.named("smith")
             graphLinksOf(smith)
             val runs = graphLinkRuns(smith)

@@ -39,6 +39,12 @@ import skirout.editor.v1.type_catalog.ValuePath
 internal data object SubjectsOf : EachTable<RealmEnvironment, ValueLocation, ValueShape, Discovered> {
     override val source = AuthoredValues
 
+    /** A check matches a resource at its root, and a value only where a nominal type wraps it. */
+    override fun covers(
+        key: ValueLocation,
+        row: ValueShape,
+    ): Boolean = key.path.segments.isEmpty() || row is ValueShape.Named
+
     context(reads: RealmReads)
     override fun derive(
         key: ValueLocation,

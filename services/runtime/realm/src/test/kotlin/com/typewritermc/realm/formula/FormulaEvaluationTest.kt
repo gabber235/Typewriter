@@ -396,7 +396,7 @@ val FormulaEvaluationTest by testSuite {
                     formula("reads_other", intUse, "other + 1")
                 }
             }
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             val before = settledEvaluations()
             commit(setVar(demo.named("other"), intUse, plain(2)))
             settle()
@@ -706,7 +706,7 @@ val FormulaEvaluationTest by testSuite {
                     formula("total", intUse, "base * 0 + 1")
                 }
             }
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             val base = demo.named("base")
             val total = demo.named("total")
             val before = settledRuns()

@@ -27,7 +27,7 @@ val FormulaDemoTest by testSuite {
     }
 
     test("a type change on base_reward shows an error on total and reruns only total") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             val before = settledRuns()
             commitPreparedTypeChange(demo.baseReward, to = stringUse)
             settle()

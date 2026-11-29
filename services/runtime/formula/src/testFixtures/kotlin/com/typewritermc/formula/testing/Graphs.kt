@@ -56,13 +56,18 @@ class TableBench {
     private val derived = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
     private val applied = ConcurrentHashMap<String, AtomicInteger>()
     private val filed = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
+    private val paths = ConcurrentHashMap<String, AtomicInteger>()
 
-    /** A table whose row under a key is [derive] of [source]'s row under it, absent where [derive] gives null. */
+    /**
+     * A table whose row under a key is [derive] of [source]'s row under it, absent where [derive] gives null or [covers]
+     * leaves the source row out.
+     */
     fun <S : Any> each(
         name: String,
         source: Table<Cells, String, S>,
+        covers: (key: String, row: S) -> Boolean = { _, _ -> true },
         derive: QueryReads<Cells>.(key: String, row: S) -> Int?,
-    ): EachTable<Cells, String, S, Int> = Derived(name, this, source, derive)
+    ): EachTable<Cells, String, S, Int> = Derived(name, this, source, covers, derive)
 
     /** An index of [source]: the source row under a key files under each key of [entries], with its value there. */
     fun <S : Any> index(
@@ -87,12 +92,24 @@ class TableBench {
     /** How many rows [sum] added or removed, in every graph and fork. */
     fun applied(sum: Fold<Cells, String, Int, Int>): Int = applied[(sum as Sum).name]?.get() ?: 0
 
+    /** How often the graph asked [table] where one of its rows sits, in every graph and fork. */
+    fun pathsAsked(table: EachTable<Cells, String, *, Int>): Int = paths[(table as Derived<*>).name]?.get() ?: 0
+
     private class Derived<S : Any>(
         val name: String,
         private val bench: TableBench,
         override val source: Table<Cells, String, S>,
+        private val covering: (String, S) -> Boolean,
         private val body: QueryReads<Cells>.(String, S) -> Int?,
     ) : EachTable<Cells, String, S, Int> {
+        override fun covers(
+            key: String,
+            row: S,
+        ): Boolean = covering(key, row)
+
+        override fun path(key: String): List<Any> =
+            source.path(key).also { bench.paths.computeIfAbsent(name) { AtomicInteger() }.incrementAndGet() }
+
         context(reads: QueryReads<Cells>)
         override fun derive(
             key: String,
@@ -198,6 +215,28 @@ class QueryBench {
                 query("chain-$level") {
                     step(level)
                     if (below == null) read(bottom) ?: 0 else read(below) + 1
+                }
+        }
+        return chain
+    }
+
+    /**
+     * Queries `link-0` to `link-<length - 1>`, each adding 1 to the one before it. `link-0` reads [closer] and, while it
+     * is 1, the last link, which closes the chain into one cycle whose members recover to -1; otherwise it is 0.
+     */
+    fun closableChain(
+        length: Int,
+        closer: Cell,
+    ): List<Query<Cells, Int>> {
+        val chain = ArrayList<Query<Cells, Int>>(length)
+        repeat(length) { level ->
+            chain +=
+                query("link-$level", recovery = { -1 }) {
+                    when {
+                        level > 0 -> read(chain[level - 1]) + 1
+                        read(closer) == 1 -> read(chain.last()) + 1
+                        else -> 0
+                    }
                 }
         }
         return chain

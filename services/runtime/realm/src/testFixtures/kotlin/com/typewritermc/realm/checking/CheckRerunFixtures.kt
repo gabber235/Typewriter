@@ -258,7 +258,7 @@ internal object UnlinkableChecks : RealmCheckProvider {
 internal fun rerunCatalog(providers: TestCheckProviders = checksOf(30, RerunChecks)) =
     DefinitionCatalog(TEST_DEFINITIONS, providers = providers)
 
-/** Runs [test] on a Realm of [seed] whose own check runtime runs the checks of [catalog] and has settled. */
+/** Runs [test] on a Realm of [seed] that counts runs, whose own check runtime runs the checks of [catalog] and has settled. */
 internal suspend fun reruns(
     seed: Map<ResourceId, AuthoringRecord>,
     catalog: DefinitionCatalog = rerunCatalog(),
@@ -267,7 +267,7 @@ internal suspend fun reruns(
 ) {
     RerunGate.reset()
     DiscoveryGate.reset()
-    RealmFixture.of(catalog, seed, storage).use { realm ->
+    RealmFixture.of(catalog, seed, storage, countsRuns = true).use { realm ->
         realm.checks
         realm.settle()
         realm.test()

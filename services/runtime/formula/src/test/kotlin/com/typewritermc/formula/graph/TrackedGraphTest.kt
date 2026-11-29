@@ -18,7 +18,8 @@ import com.typewritermc.formula.testing.readOr
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.longs.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
@@ -306,15 +307,20 @@ val TrackedGraphTest by testSuite {
         listOf(top, middle, bottom).associateWith { forked.read(it) } shouldBe mapOf(top to -10, middle to -20, bottom to -30)
     }
 
-    test("a member of a cycle read after its memo was forgotten takes its own recovery value, not a value of the cycle") {
-        val bench = QueryBench()
-        lateinit var second: Query<Cells, Int>
-        val first = bench.query("first", recovery = { -1 }) { read(second) + 1 }
-        second = bench.query("second", recovery = { -2 }) { read(first) + 1 }
-        // One memo: reading first keeps first and forgets second, so second enters the cycle through first's memo.
-        val graph = TrackedGraph(cells(), GraphLimits(maxMemos = 1))
-        graph.read(first) shouldBe -1
-        graph.read(second) shouldBe -2
+    test("a chain closed into a cycle and read from its middle runs each member a bounded number of times, however long") {
+        val runs =
+            listOf(100, 400).map { length ->
+                val bench = QueryBench()
+                val chain = bench.closableChain(length, Cell("closed"))
+                val graph = TrackedGraph(cells("closed" to 0))
+                graph.read(chain.last()) shouldBe length - 1
+                // Closing marks every link, so a read from the middle cleans down to the first link before it meets the cycle.
+                graph.change("closed" to 1)
+                graph.read(chain[length / 2]) shouldBe -1
+                chain.forEach { link -> graph.read(link) shouldBe -1 }
+                chain.sumOf { link -> bench.runs(link) }
+            }
+        runs[1] shouldBeLessThanOrEqual runs[0] * 4
     }
 
     test("breaking a cycle clears the recovery values of every member") {
@@ -600,21 +606,14 @@ val TrackedGraphTest by testSuite {
         base.read(fresh) shouldBe 1
     }
 
-    test("evicting a memo costs a rerun and never a wrong value") {
+    test("a graph keeps every result it computed, however many, so reading them again computes none") {
         val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + 1 }
-        val others = List(3) { index -> bench.query("other$index") { read(Cell("b")) ?: index } }
-        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 2))
-        graph.read(top) shouldBe 2
-        val evicting = GraphWork()
-        others.forEach { graph.pin(evicting).read(it) }
-        graph.change("a" to 5)
-        graph.read(top) shouldBe 6
-        graph.read(onA) shouldBe 5
-        bench.runs(onA) shouldBe 2
-        // The reads that stored past the limit evicted, so their work carries the evictions.
-        evicting.counts().evicted shouldBeGreaterThan 0
+        val results = List(250_000) { index -> bench.query("result-$index") { (read(Cell("a")) ?: 0) + index } }
+        val graph = TrackedGraph(cells("a" to 1))
+        results.forEach { graph.read(it) }
+        val again = GraphWork()
+        results.forEachIndexed { index, result -> graph.pin(again).read(result) shouldBe 1 + index }
+        again.counts().computed shouldBe 0
     }
 
     test("reset forgets every memo") {
@@ -687,23 +686,6 @@ val TrackedGraphTest by testSuite {
         work.counts() shouldBe GraphWork.Counts(computed = 1, cleaned = 1, read = 2)
     }
 
-    test("a forgotten result keeps what read it, so its readers do not rerun after an unrelated change") {
-        val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + 1 }
-        // One memo: storing top forgets onA.
-        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 1))
-        val first = GraphWork()
-        graph.pin(first).read(top) shouldBe 2
-        first.countsByKind().getValue("Probe").evicted shouldBe 1
-        graph.change("b" to 1)
-        graph.read(top) shouldBe 2
-        bench.runs(top) shouldBe 1
-        bench.runs(onA) shouldBe 1
-        graph.change("a" to 5)
-        graph.read(top) shouldBe 6
-    }
-
     test("counted work reaches its recorder with what the reads did, also when they fail") {
         val graph = TrackedGraph(cells("a" to 1))
         val failing = QueryBench().query("failing") { read(Cell("a")) ?: error("no a") }
@@ -767,19 +749,6 @@ val TrackedGraphTest by testSuite {
         base.read(onA)
         forked.read(onA) shouldBe 1
         bench.runs(onA) shouldBe 1
-    }
-
-    test("a fork recomputes, and answers right, when the base evicts what it trusted") {
-        val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + (read(Cell("b")) ?: 0) }
-        val others = List(3) { index -> bench.query("other$index") { read(Cell("c")) ?: index } }
-        val base = TrackedGraph(cells("a" to 1, "b" to 1), GraphLimits(maxMemos = 2))
-        base.read(top)
-        val forked = base.forkWith("b" to 5)
-        others.forEach { base.read(it) }
-        forked.read(top) shouldBe 6
-        forked.read(onA) shouldBe 1
     }
 
     test("a fork merged into a base still at its revision gives the base its results without a rerun") {

@@ -39,7 +39,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 
 val AliasedTypesTest by testSuite {
     test("an alias has the row type of the board it names, and follows the board's column edits without running its own bind") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val board = commitBoard("scores", column("gold", number = true)).created()
             val alias = commitAlias("alias", board).created()
 

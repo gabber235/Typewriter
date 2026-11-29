@@ -5,6 +5,7 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -27,8 +28,9 @@ data class ContentFinding(
  * since that source has its own finding.
  */
 internal data class ContentFindings(
-    val resource: ResourceId,
-) : RealmQuery<List<ContentFinding>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> =
         buildList {

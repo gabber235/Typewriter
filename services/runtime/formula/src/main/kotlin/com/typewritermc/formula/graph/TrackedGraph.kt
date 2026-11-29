@@ -121,13 +121,10 @@ class QueryCycle(
 ) : IllegalStateException("Queries read each other in a cycle: $members")
 
 data class GraphLimits(
-    /** Above this many memos, the least recently used ones are forgotten. */
-    val maxMemos: Int = 200_000,
     /** Above this many logged row changes of one table, the oldest are forgotten, and asking that far back answers null. */
     val maxChanges: Int = 100_000,
 ) {
     init {
-        require(maxMemos > 0) { "maxMemos must be positive, got $maxMemos" }
         require(maxChanges > 0) { "maxChanges must be positive, got $maxChanges" }
     }
 }
@@ -161,11 +158,8 @@ class TrackedGraph<E> private constructor(
     /** Every result and the edges it read, by key. A fork holds only its own. */
     private val memos = HashMap<GraphKey<*>, Memo>()
 
-    /** The keys whose memo holds a value, least recently used first; only these count against the limit. */
-    private val held = LinkedHashMap<GraphKey<*>, Unit>(16, 0.75f, true)
-
     /** The edges that read each key, so an advance finds what a change reaches without looking at anything else. */
-    private val readers = HashMap<GraphKey<*>, MutableSet<Edge>>()
+    private val readers = Readers()
 
     /** How many dirty edges each key has; a key missing here has none. */
     private val dirty = HashMap<GraphKey<*>, Int>()
@@ -257,7 +251,6 @@ class TrackedGraph<E> private constructor(
     fun reset(environment: E) {
         synchronized(maps) {
             memos.clear()
-            held.clear()
             readers.clear()
             dirty.clear()
             volatiles.clear()
@@ -352,7 +345,6 @@ class TrackedGraph<E> private constructor(
             for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
             state = next
             work.merged(own.filterValues { it.computedAt > from.revision }.keys)
-            evictOverLimit().forEach(work::evicted)
         }
         return true
     }
@@ -480,7 +472,7 @@ class TrackedGraph<E> private constructor(
             start.forEach(::reached)
             for ((table, key) in rows) tablesOver[table]?.forEach { rowMayChange(it, key) }
             while (pending.isNotEmpty()) {
-                for (edge in readers[pending.removeLast()].orEmpty()) {
+                for (edge in readers.of(pending.removeLast())) {
                     if (!reach(edge)) continue
                     pending += edge.reader
                     reached(edge.reader)
@@ -546,8 +538,10 @@ class TrackedGraph<E> private constructor(
         // source reaches the table from now on.
         if (keys.isEmpty() && !current.whole) return
         val quiet = frame.withoutRecording()
-        val derived = keys.map { key -> key to fetch(RowOf(table.any, key), quiet) }
-        val indexes = keys.flatMapTo(HashSet()) { key -> memoOf(RowOf(table.any, key))?.indexes.orEmpty() }
+        // A source row the table does not cover has no row, decided without a result of its own.
+        val covered = keys.filter { key -> fetch(table.any.source.row(key), quiet)?.let { table.any.covers(key, it) } == true }.toHashSet()
+        val derived = keys.map { key -> key to if (key in covered) fetch(RowOf(table.any, key), quiet) else null }
+        val indexes = covered.flatMapTo(HashSet()) { key -> memoOf(RowOf(table.any, key))?.indexes.orEmpty() }
         commit(table, derived, indexes, frame.revision)
     }
 
@@ -568,10 +562,10 @@ class TrackedGraph<E> private constructor(
         tablesOver.getOrPut(table.source) { HashSet() } += table
         for ((key, row) in derived) {
             state.pending -= key
-            val old = state.rows[key]
-            if (old == row) continue
-            state.rows = if (row == null) state.rows.remove(key) else state.rows.put(key, row)
             val path = table.pathOf(key)
+            val old = state.rows[key, path]
+            if (old == row) continue
+            state.rows = state.rows.with(key, path, row)
             for (prefix in path.prefixes) {
                 partChangedAt[DerivedRows(table.any, prefix)] = revision
                 if ((old == null) != (row == null)) partChangedAt[DerivedKeys(table.any, prefix)] = revision
@@ -615,7 +609,7 @@ class TrackedGraph<E> private constructor(
         synchronized(maps) { settled[table] }?.let { return it }
         val fork = base
         val inherited = fork?.stateOf(table)?.also { it.pending.addAll(fork.pending[table].orEmpty()) }
-        val fresh = inherited ?: Settled(persistentHashMapOf(), HashSet(), whole = true)
+        val fresh = inherited ?: Settled(PathRows(), HashSet(), whole = true)
         return synchronized(maps) { settled.getOrPut(table) { fresh } }
     }
 
@@ -792,7 +786,7 @@ class TrackedGraph<E> private constructor(
         settle(table, frame.withoutRecording())
         val (rows, indexes) = synchronized(maps) { settled.getValue(table).let { it.rows to it.indexes } }
         readsNoOtherIndex(indexes, table, frame)
-        return rows.filterKeys { table.pathOf(it).startsWith(prefix) }
+        return rows.under(prefix) { table.pathOf(it) }
     }
 
     /** Takes [adopted] into this graph: the tables the fork settled, their revisions and change logs. Called under the lock. */
@@ -1034,17 +1028,25 @@ class TrackedGraph<E> private constructor(
         visit: Visit,
     ): Ran {
         if (memo != null && !memo.isVolatile) cleaned(query, memo, running, visit)?.let { return it }
-        if (query is IncrementalQuery<E, T> && memo != null && !memo.isVolatile && memo.value !== EVICTED && memo.value !== FAILED) {
+        return rerun(query, memo, running)
+    }
+
+    /** Runs [query]'s compute, from its earlier value when it updates one. */
+    private fun <T> rerun(
+        query: Query<E, T>,
+        memo: Memo?,
+        running: Frame,
+    ): Ran {
+        if (query is IncrementalQuery<E, T> && memo != null && !memo.isVolatile && memo.value !== FAILED) {
             @Suppress("UNCHECKED_CAST")
-            return compute(query, null, running) { query.update(memo.value as T, memo.computedAt) }
+            return compute(query, running) { query.update(memo.value as T, memo.computedAt) }
         }
-        return compute(query, null, running)
+        return compute(query, running)
     }
 
     /**
      * What [memo], or the whole group it is a member of, gives when nothing it read changed, or null when [query] must
-     * run. A clean that met a loop does not count: cleaning is not reading, so the clean forgets what it found and the
-     * run finds the group from what it reads now.
+     * run. A clean that met a loop does not count, since cleaning is not reading: the query runs, as [afterLoop] says.
      */
     private fun <T> cleaned(
         query: Query<E, T>,
@@ -1054,11 +1056,9 @@ class TrackedGraph<E> private constructor(
     ): Ran? {
         val group = memo.cycle
         val before = running.stack.reachOf(visit)
-        val unchanged = if (group != null) cleanGroup(query, group, running) else clean(memo, running)
-        if (running.stack.entangles(visit)) {
-            running.stack.rewind(visit, before)
-            return null
-        }
+        val looked = ArrayList<GraphKey<*>>()
+        val unchanged = if (group != null) cleanGroup(query, group, running) else clean(memo, running, looked)
+        if (running.stack.entangles(visit)) return afterLoop(query, memo, running, visit, before, looked.takeIf { group == null })
         return when {
             !unchanged -> {
                 null
@@ -1068,49 +1068,71 @@ class TrackedGraph<E> private constructor(
                 keepGroup(query, memo, group, running)
             }
 
-            memo.value !== EVICTED -> {
+            else -> {
                 // Two reads may clean one memo at once; only the one that clears its marks counts, so counts are repeatable.
                 if (storeCleaned(query, memo, running)) running.work.cleaned(query)
                 Ran(memo.value, memo.edges, null)
-            }
-
-            // Nothing it read changed, so the query, being pure, gives its forgotten value again.
-            else -> {
-                compute(query, memo.changedAt, running)
             }
         }
     }
 
     /**
-     * Runs [query]'s compute and gives what it gives with the memo to store. It keeps [unchangedAt] when given, the
-     * revision a forgotten value last changed at, and otherwise the revision of an equal earlier value.
+     * Runs [query]'s compute and gives what it gives with the memo to store. An equal earlier value keeps the revision it
+     * last changed at.
      */
     private fun <T> compute(
         query: Query<E, T>,
-        unchangedAt: Long?,
         running: Frame,
         body: context(QueryReads<E>) () -> T = { query.compute() },
     ): Ran {
         val before = memoOf(query)
         running.work.computed(query, kept = base == null)
         val value = failing(query, running) { body(running) }
-        val changedAt =
-            unchangedAt
-                ?: before?.takeIf { !it.isVolatile && it.value !== EVICTED && it.value == value }?.changedAt
-                ?: running.revision
+        val changedAt = before?.takeIf { !it.isVolatile && it.value == value }?.changedAt ?: running.revision
         val edges = running.edges(query)
         return Ran(value, edges, Memo(value, edges, null, changedAt, running.revision, indexes = indexesOf(edges)))
     }
 
     /**
-     * True when no dirty edge of [memo] reads a dependency that changed since the edge saw it. Dirty edges are cleaned in
-     * read order, as compute reads, so a branch the query no longer takes is never brought up to date for nothing. A
-     * dependency that fails counts as changed, so the caller recomputes and meets the failure itself.
+     * Runs [query] after its clean met a loop. When the run reads every dependency the clean [looked] at, each loop the
+     * clean met goes through reads the run made too, so what the clean found stands and the run's reads join it: a clean
+     * that meets a loop deep down a long chain finds the loop once, not again at every level it cleaned through. When
+     * the run reads less, or fails, or the clean was of a whole group ([looked] is null), the read forgets what the clean
+     * found and null says the query runs again, finding the group from what it reads now.
+     */
+    private fun <T> afterLoop(
+        query: Query<E, T>,
+        memo: Memo,
+        running: Frame,
+        visit: Visit,
+        before: Reach,
+        looked: List<GraphKey<*>>?,
+    ): Ran? {
+        val ran =
+            looked?.let {
+                runCatching { rerun(query, memo, running) }.getOrElse { failure -> if (failure is QueryControl) throw failure else null }
+            }
+        if (ran != null && ran.edges.mapTo(HashSet()) { it.dependency }.containsAll(looked)) return ran
+        running.stack.rewind(visit, before)
+        running.forget()
+        return null
+    }
+
+    /**
+     * True when no dirty edge of [memo] reads a dependency that changed since the edge saw it, adding each dependency it
+     * looks at to [looked]. Dirty edges are cleaned in read order, as compute reads, so a branch the query no longer takes
+     * is never brought up to date for nothing. A dependency that fails counts as changed, so the caller recomputes and
+     * meets the failure itself.
      */
     private fun clean(
         memo: Memo,
         frame: Frame,
-    ): Boolean = cleanEdges(memo) { true }.all { unchanged(it, frame) }
+        looked: MutableList<GraphKey<*>>,
+    ): Boolean =
+        cleanEdges(memo) { true }.all { edge ->
+            looked += edge.dependency
+            unchanged(edge, frame)
+        }
 
     /**
      * True when no member of [group] read anything outside the group that changed since: then each member would read
@@ -1128,6 +1150,7 @@ class TrackedGraph<E> private constructor(
         if (group.any { it != query && frame.stack.openVisit(it) != null }) return false
         val members =
             group.map { key ->
+                frame.work.walked(key)
                 @Suppress("UNCHECKED_CAST")
                 lookup(key as Query<E, *>, frame.revision)?.memo?.takeIf { it.cycle === group && !it.isVolatile } ?: return false
             }
@@ -1156,10 +1179,7 @@ class TrackedGraph<E> private constructor(
         return failure == null && changedAtOf(dependency) == edge.seen
     }
 
-    /**
-     * Keeps every member of [group] as it is, clearing their marks, and gives [query]'s value: its recovery value again
-     * when the limit forgot it, since a member's value depends only on the group.
-     */
+    /** Keeps every member of [group] as it is, clearing their marks, and gives [query]'s value. */
     private fun <T> keepGroup(
         query: Query<E, T>,
         memo: Memo,
@@ -1168,8 +1188,7 @@ class TrackedGraph<E> private constructor(
     ): Ran {
         group.forEach { key -> memoOf(key)?.let { member -> storeCleaned(key, member, running) } }
         running.work.cleaned(query)
-        val value = if (memo.value === EVICTED) query.onCycle(group) else memo.value
-        return Ran(value, memo.edges, memo.takeIf { memo.value === EVICTED }?.copy(value = value))
+        return Ran(memo.value, memo.edges, null)
     }
 
     /** Settles the table of [part], so its revision is current at [frame]'s revision; an index resolved before any read. */
@@ -1265,7 +1284,7 @@ class TrackedGraph<E> private constructor(
     }
 
     /**
-     * The memo of [key] and whether it is current at [revision]: a value that is not forgotten, no dirty edge, and for a
+     * The memo of [key] and whether it is current at [revision]: no dirty edge, and for a
      * failure or a member whose reads are partial, computed at [revision]. A failure is never current, so a read tries again. A fork finds
      * its own memo, or one of its base's it can use as it is, or copies the base's with the edges its overlay reaches
      * marked dirty.
@@ -1281,7 +1300,7 @@ class TrackedGraph<E> private constructor(
         }
         if (fork == null) return null
         val shared = fork.memoOf(key) ?: return null
-        if (fork.usable(key)) return Found(shared, shared.value !== EVICTED)
+        if (fork.usable(key)) return Found(shared, true)
         val copy = fork.copyOf(key) ?: return null
         synchronized(maps) {
             ensureCurrent(revision)
@@ -1297,9 +1316,8 @@ class TrackedGraph<E> private constructor(
         memo: Memo,
         revision: Long,
     ): Boolean {
-        if (memo.value === EVICTED || memo.value === FAILED || key in dirty) return false
+        if (memo.value === FAILED || key in dirty) return false
         if (memo.isVolatile && memo.computedAt != revision) return false
-        held[key]
         return true
     }
 
@@ -1324,7 +1342,6 @@ class TrackedGraph<E> private constructor(
             if (memos[key] !== memo) return false
             memo.edges.forEach { it.dirty = false }
             memos[key] = memo.copy(sequence = ++sequence)
-            held[key]
             dirty.remove(key) != null
         }
 
@@ -1337,7 +1354,6 @@ class TrackedGraph<E> private constructor(
         synchronized(maps) {
             ensureCurrent(frame.revision)
             install(key, memo, 0)
-            evictOverLimit().forEach(frame.work::evicted)
         }
     }
 
@@ -1349,12 +1365,11 @@ class TrackedGraph<E> private constructor(
     ) {
         val before = memos.put(key, memo.copy(sequence = ++sequence))
         if (before?.edges !== memo.edges) {
-            before?.edges?.forEach { readers[it.dependency]?.remove(it) }
-            memo.edges.forEach { readers.getOrPut(it.dependency) { LinkedHashSet() } += it }
+            before?.edges?.forEach(readers::remove)
+            memo.edges.forEach(readers::add)
         }
         if (dirtyEdges > 0) dirty[key] = dirtyEdges else dirty.remove(key)
         if (memo.isVolatile) volatiles += key else volatiles -= key
-        if (memo.value === EVICTED || memo.value === FAILED) held.remove(key) else held[key] = Unit
     }
 
     /**
@@ -1385,24 +1400,6 @@ class TrackedGraph<E> private constructor(
                 install(query, Memo(FAILED, edges, null, revision, revision, indexes = indexesOf(edges)), 0)
             }
         }
-    }
-
-    /**
-     * Forgets the values of the least recently used memos above the limit, and returns their keys. A memo keeps its edges
-     * and the revision it last changed at, so an advance still reaches it and its readers stay clean. It keeps them also
-     * when nothing reads it yet: a query still running may have read it and store its edge later. Called under the lock.
-     */
-    private fun evictOverLimit(): List<GraphKey<*>> {
-        if (held.size <= limits.maxMemos) return emptyList()
-        val evicted = ArrayList<GraphKey<*>>(held.size - limits.maxMemos)
-        val eldest = held.keys.iterator()
-        while (held.size > limits.maxMemos) {
-            val key = eldest.next()
-            eldest.remove()
-            evicted += key
-            memos[key]?.let { memo -> memos[key] = memo.copy(value = EVICTED) }
-        }
-        return evicted
     }
 
     /**
@@ -1494,7 +1491,7 @@ class TrackedGraph<E> private constructor(
     ): V? =
         when (table) {
             is InputTable<E, K, V> -> table.read(frame.snapshot.environment, key)
-            is EachTable<E, *, *, *> -> synchronized(maps) { settled.getValue(table).rows[key] } as V?
+            is EachTable<E, *, *, *> -> synchronized(maps) { settled.getValue(table).rows[key, table.pathOf(key)] } as V?
             is IndexTable<E, *, *, *, *> -> synchronized(maps) { indexed.getValue(table).rows[key] } as V?
             else -> error("A table is an input table, a derived table or an index, not $table")
         }
@@ -1726,6 +1723,11 @@ class TrackedGraph<E> private constructor(
 
         fun pop() = stack.leave()
 
+        /** Forgets the reads recorded so far, for a query that runs again from the start. */
+        fun forget() {
+            recorded?.clear()
+        }
+
         /** The same reader, recording nothing: cleaning a dependency is not reading it. */
         fun withoutRecording(): Frame = Frame(snapshot, stack, null, work, reader, resolving)
 
@@ -1755,12 +1757,55 @@ class TrackedGraph<E> private constructor(
  * for nothing.
  */
 private class Settled(
-    var rows: PersistentMap<Any, Any>,
+    var rows: PathRows,
     val pending: MutableSet<Any>,
     var whole: Boolean,
     /** The indexes any of its rows ever read; it only grows, so a reader of the table is never judged too lightly. */
     var indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
 )
+
+/**
+ * The rows of a derived table, grouped by the first element of their path, which names what they belong to, such as a
+ * resource, so a read under a prefix looks only at the rows of its group, not at every row of the table. Persistent, so a
+ * fork shares its base's rows until it changes them.
+ */
+private class PathRows(
+    private val groups: PersistentMap<Any, PersistentMap<Any, Any>> = persistentHashMapOf(),
+) {
+    /** The row under [key], which sits at [path]. */
+    operator fun get(
+        key: Any,
+        path: List<Any>,
+    ): Any? = groups[path.group]?.get(key)
+
+    /** These rows with [row] under [key], which sits at [path], or without it when [row] is null. */
+    fun with(
+        key: Any,
+        path: List<Any>,
+        row: Any?,
+    ): PathRows {
+        val group = path.group
+        val before = groups[group] ?: persistentHashMapOf()
+        val after = if (row == null) before.remove(key) else before.put(key, row)
+        return PathRows(if (after.isEmpty()) groups.remove(group) else groups.put(group, after))
+    }
+
+    /** The key of every row. */
+    val keys: Set<Any> get() = groups.values.flatMapTo(LinkedHashSet()) { it.keys }
+
+    /** The rows whose path, as [pathOf] gives it, starts with [prefix]. */
+    fun under(
+        prefix: List<Any>,
+        pathOf: (Any) -> List<Any>,
+    ): Map<Any, Any> =
+        if (prefix.isEmpty()) {
+            groups.values.fold(LinkedHashMap()) { all, group -> all.apply { putAll(group) } }
+        } else {
+            groups[prefix.first()].orEmpty().filterKeys { pathOf(it).startsWith(prefix) }
+        }
+
+    private val List<Any>.group: Any get() = firstOrNull() ?: Unit
+}
 
 /**
  * The rows an index resolved at: index rows by key, what each source row [filed], the source rows whose entries
@@ -1887,9 +1932,6 @@ private class Snapshot<E>(
     val environment: E,
 )
 
-/** The value of a memo whose value the limit forgot; its edges and the revision it last changed at stay. */
-private object EVICTED
-
 /** The value of a memo whose query failed with a failure of its own. */
 private object FAILED
 
@@ -1909,6 +1951,88 @@ private class Edge(
     val seen: Long,
 ) {
     var dirty = false
+}
+
+/**
+ * The edges that read each key, in the order they were added. Most keys have one reader, held as the edge itself; a few
+ * are held in a list, which is cheap to scan; past [LISTED] a set, so removing a reader of a key that many results read,
+ * such as a table every resource reads, stays constant time. Only the graph's lock reads or writes it.
+ */
+private class Readers {
+    // An edge equals only itself, so a set or a list finds it by identity.
+    private val byKey = HashMap<GraphKey<*>, Any>()
+
+    /** The edges that read [key]. */
+    fun of(key: GraphKey<*>): Collection<Edge> =
+        @Suppress("UNCHECKED_CAST")
+        when (val held = byKey[key]) {
+            null -> emptyList()
+            is Edge -> listOf(held)
+            else -> held as Collection<Edge>
+        }
+
+    fun add(edge: Edge) {
+        val key = edge.dependency
+        @Suppress("UNCHECKED_CAST")
+        when (val held = byKey[key]) {
+            null -> {
+                byKey[key] = edge
+            }
+
+            is Edge -> {
+                if (held !== edge) {
+                    byKey[key] =
+                        ArrayList<Edge>(LISTED).apply {
+                            add(held)
+                            add(edge)
+                        }
+                }
+            }
+
+            is ArrayList<*> -> {
+                val listed = held as ArrayList<Edge>
+                when {
+                    edge in listed -> Unit
+                    listed.size < LISTED -> listed += edge
+                    else -> byKey[key] = LinkedHashSet<Edge>(listed).apply { add(edge) }
+                }
+            }
+
+            else -> {
+                (held as MutableSet<Edge>) += edge
+            }
+        }
+    }
+
+    fun remove(edge: Edge) {
+        val key = edge.dependency
+        @Suppress("UNCHECKED_CAST")
+        when (val held = byKey[key]) {
+            null -> {
+                Unit
+            }
+
+            is Edge -> {
+                if (held === edge) byKey.remove(key)
+            }
+
+            else -> {
+                val edges = held as MutableCollection<Edge>
+                edges.remove(edge)
+                when (edges.size) {
+                    0 -> byKey.remove(key)
+                    1 -> byKey[key] = edges.first()
+                }
+            }
+        }
+    }
+
+    fun clear() = byKey.clear()
+
+    private companion object {
+        /** The most readers held in a list before a key's readers move to a set. */
+        const val LISTED = 8
+    }
 }
 
 /** Immutable apart from its edges' marks, and stamped with its own revisions. */

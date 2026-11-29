@@ -67,6 +67,16 @@ typealias AuthoringGraph = TrackedGraph<RealmEnvironment>
 typealias RealmQuery<T> = Query<RealmEnvironment, T>
 typealias RealmReads = QueryReads<RealmEnvironment>
 
+/**
+ * A graph key of one resource. Its hash mixes in the kind of key, so the many keys of one resource, which differ only in
+ * kind, fall in bins of their own in the graph's maps instead of sharing one bin per resource.
+ */
+internal abstract class ResourceKey {
+    abstract val resource: ResourceId
+
+    final override fun hashCode(): Int = 31 * javaClass.name.hashCode() + resource.hashCode()
+}
+
 // Private to this file: a query reads records, links and ids through Fact, the link judgements or tracked(), so its
 // evidence is complete. Values are read from AuthoredValues, keyed by location.
 
@@ -78,6 +88,9 @@ private data object ResourceIdsInput : InputKey<RealmEnvironment, Set<ResourceId
 data class Fact(
     val identity: InputIdentity,
 ) : RealmQuery<List<EditExpectation>> {
+    /** Mixes in the kind of fact, since the facts of one resource or location differ only in kind. */
+    override fun hashCode(): Int = 31 * identity.javaClass.name.hashCode() + identity.hashCode()
+
     @OptIn(UntrackedEnvironment::class)
     context(reads: RealmReads)
     override fun compute(): List<EditExpectation> {
@@ -193,8 +206,9 @@ internal data object LinksInto : IndexTable<RealmEnvironment, LinkOccurrenceId, 
 
 /** The links [resource] holds that do not fit its schema, by occurrence: an added link folds in its own judgement only. */
 internal data class LinkFitOf(
-    val resource: ResourceId,
-) : Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, Map<LinkOccurrenceId, LinkJudgement>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, Map<LinkOccurrenceId, LinkJudgement>> {
     override val table: Table<RealmEnvironment, LinkOccurrenceId, LinkJudgement> = LinkJudgements
     override val prefix: List<Any> get() = listOf(resource)
     override val empty: Map<LinkOccurrenceId, LinkJudgement> get() = emptyMap()

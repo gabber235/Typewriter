@@ -11,6 +11,7 @@ import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.codeCatalog
 import com.typewritermc.realm.authoring.linksAtEnd
@@ -39,8 +40,9 @@ import skirout.kernel.v1.resource_id.ResourceId
  * structure finding; [OwnerOf] reads such a resource as having no owner.
  */
 internal data class OwnersOf(
-    val resource: ResourceId,
-) : RealmQuery<List<ResourceId>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ResourceId>> {
     context(reads: RealmReads)
     override fun compute(): List<ResourceId> =
         ownershipRelations
@@ -56,8 +58,9 @@ internal data class OwnersOf(
  * reads only the ends of [resource] it names, and only for relations its type can take part in.
  */
 internal data class StructureOf(
-    val resource: ResourceId,
-) : RealmQuery<List<ContentFinding>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val authored = tracked()

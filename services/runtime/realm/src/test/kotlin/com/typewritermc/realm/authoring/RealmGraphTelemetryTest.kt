@@ -1,9 +1,6 @@
 package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.of
-import com.typewritermc.formula.graph.GraphLimits
-import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.realm.checking.nameFinding
 import com.typewritermc.realm.checking.rename
 import com.typewritermc.realm.checking.renumber
@@ -14,7 +11,6 @@ import com.typewritermc.realm.routes.authoringRoutes
 import com.typewritermc.realm.routes.state
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.settle
-import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -23,16 +19,6 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 val RealmGraphTelemetryTest by testSuite {
     val first = ResourceId(value = "first")
-
-    test("results the memo limit forgets are counted under the operation whose reads went past it") {
-        val harness = TelemetryTestHarness.create()
-        val telemetry = RealmGraphTelemetry(harness.telemetry)
-        val graph = TrackedGraph(1, GraphLimits(maxMemos = 1))
-        GraphWork.counted({ telemetry.record(GraphOperation.CHECK_PASS, it) }) { work ->
-            listOf(Plus(1), Plus(2)).forEach { graph.pin(work).read(it) }
-        }
-        harness.counts(GRAPH_WORK, listOf("realm.operation", "graph.work"))[listOf("checks.pass", "evicted")] shouldBe 1L
-    }
 
     test("graph work counts each kind of query apart, so check passes say how many checks they ran") {
         RealmFixture.of(rerunCatalog(), mapOf(first to record(name = "bad"))).use { realm ->

@@ -21,15 +21,16 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 /**
  * Runs [test] on a fresh provisioned Realm that holds [setup], committed the way an author commits, and passes it the
- * setup's handles.
+ * setup's handles. The Realm keeps [RealmFixture.graphRuns] when it [countsRuns].
  */
 suspend fun <H> withSetup(
     setup: Setup<H>,
     storage: RealmStorage = RealmStorage.Memory,
     catalog: RealmCatalog = RealmCatalog(),
+    countsRuns: Boolean = false,
     test: suspend RealmFixture.(H) -> Unit,
 ) {
-    RealmFixture.core(storage, catalog).use { realm -> realm.test(realm.withSetup(setup)) }
+    RealmFixture.core(storage, catalog, countsRuns).use { realm -> realm.test(realm.withSetup(setup)) }
 }
 
 /** Edits through the Realm's own edit context and commits through its admission. */
