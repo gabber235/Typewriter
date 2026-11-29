@@ -4,18 +4,19 @@ import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.loader.api.work.testing.minecraftSubject
+import com.typewritermc.loader.artifact.BACK_OFF_DELAYS
 import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.artifact.testing.BLOB
 import com.typewritermc.loader.artifact.testing.REALM
 import com.typewritermc.loader.artifact.testing.answerMetadata
 import com.typewritermc.loader.testing.hostedConnection
-import com.typewritermc.loader.testing.hostedSession
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.testing.NatsTestServer
 import com.typewritermc.services.libs.communicator.testing.onBroker
+import com.typewritermc.services.libs.communicator.transfer.TransferBusy
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.http.core.HttpError
@@ -39,6 +40,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import java.net.URI
 import kotlin.time.Duration.Companion.seconds
@@ -137,15 +140,39 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         recorded.work.count shouldBe 0
     }
 
-    test("a shared artifact read that throws fails its item with the cause") {
-        val recorded = RecordedWork()
-        val transport = FakeMessageTransport()
-        val shared = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedSession(transport))).counted(recorded.runtime)
-        transport.failNextRequest(TransportError.Timeout())
+    test(
+        "a shared artifact read over the loader's connection whose busy try then succeeds fails nothing and holds the tick through the pause",
+    ) {
+        runTest {
+            val recorded = RecordedWork()
+            val transport = FakeMessageTransport()
+            transport.failNextRequest(TransportError.Failure(TransferBusy()))
+            transport.answerMetadata()
+            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, recorded.runtime)
 
-        shouldThrow<IllegalStateException> { shared.fetch(BLOB.digest) }
+            val read = async { shared.metadata(BLOB.digest) }
+            runCurrent()
+            transport.requests.size shouldBe 1
+            recorded.work.count shouldBe 1
 
-        recorded.eventsOf("blob").map { it::class } shouldContainExactly listOf(WorkEvent.Began::class, WorkEvent.Failed::class)
-        recorded.work.count shouldBe 0
+            read.await() shouldBe BlobResult.Success(BLOB)
+            recorded.events shouldContainExactly
+                listOf(WorkEvent.Began("blob metadata ${BLOB.digest.value}", null), WorkEvent.Ended("blob metadata ${BLOB.digest.value}"))
+            recorded.work.count shouldBe 0
+        }
+    }
+
+    test("a shared artifact read over the loader's connection that gives up fails its one item with the cause") {
+        runTest {
+            val recorded = RecordedWork()
+            val transport = FakeMessageTransport()
+            repeat(BACK_OFF_DELAYS.size + 1) { transport.failNextRequest(TransportError.Failure(TransferBusy())) }
+            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, recorded.runtime)
+
+            shouldThrow<IllegalStateException> { shared.fetch(BLOB.digest) }
+
+            recorded.events.map { it::class } shouldContainExactly listOf(WorkEvent.Began::class, WorkEvent.Failed::class)
+            recorded.work.count shouldBe 0
+        }
     }
 }

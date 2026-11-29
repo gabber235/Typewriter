@@ -281,9 +281,6 @@ class ArtifactHost(
                 null
             }
 
-        /** The host's own session on the current connection, its every outbound operation counted as the host's own work. */
-        private val ownMessaging = MutableStateFlow<HostedMessagingSession?>(null)
-
         /** How this assignment reaches its Realm's shared artifacts, counted in the work that reaches them. */
         private val sharedArtifacts = realmSharedArtifacts(assignment.realmId.value, realmHost, service::sharedArtifacts)
 
@@ -291,7 +288,7 @@ class ArtifactHost(
         private val runtimeHosts = SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention)
 
         // The host's own reads of shared artifacts, to stage, serve and maintain them, count as its own work.
-        private val ownSharedArtifacts = sharedArtifacts(work.inFlight, ownMessaging)
+        private val ownSharedArtifacts = sharedArtifacts(work.inFlight, runtimeHosts.connection)
         private val projections = BlobProjectionRepository(ownSharedArtifacts)
         private val participant =
             AssignmentPlace(serviceId, assignment, workDirectory).let { place ->
@@ -334,17 +331,15 @@ class ArtifactHost(
             }
 
         override suspend fun replaceSession(connection: HostedConnection?) {
-            if (ownMessaging.value?.id == connection?.id && (connection != null || router == null)) return
+            if (runtimeHosts.connection.value?.id == connection?.id && (connection != null || router == null)) return
             coordinator?.cancelAndJoin()
             coordinator = null
             router?.stop()?.requireSuccess("replace")
             router = null
-            ownMessaging.value = null
             runtimeHosts.follow(null)
             val own = connection?.session(work.inFlight)
             router = own?.let(::createRouter)
             router?.start()?.requireSuccess("start")
-            ownMessaging.value = own
             runtimeHosts.follow(connection)
             coordinator =
                 own?.takeIf { rolloutState != null }?.let { current ->
@@ -423,7 +418,6 @@ class ArtifactHost(
             coordinator = null
             router?.stop()?.requireSuccess("stop")
             router = null
-            ownMessaging.value = null
             runtimeHosts.follow(null)
             participant.close()
         }

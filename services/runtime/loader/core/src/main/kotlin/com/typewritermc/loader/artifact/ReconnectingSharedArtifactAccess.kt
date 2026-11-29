@@ -23,7 +23,7 @@ import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import com.typewritermc.services.libs.filetransfer.blob.StoreResult
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import skirout.service.v1.artifact.FetchSharedArtifactCatalog
@@ -49,11 +49,12 @@ import skirout.service.v1.artifact.SharedArtifactProvenance as SkirSharedArtifac
  * id before retrying, without a local timeout; a transient failure such as a busy receiver retries after the pauses
  * of [BACK_OFF_DELAYS] and then fails; a failure that would repeat, such as content above the transfer ceiling or a
  * rejected frame, fails at once. Blob calls move whole content, so a retry repeats the call: fetch is a pure read and
- * store is idempotent by digest. Bound operations with caller cancellation or a suitable timeout.
+ * store is idempotent by digest. Bound operations with caller cancellation or a suitable timeout. The host reaches it
+ * only through [com.typewritermc.loader.work.HostedConnection.sharedArtifacts], which counts each whole operation once.
  */
-class ReconnectingSharedArtifactAccess(
+internal class ReconnectingSharedArtifactAccess(
     private val realmId: String,
-    private val sessions: StateFlow<HostedMessagingSession?>,
+    private val sessions: Flow<HostedMessagingSession?>,
 ) : SharedArtifactAccess {
     override suspend fun metadata(digest: ArtifactDigest): BlobResult<BlobMetadata> = withSessionRetry { endpoint(it).metadata(digest) }
 
@@ -100,7 +101,7 @@ class ReconnectingSharedArtifactAccess(
                     }
 
                     ArtifactRecovery.BACK_OFF -> {
-                        // A back off after a reported failure: the failed read already failed its work, so the wait is not work.
+                        // The pause belongs to the operation, whose one counted item stays open across it.
                         @Suppress("ForbiddenMethodCall/loaderWaits")
                         delay(BACK_OFF_DELAYS.getOrNull(backOffs++) ?: throw failure)
                         session = sessions.filterNotNull().first()

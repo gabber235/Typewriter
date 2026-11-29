@@ -10,6 +10,7 @@ import com.typewritermc.loader.api.artifact.SharedArtifactProvenance
 import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.api.work.WorkSubjects
+import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.services.libs.communicator.address.AddressPattern
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
@@ -36,14 +37,17 @@ import com.typewritermc.services.libs.http.core.HttpRequest
 import com.typewritermc.services.libs.http.core.HttpResult
 import com.typewritermc.services.libs.http.core.HttpTransport
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 
 /**
  * One ready messaging connection of the loader's service, generation [id] of [organizationId]'s binding. Its
- * communicator and buckets are reachable only as a [session] counted in the work it is taken for, so no outbound
- * operation of the loader or a runtime it hosts escapes the count.
+ * communicator and buckets are reachable only as a [session] counted in the work it is taken for, or as a Realm's
+ * [sharedArtifacts] counted once per whole operation, so no outbound operation of the loader or a runtime it hosts
+ * escapes the count.
  */
 class HostedConnection(
     val id: Long,
@@ -63,6 +67,23 @@ class HostedConnection(
             communicator = communicator.over { it.counted(work) },
             buckets = CountedBuckets(buckets, work),
         )
+
+    companion object {
+        /**
+         * [realmId]'s shared artifacts over whichever of [connections] is current: each whole operation, its retries on
+         * a busy receiver or a replaced connection and the pauses between them included, is one item of [work], which
+         * fails only if the operation gives up.
+         */
+        fun sharedArtifacts(
+            connections: StateFlow<HostedConnection?>,
+            realmId: String,
+            work: WorkSource,
+        ): SharedArtifactAccess = ReconnectingSharedArtifactAccess(realmId, connections.map { it?.uncounted() }).counted(work)
+    }
+
+    // The connection's own parts as a session, for an operation that counts as one item around all of its tries.
+    private fun uncounted() =
+        HostedMessagingSession(id = id, organizationId = organizationId, communicator = communicator, buckets = buckets)
 }
 
 /** This access with every operation counted in [work], from its start until its result is back in the calling coroutine. */
