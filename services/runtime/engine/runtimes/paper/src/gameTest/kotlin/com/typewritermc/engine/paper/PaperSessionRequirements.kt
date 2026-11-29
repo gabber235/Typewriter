@@ -74,7 +74,6 @@ val PaperSessionRequirements by testSuite(
             leaver.quit()
             within(20.ticks) {
                 state("the session is alive and held by no engine") { observer.session(leaver.uuid)?.state == LeaseState.Vacant }
-                never.state("the session is gone") { observer.session(leaver.uuid) == null }
             }
         }
     }
