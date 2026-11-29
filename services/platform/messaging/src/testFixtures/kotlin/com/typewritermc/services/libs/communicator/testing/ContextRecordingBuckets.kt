@@ -1,28 +1,28 @@
-package com.typewritermc.engine.session.testing
+package com.typewritermc.services.libs.communicator.testing
 
-import com.typewritermc.loader.api.work.WorkSubject
-import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import kotlinx.coroutines.currentCoroutineContext
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
-/** One write to a bucket: which [key] and the work subjects of the coroutine that wrote it, null for none. */
-data class SubjectWrite(
+/** One write to a bucket: which [key], and the [element] of the coroutine that wrote it, null for none. */
+data class ContextWrite<E : CoroutineContext.Element>(
     val key: String,
-    val subjects: Set<WorkSubject>?,
+    val element: E?,
 )
 
-/** [buckets] whose buckets note each write with the work subjects of the coroutine that makes it. */
-class SubjectRecordingBuckets(
+/** [buckets] whose buckets note each create and update with the [element] of the coroutine context that makes it. */
+class ContextRecordingBuckets<E : CoroutineContext.Element>(
     private val buckets: KeyValueBuckets,
+    private val element: CoroutineContext.Key<E>,
 ) : KeyValueBuckets {
-    private val recorded = mutableListOf<SubjectWrite>()
+    private val recorded = mutableListOf<ContextWrite<E>>()
 
     /** Every create and update so far, in order. */
-    val writes: List<SubjectWrite> get() = synchronized(recorded) { recorded.toList() }
+    val writes: List<ContextWrite<E>> get() = synchronized(recorded) { recorded.toList() }
 
     override suspend fun open(name: String): KeyValueOpen = buckets.open(name).recording()
 
@@ -31,8 +31,8 @@ class SubjectRecordingBuckets(
     private fun KeyValueOpen.recording(): KeyValueOpen = if (this is KeyValueOpen.Opened) KeyValueOpen.Opened(Recording(bucket)) else this
 
     private suspend fun record(key: String) {
-        val subjects = currentCoroutineContext()[WorkSubjects]?.subjects
-        synchronized(recorded) { recorded += SubjectWrite(key, subjects) }
+        val found = currentCoroutineContext()[element]
+        synchronized(recorded) { recorded += ContextWrite(key, found) }
     }
 
     private inner class Recording(

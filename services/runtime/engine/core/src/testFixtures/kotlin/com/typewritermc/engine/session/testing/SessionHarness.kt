@@ -14,6 +14,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.protocol.transport.generated.SessionsBucket
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
@@ -21,6 +22,8 @@ import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
+import com.typewritermc.services.libs.communicator.testing.ContextRecordingBuckets
+import com.typewritermc.services.libs.communicator.testing.ContextWrite
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.services.libs.communicator.testing.ScriptedBuckets
 import com.typewritermc.services.libs.communicator.testing.VirtualLeases
@@ -69,7 +72,7 @@ class SessionHarness(
         online: Map<Session, Instant> = emptyMap(),
     ): HarnessEngine {
         val buckets = store.connect()
-        val recording = SubjectRecordingBuckets(buckets)
+        val recording = ContextRecordingBuckets(buckets, WorkSubjects)
         val sessions = OnlineSet(store.clock(), online)
         return HarnessEngine(EngineId(id), keeper(id, sessions, recording), buckets, sessions, recording)
     }
@@ -165,8 +168,8 @@ class HarnessEngine(
     val keeper: SessionKeeper,
     val buckets: ScriptedBuckets,
     val online: OnlineSet,
-    private val recording: SubjectRecordingBuckets,
+    private val recording: ContextRecordingBuckets<WorkSubjects>,
 ) {
     /** Every session write of this engine so far, with the work subjects it ran for. */
-    val writes: List<SubjectWrite> get() = recording.writes
+    val writes: List<ContextWrite<WorkSubjects>> get() = recording.writes
 }

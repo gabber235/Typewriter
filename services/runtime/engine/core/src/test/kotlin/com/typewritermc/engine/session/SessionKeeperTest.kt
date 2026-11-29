@@ -259,7 +259,7 @@ val SessionKeeperTest by testSuite {
         sessions.store.settle()
 
         engine.writes.size shouldBeGreaterThan 3
-        engine.writes.map { it.subjects }.toSet() shouldBe
+        engine.writes.map { it.element?.subjects }.toSet() shouldBe
             setOf(setOf(WorkSubject(session.protagonist.principal.kind, session.protagonist.principal.id)))
     }
 }

@@ -7,12 +7,16 @@ import com.typewritermc.services.libs.communicator.testing.SentRequest
 import com.typewritermc.services.libs.communicator.testing.VirtualLeases
 import com.typewritermc.services.libs.communicator.testing.play
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.property.PropTestConfig
 import io.kotest.property.checkAll
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -347,5 +351,32 @@ val LeasesTest by testSuite {
         leases.store.advance(vacancy)
 
         leases.entry("k").shouldBeNull()
+    }
+
+    test("LEASE-23 every write of a claim, its refreshes included, runs in the claim's context, and a release's in its own") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        a.claim("k", context = CoroutineName("claim"))
+        leases.store.advance(refresh)
+
+        a.release("k", context = CoroutineName("release"))
+        leases.store.settle()
+
+        a.writes.map { it.element?.name } shouldContainExactly listOf("claim", "claim", "release")
+    }
+
+    test(
+        "LEASE-24 a claim or release refuses a context holding a job or a dispatcher, which would escape close and the holder's dispatcher",
+    ) {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+
+        listOf(Job(), Dispatchers.Default).forEach { context ->
+            shouldThrow<IllegalArgumentException> { a.claim("k", context = context) }
+            shouldThrow<IllegalArgumentException> { a.release("k", context = context) }
+        }
+        leases.store.settle()
+
+        a.writes shouldBe emptyList()
     }
 }

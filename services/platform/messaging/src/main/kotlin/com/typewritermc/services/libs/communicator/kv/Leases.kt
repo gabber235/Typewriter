@@ -20,6 +20,7 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
@@ -153,7 +154,8 @@ class Leases<H : Comparable<H>, V>(
     /**
      * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
      * derives each write's value from what the write finds under the key. Every write of the claim, its refreshes
-     * included, runs in [context], such as whom the work is for.
+     * included, runs in [context], which only describes the work, such as whom it is for: a Job in it would outlive
+     * [close] and a dispatcher would move the writes off [parent]'s, so either is refused.
      */
     fun claim(
         key: String,
@@ -161,6 +163,7 @@ class Leases<H : Comparable<H>, V>(
         context: CoroutineContext = EmptyCoroutineContext,
         value: (previous: LeasePrevious<V>) -> V,
     ) {
+        requireDescribing(context)
         val (slot, call) = call(key)
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
@@ -187,12 +190,13 @@ class Leases<H : Comparable<H>, V>(
 
     /**
      * Lets [key] go: it stays vacant for the vacancy, held by nobody, so this holder or another can take it over. Its
-     * writes run in [context], such as whom the work is for.
+     * writes run in [context], which only describes the work, as a [claim]'s does; a Job or a dispatcher is refused.
      */
     fun release(
         key: String,
         context: CoroutineContext = EmptyCoroutineContext,
     ) {
+        requireDescribing(context)
         val (slot, call) = call(key)
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
@@ -392,6 +396,14 @@ class Leases<H : Comparable<H>, V>(
                 "beyond the skew bound of this holder's clock ($bound); " +
                 "leases order claims by these stamps, so the holders' clocks disagree",
         )
+    }
+
+    /** Refuses a call's [context] unless it only describes the work: no Job and no dispatcher. */
+    private fun requireDescribing(context: CoroutineContext) {
+        require(context[Job] == null) { "A lease call's context must not hold a Job, which would outlive close: $context" }
+        require(context[ContinuationInterceptor] == null) {
+            "A lease call's context must not hold a dispatcher, which would move the writes off the holder's: $context"
+        }
     }
 
     private suspend fun bucket(): KeyValueBucket? =
