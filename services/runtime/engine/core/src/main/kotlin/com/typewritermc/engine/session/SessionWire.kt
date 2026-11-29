@@ -4,11 +4,15 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.SessionId
+import com.typewritermc.protocol.transport.generated.SessionsBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
+import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
+import com.typewritermc.services.libs.communicator.kv.LeaseStore
+import kotlinx.coroutines.flow.StateFlow
 import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.time.Instant
@@ -41,6 +45,12 @@ internal fun sessionKey(
     protagonist: Protagonist,
     id: SessionId,
 ): String = "${protagonist.principal.kind}.${protagonist.principal.id}.${id.value}"
+
+/** The sessions bucket of [realm], reached through [buckets], as the leases of its sessions live in it. */
+fun sessionLeaseStore(
+    buckets: StateFlow<KeyValueBuckets?>,
+    realm: String,
+): LeaseStore<EngineId, SessionValue> = LeaseStore(buckets, SessionsBucket.name(realm), SessionLeaseCodec)
 
 /** The key filter matching every session of [protagonist]. */
 internal fun protagonistKeys(protagonist: Protagonist): String = "${protagonist.principal.kind}.${protagonist.principal.id}.*"

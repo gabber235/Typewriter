@@ -20,10 +20,10 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
@@ -100,7 +100,17 @@ interface LeaseCodec<H : Comparable<H>, V> {
 }
 
 /**
- * The keys one holder leases in one bucket: a session, a mirror, a demand entry. Each key names one holder at a time,
+ * Where one kind of lease lives: the bucket [name], reached through [buckets] while a connection is there, whose entries
+ * [codec] writes and reads back.
+ */
+data class LeaseStore<H : Comparable<H>, V>(
+    val buckets: StateFlow<KeyValueBuckets?>,
+    val name: String,
+    val codec: LeaseCodec<H, V>,
+)
+
+/**
+ * The keys one holder leases in one [store]: a session, a mirror, a demand entry. Each key names one holder at a time,
  * and of two holders claiming a key the newer claim holds it, whatever order the broker sees their writes in.
  *
  * A [claim] writes the key naming this holder, the instant its caller claimed it at, and its value; the caller stamps
@@ -121,14 +131,13 @@ interface LeaseCodec<H : Comparable<H>, V> {
  */
 class Leases<H : Comparable<H>, V>(
     private val holder: H,
-    private val buckets: StateFlow<KeyValueBuckets?>,
-    private val bucketName: String,
-    private val codec: LeaseCodec<H, V>,
+    private val store: LeaseStore<H, V>,
     private val timings: LeaseTimings,
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
     openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
+    private val codec = store.codec
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val slots = ConcurrentHashMap<String, Slot<H, V>>()
     private val ahead =
@@ -139,7 +148,7 @@ class Leases<H : Comparable<H>, V>(
             .setDescription("Claims read further ahead of this holder's clock than the skew bound, so their order may be wrong")
             .setUnit("{claim}")
             .build()
-    private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), bucketName)
+    private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), store.name)
 
     /**
      * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
@@ -379,14 +388,20 @@ class Leases<H : Comparable<H>, V>(
         if (found.claimed <= bound) return
         ahead.add(1, bucketAttributes)
         log.warning(
-            "A claim of ${found.holder} in $bucketName is stamped ${found.claimed}, " +
+            "A claim of ${found.holder} in ${store.name} is stamped ${found.claimed}, " +
                 "beyond the skew bound of this holder's clock ($bound); " +
                 "leases order claims by these stamps, so the holders' clocks disagree",
         )
     }
 
     private suspend fun bucket(): KeyValueBucket? =
-        when (val opened = buckets.filterNotNull().first().open(bucketName)) {
+        when (
+            val opened =
+                store.buckets
+                    .filterNotNull()
+                    .first()
+                    .open(store.name)
+        ) {
             is KeyValueOpen.Opened -> opened.bucket
             KeyValueOpen.Missing, is KeyValueOpen.Failed -> null
         }

@@ -6,6 +6,7 @@ import com.typewritermc.engine.session.SessionLeaseCodec
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.session.sessionKey
+import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.PrincipalId
@@ -19,6 +20,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
+import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.services.libs.communicator.testing.ScriptedBuckets
 import com.typewritermc.services.libs.communicator.testing.VirtualLeases
@@ -77,9 +79,17 @@ class SessionHarness(
         id: String,
         online: OnlineSessions,
         buckets: KeyValueBuckets? = null,
-    ): SessionKeeper =
-        SessionKeeper(EngineId(id), MutableStateFlow(buckets ?: store.connect()), bucket, timings, online, store.scope, store.clock())
-            .also(keepers::add)
+    ): SessionKeeper {
+        val leases =
+            Leases(
+                holder = EngineId(id),
+                store = sessionLeaseStore(MutableStateFlow(buckets ?: store.connect()), realm),
+                timings = timings.lease,
+                parent = store.scope,
+                clock = store.clock(),
+            )
+        return SessionKeeper(leases, online, store.scope, store.clock()).also(keepers::add)
+    }
 
     /** The live entry of [protagonist]'s session [id], or null when there is none or no engine can read it. */
     suspend fun entry(

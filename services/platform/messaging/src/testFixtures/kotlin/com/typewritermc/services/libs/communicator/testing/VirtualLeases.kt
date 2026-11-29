@@ -9,6 +9,7 @@ import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseState
+import com.typewritermc.services.libs.communicator.kv.LeaseStore
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -51,9 +52,7 @@ class VirtualLeases(
         val leases =
             Leases(
                 holder = id,
-                buckets = MutableStateFlow(buckets),
-                bucketName = BUCKET,
-                codec = TextLeaseCodec,
+                store = LeaseStore(MutableStateFlow(buckets), BUCKET, TextLeaseCodec),
                 timings = timings,
                 parent = store.scope,
                 clock = clock,

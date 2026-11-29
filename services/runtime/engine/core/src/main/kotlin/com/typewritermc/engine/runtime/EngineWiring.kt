@@ -2,11 +2,13 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.session.SessionKeeper
+import com.typewritermc.engine.session.SessionTimings
+import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Sessions
 import com.typewritermc.loader.api.HostedDeploymentContext
-import com.typewritermc.protocol.transport.generated.SessionsBucket
+import com.typewritermc.services.libs.communicator.kv.Leases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -54,19 +56,25 @@ private fun engineCoreModule(
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
     single(createdAtStart = true) {
         SessionKeeper(
-            engine = get<Engine>().id,
-            buckets =
-                context.host.messaging.map { it?.buckets }.stateIn(
-                    scope,
-                    SharingStarted.Eagerly,
-                    context.host.messaging.value
-                        ?.buckets,
+            leases =
+                Leases(
+                    holder = get<Engine>().id,
+                    store =
+                        sessionLeaseStore(
+                            context.host.messaging.map { it?.buckets }.stateIn(
+                                scope,
+                                SharingStarted.Eagerly,
+                                context.host.messaging.value
+                                    ?.buckets,
+                            ),
+                            context.identity.realmId,
+                        ),
+                    timings = get<SessionTimings>().lease,
+                    parent = scope,
+                    openTelemetry = context.host.openTelemetry,
                 ),
-            bucketName = SessionsBucket.name(context.identity.realmId),
-            timings = get(),
             online = get(),
             parent = scope,
-            openTelemetry = context.host.openTelemetry,
         )
     } onClose { it?.close() } bind Sessions::class
 }

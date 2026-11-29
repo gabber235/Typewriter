@@ -7,15 +7,12 @@ import com.typewritermc.identity.Session
 import com.typewritermc.identity.Sessions
 import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
-import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
-import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -41,8 +38,8 @@ data class SessionTimings(
 }
 
 /**
- * Keeps this engine's sessions in the Realm's sessions bucket, exactly the sessions its engine kind has in [online],
- * one lease per session. A session added to the set claims its key with the instant it connected, as its engine kind
+ * Keeps this engine's sessions on [leases], this engine's leases in the Realm's sessions bucket, exactly the sessions
+ * its engine kind has in [online], one lease per session. A session added to the set claims its key with the instant it connected, as its engine kind
  * stamped it, however late this keeper sees it, and a new session begins at that instant; one whose key expired while
  * it stayed in the set begins again when it is written back, and an existing entry keeps when it began; a session whose instant changed connected again and claims again; of two engines
  * claiming one session, the later connection holds it, so a server move works in either order of join and quit and a
@@ -57,18 +54,12 @@ data class SessionTimings(
  * is reported to it.
  */
 class SessionKeeper(
-    engine: EngineId,
-    buckets: StateFlow<KeyValueBuckets?>,
-    bucketName: String,
-    timings: SessionTimings,
+    private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
-    openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : Sessions,
     AutoCloseable {
-    private val leases = Leases(engine, buckets, bucketName, SessionLeaseCodec, timings.lease, parent, clock, openTelemetry)
-
     private val keeping: Job =
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
             var kept = emptyMap<Session, Instant>()
@@ -97,7 +88,7 @@ class SessionKeeper(
     override suspend fun holders(protagonist: Protagonist): Set<EngineId> =
         leases.entries(protagonistKeys(protagonist)).mapNotNullTo(linkedSetOf()) { it.holder }
 
-    /** Stops every write and leaves the keys as they are. */
+    /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {
         keeping.cancel()
         leases.close()
