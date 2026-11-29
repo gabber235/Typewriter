@@ -3,6 +3,8 @@ package com.typewritermc.loader
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.shared.FileSharedArtifactRepository
 import com.typewritermc.loader.shared.SharedArtifactService
+import com.typewritermc.loader.work.HostWork
+import com.typewritermc.services.libs.http.jdk.JdkHttpTransport
 import com.typewritermc.services.libs.registrar.RegistrarConfiguration
 import com.typewritermc.services.libs.registrar.console.MordantBindingTokenOutput
 import com.typewritermc.services.libs.registrar.console.RegistrarConsoleObserver
@@ -22,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
  * joins the registrar observer after registration shutdown. The pending registration token is shown on the console
  * and, only when [registrationTokenFile] is configured, also written to that file resolved against the work
  * directory, so automation can bind a headless host. Production hosts leave it unset and never put the token on disk.
+ * Everything the service does outside the process counts as the host's own work ([HostServiceIo]); the service close
+ * callback closes its HTTP transport last.
  */
 internal class DefaultLoaderServiceFactory(
     private val configuration: RegistrarConfiguration,
@@ -32,7 +36,9 @@ internal class DefaultLoaderServiceFactory(
     override fun create(
         workDirectory: Path,
         scope: CoroutineScope,
+        work: HostWork,
     ): LoaderService {
+        val io = HostServiceIo(work, JdkHttpTransport())
         val service =
             TypewriterService.create(
                 configuration,
@@ -40,6 +46,7 @@ internal class DefaultLoaderServiceFactory(
                 scope,
                 telemetry,
                 openTelemetry,
+                io.service,
             )
         val console = MordantBindingTokenOutput()
         val observer =
@@ -50,7 +57,7 @@ internal class DefaultLoaderServiceFactory(
             )
         val observerJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { observer.observe(service.states) }
         val artifactsRoot = workDirectory.resolve("artifacts")
-        val blobs = FileDigestBlobStore(artifactsRoot, telemetry = telemetry)
+        val blobs = FileDigestBlobStore(artifactsRoot, telemetry = telemetry, io = work.io)
         val shared = ConcurrentHashMap<String, SharedArtifactService>()
         return RegistrarLoaderService(
             blobs,
@@ -69,6 +76,7 @@ internal class DefaultLoaderServiceFactory(
             },
         ) {
             observerJob.cancelAndJoin()
+            io.close()
         }
     }
 }

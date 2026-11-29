@@ -69,6 +69,8 @@ class PresenceSessions(
                 if (next == null) {
                     open.first { it.isNotEmpty() }
                 } else {
+                    // A heartbeat deadline on the wall clock: a silent tab, not a tick, ends the session.
+                    @Suppress("ForbiddenMethodCall/engineWaits")
                     delay(next - time.markNow())
                     expire()
                 }

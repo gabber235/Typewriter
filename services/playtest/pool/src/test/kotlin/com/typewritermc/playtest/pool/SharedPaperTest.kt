@@ -7,19 +7,28 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.harness.v1.test_run.LossCause
 
 val SharedPaperTest by testSuite {
-    test("once up, the shared Paper hears the regions ahead and every client is told to join it") {
+    test("once its plugin connected, the shared Paper hears the regions ahead; only once it is ready is every client told to join it") {
         val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
 
         val todo = paper.connected()
 
         todo
-            .filterIsInstance<Do.RegionsAhead>()
             .single()
+            .shouldBeInstanceOf<Do.RegionsAhead>()
             .regions.size shouldBe 2
-        todo.last() shouldBe Do.Connect
+        paper.paperReady() shouldContainExactly listOf(Do.Connect)
+    }
+
+    test("a shared Paper that is not ready fails the game, naming what it still waited for") {
+        val paper = SharedPaper("paper", setOf("gv-1"))
+        paper.connected()
+
+        paper.paperNotReady("it still waited for Typewriter's first rollout to reach active") shouldContainExactly
+            listOf(Do.Fail("paper was not ready: it still waited for Typewriter's first rollout to reach active", LossCause.NEVER_READY))
     }
 
     test("the shared Paper steps once every client joined, and only once") {

@@ -9,6 +9,7 @@ import com.typewritermc.services.libs.communicator.nats.NatsLifecycleError
 import com.typewritermc.services.libs.communicator.nats.NatsLifecycleResult
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
+import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.registrar.BindingObservation
@@ -109,7 +110,8 @@ internal data class RuntimeFixture(
     }
 }
 
-internal suspend fun runtimeFixture(): RuntimeFixture {
+/** A registrar runtime over a fake transport; its own requests and events go through [ownMessaging]'s wrap of it. */
+internal suspend fun runtimeFixture(ownMessaging: (MessageTransport) -> MessageTransport = { it }): RuntimeFixture {
     var exchanges = 0
     var fetches = 0
     val timeSource = TestTimeSource()
@@ -143,14 +145,15 @@ internal suspend fun runtimeFixture(): RuntimeFixture {
     val transport = FakeMessageTransport()
     val harness = TelemetryTestHarness.create()
     val nats = FakeNatsLifecycle()
+    val communicator = Communicator(transport, harness.telemetry, harness.openTelemetry.propagators)
     return RuntimeFixture(
         TypewriterRegistrarRuntime(
-            Communicator(transport, harness.telemetry, harness.openTelemetry.propagators),
+            communicator,
+            communicator.over(ownMessaging),
             com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
             ServiceRouteScope("service-id"),
             nats,
-            access,
-            sentinel,
+            CredentialCaches(access, sentinel),
         ),
         transport,
         nats,

@@ -5,15 +5,14 @@ import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.Sessions
-import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
-import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -39,8 +38,8 @@ data class SessionTimings(
 }
 
 /**
- * Keeps this engine's sessions in the Realm's sessions bucket, exactly the sessions its engine kind has in [online],
- * one lease per session. A session added to the set claims its key with the instant it connected, as its engine kind
+ * Keeps this engine's sessions on [leases], this engine's leases in the Realm's sessions bucket, exactly the sessions
+ * its engine kind has in [online], one lease per session. A session added to the set claims its key with the instant it connected, as its engine kind
  * stamped it, however late this keeper sees it, and a new session begins at that instant; one whose key expired while
  * it stayed in the set begins again when it is written back, and an existing entry keeps when it began; a session whose instant changed connected again and claims again; of two engines
  * claiming one session, the later connection holds it, so a server move works in either order of join and quit and a
@@ -49,30 +48,27 @@ data class SessionTimings(
  * this engine never refreshes it again. Closing stops every write and leaves the keys, so a reloaded engine takes over
  * the sessions it starts with and a crashed one lets them expire.
  *
- * The set may change on any thread; the writes run on [parent]'s dispatcher, per session in the order the set changed.
- * A session added and removed again before the keeper saw the set is never written.
+ * The set may change on any thread; the keeper follows it on [parent], and the writes run on the dispatcher of the
+ * [leases]' own scope, per session in the order the set changed.
+ * A session added and removed again before the keeper saw the set is never written. Every write runs as work for the
+ * session's protagonist, so a write still in flight holds that player's ticks in a stepped game test and a failed one
+ * is reported to it.
  */
 class SessionKeeper(
-    engine: EngineId,
-    buckets: StateFlow<KeyValueBuckets?>,
-    bucketName: String,
-    timings: SessionTimings,
+    private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
-    openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : Sessions,
     AutoCloseable {
-    private val leases = Leases(engine, buckets, bucketName, SessionLeaseCodec, timings.lease, parent, clock, openTelemetry)
-
     private val keeping: Job =
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
             var kept = emptyMap<Session, Instant>()
             online.sessions.collect { current ->
-                (kept.keys - current.keys).forEach { leases.release(it.key) }
+                (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
                 current.forEach { (session, connected) ->
                     if (kept[session] != connected) {
-                        leases.claim(session.key, connected) { previous ->
+                        leases.claim(session.key, connected, session.protagonist.work) { previous ->
                             val since =
                                 when (previous) {
                                     is LeasePrevious.Kept -> previous.value.since
@@ -93,7 +89,7 @@ class SessionKeeper(
     override suspend fun holders(protagonist: Protagonist): Set<EngineId> =
         leases.entries(protagonistKeys(protagonist)).mapNotNullTo(linkedSetOf()) { it.holder }
 
-    /** Stops every write and leaves the keys as they are. */
+    /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {
         keeping.cancel()
         leases.close()
@@ -101,3 +97,6 @@ class SessionKeeper(
 }
 
 private val Session.key: String get() = sessionKey(protagonist, id)
+
+/** Work for [this] protagonist, whose stall or failure is reported to it. */
+private val Protagonist.work: WorkSubjects get() = WorkSubjects(setOf(WorkSubject(principal.kind, principal.id)))

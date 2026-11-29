@@ -8,6 +8,7 @@ import com.typewritermc.services.libs.registrar.RegistrarResult
 import com.typewritermc.services.libs.registrar.RegistrarSnapshot
 import com.typewritermc.services.libs.registrar.RegistrarState
 import com.typewritermc.services.libs.registrar.RegistrarStopResult
+import com.typewritermc.services.libs.registrar.ServiceIo
 import com.typewritermc.services.libs.registrar.ServiceRegistrar
 import com.typewritermc.services.libs.registrar.koin.registrarModule
 import com.typewritermc.services.libs.registrar.storage.FileCredentialStorage
@@ -83,7 +84,10 @@ class TypewriterService private constructor(
     }
 
     companion object {
-        /** Creates a service with file backed identity storage and production registrar adapters. */
+        /**
+         * Creates a service with file backed identity storage and production registrar adapters, reaching outside the
+         * process only through [io].
+         */
         @JvmStatic
         fun create(
             configuration: RegistrarConfiguration,
@@ -91,6 +95,7 @@ class TypewriterService private constructor(
             scope: CoroutineScope,
             telemetry: ServiceTelemetry,
             openTelemetry: OpenTelemetry,
+            io: ServiceIo,
         ): TypewriterService {
             val application =
                 koinApplication {
@@ -101,6 +106,7 @@ class TypewriterService private constructor(
                             single {
                                 FileCredentialStorage(
                                     stateDirectory.resolve("service-identity.cbor"),
+                                    io.files,
                                 )
                             } bind
                                 CredentialStorage::class
@@ -111,6 +117,7 @@ class TypewriterService private constructor(
                             RetryPolicy.exponential(1.seconds, 30.seconds, jitterRatio = .2),
                             CoroutineDelayScheduler,
                             TimeSource.Monotonic,
+                            io,
                         ),
                     )
                 }

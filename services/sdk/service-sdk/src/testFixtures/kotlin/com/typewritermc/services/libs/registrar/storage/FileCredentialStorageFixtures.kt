@@ -35,7 +35,7 @@ class StorageFixture(
     fun storage(
         at: Path = path,
         maximumBytes: Long = 64 * 1024,
-    ) = FileCredentialStorage(at, maximumBytes, StandardTestDispatcher(scope.testScheduler))
+    ) = FileCredentialStorage(at, StandardTestDispatcher(scope.testScheduler), maximumBytes)
 
     suspend fun loadError(
         at: Path = path,

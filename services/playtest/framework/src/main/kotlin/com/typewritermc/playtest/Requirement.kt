@@ -75,17 +75,7 @@ internal fun TestSuiteScope.attempts(
         ) { "$id claims ${it.value} players; a requirement claims at least 1" }
     }
     register(id, sentence, RequirementCode.of(bodies.first())) { session, kind ->
-        session.attempt(
-            PoolSession.Planned(
-                "$id $sentence",
-                id,
-                players,
-                demonstrates,
-                bodies,
-                restartsPaper,
-                kind,
-            ),
-        )
+        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, PoolSession.Claim(players, restartsPaper), bodies, kind))
     }
 }
 
@@ -116,10 +106,10 @@ internal fun TestSuiteScope.sideBySide(
         ) = PoolSession.Planned(
             "$id $sentence (attempt $number of $count)",
             id,
-            players,
             demonstrates,
+            PoolSession.Claim(players),
             listOf(body),
-            kind = kind,
+            kind,
         )
         val ended = session.sideBySide(made.mapIndexed { index, body -> planned(index + 1, Players.count(1), body) })
         val failures = ended.mapNotNull { it.failure }

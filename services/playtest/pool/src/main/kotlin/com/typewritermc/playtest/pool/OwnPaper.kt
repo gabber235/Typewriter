@@ -7,10 +7,12 @@ import skirout.harness.v1.wire.Region
 
 /**
  * The life of the Paper of its own that a restart attempt runs on. The attempt's players wait on the
- * shared Paper while it boots and are told to join only once it is up. Each restart kills it as a crash
- * would and boots it again on the same folder and port; the players' clients, dropped by the kill, draw
- * nothing until it is up again. A Paper that exits on its own, or does not come back within the boot
- * limit, is lost: only its attempt fails.
+ * shared Paper while it boots and are told to join only once it is ready, not merely once its plugin
+ * connected: what its plugins bring up, such as Typewriter's first rollout, is up and no counted work is
+ * open, so the attempt shares no tick with the Paper's own start. Each restart kills it as a crash would
+ * and boots it again on the same folder and port; the players' clients, dropped by the kill, draw nothing
+ * until it is ready again. A Paper that exits on its own, is not ready within its readiness limit, or
+ * does not come back within the boot limit, is lost: only its attempt fails.
  */
 internal class OwnPaper(
     private val name: String,
@@ -38,12 +40,16 @@ internal class OwnPaper(
         return Claiming(REGION, boot())
     }
 
-    override fun connected(): List<Do> {
-        val ahead = Do.RegionsAhead(listOf(REGION))
-        if (phase != Phase.BOOTING) return listOf(ahead)
+    override fun connected(): List<Do> = listOf(Do.RegionsAhead(listOf(REGION)))
+
+    override fun paperReady(): List<Do> {
+        if (phase != Phase.BOOTING) return listOf()
         phase = Phase.JOINING
-        return listOf(ahead, Do.Gather(attempt), Do.Connect)
+        return listOf(Do.Gather(attempt), Do.Connect)
     }
+
+    override fun paperNotReady(cause: String): List<Do> =
+        if (phase == Phase.BOOTING) lost("$name was not ready: $cause", LossCause.NEVER_READY) else listOf()
 
     // Its end shows in its process's exit.
     override fun closed(): List<Do> = listOf()

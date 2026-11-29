@@ -20,6 +20,9 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -98,7 +101,17 @@ interface LeaseCodec<H : Comparable<H>, V> {
 }
 
 /**
- * The keys one holder leases in one bucket: a session, a mirror, a demand entry. Each key names one holder at a time,
+ * Where one kind of lease lives: the bucket [name], reached through [buckets] while a connection is there, whose entries
+ * [codec] writes and reads back.
+ */
+data class LeaseStore<H : Comparable<H>, V>(
+    val buckets: StateFlow<KeyValueBuckets?>,
+    val name: String,
+    val codec: LeaseCodec<H, V>,
+)
+
+/**
+ * The keys one holder leases in one [store]: a session, a mirror, a demand entry. Each key names one holder at a time,
  * and of two holders claiming a key the newer claim holds it, whatever order the broker sees their writes in.
  *
  * A [claim] writes the key naming this holder, the instant its caller claimed it at, and its value; the caller stamps
@@ -119,14 +132,13 @@ interface LeaseCodec<H : Comparable<H>, V> {
  */
 class Leases<H : Comparable<H>, V>(
     private val holder: H,
-    private val buckets: StateFlow<KeyValueBuckets?>,
-    private val bucketName: String,
-    private val codec: LeaseCodec<H, V>,
+    private val store: LeaseStore<H, V>,
     private val timings: LeaseTimings,
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
     openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
+    private val codec = store.codec
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val slots = ConcurrentHashMap<String, Slot<H, V>>()
     private val ahead =
@@ -137,26 +149,30 @@ class Leases<H : Comparable<H>, V>(
             .setDescription("Claims read further ahead of this holder's clock than the skew bound, so their order may be wrong")
             .setUnit("{claim}")
             .build()
-    private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), bucketName)
+    private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), store.name)
 
     /**
      * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
-     * derives each write's value from what the write finds under the key.
+     * derives each write's value from what the write finds under the key. Every write of the claim, its refreshes
+     * included, runs in [context], which only describes the work, such as whom it is for: a Job in it would outlive
+     * [close] and a dispatcher would move the writes off [parent]'s, so either is refused.
      */
     fun claim(
         key: String,
         claimed: Instant,
+        context: CoroutineContext = EmptyCoroutineContext,
         value: (previous: LeasePrevious<V>) -> V,
     ) {
+        requireDescribing(context)
         val (slot, call) = call(key)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
                 slot.refresher = null
                 when (val taken = take(key, Claim(LeaseState.Held(holder, claimed), value), slot, call)) {
                     is Taken.Held -> {
                         slot.held = taken.held
-                        if (slot.calls == call) slot.refresher = scope.launch { keep(key, slot, taken.held) }
+                        if (slot.calls == call) slot.refresher = scope.launch(context) { keep(key, slot, taken.held) }
                     }
 
                     // A newer call came: it leaves the key the way it finds it, so a release still vacates the last held key.
@@ -172,10 +188,17 @@ class Leases<H : Comparable<H>, V>(
         }
     }
 
-    /** Lets [key] go: it stays vacant for the vacancy, held by nobody, so this holder or another can take it over. */
-    fun release(key: String) {
+    /**
+     * Lets [key] go: it stays vacant for the vacancy, held by nobody, so this holder or another can take it over. Its
+     * writes run in [context], which only describes the work, as a [claim]'s does; a Job or a dispatcher is refused.
+     */
+    fun release(
+        key: String,
+        context: CoroutineContext = EmptyCoroutineContext,
+    ) {
+        requireDescribing(context)
         val (slot, call) = call(key)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
                 slot.refresher = null
@@ -369,14 +392,28 @@ class Leases<H : Comparable<H>, V>(
         if (found.claimed <= bound) return
         ahead.add(1, bucketAttributes)
         log.warning(
-            "A claim of ${found.holder} in $bucketName is stamped ${found.claimed}, " +
+            "A claim of ${found.holder} in ${store.name} is stamped ${found.claimed}, " +
                 "beyond the skew bound of this holder's clock ($bound); " +
                 "leases order claims by these stamps, so the holders' clocks disagree",
         )
     }
 
+    /** Refuses a call's [context] unless it only describes the work: no Job and no dispatcher. */
+    private fun requireDescribing(context: CoroutineContext) {
+        require(context[Job] == null) { "A lease call's context must not hold a Job, which would outlive close: $context" }
+        require(context[ContinuationInterceptor] == null) {
+            "A lease call's context must not hold a dispatcher, which would move the writes off the holder's: $context"
+        }
+    }
+
     private suspend fun bucket(): KeyValueBucket? =
-        when (val opened = buckets.filterNotNull().first().open(bucketName)) {
+        when (
+            val opened =
+                store.buckets
+                    .filterNotNull()
+                    .first()
+                    .open(store.name)
+        ) {
             is KeyValueOpen.Opened -> opened.bucket
             KeyValueOpen.Missing, is KeyValueOpen.Failed -> null
         }

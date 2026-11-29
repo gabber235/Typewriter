@@ -1,7 +1,7 @@
 package com.typewritermc.loader.rollout
 
-import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
+import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.services.libs.registrar.ServiceId
 import skirout.service.v1.rollout.ParticipantStatus
 
@@ -22,7 +22,7 @@ internal interface HostAssignmentRuntime {
     val assignment: ArtifactHostAssignment
     val status: ParticipantStatus?
 
-    suspend fun replaceSession(session: HostedMessagingSession?)
+    suspend fun replaceSession(connection: HostedConnection?)
 
     suspend fun close()
 }
@@ -55,7 +55,7 @@ internal class HostExecutionOwner(
 
     suspend fun apply(
         desired: DesiredHostExecution,
-        session: HostedMessagingSession?,
+        connection: HostedConnection?,
     ) {
         if (isApplied(desired)) return
         applied = null
@@ -67,12 +67,12 @@ internal class HostExecutionOwner(
             closing = false
         }
         if (runtime == null) runtime = desired.assignment?.let(create)
-        runtime?.replaceSession(session)
+        runtime?.replaceSession(connection)
         applied = desired
     }
 
-    suspend fun replaceSession(session: HostedMessagingSession?) {
-        if (!closing) runtime?.replaceSession(session)
+    suspend fun replaceSession(connection: HostedConnection?) {
+        if (!closing) runtime?.replaceSession(connection)
     }
 
     fun needsReport(

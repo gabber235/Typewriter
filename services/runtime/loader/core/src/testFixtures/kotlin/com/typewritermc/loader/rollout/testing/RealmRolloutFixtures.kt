@@ -12,6 +12,8 @@ import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.RuntimeHealth
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.StagedHostedRuntime
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.deployment.DeploymentContent
 import com.typewritermc.loader.deployment.DeploymentContentCodec
@@ -19,13 +21,17 @@ import com.typewritermc.loader.deployment.DeploymentGeneration
 import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.ResolutionResult
+import com.typewritermc.loader.rollout.ArtifactHostAssignment
+import com.typewritermc.loader.rollout.AssignmentPlace
 import com.typewritermc.loader.rollout.BlobProjectionRepository
 import com.typewritermc.loader.rollout.DeploymentContents
 import com.typewritermc.loader.rollout.FileRolloutStateRepository
 import com.typewritermc.loader.rollout.HostRolloutParticipant
+import com.typewritermc.loader.rollout.ParticipantListener
 import com.typewritermc.loader.rollout.PresenceProbe
 import com.typewritermc.loader.rollout.ProbedRealmMembership
 import com.typewritermc.loader.rollout.ProjectionSource
+import com.typewritermc.loader.rollout.ProjectionStager
 import com.typewritermc.loader.rollout.RealmId
 import com.typewritermc.loader.rollout.RealmRollout
 import com.typewritermc.loader.rollout.RolloutMessenger
@@ -42,6 +48,7 @@ import com.typewritermc.loader.shared.SharedArtifactService
 import com.typewritermc.loader.testing.FIXTURE_VERSION
 import com.typewritermc.loader.testing.deploymentArtifact
 import com.typewritermc.loader.testing.engineManifest
+import com.typewritermc.loader.testing.perRuntime
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.registrar.ServiceId
@@ -49,6 +56,7 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.common.AttributeKey
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -131,14 +139,16 @@ class RealmHost internal constructor(
         }
 
     private val root = Files.createTempDirectory("typewriter-host")
+    private val inFlight = InFlightWork()
     private val hosted =
         object : HostedRuntimeHost {
             override val messaging: StateFlow<HostedMessagingSession?> = MutableStateFlow(null)
             override val openTelemetry: OpenTelemetry = OpenTelemetry.noop()
+            override val work = inFlight.of(WorkRuntime("unstaged"))
             override val sharedArtifacts =
                 SharedArtifactService(
                     REALM.value,
-                    FileDigestBlobStore(root.resolve("blobs")),
+                    FileDigestBlobStore(root.resolve("blobs"), io = Dispatchers.IO),
                     FileSharedArtifactRepository(root.resolve("shared.cbor")),
                 )
         }
@@ -186,22 +196,32 @@ class RealmHost internal constructor(
         val current = ++process
         running = null
         runtimes = mutableListOf()
-        return HostRolloutParticipant(
-            REALM,
-            { placement -> if (placement == RuntimePlacement.PRIMARY_ENGINE) id.value else null },
-            id,
-            root.resolve("process-$current"),
-            hosted,
-            projections,
-            artifacts,
-            { status -> if (current == process) observed(status) },
-            scope,
+        val place =
+            AssignmentPlace(
+                id,
+                ArtifactHostAssignment(REALM, setOf(RuntimePlacement.PRIMARY_ENGINE), engineInstance = id.value),
+                root.resolve("process-$current"),
+            )
+        val stager =
             HostedRuntimeStager {
                 check(!failsStaging) { "Staging failed." }
                 val runtime = FixtureRuntime()
                 runtimes += runtime
                 LoadedHostedRuntime(runtime, URLClassLoader(emptyArray<URL>()))
-            },
+            }
+        val listener =
+            object : ParticipantListener {
+                override fun changed(status: ParticipantStatus) {
+                    if (current == process) observed(status)
+                }
+
+                override fun activated(projection: ProjectionReference) = Unit
+            }
+        return HostRolloutParticipant(
+            place,
+            ProjectionStager(place, hosted.perRuntime(inFlight), projections, artifacts, stager),
+            listener,
+            scope,
         )
     }
 

@@ -26,11 +26,8 @@ import com.typewritermc.services.libs.communicator.skir.skirUnaryContract
 import com.typewritermc.services.libs.telemetry.InstrumentationScope
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 import io.opentelemetry.api.OpenTelemetry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import skirout.kernel.v1.errors.InternalError
 import skirout.kernel.v1.record_id.RecordIdKey
-import skirout.service.v1.topology.ChildRuntimeStatus
 import skirout.service.v1.topology.EngineInstance
 import skirout.service.v1.topology.OrganizationTopologySnapshot
 import skirout.service.v1.topology.WatchOrganizationTopology
@@ -39,8 +36,6 @@ import skirout.service.v1.topology.WatchOrganizationTopologyResponse
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.readText
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Reads the stack the game suite runs in, with the read only observer credentials `cargo xtask e2e game`
@@ -90,19 +85,6 @@ class StackObserver private constructor(
         check(opened is KeyValueOpen.Opened) { "the observer could not open the sessions bucket of $realm: $opened" }
         val id = player.toString()
         return opened.bucket.readSessionEntry(Protagonist(PrincipalId(PrincipalId.MINECRAFT, id)), SessionId(id))
-    }
-
-    /** Whether the engine of [service] reports active. */
-    suspend fun active(service: String): Boolean = engine(service)?.state?.status == ChildRuntimeStatus.ACTIVE
-
-    /** Waits up to [limit] until the engine of [service] reports active, and fails naming its last state. */
-    suspend fun awaitActive(
-        service: String,
-        limit: Duration,
-    ) {
-        withTimeoutOrNull(limit) {
-            while (!active(service)) delay(1.seconds)
-        } ?: error("the engine of $service did not become active within $limit; it reads ${engine(service)?.state}")
     }
 
     override fun close() {

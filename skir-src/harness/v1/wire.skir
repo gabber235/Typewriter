@@ -187,6 +187,13 @@ enum Message(85020001) {
     player: string;
     work: string;
   };
+  // Paper to pool, once after its `hello`: the Paper is ready to serve attempts. Every readiness hold a
+  // plugin took while it enabled is released, such as Typewriter's first rollout reaching active, and no
+  // counted work is open. `failure` is null when it is ready, or names what it still waited for when its
+  // readiness limit ran out; such a Paper serves no attempt.
+  paper_ready: struct {
+    failure: string?;
+  };
   // Pool to Paper: from now on a tick runs only when the step policy grants it.
   stepping;
   // Pool to Paper: from now on the step policy grants a tick a window, input or delivery waits for no
@@ -336,6 +343,14 @@ enum PaperAsk(85020013) {
   query: struct {
     player: string;
   };
+  // The attempt is about to cause a change outside Paper, such as content it writes, whose effect reaches
+  // Paper as the fact `fact`. From now on the ticks of `players` wait until a plugin on Paper reports that
+  // fact; a fact no plugin reports 1 s later is hung work. Paper answers with `expecting` at once, without
+  // a tick.
+  expect: struct {
+    players: [string];
+    fact: string;
+  };
 }
 
 // Run `action` between ticks. An action on a player runs for each of `players`; an action on the world
@@ -403,6 +418,8 @@ enum Answer(85020017) {
     marked: [StateKind];
     failure: string?;
   };
+  // Paper expects the fact; the ticks of its players wait for it from now on.
+  expecting;
   // The input's steps ran. Its first event reached the client after `tick` ended, so the input shows from
   // the next tick. `failure` is null when every step ran, or says which step could not, for example an
   // aim that left something else under the crosshair.
@@ -435,6 +452,14 @@ struct PlayerEvent(85020018) {
     work_hung: struct {
       work: string;
       began_after: int32;
+    };
+    // Paper to session: the player's work `work`, which began after tick `began_after`, ended without its
+    // effect because of `cause`, such as an outbound operation that failed. It holds no more ticks; the
+    // attempt fails.
+    work_failed: struct {
+      work: string;
+      began_after: int32;
+      cause: string;
     };
     // Pool to session: the player's client is lost; the attempt fails and the pool starts a new client for
     // the player.
@@ -629,11 +654,21 @@ enum PlayerAction(85020023) {
   mark: struct {
     kind: StateKind;
   };
-  // The player's work `name` runs off the main thread for `millis` of wall clock, counted as any plugin
-  // counts its work, then sends `chat` as a chat line. Only the framework's own test kit sends it, to
-  // prove ticks wait for counted work and hung work is reported.
+  // Work `name` runs off the main thread for `millis` of wall clock, counted as any plugin counts its
+  // work for the player of UUID `counted_for` (null: this player), who may be away, then sends `chat` to
+  // this player as a chat line. Only the framework's own test kit sends it, to prove ticks wait for
+  // counted work and hung work is reported.
   work: struct {
     name: string;
+    millis: int32;
+    chat: string;
+    counted_for: string?;
+  };
+  // Off the main thread and uncounted, `millis` of wall clock from now, Paper sends `chat` to this player
+  // as a chat line and then reports the fact `fact`, as a plugin reports a fact a change outside Paper
+  // caused. Only the framework's own test kit sends it, to prove ticks wait for an expected fact.
+  fact_later: struct {
+    fact: string;
     millis: int32;
     chat: string;
   };

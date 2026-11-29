@@ -151,13 +151,13 @@ internal sealed interface Verdict {
             Passed -> {}
 
             is Quarantined -> {
-                System.err.println("Quarantined, not blocking: ${failures.joinToString("\n") { it.described }}")
+                Console.line("Quarantined, not blocking: ${failures.joinToString("\n") { it.described }}")
             }
 
             is Unsteady -> {
                 val unsteady = RequirementUnsteady("unsteady: $UNSTEADY; $runs")
                 if (gates) throw unsteady
-                System.err.println("Reported, not blocking: ${unsteady.message}")
+                Console.line("Reported, not blocking: ${unsteady.message}")
             }
 
             is Failed -> {

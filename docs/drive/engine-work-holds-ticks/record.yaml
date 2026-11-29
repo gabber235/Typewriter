@@ -1,0 +1,188 @@
+# docs/drive/engine-work-holds-ticks/record.yaml: the working state of the holding pull request, split
+# from node 4's pull request. The design it changes is docs/design/game-verification/README.md (Ticks,
+# Obligations on Typewriter) and docs/design/events-and-handlers.md (Busy per subject).
+goal: A tick window is exact because all in flight engine work holds ticks by construction, not by opt in per call site.
+
+pieces:
+  - id: holding-model
+    status: done
+    open: none
+    tries:
+      - id: per-call-site
+        what: Count each async path by hand (SubjectWork in ChainQueue, as on node 4's pull request)
+        taught: Session writes, publication applies and the join path were missed; spikes I and D already showed invisible work gives wrong verdicts
+        state: dropped
+        why: Forgetting is silent; every new async path repeats the bug
+      - id: virtual-time
+        what: The engine dispatcher on a virtual clock the stepper advances
+        taught: NATS TTLs and refresh timers live on the server's wall clock; an idle Paper ticks once a second, so sessions would expire
+        state: dropped
+        why: Breaks real stack semantics in game tests; virtual time belongs in engine tests
+      - id: count-timers
+        what: Choke points plus counting every delay, with an idle marker for periodic loops
+        taught: Needs a marker on every ambient loop; a retry backoff then reports as hung without its cause
+        state: dropped
+        why: One more concept than choke points plus lapsed work, and a worse diagnosis
+      - id: choke-points
+        what: Count at the engine's one dispatcher and its host's one transport; the subject from the coroutine context; a failed outbound operation fails its item with the cause
+        taught: Covers every path traced on features/v1 and node 4's branch
+        state: picked
+        why: Exact by construction; attribution only affects blame and settle speed; a detekt rule makes every escape visible
+        evidence: [HostWorkTest.kt, EngineWorkTest.kt, SessionKeeperTest.kt SESSION-14]
+  - id: count-owner
+    status: done
+    open: none
+    tries:
+      - id: engine-part-meter
+        what: A WorkMeter engine part supplied only by a test only bridge extension, so production pays nothing
+        taught: The engine parts, plugin integrations and extension shipping it needs exist only on node 4's branch
+        state: dropped
+        why: Cannot be built against features/v1
+      - id: host-in-flight-work
+        what: The host owns InFlightWork in loader-api, always counting; observers attach any time; a Bukkit service; a test only Paper plugin maps items to PlayerWork
+        taught: Paper puts every plugin class loader in its global group, so a Bukkit plugin loads the Typewriter Paper plugin's classes (PaperPluginClassLoaderStorage, SpigotPluginClassLoaderGroup); the loader jar does not relocate loader-api
+        state: picked
+        why: Production jobs of its own (bounded drain before shutdown or rollout, the typewriter.work.in_flight gauge) for one concurrent set insert and removal per task and per outbound call
+        evidence: [WorkPlayersTest.kt, WorkCountingTest.kt]
+  - id: proof
+    status: done
+    open: none
+    tries:
+      - id: strengthened-game-s2
+        what: GAME-S2 on the session key's revision after the quit and the rejoin as the proof that engine work holds ticks
+        taught: GAME-S2 passes with the tick hold removed (work.holds in StepPolicy), so it cannot show the hold
+        state: dropped
+        why: A proof must fail without the thing it proves
+        evidence: [cargo xtask e2e game --only ASYNC-2,FACT-1,FACT-2,GAME-S2 with the hold removed]
+      - id: work-requirements-red
+        what: ASYNC-2, FACT-1 and FACT-2 prove the hold; GAME-S2 stays a sessions requirement (a quit and a rejoin write the session key)
+        taught: With the hold removed all three fail 4 of 4 attempts; with it restored the whole game suite passes. They run on the framework's own Paper without Typewriter, so they prove the framework's PlayerWork hold, not that engine work reaches it
+        state: dropped
+        why: The claim was wider than the tests (independent review, 2026-11-29)
+      - id: framework-hold-and-unit-chain
+        what: "ASYNC-2, FACT-1 and FACT-2 prove the framework's PlayerWork tick hold, on the framework's own Paper without Typewriter. The chain from engine work to that hold is proved link by link in unit tests: the engine's dispatcher counts its tasks, the host's transport its outbound calls, the bridge turns each counted item into PlayerWork for its players. The end to end proof that engine work holds a game Paper's ticks is a non goal here: it comes with the event core pull request (#580), which adds the engine's fact producer, and with the cells harness"
+        taught: With the hold removed the three requirements fail 4 of 4 attempts; no suite runs Typewriter's engine against the hold since the suite split (#586)
+        state: picked
+        evidence: [WorkRequirements.kt, EngineWorkTest.kt, HostWorkTest.kt, WorkCountingTest.kt, WorkPlayersTest.kt]
+
+decided:
+  - id: q-meter-source
+    what: "A. Named by its general job"
+    why: Later replaced by option C, the host's InFlightWork
+  - id: option-c
+    what: "C. engine-core always counts in flight work, the loader registers it as a Bukkit service, a thin test only Paper plugin turns items into PlayerWork"
+    why: The engine part route needs node 4's branch; the count has production jobs of its own
+  - id: q-lapsed
+    what: "A. Failed outbound work fails the attempt as WorkFailed naming operation and cause; a requirement that expects a fault declares it"
+    why: A failed operation never reaches its effect, so a window after it is meaningless
+  - id: q-publication-fact
+    what: "This pull request builds the general expected fact hold; the event core pull request pushes the applied publication over the pool wire"
+    why: Backend topology stays untouched; node 9b replaces the push later
+  - id: q-proof
+    what: "The three work requirements seen red (decided 2026-11-26): ASYNC-2, FACT-1 and FACT-2 each fail with the tick hold removed; GAME-S2 stays a sessions requirement and proves no hold"
+    why: GAME-S2, the earlier choice, passed with the hold removed
+  - id: detekt-concurrency
+    what: "Approved: a detekt config beside observability.yml for engine main sources"
+    why: Makes every escape from the count visible
+  - id: wiring-only-rule
+    what: "Dropped: no rule that HostedRuntimeHost.messaging and sharedArtifacts are read only in EngineWiring"
+    why: The host hands runtimes only the counted session and counted shared artifacts, so every read of them is counted; the ways to escape the count are threads and waits, which concurrency.yml flags
+  - id: production-jobs
+    what: "Build the drain and the gauge here, test first: a gauge on the count, a bounded drain in ArtifactHost before shutdown and rollout, the bound from config, logging what still ran"
+    why: The design record named them as present while neither was built; a drain must name what it left, so the count keeps its items in a concurrent set
+  - id: watchdog
+    what: "One watchdog at the oldest open entry's deadline replaces a 1 s timer per item"
+    why: Every engine task is counted now; open work is in begin order with one threshold, so the oldest is always due first
+  - id: drain-scope
+    what: "Per runtime: each item records the runtime that began it; a rollout drains only the leaving runtimes' items, shutdown drains all; the host total, the gauge and the game count stay host wide"
+    why: A busy sibling runtime made a rollout wait out the bound for work the rollout does not replace
+  - id: detekt-main-gate
+    what: "check runs detektMain. Every finding is fixed at its cause: real concepts where a long parameter list hid one, a site suppression with a one line reason where a composition root, the authoring DSL or a generated SDK entry point truly takes them, no baseline entry and no ignoreDefaultParameters; println goes through one console writer per playtest module; generated/ksp is excluded like skirout; the unused remappingContent is deleted"
+    why: LongParameterList needs type resolution, so plain detekt never ran it and no baseline could hold it
+  - id: cells-outcome
+    what: "Merge close to as it is (decided 2026-11-27): keep the tick hold while a window reads state, since it fixes a real deadlock today; build no read budget, no fault link per Paper and no pacing gate flip, since cells delete or replace them; the real product case for the hold and a Typewriter fact producer come with the crossing's release rules"
+    why: The game harness moves to owned cells with scripted time; nothing more is built on the parts cells delete
+  - id: loader-own-work
+    what: "The loader counts its own work as the host's work of no runtime: its tasks on the host's counting dispatcher, its file operations on the host's counted io, its own messaging through counted sessions; a thread blocked on an outside event waits uncounted; concurrency.yml covers loader sources"
+    why: The crossing must see every outbound call, and the loader's work ran uncounted on Dispatchers.IO
+  - id: engine-scope-failure
+    what: "Fail loud: a deployment scope whose work throws makes ReloadableEngineRuntime report unhealthy with the cause, so the rollout replaces it through the existing health path; the scope keeps its plain job"
+    why: A part failing in the offered scope otherwise died silently while the engine reported healthy
+  - id: paper-ready
+    what: "A Paper serves attempts only once it is ready (decided 2026-11-28, option 1): its first rollout reached active and no counted work is open. The playtest plugin reports it as one message, paper_ready, which the cells design reuses for its Booting to Ready step; it applies to every Paper the pool boots or restarts, shared and own. A Paper not ready within its own limit names what it still waited for; an own Paper is lost, a shared Paper fails the game. The 1 s hung limit stays. Every counted host task carries the name of what it does"
+    why: "CI's e2e game run hung: QUIT-6's own Paper staged its engine (2.7 s of class definition under the coverage agent) while its attempt ran, so the staging hung the attempt; the hung player then stayed out of the pool for good (gap C, left to cells)"
+  - id: nats-connect-counted
+    what: "The registrar's NATS connect stays on the host's counted scope (decided 2026-11-28)"
+    why: "Its slow slices are class initialization (generated route tables, registrar telemetry) under the coverage agent, and NATS.kt connects by suspending, so no thread waits on an outside event; 2a's model counts it, and with readiness none of it overlaps an attempt"
+  - id: proof-scope
+    what: "A (decided 2026-11-29): the record and the pull request claim what the tests prove, the framework's PlayerWork hold; the end to end engine proof is a non goal, delivered with event core (#580) and the cells harness; the cells design carries the requirement that a broken attempt can never stall the run, an own Paper loading the engine included"
+    why: The independent review found ASYNC-2, FACT-1 and FACT-2 run without Typewriter, and no suite covers an own Paper staging the engine since the suite split
+  - id: counted-sessions-only
+    what: "B (decided 2026-11-29): the loader service hands out a HostedConnection per ready generation, whose communicator and buckets are reachable only as a session counted in the work it is taken for; shared artifacts come counted in the work they are for (sharedArtifacts(realm, work), or the Realm's over a counted session); communicatorFor, bucketsFor and every counted(...) call site are gone. Amended 2026-11-29: each shared artifact read counts once on both host kinds; over messaging, HostedConnection.sharedArtifacts(connections, realm, work) retries over the connection's own uncounted parts, so the whole read, its retries on a busy receiver or a replaced connection and the pauses between them, is one item of the work that made it, which fails only if the read gives up"
+    why: "Forgetting a counted(...) call left work uncounted with no error; taking the work source at the source keeps each runtime's own attribution (drain-scope) with one registrar request per generation, where counted views at the service would have counted a runtime's operations twice. Counting each try failed the attempt on a busy try the next try recovered, and left the pauses between tries uncounted, so a tick could run while the read was still underway; one item per read holds the tick until the read is done and fails only on a real failure, and building it inside the work package keeps every uncounted session unreachable"
+  - id: registrar-io-from-the-caller
+    what: "Decided 2026-11-29 (neither moving the work model nor service-sdk depending on loader-api): the service SDK takes how it reaches outside its process from its caller, ServiceIo with the HTTP transport, a wrap of the transport its own messaging goes through, and its file io; the loader hands it a JdkHttpTransport counted around each whole exchange, its own messaging counted as the host's work, and the host's counted io; the communicators the registrar lends out stay unwrapped for HostedConnection to count per work; service-sdk comes under concurrency.yml's loader rules. Amended 2026-11-29 (option 3 of the registrar research): all registrar work counts for its own subject, WorkSubject("service", "registrar"), no Minecraft player's, set in one place: HostServiceIo for its HTTP and its own messaging whatever coroutine runs them (the NATS client's own included), and the service scope the loader starts it on for its dispatcher slices; the drain and the gauge keep counting it, and engine staging after a rotation stays host work"
+    why: "The registrar's HTTP ran uncounted between suspension and response, and its own NATS requests ran on an uncounted communicator; the work model stays in loader-api, so the SDK holds no work concept and has no uncounted default. Counted for every subject, a slow token exchange during an authorization rotation, a failed heartbeat or a retried try would hold every claimed player's ticks and fail every running attempt, though no registrar work changes game state; a subject of its own keeps it in the host's drain and gauge while the bridge counts it for no player"
+  - id: host-rollouts-in-production
+    what: "A (decided 2026-11-29): HostRollouts stays in loader-api and the loader's Paper plugin registers it in production"
+    why: "It is the host's own readiness signal, its first rollout reaching active, not a test hook: the test plugin's readiness waits on it today, and the cells harness's Booting to Ready step next"
+  - id: rollout-drops-leaving-hosts
+    what: "The Realm's rollout coordinator drops a host that leaves and lets it pick up the projection when it returns (decided 2026-11-28, option A); built in its own pull request (#588), merged before this one, which this one is rebased on"
+    why: "Readiness showed that a restart case's Paper, which stops seconds after its engine activates, held the coordinator for up to 5 minutes plus a rollback, so later Papers of the Realm never got an engine; the same gap holds for a production Paper that leaves during a rollout"
+
+open: []
+
+slices:
+  - id: count
+    what: InFlightWork, counted host views, counting dispatcher, session subjects
+    evidence: [EngineWorkTest.kt, HostWorkTest.kt]
+  - id: framework
+    what: Away players stay claimed, work by UUID or for no player, WorkFailed
+    evidence: [StepPolicyTest.kt, WorkLedgerTest.kt, WorkRequirements.kt]
+  - id: bridge
+    what: PlaytestTypewriter plugin shipped in the runtimes/paper game suite
+    evidence: [WorkPlayersTest.kt, WorkCountingTest.kt]
+  - id: expected-fact
+    what: expectFact and PlayerWork.factHappened
+    evidence: [WorkRequirements.kt]
+  - id: game-s2
+    what: GAME-S2 checks that a player who quits and rejoins keeps their session and when it began, held by the shared Paper's engine
+    evidence: [PaperSessionRequirements.kt, SessionReadTest.kt]
+  - id: end-order
+    what: Observers hear an item's end before the count drops, also when one throws
+    evidence: [InFlightWorkTest.kt]
+  - id: production-jobs
+    what: The typewriter.work.in_flight gauge and the bounded drain before shutdown and rollout, bound from TYPEWRITER_WORK_DRAIN
+    evidence: [GaugeTest.kt, WorkDrainTest.kt, ArtifactHostWorkTest.kt, HostRolloutParticipantTest.kt, LoaderSettingsTest.kt]
+  - id: watchdog
+    what: One watchdog at the oldest open entry's deadline
+    evidence: [WorkLedgerTest.kt]
+  - id: drain-scope
+    what: Each staged runtime counts through its own view of the host; a rollout drains only the leaving projection's runtimes
+    evidence: [WorkDrainTest.kt, InFlightWorkTest.kt, HostRolloutParticipantTest.kt]
+  - id: engine-scope-failure
+    what: A part that throws in the deployment scope makes the engine deployment report unhealthy with its cause, and leaves its stack trace in telemetry
+    evidence: [EngineScopeFailureTest.kt]
+  - id: reading-between-ticks
+    what: While a window reads its state checks between two ticks, no tick runs on its Paper; its due barriers still go out
+    evidence: [StepPolicyTest.kt]
+  - id: loader-own-work
+    what: The loader's tasks, file operations and own messaging count as the host's own work
+    evidence: [LoaderWorkTest.kt]
+  - id: counted-sessions-only
+    what: The loader hands out messaging and shared artifacts only counted in the work they are for, each shared artifact read once, retries and pauses included
+    evidence: [HostWorkTest.kt, SessionRuntimeHostsTest.kt]
+  - id: registrar-io-from-the-caller
+    what: The registrar's HTTP exchanges, own requests, file operations and tasks count as the host's own work, for the registrar's own subject
+    evidence: [HostWorkTest.kt, LoaderWorkTest.kt, RegistrarMessagingRuntimeTest.kt, RegistrarKoinModuleTest.kt]
+  - id: named-host-tasks
+    what: Each counted host task is named after what it does, a staging after its projection, so a hung report says it without Paper logs
+    evidence: [LoaderWorkTest.kt, HostRolloutParticipantTest.kt]
+  - id: paper-ready
+    what: Players join a Paper only once it reported ready; a Paper not ready within its limit names what it waited for
+    evidence: [OwnPaperTest.kt, SharedPaperTest.kt, ReadinessTest.kt, HostRolloutParticipantTest.kt]
+  - id: detekt-main-gate
+    what: check runs detektMain and every project passes it without new baseline entries
+    evidence: [basic-conventions gradle script]
+
+next: merge; the game harness moves to owned cells with scripted time, where the counted dispatcher and transport become the crossing

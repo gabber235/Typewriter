@@ -9,12 +9,12 @@ import com.typewritermc.protocol.transport.generated.serviceShutdown
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.contract.EventContract
 import com.typewritermc.services.libs.communicator.contract.WatchMessage
-import com.typewritermc.services.libs.communicator.contract.initialRequest
 import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import com.typewritermc.services.libs.communicator.nats.NatsConnectionState
 import com.typewritermc.services.libs.communicator.nats.NatsLifecycleResult
 import com.typewritermc.services.libs.communicator.nats.NatsMessageTransport
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
+import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.services.libs.http.core.ServiceHttpClient
 import com.typewritermc.services.libs.registrar.BindingObservation
 import com.typewritermc.services.libs.registrar.BindingStatus
@@ -81,19 +81,37 @@ private fun NatsConnectionState.toRuntimeConnectivity(): RuntimeConnectivity =
         NatsConnectionState.Disconnected, NatsConnectionState.ShuttingDown -> RuntimeConnectivity.DISCONNECTED
     }
 
+/** The cached credentials a NATS connection authenticates with: a failed connect invalidates both, closure clears both. */
+internal class CredentialCaches(
+    private val accessTokens: AccessTokenCache,
+    private val sentinel: SentinelCache,
+) {
+    suspend fun invalidate() {
+        accessTokens.invalidate()
+        sentinel.invalidate()
+    }
+
+    suspend fun clear() {
+        accessTokens.clear()
+        sentinel.clear()
+    }
+}
+
 /**
  * Adapts NATS lifecycle and service protocol operations to registrar contracts.
  *
  * It maps binding, heartbeat, and shutdown failures without conflating unknown protocol variants with transient
- * connectivity. Closure shuts down NATS and clears authentication caches.
+ * connectivity. The registrar's own requests and events go through [own], the connection as its caller's messaging
+ * wraps it; [communicator] is the same connection unwrapped, lent out for each borrower to wrap. Closure shuts down
+ * NATS and clears the [credentials].
  */
 internal class TypewriterRegistrarRuntime(
     override val communicator: Communicator,
+    private val own: Communicator,
     override val buckets: com.typewritermc.services.libs.communicator.kv.KeyValueBuckets,
     private val service: ServiceRouteScope,
     private val nats: NatsLifecycle,
-    private val accessTokens: AccessTokenCache,
-    private val sentinel: SentinelCache,
+    private val credentials: CredentialCaches,
 ) : RegistrarRuntime {
     private val queryBindingContract = service.serviceBindingQuery
     private val ensureLeaseContract = service.registrationLeaseEnsure
@@ -109,19 +127,19 @@ internal class TypewriterRegistrarRuntime(
     override suspend fun reconnectForBoundPermissions() = lifecycle(MessagingOperation.REAUTHORIZE) { nats.reconnect() }
 
     override suspend fun queryBinding(): RuntimeResult<BindingStatus> =
-        when (val result = communicator.request(queryBindingContract.initialRequest(), service, QueryServiceBindingRequest())) {
+        when (val result = own.request(queryBindingContract.initial, service, QueryServiceBindingRequest())) {
             is CommunicationResult.Failure -> messaging(MessagingOperation.BINDING_QUERY, result.error.cause)
             is CommunicationResult.Success -> mapQueryBinding(result.value)
         }
 
     override suspend fun ensureRegistrationLease(): RuntimeResult<RegistrationLeaseResult> =
-        when (val result = communicator.request(ensureLeaseContract, service, EnsureRegistrationLeaseRequest())) {
+        when (val result = own.request(ensureLeaseContract, service, EnsureRegistrationLeaseRequest())) {
             is CommunicationResult.Failure -> messaging(MessagingOperation.REGISTRATION_LEASE, result.error.cause)
             is CommunicationResult.Success -> mapRegistrationLease(result.value)
         }
 
     override fun watchBinding(): Flow<RuntimeResult<BindingObservation>> =
-        communicator
+        own
             .watch(queryBindingContract, service, QueryServiceBindingRequest())
             .map { result ->
                 when (result) {
@@ -153,8 +171,7 @@ internal class TypewriterRegistrarRuntime(
         if (nats.shutdown() is NatsLifecycleResult.Failure) {
             failures += RegistrarStopFailure.Runtime(RuntimeStopOperation.CLOSE_FAILED)
         }
-        accessTokens.clear()
-        sentinel.clear()
+        credentials.clear()
         return if (failures.isEmpty()) RuntimeCloseResult.Success else RuntimeCloseResult.Failure(failures)
     }
 
@@ -169,8 +186,7 @@ internal class TypewriterRegistrarRuntime(
                 return RuntimeResult.Failure(failure.failure)
             }
         if (result is NatsLifecycleResult.Success) return RuntimeResult.Success(Unit)
-        accessTokens.invalidate()
-        sentinel.invalidate()
+        credentials.invalidate()
         val cause = (result as NatsLifecycleResult.Failure).error.cause
         val auth = generateSequence(cause as Throwable?) { it.cause }.filterIsInstance<RegistrarAuthenticationException>().firstOrNull()
         return RuntimeResult.Failure(
@@ -182,7 +198,7 @@ internal class TypewriterRegistrarRuntime(
         contract: EventContract<ServiceRouteScope, E>,
         event: E,
         operation: MessagingOperation,
-    ) = when (val result = communicator.publish(contract, service, event)) {
+    ) = when (val result = own.publish(contract, service, event)) {
         is CommunicationResult.Success -> RuntimeResult.Success(Unit)
         is CommunicationResult.Failure -> messaging(operation, result.error.cause)
     }
@@ -296,19 +312,20 @@ class TypewriterRegistrarRuntimeFactory(
     private val telemetry: ServiceTelemetry,
     private val propagators: ContextPropagators,
     private val clock: TimeSource,
+    private val ownMessaging: (MessageTransport) -> MessageTransport,
 ) : RegistrarRuntimeFactory {
     override suspend fun create(
         credentials: IdentityCredentials,
         progress: RuntimeSetupProgressSink,
     ): RuntimeCreateResult {
         val exchanger =
-            AuthentikTokenExchanger(httpClient, configuration.oauthTokenUri, configuration.oauthClientId, configuration.oauthScopes)
-        val access = AccessTokenCache(credentials, exchanger, clock, configuration.accessTokenRefreshSkew)
+            AuthentikTokenExchanger(httpClient, configuration.oauth.tokenUri, configuration.oauth.clientId, configuration.oauth.scopes)
+        val access = AccessTokenCache(credentials, exchanger, clock, configuration.timing.accessTokenRefreshSkew)
         val sentinel =
             SentinelCache(
                 TypewriterSentinelProvider(httpClient, configuration.sentinelCredentialsUri),
-                configuration.sentinelRefreshAfter,
-                configuration.sentinelMaximumStaleness,
+                configuration.timing.sentinelRefreshAfter,
+                configuration.timing.sentinelMaximumStaleness,
                 clock,
             )
         progress.report(RuntimeSetupProgress.ACQUIRING_ACCESS_TOKEN)
@@ -331,12 +348,12 @@ class TypewriterRegistrarRuntimeFactory(
         return RuntimeCreateResult.Success(
             TypewriterRegistrarRuntime(
                 communicator,
+                communicator.over(ownMessaging),
                 com.typewritermc.services.libs.communicator.kv
                     .NatsKeyValueBuckets(connection),
                 ServiceRouteScope(credentials.identity.serviceId.value),
                 ProductionNatsLifecycle(connection),
-                access,
-                sentinel,
+                CredentialCaches(access, sentinel),
             ),
         )
     }

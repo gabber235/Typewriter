@@ -9,15 +9,19 @@ import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseState
+import com.typewritermc.services.libs.communicator.kv.LeaseStore
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -47,19 +51,18 @@ class VirtualLeases(
         ahead: Duration = Duration.ZERO,
     ): LeaseHolder {
         val buckets = store.connect()
+        val recording = ContextRecordingBuckets(buckets, CoroutineName)
         val clock = store.clock(ahead)
         val leases =
             Leases(
                 holder = id,
-                buckets = MutableStateFlow(buckets),
-                bucketName = BUCKET,
-                codec = TextLeaseCodec,
+                store = LeaseStore(MutableStateFlow(recording), BUCKET, TextLeaseCodec),
                 timings = timings,
                 parent = store.scope,
                 clock = clock,
                 openTelemetry = telemetry.openTelemetry,
             )
-        return LeaseHolder(id, leases, buckets, clock)
+        return LeaseHolder(id, leases, buckets, recording, clock)
     }
 
     /** The live entry of [key], or null when there is none or no holder could read it. */
@@ -81,20 +84,32 @@ class VirtualLeases(
     }
 }
 
-/** One holder of a [VirtualLeases]; [buckets] is its way to the store and [clock] its own clock. */
+/**
+ * One holder of a [VirtualLeases]; [buckets] is its way to the store and [clock] its own clock. Its [writes] name the
+ * coroutine that made each, so a test sees which call's context a write ran in.
+ */
 class LeaseHolder(
     val id: String,
     val leases: Leases<String, String>,
     val buckets: ScriptedBuckets,
+    private val recording: ContextRecordingBuckets<CoroutineName>,
     private val clock: Clock,
 ) {
-    /** Claims [key] now on this holder's clock, keeping the value the key kept before, else [value]. */
+    /** Every create and update this holder made so far, with the name of the coroutine that made it. */
+    val writes: List<ContextWrite<CoroutineName>> get() = recording.writes
+
+    /** Claims [key] now on this holder's clock in [context], keeping the value the key kept before, else [value]. */
     fun claim(
         key: String,
         value: String = "first",
-    ) = leases.claim(key, clock.instant()) { previous -> (previous as? LeasePrevious.Kept)?.value ?: value }
+        context: CoroutineContext = EmptyCoroutineContext,
+    ) = leases.claim(key, clock.instant(), context) { previous -> (previous as? LeasePrevious.Kept)?.value ?: value }
 
-    fun release(key: String) = leases.release(key)
+    /** Releases [key] in [context]. */
+    fun release(
+        key: String,
+        context: CoroutineContext = EmptyCoroutineContext,
+    ) = leases.release(key, context)
 
     /** The holder stops as a crash would: no further write. */
     fun crash() = leases.close()
