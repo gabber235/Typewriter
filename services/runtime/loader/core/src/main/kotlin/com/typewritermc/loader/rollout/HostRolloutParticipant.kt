@@ -258,7 +258,7 @@ class HostRolloutParticipant(
         }
         val replacement = LocalParticipantState.Active(attempt, reference, staged.projection, baseline?.copy(retained = null))
         localState = replacement
-        monitorHealth(replacement)
+        becameActive(replacement)
         baseline?.retained?.projection?.close()
     }
 
@@ -326,7 +326,7 @@ class HostRolloutParticipant(
                 active.projection.close()
                 val restored = retained.copy(attempt = attempt, retained = null)
                 localState = restored
-                monitorHealth(restored)
+                becameActive(restored)
             }
 
             else -> {
@@ -347,9 +347,15 @@ class HostRolloutParticipant(
         }
     }
 
+    /** [active] just became the active projection: the host's rollouts hear it, once, and its health is watched. */
+    private suspend fun becameActive(active: LocalParticipantState.Active) {
+        listener.activated(active.reference)
+        monitorHealth(active)
+    }
+
+    /** Watches [active]'s health, from its activation or again after a rollback that failed left it active. */
     private suspend fun monitorHealth(active: LocalParticipantState.Active) {
         stopHealthMonitor()
-        listener.activated(active.reference)
         healthMonitor =
             scope.launch(CoroutineName("active projection health")) {
                 active.projection.health.collect { health ->

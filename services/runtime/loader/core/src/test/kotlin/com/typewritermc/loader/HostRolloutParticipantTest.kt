@@ -766,6 +766,22 @@ val HostRolloutParticipantTest by testSuite {
         }
     }
 
+    test("a rollback that fails leaves its projection active and announces no second activation of it") {
+        runTest {
+            val fixture = participantFixture(this)
+            val heard = mutableListOf<String>()
+            fixture.rollouts.observe(heard::add)
+            val (baseline, candidateAttempt, candidate) = fixture.candidateOverBaseline()
+            fixture.participant.apply(fixture.commit(candidateAttempt, candidate))
+            fixture.runtimes.last().failOn += "quiesce"
+
+            fixture.participant.apply(fixture.rollback(candidateAttempt, candidate, RollbackTarget.ProjectionWrapper(baseline)))
+
+            heard shouldContainExactly listOf(baseline.blob.value, candidate.blob.value)
+            fixture.participant.close()
+        }
+    }
+
     test(
         "an observer that attaches once a projection is active hears that projection at once, so it never waits for one that came before it",
     ) {

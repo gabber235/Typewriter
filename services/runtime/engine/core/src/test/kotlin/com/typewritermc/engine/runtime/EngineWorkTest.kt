@@ -4,9 +4,11 @@ import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.loader.api.work.testing.minecraftSubject
+import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -24,7 +26,7 @@ import kotlin.time.Duration.Companion.milliseconds
 val EngineWorkTest by testSuite {
     test("a task of an engine counts for the subjects of its coroutine from its dispatch until it ran") {
         val recorded = RecordedWork()
-        val scope = engineScope(recorded.runtime)
+        val scope = engineScope(recorded.runtime, OpenTelemetry.noop().serviceTelemetry("engine test"))
         val player = minecraftSubject("8d6c")
         val parked = CompletableDeferred<Continuation<Unit>>()
         val countWhileRunning = CompletableDeferred<Int>()
@@ -53,7 +55,7 @@ val EngineWorkTest by testSuite {
 
     test("a task on a narrowed view of an engine's dispatcher counts as well") {
         val recorded = RecordedWork()
-        val scope = engineScope(recorded.runtime)
+        val scope = engineScope(recorded.runtime, OpenTelemetry.noop().serviceTelemetry("engine test"))
         val narrowed = (scope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher).limitedParallelism(1)
 
         val job = scope.launch { withContext(narrowed + CoroutineName("narrowed")) {} }

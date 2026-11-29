@@ -13,6 +13,7 @@ import com.typewritermc.loader.api.HostedRuntimeEntrypoint
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.StagedHostedRuntime
+import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.koin.core.module.Module
@@ -67,7 +68,7 @@ class EngineDeployment(
                 acceptedKinds = EXECUTION_PROVIDER_KINDS,
                 parentClassLoader = requireNotNull(javaClass.classLoader),
             )
-        val deploymentScope = engineScope(context.host.work)
+        val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
         var wiring: EngineWiring? = null
         return try {
             val engine = EngineWiring(context, deploymentScope, kind).also { wiring = it }

@@ -2,14 +2,10 @@ package com.typewritermc.playtest.typewriter;
 
 import com.typewritermc.loader.api.HostRollouts;
 import com.typewritermc.loader.api.work.InFlightWork;
-import com.typewritermc.loader.api.work.WorkItem;
-import com.typewritermc.loader.api.work.WorkObserver;
 import com.typewritermc.playtest.plugin.PlayerWork;
 import com.typewritermc.playtest.plugin.ReadyHold;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -31,7 +27,7 @@ public final class PlaytestTypewriterPlugin extends JavaPlugin {
         if (work == null) throw new IllegalStateException("The Typewriter plugin registered no InFlightWork service.");
         HostRollouts activated = getServer().getServicesManager().load(HostRollouts.class);
         if (activated == null) throw new IllegalStateException("The Typewriter plugin registered no HostRollouts service.");
-        observing = work.observe(new Counting());
+        observing = work.observe(new WorkCounting(PlaytestTypewriterPlugin::playerWork));
         ReadyHold firstRollout = ReadyHold.take("Typewriter's first rollout to reach active");
         rollouts = activated.observe(projection -> firstRollout.release());
     }
@@ -46,23 +42,19 @@ public final class PlaytestTypewriterPlugin extends JavaPlugin {
         }
     }
 
-    /** Begins and ends the counted work of each item, on the thread that begins or ends the item. */
-    private static final class Counting implements WorkObserver {
-        private final Map<WorkItem, PlayerWork> counted = new ConcurrentHashMap<>();
+    /** Counts each piece of work as the framework's {@link PlayerWork} of its players. */
+    private static WorkCounter.Counted playerWork(Set<UUID> players, String name) {
+        PlayerWork work = players == null ? PlayerWork.server(name) : PlayerWork.begin(players, name);
+        return new WorkCounter.Counted() {
+            @Override
+            public void end() {
+                work.end();
+            }
 
-        @Override
-        public void began(WorkItem item) {
-            Set<UUID> players = WorkPlayers.of(item.getSubjects());
-            if (players == null) counted.put(item, PlayerWork.server(item.getName()));
-            else if (!players.isEmpty()) counted.put(item, PlayerWork.begin(players, item.getName()));
-        }
-
-        @Override
-        public void ended(WorkItem item, Throwable failure) {
-            PlayerWork work = counted.remove(item);
-            if (work == null) return;
-            if (failure == null) work.end();
-            else work.failed(failure);
-        }
+            @Override
+            public void failed(Throwable cause) {
+                work.failed(cause);
+            }
+        };
     }
 }

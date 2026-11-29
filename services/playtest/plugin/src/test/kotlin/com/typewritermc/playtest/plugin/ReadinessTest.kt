@@ -58,7 +58,8 @@ val ReadinessTest by testSuite {
         readiness.verdict(Readiness.LIMIT_NANOS - 1) shouldBe null
         readiness.verdict(Readiness.LIMIT_NANOS) shouldBe
             Readiness.Verdict(
-                "it still waited, 60 s after it started, for Typewriter's first rollout to reach active, and for its open work: " +
+                "it still waited, 60 s after it connected to the pool, for Typewriter's first rollout to reach active, " +
+                    "and for its open work: " +
                     "loader task registrar",
             )
     }
