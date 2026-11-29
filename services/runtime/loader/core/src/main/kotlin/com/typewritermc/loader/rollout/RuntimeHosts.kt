@@ -7,8 +7,9 @@ import com.typewritermc.loader.api.artifact.SharedArtifactAccess
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.work.HostWork
-import com.typewritermc.loader.work.counted
+import com.typewritermc.loader.work.HostedConnection
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,25 +32,26 @@ interface RuntimeHost :
 }
 
 /**
- * The views of one assignment's host: each counts the current session's outbound operations and the shared
- * artifacts' operations in [work] as its runtime's, and follows every session [follow] hands it until it closes.
+ * The views of one assignment's host: each takes its own session from the current connection and its own
+ * [sharedArtifacts], given its runtime's work and that session, so both count in [work] as its runtime's; it follows
+ * every connection [follow] hands it until it closes.
  */
 internal class SessionRuntimeHosts(
     override val work: HostWork,
-    private val sharedArtifacts: SharedArtifactAccess,
+    private val sharedArtifacts: (WorkSource, StateFlow<HostedMessagingSession?>) -> SharedArtifactAccess,
     private val openTelemetry: OpenTelemetry,
     private val publicationRetention: PublicationBlobRetention?,
 ) : RuntimeHosts {
     // One lock orders follow against open and close, so no view keeps a session the host already replaced.
     private val lock = Any()
     private val views = mutableSetOf<View>()
-    private var current: HostedMessagingSession? = null
+    private var current: HostedConnection? = null
 
-    /** Every open view now borrows [session], counted as its runtime's. */
-    fun follow(session: HostedMessagingSession?) =
+    /** Every open view now takes its session from [connection], counted as its runtime's. */
+    fun follow(connection: HostedConnection?) =
         synchronized(lock) {
-            current = session
-            views.forEach { it.follow(session) }
+            current = connection
+            views.forEach { it.follow(connection) }
         }
 
     override fun open(runtime: WorkRuntime): RuntimeHost =
@@ -66,12 +68,12 @@ internal class SessionRuntimeHosts(
         override val work: RuntimeWork = this@SessionRuntimeHosts.work.inFlight.of(runtime)
         private val session = MutableStateFlow<HostedMessagingSession?>(null)
         override val messaging: StateFlow<HostedMessagingSession?> = session.asStateFlow()
-        override val sharedArtifacts: SharedArtifactAccess = this@SessionRuntimeHosts.sharedArtifacts.counted(work)
+        override val sharedArtifacts: SharedArtifactAccess = this@SessionRuntimeHosts.sharedArtifacts(work, messaging)
         override val openTelemetry: OpenTelemetry get() = this@SessionRuntimeHosts.openTelemetry
         override val publicationRetention get() = this@SessionRuntimeHosts.publicationRetention
 
-        fun follow(current: HostedMessagingSession?) {
-            session.value = current?.counted(work)
+        fun follow(current: HostedConnection?) {
+            session.value = current?.session(work)
         }
 
         override fun close() {

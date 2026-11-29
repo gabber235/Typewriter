@@ -8,6 +8,7 @@ import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.artifact.testing.BLOB
 import com.typewritermc.loader.artifact.testing.REALM
 import com.typewritermc.loader.artifact.testing.answerMetadata
+import com.typewritermc.loader.testing.hostedConnection
 import com.typewritermc.loader.testing.hostedSession
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
@@ -28,13 +29,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
-/** What a runtime does through its host's messaging and shared artifacts counts as in flight work of the host. */
+/**
+ * What a runtime does through its host's messaging and shared artifacts counts as in flight work of the host: the loader
+ * hands out its messaging only as sessions counted in the work they are taken for.
+ */
 val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    test("each key value operation of a runtime counts for the subjects of its coroutine until it returns") {
+    test("each key value operation through a session of the loader's connection counts for the subjects of its coroutine until it returns") {
         NatsTestServer.startWithJetStream().use { server ->
             onBroker(server.url) {
                 val recorded = RecordedWork()
-                val session = hostedSession(FakeMessageTransport()).copy(buckets = buckets()).counted(recorded.runtime)
+                val session = hostedConnection(FakeMessageTransport(), buckets()).session(recorded.runtime)
                 val player = minecraftSubject("8d6c")
 
                 val written =
@@ -61,8 +65,8 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         NatsTestServer.startWithJetStream().use { server ->
             onBroker(server.url) {
                 val recorded = RecordedWork()
-                val reachable = hostedSession(FakeMessageTransport()).copy(buckets = buckets()).counted(recorded.runtime)
-                val unreachable = hostedSession(FakeMessageTransport()).counted(recorded.runtime)
+                val reachable = hostedConnection(FakeMessageTransport(), buckets()).session(recorded.runtime)
+                val unreachable = hostedConnection(FakeMessageTransport()).session(recorded.runtime)
 
                 val bucket = (reachable.buckets.ensure(KeyValueBucketDeclaration("sessions", 1.seconds)) as KeyValueOpen.Opened).bucket
                 bucket.create("taken", byteArrayOf(1), 60.seconds)
@@ -76,10 +80,10 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         }
     }
 
-    test("a request through a runtime's communicator counts until its reply is back, and fails its item when it fails") {
+    test("a request through a session of the loader's connection counts until its reply is back, and fails its item when it fails") {
         val recorded = RecordedWork()
         val transport = FakeMessageTransport()
-        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedSession(transport).counted(recorded.runtime)))
+        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(recorded.runtime)))
         transport.answerMetadata()
 
         access.metadata(BLOB.digest) shouldBe BlobResult.Success(BLOB)

@@ -9,7 +9,6 @@ import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.deployment.PrimaryEngineTarget
 import com.typewritermc.loader.deployment.RealmLoaderIntent
-import com.typewritermc.loader.work.counted
 import com.typewritermc.protocol.transport.ServiceRouteScope
 import com.typewritermc.protocol.transport.generated.hostExecutionReport
 import com.typewritermc.protocol.transport.generated.hostExecutionWatch
@@ -65,8 +64,8 @@ class BackendArtifactHostAssignmentSource(
             .flatMapLatest { snapshot ->
                 val ready = snapshot.state as? RegistrarState.Ready ?: return@flatMapLatest emptyFlow()
                 val communicator =
-                    when (val result = service.communicatorFor(ready.connectionGeneration)) {
-                        is RegistrarResult.Success -> result.value.counted(work)
+                    when (val result = service.connectionFor(ready)) {
+                        is RegistrarResult.Success -> result.value.session(work).communicator
                         is RegistrarResult.Failure -> return@flatMapLatest emptyFlow()
                     }
                 flow {

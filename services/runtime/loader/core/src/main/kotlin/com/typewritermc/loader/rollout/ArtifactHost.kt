@@ -8,6 +8,8 @@ import com.typewritermc.loader.api.HOST_API_VERSION
 import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
+import com.typewritermc.loader.api.artifact.SharedArtifactAccess
+import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.artifact.ArtifactInboxReconciler
 import com.typewritermc.loader.artifact.DigestProtectionState
 import com.typewritermc.loader.artifact.FileCandidateRepository
@@ -24,7 +26,7 @@ import com.typewritermc.loader.deployment.RealmLoaderIntent
 import com.typewritermc.loader.deployment.ResolutionResult
 import com.typewritermc.loader.deployment.resolveDeployment
 import com.typewritermc.loader.work.HostWork
-import com.typewritermc.loader.work.counted
+import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.services.libs.communicator.router.CommunicatorRouter
 import com.typewritermc.services.libs.communicator.router.RouterResult
@@ -39,6 +41,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -126,7 +129,7 @@ class ArtifactHost(
             telemetry = service.telemetry,
         )
     private val lifecycle = Mutex()
-    private var latestSession: HostedMessagingSession? = null
+    private var latestConnection: HostedConnection? = null
     private val execution =
         HostExecutionOwner { assignment -> AssignmentRuntime(assignment) }
     private val desiredExecution = MutableStateFlow<DesiredHostExecution?>(null)
@@ -150,18 +153,10 @@ class ArtifactHost(
                         try {
                             lifecycle.withLock {
                                 val state = service.states.value.state
-                                val session =
-                                    (state as? RegistrarState.Ready)?.let {
-                                        HostedMessagingSession(
-                                            id = it.connectionGeneration,
-                                            organizationId = it.session.binding.organizationId,
-                                            communicator = service.communicatorFor(it.connectionGeneration).requireSuccess(),
-                                            buckets = service.bucketsFor(it.connectionGeneration).requireSuccess(),
-                                        )
-                                    }
-                                if (session == null && !state.invalidatesHostedMessagingSession()) return@withLock
-                                latestSession = session
-                                execution.replaceSession(session)
+                                val connection = (state as? RegistrarState.Ready)?.let { service.connectionFor(it).requireSuccess() }
+                                if (connection == null && !state.invalidatesHostedMessagingSession()) return@withLock
+                                latestConnection = connection
+                                execution.replaceSession(connection)
                             }
                             break
                         } catch (failure: Throwable) {
@@ -185,7 +180,7 @@ class ArtifactHost(
                         try {
                             lifecycle.withLock {
                                 if (execution.isApplied(desired) && pendingAuthorizationReleases.isEmpty() &&
-                                    !execution.needsReport(desired, latestSession?.id)
+                                    !execution.needsReport(desired, latestConnection?.id)
                                 ) {
                                     return@withLock
                                 }
@@ -208,8 +203,8 @@ class ArtifactHost(
                                     if (!execution.isApplied(desired)) replaceExecution(desired)
                                     releasePendingAuthorization()
                                     if (desiredExecution.value == desired) {
-                                        execution.report(desired, latestSession?.id) { observation ->
-                                            executionReporter.report(observation, requireNotNull(latestSession).counted(work.inFlight))
+                                        execution.report(desired, latestConnection?.id) { observation ->
+                                            executionReporter.report(observation, requireNotNull(latestConnection).session(work.inFlight))
                                         }
                                     }
                                 }
@@ -234,17 +229,11 @@ class ArtifactHost(
         }
         val ready = service.states.value.state as? RegistrarState.Ready
         if (ready != null) {
-            latestSession =
-                HostedMessagingSession(
-                    id = ready.connectionGeneration,
-                    organizationId = ready.session.binding.organizationId,
-                    communicator = service.communicatorFor(ready.connectionGeneration).requireSuccess(),
-                    buckets = service.bucketsFor(ready.connectionGeneration).requireSuccess(),
-                )
+            latestConnection = service.connectionFor(ready).requireSuccess()
         } else if (pendingAuthorizationReleases.isNotEmpty()) {
             error("Authorization rotation did not produce a ready session.")
         }
-        execution.apply(desired, latestSession)
+        execution.apply(desired, latestConnection)
     }
 
     private suspend fun releasePendingAuthorization() {
@@ -263,7 +252,7 @@ class ArtifactHost(
             work.drain("shutdown", service.telemetry)
             execution.close()
             releasePendingAuthorization()
-            latestSession = null
+            latestConnection = null
         }
         inboxJob?.cancelAndJoin()
         assignmentJob = null
@@ -280,8 +269,7 @@ class ArtifactHost(
         override val assignment: ArtifactHostAssignment,
     ) : HostAssignmentRuntime {
         private val telemetry = service.telemetry
-        private val localShared =
-            if (RuntimePlacement.REALM in assignment.roles) service.sharedArtifacts(assignment.realmId.value) else null
+        private val realmHost = RuntimePlacement.REALM in assignment.roles
 
         @Volatile
         override var status: ParticipantStatus? = null
@@ -293,14 +281,15 @@ class ArtifactHost(
             } else {
                 null
             }
-        private val mutableMessaging = MutableStateFlow<HostedMessagingSession?>(null)
-        private val sharedArtifacts = localShared ?: ReconnectingSharedArtifactAccess(assignment.realmId.value, mutableMessaging)
 
-        /** The host as each staged runtime sees it, following the current session. */
-        private val runtimeHosts = SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention)
+        /** The host's own session on the current connection, its every outbound operation counted as the host's own work. */
+        private val ownMessaging = MutableStateFlow<HostedMessagingSession?>(null)
 
-        // The host's own reads of shared artifacts, to stage projections, count as its own work.
-        private val ownSharedArtifacts = sharedArtifacts.counted(work.inFlight)
+        /** The host as each staged runtime sees it, each taking its own session from the current connection. */
+        private val runtimeHosts = SessionRuntimeHosts(work, ::sharedArtifacts, service.openTelemetry, publicationRetention)
+
+        // The host's own reads of shared artifacts, to stage, serve and maintain them, count as its own work.
+        private val ownSharedArtifacts = sharedArtifacts(work.inFlight, ownMessaging)
         private val projections = BlobProjectionRepository(ownSharedArtifacts)
         private val participant =
             AssignmentPlace(serviceId, assignment, workDirectory).let { place ->
@@ -329,7 +318,9 @@ class ArtifactHost(
         private var router: CommunicatorRouter? = null
         private var coordinator: Job? = null
         private val maintenance: Job? =
-            localShared?.let {
+            if (!realmHost) {
+                null
+            } else {
                 scope.launch(CoroutineName("artifact maintenance")) {
                     while (true) {
                         maintainArtifacts()
@@ -340,22 +331,37 @@ class ArtifactHost(
                 }
             }
 
-        override suspend fun replaceSession(session: HostedMessagingSession?) {
-            if (mutableMessaging.value?.id == session?.id && (session != null || router == null)) return
+        /**
+         * The shared artifacts of this assignment's Realm as [work] reaches them, each operation counted in it: a
+         * Realm host's own store, or the Realm's over [messaging], a session counted in [work].
+         */
+        private fun sharedArtifacts(
+            work: WorkSource,
+            messaging: StateFlow<HostedMessagingSession?>,
+        ): SharedArtifactAccess =
+            if (realmHost) {
+                service.sharedArtifacts(assignment.realmId.value, work)
+            } else {
+                ReconnectingSharedArtifactAccess(assignment.realmId.value, messaging)
+            }
+
+        override suspend fun replaceSession(connection: HostedConnection?) {
+            if (ownMessaging.value?.id == connection?.id && (connection != null || router == null)) return
             coordinator?.cancelAndJoin()
             coordinator = null
             router?.stop()?.requireSuccess("replace")
             router = null
-            mutableMessaging.value = null
+            ownMessaging.value = null
             runtimeHosts.follow(null)
-            router = session?.let { createRouter(it.counted(work.inFlight)) }
+            val own = connection?.session(work.inFlight)
+            router = own?.let(::createRouter)
             router?.start()?.requireSuccess("start")
-            mutableMessaging.value = session
-            runtimeHosts.follow(session)
+            ownMessaging.value = own
+            runtimeHosts.follow(connection)
             coordinator =
-                session?.takeIf { rolloutState != null }?.let { current ->
+                own?.takeIf { rolloutState != null }?.let { current ->
                     scope.launch(CoroutineName("deployment coordination")) {
-                        coordinateDeployments(current.counted(work.inFlight), requireNotNull(rolloutState))
+                        coordinateDeployments(current, requireNotNull(rolloutState))
                     }
                 }
         }
@@ -375,7 +381,7 @@ class ArtifactHost(
                         participant = participant,
                     ).register(this, artifactAddress)
                     if (RuntimePlacement.REALM in assignment.roles) {
-                        StableRealmArtifactRoutes(sharedArtifacts).register(this, artifactAddress)
+                        StableRealmArtifactRoutes(ownSharedArtifacts).register(this, artifactAddress)
                     }
                 }
             return session.communicator.createRouter(routes, scope)
@@ -429,7 +435,7 @@ class ArtifactHost(
             coordinator = null
             router?.stop()?.requireSuccess("stop")
             router = null
-            mutableMessaging.value = null
+            ownMessaging.value = null
             runtimeHosts.follow(null)
             participant.close()
         }
@@ -441,7 +447,7 @@ class ArtifactHost(
             ) { span ->
                 val current = rolloutState?.committed()
                 val previous = rolloutState?.previous()
-                val shared = requireNotNull(localShared).catalog()
+                val shared = ownSharedArtifacts.catalog()
                 val accepted = candidates.candidates()
                 val projectionDigests =
                     buildSet {

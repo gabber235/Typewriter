@@ -10,6 +10,7 @@ import com.typewritermc.imprint.VersionConstraint
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.rollout.ArtifactHost
 import com.typewritermc.loader.rollout.ArtifactHostAssignmentSource
@@ -68,15 +69,16 @@ class StartupLoaderService(
 
     override suspend fun start(): Nothing = error("The bootstrap owns service startup.")
 
-    override suspend fun communicatorFor(connectionGeneration: Long): Nothing = error("No messaging session is needed.")
-
-    override suspend fun bucketsFor(connectionGeneration: Long): Nothing = error("No messaging session is needed.")
+    override suspend fun connectionFor(ready: RegistrarState.Ready): Nothing = error("No messaging session is needed.")
 
     override suspend fun rotateAuthorization(): Nothing = error("No assignment is applied.")
 
     override suspend fun releaseAuthorizationRotation(connectionGeneration: Long): Nothing = error("No authorization was rotated.")
 
-    override fun sharedArtifacts(realmId: String): Nothing = error("No runtime is assigned.")
+    override fun sharedArtifacts(
+        realmId: String,
+        work: WorkSource,
+    ): Nothing = error("No runtime is assigned.")
 
     override suspend fun stop(): RegistrarStopResult = RegistrarStopResult.Success
 }

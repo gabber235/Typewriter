@@ -38,21 +38,32 @@ import kotlin.time.Duration
 import kotlin.time.TimeMark
 
 /**
- * This session with every outbound operation of its communicator and its buckets counted in [work], from its start
- * until its result is back in the calling coroutine. Inbound deliveries do not count here; their handling counts at
- * the dispatcher that runs it.
+ * One ready messaging connection of the loader's service, generation [id] of [organizationId]'s binding. Its
+ * communicator and buckets are reachable only as a [session] counted in the work it is taken for, so no outbound
+ * operation of the loader or a runtime it hosts escapes the count.
  */
-fun HostedMessagingSession.counted(work: WorkSource): HostedMessagingSession =
-    copy(
-        communicator = communicator.counted(work),
-        buckets = CountedBuckets(buckets, work),
-    )
-
-/** This communicator with every outbound operation of its transport counted in [work], as [counted] counts a session's. */
-fun Communicator.counted(work: WorkSource): Communicator = over { CountedTransport(it, work) }
+class HostedConnection(
+    val id: Long,
+    val organizationId: String,
+    private val communicator: Communicator,
+    private val buckets: KeyValueBuckets,
+) {
+    /**
+     * This connection as a session whose every outbound operation of its communicator and its buckets counts in
+     * [work], from its start until its result is back in the calling coroutine. Inbound deliveries do not count here;
+     * their handling counts at the dispatcher that runs it.
+     */
+    fun session(work: WorkSource): HostedMessagingSession =
+        HostedMessagingSession(
+            id = id,
+            organizationId = organizationId,
+            communicator = communicator.over { CountedTransport(it, work) },
+            buckets = CountedBuckets(buckets, work),
+        )
+}
 
 /** This access with every operation counted in [work], from its start until its result is back in the calling coroutine. */
-fun SharedArtifactAccess.counted(work: WorkSource): SharedArtifactAccess = CountedSharedArtifacts(this, work)
+internal fun SharedArtifactAccess.counted(work: WorkSource): SharedArtifactAccess = CountedSharedArtifacts(this, work)
 
 /**
  * Counts [operation] as item [name] for the subjects of the calling coroutine. A result [failure] names a cause for, or

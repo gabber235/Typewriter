@@ -1,12 +1,12 @@
 package com.typewritermc.loader.testing
 
-import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.rollout.ArtifactHostAssignment
 import com.typewritermc.loader.rollout.DesiredHostExecution
 import com.typewritermc.loader.rollout.ExecutionRevision
 import com.typewritermc.loader.rollout.HostAssignmentRuntime
 import com.typewritermc.loader.rollout.RealmId
+import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.services.libs.registrar.ServiceId
 import skirout.service.v1.rollout.ParticipantStatus
 
@@ -22,7 +22,7 @@ class TestRuntime(
     var failClose = false
     var closeCalls = 0
 
-    override suspend fun replaceSession(session: HostedMessagingSession?) = Unit
+    override suspend fun replaceSession(connection: HostedConnection?) = Unit
 
     override suspend fun close() {
         closeCalls++
