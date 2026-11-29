@@ -73,43 +73,63 @@ internal class RelationReads(
         }
 
     /**
-     * The occurrence through which the current owner holds [subject], authored on the owner side. A captured origin
-     * occurrence of an ownership relation wins, so a drag from one of several memberships of one owner moves that one.
-     * A subject held by more than one owner reads as unowned, so it has none.
+     * The owners of [subject]: the first end of every judged link of an ownership relation into it, whichever end holds
+     * the link. One definition for structure findings, owner reads and moves, so a stored link the judgement rejects
+     * makes no owner anywhere.
+     */
+    fun owners(subject: ResourceId): List<ResourceId> {
+        val ownership = catalog.ownershipRelationIds
+        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it)) }
+        return projections
+            .filter { it.contract in ownership && it.second == subject }
+            .map { it.first }
+            .distinct()
+    }
+
+    /**
+     * The occurrence through which the one owner of [subject] holds it: one the owner authors, or else the subject's own
+     * field naming the owner. A captured origin occurrence of that ownership wins, so a drag from one of several
+     * memberships of one owner moves that one. A subject with no owner or more than one has none.
      */
     fun ownership(
         subject: ResourceId,
         origin: OperationOrigin = OperationOrigin(),
     ): LinkOccurrence? {
-        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it)) }
-        val memberships = memberships(subject)
-        if (memberships.distinctBy { it.source }.size > 1) return null
+        val owner = owners(subject).singleOrNull() ?: return null
+        val held = links.values.filter { it.isOwnershipBetween(owner, subject) }
         val membership =
-            origin.occurrences.singleOrNull { it.target.resource == subject && it.holdsOwnership() }
-                ?: memberships.singleOrNull()
+            origin.occurrences.singleOrNull { it in held }
+                ?: held.filter { it.source == owner }.singleOrNull()
+                ?: held.singleOrNull()
                 ?: return null
         require(links[membership.id] == membership) { "The source ownership changed" }
         observe(membership)
         return membership
     }
 
-    /** How many resources hold [subject] through an owner side ownership link. */
-    fun ownerCount(subject: ResourceId): Int = memberships(subject).distinctBy { it.source }.size
-
-    private fun memberships(subject: ResourceId): List<LinkOccurrence> =
-        links.values.filter { it.target.resource == subject && it.holdsOwnership() }
-
-    /** Whether this occurrence is the owner side of an ownership relation. */
-    private fun LinkOccurrence.holdsOwnership(): Boolean {
+    /** Whether this occurrence links [owner] and [subject] through an ownership relation, from either end. */
+    private fun LinkOccurrence.isOwnershipBetween(
+        owner: ResourceId,
+        subject: ResourceId,
+    ): Boolean {
         val relation = contract(id.endpoint)
-        return relation.ownsResources && id.endpoint == relation.first.id
+        if (!relation.ownsResources) return false
+        return if (id.endpoint == relation.first.id) {
+            source == owner && target.resource == subject
+        } else {
+            source == subject && target.resource == owner
+        }
     }
 
-    /** The occurrence on [subject]'s inverse field that points at an owner of [membership]'s relation, if it has one. */
+    /**
+     * The occurrence on [subject]'s inverse field that points at an owner of [membership]'s relation, if it has one; a
+     * membership the subject holds is that field already.
+     */
     fun memberSource(
         subject: ResourceId,
         membership: LinkOccurrence,
     ): LinkOccurrence? {
+        if (membership.source == subject) return membership
         val inverse = membership.target.opposite ?: return null
         val relation = contract(membership.id.endpoint)
         val endpoint = if (relation.first.id == membership.id.endpoint) relation.second.id else relation.first.id

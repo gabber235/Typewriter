@@ -103,6 +103,13 @@ abstract class AuthoringRelationIndex with _$AuthoringRelationIndex {
   List<skir.ResourceId> ownedBy(skir.ResourceId owner) =>
       children[owner] ?? const [];
 
+  /// The one owner of [resource]: the first end of every ownership link into
+  /// it, whichever end holds the link, as the Realm counts them. More than one
+  /// owner reads as none, as it does everywhere; the realm reports it as a
+  /// finding that blocks publish.
+  skir.ResourceId? ownerOf(skir.ResourceId resource) =>
+      parents[resource]?.singleOrNull;
+
   AuthoringOwnershipPath ownerPath(skir.ResourceId resource) {
     final path = <skir.ResourceId>[];
     final visited = <skir.ResourceId>{resource};
@@ -115,11 +122,9 @@ abstract class AuthoringRelationIndex with _$AuthoringRelationIndex {
           problem: localProblems.join("\n"),
         );
       }
-      final owners = parents[current] ?? const <skir.ResourceId>[];
-      // More than one owner reads as none, as it does everywhere; the realm
-      // reports it as a finding that blocks publish.
-      if (owners.length != 1) return AuthoringOwnershipPath(owners: path);
-      current = owners.single;
+      final owner = ownerOf(current);
+      if (owner == null) return AuthoringOwnershipPath(owners: path);
+      current = owner;
       if (!visited.add(current)) {
         return AuthoringOwnershipPath(
           owners: path,

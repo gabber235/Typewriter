@@ -357,18 +357,17 @@ extension CreatedResourcePlacement on AuthoringEdit {
     if (original == null) return;
     final document = toDocument();
     final relations = document.relations;
-    final parents = relations.parents[request.id] ?? const <skir.ResourceId>[];
-    // A resource with more than one owner reads as unowned, as it does
-    // everywhere; the realm reports it as a finding that blocks publish.
-    final siblings = parents.length != 1
-        ? document.entries.values
-              .where(
-                (entry) =>
-                    entry.content.configuration.definition ==
-                    request.configuration.definition,
-              )
-              .map((entry) => entry.id)
-        : relations.children[parents.single] ?? const <skir.ResourceId>[];
+    final siblings = switch (relations.ownerOf(request.id)) {
+      final owner? => relations.ownedBy(owner),
+      null =>
+        document.entries.values
+            .where(
+              (entry) =>
+                  entry.content.configuration.definition ==
+                  request.configuration.definition,
+            )
+            .map((entry) => entry.id),
+    };
     final rect = const GraphIncrementalPlacer()
         .placeGroup(
           obstacles: [

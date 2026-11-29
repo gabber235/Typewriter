@@ -6,6 +6,7 @@ import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.completeRecord
+import com.typewritermc.realm.testing.link
 import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.links
 import com.typewritermc.realm.testing.operationPreparation
@@ -49,7 +50,9 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * Ownership over a catalog whose members are held only by their owner's collection, like keyframes in a segment. They
- * have no inverse field to relink, so their owner candidates and moves go through the owners' own bindings.
+ * have no inverse field to relink, so their owner candidates and moves go through the owners' own bindings. A member
+ * that does have an inverse field has the owner that field names; a collection that lists it while the field names
+ * another owner holds a broken link, not a second owner.
  */
 val OwnershipRulesTest by testSuite {
     val first = ResourceId(value = "first")
@@ -256,6 +259,29 @@ val OwnershipRulesTest by testSuite {
 
             blockers shouldContain Blocker(loose.value, "owner_required")
             blockers shouldNotContain Blocker(root.value, "owner_required")
+        }
+    }
+
+    test("a member whose own parent field names another owner than the collection listing it has that one owner everywhere") {
+        val child = ResourceId(value = "child")
+        val seed =
+            mapOf(
+                first to node(children = childItems(child)),
+                second to node(),
+                child to node(parent = link(PARENT_SECOND, second)),
+            )
+        RealmFixture.of(nodeCatalog(parentRelation(families = OWNERSHIP_FAMILY)), seed).use { realm ->
+            realm.blockers().filter { it.resource == child.value }.map { it.code } shouldNotContain "multiple_immediate_owners"
+            realm
+                .commit {
+                    val preparation = operationPreparation(listOf(child), name = "mixed")
+                    preparation.ownerOf(child.toResourceId()) shouldBe second.toResourceId()
+                    // Moving it onto the owner it already has changes nothing.
+                    preparation.move(listOf(child.toResourceId()), second.toResourceId(), null)
+                }.shouldBeCommitted()
+
+            realm.resources.getValue(child).link("parent") shouldBe second
+            realm.resources.getValue(second).links("children") shouldBe emptyList()
         }
     }
 }
