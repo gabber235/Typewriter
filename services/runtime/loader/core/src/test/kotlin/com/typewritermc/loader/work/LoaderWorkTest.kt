@@ -1,12 +1,19 @@
 package com.typewritermc.loader.work
 
+import com.typewritermc.loader.HostServiceIo
+import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.artifact.testing.BLOB
 import com.typewritermc.loader.rollout.testing.Backend
+import com.typewritermc.loader.testing.ClosableHttpTransport
+import com.typewritermc.loader.testing.IDENTITY_REQUEST
 import com.typewritermc.loader.testing.withIdleHost
+import com.typewritermc.services.libs.communicator.address.MessageAddress
+import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
+import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
@@ -24,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -99,5 +107,28 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                 host.stop()
             }
         }
+    }
+
+    test("everything the host's service does outside its process counts as the host's own work: HTTP, its messages and its files") {
+        val recorded = RecordedWork()
+
+        HostServiceIo(HostWork(recorded.work, 1.seconds), ClosableHttpTransport()).use { host ->
+            host.service.http.execute(IDENTITY_REQUEST)
+            host.service.messaging(FakeMessageTransport()).publish(OutboundMessage(MessageAddress.of("registrar.binding"), byteArrayOf()))
+            withContext(host.service.files) {}
+        }
+
+        recorded.events.filterIsInstance<WorkEvent.Began>().map { it.name.substringBefore(' ') } shouldContainExactly
+            listOf("http", "publish", "loader")
+        recorded.events.filterIsInstance<WorkEvent.Ended>().size shouldBe 3
+        recorded.runtimes shouldContainExactly listOf(null, null, null)
+    }
+
+    test("closing the host's service io closes its HTTP transport") {
+        val http = ClosableHttpTransport()
+
+        HostServiceIo(HostWork(InFlightWork(), 1.seconds), http).close()
+
+        http.closed shouldBe true
     }
 }
