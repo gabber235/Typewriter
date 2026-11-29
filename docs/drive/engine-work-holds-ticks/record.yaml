@@ -117,6 +117,12 @@ decided:
   - id: proof-scope
     what: "A (decided 2026-11-29): the record and the pull request claim what the tests prove, the framework's PlayerWork hold; the end to end engine proof is a non goal, delivered with event core (#580) and the cells harness; the cells design carries the requirement that a broken attempt can never stall the run, an own Paper loading the engine included"
     why: The independent review found ASYNC-2, FACT-1 and FACT-2 run without Typewriter, and no suite covers an own Paper staging the engine since the suite split
+  - id: counted-sessions-only
+    what: "B (decided 2026-11-29): the loader service hands out a HostedConnection per ready generation, whose communicator and buckets are reachable only as a session counted in the work it is taken for; shared artifacts come counted in the work they are for (sharedArtifacts(realm, work), or the Realm's over a counted session); communicatorFor, bucketsFor and every counted(...) call site are gone"
+    why: "Forgetting a counted(...) call left work uncounted with no error; taking the work source at the source keeps each runtime's own attribution (drain-scope) with one registrar request per generation, where counted views at the service would have counted a runtime's operations twice"
+  - id: host-rollouts-in-production
+    what: "A (decided 2026-11-29): HostRollouts stays in loader-api and the loader's Paper plugin registers it in production"
+    why: "It is the host's own readiness signal, its first rollout reaching active, not a test hook: the test plugin's readiness waits on it today, and the cells harness's Booting to Ready step next"
   - id: rollout-drops-leaving-hosts
     what: "The Realm's rollout coordinator drops a host that leaves and lets it pick up the projection when it returns (decided 2026-11-28, option A); built in its own pull request (#588), merged before this one, which this one is rebased on"
     why: "Readiness showed that a restart case's Paper, which stops seconds after its engine activates, held the coordinator for up to 5 minutes plus a rollback, so later Papers of the Realm never got an engine; the same gap holds for a production Paper that leaves during a rollout"
@@ -160,6 +166,9 @@ slices:
   - id: loader-own-work
     what: The loader's tasks, file operations and own messaging count as the host's own work
     evidence: [LoaderWorkTest.kt]
+  - id: counted-sessions-only
+    what: The loader hands out messaging and shared artifacts only counted in the work they are for
+    evidence: [HostWorkTest.kt, SessionRuntimeHostsTest.kt]
   - id: named-host-tasks
     what: Each counted host task is named after what it does, a staging after its projection, so a hung report says it without Paper logs
     evidence: [LoaderWorkTest.kt, HostRolloutParticipantTest.kt]
