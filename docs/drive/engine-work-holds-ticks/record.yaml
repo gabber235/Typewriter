@@ -120,6 +120,9 @@ decided:
   - id: counted-sessions-only
     what: "B (decided 2026-11-29): the loader service hands out a HostedConnection per ready generation, whose communicator and buckets are reachable only as a session counted in the work it is taken for; shared artifacts come counted in the work they are for (sharedArtifacts(realm, work), or the Realm's over a counted session); communicatorFor, bucketsFor and every counted(...) call site are gone"
     why: "Forgetting a counted(...) call left work uncounted with no error; taking the work source at the source keeps each runtime's own attribution (drain-scope) with one registrar request per generation, where counted views at the service would have counted a runtime's operations twice"
+  - id: registrar-io-from-the-caller
+    what: "Decided 2026-11-29 (neither moving the work model nor service-sdk depending on loader-api): the service SDK takes how it reaches outside its process from its caller, ServiceIo with the HTTP transport, a wrap of the transport its own messaging goes through, and its file io; the loader hands it a JdkHttpTransport counted around each whole exchange, its own messaging counted as the host's work, and the host's counted io; the communicators the registrar lends out stay unwrapped for HostedConnection to count per work; service-sdk comes under concurrency.yml's loader rules"
+    why: "The registrar's HTTP ran uncounted between suspension and response, and its own NATS requests ran on an uncounted communicator; the work model stays in loader-api, so the SDK holds no work concept and has no uncounted default"
   - id: host-rollouts-in-production
     what: "A (decided 2026-11-29): HostRollouts stays in loader-api and the loader's Paper plugin registers it in production"
     why: "It is the host's own readiness signal, its first rollout reaching active, not a test hook: the test plugin's readiness waits on it today, and the cells harness's Booting to Ready step next"
@@ -169,6 +172,9 @@ slices:
   - id: counted-sessions-only
     what: The loader hands out messaging and shared artifacts only counted in the work they are for
     evidence: [HostWorkTest.kt, SessionRuntimeHostsTest.kt]
+  - id: registrar-io-from-the-caller
+    what: The registrar's HTTP exchanges, own requests and file operations count as the host's own work
+    evidence: [HostWorkTest.kt, RegistrarMessagingRuntimeTest.kt, RegistrarKoinModuleTest.kt]
   - id: named-host-tasks
     what: Each counted host task is named after what it does, a staging after its projection, so a hung report says it without Paper logs
     evidence: [LoaderWorkTest.kt, HostRolloutParticipantTest.kt]
