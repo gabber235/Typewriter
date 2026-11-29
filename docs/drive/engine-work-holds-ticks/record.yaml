@@ -28,7 +28,7 @@ pieces:
         taught: Covers every path traced on features/v1 and node 4's branch
         state: picked
         why: Exact by construction; attribution only affects blame and settle speed; a detekt rule makes every escape visible
-        evidence: [HostWorkTest.kt, EngineWorkTest.kt, SESSION-13]
+        evidence: [HostWorkTest.kt, EngineWorkTest.kt, SessionKeeperTest.kt SESSION-14]
   - id: count-owner
     status: done
     open: none
@@ -146,7 +146,7 @@ slices:
     what: expectFact and PlayerWork.factHappened
     evidence: [WorkRequirements.kt]
   - id: game-s2
-    what: GAME-S2 checks that a quit and a rejoin write the session key, on its revision
+    what: GAME-S2 checks that a player who quits and rejoins keeps their session and when it began, held by the shared Paper's engine
     evidence: [PaperSessionRequirements.kt, SessionReadTest.kt]
   - id: end-order
     what: Observers hear an item's end before the count drops, also when one throws
