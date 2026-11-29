@@ -90,8 +90,8 @@ class RealmCheckRuntime(
     private val closing: CompletableJob = Job()
     private val instances = linkedMapOf<CheckInstanceId, InstanceState>()
 
-    // The instances each resource root discovered, and the realm wide ones under REALM_GROUP.
-    private val groups = hashMapOf<Any, Set<CheckInstanceId>>()
+    // The instances each resource root discovered, and the realm wide ones.
+    private val groups = hashMapOf<CheckGroup, Set<CheckInstanceId>>()
 
     // Instances no longer discovered but kept outdated, since their rule's discovery did not finish.
     private val kept = linkedSetOf<CheckInstanceId>()
@@ -185,9 +185,7 @@ class RealmCheckRuntime(
                         // Every row may have changed: a resource root that holds no row now lost its instances.
                         val gone =
                             if (candidates.whole) {
-                                synchronized(
-                                    lock,
-                                ) { groups.keys.filterIsInstance<ValueLocation>() }
+                                synchronized(lock) { groups.keys.filterIsInstance<CheckGroup.Root>().map(CheckGroup.Root::at) }
                             } else {
                                 emptyList()
                             }
@@ -252,8 +250,8 @@ class RealmCheckRuntime(
                 val finished = kept.filter { it.rule !in incomplete }
                 kept -= finished.toSet()
                 finished.forEach { id -> instances.remove(id)?.let { removed += id } }
-                discovered.forEach { (root, subjects) -> removed += regroup(root, subjects, incomplete) }
-                removed += regroup(REALM_GROUP, realm.subjects, incomplete)
+                discovered.forEach { (root, subjects) -> removed += regroup(CheckGroup.Root(root), subjects, incomplete) }
+                removed += regroup(CheckGroup.Realm, realm.subjects, incomplete)
                 removed
             }
         if (removed.isNotEmpty()) mutableFindingChanges.tryEmit(Unit)
@@ -265,7 +263,7 @@ class RealmCheckRuntime(
      * is kept outdated while its rule is in [incomplete], and removed otherwise. Called under the lock.
      */
     private fun regroup(
-        group: Any,
+        group: CheckGroup,
         subjects: List<CheckSubject>,
         incomplete: Set<RuleId>,
     ): List<CheckInstanceId> {
@@ -287,9 +285,15 @@ class RealmCheckRuntime(
 
     private companion object {
         val PASS_FAILED = ErrorSlug.of("realm-check-pass-failed")
+    }
 
-        /** The group of the realm wide instances, beside the resource roots. */
-        val REALM_GROUP = Any()
+    /** What discovered a group of check instances: one resource root, or the realm wide discovery. */
+    private sealed interface CheckGroup {
+        data class Root(
+            val at: ValueLocation,
+        ) : CheckGroup
+
+        data object Realm : CheckGroup
     }
 
     private class InstanceState(
