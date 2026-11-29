@@ -1,0 +1,139 @@
+# docs/drive/session-keeper-interleavings/record.yaml: the working state of the sessions topic PR.
+goal: >
+  Split the SessionKeeper and its tests out of PR 580 onto features/v1: test keeper ordering and
+  compare and set semantics deterministically (virtual time and a fake bucket, or better), keep one or
+  two contract tests on real NATS with long windows, and carry the keeper fixes 580's flakes found.
+
+pieces:
+  - id: guarantees
+    status: done
+    tries:
+      - id: v1-keeper
+        what: v1 keeper as is
+        taught: >
+          A quit gives up on any conflict, also one caused by its own cut off refresh; a take retries
+          over whatever it reads last, so a late take displaces the engine the player moved to; a damaged
+          value under the session key throws out of the take and the session never starts.
+        state: dropped
+        why: real bugs, found by 580's flakes
+      - id: take-yields-on-takeover
+        what: 580's rule (9fe1972486), a take lets the session go once a third engine wrote after its first read
+        taught: >
+          Two concurrent takes from the same base revision: when the take with the older report lands
+          first, the engine the player is on now lets go for good.
+        state: dropped
+        why: displaces the current engine under concurrent takes
+      - id: losing-take-waits
+        what: a take that loses waits for the key to be free; a quit writes a left marker
+        state: dropped
+        why: the maintainer chose newest connect wins (option B)
+      - id: connect-stamp
+        what: each claim carries the instant of its connection on the holder's clock; the newer claim wins, ties by holder id
+        taught: one rule for every read (first read, after a conflict, on a refresh conflict); no waiting state
+        state: picked
+        why: decided by the maintainer on 2026-11-24
+        evidence: [services/platform/messaging/src/test/kotlin/com/typewritermc/services/libs/communicator/kv/LeasesTest.kt]
+  - id: natskt-retry
+    status: done
+    tries:
+      - id: fork-fix
+        what: publish retries only no responders; timeouts and cancellation propagate
+        taught: before the fix a conflict sent 3 publishes, a timeout took 15 s with 3 sends, a cancelled caller failed with a JetStreamException
+        state: picked
+        evidence: [gabber235/nats.kt PR 1, tag v0.9.2-typewriter.3, PublishRetryTest in the fork]
+      - id: inbox-race
+        what: a JetStream request waits until the persistent inbox share's collector attached before it publishes
+        taught: >
+          a first get on a fresh bucket handle could lose its reply under CI load and end in the 5 s request timeout;
+          the stack observer's read retry let one game tick span the 10 s vacancy, so GAME-S3 failed in CI
+        state: picked
+        evidence: [gabber235/nats.kt commit 0f909bb, tag v0.9.2-typewriter.4, its regression test, the observer reads once]
+  - id: lease-primitive
+    status: done
+    tries:
+      - id: leases
+        what: Leases<H : Comparable<H>, V> in services/platform/messaging; SessionKeeper is one lease per session
+        state: picked
+        why: decided by the maintainer on 2026-11-24; mirrors and demand follow the same pattern (live-data.md)
+  - id: test-approach
+    status: done
+    tries:
+      - id: virtual-time-memory-bucket
+        what: rules on virtual time over a memory bucket; one contract suite on memory and real NATS; generated schedules; one real NATS session story
+        state: picked
+        why: decided by the maintainer on 2026-11-24
+
+decided:
+  - id: split
+    what: Split PR 580 into topic PRs onto features/v1; this is the sessions PR.
+    why: approved by the maintainer on 2026-11-24
+  - id: newest-connect-wins
+    what: >
+      Option B, newest connect wins. SessionEntry gains a required connected timestamp from the engine clock
+      at connect; equal stamps break by engine id; a stamp read beyond a small bound ahead is logged and counted.
+      No waiting state, no left marker.
+    why: engines share a machine or run NTP; two real connects are at least a server transfer apart
+  - id: lease
+    what: >
+      Extract Leases<H : Comparable<H>, V> now in services/platform/messaging, generic over the holder id, with
+      SessionKeeper as its first user; build only what the records decide.
+  - id: natskt
+    what: Fix the fork first; the maintainer reviews, pushes and tags; then bump nats in this PR.
+  - id: kit
+    what: >
+      Grow the kit with MemoryKeyValueBuckets, ScriptedBuckets and KeyValueBucketContract on memory and real NATS. One
+      kit per stack (leases, sessions, panel) takes a KeyValueStore: memory on virtual time or the real broker, so the
+      virtual cases and the broker stories share every step (decided 2026-11-26).
+  - id: vacant-sessions
+    what: >
+      A quit leaves the session vacant: alive for its engine kind's vacancy so a server move or a rejoin takes it over,
+      but held by nobody. The lease entry carries a closed state, held or vacant; holders() lists only held entries.
+      The session's 10 s is no longer called a grace.
+    why: holding and the session's lifetime are two things (maintainer, 2026-11-25)
+  - id: refresh-finds-vacant
+    what: >
+      A refresh that conflicts and finds the key vacant has lost it for good: a newer claim took the key and let it go,
+      so the holder it took the key from never writes it again. A property of every lease.
+    why: decided by the maintainer on 2026-11-25
+  - id: one-observable-set
+    what: >
+      Each engine kind supplies its sessions as one observable set, OnlineSessions; the keeper claims each session
+      added, leaves each one removed vacant at once, and refreshes only what is still claimed. SessionReporter and its
+      events are gone. The panel's tabs keep their own deadlines, removed by one expiry loop PresenceSessions owns.
+    why: the engine's live session list is the one source, so a missed quit cannot keep a session alive (maintainer, 2026-11-25)
+  - id: connection-instants
+    what: >
+      OnlineSessions carries each session with the instant it connected, stamped by the engine kind where the
+      connection happens (Paper the player's own login instant, also for players already online at start; the panel a
+      tab's first heartbeat); Leases.claim takes the instant from its caller.
+    why: an engine that sees a join late, or reloads, must never claim as newer than a real later connection (maintainer, 2026-11-25)
+  - id: deployment-scope
+    what: >
+      Engine core offers the deployment's CoroutineScope as a Koin single; engine kind parts run their own work there
+      and never build a scope or dispatcher of their own.
+    why: all engine work runs on the engine's one dispatcher, so it can be counted (maintainer, 2026-11-25)
+  - id: session-since
+    what: >
+      A new session's since is its connection instant, the instant its claim carries; a session whose key expired while
+      the protagonist stayed connected begins again at the keeper's clock when it is written back; an existing entry
+      keeps its since. The lease value function gets one closed LeasePrevious (kept, expired, none), so it tells the cases apart.
+    why: a session begins when its protagonist connected, and the old one ended when its key expired (maintainer, 2026-11-26)
+
+open: []
+
+slices:
+  - id: kit-and-contract
+    tests: [KeyValueBucketContractTest, NatsKeyValueBucketTest]
+    status: green
+  - id: leases
+    tests: [LeasesTest]
+    status: green
+  - id: sessions-on-leases
+    tests: [SessionKeeperTest, SessionsOnNatsTest, EngineWiringTest, EngineDeploymentTest]
+    status: green
+  - id: engine-kind-sets
+    tests: [PresenceSessionsTest, PresenceOnNatsTest, PaperSessionRequirements]
+    status: green
+
+next: >
+  Answer review round 4, then the next review round on PR 585.

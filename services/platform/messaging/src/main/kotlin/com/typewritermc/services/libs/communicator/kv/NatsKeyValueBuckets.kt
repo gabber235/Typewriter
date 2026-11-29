@@ -70,8 +70,9 @@ class NatsKeyValueBuckets(
             try {
                 val entry = bucket.get(key)
                 when {
-                    // natskt 0.9.1 returns the broker's not found reply to a get of a missing key as an entry of
-                    // revision 0, which no stored entry has. Remove once natskt's key value get fails with not found.
+                    // natskt's key value get returns the broker's not found reply to a get of a missing key as an
+                    // entry of revision 0, which no stored entry has. Remove once natskt's key value get fails with
+                    // not found.
                     entry.revision == 0uL -> KeyValueRead.Absent
 
                     else -> entry.read()

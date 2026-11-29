@@ -140,7 +140,7 @@ State no player perceives, such as a record in a store, is checked inside a wind
 ```kotlin
 within(40.ticks) {
     state("Alex's session listed") { sessions.holder(alex) == engine }
-    never.state("Alex's session gone") { sessions.holder(alex) == null }
+    never.state("Alex's session gone") { sessions.entry(alex) == null }
 }
 ```
 
