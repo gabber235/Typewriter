@@ -12,12 +12,12 @@ import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.conflicts
-import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.Proposal
-import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.factKey
+import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog

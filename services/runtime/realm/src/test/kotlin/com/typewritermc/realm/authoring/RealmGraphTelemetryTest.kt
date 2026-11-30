@@ -44,7 +44,8 @@ val RealmGraphTelemetryTest by testSuite {
 
             val recorded = realm.telemetry.counts("typewriter.realm.graph_work", "realm.operation")
             // The commit's preparation judges the edit as a client's preview does, and the commit judges it again.
-            recorded.keys shouldBe setOf("preview.judge", "commit.judge", "view.install", "commit.bind", "commit.reply", "checks.pass", "state.reply")
+            recorded.keys shouldBe
+                setOf("preview.judge", "commit.judge", "view.install", "commit.bind", "commit.reply", "checks.pass", "state.reply")
             recorded.filterValues { it <= 0 }.keys.shouldBeEmpty()
         }
     }

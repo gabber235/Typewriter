@@ -123,12 +123,21 @@ val PreparedOperationLinksTest by testSuite {
                 farEnd =
                     LinkChange(
                         "another author adds a member to the same owner",
-                        EditIntent.createInsert(at = at(destination, "children"), after = null, item = linkItems(PARENT_FIRST, kept).single()),
+                        EditIntent.createInsert(
+                            at = at(destination, "children"),
+                            after = null,
+                            item = linkItems(PARENT_FIRST, kept).single(),
+                        ),
                     ),
             ) { move(listOf(subject).toResourceIds(), destination.toResourceId(), null) },
             PreparedOperationCase(
                 operation = "moving a resource while it gains a link of an unrelated relation",
-                catalog = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY), holdingRelation(OWNERSHIP_FAMILY), manyRelation()),
+                catalog =
+                    nodeCatalog(
+                        parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY),
+                        holdingRelation(OWNERSHIP_FAMILY),
+                        manyRelation(),
+                    ),
                 seed = moving,
                 subjects = listOf(subject),
                 reliedOn = emptyList(),

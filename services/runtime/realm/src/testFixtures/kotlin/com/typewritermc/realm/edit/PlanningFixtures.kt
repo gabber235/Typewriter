@@ -49,7 +49,11 @@ internal fun typeWorkOfAdding(children: Int): Long {
                         ),
                 )
             resolves.set(0)
-            view.propose(edit, GraphOperation.PREVIEW_JUDGE).shouldBeInstanceOf<Proposal.Accepted>().view.catalog.close()
+            view
+                .propose(edit, GraphOperation.PREVIEW_JUDGE)
+                .shouldBeInstanceOf<Proposal.Accepted>()
+                .view.catalog
+                .close()
             resolves.get()
         }
     }
@@ -70,7 +74,11 @@ internal fun judgeWorkOfAdding(children: Int): Long {
     val judged = AtomicLong()
     val recorder =
         GraphWorkRecorder { operation, work ->
-            if (operation == GraphOperation.COMMIT_JUDGE) work.counts().run { judged.addAndGet(computed + cleaned + dirtied + walked + read) }
+            if (operation ==
+                GraphOperation.COMMIT_JUDGE
+            ) {
+                work.counts().run { judged.addAndGet(computed + cleaned + dirtied + walked + read) }
+            }
         }
 
     return viewStore(nodeCatalog(parentRelation(families = OWNERSHIP_FAMILY)).lease(), seed, recorder = recorder).use { views ->
@@ -85,12 +93,14 @@ internal fun judgeWorkOfAdding(children: Int): Long {
                             EditIntent.createInsert(at = at(parent, "children"), after = null, item = ownedItem(added)),
                         ),
                 )
-            view.propose(adding(ResourceId(value = "warm")), GraphOperation.COMMIT_JUDGE)
+            view
+                .propose(adding(ResourceId(value = "warm")), GraphOperation.COMMIT_JUDGE)
                 .shouldBeInstanceOf<Proposal.Accepted>()
                 .view.catalog
                 .close()
             judged.set(0)
-            view.propose(adding(ResourceId(value = "added")), GraphOperation.COMMIT_JUDGE)
+            view
+                .propose(adding(ResourceId(value = "added")), GraphOperation.COMMIT_JUDGE)
                 .shouldBeInstanceOf<Proposal.Accepted>()
                 .view.catalog
                 .close()

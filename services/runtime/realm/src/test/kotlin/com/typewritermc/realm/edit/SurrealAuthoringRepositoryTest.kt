@@ -39,7 +39,6 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import java.math.BigInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -60,6 +59,7 @@ import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
+import java.math.BigInteger
 
 val SurrealAuthoringRepositoryTest by testSuite {
     val id = ResourceId(value = "quest")
@@ -410,7 +410,10 @@ val SurrealAuthoringRepositoryTest by testSuite {
     test("a save beside a link that is already broken commits, and the link stays as it was") {
         val broken = node(first = link(PAIR_FIRST, ghost))
         RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to broken)).use { realm ->
-            realm.commit(EditIntent.createSetValue(at = at(source, "label"), value = DataValue.StringValueWrapper("renamed"))).shouldBeCommitted()
+            realm
+                .commit(
+                    EditIntent.createSetValue(at = at(source, "label"), value = DataValue.StringValueWrapper("renamed")),
+                ).shouldBeCommitted()
 
             realm.resources.getValue(source) shouldBe broken.with("label", DataValue.StringValueWrapper("renamed"))
         }
@@ -438,8 +441,12 @@ val SurrealAuthoringRepositoryTest by testSuite {
     test("a save that breaks an already broken link another way is refused at that link and saves nothing") {
         RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node(first = link(PAIR_FIRST, ghost)), target to node())).use { realm ->
             realm
-                .expectRefused(EditIntent.createSetValue(at = at(source, "first"), value = linkValue(linkType(PAIR_FIRST).namedUse(), nowhere, target)))
-                .map { it.location to it.code } shouldContain (at(source, "first") to "unknown_endpoint")
+                .expectRefused(
+                    EditIntent.createSetValue(
+                        at = at(source, "first"),
+                        value = linkValue(linkType(PAIR_FIRST).namedUse(), nowhere, target),
+                    ),
+                ).map { it.location to it.code } shouldContain (at(source, "first") to "unknown_endpoint")
         }
     }
 

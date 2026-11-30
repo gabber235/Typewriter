@@ -37,7 +37,8 @@ internal fun AuthoringLease.operationObservation(working: WorkingObservation): A
     val overlay = root.derived(changed, removals, root.catalog, root.observationId)
     // A commit's replay refuses a misfiled declaration before its judgement; an overlay has no replay, so it does here.
     val misfiled = changed.flatMap { (id, record) -> record.misfiledDeclarations(id) }
-    val problems = misfiled + root.answers.counting(GraphOperation.OVERLAY_JUDGE) { work -> judgeSave(root, overlay, changed, work).problems }
+    val problems =
+        misfiled + root.answers.counting(GraphOperation.OVERLAY_JUDGE) { work -> judgeSave(root, overlay, changed, work).problems }
     require(problems.isEmpty()) { "An overlay holds values or links the realm refuses: $problems" }
     return overlay
 }

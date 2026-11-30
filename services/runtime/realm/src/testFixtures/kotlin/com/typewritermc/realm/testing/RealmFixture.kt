@@ -9,6 +9,7 @@ import com.typewritermc.operations.OperationOrigin
 import com.typewritermc.operations.PreparationChoices
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringSeed
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.InMemoryAuthoringViewStore
 import com.typewritermc.realm.authoring.PinnedReads
 import com.typewritermc.realm.authoring.RealmGraphTelemetry
@@ -16,16 +17,15 @@ import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
 import com.typewritermc.realm.edit.AuthoringMutationPlan
-import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.AuthoringStorage
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.edit.Proposal
-import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.edit.WorkingViewEditContext
+import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.realm.operation.RuntimeOperationPreparation
@@ -74,7 +74,8 @@ internal val SEED_SUBMISSION = SubmissionKey("fixture-seed")
 /** Saves [resources] as one write, as content no author committed. */
 internal fun SurrealAuthoringStorage.storeSeed(resources: Map<ResourceId, AuthoringRecord>) {
     if (resources.isEmpty()) return
-    val plan = AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
+    val plan =
+        AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
     persistAtomic(plan, SEED_SUBMISSION, request = "fixture-seed")
 }
 

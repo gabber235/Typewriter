@@ -495,7 +495,11 @@ class InMemoryAuthoringViewStore(
     override fun prepare(delta: AuthoringViewDelta): AuthoringView =
         read { before ->
             if (delta.catalog != null) {
-                require(delta.upsertedResources.keys.intersect(delta.removedResources).isEmpty())
+                require(
+                    delta.upsertedResources.keys
+                        .intersect(delta.removedResources)
+                        .isEmpty(),
+                )
                 createRoot(delta.catalog.retain(), before.resources + delta.upsertedResources - delta.removedResources).root
             } else {
                 before.derived(delta.upsertedResources, delta.removedResources, before.catalog.retain())
@@ -650,7 +654,10 @@ internal fun AuthoringView.derived(
         return viewOver(catalog, resources) { viewCatalog ->
             AuthoringView(viewCatalog, resources, links, observationId, linkSlices = slices, answers = answers)
         }
-    } catch (failure: Throwable) {
+    } catch (
+        // Any failure releases the catalog this view would have held, and the caller still sees it.
+        @Suppress("TooGenericExceptionCaught") failure: Throwable,
+    ) {
         if (catalog !== this.catalog) catalog.closeAfter(failure)
         throw failure
     }

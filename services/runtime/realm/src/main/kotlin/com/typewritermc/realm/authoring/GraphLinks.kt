@@ -131,7 +131,14 @@ internal fun CapturedAuthoringReads.judgeLink(
     }
     observeOccurrence(occurrence)
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
-    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog, recorder.structurallyValid(this))
+    return ResourceValueMapper.judgeLink(
+        occurrence,
+        oppositeAt,
+        known,
+        viewCatalog.relations,
+        typeCatalog,
+        recorder.structurallyValid(this),
+    )
 }
 
 /** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */

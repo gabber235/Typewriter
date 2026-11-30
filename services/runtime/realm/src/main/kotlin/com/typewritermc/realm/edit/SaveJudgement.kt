@@ -16,6 +16,7 @@ import com.typewritermc.realm.authoring.projectionKey
 import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.realm.formula.MisfitsOf
 import com.typewritermc.realm.formula.isWithin
+import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.namesDerivedKey
 import skirout.editor.v1.authoring.EditIntent
@@ -64,9 +65,15 @@ internal fun AuthoringView.propose(
             proposed.catalog.close()
             return Proposal.Refused(judgement.problems)
         }
-        return Proposal.Accepted(AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads), proposed)
-    } catch (failure: Throwable) {
-        runCatching { proposed.catalog.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+        return Proposal.Accepted(
+            AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads),
+            proposed,
+        )
+    } catch (
+        // Any failure releases the proposed view's catalog, and the caller still sees it.
+        @Suppress("TooGenericExceptionCaught") failure: Throwable,
+    ) {
+        listOf(proposed.catalog).closeAll(failure)
         throw failure
     }
 }
@@ -184,8 +191,18 @@ private class SaveJudge(
         val contract = contracts[projection.contract] ?: return false
         val ends =
             listOfNotNull(
-                projection.firstLocation?.let { LinkOccurrenceId(endpoint = contract.first.id, location = ValueLocation.of(projection.first, it)) },
-                projection.secondLocation?.let { LinkOccurrenceId(endpoint = contract.second.id, location = ValueLocation.of(projection.second, it)) },
+                projection.firstLocation?.let {
+                    LinkOccurrenceId(
+                        endpoint = contract.first.id,
+                        location = ValueLocation.of(projection.first, it),
+                    )
+                },
+                projection.secondLocation?.let {
+                    LinkOccurrenceId(
+                        endpoint = contract.second.id,
+                        location = ValueLocation.of(projection.second, it),
+                    )
+                },
             )
         return ends.any { it !in keys && afterReads.read(LinkJudgements.row(it))?.projection == projection }
     }
