@@ -306,7 +306,7 @@ class RealmFixture private constructor(
                 is Proposal.Accepted -> {
                     val plan = proposed.view.catalog.use { proposed.plan }
                     val relations = view.catalog.relations.mapTo(linkedSetOf()) { it.id }
-                    edit.copy(expectations = view.facts.requiredExpectations(edit, view.resources, relations, plan))
+                    edit.copy(expectations = view.facts.requiredExpectations(edit, relations, plan))
                 }
             }
         }

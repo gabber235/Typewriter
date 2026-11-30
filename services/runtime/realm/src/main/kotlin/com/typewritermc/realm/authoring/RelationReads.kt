@@ -59,11 +59,25 @@ internal class RelationReads(
         reads.observeInput(InputIdentity.Form(ValueLocation.of(id)))
     }
 
+    /**
+     * Records that [source] was read: its slot, and the links of its relation at each end in the direction it runs
+     * there, out of its first end and into its second. A link of the relation the other way at either end, such as an
+     * owner's own owner, decides nothing about it.
+     */
     fun observe(source: LinkOccurrence) {
-        val relation = contract(source.id.endpoint).id
+        val relation = contract(source.id.endpoint)
+        val fromFirst = source.id.endpoint == relation.first.id
         reads.observeInput(InputIdentity.Value(source.id.location))
-        reads.observeInput(InputIdentity.Incoming(source.source, relation, TraversalDirection.BOTH))
-        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation, TraversalDirection.BOTH))
+        reads.observeInput(
+            InputIdentity.Incoming(source.source, relation.id, if (fromFirst) TraversalDirection.FORWARD else TraversalDirection.REVERSE),
+        )
+        reads.observeInput(
+            InputIdentity.Incoming(
+                source.target.resource,
+                relation.id,
+                if (fromFirst) TraversalDirection.REVERSE else TraversalDirection.FORWARD,
+            ),
+        )
     }
 
     /** Bindings this resource declares for [endpoint]; the evidence is recorded as read before anyone inspects it. */
@@ -79,12 +93,8 @@ internal class RelationReads(
      * makes no owner anywhere.
      */
     fun owners(subject: ResourceId): List<ResourceId> {
-        val ownership = catalog.ownershipRelationIds
-        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
-        return projections
-            .filter { it.contract in ownership && it.second == subject }
-            .map { it.first }
-            .distinct()
+        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
+        return ownership().owners[subject].orEmpty()
     }
 
     /**
@@ -92,13 +102,29 @@ internal class RelationReads(
      * link. The mirror of [owners], so a stored link the judgement rejects owns nothing.
      */
     fun owned(owner: ResourceId): List<ResourceId> {
-        val ownership = catalog.ownershipRelationIds
-        ownership.forEach { reads.observeInput(InputIdentity.Incoming(owner, it, TraversalDirection.FORWARD)) }
-        return projections
-            .filter { it.contract in ownership && it.first == owner }
-            .map { it.second }
-            .distinct()
+        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(owner, it, TraversalDirection.FORWARD)) }
+        return ownership().owned[owner].orEmpty()
     }
+
+    /** Ownership projections by each end, built once per [revision], so a walk over many owners reads the graph once. */
+    private class Ownership(
+        val revision: Long,
+        val owners: Map<ResourceId, List<ResourceId>>,
+        val owned: Map<ResourceId, List<ResourceId>>,
+    )
+
+    private var ownershipIndex: Ownership? = null
+
+    private fun ownership(): Ownership =
+        ownershipIndex?.takeIf { it.revision == revision } ?: run {
+            val owning = catalog.ownershipRelationIds
+            val edges = projections.filter { it.contract in owning }
+            Ownership(
+                revision,
+                owners = edges.groupBy({ it.second }, { it.first }).mapValues { (_, it) -> it.distinct() },
+                owned = edges.groupBy({ it.first }, { it.second }).mapValues { (_, it) -> it.distinct() },
+            ).also { ownershipIndex = it }
+        }
 
     /**
      * The occurrence through which the one owner of [subject] holds it: one the owner authors, or else the subject's own

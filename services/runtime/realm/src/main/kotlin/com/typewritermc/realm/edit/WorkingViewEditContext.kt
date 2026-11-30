@@ -155,7 +155,6 @@ internal class WorkingViewEditContext(
         val required =
             baseline.facts.requiredExpectations(
                 edit,
-                baseline.resources,
                 baseline.catalog.relations.mapTo(linkedSetOf()) { it.id },
                 plan,
             )

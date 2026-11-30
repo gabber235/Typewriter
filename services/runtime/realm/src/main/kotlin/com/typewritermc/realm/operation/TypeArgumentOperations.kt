@@ -178,7 +178,6 @@ internal class DefaultTypeArgumentOperations(
         val required =
             root.facts.requiredExpectations(
                 witness,
-                root.resources,
                 root.catalog.relations.mapTo(linkedSetOf()) {
                     it.id
                 },

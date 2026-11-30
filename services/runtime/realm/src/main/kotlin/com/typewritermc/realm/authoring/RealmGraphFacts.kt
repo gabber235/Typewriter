@@ -18,7 +18,6 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
-import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -46,12 +45,6 @@ internal class RealmGraphFacts(
         val revision: Long,
     ) {
         val ownerCandidates = hashMapOf<ResourceId, List<ResourceId>>()
-        val owned: Map<ResourceId, List<ResourceId>> by lazy(LazyThreadSafetyMode.NONE) {
-            val owning = catalog.ownershipRelationIds
-            relations.projections
-                .filter { it.contract in owning }
-                .groupBy({ it.first }, { it.second })
-        }
     }
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
@@ -153,18 +146,11 @@ internal class RealmGraphFacts(
 
     /** [roots] and everything they own, transitively. */
     private fun ownershipClosure(roots: List<ResourceId>): Set<ResourceId> {
-        val owned = memo.owned
         val closure = linkedSetOf<ResourceId>()
         val pending = ArrayDeque(roots)
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
-            if (!closure.add(id)) continue
-            catalog.ownershipRelationIds.forEach {
-                relations.reads.observeInput(
-                    InputIdentity.Incoming(id, it, TraversalDirection.FORWARD),
-                )
-            }
-            owned[id].orEmpty().forEach(pending::add)
+            if (closure.add(id)) pending += relations.owned(id)
         }
         return closure
     }

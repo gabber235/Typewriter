@@ -18,8 +18,12 @@ val PreparedOperationLinksTest by testSuite {
     val owning = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY), holdingRelation(OWNERSHIP_FAMILY))
     val subject = ResourceId(value = "subject")
     val owner = ResourceId(value = "owner")
+    val destination = ResourceId(value = "destination")
+    val layout = ResourceId(value = "layout")
     val holder = ResourceId(value = "holder")
     val member = ResourceId(value = "member")
+    val loose = ResourceId(value = "loose")
+    val kept = ResourceId(value = "kept")
     val target = ResourceId(value = "target")
     val passer = ResourceId(value = "passer")
     val onward = ResourceId(value = "onward")
@@ -43,6 +47,7 @@ val PreparedOperationLinksTest by testSuite {
             holder to holder(),
             member to holder(),
         )
+    val moving = owned + mapOf(destination to node(), layout to layoutNode(), loose to node(), kept to holder())
 
     val cases =
         listOf(
@@ -75,6 +80,64 @@ val PreparedOperationLinksTest by testSuite {
                 check(ownerOf(subject.toResourceId()) == owner.toResourceId())
                 checkedSet(at(owner, "label"), DataValue.StringValueWrapper("the owner"))
             },
+            PreparedOperationCase(
+                operation = "moving a resource to another owner",
+                catalog = owning,
+                seed = moving,
+                subjects = listOf(subject),
+                reliedOn = listOf(subjectGainsHolder),
+                farEnd = subjectGainsMember,
+            ) { move(listOf(subject).toResourceIds(), destination.toResourceId(), null) },
+            PreparedOperationCase(
+                operation = "moving a resource onto a graph layout",
+                catalog = owning,
+                seed = moving,
+                subjects = listOf(subject),
+                reliedOn = listOf(subjectGainsHolder),
+                farEnd = subjectGainsMember,
+            ) { move(listOf(subject).toResourceIds(), layout.toResourceId(), null) },
+            PreparedOperationCase(
+                operation = "placing a moved resource among a graph layout's members",
+                catalog = owning,
+                seed = moving,
+                subjects = listOf(subject),
+                reliedOn =
+                    listOf(
+                        LinkChange(
+                            "the layout gains a held member",
+                            EditIntent.createSetValue(at = at(layout, "held"), value = linkList(HOLDING_FIRST, loose)),
+                        ),
+                    ),
+                farEnd =
+                    LinkChange(
+                        "the layout gains a holder",
+                        EditIntent.createSetValue(at = at(holder, "held"), value = linkList(HOLDING_FIRST, layout)),
+                    ),
+            ) { move(listOf(subject).toResourceIds(), layout.toResourceId(), null) },
+            PreparedOperationCase(
+                operation = "moving a resource into an owner another author adds a member to",
+                catalog = owning,
+                seed = moving,
+                subjects = listOf(subject),
+                reliedOn = emptyList(),
+                farEnd =
+                    LinkChange(
+                        "another author adds a member to the same owner",
+                        EditIntent.createInsert(at = at(destination, "children"), after = null, item = linkItems(PARENT_FIRST, kept).single()),
+                    ),
+            ) { move(listOf(subject).toResourceIds(), destination.toResourceId(), null) },
+            PreparedOperationCase(
+                operation = "moving a resource while it gains a link of an unrelated relation",
+                catalog = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY), holdingRelation(OWNERSHIP_FAMILY), manyRelation()),
+                seed = moving,
+                subjects = listOf(subject),
+                reliedOn = emptyList(),
+                farEnd =
+                    LinkChange(
+                        "the resource gains a link of an unrelated relation",
+                        EditIntent.createSetValue(at = at(subject, "manyFirst"), value = linkList(MANY_FIRST, kept)),
+                    ),
+            ) { move(listOf(subject).toResourceIds(), destination.toResourceId(), null) },
             PreparedOperationCase(
                 operation = "linking a resource to a target in an acyclic relation",
                 catalog = nodeCatalog(manyRelation(families = ACYCLIC_FAMILY)),

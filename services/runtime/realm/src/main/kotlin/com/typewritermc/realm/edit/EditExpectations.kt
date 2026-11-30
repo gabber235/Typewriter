@@ -3,7 +3,6 @@ package com.typewritermc.realm.edit
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
 import com.typewritermc.realm.authoring.AuthoringFacts
-import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unknownVariant
@@ -13,8 +12,6 @@ import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.TraversalDirection
-import skirout.editor.v1.type_catalog.AuthoringRecord
-import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -23,7 +20,6 @@ import skirout.kernel.v1.resource_id.ResourceId
 /** Derives mandatory guards independently of client supplied expectations. */
 internal fun AuthoringFacts.requiredExpectations(
     edit: PreparedEdit,
-    resources: Map<ResourceId, AuthoringRecord>,
     relations: Set<RelationId>,
     plan: AuthoringMutationPlan? = null,
 ): List<EditExpectation> {
@@ -51,7 +47,6 @@ internal fun AuthoringFacts.requiredExpectations(
         }
     }
 
-    val occurrences = ResourceValueMapper.discover(resources).associateBy { it.id }
     edit.intents.forEach { intent ->
         when (intent) {
             is EditIntent.CreateResourceWrapper -> {
@@ -87,10 +82,6 @@ internal fun AuthoringFacts.requiredExpectations(
                 path(intent.value.source.id.location)
                 expectValue(intent.value.source.id.location)
                 path(ValueLocation.of(intent.value.target))
-                links(
-                    intent.value.source.source,
-                )
-                links(intent.value.target)
                 when (val counterpart = intent.value.counterpart) {
                     null -> {
                         Unit
@@ -115,25 +106,15 @@ internal fun AuthoringFacts.requiredExpectations(
             is EditIntent.DisconnectRelationWrapper -> {
                 path(intent.value.location)
                 expectValue(intent.value.location)
-                links(
-                    intent.value.location.resource,
-                )
-                occurrences[intent.value]
-                    ?.target
-                    ?.resource
-
-                    ?.let(::links)
             }
 
             is EditIntent.RetagWrapper -> {
                 path(intent.value.at)
                 expectValue(intent.value.at)
-                links(intent.value.at.resource)
             }
 
             is EditIntent.ConfigureResourceWrapper -> {
                 expectResource(intent.value.resource)
-                links(intent.value.resource)
             }
 
             is EditIntent.SetTypesWrapper -> {
@@ -153,16 +134,14 @@ internal fun AuthoringFacts.requiredExpectations(
     }
     val delta = plan?.relations ?: RelationProjectionDelta(removals = emptyList(), created = emptyList())
     (delta.removals + delta.created).forEach { edge ->
-        links(edge.first)
-        links(edge.second)
         listOfNotNull(
             edge.firstLocation?.let { ValueLocation.of(edge.first, it) },
             edge.secondLocation?.let { ValueLocation.of(edge.second, it) },
         ).forEach { at ->
+            // A link inside a collection item guards that item alone, as an insert guards only its own place: two
+            // authors adding members to one collection both commit.
             path(at)
             expectValue(at)
-            val item = at.path.segments.indexOfLast { it is PathSegment.ItemWrapper }
-            if (item >= 0) expectValue(at.copy(path = ValuePath(segments = at.path.segments.take(item))))
         }
     }
     return required.toList()

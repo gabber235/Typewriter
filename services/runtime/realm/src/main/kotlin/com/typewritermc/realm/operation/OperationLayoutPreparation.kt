@@ -9,21 +9,17 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.authoring.TypedPosition
-import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.name
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.typedAt
-import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.encodeGeneratedDefault
 import com.typewritermc.types.ownsResources
 import com.typewritermc.types.use
-import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Lays out moved members when their destination is laid out as a graph, without inferring layout from presentation. */
@@ -60,7 +56,10 @@ internal class OperationLayoutPreparation(
         return relations.catalog.checked.isNominalSubtype(record.configuration.definition, type)
     }
 
-    /** Resources this destination owns, after checking every subject holds one exact membership in it. */
+    /**
+     * Resources this destination owns, through a recorded owned read, after checking every subject holds one exact
+     * membership in it. The memberships are the ones this operation wrote, so the check reads its own writes.
+     */
     private fun ResourceId.ownedMembers(subjects: List<ResourceId>): List<ResourceId> {
         val owningEndpoints =
             relations.catalog.relations
@@ -72,14 +71,7 @@ internal class OperationLayoutPreparation(
                 "Place resources in one exact destination ownership occurrence before preparing layout."
             }
         }
-        memberships
-            .map {
-                it.id.location.path
-                    .collection()
-            }.distinct()
-            .forEach { path -> relations.reads.members(boundCollectionPath(ValueLocation.of(this, path))) }
-        memberships.forEach { relations.reads.observeInput(InputIdentity.Value(it.id.location)) }
-        return memberships.map { it.target.resource }.distinct()
+        return relations.owned(this)
     }
 
     /** Writes a default graph placement into this resource's placement field, when that field accepts one. */
@@ -101,6 +93,3 @@ internal class OperationLayoutPreparation(
     private fun ResourceId.graphPlacement(): ValueLocation? =
         relations.resources[this]?.let { record -> relations.catalog.graphPlacementLocation(this, record) }
 }
-
-private fun ValuePath.collection(): ValuePath =
-    if (segments.lastOrNull() is PathSegment.ItemWrapper) ValuePath(segments = segments.dropLast(1)) else this
