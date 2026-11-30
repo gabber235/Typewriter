@@ -63,9 +63,9 @@ import skirout.kernel.v1.resource_id.ResourceId
  *   nested   wrapper.inner (scalar)    <-> nestedSecond (scalar)
  *   holding  held (list of links)      <-> holder (scalar), on holders only
  *
- * A holder takes part only in the holding relation and a node in every relation but it, so a link between the two is
- * held by one end alone and changing it leaves the other end's record as it was. Every relation accepts either type at
- * either end.
+ * A holder has fields only for the holding relation and a node for every relation but it, so a link between the two is
+ * held at one end alone and changing it leaves the other end's record as it was. Every relation accepts either type at
+ * either end, so a link of any other relation to a holder is held at the other end.
  */
 
 internal val NODE = TypeDefinitionId.qualified("test", "node")
@@ -268,19 +268,16 @@ internal fun node(
     ),
 )
 
-/** A holder record: it takes part only in the holding relation. */
-internal fun holder(
-    held: List<ListItem> = emptyList(),
-    holder: DataValue = DataValue.UNFILLED,
-    label: String = "",
-) = AuthoringRecord.of(
-    TypeSelection.of(HOLDER.namedUse()),
-    mapOf(
-        "held" to DataValue.named(HELD.namedUse(), DataValue.listValue(held)),
-        "holder" to holder,
-        "label" to DataValue.StringValueWrapper(label),
-    ),
-)
+/** An empty holder record: it has fields only for the holding relation, so links of any other relation to it are held at the other end. */
+internal fun holder() =
+    AuthoringRecord.of(
+        TypeSelection.of(HOLDER.namedUse()),
+        mapOf(
+            "held" to DataValue.named(HELD.namedUse(), DataValue.listValue(emptyList())),
+            "holder" to DataValue.UNFILLED,
+            "label" to DataValue.StringValueWrapper(""),
+        ),
+    )
 
 /** The value of the list field written for [endpoint], holding [linkItems] for [targets]. */
 internal fun linkList(

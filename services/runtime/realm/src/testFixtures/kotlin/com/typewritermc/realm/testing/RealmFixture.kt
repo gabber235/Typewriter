@@ -392,25 +392,20 @@ class RealmFixture private constructor(
         private var edits = 0
 
         /** The prepared edit [block] writes, with the expectations admission checks against the loaded state. */
-        suspend fun edit(block: suspend EditContext.() -> Unit): PreparedEdit =
-            WorkingViewEditContext(lease.root, "$name:${++edits}").run {
-                block()
-                finish()
-            }
+        suspend fun edit(block: suspend EditContext.() -> Unit): PreparedEdit = prepared { block() }
 
         suspend fun commit(block: suspend EditContext.() -> Unit): CommitPreparedEditResponse = this@RealmFixture.commit(edit(block))
 
-        /**
-         * The prepared edit one operation over [subjects] writes, as its prepare callback runs it on the state this
-         * author loaded. [origin] is the operation's origin when it has one.
-         */
+        /** The prepared edit one operation over [subjects] writes, as its prepare callback runs it on the state this author loaded. */
         internal suspend fun operate(
             subjects: List<ResourceId>,
-            origin: OperationOrigin? = null,
             block: suspend RuntimeOperationPreparation.() -> Unit,
-        ): PreparedEdit =
+        ): PreparedEdit = prepared { operationPreparation(subjects).block() }
+
+        /** The prepared edit [block] writes into one fresh edit context on the loaded state. */
+        private suspend fun prepared(block: suspend WorkingViewEditContext.() -> Unit): PreparedEdit =
             WorkingViewEditContext(lease.root, "$name:${++edits}").run {
-                operationPreparation(subjects, origin).block()
+                block()
                 finish()
             }
 
