@@ -58,8 +58,8 @@ internal sealed interface Replay {
 }
 
 /**
- * Replays authored intents on a saved view, the edit's own rules only: an intent that cannot apply, a misfiled
- * declaration, a deletion a relation restricts.
+ * Replays authored intents on a saved view, the edit's own rules only: an intent that cannot apply, a deletion a
+ * relation restricts.
  *
  * Relation values remain canonical: writes synchronize inverse occurrences. Consecutive deletions form one deletion
  * request so cascade, restrict, and clear policies see the complete selection, which reads only the links at the
@@ -97,10 +97,6 @@ internal class AuthoringMutationPlanner(
             problems += replayStaged(resources, removed, edit.copy(expectations = emptyList(), intents = repairs))
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
-        // A misfiled declaration is refused even when unused, so it is judged before unused ones are dropped.
-        problems +=
-            resources.filter { (id, record) -> latestResources[id] != record }.flatMap { (id, record) -> record.misfiledDeclarations(id) }
-        if (problems.isNotEmpty()) return Replay.Refused(problems)
         dropUnreachableTypes(resources, latestResources)
         return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed, deletionReads.toSet())
     }
@@ -373,8 +369,9 @@ internal class AuthoringMutationPlanner(
         resources: MutableMap<ResourceId, AuthoringRecord>,
         latest: Map<ResourceId, AuthoringRecord>,
     ) {
-        resources.entries.forEach { entry ->
-            if (latest[entry.key] != entry.value) entry.setValue(entry.value.withoutUnreachableTypes())
+        // A record with a misfiled declaration keeps it, used or not, so the save judgement refuses it.
+        resources.replaceAll { id, record ->
+            if (latest[id] != record && record.misfiledDeclarations(id).isEmpty()) record.withoutUnreachableTypes() else record
         }
     }
 }

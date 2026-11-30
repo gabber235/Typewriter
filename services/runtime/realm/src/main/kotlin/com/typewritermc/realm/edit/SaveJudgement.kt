@@ -18,6 +18,7 @@ import com.typewritermc.realm.formula.MisfitsOf
 import com.typewritermc.realm.formula.isWithin
 import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.types.catalog.contentOwner
+import com.typewritermc.types.catalog.misfiledDeclarations
 import com.typewritermc.types.catalog.namesDerivedKey
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.LinkOccurrenceId
@@ -92,7 +93,8 @@ internal data class SaveJudgement(
  * A save is refused only for a new problem in a row it wrote: a link problem or a value misfit at or under a value row of
  * [AuthoredValues][com.typewritermc.realm.authoring.AuthoredValues] that differs between the two records, whose code and
  * location no changed link had before. A link that stays broken the same way, a link broken elsewhere, and a verdict that
- * changed with no row of it written are content findings, which block publish but never refuse a save.
+ * changed with no row of it written are content findings, which block publish but never refuse a save. A misfiled
+ * declaration in a record it wrote refuses it too, used or not.
  */
 internal fun judgeSave(
     before: AuthoringView,
@@ -144,7 +146,8 @@ private class SaveJudge(
                     .filter { isWritten(it.problem.location) && it.isNewAgainst(baseline) }
                     .map { it.problem }
             }
-        return SaveJudgement((linkProblems + valueProblems).distinct(), relations(keys, earlier, later))
+        val misfiled = changed.flatMap { (id, record) -> record.misfiledDeclarations(id) }
+        return SaveJudgement((misfiled + linkProblems + valueProblems).distinct(), relations(keys, earlier, later))
     }
 
     /**
