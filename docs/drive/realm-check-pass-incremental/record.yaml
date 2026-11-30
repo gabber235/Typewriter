@@ -606,6 +606,16 @@ follow-ups:
     every own link of each old record again (projectAlone). A planner side touched rule was built and taken out on
     2026-11-30; the next PR judges the LinkJudgements rows a graph fork's change log shows as changed (decided
     2026-11-30).
+  - The layout membership reads are unproven: a move always connects its subject and destination, and the commit guard
+    (EditExpectations links, every relation at both ends of each connect) requires those links whatever the
+    preparation read, so no test can show a preparation read of them deciding a confirm. The layout gap is latent: a
+    layout preparation's occupants depend on the destination's own FORWARD ownership links, and a member added through
+    a collection or relation that holds no member yet changes them while no recorded read of the preparation does.
+    Moved to the save judges on fork PR (decided 2026-11-30): shrink the guard, with the three dropped rows (moving to
+    another owner, moving onto a graph layout, placing among a graph layout's members) as its first failing tests; an
+    owned members read in RelationReads mirroring owners as the gap's fix; and far end rows that must commit, such as
+    two authors adding members to one page. The layout's own subject owner read is deleted, since a moved subject's
+    owners read records it and a duplicate's subjects are fresh copies.
   - RealmInvariantsTest takes about 35 to 40 s alone on a quiet machine and 51 s at load 120, against its 1 minute
     limit; it timed out in 3 of 4 services checks on a loaded machine on 2026-11-30.
 
@@ -613,4 +623,6 @@ next: >-
   PR 589 pushed without plan item 3. Next is its own PR after 589: a save builds its proposed state on a graph fork and
   judges exactly the LinkJudgements rows the fork's change log shows as changed (one judgeSave for commit, planning
   session, overlays and type preview), a StructurallyValid query for slotFit's structure check, projectAlone deleted,
-  and a test that an untouched broken link no longer refuses a save. Open: the RealmInvariantsTest margin under load.
+  and a test that an untouched broken link no longer refuses a save. The same PR shrinks the commit guard's link
+  expectations to what a preparation read, with the dropped layout rows as its first failing tests and an owned members
+  read as the layout gap's fix. Open: the RealmInvariantsTest margin under load.
