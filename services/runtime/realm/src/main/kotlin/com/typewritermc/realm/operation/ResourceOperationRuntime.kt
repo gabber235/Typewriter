@@ -38,7 +38,6 @@ import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.PreparedEdit
-import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.operation.OperationAvailability
 import skirout.editor.v1.operation.OperationCardinality
@@ -253,29 +252,10 @@ internal class ResourceOperationRuntime(
     ) {
         // An origin occurrence is the link as the editor showed it: its slot, and its relation at each end in the
         // direction it runs there, decide whether it is still that link.
+        val relations = RelationReads(reads)
         invocation.origin.occurrences.forEach { occurrence ->
             require(baseline.links[occurrence.id] == occurrence) { "The captured resource occurrence changed" }
-            val relation =
-                baseline.catalog.relations.single {
-                    it.first.id == occurrence.id.endpoint ||
-                        it.second.id == occurrence.id.endpoint
-                }
-            val fromFirst = relation.first.id == occurrence.id.endpoint
-            reads.observeInput(InputIdentity.Value(occurrence.id.location))
-            reads.observeInput(
-                InputIdentity.Incoming(
-                    occurrence.source,
-                    relation.id,
-                    if (fromFirst) TraversalDirection.FORWARD else TraversalDirection.REVERSE,
-                ),
-            )
-            reads.observeInput(
-                InputIdentity.Incoming(
-                    occurrence.target.resource,
-                    relation.id,
-                    if (fromFirst) TraversalDirection.REVERSE else TraversalDirection.FORWARD,
-                ),
-            )
+            relations.observe(occurrence)
         }
     }
 }
