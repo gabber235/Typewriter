@@ -148,6 +148,7 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                 withContext(host.service.files) {}
             }
         }
+        while (recorded.work.count > 0) delay(1.milliseconds)
 
         val began = recorded.events.filterIsInstance<WorkEvent.Began>()
         began.map { it.name.substringBefore(' ') } shouldContainExactly listOf("http", "http", "publish", "loader")
