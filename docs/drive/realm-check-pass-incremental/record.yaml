@@ -615,7 +615,11 @@ follow-ups:
     another owner, moving onto a graph layout, placing among a graph layout's members) as its first failing tests; an
     owned members read in RelationReads mirroring owners as the gap's fix; and far end rows that must commit, such as
     two authors adding members to one page. The layout's own subject owner read is deleted, since a moved subject's
-    owners read records it and a duplicate's subjects are fresh copies.
+    owners read records it and a duplicate's subjects are fresh copies. A duplicate took each closure member's owners
+    from its own projection without a read (which members are outer roots, which owner a copied root joins, which
+    external owners hold a copy); it reads them through owners in this PR, and a resource that gains a holder after
+    a duplicate is prepared refuses its confirm. Plan note for that PR: before shrinking the guard, list every value
+    each preparation takes from projection or links without a recorded read.
   - RealmInvariantsTest takes about 35 to 40 s alone on a quiet machine and 51 s at load 120, against its 1 minute
     limit; it timed out in 3 of 4 services checks on a loaded machine on 2026-11-30.
 
@@ -625,4 +629,5 @@ next: >-
   session, overlays and type preview), a StructurallyValid query for slotFit's structure check, projectAlone deleted,
   and a test that an untouched broken link no longer refuses a save. The same PR shrinks the commit guard's link
   expectations to what a preparation read, with the dropped layout rows as its first failing tests and an owned members
-  read as the layout gap's fix. Open: the RealmInvariantsTest margin under load.
+  read as the layout gap's fix, after listing every value each preparation takes from projection or links without a
+  recorded read. Open: the RealmInvariantsTest margin under load.
