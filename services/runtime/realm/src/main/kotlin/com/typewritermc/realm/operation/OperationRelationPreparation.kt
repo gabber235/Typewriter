@@ -188,6 +188,8 @@ internal class OperationRelationPreparation(
         val relation = relations.contract(source.id.endpoint)
         val opposite = if (relation.first.id == source.id.endpoint) relation.second.id else relation.first.id
         val record = relations.resources[target] ?: error("The relation destination is unavailable")
+        // Which slots can hold the counterpart follows the destination's type; whether each is free follows its value.
+        relations.observeForm(target)
         val binding = ResourceValueMapper.counterpartBinding(opposite, target, record, catalog.checked)
         if (binding is CounterpartBinding.Missing) return listOf(null)
         if (binding is CounterpartBinding.Collection) return listOf(null)
@@ -200,6 +202,7 @@ internal class OperationRelationPreparation(
         val candidates: MutableList<CounterpartChoice> =
             locations
                 .filter { at ->
+                    relations.reads.observeInput(InputIdentity.Value(at))
                     val old = current[LinkOccurrenceId(endpoint = opposite, location = at)]
                     (old?.target?.resource == source.source && old.target.opposite == source.id.location.path) ||
                         record.valueAt(at.path)?.unfilled() != false

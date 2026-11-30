@@ -205,6 +205,9 @@ internal class RelationReads(
     ): Boolean {
         val sourceRecord = resources[source.source] ?: return false
         val destination = resources[target] ?: return false
+        // What the slot accepts follows the source's types along its path, and the answer the target's configuration.
+        reads.observeInput(InputIdentity.Form(source.id.location))
+        observeForm(target)
         val expected =
             ResourceValueMapper.expectedTarget(source, sourceRecord, catalog.checked) ?: run {
                 val type = sourceRecord.authoredTypeAt(source.source, source.id.location.path, catalog.checked) ?: return false

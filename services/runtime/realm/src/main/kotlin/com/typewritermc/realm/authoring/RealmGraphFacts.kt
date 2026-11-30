@@ -3,6 +3,7 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.item
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.AuthoringGraphFacts
@@ -125,6 +126,8 @@ internal class RealmGraphFacts(
         val owning = catalog.ownershipRelationIds
         val closure = ownershipClosure(roots)
         val contracts = catalog.relations.flatMap { listOf(it.first.id to it, it.second.id to it) }.toMap()
+        // The links a member holds sit in its value.
+        closure.forEach { relations.reads.observeInput(InputIdentity.Value(ValueLocation.of(it))) }
         val leaving = relations.links.values.filter { it.source in closure && it.target.resource !in closure }
         leaving.forEach { source ->
             val relation = contracts.getValue(source.id.endpoint)

@@ -79,6 +79,7 @@ internal class OperationLayoutPreparation(
     private suspend fun ResourceId.freshGraphPlacement(): ValueLocation? {
         val catalog = relations.catalog
         val record = relations.resources[this] ?: return null
+        relations.observeForm(this)
         val location = catalog.placementLocation(this, record) ?: return null
         // The authored value carries its actual placement kind, so the field's declared type decides.
         val declared = (record.typedAt(this, location.path, catalog.checked) as? TypedPosition.Value)?.declared ?: return null
@@ -90,6 +91,10 @@ internal class OperationLayoutPreparation(
         return location
     }
 
+    /** Where this resource keeps its graph placement, which its type decides. */
     private fun ResourceId.graphPlacement(): ValueLocation? =
-        relations.resources[this]?.let { record -> relations.catalog.graphPlacementLocation(this, record) }
+        relations.resources[this]?.let { record ->
+            relations.observeForm(this)
+            relations.catalog.graphPlacementLocation(this, record)
+        }
 }
