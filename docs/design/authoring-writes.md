@@ -244,11 +244,11 @@ At the end of the block:
 
 ```kotlin
 val (edit, plan) = session.finish()
-val required = baseline.values.requiredExpectations(edit, baseline.resources, baseline.relationIds, plan)
+val required = baseline.facts.requiredExpectations(edit, plan)
 edit.copy(expectations = (capturedReads.observations() + required).distinct())
 ```
 
-This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, its configuration chain, and its links for every relation. The scope request therefore always widens to "resources written plus their link projections" (see below).
+This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through" (see below).
 
 ### Wire: scoped reads
 
