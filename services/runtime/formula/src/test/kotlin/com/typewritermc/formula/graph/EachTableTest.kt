@@ -158,8 +158,20 @@ val EachTableTest by testSuite {
         queries.runs(others) shouldBe 1
     }
 
+    test("a fork reads a derived table its base first derives after the fork was made at the fork's rows, and a merge keeps them") {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val graph = TrackedGraph(cells("quest/a" to 1))
+        val forked = graph.forkRows("quest/a" to 5)
+        graph.read(doubled.rows()) shouldBe mapOf("quest/a" to 2)
+
+        forked.read(doubled.rows()) shouldBe mapOf("quest/a" to 10)
+        graph.merge(forked) shouldBe true
+        graph.read(doubled.rows()) shouldBe mapOf("quest/a" to 10)
+    }
+
     test(
-        "after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork and after a merge",
+        "after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge",
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d", "boost/x")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
@@ -183,10 +195,16 @@ val EachTableTest by testSuite {
 
             val graph = TrackedGraph(cells(*names.filter { random.nextBoolean() }.map { it to random.nextInt(4) }.toTypedArray()))
             repeat(8) {
-                outcomes(graph) shouldBe fresh(graph)
+                if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
                 graph.changeRows(*changes().toTypedArray())
             }
             val forked = graph.forkRows(*changes().toTypedArray())
+            // The base and the fork read some of their parts in any order before the merge.
+            repeat(4) {
+                val reader = if (random.nextBoolean()) graph else forked
+                val some = readers.filter { random.nextInt(3) == 0 }
+                some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+            }
             outcomes(forked) shouldBe fresh(forked)
             outcomes(graph) shouldBe fresh(graph)
             graph.merge(forked) shouldBe true

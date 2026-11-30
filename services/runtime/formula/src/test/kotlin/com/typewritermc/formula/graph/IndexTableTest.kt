@@ -121,8 +121,41 @@ val IndexTableTest by testSuite {
         queries.runs(four) shouldBe 2
     }
 
+    test("a fork keeps the base's result it read although the base computes it again after the fork was made") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val queries = QueryBench()
+        val three = queries.query("three") { read(byValue.row("n3")) }
+        val graph = TrackedGraph(cells("el/1" to 3))
+        graph.read(three)
+        graph.changeRows("el/1" to 4)
+        val forked = graph.forkRows("el/1" to 3)
+        forked.read(three) shouldBe mapOf("el/1" to 3)
+        graph.read(three) shouldBe null
+        forked.read(three) shouldBe mapOf("el/1" to 3)
+    }
+
+    test("a merge keeps the fork's rows of a table over an index that its base derived again after the fork was made") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val counted = tables.each("counted", byValue) { _, filed -> filed.values.sum() }
+        val queries = QueryBench()
+        val all = queries.query("all") { read(counted.rows()) }
+        val keys = queries.query("keys") { read(counted.keys()) }
+        val graph = TrackedGraph(cells("el/1" to 3))
+        graph.read(all)
+        graph.changeRows("el/1" to 4)
+        val forked = graph.forkRows("el/1" to 3)
+        forked.read(all) shouldBe mapOf("n3" to 3)
+        // A read the base never made derives the table in the fork, which keeps the rows it found.
+        forked.read(keys) shouldBe setOf("n3")
+        graph.read(all) shouldBe mapOf("n4" to 4)
+        graph.merge(forked) shouldBe true
+        graph.read(all) shouldBe mapOf("n3" to 3)
+    }
+
     test(
-        "after any row changes, every part of an index, of an index over it and of a table derived from it equals a fresh computation, also in a fork and after a merge",
+        "after any row changes, every part of an index, of an index over it and of a table derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge",
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("n1"), listOf("n2"))
@@ -157,8 +190,14 @@ val IndexTableTest by testSuite {
                 if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
                 graph.changeRows(*changes().toTypedArray())
             }
-            outcomes(graph) shouldBe fresh(graph)
+            if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
             val forked = graph.forkRows(*changes().toTypedArray())
+            // The base and the fork read some of their parts in any order before the merge.
+            repeat(4) {
+                val reader = if (random.nextBoolean()) graph else forked
+                val some = readers.filter { random.nextInt(3) == 0 }
+                some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+            }
             outcomes(forked) shouldBe fresh(forked)
             outcomes(graph) shouldBe fresh(graph)
             graph.merge(forked) shouldBe true
