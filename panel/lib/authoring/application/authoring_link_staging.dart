@@ -71,8 +71,6 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     _observeRelationPath(source.id.location);
     _observe(_exists(resource: target));
     _observe(_configuration(at: _root(target)));
-    _observeIncoming(source.source, null);
-    _observeIncoming(target, null);
     _observeRelationsForEndpoint(source.id.endpoint, source.source, target);
     switch (counterpart) {
       case skir.CounterpartChoice_existingWrapper(:final value):
@@ -160,9 +158,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         : projected.first == actualSource
         ? projected.second
         : projected.first;
-    _observeIncoming(actualSource, null);
     if (actualTarget != null) {
-      _observeIncoming(actualTarget, null);
       _observeRelationsForEndpoint(
         occurrence.endpoint,
         actualSource,
@@ -251,7 +247,6 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       final previousTarget = previous.first == source.source
           ? previous.second
           : previous.first;
-      _observeIncoming(previousTarget, null);
       final previousOpposite = previous.first == source.source
           ? previous.secondLocation
           : previous.firstLocation;

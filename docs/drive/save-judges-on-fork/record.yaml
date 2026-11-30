@@ -14,7 +14,7 @@ pieces:
       endpoint_location_not_declared never fires. The query stays as a tracking fix, without a test; raised in the
       handback
   - id: save-judgement
-    status: building
+    status: done
     what: >-
       a proposal replays the edit, builds the proposed view through the store and judges it on a fork of the live graph
       (edit/SaveJudgement.kt); commit, preview, type preview and overlays all judge this way, and the commit installs the
@@ -25,14 +25,32 @@ pieces:
       one (forks now hold the very memo they judged), and a merge kept the base's rows of tables the base derived again
       after the fork (it now marks every row where the two differ). A value written by the same save that drops its
       column is now refused (unknown_field), where the old baseline judged the old record under the new catalog and let
-      it commit; split into two saves, the second commits since its misfit is not new
+      it commit; split into two saves, the second commits since its misfit is not new. Overlays add the misfiled
+      declarations of the records they change to their problems, since the fork judges written rows only
     evidence: >-
-      PlanningScaleTest judging a save costs 47 graph steps at 100, 200 and 400 children; formula properties at 2500 and
-      3000 iterations on two extra seeds
-    open: overlay tests, clone step
+      PlanningScaleTest judging a save costs 47 graph steps at 100, 200 and 400 children; OperationObservationTest
+      judging an overlay costs 50 graph steps at 100 and 400 pairs; formula properties at 2500 and 3000 iterations on two
+      extra seeds
   - id: guards-own-reads
-    status: figuring-out
-    open: which restored rows go red once links() leaves the five intents
+    status: done
+    what: >-
+      requiredExpectations keeps only the paths and values an intent writes; connect, disconnect, retag and configure
+      lose their links guards, a link inside a collection item guards that item alone, and a delete guards the
+      LinksRead rows its cascade and restrict walk recorded (AuthoringMutationPlan.deletionReads). Preparations record
+      what they decide on: RelationReads.observe reads the end and direction it uses, owned() is a recorded read over
+      one ownership index per revision, duplicate walks owned() and the member links it read, layouts and counterpart
+      candidates read the forms and values they choose by. The panel derives the same guards (_observeDeciding for a
+      delete)
+    taught: >-
+      a delete whose cascade target gains a link from the target's own field is caught only by the recorded read, since
+      the owner's record stays as it was; a delete whose far end gains a link the delete must clear is refused as
+      missing_expectation, which was already so. A plain list insert still guards the whole list (authoring writes open
+      item 8), so only prepared operations get the item guard today
+    evidence: >-
+      PreparedOperationLinksTest rows: moving into an owner another author adds a member to, moving while an unrelated
+      relation changes, deleting a resource refused after a new owned child; CloneAndMoveTest duplicate while an
+      unrelated relation is broken; panel authoring_edit_test a connection still saves once the target gains a link of
+      the same relation in another slot (red on the old guards)
 
 decided:
   - id: one-pr
@@ -57,4 +75,4 @@ decided:
 slices: []
 
 next: >-
-  finish part A (overlay tests, clone step), open the PR, then part B from restoring the three rows
+  checks per area, realm-scale numbers against features/v1, code health and typewriter reviews, PR body

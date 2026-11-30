@@ -602,6 +602,37 @@ void main() {
     expect(fixture.draft.links, isEmpty);
   });
 
+  test("a connection still saves once the target gains a link of the same "
+      "relation in another slot", () {
+    final fixture = RelationEditFixture();
+    fixture.draft.connect(
+      fixture.occurrence,
+      fixture.newTarget,
+      counterpart: skir.CounterpartChoice.wrapExisting(fixture.counterpart),
+    );
+    expect(
+      fixture.draft,
+      savesAfter(
+        (remote) => remote.connect(
+          skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(
+              endpoint: fixture.alternateCounterpart.id.endpoint,
+              location: fixture.alternateOpposite,
+            ),
+            source: fixture.newTarget,
+            target: skir.LinkTarget(
+              resource: fixture.originalOpposite.resource,
+              opposite: null,
+            ),
+          ),
+          fixture.originalOpposite.resource,
+          counterpart: null,
+        ),
+        saved: () => RelationEditFixture().draft,
+      ),
+    );
+  });
+
   for (final reverse in [false, true]) {
     test("a collection link from the ${reverse ? 'counterpart' : 'source'} is "
         "refused once the owner's collection changed", () {
@@ -676,7 +707,8 @@ void main() {
     });
   }
 
-  test("a collection disconnect is refused once the collection changed", () {
+  test("a collection disconnect still saves once another member joins the "
+      "collection", () {
     final draft = listRecord.edit;
     final item = skir.ValueLocation(
       resource: skir.ResourceId(value: "resource:1"),
@@ -703,7 +735,7 @@ void main() {
 
     expect(
       draft,
-      refusedAfter(
+      savesAfter(
         (remote) => remote.insert(
           itemsAt,
           null,

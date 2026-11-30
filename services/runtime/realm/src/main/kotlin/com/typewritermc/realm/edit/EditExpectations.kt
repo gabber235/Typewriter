@@ -129,8 +129,8 @@ internal fun AuthoringFacts.requiredExpectations(
             edge.firstLocation?.let { ValueLocation.of(edge.first, it) },
             edge.secondLocation?.let { ValueLocation.of(edge.second, it) },
         ).forEach { at ->
-            // A link inside a collection item guards that item alone, as an insert guards only its own place: two
-            // authors adding members to one collection both commit.
+            // A link inside a collection item guards that item alone, not the collection holding it, so a member another
+            // author adds beside it does not refuse this edit.
             path(at)
             expectValue(at)
         }

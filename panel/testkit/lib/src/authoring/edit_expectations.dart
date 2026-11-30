@@ -16,19 +16,32 @@ import "package:typewriter_panel/typewriter_panel.dart";
 Matcher refusedAfter(
   void Function(AuthoringEdit remote) remoteChange, {
   required Object saved,
-}) => _RefusedAfter(remoteChange, switch (saved) {
+}) => _SavedAfter(remoteChange, _opener(saved), refused: true);
+
+/// Matches an edit that saves against the content it was read from and still
+/// saves once [remoteChange] saved first: the remote change touched nothing it
+/// relied on. [saved] is as for [refusedAfter].
+Matcher savesAfter(
+  void Function(AuthoringEdit remote) remoteChange, {
+  required Object saved,
+}) => _SavedAfter(remoteChange, _opener(saved), refused: false);
+
+AuthoringEdit Function() _opener(Object saved) => switch (saved) {
   final AuthoringDocument document => () => AuthoringEdit.fromDocument(
     document,
   ),
   final AuthoringEdit Function() open => open,
   _ => throw ArgumentError.value(saved, "saved", "is no saved content"),
-});
+};
 
-final class _RefusedAfter extends Matcher {
-  const _RefusedAfter(this._remoteChange, this._saved);
+final class _SavedAfter extends Matcher {
+  const _SavedAfter(this._remoteChange, this._saved, {required this.refused});
 
   final void Function(AuthoringEdit remote) _remoteChange;
   final AuthoringEdit Function() _saved;
+
+  /// Whether the edit is expected to be refused after the remote change.
+  final bool refused;
 
   List<skir.EditExpectation> _expectations(Object? edit) => switch (edit) {
     final AuthoringEdit edit => edit.prepare().expectations.toList(),
@@ -47,10 +60,16 @@ final class _RefusedAfter extends Matcher {
     }
     final remote = _saved();
     _remoteChange(remote);
-    if (remote.currentFacts.conflicts(expectations).isEmpty) {
+    final conflicts = remote.currentFacts.conflicts(expectations);
+    if (refused && conflicts.isEmpty) {
       matchState["reason"] =
           "it still saves once the remote change saved "
           "first";
+      return false;
+    }
+    if (!refused && conflicts.isNotEmpty) {
+      matchState["reason"] =
+          "it is refused once the remote change saved first, for $conflicts";
       return false;
     }
     return true;
@@ -58,8 +77,11 @@ final class _RefusedAfter extends Matcher {
 
   @override
   Description describe(Description description) => description.add(
-    "an edit that saves against the content it was read from and is "
-    "refused once the remote change saved first",
+    refused
+        ? "an edit that saves against the content it was read from and is "
+              "refused once the remote change saved first"
+        : "an edit that saves against the content it was read from and "
+              "still saves once the remote change saved first",
   );
 
   @override
