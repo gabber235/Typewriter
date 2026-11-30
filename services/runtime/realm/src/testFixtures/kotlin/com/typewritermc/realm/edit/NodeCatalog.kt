@@ -41,6 +41,7 @@ import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RelationFamilyId
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResourceMatchTemplate
@@ -60,9 +61,15 @@ import skirout.kernel.v1.resource_id.ResourceId
  *   parent   children (list of links)  <-> parent (scalar)
  *   many     manyFirst (list of links) <-> manySecond (list of links)
  *   nested   wrapper.inner (scalar)    <-> nestedSecond (scalar)
+ *   holding  held (list of links)      <-> holder (scalar), on holders only
+ *
+ * A holder takes part only in the holding relation and a node in every relation but it, so a link between the two is
+ * held by one end alone and changing it leaves the other end's record as it was. Every relation accepts either type at
+ * either end.
  */
 
 internal val NODE = TypeDefinitionId.qualified("test", "node")
+internal val HOLDER = TypeDefinitionId.qualified("test", "holder")
 internal val WRAPPER = TypeDefinitionId.qualified("test", "wrapper")
 
 internal val PAIR_FIRST = EndpointId(value = "pair:first")
@@ -73,14 +80,34 @@ internal val MANY_FIRST = EndpointId(value = "many:first")
 internal val MANY_SECOND = EndpointId(value = "many:second")
 internal val NESTED_FIRST = EndpointId(value = "nested:first")
 internal val NESTED_SECOND = EndpointId(value = "nested:second")
+internal val HOLDING_FIRST = EndpointId(value = "holding:first")
+internal val HOLDING_SECOND = EndpointId(value = "holding:second")
 
 internal val OWNERSHIP_FAMILY = setOf(RelationFamilyId(value = RESOURCE_OWNERSHIP_FAMILY_ID))
 internal val ACYCLIC_FAMILY = setOf(RelationFamilyId(value = ACYCLIC_RELATION_FAMILY_ID))
 
+/** What both resource types of the node catalog are, so each relation end accepts either. */
+private val NODE_RESOURCE = TypeDefinitionId.qualified("test", "node_resource")
 private val CHILDREN = TypeDefinitionId.qualified("test", "children")
 private val MANY_FIRST_LIST = TypeDefinitionId.qualified("test", "many_first_list")
 private val MANY_SECOND_LIST = TypeDefinitionId.qualified("test", "many_second_list")
-private val ENDPOINTS = listOf(PAIR_FIRST, PAIR_SECOND, PARENT_FIRST, PARENT_SECOND, MANY_FIRST, MANY_SECOND, NESTED_FIRST, NESTED_SECOND)
+private val HELD = TypeDefinitionId.qualified("test", "held")
+private val ENDPOINTS =
+    listOf(
+        PAIR_FIRST,
+        PAIR_SECOND,
+        PARENT_FIRST,
+        PARENT_SECOND,
+        MANY_FIRST,
+        MANY_SECOND,
+        NESTED_FIRST,
+        NESTED_SECOND,
+        HOLDING_FIRST,
+        HOLDING_SECOND,
+    )
+
+/** The list type of the field each list of links is written in; `children` is left out, since a suite may embed records there. */
+private val LISTS = mapOf(MANY_FIRST to MANY_FIRST_LIST, MANY_SECOND to MANY_SECOND_LIST, HOLDING_FIRST to HELD)
 
 /** The link type each node field holds for [endpoint]. */
 internal fun linkType(endpoint: EndpointId): TypeDefinitionId =
@@ -105,7 +132,8 @@ internal fun nodeDefinitions(
     extraFields: RecordFields.() -> Unit = {},
 ): List<TypeDefinition> =
     definitions {
-        record(NODE) {
+        record(NODE_RESOURCE, form = RecordForm.OPEN)
+        record(NODE, parents = listOf(NODE_RESOURCE.namedTemplate())) {
             field("first", linkType(PAIR_FIRST).template())
             field("second", linkType(PAIR_SECOND).template())
             field("children", CHILDREN.template())
@@ -117,11 +145,17 @@ internal fun nodeDefinitions(
             field("label", ScalarKind.TEXT.template)
             extraFields()
         }
+        record(HOLDER, parents = listOf(NODE_RESOURCE.namedTemplate())) {
+            field("held", HELD.template())
+            field("holder", linkType(HOLDING_SECOND).template())
+            field("label", ScalarKind.TEXT.template)
+        }
         record(WRAPPER) { field("inner", linkType(NESTED_FIRST).template()) }
-        ENDPOINTS.forEach { link(linkType(it), it, NODE.template()) }
+        ENDPOINTS.forEach { link(linkType(it), it, NODE_RESOURCE.template()) }
         sequence(CHILDREN, childItem.template(), CollectionKind.LIST)
         sequence(MANY_FIRST_LIST, linkType(MANY_FIRST).template(), CollectionKind.LIST)
         sequence(MANY_SECOND_LIST, linkType(MANY_SECOND).template(), CollectionKind.LIST)
+        sequence(HELD, linkType(HOLDING_FIRST).template(), CollectionKind.LIST)
     }
 
 /** One node to the other through `first` and `second`, each side holding at most one link. */
@@ -160,6 +194,22 @@ internal fun manyRelation(
     families,
 )
 
+/**
+ * A holder's `held` to each held resource's `holder`, a second relation beside `parent`: give it the ownership family
+ * to own through two relations. A node has neither field, so only the holder holds a link to a node.
+ */
+internal fun holdingRelation(families: Set<RelationFamilyId> = emptySet()) =
+    relation(
+        "holding",
+        HOLDING_FIRST,
+        EndpointCardinality.ONE,
+        RelationDeletePolicy.CLEAR,
+        HOLDING_SECOND,
+        EndpointCardinality.MANY,
+        RelationDeletePolicy.CLEAR,
+        families,
+    )
+
 /** The link inside `wrapper` to `nestedSecond`; [second] limits how many links one wrapper side may hold. */
 internal fun nestedRelation(second: EndpointCardinality = EndpointCardinality.ONE) =
     relation("nested", NESTED_FIRST, EndpointCardinality.ONE, RelationDeletePolicy.CLEAR, NESTED_SECOND, second, RelationDeletePolicy.CLEAR)
@@ -178,14 +228,14 @@ private fun relation(
     EndpointDefinition(
         id = first,
         slot = EndpointSlot.FIRST,
-        resource = ResourceMatchTemplate.TypeWrapper(NODE.template()),
+        resource = ResourceMatchTemplate.TypeWrapper(NODE_RESOURCE.template()),
         cardinality = firstCardinality,
         onDelete = firstDelete,
     ),
     EndpointDefinition(
         id = second,
         slot = EndpointSlot.SECOND,
-        resource = ResourceMatchTemplate.TypeWrapper(NODE.template()),
+        resource = ResourceMatchTemplate.TypeWrapper(NODE_RESOURCE.template()),
         cardinality = secondCardinality,
         onDelete = secondDelete,
     ),
@@ -217,6 +267,36 @@ internal fun node(
         "label" to DataValue.StringValueWrapper(label),
     ),
 )
+
+/** A holder record: it takes part only in the holding relation. */
+internal fun holder(
+    held: List<ListItem> = emptyList(),
+    holder: DataValue = DataValue.UNFILLED,
+    label: String = "",
+) = AuthoringRecord.of(
+    TypeSelection.of(HOLDER.namedUse()),
+    mapOf(
+        "held" to DataValue.named(HELD.namedUse(), DataValue.listValue(held)),
+        "holder" to holder,
+        "label" to DataValue.StringValueWrapper(label),
+    ),
+)
+
+/** The value of the list field written for [endpoint], holding [linkItems] for [targets]. */
+internal fun linkList(
+    endpoint: EndpointId,
+    vararg targets: ResourceId,
+): DataValue =
+    DataValue.named(
+        requireNotNull(LISTS[endpoint]) { "No node field holds a list of $endpoint" }.namedUse(),
+        DataValue.listValue(linkItems(endpoint, *targets)),
+    )
+
+/** The items of [linkList]: one link of [endpoint] per target, keyed by the target's id and holding no opposite. */
+internal fun linkItems(
+    endpoint: EndpointId,
+    vararg targets: ResourceId,
+): List<ListItem> = targets.map { ListItem(id = ItemId(value = it.value), value = link(endpoint, it)) }
 
 /** The link value a node field holds for [endpoint]: to [target], whose inverse occurrence sits at [opposite]. */
 internal fun link(

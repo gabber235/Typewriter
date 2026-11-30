@@ -1,0 +1,117 @@
+package com.typewritermc.realm.edit
+
+import com.typewritermc.operations.Cloneability
+import com.typewritermc.realm.edit.PreparedOperationCase.LinkChange
+import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toResourceIds
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.authoring.CommitPreparedEditResponse
+import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.kernel.v1.resource_id.ResourceId
+
+val PreparedOperationLinksTest by testSuite {
+    val owning = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY), holdingRelation(OWNERSHIP_FAMILY))
+    val subject = ResourceId(value = "subject")
+    val owner = ResourceId(value = "owner")
+    val holder = ResourceId(value = "holder")
+    val member = ResourceId(value = "member")
+    val target = ResourceId(value = "target")
+    val passer = ResourceId(value = "passer")
+    val onward = ResourceId(value = "onward")
+    val back = ResourceId(value = "back")
+
+    val subjectGainsHolder =
+        LinkChange(
+            "the resource gains a holder",
+            EditIntent.createSetValue(at = at(holder, "held"), value = linkList(HOLDING_FIRST, subject)),
+        )
+    val subjectGainsMember =
+        LinkChange(
+            "the resource gains a held member",
+            EditIntent.createSetValue(at = at(member, "holder"), value = link(HOLDING_SECOND, subject)),
+        )
+    val alone = mapOf(subject to node(label = "subject"), holder to holder(), member to holder())
+    val owned =
+        mapOf(
+            owner to node(children = childItems(subject)),
+            subject to node(parent = ownedBy(owner, subject)),
+            holder to holder(),
+            member to holder(),
+        )
+
+    val cases =
+        listOf(
+            PreparedOperationCase(
+                operation = "duplicating a resource",
+                catalog = owning,
+                seed = alone,
+                subjects = listOf(subject),
+                namedEnd = subjectGainsMember,
+                farEnd = subjectGainsHolder,
+            ) { duplicate(listOf(subject).toResourceIds()) },
+            PreparedOperationCase(
+                operation = "asking whether a resource can be duplicated",
+                catalog = owning,
+                seed = alone,
+                subjects = listOf(subject),
+                namedEnd = subjectGainsMember,
+                farEnd = subjectGainsHolder,
+            ) {
+                check(cloneabilityOf(listOf(subject).toResourceIds()) == Cloneability.Allowed)
+                checkedSet(at(subject, "label"), DataValue.StringValueWrapper("copyable"))
+            },
+            PreparedOperationCase(
+                operation = "asking a resource's owner",
+                catalog = owning,
+                seed = owned,
+                subjects = listOf(subject),
+                namedEnd = subjectGainsHolder,
+                farEnd = subjectGainsMember,
+            ) {
+                check(ownerOf(subject.toResourceId()) == owner.toResourceId())
+                checkedSet(at(owner, "label"), DataValue.StringValueWrapper("the owner"))
+            },
+            PreparedOperationCase(
+                operation = "linking a resource to a target in an acyclic relation",
+                catalog = nodeCatalog(manyRelation(families = ACYCLIC_FAMILY)),
+                seed =
+                    mapOf(
+                        subject to node(),
+                        target to node(manyFirst = linkItems(MANY_FIRST, passer)),
+                        passer to holder(),
+                        onward to node(),
+                        back to node(),
+                    ),
+                subjects = listOf(subject),
+                namedEnd =
+                    LinkChange(
+                        "a resource the target links to links onward",
+                        EditIntent.createSetValue(at = at(onward, "manySecond"), value = linkList(MANY_SECOND, passer)),
+                    ),
+                farEnd =
+                    LinkChange(
+                        "another resource links to a resource the target links to",
+                        EditIntent.createSetValue(at = at(back, "manyFirst"), value = linkList(MANY_FIRST, passer)),
+                    ),
+            ) { link(listOf(subject).toResourceIds(), target.toResourceId()) },
+        )
+
+    cases.forEach { case ->
+        test("${case.operation}: when ${case.namedEnd.name} before the confirm, the confirm is refused and changes nothing") {
+            val confirm = case.confirmAfter(case.namedEnd)
+
+            confirm.response.shouldBeInstanceOf<CommitPreparedEditResponse.ConflictErrorWrapper>()
+            confirm.after shouldBe confirm.before
+        }
+        case.farEnd?.let { far ->
+            test("${case.operation}: when ${far.name} before the confirm, the confirm still commits") {
+                case.confirmAfter(far).response.shouldBeCommitted()
+            }
+        }
+    }
+}

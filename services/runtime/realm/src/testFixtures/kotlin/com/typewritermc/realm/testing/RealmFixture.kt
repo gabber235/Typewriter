@@ -400,6 +400,20 @@ class RealmFixture private constructor(
 
         suspend fun commit(block: suspend EditContext.() -> Unit): CommitPreparedEditResponse = this@RealmFixture.commit(edit(block))
 
+        /**
+         * The prepared edit one operation over [subjects] writes, as its prepare callback runs it on the state this
+         * author loaded. [origin] is the operation's origin when it has one.
+         */
+        internal suspend fun operate(
+            subjects: List<ResourceId>,
+            origin: OperationOrigin? = null,
+            block: suspend RuntimeOperationPreparation.() -> Unit,
+        ): PreparedEdit =
+            WorkingViewEditContext(lease.root, "$name:${++edits}").run {
+                operationPreparation(subjects, origin).block()
+                finish()
+            }
+
         override fun close() = lease.close()
     }
 
