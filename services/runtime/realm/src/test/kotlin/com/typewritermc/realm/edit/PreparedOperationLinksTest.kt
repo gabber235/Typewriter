@@ -51,15 +51,14 @@ val PreparedOperationLinksTest by testSuite {
                 catalog = owning,
                 seed = alone,
                 subjects = listOf(subject),
-                namedEnd = subjectGainsMember,
-                farEnd = subjectGainsHolder,
+                reliedOn = listOf(subjectGainsMember, subjectGainsHolder),
             ) { duplicate(listOf(subject).toResourceIds()) },
             PreparedOperationCase(
                 operation = "asking whether a resource can be duplicated",
                 catalog = owning,
                 seed = alone,
                 subjects = listOf(subject),
-                namedEnd = subjectGainsMember,
+                reliedOn = listOf(subjectGainsMember),
                 farEnd = subjectGainsHolder,
             ) {
                 check(cloneabilityOf(listOf(subject).toResourceIds()) == Cloneability.Allowed)
@@ -70,7 +69,7 @@ val PreparedOperationLinksTest by testSuite {
                 catalog = owning,
                 seed = owned,
                 subjects = listOf(subject),
-                namedEnd = subjectGainsHolder,
+                reliedOn = listOf(subjectGainsHolder),
                 farEnd = subjectGainsMember,
             ) {
                 check(ownerOf(subject.toResourceId()) == owner.toResourceId())
@@ -88,10 +87,12 @@ val PreparedOperationLinksTest by testSuite {
                         back to node(),
                     ),
                 subjects = listOf(subject),
-                namedEnd =
-                    LinkChange(
-                        "a resource the target links to links onward",
-                        EditIntent.createSetValue(at = at(onward, "manySecond"), value = linkList(MANY_SECOND, passer)),
+                reliedOn =
+                    listOf(
+                        LinkChange(
+                            "a resource the target links to links onward",
+                            EditIntent.createSetValue(at = at(onward, "manySecond"), value = linkList(MANY_SECOND, passer)),
+                        ),
                     ),
                 farEnd =
                     LinkChange(
@@ -102,11 +103,13 @@ val PreparedOperationLinksTest by testSuite {
         )
 
     cases.forEach { case ->
-        test("${case.operation}: when ${case.namedEnd.name} before the confirm, the confirm is refused and changes nothing") {
-            val confirm = case.confirmAfter(case.namedEnd)
+        case.reliedOn.forEach { change ->
+            test("${case.operation}: when ${change.name} before the confirm, the confirm is refused and changes nothing") {
+                val confirm = case.confirmAfter(change)
 
-            confirm.response.shouldBeInstanceOf<CommitPreparedEditResponse.ConflictErrorWrapper>()
-            confirm.after shouldBe confirm.before
+                confirm.response.shouldBeInstanceOf<CommitPreparedEditResponse.ConflictErrorWrapper>()
+                confirm.after shouldBe confirm.before
+            }
         }
         case.farEnd?.let { far ->
             test("${case.operation}: when ${far.name} before the confirm, the confirm still commits") {

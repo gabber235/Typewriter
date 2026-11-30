@@ -64,6 +64,9 @@ internal class OperationClonePreparation(
         val owning = catalog.ownershipRelationIds
         val ownership = projection.projections.filter { it.contract in owning }
         val closure = linkedSetOf<ResourceId>()
+        // A member's owners decide whether it is an outer root, which owner its copy joins and which external owners
+        // hold the copy too, so they come from the recorded owner read.
+        val owners = hashMapOf<ResourceId, List<ResourceId>>()
         val pending = ArrayDeque(roots)
         while (pending.isNotEmpty()) {
             val resource = pending.removeFirst()
@@ -73,6 +76,7 @@ internal class OperationClonePreparation(
             capturedReads.observeInput(InputIdentity.Form(ValueLocation.of(resource)))
             capturedReads.observeInput(InputIdentity.Value(ValueLocation.of(resource)))
             owning.forEach { capturedReads.observeInput(InputIdentity.Incoming(resource, it, TraversalDirection.FORWARD)) }
+            owners[resource] = reads.owners(resource)
             ownership.filter { it.first == resource }.forEach { pending += it.second }
         }
         val copies = closure.associateWith { operation.identities.resource("clone:${it.value.length}:${it.value}").toSkir() }
@@ -242,9 +246,9 @@ internal class OperationClonePreparation(
 
         // Copied roots join their originals' owners, whose layout places them. Only the realm root has no owner, and it
         // is never duplicated, so a root without one has no layout to join.
-        val outerRoots = closure.filter { resource -> ownership.none { it.second == resource && it.first in closure } }
+        val outerRoots = closure.filter { resource -> owners.getValue(resource).none { it in closure } }
         outerRoots
-            .groupBy { resource -> ownership.singleOrNull { it.second == resource }?.first }
+            .groupBy { resource -> owners.getValue(resource).singleOrNull() }
             .forEach { (owner, originals) ->
                 if (owner != null) with(layouts) { originals.map(copies::getValue).placeIn(owner, null) }
             }
