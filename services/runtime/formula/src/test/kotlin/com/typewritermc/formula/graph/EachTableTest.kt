@@ -1,6 +1,7 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.CellTable
+import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.agreesWithFreshComputation
 import com.typewritermc.formula.testing.cells

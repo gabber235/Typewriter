@@ -371,47 +371,63 @@ class TrackedGraph<E> private constructor(
     private fun derivedBesideFork(
         from: ForkBase<E>,
         adopted: Adopted,
-    ): List<DerivedChanges<E>> {
-        fun keysOf(table: Table<E, *, *>, all: () -> Collection<Any>): List<Any>? {
-            if ((settledSequence[table] ?: return null) <= from.at.sequence) return null
-            return logs[table]?.since(from.at.revision - 1, emptyList())?.distinct() ?: all().toList()
+    ): List<DerivedChanges<E>> =
+        adopted.indexed.mapNotNull { (index, theirs) -> indexBesideFork(from, index, theirs) } +
+            adopted.settled.mapNotNull { (table, theirs) -> tableBesideFork(from, table, theirs) }
+
+    /** The keys of [table] to compare against a fork made at [from], or null when this graph settled it no later. */
+    private fun keysBesideFork(
+        from: ForkBase<E>,
+        table: Table<E, *, *>,
+        all: () -> Collection<Any>,
+    ): List<Any>? {
+        if ((settledSequence[table] ?: return null) <= from.at.sequence) return null
+        return logs[table]?.since(from.at.revision - 1, emptyList())?.distinct() ?: all().toList()
+    }
+
+    /** The rows of [index] where this graph and a fork made at [from] resolved it differently, as [theirs]. */
+    private fun indexBesideFork(
+        from: ForkBase<E>,
+        index: IndexTable<E, *, *, *, *>,
+        theirs: Resolved,
+    ): DerivedChanges<E>? {
+        val mine = indexed[index] ?: return null
+        val keys = keysBesideFork(from, index) { mine.rows.keys + theirs.rows.keys } ?: return null
+        val differing = keys.filter { mine.rows[it] != theirs.rows[it] }
+        if (differing.isEmpty()) return null
+        val parts = ArrayList<DerivedPart<E, *>>()
+        for (key in differing) {
+            parts += IndexRow(index.anyIndex, key)
+            for (prefix in index.pathOf(key).prefixes) {
+                parts += IndexRows(index.anyIndex, prefix)
+                parts += IndexKeys(index.anyIndex, prefix)
+            }
         }
-        val indexes =
-            adopted.indexed.mapNotNull { (index, theirs) ->
-                val mine = indexed[index] ?: return@mapNotNull null
-                val keys = keysOf(index) { mine.rows.keys + theirs.rows.keys } ?: return@mapNotNull null
-                val differing = keys.filter { mine.rows[it] != theirs.rows[it] }
-                if (differing.isEmpty()) return@mapNotNull null
-                val parts = ArrayList<DerivedPart<E, *>>()
-                for (key in differing) {
-                    parts += IndexRow(index.anyIndex, key)
-                    for (prefix in index.pathOf(key).prefixes) {
-                        parts += IndexRows(index.anyIndex, prefix)
-                        parts += IndexKeys(index.anyIndex, prefix)
-                    }
-                }
-                DerivedChanges(parts, differing.map { index to it })
+        return DerivedChanges(parts, differing.map { index to it })
+    }
+
+    /** The rows of [table] where this graph and a fork made at [from] settled it differently, as [theirs]. */
+    private fun tableBesideFork(
+        from: ForkBase<E>,
+        table: EachTable<E, *, *, *>,
+        theirs: Settled,
+    ): DerivedChanges<E>? {
+        val mine = settled[table] ?: return null
+        val keys = keysBesideFork(from, table) { mine.rows.keys + theirs.rows.keys } ?: return null
+        val parts = ArrayList<DerivedPart<E, *>>()
+        val differing = ArrayList<Any>()
+        for (key in keys) {
+            val path = table.pathOf(key)
+            val before = mine.rows[key, path]
+            val after = theirs.rows[key, path]
+            if (before == after) continue
+            differing += key
+            for (prefix in path.prefixes) {
+                parts += DerivedRows(table.any, prefix)
+                if ((before == null) != (after == null)) parts += DerivedKeys(table.any, prefix)
             }
-        val tables =
-            adopted.settled.mapNotNull { (table, theirs) ->
-                val mine = settled[table] ?: return@mapNotNull null
-                val keys = keysOf(table) { mine.rows.keys + theirs.rows.keys } ?: return@mapNotNull null
-                val parts = ArrayList<DerivedPart<E, *>>()
-                val differing = ArrayList<Any>()
-                for (key in keys) {
-                    val path = table.pathOf(key)
-                    val before = mine.rows[key, path]
-                    val after = theirs.rows[key, path]
-                    if (before == after) continue
-                    differing += key
-                    for (prefix in path.prefixes) {
-                        parts += DerivedRows(table.any, prefix)
-                        if ((before == null) != (after == null)) parts += DerivedKeys(table.any, prefix)
-                    }
-                }
-                if (differing.isEmpty()) null else DerivedChanges(parts, differing.map { table to it })
-            }
-        return indexes + tables
+        }
+        return if (differing.isEmpty()) null else DerivedChanges(parts, differing.map { table to it })
     }
 
     /**
