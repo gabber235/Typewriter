@@ -41,25 +41,29 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
-internal sealed interface MutationPlanningResult {
-    data class Accepted(
-        val plan: AuthoringMutationPlan,
-    ) : MutationPlanningResult
-
-    data class Rejected(
+/** What replaying an edit on a saved view gives: the records it changed and the resources it removed, or why it cannot apply. */
+internal sealed interface Replay {
+    data class Refused(
         val problems: List<ValueProblem>,
-    ) : MutationPlanningResult
+    ) : Replay
+
+    data class Replayed(
+        /** Every record the edit changed, with what it changed to. */
+        val resources: Map<ResourceId, AuthoringRecord>,
+        val removed: Set<ResourceId>,
+    ) : Replay
 }
 
 /**
- * Replays authored intents and derives the persistent delta for the saved admission owner.
+ * Replays authored intents on a saved view, the edit's own rules only: an intent that cannot apply, a misfiled
+ * declaration, a deletion a relation restricts.
  *
- * Relation values remain canonical: writes synchronize inverse occurrences before projecting declared edges.
- * Consecutive deletions form one deletion request so cascade, restrict, and clear policies see the complete
- * selection. Final validation checks the affected resources' values and relation bindings. Broken structure (more
- * or fewer owners than one, link counts past an endpoint's cardinality, cycles, a missing or second realm root or
- * section) is never refused: it is a content finding that blocks publish, so fixing structure may pass through a
- * state more broken than the one it started from. Expectation comparison and persistence belong to
+ * Relation values remain canonical: writes synchronize inverse occurrences. Consecutive deletions form one deletion
+ * request so cascade, restrict, and clear policies see the complete selection, which reads only the links at the
+ * resources it deletes. Whether the result fits the catalog is judged on a graph fork of it ([propose]), never here.
+ * Broken structure (more or fewer owners than one, link counts past an endpoint's cardinality, cycles, a missing or
+ * second realm root or section) is never refused: it is a content finding that blocks publish, so fixing structure may
+ * pass through a state more broken than the one it started from. Expectation comparison and persistence belong to
  * [RealmAuthoringOwner], outside this pure planner.
  */
 internal class AuthoringMutationPlanner(
@@ -70,54 +74,29 @@ internal class AuthoringMutationPlanner(
     private val contracts: List<RelationContract> get() = saved.catalog.relations
 
     /**
-     * Plans [edit], then [repairs]: realm owned writes that follow it, judged by the same rule, refusing only what the
-     * commit made worse. What a client sent for formula references is normalized away between the two.
+     * Replays [edit], then [repairs]: realm owned writes that follow it. What a client sent for formula references is
+     * normalized away between the two, and declarations nothing a changed record stores reaches any more are dropped.
      */
-    fun plan(
+    fun replay(
         edit: PreparedEdit,
         repairs: List<EditIntent> = emptyList(),
-    ): MutationPlanningResult {
+    ): Replay {
         val latestResources = saved.resources
         val resources = latestResources.toMutableMap()
         val removed = linkedSetOf<ResourceId>()
         val problems = replayStaged(resources, removed, edit).toMutableList()
-        if (problems.isNotEmpty()) return MutationPlanningResult.Rejected(problems)
+        if (problems.isNotEmpty()) return Replay.Refused(problems)
         normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
             problems += replayStaged(resources, removed, edit.copy(expectations = emptyList(), intents = repairs))
-            if (problems.isNotEmpty()) return MutationPlanningResult.Rejected(problems)
+            if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
-
         // A misfiled declaration is refused even when unused, so it is judged before unused ones are dropped.
         problems +=
             resources.filter { (id, record) -> latestResources[id] != record }.flatMap { (id, record) -> record.misfiledDeclarations(id) }
-        if (problems.isNotEmpty()) return MutationPlanningResult.Rejected(problems)
+        if (problems.isNotEmpty()) return Replay.Refused(problems)
         dropUnreachableTypes(resources, latestResources)
-        val affected =
-            buildSet {
-                addAll(removed)
-                resources.forEach { (id, record) -> if (latestResources[id] != record) add(id) }
-            }
-        val final = catalog.withContent(saved.staged(resources.toMap()).content)
-        val links = TouchedLinks(saved, resources, affected, contracts, final)
-        val validator = AuthoringSnapshotValidator(final, catalog, contracts, saved)
-        problems += validator.validate(latestResources, resources, affected, links.touching) { saved.judged(it).fit }
-        if (problems.isNotEmpty()) return MutationPlanningResult.Rejected(problems)
-
-        val beforeSet = links.savedTouching()
-        val afterSet = links.touching.projections.toSet()
-        val relations =
-            RelationProjectionDelta(
-                removals = (beforeSet - afterSet).sortedByKeyOnce(::projectionKey),
-                created = (afterSet - beforeSet).sortedByKeyOnce(::projectionKey),
-            )
-        return MutationPlanningResult.Accepted(
-            AuthoringMutationPlan(
-                resources = resources.filter { (id, value) -> latestResources[id] != value },
-                removedResources = removed,
-                relations = relations,
-            ),
-        )
+        return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed)
     }
 
     /**
@@ -247,34 +226,25 @@ internal class AuthoringMutationPlanner(
             problems += missing.map { problem(it, "resource_missing") }
             return
         }
-        val projection =
-            ResourceValueMapper.project(
-                ResourceValueMapper.discover(resources),
-                resources,
-                contracts,
-                catalog,
-            )
-        if (projection.problems.isNotEmpty()) {
-            problems += projection.problems
-            return
-        }
+        // Only links that project take part: a broken link neither cascades nor needs clearing, and it is no reason to refuse.
+        val links = StagedLinks(saved, resources)
         val byRelation = contracts.associateBy(RelationContract::id)
         val deleting = linkedSetOf<ResourceId>()
+        val reached = linkedSetOf<LinkProjection>()
         val pending = ArrayDeque<ResourceId>().also { it.addAll(requested.filter(resources::containsKey)) }
         while (pending.isNotEmpty()) {
             val current = pending.removeFirst()
             if (!deleting.add(current)) continue
-            projection.projections
-                .filter { it.first == current || it.second == current }
-                .forEach { link ->
-                    val contract = byRelation.getValue(link.contract)
-                    val endpoint = if (link.first == current) contract.first else contract.second
-                    if (endpoint.onDelete == RelationDeletePolicy.CASCADE) {
-                        pending += if (link.first == current) link.second else link.first
-                    }
+            ResourceValueMapper.project(links.at(current), resources, contracts, catalog).projections.forEach { link ->
+                reached += link
+                val contract = byRelation.getValue(link.contract)
+                val endpoint = if (link.first == current) contract.first else contract.second
+                if (endpoint.onDelete == RelationDeletePolicy.CASCADE) {
+                    pending += if (link.first == current) link.second else link.first
                 }
+            }
         }
-        projection.projections
+        reached
             .filter { (it.first in deleting) xor (it.second in deleting) }
             .forEach { link ->
                 val current = if (link.first in deleting) link.first else link.second
@@ -390,34 +360,28 @@ internal class AuthoringMutationPlanner(
     }
 }
 
-private fun projectionKey(value: LinkProjection): String =
-    "${value.contract.value}:${value.first.value}:${value.second.value}:" +
-        "${value.firstLocation?.let(ValuePath.serializer::toJsonCode)}:${value.secondLocation?.let(ValuePath.serializer::toJsonCode)}"
-
 /**
- * The links of the state a plan proposes, judged only where the plan touched them: a link can change only when one of
- * its ends is [affected], so the slices of the affected resources are judged once, before and after.
+ * The links at resources of a staged state that started as [saved]. A resource's own links come from its staged record;
+ * the links into it from [saved]'s slice, less those of holders the staged state changed, plus what those holders hold
+ * now. Only a resource's slice and the changed records are read, never the whole realm.
  */
-private class TouchedLinks(
+private class StagedLinks(
     private val saved: AuthoringView,
     private val resources: Map<ResourceId, AuthoringRecord>,
-    private val affected: Set<ResourceId>,
-    private val contracts: List<RelationContract>,
-    private val catalog: CheckedCatalog,
 ) {
-    private val slices = saved.linkSlices.after(affected, ResourceValueMapper.discover(resources.filterKeys { it in affected }))
+    /** The holders whose staged record is not the saved one, each with the occurrences it holds now. */
+    private val changedHolders: Map<ResourceId, List<LinkOccurrence>> by lazy {
+        resources
+            .filter { (id, record) -> saved.resources[id] !== record }
+            .mapValues { (id, record) -> ResourceValueMapper.discover(mapOf(id to record)) }
+    }
 
-    /** The judged links with an affected end. */
-    val touching: ProjectionResult = judge(affected.flatMap { slice(it).let { slice -> slice.own + slice.into } })
-
-    /** The links with an affected end in the saved state: what [touching] replaces. */
-    fun savedTouching(): Set<LinkProjection> = affected.flatMapTo(hashSetOf()) { saved.judged(it).projections }
-
-    private fun slice(resource: ResourceId): LinkSlice = slices[resource] ?: LinkSlice.EMPTY
-
-    private fun judge(occurrences: List<LinkOccurrence>): ProjectionResult {
-        val distinct = occurrences.distinctBy { it.id }
-        val ends = distinct.flatMap { listOf(it.source, it.target.resource) }.distinct()
-        return ResourceValueMapper.project(distinct, ends.mapNotNull { id -> resources[id]?.let { id to it } }.toMap(), contracts, catalog)
+    /** Every link held by [resource] or targeting it in the staged state. */
+    fun at(resource: ResourceId): List<LinkOccurrence> {
+        val own = changedHolders[resource] ?: resources[resource]?.let { saved.linkSlice(resource).own }.orEmpty()
+        val into =
+            saved.linkSlice(resource).into.filter { it.source in resources && it.source !in changedHolders } +
+                changedHolders.values.flatMap { held -> held.filter { it.target.resource == resource } }
+        return (own + into).distinctBy { it.id }
     }
 }

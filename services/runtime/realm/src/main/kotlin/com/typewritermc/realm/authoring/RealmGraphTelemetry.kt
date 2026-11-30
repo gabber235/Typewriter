@@ -10,6 +10,15 @@ enum class GraphOperation(
     /** Installing a view, which marks what its changes reach in the live graph. */
     VIEW_INSTALL("view.install"),
 
+    /** Judging the links and values a commit changed, on a fork of the state it proposes. */
+    COMMIT_JUDGE("commit.judge"),
+
+    /** Judging the links and values a previewed edit changes, as a commit would judge them. */
+    PREVIEW_JUDGE("preview.judge"),
+
+    /** Judging the links and values a caller's unsaved overlay changes, before an operation reads it. */
+    OVERLAY_JUDGE("overlay.judge"),
+
     /** Binding the names a commit makes resolve. */
     COMMIT_BIND("commit.bind"),
 

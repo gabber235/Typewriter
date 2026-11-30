@@ -712,6 +712,19 @@ val CheckRerunsTest by testSuite {
         }
     }
 
+    test("a save right after another save judges only its own links") {
+        val page = setup("reruns-back-to-back") { formulaPage { repeat(3) { definition("n$it", intUse, it) } } }
+        withSetup(page, catalog = hookCatalog(), countsRuns = true) {
+            val first = createEntry("first").also { commit(it).shouldBeCommitted() }.id
+            val before = graphRuns.judgements()
+            val second = createEntry("second").also { commit(it).shouldBeCommitted() }.id
+
+            val judged = graphRuns.judgements().grewFrom(before)
+            judged shouldContain second
+            judged shouldNotContain first
+        }
+    }
+
     test("adding or removing an element marks no other resource's link judgement, however many elements the page holds") {
         suspend fun marksOf(elements: Int): Pair<Long, Long> {
             var marks = 0L to 0L

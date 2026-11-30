@@ -18,27 +18,36 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * The one reporter of fit, for every record, code or content: a type that is gone or invalid, a value of the wrong
- * shape, a link at a slot its type lacks. It reads the same misfits the planner refuses new ones by, so the two never
- * disagree. It reads the whole record and the tracked catalog, so a declaration edit reruns it on every holder that
- * reached that declaration, and a holder fixing its own value reruns it too. Each finding blocks publish.
+ * Every misfit of [resource]'s record: a type that is gone or invalid, a value of the wrong shape, a link at a slot its
+ * type lacks. It reads the whole record and the tracked catalog, so a declaration edit reruns it on every holder that
+ * reached that declaration, and a holder fixing its own value reruns it too. A save refuses the new ones at what it
+ * wrote, and [FitOf] shows them all, so the two never disagree.
  */
+internal data class MisfitsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<Misfit>> {
+    context(reads: RealmReads)
+    override fun compute(): List<Misfit> {
+        val authored = tracked()
+        val record = authored.record(resource) ?: return emptyList()
+        return record.misfits(resource, authored.viewCatalog.checked) {
+            reads
+                .read(LinkFitOf(resource))
+                .total.values
+                .fitInOrder()
+        }
+    }
+}
+
+/** The one reporter of fit, for every record, code or content: one finding per misfit worth showing. Each blocks publish. */
 internal data class FitOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        val authored = tracked()
-        val record = authored.record(resource) ?: return emptyList()
-        val catalog = authored.viewCatalog.checked
-        val all =
-            record.misfits(resource, catalog) {
-                reads
-                    .read(LinkFitOf(resource))
-                    .total.values
-                    .fitInOrder()
-            }
+        val all = reads.read(MisfitsOf(resource))
         // One finding per gone or invalid type, at its outermost use. What sits at or under a use of it is its
         // consequence and is not shown; a misfit elsewhere still is.
         val uses = all.filter { it.cause is MisfitCause.TypeUnavailable }

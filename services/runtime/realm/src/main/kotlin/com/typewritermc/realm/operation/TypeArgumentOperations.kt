@@ -14,8 +14,9 @@ import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.conflicts
-import com.typewritermc.realm.edit.AuthoringMutationPlanner
-import com.typewritermc.realm.edit.MutationPlanningResult
+import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.edit.Proposal
+import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.factKey
 import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.types.actualType
@@ -166,19 +167,14 @@ internal class DefaultTypeArgumentOperations(
                 addAll(repairs)
                 relationRepairs.forEach { repair -> add(EditIntent.DisconnectRelationWrapper(repair.occurrence)) }
             }
-        val planned =
-            AuthoringMutationPlanner(root).plan(
-                PreparedEdit(
-                    catalog = root.catalog.generation,
-                    expectations = emptyList(),
-                    intents = plannedIntents,
-                ),
-            )
-        if (planned is MutationPlanningResult.Rejected) return PreviewTypeArgumentChangeResponse.RejectedErrorWrapper(planned.problems)
-        planned as MutationPlanningResult.Accepted
+        val witness = PreparedEdit(catalog = root.catalog.generation, expectations = emptyList(), intents = plannedIntents)
+        val plan =
+            when (val proposed = root.propose(witness, GraphOperation.PREVIEW_JUDGE)) {
+                is Proposal.Refused -> return PreviewTypeArgumentChangeResponse.RejectedErrorWrapper(proposed.problems)
+                is Proposal.Accepted -> proposed.view.catalog.use { proposed.plan }
+            }
         val reads = CapturedAuthoringReads(snapshot.originalView())
         evidence.forEach(reads::observeInput)
-        val witness = PreparedEdit(catalog = root.catalog.generation, expectations = emptyList(), intents = plannedIntents)
         val required =
             root.facts.requiredExpectations(
                 witness,
@@ -186,7 +182,7 @@ internal class DefaultTypeArgumentOperations(
                 root.catalog.relations.mapTo(linkedSetOf()) {
                     it.id
                 },
-                planned.plan,
+                plan,
             )
         val observed = (reads.observations() + required).distinct()
         return PreviewTypeArgumentChangeResponse.ReadyWrapper(

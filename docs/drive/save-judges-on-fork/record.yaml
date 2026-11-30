@@ -1,0 +1,60 @@
+goal: >-
+  a save is judged only on the link verdicts and values it changed and wrote, so a link that was already broken stops
+  blocking unrelated work; and the commit guard keeps only what a preparation read (one PR: judge on fork, then
+  preparations own their reads)
+
+pieces:
+  - id: structurally-valid
+    status: done
+    what: judgeLink reads whether its holder's structure fits through a StructurallyValid query, not untracked
+    taught: >-
+      the plan's red test cannot be built: a link where its holder's type has no slot is itself a structural problem of
+      the holder in every case tried (unknown_field, wrong_endpoint, expected_link, unreadable_actual_type for a named
+      value of an unknown or gone type, dependent_field_requires_type), so the branch that asks is unreachable today and
+      endpoint_location_not_declared never fires. The query stays as a tracking fix, without a test; raised in the
+      handback
+  - id: save-judgement
+    status: building
+    what: >-
+      a proposal replays the edit, builds the proposed view through the store and judges it on a fork of the live graph
+      (edit/SaveJudgement.kt); commit, preview, type preview and overlays all judge this way, and the commit installs the
+      fork by merging it
+    taught: >-
+      judging on a fork and merging it exposed three graph faults, each with a test in the formula module: a fork read a
+      derived table's state the base settled after the fork was made, a fork took a base result stored after it judged
+      one (forks now hold the very memo they judged), and a merge kept the base's rows of tables the base derived again
+      after the fork (it now marks every row where the two differ). A value written by the same save that drops its
+      column is now refused (unknown_field), where the old baseline judged the old record under the new catalog and let
+      it commit; split into two saves, the second commits since its misfit is not new
+    evidence: >-
+      PlanningScaleTest judging a save costs 47 graph steps at 100, 200 and 400 children; formula properties at 2500 and
+      3000 iterations on two extra seeds
+    open: overlay tests, clone step
+  - id: guards-own-reads
+    status: figuring-out
+    open: which restored rows go red once links() leaves the five intents
+
+decided:
+  - id: one-pr
+    what: one PR, part A (judge on fork) first, then part B (preparations own their reads), coherent commits
+  - id: refusal-rule
+    what: >-
+      a save is refused only for a NEW problem (problem code and location before and after) in a link row or a value row
+      the save WROTE. A touched link that stays broken the same way does not refuse; a link whose verdict changed with
+      neither end edited does not refuse and becomes a finding; value misfits refuse only at value rows this save wrote,
+      read from the fork over AuthoredValues; no old record in the proposed state baseline, projectAlone goes; untouched
+      broken links no longer refuse
+  - id: delete-records-cascade
+    what: >-
+      delete records what it cascades through a LinksInto read; the delete guard goes and delete stops judging every link
+      in the realm. Test: author 1 prepares deleting a resource, author 2 links a new owned child under it, author 1's
+      confirm is refused and nothing is deleted
+  - id: no-collection-guard
+    what: >-
+      drop the whole collection guard for a link inside an item (an insert guards only its after anchor); two authors
+      adding members to one page both commit
+
+slices: []
+
+next: >-
+  finish part A (overlay tests, clone step), open the PR, then part B from restoring the three rows

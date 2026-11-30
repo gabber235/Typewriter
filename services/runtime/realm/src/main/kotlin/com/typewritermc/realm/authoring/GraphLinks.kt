@@ -117,7 +117,8 @@ internal fun CapturedAuthoringReads.judge(
 
 /**
  * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
- * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
+ * occurrence's own value and forms are observed, the occurrence stored at its opposite is read through [oppositeAt], and
+ * whether its holder's structure fits is read through the recorder, only for a link its holder's type has no slot for.
  */
 internal fun CapturedAuthoringReads.judgeLink(
     occurrence: LinkOccurrence,
@@ -130,7 +131,7 @@ internal fun CapturedAuthoringReads.judgeLink(
     }
     observeOccurrence(occurrence)
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
-    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog)
+    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog, recorder.structurallyValid(this))
 }
 
 /** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */

@@ -247,8 +247,9 @@ internal object ResourceValueMapper {
     }
 
     /**
-     * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends, and
-     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
+     * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends,
+     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be, and
+     * [structurallyValid] says whether a holder's structure fits, asked only for a link its holder's type has no slot for.
      */
     fun judgeLink(
         occurrence: LinkOccurrence,
@@ -256,6 +257,7 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         contracts: List<RelationContract>,
         catalog: CheckedCatalog,
+        structurallyValid: (ResourceId) -> Boolean,
     ): LinkJudgement =
         judge(
             occurrence = occurrence,
@@ -263,7 +265,7 @@ internal object ResourceValueMapper {
             resources = resources,
             byEndpoint = contracts.byEndpoint(),
             catalog = catalog,
-            structurallyValid = { holder, record, checked -> record.validateStructure(holder, checked) == StructuralResult.VALID },
+            structurallyValid = { holder, _, _ -> structurallyValid(holder) },
         )
 
     private fun judge(

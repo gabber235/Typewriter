@@ -16,11 +16,12 @@ import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
 import com.typewritermc.realm.edit.AuthoringMutationPlan
-import com.typewritermc.realm.edit.AuthoringMutationPlanner
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.AuthoringStorage
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
-import com.typewritermc.realm.edit.MutationPlanningResult
+import com.typewritermc.realm.edit.Proposal
+import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
@@ -297,14 +298,15 @@ class RealmFixture private constructor(
     fun prepare(intents: List<EditIntent>): PreparedEdit =
         views.read { view ->
             val edit = PreparedEdit(catalog = view.catalog.generation, expectations = emptyList(), intents = intents)
-            when (val planned = AuthoringMutationPlanner(view).plan(edit)) {
-                is MutationPlanningResult.Rejected -> {
+            when (val proposed = view.propose(edit, GraphOperation.PREVIEW_JUDGE)) {
+                is Proposal.Refused -> {
                     edit
                 }
 
-                is MutationPlanningResult.Accepted -> {
+                is Proposal.Accepted -> {
+                    val plan = proposed.view.catalog.use { proposed.plan }
                     val relations = view.catalog.relations.mapTo(linkedSetOf()) { it.id }
-                    edit.copy(expectations = view.facts.requiredExpectations(edit, view.resources, relations, planned.plan))
+                    edit.copy(expectations = view.facts.requiredExpectations(edit, view.resources, relations, plan))
                 }
             }
         }

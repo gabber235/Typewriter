@@ -2,6 +2,8 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.authoring.GraphWorkRecorder
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.testing.viewStore
@@ -47,8 +49,52 @@ internal fun typeWorkOfAdding(children: Int): Long {
                         ),
                 )
             resolves.set(0)
-            AuthoringMutationPlanner(view).plan(edit).shouldBeInstanceOf<MutationPlanningResult.Accepted>()
+            view.propose(edit, GraphOperation.PREVIEW_JUDGE).shouldBeInstanceOf<Proposal.Accepted>().view.catalog.close()
             resolves.get()
+        }
+    }
+}
+
+/**
+ * The graph steps judging one added child takes, on a parent that owns [children] children through its `children` list
+ * and is owned itself. One save judged before it settles what any save reads on the live graph, so the count is the
+ * second save's own.
+ */
+internal fun judgeWorkOfAdding(children: Int): Long {
+    val top = ResourceId(value = "top")
+    val parent = ResourceId(value = "parent")
+    val owned = (0 until children).map { ResourceId(value = "child_$it") }
+    val seed =
+        mapOf(top to node(children = listOf(ownedItem(parent))), parent to node(children = owned.map(::ownedItem))) +
+            owned.associateWith { node() }
+    val judged = AtomicLong()
+    val recorder =
+        GraphWorkRecorder { operation, work ->
+            if (operation == GraphOperation.COMMIT_JUDGE) work.counts().run { judged.addAndGet(computed + cleaned + dirtied + walked + read) }
+        }
+
+    return viewStore(nodeCatalog(parentRelation(families = OWNERSHIP_FAMILY)).lease(), seed, recorder = recorder).use { views ->
+        views.read { view ->
+            fun adding(added: ResourceId) =
+                PreparedEdit(
+                    catalog = view.catalog.generation,
+                    expectations = emptyList(),
+                    intents =
+                        listOf(
+                            EditIntent.createCreateResource(id = added, record = node()),
+                            EditIntent.createInsert(at = at(parent, "children"), after = null, item = ownedItem(added)),
+                        ),
+                )
+            view.propose(adding(ResourceId(value = "warm")), GraphOperation.COMMIT_JUDGE)
+                .shouldBeInstanceOf<Proposal.Accepted>()
+                .view.catalog
+                .close()
+            judged.set(0)
+            view.propose(adding(ResourceId(value = "added")), GraphOperation.COMMIT_JUDGE)
+                .shouldBeInstanceOf<Proposal.Accepted>()
+                .view.catalog
+                .close()
+            judged.get()
         }
     }
 }

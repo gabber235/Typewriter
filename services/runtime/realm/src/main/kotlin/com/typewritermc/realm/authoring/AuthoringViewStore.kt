@@ -102,6 +102,21 @@ data class AuthoringView internal constructor(
  * whether a resource sits on a cycle of a relation. Each answer counts its work on a [GraphWork].
  */
 internal interface ViewAnswers {
+    /**
+     * Reads pinned to [view], counting on [work]: the live graph's while [view] is current, and otherwise those of a fork
+     * of the live graph made for [view]. They throw [StaleRevision] once a commit overtakes them; the caller reads again.
+     */
+    fun reads(
+        view: AuthoringView,
+        work: GraphWork,
+    ): RealmReads
+
+    /** Runs [block] on fresh work and records what it counted under [operation]. */
+    fun <T> counting(
+        operation: GraphOperation,
+        block: (GraphWork) -> T,
+    ): T
+
     fun nameAt(
         view: AuthoringView,
         at: ValueLocation,
@@ -119,6 +134,16 @@ internal interface ViewAnswers {
     companion object {
         val NONE: ViewAnswers =
             object : ViewAnswers {
+                override fun reads(
+                    view: AuthoringView,
+                    work: GraphWork,
+                ): RealmReads = throw IllegalStateException("Only a view of the realm's store reads the realm's graph.")
+
+                override fun <T> counting(
+                    operation: GraphOperation,
+                    block: (GraphWork) -> T,
+                ): T = throw IllegalStateException("Only a view of the realm's store records graph work.")
+
                 override fun nameAt(
                     view: AuthoringView,
                     at: ValueLocation,
@@ -385,6 +410,16 @@ class InMemoryAuthoringViewStore(
      */
     private val answers =
         object : ViewAnswers {
+            override fun reads(
+                view: AuthoringView,
+                work: GraphWork,
+            ): RealmReads = synchronized(lock) { if (current.root === view) graph.pin(work) else null } ?: forkAt(view).pin(work)
+
+            override fun <T> counting(
+                operation: GraphOperation,
+                block: (GraphWork) -> T,
+            ): T = this@InMemoryAuthoringViewStore.counting(operation, block)
+
             override fun nameAt(
                 view: AuthoringView,
                 at: ValueLocation,
@@ -433,15 +468,13 @@ class InMemoryAuthoringViewStore(
         view: AuthoringView,
         query: RealmQuery<T>,
         work: GraphWork,
-    ): T {
-        val reads = synchronized(lock) { if (current.root === view) graph.pin(work) else null } ?: forkAt(view).pin(work)
-        return try {
-            reads.read(query)
+    ): T =
+        try {
+            answers.reads(view, work).read(query)
         } catch (_: StaleRevision) {
             // Overtaken by a commit: read again at the newer revision.
             readIn(view, query, work)
         }
-    }
 
     override fun forkAt(view: AuthoringView): AuthoringGraph =
         synchronized(lock) {
@@ -461,16 +494,11 @@ class InMemoryAuthoringViewStore(
 
     override fun prepare(delta: AuthoringViewDelta): AuthoringView =
         read { before ->
-            require(
-                delta.upsertedResources.keys
-                    .intersect(delta.removedResources)
-                    .isEmpty(),
-            )
-            val resources = before.resources + delta.upsertedResources - delta.removedResources
             if (delta.catalog != null) {
-                createRoot(delta.catalog.retain(), resources).root
+                require(delta.upsertedResources.keys.intersect(delta.removedResources).isEmpty())
+                createRoot(delta.catalog.retain(), before.resources + delta.upsertedResources - delta.removedResources).root
             } else {
-                derive(before, delta, resources)
+                before.derived(delta.upsertedResources, delta.removedResources, before.catalog.retain())
             }
         }
 
@@ -532,28 +560,6 @@ class InMemoryAuthoringViewStore(
      * The view [before] becomes with [delta]: its links and slices follow from [before]'s, so every record and slice
      * the change did not touch keeps its identity, which is how install finds what changed.
      */
-    private fun derive(
-        before: AuthoringView,
-        delta: AuthoringViewDelta,
-        merged: Map<ResourceId, AuthoringRecord>,
-    ): AuthoringView {
-        val holders = delta.upsertedResources.keys + delta.removedResources
-        val dropped = holders.flatMap { before.linkSlice(it).own }
-        val added = ResourceValueMapper.discover(delta.upsertedResources)
-        val links = (before.links - dropped.map(LinkOccurrence::id).toSet() + added.associateBy(LinkOccurrence::id)).immutableMapCopy()
-        val slices = before.linkSlices.after(holders, added)
-        val catalog = before.catalog.retain()
-        try {
-            val immutable = merged.immutableMapCopy()
-            return viewOver(catalog, immutable) { viewCatalog ->
-                AuthoringView(viewCatalog, immutable, links, linkSlices = slices.immutableMapCopy(), answers = answers)
-            }
-        } catch (failure: Throwable) {
-            catalog.closeAfter(failure)
-            throw failure
-        }
-    }
-
     private fun createRoot(
         catalog: AuthoringCatalogLease,
         resources: Map<ResourceId, AuthoringRecord>,
@@ -619,6 +625,34 @@ private class DefaultAuthoringLease(
 
     override fun close() {
         if (closed.compareAndSet(false, true)) release()
+    }
+}
+
+/**
+ * This view with the records of [upserts] replaced and [removed] gone, over [catalog]: its links and slices are this
+ * view's, rebuilt only for the changed holders and the ends of their old and new links, and it answers through this
+ * view's store. On failure it closes [catalog] unless that is this view's own.
+ */
+internal fun AuthoringView.derived(
+    upserts: Map<ResourceId, AuthoringRecord>,
+    removed: Set<ResourceId>,
+    catalog: AuthoringCatalogLease,
+    observationId: String = UUID.randomUUID().toString(),
+): AuthoringView {
+    try {
+        require(upserts.keys.intersect(removed).isEmpty()) { "A view cannot replace and remove the same resource" }
+        val holders = upserts.keys + removed
+        val dropped = holders.flatMap { linkSlice(it).own }
+        val added = ResourceValueMapper.discover(upserts)
+        val links = (this.links - dropped.map(LinkOccurrence::id).toSet() + added.associateBy(LinkOccurrence::id)).immutableMapCopy()
+        val slices = linkSlices.after(holders, added).immutableMapCopy()
+        val resources = (this.resources + upserts - removed).immutableMapCopy()
+        return viewOver(catalog, resources) { viewCatalog ->
+            AuthoringView(viewCatalog, resources, links, observationId, linkSlices = slices, answers = answers)
+        }
+    } catch (failure: Throwable) {
+        if (catalog !== this.catalog) catalog.closeAfter(failure)
+        throw failure
     }
 }
 

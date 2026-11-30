@@ -16,7 +16,9 @@ import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.UNOBSERVED_TELEMETRY
 import com.typewritermc.realm.testing.conflictingFacts
+import com.typewritermc.realm.testing.expectRefused
 import com.typewritermc.realm.testing.linkOrNull
+import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.realmDatabase
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.shouldBeInvalid
@@ -33,9 +35,11 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.record
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import java.math.BigInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -49,13 +53,13 @@ import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
-import java.math.BigInteger
 
 val SurrealAuthoringRepositoryTest by testSuite {
     val id = ResourceId(value = "quest")
@@ -69,6 +73,12 @@ val SurrealAuthoringRepositoryTest by testSuite {
     val source = ResourceId(value = "source")
 
     val target = ResourceId(value = "target")
+
+    /** An endpoint no relation declares. */
+    val nowhere = EndpointId(value = "nowhere")
+
+    /** A resource no saved state holds, so a link to it is broken. */
+    val ghost = ResourceId(value = "ghost")
 
     /** Connects the first side of the pair from [source] to [target], whose second side takes the inverse. */
     val pairLink =
@@ -394,6 +404,51 @@ val SurrealAuthoringRepositoryTest by testSuite {
                 .getValue(target)
                 .linkOrNull("second")
                 .shouldBeNull()
+        }
+    }
+
+    test("a save beside a link that is already broken commits, and the link stays as it was") {
+        val broken = node(first = link(PAIR_FIRST, ghost))
+        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to broken)).use { realm ->
+            realm.commit(EditIntent.createSetValue(at = at(source, "label"), value = DataValue.StringValueWrapper("renamed"))).shouldBeCommitted()
+
+            realm.resources.getValue(source) shouldBe broken.with("label", DataValue.StringValueWrapper("renamed"))
+        }
+    }
+
+    test("a save that rewrites a broken link so it stays broken the same way commits") {
+        val broken = node(first = link(PAIR_FIRST, ghost))
+        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to broken)).use { realm ->
+            val rewritten = link(PAIR_FIRST, ResourceId(value = "another-ghost"))
+
+            realm.commit(EditIntent.createSetValue(at = at(source, "first"), value = rewritten)).shouldBeCommitted()
+
+            realm.resources.getValue(source) shouldBe broken.with("first", rewritten)
+        }
+    }
+
+    test("a save that breaks a link is refused at that link and saves nothing") {
+        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node())).use { realm ->
+            realm
+                .expectRefused(EditIntent.createSetValue(at = at(source, "first"), value = link(PAIR_FIRST, ghost)))
+                .map { it.location to it.code } shouldContain (at(source, "first") to "target_resource_missing")
+        }
+    }
+
+    test("a save that breaks an already broken link another way is refused at that link and saves nothing") {
+        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node(first = link(PAIR_FIRST, ghost)), target to node())).use { realm ->
+            realm
+                .expectRefused(EditIntent.createSetValue(at = at(source, "first"), value = linkValue(linkType(PAIR_FIRST).namedUse(), nowhere, target)))
+                .map { it.location to it.code } shouldContain (at(source, "first") to "unknown_endpoint")
+        }
+    }
+
+    test("deleting a resource while a link elsewhere is broken commits") {
+        val bystander = ResourceId(value = "bystander")
+        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node(), bystander to node(first = link(PAIR_FIRST, ghost)))).use { realm ->
+            realm.commit(EditIntent.createDeleteResource(id = source)).shouldBeCommitted()
+
+            realm.resources.keys shouldBe setOf(bystander)
         }
     }
 

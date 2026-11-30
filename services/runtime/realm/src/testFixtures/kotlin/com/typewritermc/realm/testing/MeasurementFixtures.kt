@@ -293,7 +293,7 @@ private fun RealmFixture.workByQuery(operations: Set<String>): Map<String, Long>
 private fun Long?.orZero(): Long = this ?: 0
 
 /** The operations of a commit this layer gates: binding its names and installing its view. */
-private val COMMIT_WORK = setOf("commit.bind", "view.install")
+private val COMMIT_WORK = setOf("commit.judge", "commit.bind", "view.install")
 
 /**
  * The operation that judges the findings of a commit's reply. It judges every stored finding set on every reply, so it

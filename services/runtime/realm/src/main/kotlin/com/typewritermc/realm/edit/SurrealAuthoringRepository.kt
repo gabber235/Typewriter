@@ -135,16 +135,10 @@ internal class RealmAuthoringOwner(
         val values = current.facts
         val conflicts = values.conflicts(edit.expectations)
         if (conflicts.isNotEmpty()) return Admission.Refused(CommitPreparedEditResponse.ConflictErrorWrapper(conflicts))
-        val planner = AuthoringMutationPlanner(current)
-        val plan =
-            when (val planned = planner.plan(edit)) {
-                is MutationPlanningResult.Rejected -> {
-                    return Admission.Refused(CommitPreparedEditResponse.RejectedErrorWrapper(planned.problems))
-                }
-
-                is MutationPlanningResult.Accepted -> {
-                    planned.plan
-                }
+        val (plan, candidate) =
+            when (val proposed = current.propose(edit, GraphOperation.COMMIT_JUDGE)) {
+                is Proposal.Refused -> return Admission.Refused(CommitPreparedEditResponse.RejectedErrorWrapper(proposed.problems))
+                is Proposal.Accepted -> proposed.plan to proposed.view
             }
         val required =
             values.requiredExpectations(
@@ -156,14 +150,14 @@ internal class RealmAuthoringOwner(
         val given = edit.expectations.mapTo(hashSetOf()) { it.factKey() }
         val missing = required.filter { it.factKey() !in given }
         if (missing.isNotEmpty()) {
+            candidate.catalog.close()
             return Admission.Refused(
                 CommitPreparedEditResponse.RejectedErrorWrapper(
                     missing.map { ValueProblem(location = it.location(), code = "missing_expectation") },
                 ),
             )
         }
-        val candidate = views.prepare(AuthoringViewDelta(plan.resources, plan.removedResources))
-        val (final, next) = withRepairs(current, candidate, plan, edit, planner, submission)
+        val (final, next) = withRepairs(current, candidate, plan, edit, submission)
         try {
             views.read { latest ->
                 check(latest === current) { "The view moved under the admission lock." }
@@ -189,7 +183,6 @@ internal class RealmAuthoringOwner(
         candidate: AuthoringView,
         plan: AuthoringMutationPlan,
         edit: PreparedEdit,
-        planner: AuthoringMutationPlanner,
         submission: SubmissionKey,
     ): Pair<AuthoringMutationPlan, AuthoringView> =
         telemetry.mainSpan("realm.commit.bind", BINDING_FAILED) { scope ->
@@ -205,18 +198,17 @@ internal class RealmAuthoringOwner(
                             repairs.intents(current, candidate, plan.resources.keys, work)
                         }
                     }
-                when (val repaired = if (intents.isEmpty()) null else planner.plan(edit, intents)) {
+                when (val repaired = if (intents.isEmpty()) null else current.propose(edit, GraphOperation.COMMIT_JUDGE, intents)) {
                     null -> {
                         plan to candidate
                     }
 
-                    is MutationPlanningResult.Accepted -> {
-                        val next = views.prepare(AuthoringViewDelta(repaired.plan.resources, repaired.plan.removedResources))
+                    is Proposal.Accepted -> {
                         candidate.catalog.close()
-                        repaired.plan to next
+                        repaired.plan to repaired.view
                     }
 
-                    is MutationPlanningResult.Rejected -> {
+                    is Proposal.Refused -> {
                         val problems =
                             repaired.problems.joinToString {
                                 "${it.location.resource.value} ${it.location.path.text}: ${it.code}"
@@ -226,10 +218,6 @@ internal class RealmAuthoringOwner(
                             EventProjection.log(LogSeverity.WARN, "Repairs rejected for commit ${submission.value}: $problems"),
                         )
                         plan to candidate
-                    }
-
-                    else -> {
-                        unknownVariant(repaired)
                     }
                 }
             } catch (failure: Throwable) {

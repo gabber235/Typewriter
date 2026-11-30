@@ -106,9 +106,16 @@ internal fun valueChanges(
     resource: ResourceId,
     before: AuthoringRecord?,
     after: AuthoringRecord?,
-): List<InputKey<RealmEnvironment, *>> {
-    val changed = ArrayList<InputKey<RealmEnvironment, *>>()
-    diff(ValueLocation.of(resource), before?.let(Node::Root), after?.let(Node::Root)) { changed += Row(AuthoredValues, it) }
+): List<InputKey<RealmEnvironment, *>> = changedValueRows(resource, before, after).map { Row(AuthoredValues, it) }
+
+/** The locations of the rows of [AuthoredValues] that differ between [before] and [after] of [resource], as [valueChanges] finds them. */
+internal fun changedValueRows(
+    resource: ResourceId,
+    before: AuthoringRecord?,
+    after: AuthoringRecord?,
+): List<ValueLocation> {
+    val changed = ArrayList<ValueLocation>()
+    diff(ValueLocation.of(resource), before?.let(Node::Root), after?.let(Node::Root)) { changed += it }
     return changed
 }
 

@@ -13,6 +13,7 @@ import com.typewritermc.authoring.record
 import com.typewritermc.authoring.text
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CounterpartBinding
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
@@ -193,7 +194,11 @@ internal class AuthoringPlanningSession(
      */
     fun finish(): Pair<PreparedEdit, AuthoringMutationPlan> {
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = intents)
-        val plan = accepted(planner.plan(edit))
+        val plan =
+            when (val proposed = baseline.propose(edit, GraphOperation.PREVIEW_JUDGE)) {
+                is Proposal.Refused -> throw AuthoringPlanRejected(proposed.problems)
+                is Proposal.Accepted -> proposed.view.catalog.use { proposed.plan }
+            }
         // Commit normalizes formula references and drops declarations nothing reaches any more, so the staged graph is
         // compared after the same rules.
         val normalized = resources.toMutableMap().also { planner.normalize(it, baseline.resources) }
@@ -427,12 +432,6 @@ internal class AuthoringPlanningSession(
         }
 
     private fun item(key: String): ItemId = ItemId(value = "operation:" + "$invocationId:$key:${allocation++}".sha256Hex())
-
-    private fun accepted(result: MutationPlanningResult): AuthoringMutationPlan =
-        when (result) {
-            is MutationPlanningResult.Accepted -> result.plan
-            is MutationPlanningResult.Rejected -> throw AuthoringPlanRejected(result.problems)
-        }
 }
 
 private fun ValuePath.atOrBelow(other: ValuePath) =
