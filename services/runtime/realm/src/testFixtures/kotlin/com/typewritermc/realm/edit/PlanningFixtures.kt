@@ -1,17 +1,22 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.item
+import com.typewritermc.authoring.of
+import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.testing.viewStore
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ContentTypes
 import com.typewritermc.types.catalog.Resolution
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.atomic.AtomicLong
 
@@ -45,6 +50,23 @@ internal fun typeWorkOfAdding(children: Int): Long {
             AuthoringMutationPlanner(view).plan(edit).shouldBeInstanceOf<MutationPlanningResult.Accepted>()
             resolves.get()
         }
+    }
+}
+
+/**
+ * The type resolutions finding what one `children` link of a parent may point at asks of the catalog, on a parent
+ * that owns [children] children.
+ */
+internal fun typeWorkOfOneLinkTarget(children: Int): Long {
+    val parent = ResourceId(value = "parent")
+    val owned = (0 until children).map { ResourceId(value = "child_$it") }
+    val record = node(children = owned.map(::ownedItem))
+    val linked = owned.first()
+    val link = occurrence(PARENT_FIRST, ValueLocation.of(parent, path("children").item(ItemId(value = linked.value))), linked)
+    val resolves = AtomicLong()
+    return nodeCatalog(parentRelation(families = OWNERSHIP_FAMILY)).lease().use { lease ->
+        ResourceValueMapper.expectedTarget(link, record, CountingCatalog(lease.checked, resolves)).shouldNotBeNull()
+        resolves.get()
     }
 }
 

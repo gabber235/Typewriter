@@ -35,7 +35,6 @@
     <ID>CyclomaticComplexMethod:ResourceOperationRuntime.kt:ResourceOperationRuntime$suspend fun prepare: OperationPreparationResult</ID>
     <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:ResourceValueMapper$fun project: ProjectionResult</ID>
     <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkEvidenceWalk$fun collect</ID>
-    <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkSlotWalk$fun collect</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:DefaultTypeArgumentOperations$override fun preview: PreviewTypeArgumentChangeResponse</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:TypeChangeRepairs$fun collect</ID>
     <ID>SwallowedException:WorkingViewEditContext.kt:WorkingViewEditContext$failure: IllegalArgumentException</ID>
