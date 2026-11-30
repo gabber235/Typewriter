@@ -88,6 +88,19 @@ internal class RelationReads(
     }
 
     /**
+     * What [owner] owns: the second end of every judged link of an ownership relation out of it, whichever end holds the
+     * link. The mirror of [owners], so a stored link the judgement rejects owns nothing.
+     */
+    fun owned(owner: ResourceId): List<ResourceId> {
+        val ownership = catalog.ownershipRelationIds
+        ownership.forEach { reads.observeInput(InputIdentity.Incoming(owner, it, TraversalDirection.FORWARD)) }
+        return projections
+            .filter { it.contract in ownership && it.first == owner }
+            .map { it.second }
+            .distinct()
+    }
+
+    /**
      * The occurrence through which the one owner of [subject] holds it: one the owner authors, or else the subject's own
      * field naming the owner. A captured origin occurrence of that ownership wins, so a drag from one of several
      * memberships of one owner moves that one. A subject with no owner or more than one has none.

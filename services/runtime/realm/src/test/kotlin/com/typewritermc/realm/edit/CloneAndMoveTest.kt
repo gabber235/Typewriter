@@ -198,15 +198,38 @@ val CloneAndMoveTest by testSuite {
         }
     }
 
-    test("duplicating a resource whose selected link lacks its counterpart is refused until the relation is repaired") {
+    test("duplicating a resource whose link lacks its counterpart commits, and the copy's link takes the free counterpart") {
         val source = ResourceId(value = "source")
         val outside = ResourceId(value = "outside")
         val seed = mapOf(source to node(first = link(PAIR_FIRST, outside, path("second"))), outside to node())
         RealmFixture.of(nodeCatalog(pairRelation()), seed).use { realm ->
-            shouldThrow<IllegalArgumentException> {
-                realm.operate(listOf(source)) { duplicate(listOf(source).toResourceIds()) }
-            }.message shouldBe "Repair the selected relations before duplicating resources."
-            realm.resources shouldBe seed
+            lateinit var copy: ResourceId
+
+            realm.operate(listOf(source)) { copy = duplicate(listOf(source).toResourceIds()).single().toSkir() }.shouldBeCommitted()
+
+            realm.resources.getValue(copy).link("first") shouldBe outside
+            realm.resources.getValue(outside).link("second") shouldBe copy
+            realm.resources.getValue(source) shouldBe seed.getValue(source)
+        }
+    }
+
+    test("duplicating a resource commits while an unrelated relation is broken") {
+        val source = ResourceId(value = "source")
+        val broken = ResourceId(value = "broken")
+        val outside = ResourceId(value = "outside")
+        val seed =
+            mapOf(
+                source to node(label = "source"),
+                broken to node(first = link(PAIR_FIRST, outside, path("second"))),
+                outside to node(),
+            )
+        RealmFixture.of(nodeCatalog(pairRelation()), seed).use { realm ->
+            lateinit var copy: ResourceId
+
+            realm.operate(listOf(source)) { copy = duplicate(listOf(source).toResourceIds()).single().toSkir() }.shouldBeCommitted()
+
+            realm.resources.getValue(copy).text("label") shouldBe "source"
+            realm.resources.getValue(broken) shouldBe seed.getValue(broken)
         }
     }
 
