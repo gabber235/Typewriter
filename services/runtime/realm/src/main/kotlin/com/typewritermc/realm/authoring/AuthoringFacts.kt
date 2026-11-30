@@ -30,6 +30,9 @@ internal interface AuthoringFacts {
 
     fun resource(id: ResourceId): AuthoringRecord?
 
+    /** Whether [at] exists: the resource when its path is empty, otherwise the collection item or map row it ends at. */
+    fun exists(at: ValueLocation): Boolean = if (at.path.segments.isEmpty()) resource(at.resource) != null else value(at) != null
+
     fun configuration(at: ValueLocation): TypeSelection? =
         if (at.path.segments.isEmpty()) {
             resource(at.resource)?.configuration
@@ -110,7 +113,8 @@ internal fun AuthoringView.expectations(identity: InputIdentity): List<EditExpec
         }
 
         is InputIdentity.Existence -> {
-            listOf(EditExpectation.createResourceExists(id = identity.resource, expected = facts.resource(identity.resource) != null))
+            val at = ValueLocation.of(identity.resource)
+            listOf(EditExpectation.createExists(at = at, expected = facts.exists(at)))
         }
 
         is InputIdentity.Resource -> {
@@ -159,8 +163,8 @@ internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
             EditExpectation.ResourceWrapper(expected.value.copy(expected = resource(expected.value.id)))
         }
 
-        is EditExpectation.ResourceExistsWrapper -> {
-            EditExpectation.ResourceExistsWrapper(expected.value.copy(expected = resource(expected.value.id) != null))
+        is EditExpectation.ExistsWrapper -> {
+            EditExpectation.ExistsWrapper(expected.value.copy(expected = exists(expected.value.at)))
         }
 
         is EditExpectation.ConfigurationWrapper -> {

@@ -244,7 +244,7 @@ val CheckEvidence.subject: ResourceId?
                     is EditExpectation.ValueWrapper -> fact.value.at.resource
                     is EditExpectation.ConfigurationWrapper -> fact.value.at.resource
                     is EditExpectation.ResourceWrapper -> fact.value.id
-                    is EditExpectation.ResourceExistsWrapper -> fact.value.id
+                    is EditExpectation.ExistsWrapper -> fact.value.at.resource
                     is EditExpectation.LinksWrapper -> fact.value.resource
                     is EditExpectation.TypesWrapper -> fact.value.resource
                     else -> null

@@ -337,7 +337,7 @@ internal fun EditExpectation.location(): ValueLocation =
         is EditExpectation.ValueWrapper -> value.at
         is EditExpectation.ConfigurationWrapper -> value.at
         is EditExpectation.ResourceWrapper -> ValueLocation.of(value.id)
-        is EditExpectation.ResourceExistsWrapper -> ValueLocation.of(value.id)
+        is EditExpectation.ExistsWrapper -> value.at
         is EditExpectation.LinksWrapper -> ValueLocation.of(value.resource)
         is EditExpectation.TypesWrapper -> ValueLocation.of(value.resource)
         is EditExpectation.ResourceIdsWrapper -> error("Resource id set expectations are never required for commit admission.")

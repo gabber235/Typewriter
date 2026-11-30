@@ -340,7 +340,7 @@ void main() {
     expect(pageBook?.target.resource, fixture.book);
     expect(
       staged,
-      refusedAfter(
+      savesAfter(
         (remote) => remote.insert(
           authoredFieldLocation(fixture.book, ["pages"]),
           null,
@@ -387,6 +387,52 @@ void main() {
       draft,
       refusedAfter(
         (remote) => remote.set(at, skir.DataValue.wrapInteger("5")),
+        saved: () => listRecord.edit,
+      ),
+    );
+  });
+
+  test("an insert still saves once another author inserted into the same "
+      "list", () {
+    final draft = listRecord.edit;
+    draft.insert(
+      itemsAt,
+      skir.ItemId(value: "first"),
+      skir.ListItem(
+        id: skir.ItemId(value: "mine"),
+        value: skir.DataValue.wrapStringValue("mine"),
+      ),
+    );
+    expect(
+      draft,
+      savesAfter(
+        (remote) => remote.insert(
+          itemsAt,
+          skir.ItemId(value: "first"),
+          skir.ListItem(
+            id: skir.ItemId(value: "theirs"),
+            value: skir.DataValue.wrapStringValue("theirs"),
+          ),
+        ),
+        saved: () => listRecord.edit,
+      ),
+    );
+  });
+
+  test("an insert is refused once the item it follows was removed", () {
+    final draft = listRecord.edit;
+    draft.insert(
+      itemsAt,
+      skir.ItemId(value: "first"),
+      skir.ListItem(
+        id: skir.ItemId(value: "mine"),
+        value: skir.DataValue.wrapStringValue("mine"),
+      ),
+    );
+    expect(
+      draft,
+      refusedAfter(
+        (remote) => remote.remove(itemsAt, skir.ItemId(value: "first")),
         saved: () => listRecord.edit,
       ),
     );
@@ -634,8 +680,8 @@ void main() {
   });
 
   for (final reverse in [false, true]) {
-    test("a collection link from the ${reverse ? 'counterpart' : 'source'} is "
-        "refused once the owner's collection changed", () {
+    test("a collection link from the ${reverse ? 'counterpart' : 'source'} "
+        "still saves once another author adds to the owner's collection", () {
       final fixture = PageCreationFixture();
       final edit = fixture.draft..create(fixture.page, fixture.pageRecord);
       final parent = authoredFieldLocation(fixture.book, ["pages"]);
@@ -680,7 +726,7 @@ void main() {
       );
       expect(
         edit,
-        refusedAfter(
+        savesAfter(
           (remote) => remote.insert(
             parent,
             null,

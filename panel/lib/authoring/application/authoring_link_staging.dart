@@ -68,17 +68,23 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     if (counterpart is skir.CounterpartChoice_unknown) {
       throw StateError("The counterpart choice is unavailable");
     }
-    _observeRelationPath(source.id.location);
-    _observe(_exists(resource: target));
+    _observeWrite(source.id.location);
+    _observe(_exists(at: _root(target)));
     _observe(_configuration(at: _root(target)));
     _observeRelationsForEndpoint(source.id.endpoint, source.source, target);
     switch (counterpart) {
       case skir.CounterpartChoice_existingWrapper(:final value):
-        _observeRelationPath(value.id.location);
+        _observeWrite(value.id.location);
       case skir.CounterpartChoice_newWrapper(:final value):
+        // A new counterpart joins a collection as a new item, naming none; in
+        // a single slot it replaces what the slot holds.
         _observePath(value.containing);
-        _observe(_configuration(at: value.containing));
-        _observe(_value(at: value.containing));
+        final held = _baselineFacts.resources[value.containing.resource]
+            ?.readAt(value.containing.path);
+        if (held is! PortablePathValue<skir.DataValue> ||
+            held.value.authoredItems == null) {
+          _observe(_value(at: value.containing));
+        }
       case null:
       case skir.CounterpartChoice_unknown():
     }
@@ -142,7 +148,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     skir.ResourceId? source,
     skir.ResourceId? target,
   }) {
-    _observeRelationPath(occurrence.location);
+    _observeWrite(occurrence.location);
     final actualSource = source ?? occurrence.location.resource;
     final projected = _links.where((link) {
       final first =
@@ -175,7 +181,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
           resource: actualTarget,
           path: oppositePath,
         );
-        _observeRelationPath(opposite);
+        _observeWrite(opposite);
         _stageLinkClear(opposite);
       }
     }
@@ -232,7 +238,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
         ? _automaticScalarCounterpart(target, oppositeEndpoint)
         : null;
     if (automaticOpposite != null) {
-      _observeRelationPath(automaticOpposite);
+      _observeWrite(automaticOpposite);
     }
     final oppositePath =
         oppositeOccurrence?.id.location.path ??
@@ -256,7 +262,7 @@ extension _AuthoringLinkStaging on AuthoringEdit {
           resource: previousTarget,
           path: previousOpposite,
         );
-        _observeRelationPath(previousLocation);
+        _observeWrite(previousLocation);
         _stageLinkClear(previousLocation);
       }
     }

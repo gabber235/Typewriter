@@ -37,7 +37,7 @@ val ExpectedAuthoringValuesTestSuite by testSuite {
     val original = record(name = "Quest")
     val expected =
         listOf(
-            EditExpectation.createResourceExists(id = resource, expected = true),
+            EditExpectation.createExists(at = ValueLocation.of(resource), expected = true),
             EditExpectation.createConfiguration(at = ValueLocation.of(resource), expected = original.configuration),
             EditExpectation.createValue(at = at, expected = DataValue.StringValueWrapper("Quest")),
         )

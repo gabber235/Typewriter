@@ -64,10 +64,12 @@ abstract class AuthoringFacts with _$AuthoringFacts {
           id: value.id,
           expected: resources[value.id],
         ),
-      skir.EditExpectation_resourceExistsWrapper(:final value) =>
-        skir.EditExpectation.createResourceExists(
-          id: value.id,
-          expected: resources.containsKey(value.id),
+      skir.EditExpectation_existsWrapper(value: final exists) =>
+        skir.EditExpectation.createExists(
+          at: exists.at,
+          expected: exists.at.path.segments.isEmpty
+              ? resources.containsKey(exists.at.resource)
+              : value(exists.at) != null,
         ),
       skir.EditExpectation_configurationWrapper(value: final config) =>
         skir.EditExpectation.createConfiguration(

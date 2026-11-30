@@ -286,7 +286,7 @@ internal fun renameEdit(
         catalog = catalog,
         expectations =
             listOf(
-                EditExpectation.createResourceExists(id = id, expected = true),
+                EditExpectation.createExists(at = ValueLocation.of(id), expected = true),
                 EditExpectation.createConfiguration(at = ValueLocation.of(id), expected = initial.configuration),
                 EditExpectation.createConfiguration(at = title, expected = null),
                 EditExpectation.createValue(at = title, expected = DataValue.StringValueWrapper(expected)),

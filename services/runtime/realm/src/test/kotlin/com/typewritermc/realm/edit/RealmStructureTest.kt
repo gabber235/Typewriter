@@ -222,7 +222,7 @@ val RealmStructureTest by testSuite {
         }
     }
 
-    test("an edit prepared before another author changed the same list is refused as a conflict") {
+    test("two authors inserting into one list both commit") {
         withSetup(shelf) { (book, quest, side) ->
             val first = asUser("first")
             val second = asUser("second")
@@ -233,10 +233,28 @@ val RealmStructureTest by testSuite {
                     .use
 
             first.commit { insert(tags, null, encoder.encode(tagLink, Ref<Nothing, Nothing>(quest.id))) }.shouldBeCommitted()
-            val saved = resources
+            second.commit { insert(tags, null, encoder.encode(tagLink, Ref<Nothing, Nothing>(side.id))) }.shouldBeCommitted()
 
+            resources.getValue(book.id.toSkir()).links("tags").toSet() shouldBe setOf(quest.id.toSkir(), side.id.toSkir())
+        }
+    }
+
+    test("an insert after an item another author removed is refused and changes nothing") {
+        withSetup(shelf) { (book, quest, side) ->
+            val tags = boundCollectionPath(ValueLocation.of(book.id.toSkir(), BookFields.tags.path))
+            val tagLink =
+                BookTags.Book.Definition.id
+                    .namedUse(listOf(TagDefinition.id.use()))
+                    .use
+            asUser("setup").commit { insert(tags, null, encoder.encode(tagLink, Ref<Nothing, Nothing>(quest.id))) }.shouldBeCommitted()
+            val anchor = resources.getValue(book.id.toSkir()).itemIds("tags").single()
+            val first = asUser("first")
+            val second = asUser("second")
+
+            first.commit { remove(tags, anchor) }.shouldBeCommitted()
+            val saved = resources
             second
-                .commit { insert(tags, null, encoder.encode(tagLink, Ref<Nothing, Nothing>(side.id))) }
+                .commit { insert(tags, anchor, encoder.encode(tagLink, Ref<Nothing, Nothing>(side.id))) }
                 .shouldBeInstanceOf<CommitPreparedEditResponse.ConflictErrorWrapper>()
             resources shouldBe saved
         }

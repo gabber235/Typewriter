@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
 import com.typewritermc.realm.authoring.AuthoringFacts
@@ -11,6 +12,7 @@ import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -30,18 +32,25 @@ internal fun AuthoringFacts.requiredExpectations(
         required += EditExpectation.createResource(id = id, expected = resource(id))
     }
 
+    fun expectExists(at: ValueLocation) {
+        required += EditExpectation.createExists(at = at, expected = exists(at))
+    }
+
+    // A write's place: its resource, the configuration along its path and every item the path passes through. A list
+    // operation guards only the items it names, never the whole list, so two authors adding to one list both commit.
     fun path(at: ValueLocation) {
-        required += EditExpectation.createResourceExists(id = at.resource, expected = resource(at.resource) != null)
+        expectExists(ValueLocation.of(at.resource))
         for (length in 0..at.path.segments.size) {
             val parent = at.copy(path = ValuePath(segments = at.path.segments.take(length)))
             required += EditExpectation.createConfiguration(at = parent, expected = configuration(parent))
+            if (parent.path.segments.lastOrNull() is PathSegment.ItemWrapper) expectExists(parent)
         }
     }
 
     edit.intents.forEach { intent ->
         when (intent) {
             is EditIntent.CreateResourceWrapper -> {
-                required += EditExpectation.createResourceExists(id = intent.value.id, expected = resource(intent.value.id) != null)
+                expectExists(ValueLocation.of(intent.value.id))
             }
 
             is EditIntent.DeleteResourceWrapper -> {
@@ -55,17 +64,18 @@ internal fun AuthoringFacts.requiredExpectations(
 
             is EditIntent.InsertWrapper -> {
                 path(intent.value.at)
-                expectValue(intent.value.at)
+                intent.value.after?.let { expectExists(intent.value.at.item(it)) }
             }
 
             is EditIntent.RemoveWrapper -> {
                 path(intent.value.at)
-                expectValue(intent.value.at)
+                expectExists(intent.value.at.item(intent.value.item))
             }
 
             is EditIntent.MoveWrapper -> {
                 path(intent.value.at)
-                expectValue(intent.value.at)
+                expectExists(intent.value.at.item(intent.value.item))
+                intent.value.after?.let { expectExists(intent.value.at.item(it)) }
             }
 
             is EditIntent.ConnectRelationWrapper -> {
@@ -83,8 +93,10 @@ internal fun AuthoringFacts.requiredExpectations(
                     }
 
                     is CounterpartChoice.NewWrapper -> {
+                        // A new counterpart joins a collection as a new item, naming none; in a single slot it replaces
+                        // what the slot holds.
                         path(counterpart.value.containing)
-                        expectValue(counterpart.value.containing)
+                        if (value(counterpart.value.containing).itemsOrNull() == null) expectValue(counterpart.value.containing)
                     }
 
                     else -> {
@@ -108,8 +120,7 @@ internal fun AuthoringFacts.requiredExpectations(
             }
 
             is EditIntent.SetTypesWrapper -> {
-                required +=
-                    EditExpectation.createResourceExists(id = intent.value.resource, expected = resource(intent.value.resource) != null)
+                expectExists(ValueLocation.of(intent.value.resource))
                 required += EditExpectation.createTypes(resource = intent.value.resource, expected = types(intent.value.resource))
             }
 
@@ -129,8 +140,6 @@ internal fun AuthoringFacts.requiredExpectations(
             edge.firstLocation?.let { ValueLocation.of(edge.first, it) },
             edge.secondLocation?.let { ValueLocation.of(edge.second, it) },
         ).forEach { at ->
-            // A link inside a collection item guards that item alone, not the collection holding it, so a member another
-            // author adds beside it does not refuse this edit.
             path(at)
             expectValue(at)
         }
@@ -152,8 +161,8 @@ internal fun EditExpectation.factKey(): Any =
             listOf("resource", value.id)
         }
 
-        is EditExpectation.ResourceExistsWrapper -> {
-            listOf("resource_exists", value.id)
+        is EditExpectation.ExistsWrapper -> {
+            listOf("exists", value.at)
         }
 
         is EditExpectation.ConfigurationWrapper -> {

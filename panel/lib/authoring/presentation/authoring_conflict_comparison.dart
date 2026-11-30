@@ -123,8 +123,10 @@ extension _ConflictFactDisplay on skir.EditExpectation {
       "Configuration of ${value.at.resource.label(document)}${value.at.path.diagnosticLabel.substring(1)}",
     skir.EditExpectation_resourceWrapper(:final value) =>
       "Resource ${value.id.label(document)}",
-    skir.EditExpectation_resourceExistsWrapper(:final value) =>
-      "Resource ${value.id.label(document)}",
+    skir.EditExpectation_existsWrapper(:final value) =>
+      value.at.path.segments.isEmpty
+          ? "Resource ${value.at.resource.label(document)}"
+          : "${value.at.resource.label(document)}${value.at.path.diagnosticLabel.substring(1)}",
     skir.EditExpectation_resourceIdsWrapper() => "Resources",
     skir.EditExpectation_linksWrapper(:final value) =>
       "Connections of ${value.resource.label(document)}",
@@ -143,7 +145,7 @@ extension _ConflictFactDisplay on skir.EditExpectation {
       value.expected == null
           ? "Missing"
           : "${document.catalog.typeSelectionName(value.expected!.configuration)}: ${value.expected!.fields.map((field) => '${field.name}: ${field.value.describe(document)}').join(', ')}",
-    skir.EditExpectation_resourceExistsWrapper(:final value) =>
+    skir.EditExpectation_existsWrapper(:final value) =>
       value.expected ? "Exists" : "Missing",
     skir.EditExpectation_resourceIdsWrapper(:final value) =>
       value.isEmpty

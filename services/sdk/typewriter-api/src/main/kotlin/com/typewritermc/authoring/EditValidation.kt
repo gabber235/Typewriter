@@ -36,8 +36,8 @@ fun EditExpectation.requireValid(): EditExpectation =
             EditExpectation.createResource(id = value.id, expected = value.expected?.requireValid())
         }
 
-        is EditExpectation.ResourceExistsWrapper -> {
-            value.id.requireValid()
+        is EditExpectation.ExistsWrapper -> {
+            value.at.requireValid()
             this
         }
 
