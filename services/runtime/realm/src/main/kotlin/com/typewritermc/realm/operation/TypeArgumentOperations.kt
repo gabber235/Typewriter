@@ -46,6 +46,7 @@ import skirout.editor.v1.authoring.PrepareTypeArgumentChangeResponse
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.PreviewTypeArgumentChangeResponse
 import skirout.editor.v1.authoring.TypeArgumentChangePreview
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.DeclarationDiagnostic
@@ -146,7 +147,7 @@ internal class DefaultTypeArgumentOperations(
             buildSet<InputIdentity> {
                 add(InputIdentity.Existence(resource))
                 add(InputIdentity.Form(rootLocation))
-                add(InputIdentity.Incoming(resource, null))
+                add(InputIdentity.Incoming(resource, null, TraversalDirection.BOTH))
                 addAll(inspected)
                 relationRepairs.forEach { repair -> add(InputIdentity.Value(repair.occurrence.location)) }
                 add(InputIdentity.Catalog(root.catalog.generation))
@@ -425,7 +426,7 @@ private fun AuthoringView.incompatibleLinks(
             val contract = endpointContracts[occurrence.id.endpoint] ?: return@mapNotNull LinkRepairIntent.ClearWrapper(occurrence.id)
             val sourceEndpoint = if (contract.first.id == occurrence.id.endpoint) contract.first else contract.second
             val targetEndpoint = if (sourceEndpoint.slot == EndpointSlot.FIRST) contract.second else contract.first
-            inspected += InputIdentity.Incoming(resource, contract.id)
+            inspected += InputIdentity.Incoming(resource, contract.id, TraversalDirection.BOTH)
             val proposedSource = sourceRecord?.proposedIf(occurrence.source == resource, requested)
             val proposedTarget = targetRecord?.proposedIf(occurrence.target.resource == resource, requested)
             val expectedTarget =

@@ -58,7 +58,7 @@ import java.util.Collections
 
 /**
  * The planner rejected a staged write or a finished edit. [problems] name every broken rule, such as
- * `relation_cycle`, `owner_required` or `singleton_exists`, at the location it applies to.
+ * `resource_already_exists` or a value that does not fit its schema, at the location it applies to.
  */
 internal class AuthoringPlanRejected(
     val problems: List<ValueProblem>,
@@ -189,7 +189,7 @@ internal class AuthoringPlanningSession(
 
     /**
      * Plans the complete normalized edit against the baseline. Throws [AuthoringPlanRejected] when the finished graph
-     * breaks a planner rule, such as an ownership cycle or a resource left without an owner.
+     * breaks a planner rule, such as a value that no longer fits its schema; broken structure is a finding, not a refusal.
      */
     fun finish(): Pair<PreparedEdit, AuthoringMutationPlan> {
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = intents)

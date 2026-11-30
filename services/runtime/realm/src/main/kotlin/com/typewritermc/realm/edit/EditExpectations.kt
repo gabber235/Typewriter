@@ -2,7 +2,7 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
-import com.typewritermc.realm.authoring.CurrentAuthoringValues
+import com.typewritermc.realm.authoring.AuthoringFacts
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
@@ -21,7 +21,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Derives mandatory guards independently of client supplied expectations. */
-internal fun CurrentAuthoringValues.requiredExpectations(
+internal fun AuthoringFacts.requiredExpectations(
     edit: PreparedEdit,
     resources: Map<ResourceId, AuthoringRecord>,
     relations: Set<RelationId>,

@@ -1,0 +1,638 @@
+# docs/drive/realm-check-pass-incremental/record.yaml: the working state of one piece of work.
+goal: one fundamental data structure change that removes the whole problem class at once (value edits, resource add and remove, discovery, findings, searches, stored reads); the commit end to end costs what the edit touched
+
+pieces:
+  - id: cause
+    status: done
+    tries:
+      - id: measure-today
+        what: cargo xtask check realm-scale on the PR 583 head
+        taught: >-
+          three causes. Value edit, 500 to 1000 names: commit verified 5890 to 11022 (reply judges every set), pass
+          verified 39316 to 79184 (deep verify of every CheckRun), walked 66624 to 133124 (evidence of every subject).
+          Reply bytes 2.5 MB to 5.0 MB (whole saved state per commit).
+        state: picked
+        evidence: [services/runtime/realm/build/test-results/realmScaleTest/TEST-suite_com.typewritermc.realm.formula.SeededRealmMeasurement.xml]
+      - id: gates-commit-1
+        what: read counter added, gates for value edit, add, rename and remove plus reply bytes, on today's code
+        taught: >-
+          median graph work, 500 to 1000 names: value edit 157512 to 314512, added 337817 to 673817, renamed 175304 to
+          349508, removed 337575 to 673575. Reply bytes: value edit 2512137 to 4984188, added 2485700 to 4957748. All six
+          new gates fail as intended; broken formula gates pass (extra for one -75, for twenty -1502 at both sizes)
+        state: picked
+        evidence: [services/runtime/realm/build/test-results/realmScaleTest/TEST-suite_com.typewritermc.realm.formula.SeededRealmMeasurement.xml]
+  - id: graph-model
+    status: figuring-out
+    open: seen-is-revision, then the cycle model; draft in edge-core.md
+    tries:
+      - id: settle-heights-read-index
+        what: heights, settle, change feed, read index
+        state: dropped
+        why: maintainer chose one keyed data structure change (incremental-model.md) over settling plus an index
+      - id: keyed-tables
+        what: cells with readers and a dirty bit, keyed tables with each, fold and watch, edges naming the part read
+        taught: >-
+          four gaps against the code. (1) a dirty bit alone loses "changed since this reader saw it"; keep changedAt and
+          verifiedAt. (2) tables stop dirty marking until they settle, so settling needs an order; declared strata.
+          (3) the seeded realm is one book and one page whose record lists every element, and container hooks build
+          names by iterating that list, so add, remove and rename stay whole set unless values are keyed below the
+          record (ItemId paths) and the hook DSL declares each. (4) the commit reply and the refresh after it carry the
+          whole realm and the panel replaces its baseline with it; flat end to end needs delta sync on the wire.
+        state: dropped
+        why: maintainer replaced stamps and strata with edges that remember what they saw (2026-11-24)
+      - id: edge-seen-hashes
+        what: dirty marks on edges, each edge keeps the hash of the part it read, demand driven clean, tables as cell families with key indexed readers
+        taught: >-
+          holds for cycles (with a cleaning stack guard), failed cells, eviction, and tables whose row keys sit under
+          their source key (subjects, findings, reported, selections). Fails for value keyed tables (names by name,
+          searches by text): a reader of a key a changed row will newly produce or newly share is never marked
+          (ScopeLookupTest.kt:107, :195, :298 encode it). Forks need isolation from a base that advances while they
+          read (TrackedGraphTest.kt:381, :472, :483, :495). each needs a key membership part and the changed keys.
+        state: trying
+      - id: edge-core-build
+        what: edges with seen revisions, dirty marks, reader index, clean in read order, stale forks with a cone and a usable rule
+        taught: >-
+          (1) the old fork trust rules give a wrong answer when the base still has unchecked changes at fork time and
+          checks them while the fork reads (property: expected -2, got 0). (2) evicting a memo nothing reads yet whole
+          loses edges a running query stores afterwards, so a later change never reaches that query; eviction keeps
+          structure always, as decided. (3) a fork may read a base result as it is only when the base had no dirty edge on
+          it at fork time and it is outside the cone, or, when the base stored or cleaned it later, when all its
+          dependencies are usable
+        state: picked
+      - id: gates-step-1
+        what: scale gates after the edge core
+        taught: >-
+          median graph work 500 to 1000 names: value edit 142591 to 284691, added 343338 to 684838, renamed 160288 to
+          319588, removed 343167 to 684667. A value edit dirties 32729 edges at 1000 names because every query reads the
+          one shared page record (step 6), and the pass reads every subject (85963 reads) and walks every evidence
+          (133124 steps) (steps 4 and 5)
+        state: picked
+        evidence: [services/runtime/realm/build/test-results/realmScaleTest/TEST-suite_com.typewritermc.realm.formula.SeededRealmMeasurement.xml]
+      - id: eviction-property
+        what: property test, under a memo limit every query equals a fresh computation after any changes
+        taught: >-
+          fails today on cyclic generated graphs (seed case 50451127149703): expected q2..q4 = -1002, -1001, -1000, got
+          -1000, -999, -998, where -1000 is q0's recovery value although q0 itself reads 1. Evidence: the differing
+          values are recovery values, so the case is cyclic. Inferred, not yet reduced to a minimal example: cycle
+          members are the stack slice from the closing read and an in cycle memo is reused for the rest of its revision,
+          so which queries recover depends on where evaluation entered; a fresh graph enters at q0, an evicting graph
+          re-enters through whatever survived. "A fresh computation" is then not unique for cyclic graphs
+        state: trying
+  - id: verify-not-verified
+    status: done
+    tries:
+      - id: audit
+        what: seeded realm shape, cross resource reads in expand, matchesRepresentation, discovery and selection predicates
+        taught: >-
+          one shared scope (FormulaFixtures.kt:245). expand, matchesRepresentation, discovery and select read only the
+          candidate's own record, plus catalog binds (DerivedTypeOf) that may read others and are observed. Selection
+          predicates navigate fields from configured_value; ExpressionNode has no reference op (expression.skir:78).
+          Whole map iterations: CapturedAuthoringReads.kt:392, :552, :564, :893; RelationReads.kt:42; AuthoringGraph.kt:76.
+        state: picked
+
+decided:
+  - id: push
+    what: push style propagation, approved in principle
+  - id: dirty-clean
+    what: dirty then clean (Adapton style) instead of heights, keeping onCycle recovery and read order
+  - id: cap-values
+    what: the memory cap bounds values only; structure is kept and measured with the gates
+  - id: selection-evidence
+    what: CheckEvidence gains a selection kind judged by the realm like scope entries
+    status: >-
+      moved to the sync PR (decided 2026-11-30): judging stored evidence for freshness lives with the reply work there;
+      this PR adds only the cycle kind
+  - id: counters
+    what: count read, dirtied and rows
+  - id: replies-dirty-rows
+    what: replies judge only dirty rows
+  - id: outside-walks
+    what: include savedState per reply, the changesFrom scan and the whole view copy per prepare
+  - id: edges-remember
+    what: an edge remembers the hash of the part it read; dirty marks live on edges; cleaning walks dirty edges in read order; tables are families of cells with key indexed readers; no settle phase, no strata, no stamps
+  - id: keyed-values
+    what: key inputs by value location with ItemId paths; the scope hook DSL in typewriter-api gains each
+  - id: one-pr
+    what: one PR, a sequence of green commits in build plan order, gates written first and failing
+  - id: wire-pull-by-revision
+    what: >-
+      option A: pulled changes by revision verified by a digest. Watermark {epoch, revision}; rows carry changed_at;
+      tombstones in a bounded window with a floor; digest XOR of hash(key, changed_at) with shared vectors;
+      QueryAuthoringState(have) answers changes or full; committed{at} carries no state; AuthoringChanged is a hint
+      {generation, at}; changes apply only from the client's watermark; digest mismatch means full; no acknowledgements,
+      no per client server state; AuthoringState.findings deleted
+  - id: value-keyed-index
+    what: >-
+      an index is a declared kind of table; pending index rows resolve at the first read of a revision; an index row
+      reads no index, and an index over another index names it as its source and resolves after it. Names now, text
+      search in layer 10
+  - id: current-version-only
+    what: >-
+      not the epoch: the graph only ever evaluates the current version. Coverage changes go through the admission queue
+      with commits, so a commit's fork sits on a still base. Publication waits until the live findings rows are clean,
+      issues a candidate only for the current revision once its checks are clean, captured inside the admission queue;
+      PublishAuthoring releases it only while it is still current, else candidate_changed_error. The publish contract
+      (publication.skir, formula-language.md, panel-engine-communication.md) stays unchanged. Remove old view
+      evaluation, evaluateCapture of a non current view, fork trust rules for a moving base and their tests. Requirement
+      tests: a publish releases a revision whose checks are all finished and current; a candidate issued for a clean
+      current revision is released exactly; a commit after issue makes the publish fail with candidate_changed_error and
+      changes nothing; a coverage change waits for a running commit. Coverage through admission is carried to the node 4
+      design record by the orchestrator, not code in this PR
+    status: >-
+      replaced in part by delivery (no publication changes in this PR) and forks-go-stale (a fork of a moved base throws
+      and the caller forks again): the fork trust rules for a moving base are gone. Old view evaluation and
+      evaluateCapture of a non current view stay (RealmCheckRuntime.evaluateCapture, AuthoringViewStore.forkAt), with
+      their tests
+  - id: seen-is-revision
+    what: an edge's seen is the revision at which the part it read last changed, not a hash
+  - id: cycle-model
+    what: >-
+      a cyclic result carries its member set (stack slice, kept under the value cap); a reader in the member set takes
+      onCycle(members) too from any entry, a reader outside gets the fallback as a plain value; no widening to the whole
+      loop; the realm reader workaround goes; properties: any read order on a fresh graph, and the memo limit
+  - id: delivery
+    what: >-
+      this PR is step 1: graph core (edges remember revisions, tables, each, fold, index, watch, cycle model), findings
+      as a derived table inside the realm, scale gates. No wire, guard, overlay or publication changes; the
+      collaboration design record is written elsewhere
+  - id: shared-read-form
+    what: >-
+      parts Cell, Row, Rows(prefix), Keys(prefix) and a per table change log with a trim floor, in a form wire guards,
+      evidence, candidates and undo guards can share later; none of those built here
+
+  - id: forks-go-stale
+    what: >-
+      a fork is valid only at its base revision; once the base advances or resets every read of the fork throws
+      StaleRevision and the caller forks again; an overtaken capture evaluation stops early; no rebasing a stale fork
+
+  - id: persistent-maps
+    what: >-
+      kotlinx-collections-immutable in formula and realm through services/libs.versions.toml, the latest release at
+      least two weeks old; used for fold, keyed views and the whole view copy per prepare (AuthoringViewStore.kt:592).
+      each and fold go ahead after the input tables
+  - id: reply-bytes-gates
+    what: >-
+      the two commit reply byte gates move to the sync PR, which changes the reply; this PR removes them from its gate
+      set and its summary names where they went; every other gate stays and must pass. Measurement for the sync PR:
+      reply bytes per commit, 500 to 1000 names, value edit 2512137 to 4984188, added element 2485700 to 4957748 (whole
+      saved state per reply, linear in realm size)
+
+  - id: reply-judging
+    decided: 2026-11-27
+    what: >-
+      A: the commit reply stays as is in this PR; this PR gates commit.bind, view.install and checks.pass. The reply's
+      graph work gate moves to the sync PR with the reply byte gates. Cause: FindingFreshness judges every stored finding
+      set on every reply (SavedAuthoringState.kt:21), one NameAt read per scope entry of every set, so value edit and
+      rename grow only there (1500 to 3000 at 500 to 1000 names). Named in the PR's Known issues
+  - id: discovery-granularity
+    decided: 2026-11-27
+    what: >-
+      A: discovery per value node. SubjectsOf derives one row per authored node; a root finds resource level subjects
+      (each, content, a root representing the owner), any other node the Simple and Portable occurrences it holds through
+      its own nominal type; SubjectOf reads the nearest row at or above an instance. ViewReadLimits.maxOccurrenceValues and
+      its test are deleted with no replacement; a node's own reads stay under maxReads
+
+  - id: fit-granularity
+    decided: 2026-11-27
+    what: >-
+      A1: each stored link is judged on its own (LinkJudgements over StoredLinks), LinksInto files judgements by target
+      and endpoint, LinkFitOf folds a resource's link fit; ProjectionAt is deleted and LinksAt, Incoming and FitOf read
+      the rows, the index or the fold; a holder's slot is found along one path. Not A2 (per node structural fit, which
+      would change the shared admission walk)
+  - id: broken-formula-gate
+    decided: 2026-11-27
+    what: >-
+      the broken formula gate compares against realm size (large.extraForTwenty <= small.extraForTwenty) with a per
+      formula bound; brokenFormulas (FormulaBinder.kt:181) asks again for the names of every stored broken formula on
+      every commit, about 2 reads each, flat in realm size, and is left as is
+  - id: add-commit-slots
+    decided: 2026-11-27
+    what: >-
+      A, no B: project finds each link's slot along its own path (linkSlotAt) instead of the holder's whole slot list,
+      so the planner's per element asks cost what their paths hold. The structure rules keep their scope; publish keeps
+      trusting the commits for them
+  - id: shared-compute
+    decided: 2026-11-27
+    what: >-
+      option A, in this PR: a reader that finds the same query being computed at the same revision on another thread
+      waits for that result instead of computing it again; a wait that would close a cycle across threads (the
+      computing thread waits on the reader, directly or through others) is reported as a cycle, never a deadlock. Test
+      first: two parallel readers compute once, a cycle across two threads is reported as a cycle; then the realm size
+      gate passes on repeated runs with no slack
+  - id: structure-findings
+    decided: 2026-11-27
+    what: >-
+      in this PR (reversing "later"): every structure rule (one owner, required owner, singletons, link counts, no
+      ownership loops) is computed by the graph. Realm start computes everything fresh over stored data and patches;
+      afterwards only changed rows rerun, also when a catalog change turns links into ownership. Publish reads rows
+      already current. One model, no separate fast and strict paths. Design first in handoff/structure-findings.md
+      (tables, save behaviour options, publish, start and activation, cost, deletions), then a decision before building
+
+  - id: structure-save-behaviour
+    decided: 2026-11-28
+    what: >-
+      B, never refuse: a save always goes through; StructureOf and RealmStructure are content findings with error
+      severity that block publish until a creator fixes them. The validator's four structure parts, PlannedLinks.at,
+      TouchedLinks.at, scope_loop and OwnerOf's back link only reading are deleted; no refusal path for structure remains
+      on commits, operation planning or overlays. Every reader that assumed one owner behaves defined on broken structure
+  - id: two-owner-reads
+    decided: 2026-11-28
+    what: >-
+      A: a resource with more than one owner reads as having no owner, everywhere. OwnerOf returns null, so scopes
+      stop at the resource itself and names from the owner's scope show as their own findings; RealmGraphFacts.ownerOf
+      and operations treat it as unowned, so move is not offered from a false owner and move preparation refuses
+      cleanly; the panel places it as unowned and ownerPath shows only the resource. multiple_immediate_owners explains
+      the state and blocks publish. Never refuse stays: fixing structure can need a more broken intermediate save, and
+      state can be broken without a save (stored data, a catalog activation), so readers need this rule either way.
+      With it: the compiler refuses a child with more than one owner, zero owners blocks publish, and ownerOf tells two
+      owners from none
+  - id: cycle-groups
+    decided: 2026-11-28
+    what: >-
+      Option 1: TrackedGraph finds the whole strongly connected group of queries that read each other, not the first
+      looping path; every member computes fully and the whole group takes its recovery value. OnCycle stays one query
+      per resource; formula Evaluate and BindRuns get the same result on overlapping cycles. Cycle members are a set.
+      One evidence entry per cycle answer (CheckEvidence.cycle with resource, relation, expected), checked in holds and
+      kept by the panel like scope. The 100k chain test and realm size gates keep their size with no slack; a counted
+      work test shows an edit reruns only what it reaches. If the group needs a different core shape than expected,
+      stop and show code before a second mechanism. formula-language.md is committed with this PR
+open:
+  - id: cycle-membership
+    status: resolved by decided cycle-groups, built in slice structure-and-cycles
+    what: >-
+      OnCycle (one query per resource that reads the same query of each predecessor, relying on the graph's cycle
+      recovery) fails two ways. Wrong answer: recovery stops a member's compute at the first cycle it meets, so with
+      overlapping cycles a resource on a second cycle reads a recovered member and computes false (RealmInvariantsTest
+      seed 7204613998: tag-2 has a self link and tag-2, tag-3 parent each other; only tag-2 gets relation_cycle).
+      Quadratic evidence: a check's evidence is every fact its run reads transitively (AuthoringGraph.kt:371), so each
+      chain member holds all upstream links; the 100k chain test runs out of heap. Also linear member scans
+      (reader in cycle, query in members) per reader. Needs a design choice; asked 2026-11-28
+  - id: add-wall-clock
+    what: >-
+      an add or remove commit takes 0.9 s at 1100 links on one page and 3.4 s at 2200, while its graph work is flat
+      (682). Cause (JFR, 89 percent of commit samples): validateOwnership (AuthoringSnapshotValidator.kt:136) asks
+      TouchedLinks.at for every owned resource at the far end of a touching ownership link, so every element of the
+      page; each ask projects that element's links (AuthoringMutationPlanner.kt:425-428), and project builds the page's
+      whole slot list (linkSlots, ResourceValueMapper.kt:232) once per call: n asks times a walk of n items. Probe:
+      375 ms at 500 elements, 1.2 s at 1000. Decided as add-commit-slots; done b3b36e6fb8f (planner type work for an
+      added child 12226 / 44326 / 168526 at 100 / 200 / 400 children before, 1842 / 3642 / 7242 after; seeded add
+      commit about 5 ms at 1100 links and 10 ms at 2200, measured at a lower machine load than the before numbers)
+  - id: one-broken-noise
+    what: >-
+      large.extraForOne <= small.extraForOne fails by 3 steps (-1 vs -4). Cause, measured over 20 identical value edits:
+      the pass launches the checks of a commit in parallel, and two or three of them read one Evaluate no one computed
+      yet; the graph has no in flight sharing, so each racer computes it (Evaluate computed 1, 2 or 3 times, pass
+      computed 19, 20 or 21). Real duplicate work that depends on timing; no slack (decided 2026-11-27); fixed by
+      shared-compute in 7ee2404699c: three consecutive seeded runs give identical numbers at both sizes (value edit
+      499, added 682, renamed 221, removed 384, extra for one -4, for twenty 34)
+  - id: structure-rules-as-findings
+    status: moved into this PR, see decided structure-findings; design in handoff/structure-findings.md; save behaviour
+      decided B (structure-save-behaviour)
+    what: >-
+      the structure rules (one owner, cardinality, cycles, owner_required, singletons) run only on commits, over the
+      resources a commit affects, and publish never runs them. A violation that arrives without a commit (a catalog
+      generation that turns links into ownership links, stored data, a database patch) is never reported. Direction:
+      derive them in the graph, for example an owners index with one finding per owned resource, incremental on edits
+      and complete at publish
+
+review-583:
+  # From the final #583 review; #583 merges into features/v1 and this branch rebases onto it afterwards.
+  - id: counted-name-reads
+    status: committed 3555203f300
+    what: >-
+      split CurrentAuthoringValues into facts and name answers (AuthoringViewStore.kt:87, :90; CurrentAuthoringValues.kt:59,
+      :188); name answers are built only from a GraphWork, so an uncounted name read fails to compile instead of throwing
+    fits: step 6, where name inputs become keyed tables
+  - id: one-query-kind
+    what: one query.kind function on GraphKey; GraphWork.kt:30 and RealmGraphTelemetry.kt:52 compute it by different rules
+    status: >-
+      done: GraphKey.kind is the one rule (listener-fold); since 7a1474feb4d a part of a table names its table, as
+      RowOf(ScopeSaid), so names work and check table work count apart
+    fits: with the next counters touch (step 5)
+  - id: split-merge-property
+    status: done in the rebase (fork and merged base are separate property tests)
+    what: >-
+      the fork property test holds two requirements (fork matches a fresh graph; a base the fork merged into does too);
+      give the merged base its own property test
+    fits: next graph commit
+  - id: graph-listener-computed
+    what: GraphListener.computed has only test listeners; give it a production meaning or remove it, decide in the design and report
+    decided: >-
+      remove GraphListener and fold both observations onto GraphWork: evictions become a counter on the operation that
+      evicted (RealmGraphTelemetry reads it from the work it already records), and per key computes are recorded only when
+      a GraphWork asks for them (GraphRuns and the rerun tests, which judge which keys recomputed). One observation
+      mechanism instead of two
+    approved: >-
+      maintainer approved (2026-11-25): delete GraphListener; evictions count on the GraphWork of the operation that
+      evicted, so telemetry blames the operation; a GraphWork can be asked to list the keys it recomputed, including keys
+      from merged forks, as part of the work record for tracing and the rerun tests
+    fits: step 5 with one-query-kind
+  - id: names-design
+    what: how a scope hook says which names a level holds, so rename, add and remove of one element stay flat
+    options: handoff/names-options.md (A nested each, B each one level deep plus include, C index only the hook output)
+    decided: >-
+      B decided 2026-11-26: ScopeBuilder.each(list) { item -> } runs per item, ItemScopeBuilder has resource and include
+      and no each; include(owner) joins another level. Realm: ScopeSaid derived over AuthoredValues (a root row says
+      what hooks say outside own list items, an item row runs that item's block), indexes ScopeNames (level, name),
+      ScopeHolders (level, resource), ScopeIncludes (level), HookFailures (resource); NameAt reads one index row per
+      level it visits. Ambiguity keeps today's meaning: nearest level wins, a level and what it includes are one level
+    fits: step 6
+  - id: keyed-links
+    status: committed 78ffc9c54f7
+    what: the owner chain read the owner's whole link slice, so adding or removing an element marked every NameAt
+    options: A key link occurrences by location, B read the owned end's value fact directly, C keep it and gate rename only
+    decided: >-
+      A decided 2026-11-26: StoredLinks, one input row per link occurrence keyed under (holder, endpoint, location);
+      OwnerOf reads only the rows at the owned end; changesFrom reports the changed link rows. Left on the whole slice:
+      ProjectionAt, which judges every link at a node in both directions for LinksAt and Incoming, and the view's own
+      judgements outside the graph (AuthoringView.judged, staged and working views, ObservationRecorder GraphLinks)
+    fits: step 6, before step 5
+
+slices:
+  - id: commit-1
+    status: committed a2b2b6e8fd
+    what: read counter, scale gates (failing by design, realm-scale only), merge property test
+  - id: cycles
+    status: committed b44fe0bed5
+    what: >-
+      Memo.cycle member set, CycleMember signal, Frame.reader; realm orThrowDependency and RealmEvaluationEnvironment
+      lose reader and evaluating; any order and memo limit properties plus a forgotten member example
+  - id: edge-core
+    status: committed 4378a14338f
+    what: edges with seen revisions and dirty marks, reverse index, clean in read order, stale forks
+  - id: input-tables
+    status: committed 64ab40627b3
+    what: >-
+      InputTable with Row, Rows(prefix) and Keys(prefix) parts derived from changed Row candidates in advance, fork and
+      merge; a per table change log with a floor (GraphLimits.maxChanges), QueryReads.changedKeys; a fork answers its
+      base's log plus its own
+  - id: each-fold
+    status: committed f44cb46a645
+    what: >-
+      Table interface with row, rows, keys parts; EachTable derived rows as RowOf queries, settled state per table
+      (persistent rows, pending keys, log), spread shared by marking and the fork cone; IncrementalQuery; QueryReads.changes
+      replaces changedKeys; Fold. Taught: a first settle of an empty source must still commit, or the table never registers
+      over its source and misses every later row (property seed 4118998782384491916, now an example)
+  - id: index
+    status: committed 1d37a9f7b2c
+    what: >-
+      IndexTable with EntriesOf filing queries, IndexRow/IndexRows/IndexKeys and a health part; resolved at the first read
+      of a revision, single flight per graph, sources first; forks resolve at their first read and extend their cone;
+      merge marks what the fork's resolve changed. Taught: resolving inside fork() would run filing under the view store's
+      lock (its only caller forks there), so forks resolve lazily like the base
+  - id: watch
+    status: committed e8d6ec5ba68
+    what: Watch over any table polls changes since its last poll, whole on the first poll, a trimmed log or a reset
+  - id: index-rule
+    status: committed 2b600df0f25
+    what: >-
+      a memo and a derived table's settled state remember the indexes they read; filing an index row that reuses such a
+      result fails like a direct read of another index
+  - id: rebase-583
+    status: done
+    what: >-
+      rebased onto features/v1 6c3dede0831 (#583 squashed), #583's commits dropped; GraphWork keeps #583's per kind
+      tallies and counted, gains cleaned, dirtied and read; isStale replaced by isCurrentFork; #583's capture tests assert
+      read > 0 instead of verified; merge property test split from the fork test. check services and quality ok
+  - id: counted-names
+    status: committed 3555203f300
+    what: AuthoringFacts answer no names; NameAnswers built from a view and a GraphWork, so an uncounted name answer does not compile
+  - id: follow
+    status: committed 71385fea761
+    what: QueryReads.follow records a rows edge without reading; InputTable.readUnder(prefix) replaces readAll
+  - id: value-table
+    status: committed 18e1fd0ef21
+    what: >-
+      AuthoredValues input table, one row per record node keyed by ValueLocation; facts follow or read value rows;
+      changesFrom diffs changed records by identity. Taught: an edit of count recomputed 3 facts when reading name before
+  - id: keyed-inputs
+    status: building
+    what: >-
+      step 6: authored values as an input table keyed by ValueLocation (ItemId paths); facts read value rows; names resolve
+      through an index keyed by scope owner and name instead of reading the whole page; hook DSL each; CurrentAuthoringValues
+      split into facts and name answers built only from a GraphWork
+  - id: listener-fold
+    status: committed eae734522af
+    what: >-
+      GraphListener deleted; evictions count on the work of the store or merge that went past the limit; work asked to
+      list its keys keeps each result the graph gained, merged forks included; GraphKey.kind is the one kind name for work
+      and telemetry; rerun tests read listed keys through GraphRuns
+  - id: names-b
+    status: committed 11e0fb93faf
+    what: >-
+      names design B built: ScopeBuilder.each and include, ScopeSaid derived table and four indexes, NameAt reads index
+      rows, item locate depends on the item's own row. Taught: renaming, adding or removing an element runs no page or book
+      hook; names kinds left at 1000 vs 500 names are the pass walking every NameAt (step 5) and, on add and remove only,
+      every NameAt dirtied then cleaned because OwnerOf(page) reads the page's whole link slice, which an added element
+      link changes, and dirty marks spread to every transitive reader
+  - id: reply-gates
+    status: committed 8f614b2f4e2
+    what: reply byte gates removed from this PR's gate set; they move to the sync PR
+  - id: graph-step5
+    status: committed 7a1474feb4d
+    what: >-
+      readsOf makes its reader depend on every key the walk found and did not enter; Watch.candidates names the rows a
+      poll could report without deriving (QueryReads.mayHaveChanged); a poll moves on only when take accepts its report;
+      table parts name their table in their kind
+  - id: findings
+    status: committed beede1a7e41
+    what: >-
+      SubjectsOf per resource root, UnfinishedDiscovery fold, RealmSubjects; CheckFound keeps result and evidence;
+      CheckFindings per resource; the pass rediscovers candidate resources, runs their checks in parallel, stores each,
+      then takes the poll; UnboundFormulas table for commit binding; link judgement skips a list's form above an item.
+      Taught: a derived table derives rows one by one, so a pass must read candidate checks apart first or one stuck
+      check holds back every finding after it; the discovery limit became per resource. Gates at 500 to 1000 names:
+      value edit 2106 to 3606 (all reply NameAt), added 22496 to 44296 (page rediscovery and reply)
+
+  - id: node-discovery
+    status: committed eaa404c4659
+    what: >-
+      SubjectsOf one row per authored node; SubjectOf reads the nearest row at or above; maxOccurrenceValues and its test
+      deleted
+  - id: gates
+    status: committed 20a1894261b
+    what: >-
+      gates count commit.bind, view.install and checks.pass; reply graph work printed apart (moves to the sync PR with the
+      reply byte gates, cause FindingFreshness, SavedAuthoringState.kt:21); broken formulas gated against realm size
+  - id: link-judgements
+    status: committed 81951a57d09
+    what: >-
+      per link judgement; seeded graph work per commit at 500 and 1000 names: value edit 502, added 682, renamed 221,
+      removed 384 at both sizes; an add on a page costs the same at 100 and 500 elements
+  - id: slot-per-path
+    status: committed b3b36e6fb8f
+    what: project finds each link's slot along its own path; PlanningScaleTest asserts linear planner type work
+  - id: shared-compute
+    status: committed 7ee2404699c
+    what: >-
+      single flight per query and revision in TrackedGraph, wait cycles run on the reader's own stack; the seeded gate
+      passes with identical numbers on three consecutive runs
+  - id: structure-and-cycles
+    status: committed 31ea0b3558c, except the 100k chain test, which runs out of heap
+    what: >-
+      B and two-owner-reads: StructureOf and RealmStructure as content findings, the validator's structure parts
+      deleted, singleton_required on the realm wide content subject. Cycle groups in TrackedGraph after Tarjan: every
+      member computes in full, the group's first member gives every member its recovery value, a member that finishes
+      inside an open group answers the group's value so the group never depends on which member is read first. A group
+      is cleaned as a unit (only edges leaving the group are checked), so an edit away from a cycle reruns none of it;
+      a clean that meets a loop rewinds what it found; a group with a member open on the same read is never kept; a
+      fork copies base members to clean them and never reuses a group the base stored after the fork. Group memos are
+      no longer volatile, only failures and partial members are. OnCycle evidence is one CheckEvidence.cycle entry;
+      the panel keeps it like scope. Counted tests: a link added above a 1000 chain reruns two cycle checks, an edit
+      away from a cycle reruns none
+
+  - id: memory
+    status: committed 93860d335ab
+    what: >-
+      Retained live heap per resource of a chain, slope between 5k and 20k, class histogram after a forced GC without the
+      coverage agent's classes: features/v1 6.0 KB, 0357bc3d84e 25.2 KB, head before 31.3 KB, after covers and compact
+      readers 17.2 KB, after path grouped rows and key hashes 16.6 KB. EachTable.covers keeps rows only where a table can
+      hold something (UnboundFormulas root fields, ScopeSaid fields with scope declarations, SubjectsOf fields a check can
+      match). Readers holds one reader inline, up to eight in a list, a set above. PathRows groups settled rows by first
+      path element, so a prefix read walks its group, not the table (a quadratic scan at 100k). ResourceKey mixes the key
+      class into hashCode, and Fact its identity's class, so the keys of one resource no longer collide: HashMap and
+      ConcurrentHashMap tree nodes 31 MB to 16 KB at 20k. The 100k chain moved to realm-scale (LongChainMeasurement) with
+      a bytes per resource slope gate and a work per edit gate; :realm:test keeps the 1,000 chain.
+  - id: cycle-settle
+    status: >-
+      committed 93860d335ab. Closing a chain into a cycle, close commit before 7 min 29 s at 500; after 362 ms at 250,
+      166 ms at 500, 277 ms at 1,000, 1.34 s at 2,000, with pass graph work linear (computed 2,273 / 4,523 / 9,023 /
+      18,023, walked 5,750 / 11,500 / 23,000 / 46,000). Red: the closed chain graph test ran 33 min without finishing at
+      sizes 100 and 400; green 0.022 s. The forgotten ring test first changed an input before reading, which made the
+      forgotten outside query count as changed (a forgotten value cannot be compared), so the ring reran and the test
+      never reached unmarked forgotten members; it now reads them without the change
+    what: >-
+      Closing a 500 chain into a cycle took 7 min 29 s in its check pass; a 100k close never finished. Two causes. A
+      clean that meets a loop rewinds what it found, so each of the k levels a clean descended through recomputes the
+      whole ring: k times N computes. Fix: the run after an entangled clean keeps what the clean found when it reads every
+      dependency the clean looked at, otherwise rewinds as before. Second, a group member the memo limit (200,000)
+      forgot was read through a whole group clean and keep, which restored only that member: N times N at 100k. Fix: an
+      unmarked forgotten member takes its recovery value alone, since a change marks every member of a group.
+
+  - id: scale-gates
+    status: measured twice, failing, waiting on maintainer decisions
+    what: >-
+      realm-scale run twice on the cycle fixes. Seeded gate passes both runs. Chain heap bytes per resource 8,774 and
+      8,804 (retained 84.4 MB at 5k, 216 MB at 20k; no limit set, the constant is still the 100,000 placeholder). Label
+      edit graph work flat, 42 at 5k and 20k. Added above fails: median 40,216 at 5k, 1,585,941 at 20k. At 5k it is
+      already linear in the chain (pass cleaned 20,003, dirtied 20,001: OnCycle, StructureOf, HoldsContent and
+      RowOf(SubjectsOf) about 10k each). At 20k the pass computes about 510k queries; likely cause, not proven: the
+      realm passes the 200,000 memo limit, since the first label edit at 20k computes 41,335 plus 20,016 in its pass
+      against 5,000 and 6 at 5k, and a forgotten result whose input moved counts as changed. The 100k chain test timed
+      out at 15 min in run 1 and ran out of the 2 GB heap after 18 min in run 2. :realm:test: 879 of 880 pass; "a chain
+      of 2000 Definitions evaluates to the right value, cold and warm" passed its 1 min limit only alone (11.3 s; other
+      worktrees 3.6 to 7.6 s in full suites); the stack samples were inconclusive
+
+  - id: scale-causes
+    status: causes found 2026-11-29, report only, waiting on maintainer
+    what: >-
+      A, proven: the memo limit. A chain keeps 24 results per resource (RowOf(SubjectsOf) 6, Fact 6, and one each of
+      ScopeSaid, FitOf, HoldsContent, OwnersOf, OnCycle, FormulasOf, LinkFitOf, DynamicOf, StructureOf, LinkJudgements,
+      LinksInto, UnboundFormulas): 120k at 5k, nothing forgotten; 480k at 20k against maxMemos 200k, 280k forgotten after
+      open, and each added above forgets about 500k and computes 510k. With the limit raised (local, reverted) added
+      above at 20k is 160,153 = 4 x 40,153 at 5k, pass 266 ms instead of 4.4 s; live heap 556 MB vs 540 MB, since a
+      forgotten result keeps its memo, edges and map entries. The measurement helper never sums evictions
+      (MeasurementFixtures.kt:262), so every measured commit printed evicted=0. 100k: 2.3M results, 2.1M forgotten,
+      live heap 1.82 GB of 2 GB right after open; the close lifts it to 2.12 GB in 75 s and stays there, crawling. Test
+      bookkeeping is part of it: RealmFixture always records every recomputed key in GraphRuns (RealmFixture.kt:120,
+      GraphRuns.kt:29), 2.3M AtomicLong and map nodes, about 130 MB at 100k, also inside the bytes per resource gate.
+      B: alone, features/v1 5.5 to 6.0 s; branch 7.6 to 8.5 s; without fix 1 7.8, without fix 2 7.8 to 8.0, without
+      both 7.4 to 7.6: the fixes cost nothing measurable. Bisect: 3d6b196 5.96, 18e1fd0 6.4, bf3e18c 6.7, eae7345 6.06,
+      11e0fb9 7.51 (scope hooks per item: ScopeSaid table and four indexes), 78ffc9c 7.24, 7a1474f 7.03, beede1a 7.86,
+      7ee2404 7.3, 31ea0b3 15.5; the uncommitted memory work brings 15.5 back to 7.6. The 66 s in the full suite is
+      not explained by any of this
+
+  - id: no-result-limit
+    status: committed 93860d335ab (with memory and cycle-settle), gates in fbd8e1a71be
+    what: >-
+      Decided 2026-11-29: the graph keeps every result. GraphLimits.maxMemos, the held order, evictOverLimit, EVICTED,
+      recalled (fix 2, only for forgotten members) and the evicted work counter and telemetry are deleted, with the five
+      graph tests, the property test and the telemetry test built on forgetting. Red first: a graph with 250,000 results
+      computed all 250,000 again on a second read; green computes none. The fixture records recomputed keys only for a
+      realm built with countsRuns (RealmFixture.graphRuns throws otherwise); summing evicted became moot, nothing evicts.
+      Full :realm:test 879 of 879 in 3 min 40 s (before 14 min); the 2000 Definition test 5.56 s in it (before 66 s);
+      GC of the test JVM: peak 851 MB of 2 GB, no full collection, 3.0 s pause in all, longest 28 ms (no GC log of the
+      earlier run, so the cause is likely, not proven). realm-scale twice: seeded passes (value edit 495, added 571,
+      renamed 199, removed 373 at both sizes); bytes per resource 8,592 and 8,601 (retained 71.0 MB at 5k, 199.9 to
+      200.1 MB at 20k); label edit 42 at both sizes; added above 40,216 at 5k and 160,216 at 20k, linear, so the flat
+      gate fails; the 100k chain runs out of the 2 GB heap after 172 s and 194 s. Decided 2026-11-29: the bytes per
+      resource limit is 9,500 (LongChainMeasurement BYTES_PER_RESOURCE)
+
+  - id: scale-research
+    status: report only, 2026-11-29
+    what: >-
+      100k heap probe (histogram after full collection): live heap 1,563 MB right after open (2.3M results, 23 per
+      resource; Memo, Edge, HashMap nodes and tables, ArrayLists make about 1.1 GB of it), 1,596 MB after the label
+      edit, 1,682 MB after the close commit, then 1,923, 2,094 and 2,122 MB while the close pass runs, out of the 2 GB
+      heap at about 70k of 100k members reported. The growth is the per member findings: SubjectOf, CheckRun,
+      ContentFindings and CheckFound results, about 2M new edges and about 5 evidence facts per member, about 4.6 KB per
+      member; no quadratic structure. 1,563 MB at 100k is above the 5k to 20k slope (about 0.9 GB), not explained.
+      Added above: OnCycle reads the incoming link fact of its resource (REVERSE end) and OnCycle of every resource
+      linking in, so OnCycle of every resource reachable from the head along the links depends on the head's incoming
+      fact; eager marking dirties OnCycle, StructureOf, HoldsContent and RowOf(SubjectsOf) of each, and cleaning stops
+      at each because OnCycle of the head stays false. Tags: the child holds the link, so a new child tag marks the
+      ancestors of its parent; ownership: a moved resource marks the resources it owns. Only TagParents and the Owning
+      relations are acyclic today. Decided 2026-11-29: added above takes option A, the flat gate becomes a resource
+      added under the chain's root costs the same at any length and one added under its leaf at most 9 graph work per
+      ancestor; the 100k chain takes option A, the realm-scale test JVM gets a 3 GB heap with a comment naming the cause
+      (about 23 results per resource since the count limit went); plus one slope measurement at large sizes.
+      Large size slope (retained heap as the gate measures it, one JVM after the gates): 20k 281.4 MB, 50k 390.6 MB,
+      100k 632.4 MB; 4,834 bytes per resource from 50k to 100k, 4,387 from 20k to 100k, below the 5k to 20k gate (8,341
+      this run) and the 9,500 limit, so the gate does not understate large realms. The 1,563 MB earlier was the whole
+      live heap of the test JVM, not the realm's retained heap; the gap between the two is not broken down. Realm-scale
+      on the new gates: all three tests pass; label edit 42 at both sizes, added under the root 225 at both, added under
+      the leaf 40,230 at 5k (limit 45,000) and 160,230 at 20k (limit 180,000); the 100k chain passes on 3 GB
+
+follow-ups:
+  - Skir generated ResourceId.hashCode allocates a singleton list per call; a hash of the id string alone would do.
+  - The relation_cycle finding message shows the raw relation id instead of a creator word.
+  - The tag Direct Parents field offers parents that close a loop, while dragging refuses them.
+  - Fewer results per resource (a chain keeps 24; Fact and RowOf(SubjectsOf) are half), a later saving after the result
+    limit's removal. When it lands, lower the realm-scale bytes per resource limit (9,500, set 2026-11-29) to match.
+  - A cycle candidate index (kept per commit from the stored links, a two way search bounded by the smaller side;
+    OnCycle reads its resource's group and climbs only inside it) so a link that closes no cycle reruns no cycle check
+    below it, for when a deep acyclic relation appears; chosen as the follow-up 2026-11-29. Height ordered propagation
+    for every query was not chosen.
+  - The realm-scale test JVM heap is 3 GB for the 100k chain; fewer results per resource should bring it back to 2 GB.
+  - Forgetting that frees real memory, sized by bytes (drop edges too, a reader that reaches a forgotten result
+    recomputes it), if a realm ever needs a memory bound; not chosen 2026-11-29.
+  - Free results only a removed resource could reach; a round of 50 elements added to the seeded realm's shared page
+    and deleted keeps about 3.1 MB (measured 2026-11-29 by the churn measurement under realm-scale).
+  - CheckEvidence gains a selection kind judged by the realm like scope entries; moved to the sync PR with judging stored
+    evidence for freshness (decided 2026-11-30).
+  - The check runtime's own instance store (instances, groups, kept) stays until the sync PR moves panel replies onto
+    CheckFindings rows; that PR deletes all three and publishes from the watch report (decided 2026-11-29).
+  - The save planner judges every link of each affected resource (TouchedLinks.touching) and the validator judges
+    every own link of each old record again (projectAlone). A planner side touched rule was built and taken out on
+    2026-11-30; the next PR judges the LinkJudgements rows a graph fork's change log shows as changed (decided
+    2026-11-30).
+  - The layout membership reads are unproven: a move always connects its subject and destination, and the commit guard
+    (EditExpectations links, every relation at both ends of each connect) requires those links whatever the
+    preparation read, so no test can show a preparation read of them deciding a confirm. The layout gap is latent: a
+    layout preparation's occupants depend on the destination's own FORWARD ownership links, and a member added through
+    a collection or relation that holds no member yet changes them while no recorded read of the preparation does.
+    Moved to the save judges on fork PR (decided 2026-11-30): shrink the guard, with the three dropped rows (moving to
+    another owner, moving onto a graph layout, placing among a graph layout's members) as its first failing tests; an
+    owned members read in RelationReads mirroring owners as the gap's fix; and far end rows that must commit, such as
+    two authors adding members to one page. The layout's own subject owner read is deleted, since a moved subject's
+    owners read records it and a duplicate's subjects are fresh copies. A duplicate took each closure member's owners
+    from its own projection without a read (which members are outer roots, which owner a copied root joins, which
+    external owners hold a copy); it reads them through owners in this PR, and a resource that gains a holder after
+    a duplicate is prepared refuses its confirm. Plan note for that PR: before shrinking the guard, list every value
+    each preparation takes from projection or links without a recorded read.
+  - A duplicate refuses when any relation in the realm is broken (OperationClonePreparation require on
+    projection.problems), while its message claims the selected relations, and it records no read, so a relation
+    broken after preparation still confirms. Moved to the save judges on fork PR (decided 2026-11-30); its fix follows
+    that PR's broken link model, where an untouched broken link no longer refuses a save.
+  - RealmInvariantsTest takes about 35 to 40 s alone on a quiet machine and 51 s at load 120, against its 1 minute
+    limit; it timed out in 3 of 4 services checks on a loaded machine on 2026-11-30.
+
+next: >-
+  PR 589 pushed without plan item 3. Next is its own PR after 589: a save builds its proposed state on a graph fork and
+  judges exactly the LinkJudgements rows the fork's change log shows as changed (one judgeSave for commit, planning
+  session, overlays and type preview), a StructurallyValid query for slotFit's structure check, projectAlone deleted,
+  and a test that an untouched broken link no longer refuses a save. The same PR shrinks the commit guard's link
+  expectations to what a preparation read, with the dropped layout rows as its first failing tests and an owned members
+  read as the layout gap's fix, after listing every value each preparation takes from projection or links without a
+  recorded read, and makes a duplicate stop refusing on broken relations it does not touch, by the same broken link
+  model. Open: the RealmInvariantsTest margin under load.

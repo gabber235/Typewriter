@@ -69,6 +69,7 @@ import skirout.editor.v1.type_catalog.FieldPatternSegment
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -88,7 +89,6 @@ fun interface SelectionPredicateEvaluator {
 data class ViewReadLimits(
     val maxReads: Long = 100_000,
     val maxSelectionCandidates: Long = 100_000,
-    val maxOccurrenceValues: Long = 500_000,
     val maxCheckTuples: Long = 100_000,
 )
 
@@ -496,78 +496,42 @@ class CapturedAuthoringReads internal constructor(
         }
     }
 
-    fun discoverOccurrences(owner: TypeDefinitionId): List<DraftBinding> {
-        observe(RESOURCE_SELECTION_INPUT)
+    /**
+     * The bindings of the authored node at [at] that represent [owner]: a resource root through the type its
+     * configuration gives, a nested value through each nominal type its own row [shape] says it holds, outermost first.
+     * It reads that node alone, so discovering one node costs what that node holds.
+     */
+    internal fun occurrencesAt(
+        owner: TypeDefinitionId,
+        at: ValueLocation,
+        shape: ValueShape,
+    ): List<DraftBinding> {
         observe(InputIdentity.Catalog(catalog))
-        val occurrences = mutableListOf<DraftBinding>()
-        var inspected = 0L
-
-        fun visit(
-            resource: ResourceId,
-            value: DataValue,
-            at: ValueLocation,
-        ) {
-            if (++inspected > limits.maxOccurrenceValues) {
-                markIncomplete("occurrence discovery limit exceeded")
-                return
-            }
-            when (value) {
-                is DataValue.NamedWrapper -> {
-                    observe(InputIdentity.Form(at))
-                    val checked =
-                        value.actualType
-                            .takeIf { it.definition.couldRepresent(owner) }
-                            ?.let { resolve(it.use, at) }
-                    if (checked != null && checked.represents(owner)) {
-                        occurrences += DraftBinding(catalog, readContext, at, ResourceType.Complete(checked))
-                    }
-                    visit(resource, value.payload, at)
-                }
-
-                is DataValue.RecordWrapper -> {
-                    value.fields.forEach { field -> visit(resource, field.value, at.field(field.name)) }
-                }
-
-                is DataValue.ListValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.items.forEach { visit(resource, it.value, at.item(it.id)) }
-                }
-
-                is DataValue.SetValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.items.forEach { visit(resource, it.value, at.item(it.id)) }
-                }
-
-                is DataValue.MapValueWrapper -> {
-                    observe(InputIdentity.Membership(at))
-                    value.rows.forEach { row ->
-                        visit(resource, row.key, at.item(row.id).mapKey())
-                        visit(resource, row.value, at.item(row.id).mapValue())
-                    }
-                }
-
-                else -> {}
-            }
+        if (at.path.segments.isEmpty()) {
+            observeResource(at.resource)
+            val record = view.resources[at.resource] ?: return emptyList()
+            if (!representsAuthored(record.configuration, owner)) return emptyList()
+            return listOfNotNull(resourceBinding(at.resource, record))
         }
-        view.resources.entries.sortedBy { it.key.value }.forEach { (resource, record) ->
-            observeResource(resource)
-            val root = ValueLocation.of(resource)
-            if (representsAuthored(record.configuration, owner)) resourceBinding(resource, record)?.let { occurrences += it }
-            record.fields.forEach { field -> visit(resource, field.value, root.field(field.name)) }
-        }
-        return occurrences
+        observe(InputIdentity.Form(at))
+        return generateSequence(shape as? ValueShape.Named) { it.inner as? ValueShape.Named }
+            .mapNotNull { named ->
+                val checked = named.type.takeIf { it.definition.couldRepresent(owner) }?.let { resolve(it.use, at) }
+                checked?.takeIf { it.represents(owner) }?.let { DraftBinding(catalog, readContext, at, ResourceType.Complete(it)) }
+            }.toList()
     }
 
-    fun <D> discoverResources(type: DraftType<D>): List<DraftBinding> {
-        observe(RESOURCE_SELECTION_INPUT)
+    /** [resource]'s root bound to its type when [type] matches it, else null. */
+    fun <D> discoverResource(
+        type: DraftType<D>,
+        resource: ResourceId,
+    ): DraftBinding? {
+        observeResource(resource)
         observe(InputIdentity.Catalog(catalog))
-        return view.resources.entries.sortedBy { it.key.value }.mapNotNull { (resource, record) ->
-            observeResource(resource)
-            val root = ValueLocation.of(resource)
-            observe(InputIdentity.Form(root))
-            if (typeCatalog.fits(record.configuration, type.match, owner = null) != Fit.YES) return@mapNotNull null
-            resourceBinding(resource, record)
-        }
+        val record = view.resources[resource] ?: return null
+        observe(InputIdentity.Form(ValueLocation.of(resource)))
+        if (typeCatalog.fits(record.configuration, type.match, owner = null) != Fit.YES) return null
+        return resourceBinding(resource, record)
     }
 
     fun health(): ViewReadHealth = ViewReadHealth(missing.toList(), failures.toList(), incomplete.toList())
@@ -703,13 +667,19 @@ class CapturedAuthoringReads internal constructor(
             val use = (type?.value as? ResourceType.Complete)?.checked?.use?.named ?: return LocatedValue.Missing(location)
             return LocatedValue.Available(DataValue.named(use, DataValue.RecordWrapper(record.payload)))
         }
+        val segments = location.path.segments
         val result =
             DataValue.RecordWrapper(record.payload).locate(location.path) { step ->
-                val at = ValueLocation(resource = location.resource, path = step.at)
-                when (step) {
-                    is StructuralStep.Form -> observe(InputIdentity.Form(at))
-                    is StructuralStep.Membership -> observe(InputIdentity.Membership(at))
+                val next = segments[step.at.segments.size]
+                // Stepping into one item depends on that item's own row, present or gone, not on the collection's
+                // form, which lists every item: adding an item elsewhere in the list leaves this read alone.
+                if (next is PathSegment.ItemWrapper) {
+                    if (step is StructuralStep.Membership) {
+                        observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at.append(next))))
+                    }
+                    return@locate
                 }
+                observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at)))
             }
         return when (result) {
             is LocatedPortableValue.Value -> {
@@ -891,6 +861,16 @@ class CapturedAuthoringReads internal constructor(
     internal fun resourceIds(): List<ResourceId> {
         observe(RESOURCE_SELECTION_INPUT)
         return view.resources.keys.sortedBy { it.value }
+    }
+
+    /**
+     * The type [resource] is configured as, observed as its root form alone, so an edit to its values never reruns the
+     * reader. Null when it is gone.
+     */
+    internal fun configuredType(resource: ResourceId): TypeDefinitionId? {
+        observeResource(resource)
+        observe(InputIdentity.Form(ValueLocation.of(resource)))
+        return view.resources[resource]?.configuration?.definition
     }
 
     /** The whole record of [id], observed as one fact. */

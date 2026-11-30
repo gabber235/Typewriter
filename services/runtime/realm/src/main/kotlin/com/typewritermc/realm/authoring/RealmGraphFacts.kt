@@ -18,6 +18,7 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -55,15 +56,8 @@ internal class RealmGraphFacts(
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
 
-    private fun ownerOf(id: ResourceId): ResourceId? {
-        val ownership = catalog.ownershipRelationIds
-        ownership.forEach { relations.reads.observeInput(InputIdentity.Incoming(id, it)) }
-        return relations.projections
-            .filter { it.contract in ownership && it.second == id }
-            .map { it.first }
-            .distinct()
-            .singleOrNull()
-    }
+    /** The one owner of [id]: none and more than one both read as no owner, as they do everywhere. */
+    private fun ownerOf(id: ResourceId): ResourceId? = relations.owners(id).singleOrNull()
 
     override fun ownerCandidatesOf(id: AuthorResourceId): Sequence<AuthorResourceId> = ownerCandidatesOf(id.toSkir()).toResourceIds()
 
@@ -165,7 +159,11 @@ internal class RealmGraphFacts(
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!closure.add(id)) continue
-            catalog.ownershipRelationIds.forEach { relations.reads.observeInput(InputIdentity.Incoming(id, it)) }
+            catalog.ownershipRelationIds.forEach {
+                relations.reads.observeInput(
+                    InputIdentity.Incoming(id, it, TraversalDirection.FORWARD),
+                )
+            }
             owned[id].orEmpty().forEach(pending::add)
         }
         return closure

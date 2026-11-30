@@ -20,10 +20,12 @@ import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
+import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.RealmStorage
 import com.typewritermc.realm.testing.Refusal
+import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.expectRefusedUnguarded
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.link
@@ -42,6 +44,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
@@ -138,19 +141,21 @@ val RealmStructureTest by testSuite {
         }
     }
 
-    test("a resource without an owner is refused") {
+    test("a resource without an owner is saved and blocks publishing as needing one") {
         RealmFixture.core().use { realm ->
             realm
-                .expectRefusedUnguarded(
+                .commit(
                     EditIntent.createCreateResource(
                         id = ResourceId(value = "loose"),
                         record = realm.unfilledRecord(TagDefinition.id.use(), unownedTagValue, "taxonomy"),
                     ),
-                ).refusals shouldContain Refusal("loose", "owner_required")
+                ).shouldBeCommitted()
+
+            realm.blockers() shouldContain Blocker("loose", "owner_required")
         }
     }
 
-    test("unlinking a section from the root leaves it without an owner and is refused") {
+    test("unlinking a section from the root is saved and blocks publishing at the section as needing an owner") {
         RealmFixture.core().use { realm ->
             val resources = realm.resources
             val root = resources.typesOf(RealmRootDefinition.id).single()
@@ -159,38 +164,61 @@ val RealmStructureTest by testSuite {
             val item = sections.itemIds("sections")[sections.links("sections").indexOf(library)]
 
             realm
-                .expectRefusedUnguarded(EditIntent.createRemove(at = ValueLocation.of(root, RealmRootFields.sections.path), item = item))
-                .refusals shouldContain Refusal(library.value, "owner_required")
+                .commit(
+                    EditIntent.createRemove(at = ValueLocation.of(root, RealmRootFields.sections.path), item = item),
+                ).shouldBeCommitted()
+
+            realm.blockers() shouldContain Blocker(library.value, "owner_required")
         }
     }
 
-    test("a second root or a second instance of a section type is refused") {
-        RealmFixture.core().use { realm ->
-            val resources = realm.resources
-            val root = resources.getValue(resources.typesOf(RealmRootDefinition.id).single())
-            val library = resources.getValue(resources.typesOf(LibraryDefinition.id).single())
-
-            realm
-                .expectRefusedUnguarded(EditIntent.createCreateResource(id = ResourceId(value = "second_root"), record = root))
-                .refusals shouldContain Refusal("second_root", "singleton_exists")
-            realm
-                .expectRefusedUnguarded(EditIntent.createCreateResource(id = ResourceId(value = "second_library"), record = library))
-                .refusals shouldContain Refusal("second_library", "singleton_exists")
-        }
-    }
-
-    test("removing the root or a section is refused") {
+    test("a second root or a second instance of a section type is saved and blocks publishing at each instance") {
         RealmFixture.core().use { realm ->
             val resources = realm.resources
             val root = resources.typesOf(RealmRootDefinition.id).single()
             val library = resources.typesOf(LibraryDefinition.id).single()
 
             realm
-                .expectRefusedUnguarded(EditIntent.createDeleteResource(id = library))
-                .refusals shouldContain Refusal(library.value, "singleton_required")
+                .commit(
+                    EditIntent.createCreateResource(id = ResourceId(value = "second_root"), record = resources.getValue(root)),
+                ).shouldBeCommitted()
             realm
-                .expectRefusedUnguarded(EditIntent.createDeleteResource(id = root))
-                .refusals shouldContain Refusal(root.value, "singleton_required")
+                .commit(EditIntent.createCreateResource(id = ResourceId(value = "second_library"), record = resources.getValue(library)))
+                .shouldBeCommitted()
+
+            realm.blockers().filter { it.code == "singleton_exists" }.mapTo(hashSetOf()) { it.resource } shouldBe
+                setOf(root.value, "second_root", library.value, "second_library")
+        }
+    }
+
+    test("a realm with two roots starts without provisioning a third") {
+        RealmFixture.core().use { realm ->
+            val root = realm.resources.typesOf(RealmRootDefinition.id).single()
+            realm
+                .commit(
+                    EditIntent.createCreateResource(id = ResourceId(value = "second_root"), record = realm.resources.getValue(root)),
+                ).shouldBeCommitted()
+
+            realm.restart()
+
+            realm.resources.typesOf(RealmRootDefinition.id).toSet() shouldBe setOf(root, ResourceId(value = "second_root"))
+        }
+    }
+
+    test("removing a section or the root is saved and blocks publishing until the realm has one again") {
+        RealmFixture.core().use { realm ->
+            val resources = realm.resources
+            val root = resources.typesOf(RealmRootDefinition.id).single()
+            val library = resources.typesOf(LibraryDefinition.id).single()
+
+            realm.commit(EditIntent.createDeleteResource(id = library)).shouldBeCommitted()
+            realm.blockers() shouldContain Blocker(null, "singleton_required")
+            realm.commit(EditIntent.createDeleteResource(id = root)).shouldBeCommitted()
+            realm.blockers() shouldContain Blocker(null, "singleton_required")
+
+            realm.restart()
+
+            realm.blockers().map { it.code } shouldNotContain "singleton_required"
         }
     }
 

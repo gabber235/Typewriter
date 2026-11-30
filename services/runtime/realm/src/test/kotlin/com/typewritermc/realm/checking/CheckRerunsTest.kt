@@ -5,13 +5,13 @@ import com.typewritermc.library.BookDefinition
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.GRAPH_CATALOG
 import com.typewritermc.realm.authoring.GRAPH_NODES
-import com.typewritermc.realm.authoring.ProjectionAt
 import com.typewritermc.realm.authoring.Reach
 import com.typewritermc.realm.authoring.apply
 import com.typewritermc.realm.authoring.evidenceNow
 import com.typewritermc.realm.authoring.freshNow
 import com.typewritermc.realm.authoring.graphEdits
 import com.typewritermc.realm.authoring.graphRecord
+import com.typewritermc.realm.authoring.judgedAt
 import com.typewritermc.realm.authoring.liveAndFreshUnderOnePin
 import com.typewritermc.realm.authoring.liveNow
 import com.typewritermc.realm.authoring.location
@@ -34,15 +34,18 @@ import com.typewritermc.realm.testing.computedVar
 import com.typewritermc.realm.testing.contentLink
 import com.typewritermc.realm.testing.createEntry
 import com.typewritermc.realm.testing.declares
+import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.graphLinkRuns
 import com.typewritermc.realm.testing.graphLinksOf
+import com.typewritermc.realm.testing.graphWorkOf
 import com.typewritermc.realm.testing.grewFrom
 import com.typewritermc.realm.testing.hookCatalog
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.marked
 import com.typewritermc.realm.testing.notOneRule
 import com.typewritermc.realm.testing.openCatalogLeases
 import com.typewritermc.realm.testing.plain
@@ -67,9 +70,11 @@ import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.inspectors.forAll
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.property.Arb
@@ -105,7 +110,7 @@ val CheckRerunsTest by testSuite {
 
     test("start runs every check once") {
         reruns(seed) {
-            runsByLabel() shouldBe mapOf("name@first" to 1L, "count@first" to 1L, "ghost" to 1L, "selection" to 1L)
+            runsByLabel() shouldBe mapOf("name@first" to 1L, "count@first" to 1L, "ghost" to 1L, "selection" to 1L, "content" to 1L)
         }
     }
 
@@ -193,6 +198,27 @@ val CheckRerunsTest by testSuite {
 
             rerunLabelsSince(before) shouldBe setOf("count@second", "name@second", "selection")
         }
+    }
+
+    test("a value edit, a created and a removed resource cost no more graph work in a realm with twice the resources") {
+        suspend fun costs(resources: Int): List<Long> {
+            val others = (0 until resources).associate { ResourceId(value = "other_$it") to record(name = "valid") }
+            lateinit var costs: List<Long>
+            reruns(seed + others, rerunCatalog(checksOf(30, ResourceChecks))) {
+                // The first commit warms what commits read on the live graph; the gate is on the ones after it.
+                commitChecked(recount(first, 1))
+                costs =
+                    listOf(
+                        graphWorkOf { commitChecked(rename(first, "valid")) },
+                        graphWorkOf { commitChecked(create(second)) },
+                        graphWorkOf { commitChecked(EditIntent.createDeleteResource(id = second)) },
+                    )
+            }
+            return costs
+        }
+
+        val small = costs(20)
+        costs(40).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
     }
 
     test("a resource created by a commit gets its checks scheduled, and a removed one loses them") {
@@ -295,7 +321,7 @@ val CheckRerunsTest by testSuite {
             val before = graphRuns.checkRuns()
             owner.activateCatalog(rerunCatalog().lease(CatalogGeneration(value = "next")), {}, {})
 
-            rerunLabelsSince(before) shouldBe setOf("count@first", "ghost", "name@first", "selection")
+            rerunLabelsSince(before) shouldBe setOf("content", "count@first", "ghost", "name@first", "selection")
         }
     }
 
@@ -595,7 +621,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a commit that changes one link reruns LinksAt only at its two ends") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(x)) shouldBe setOf(x, y, z)
             val before = realm.graphRuns.linkReads()
             realm.commit(relink(y, listOf(w))).shouldBeCommitted()
@@ -606,7 +632,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("creating an unrelated resource keeps a graph read's result, and its evidence holds no resource ids fact") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(x))
             val before = realm.graphRuns.linkReads()
             realm
@@ -624,7 +650,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a check that read incoming links reruns when a link to it appears") {
-        RealmFixture.of(GRAPH_CATALOG, chain).use { realm ->
+        RealmFixture.of(GRAPH_CATALOG, chain, countsRuns = true).use { realm ->
             realm.readNow(Reach(w)) shouldBe setOf(w)
             val before = realm.graphRuns.runsOf(Reach(w))
             realm.commit(relink(z, listOf(w))).shouldBeCommitted()
@@ -648,7 +674,7 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a check that read a value of a content type reruns when the declaration on another resource changes") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             val user = commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             val before = settledRuns()
@@ -660,13 +686,13 @@ val CheckRerunsTest by testSuite {
     }
 
     test("a graph read over a content typed value reruns when a declaration changes") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             val user = commitRecordUser("first", reward, "gold" to DataValue.integer(1))
-            readNow(ProjectionAt(user))
+            judgedAt(user)
             val before = graphRuns.judgements()
             commit(setTypes(reward, silver)).shouldBeCommitted()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
 
             graphRuns.judgements().grewFrom(before) shouldContain user
         }
@@ -674,47 +700,103 @@ val CheckRerunsTest by testSuite {
 
     test("a value edit that keeps a resource's links rejudges no other resource's links") {
         val page = setup("reruns-kept-links") { formulaPage { repeat(3) { definition("n$it", intUse, it) } } }
-        withSetup(page, catalog = hookCatalog()) { seeded ->
+        withSetup(page, catalog = hookCatalog(), countsRuns = true) { seeded ->
             val edited = seeded.named("n0")
-            val linked = resources.keys.filter { readNow(ProjectionAt(it)).projections.isNotEmpty() }
+            val linked = resources.keys.filter { judgedAt(it).projections.isNotEmpty() }
             val before = graphRuns.judgements()
             commit(setVar(edited, intUse, plain(5))).shouldBeCommitted()
-            linked.forEach { readNow(ProjectionAt(it)) }
+            linked.forEach { judgedAt(it) }
 
             linked.shouldNotBeEmpty()
             graphRuns.judgements().grewFrom(before) - edited shouldBe emptySet()
         }
     }
 
+    test("adding or removing an element marks no other resource's link judgement, however many elements the page holds") {
+        suspend fun marksOf(elements: Int): Pair<Long, Long> {
+            var marks = 0L to 0L
+            val page = setup("reruns-element-links-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }
+            withSetup(page, catalog = hookCatalog()) {
+                // Reading every judgement clears the marks earlier commits left, so each count below is the edit's own.
+                suspend fun judgementsMarkedBy(edit: suspend () -> Unit): Long {
+                    resources.keys.forEach { judgedAt(it) }
+                    val before = marked("RowOf(LinkJudgements)")
+                    edit()
+                    return marked("RowOf(LinkJudgements)") - before
+                }
+                val created = createEntry("added")
+                marks =
+                    judgementsMarkedBy { commit(created).shouldBeCommitted() } to
+                    judgementsMarkedBy { commit(delete(created.id)).shouldBeCommitted() }
+            }
+            return marks
+        }
+
+        marksOf(elements = 6) shouldBe marksOf(elements = 3)
+    }
+
+    test(
+        "adding or removing an element costs the same graph work on a page of 100 or 500 elements, discovery and link judgement included",
+    ) {
+        suspend fun costs(elements: Int): List<Long> {
+            lateinit var costs: List<Long>
+            val page = setup("reruns-page-size-$elements") { formulaPage { repeat(elements) { definition("n$it", intUse, it) } } }
+            withSetup(page, catalog = hookCatalog()) {
+                checks
+                settle()
+                // The first commit warms what commits read on the live graph; the gate is on the ones after it.
+                commit(createEntry("warm")).shouldBeCommitted()
+                settle()
+                val created = createEntry("added")
+                costs =
+                    listOf(
+                        graphWorkOf {
+                            commit(created).shouldBeCommitted()
+                            settle()
+                        },
+                        graphWorkOf { commitChecked(delete(created.id)) },
+                    )
+            }
+            return costs
+        }
+
+        val small = costs(elements = 100)
+        costs(elements = 500).zip(small).forAll { (large, small) -> large shouldBeLessThanOrEqual small }
+    }
+
     test("a declaration edit reruns no graph read that never reached a user of it") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val reward = commitTypeDefinition("Reward", gold).created()
             commitRecordUser("first", reward, "gold" to DataValue.integer(1))
             val bystander = createEntry("bystander").also { commit(it).shouldBeCommitted() }.id
-            readNow(ProjectionAt(bystander))
+            judgedAt(bystander)
             val before = graphRuns.judgements()
             commit(setTypes(reward, silver)).shouldBeCommitted()
-            readNow(ProjectionAt(bystander))
+            judgedAt(bystander)
 
             graphRuns.judgements().grewFrom(before) shouldNotContain bystander
         }
     }
 
     test("changing an alias reruns a graph read over its users") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val amount = commitTypeDefinition("Amount", plainType(intUse)).created()
             val user = commitDefinition("user", plainType(fieldKey(amount))) { plainVar(it.use, DataValue.integer(1)) }.created()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
             val before = graphRuns.judgements()
             commit(setDefinitionValue(amount, plainVar(typeUse, DataValue.TypeUseWrapper(textUse)))).shouldBeCommitted()
-            readNow(ProjectionAt(user))
+            judgedAt(user)
 
             graphRuns.judgements().grewFrom(before) shouldContain user
         }
     }
 
     test("a formula naming an entry does not rerun a check over that entry's graph links") {
-        withSetup(setup("reruns-formula-names") { formulaPage { smith("smith") } }, catalog = routeFixtureCatalog) { page ->
+        withSetup(
+            setup("reruns-formula-names") { formulaPage { smith("smith") } },
+            catalog = routeFixtureCatalog,
+            countsRuns = true,
+        ) { page ->
             val smith = page.named("smith")
             graphLinksOf(smith)
             val runs = graphLinkRuns(smith)
@@ -782,8 +864,8 @@ val CheckRerunsTest by testSuite {
     test("a graph read over Book.pages and Page.book sees each owning link once, with no projection problem") {
         withSetup(staticPage, catalog = routeFixtureCatalog) { page ->
             val book = singleOf(BookDefinition.id)
-            val atBook = readNow(ProjectionAt(book))
-            val atPage = readNow(ProjectionAt(page.resource))
+            val atBook = judgedAt(book)
+            val atPage = judgedAt(page.resource)
             val joining = atBook.projections.filter { setOf(it.first, it.second) == setOf(book, page.resource) }
 
             joining.size shouldBe 1

@@ -1,17 +1,16 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.RealmRootDefinition
-import com.typewritermc.authoring.field
-import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
+import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.completeRecord
+import com.typewritermc.realm.testing.link
 import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.links
 import com.typewritermc.realm.testing.operationPreparation
 import com.typewritermc.realm.testing.shouldBeCommitted
-import com.typewritermc.realm.testing.text
 import com.typewritermc.types.RESOURCE_OWNERSHIP_FAMILY_ID
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
@@ -23,8 +22,10 @@ import com.typewritermc.types.template
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
-import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
@@ -45,13 +46,13 @@ import skirout.editor.v1.type_catalog.ResourceMatchTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * Ownership over a catalog whose members are held only by their owner's collection, like keyframes in a segment. They
- * have no inverse field to relink, so their owner candidates and moves go through the owners' own bindings.
+ * have no inverse field to relink, so their owner candidates and moves go through the owners' own bindings. A member
+ * that does have an inverse field has the owner that field names; a collection that lists it while the field names
+ * another owner holds a broken link, not a second owner.
  */
 val OwnershipRulesTest by testSuite {
     val first = ResourceId(value = "first")
@@ -214,17 +215,73 @@ val OwnershipRulesTest by testSuite {
         }
     }
 
-    test("the realm root needs no owner even when its type could be owned") {
-        RealmFixture.of(ownerSide, seed).use { realm ->
+    test("a member held by two owners reads as unowned: no owner to move to, and a move from either is refused") {
+        val heldTwice =
+            seed +
+                (
+                    second to
+                        completeRecord(
+                            ownerType,
+                            "children" to
+                                DataValue.named(
+                                    childrenUse,
+                                    DataValue.listValue(
+                                        listOf(
+                                            ListItem(
+                                                id = ItemId(value = "child_2"),
+                                                value = linkValue(childLinkUse, ownerEndpoint, keyframe),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                        )
+                )
+        RealmFixture.of(ownerSide, heldTwice).use { realm ->
             realm
-                .commit(
-                    EditIntent.createSetValue(
-                        at = ValueLocation.of(root, ValuePath.root.field("frame")),
-                        value = DataValue.StringValueWrapper("1"),
-                    ),
-                ).shouldBeCommitted()
+                .commit {
+                    val preparation = operationPreparation(listOf(keyframe), name = "owner-side")
+                    preparation.ownerOf(keyframe.toResourceId()) shouldBe null
+                    preparation.ownerCandidatesOf(keyframe.toResourceId()).toList() shouldBe emptyList()
+                    shouldThrow<IllegalArgumentException> { preparation.move(listOf(keyframe.toResourceId()), first.toResourceId(), null) }
+                        .message shouldBe "The resource has more than one owner; remove all but one before moving it."
+                }
 
-            realm.resources.getValue(root).text("frame") shouldBe "1"
+            realm.resources.getValue(first).links("children") shouldBe listOf(keyframe, other)
+            realm.resources.getValue(second).links("children") shouldBe listOf(keyframe)
+        }
+    }
+
+    test("the realm root is not reported as needing an owner even when its type could be owned, while a loose member is") {
+        val loose = ResourceId(value = "loose")
+        val looseRecord = completeRecord(memberType, "frame" to DataValue.StringValueWrapper("0"))
+        RealmFixture.of(ownerSide, seed + (loose to looseRecord)).use { realm ->
+            val blockers = realm.blockers()
+
+            blockers shouldContain Blocker(loose.value, "owner_required")
+            blockers shouldNotContain Blocker(root.value, "owner_required")
+        }
+    }
+
+    test("a member whose own parent field names another owner than the collection listing it has that one owner everywhere") {
+        val child = ResourceId(value = "child")
+        val seed =
+            mapOf(
+                first to node(children = childItems(child)),
+                second to node(),
+                child to node(parent = link(PARENT_SECOND, second)),
+            )
+        RealmFixture.of(nodeCatalog(parentRelation(families = OWNERSHIP_FAMILY)), seed).use { realm ->
+            realm.blockers().filter { it.resource == child.value }.map { it.code } shouldNotContain "multiple_immediate_owners"
+            realm
+                .commit {
+                    val preparation = operationPreparation(listOf(child), name = "mixed")
+                    preparation.ownerOf(child.toResourceId()) shouldBe second.toResourceId()
+                    // Moving it onto the owner it already has changes nothing.
+                    preparation.move(listOf(child.toResourceId()), second.toResourceId(), null)
+                }.shouldBeCommitted()
+
+            realm.resources.getValue(child).link("parent") shouldBe second
+            realm.resources.getValue(second).links("children") shouldBe emptyList()
         }
     }
 }

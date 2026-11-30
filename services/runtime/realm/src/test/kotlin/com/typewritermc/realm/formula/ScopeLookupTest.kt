@@ -2,6 +2,7 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.with
 import com.typewritermc.realm.testing.BrokenDynamics
+import com.typewritermc.realm.testing.ItemFailingDynamics
 import com.typewritermc.realm.testing.UnlinkableDynamics
 import com.typewritermc.realm.testing.allFindingCodes
 import com.typewritermc.realm.testing.commit
@@ -9,19 +10,21 @@ import com.typewritermc.realm.testing.contentEvidence
 import com.typewritermc.realm.testing.contentJudged
 import com.typewritermc.realm.testing.contentSet
 import com.typewritermc.realm.testing.createEntry
+import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.formulaChecksSince
 import com.typewritermc.realm.testing.formulaLibrary
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.hookCatalog
+import com.typewritermc.realm.testing.hookRuns
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.lookupsMarked
 import com.typewritermc.realm.testing.meaningOf
 import com.typewritermc.realm.testing.namingType
 import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.referenceTargets
-import com.typewritermc.realm.testing.relinked
 import com.typewritermc.realm.testing.rename
 import com.typewritermc.realm.testing.rerunSince
 import com.typewritermc.realm.testing.resources
@@ -113,6 +116,79 @@ val ScopeLookupTest by testSuite {
         }
     }
 
+    test("renaming an element on another page of the book moves it to its new name") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(rename(lib.named("farmer"), "plower")).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "farmer").shouldBeEmpty()
+            meaningOf(lib.named("user"), "plower") shouldBe listOf(lib.named("farmer"))
+        }
+    }
+
+    test("deleting an element on another page of the book takes it out of scope") {
+        withSetup(library, catalog = catalog) { lib ->
+            commit(delete(lib.named("farmer"))).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "farmer").shouldBeEmpty()
+        }
+    }
+
+    test("renaming an element runs no hook of its page or its book again") {
+        withSetup(library, catalog = catalog, countsRuns = true) { lib ->
+            meaningOf(lib.named("user"), "farmer")
+            val owners = listOf("first", "second", "main").map(lib::named)
+            val before = owners.associateWith { hookRuns(it) }
+            commit(rename(lib.named("farmer"), "plower")).shouldBeCommitted()
+
+            meaningOf(lib.named("user"), "plower") shouldBe listOf(lib.named("farmer"))
+            owners.associateWith { hookRuns(it) } shouldBe before
+        }
+    }
+
+    test("adding an element runs no hook of its page again") {
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
+            meaningOf(page.named("naming"), "new_name").shouldBeEmpty()
+            val before = hookRuns(page.pageId)
+            commit(createEntry("new_name")).shouldBeCommitted()
+
+            meaningOf(page.named("naming"), "new_name").shouldNotBeEmpty()
+            hookRuns(page.pageId) shouldBe before
+        }
+    }
+
+    test("adding or removing an element marks no lookup of another name, however many formulas look names up") {
+        fun page(users: Int) =
+            setup("scope-marks-$users") {
+                formulaPage {
+                    smith("smith")
+                    formula("naming", entryRef, "new_name")
+                    repeat(users) { formula("user_$it", entryRef, "smith") }
+                }
+            }
+
+        suspend fun marksOf(users: Int): Pair<Long, Long> {
+            var marks = 0L to 0L
+            withSetup(page(users), catalog = catalog, countsRuns = true) { handles ->
+                // Reading every lookup clears the marks earlier commits left, so each count below is the edit's own.
+                suspend fun marked(edit: suspend () -> Unit): Long {
+                    settledRuns()
+                    meaningOf(handles.named("naming"), "new_name")
+                    repeat(users) { meaningOf(handles.named("user_$it"), "smith") }
+                    val before = lookupsMarked()
+                    edit()
+                    return lookupsMarked() - before
+                }
+                val created = createEntry("new_name")
+                val added = marked { commit(created).shouldBeCommitted() }
+                val removed = marked { commit(delete(created.id)).shouldBeCommitted() }
+                marks = added to removed
+            }
+            return marks
+        }
+
+        marksOf(users = 6) shouldBe marksOf(users = 1)
+    }
+
     test("an element's name is not a uniqueness rule, so both commit") {
         withSetup(staticPage, catalog = catalog) {
             commit(createEntry("smith")).shouldBeCommitted()
@@ -173,7 +249,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("renaming a book does not rerun checks that do not read its contents") {
-        withSetup(library, catalog = catalog) { lib ->
+        withSetup(library, catalog = catalog, countsRuns = true) { lib ->
             val formulas = settledFormulaChecks()
             val runs = settledRuns()
             commit(retitle(lib.named("main"), "Renamed")).shouldBeCommitted()
@@ -184,7 +260,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("adding an unrelated field to a page reruns no formula check") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(rename(page.pageId, "renamed")).shouldBeCommitted()
 
@@ -193,7 +269,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("adding a page element reruns only the formulas that name it") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(createEntry("new_name")).shouldBeCommitted()
 
@@ -202,7 +278,7 @@ val ScopeLookupTest by testSuite {
     }
 
     test("a formula with a stored reference does not rerun when an element of that name appears elsewhere") {
-        withSetup(onePage, catalog = catalog) { page ->
+        withSetup(onePage, catalog = catalog, countsRuns = true) { page ->
             val before = settledFormulaChecks()
             commit(createEntry("smith")).shouldBeCommitted()
 
@@ -221,6 +297,21 @@ val ScopeLookupTest by testSuite {
             }
         withSetup(hooked, catalog = catalog) { page ->
             errorCodesOn(page.named("throw")) shouldBe listOf("dynamic_failed")
+            meaningOf(page.named("user"), "smith") shouldBe listOf(page.named("smith"))
+        }
+    }
+
+    test("an item block that throws gives one finding on its resource, and every other item keeps its names") {
+        val hooked =
+            setup("scope-item-throw") {
+                formulaPage {
+                    smith("explode")
+                    smith("smith")
+                    formula("user", entryRef, "smith")
+                }
+            }
+        withSetup(hooked, catalog = hookCatalog(ItemFailingDynamics)) { page ->
+            errorCodesOn(page.pageId) shouldBe listOf("dynamic_failed")
             meaningOf(page.named("user"), "smith") shouldBe listOf(page.named("smith"))
         }
     }
@@ -351,15 +442,6 @@ val ScopeLookupTest by testSuite {
             judged shouldNotContain page.named("smith")
             judged shouldNotContain page.named("base_reward")
             judged shouldNotContain page.pageId
-        }
-    }
-
-    test("a hand seeded ownership loop gives a finding and does not hang") {
-        withSetup(onePage, catalog = catalog) { page ->
-            val element = page.named("smith")
-            saveByHand(mapOf(page.pageId to relinked(page.pageId, "book", element)))
-
-            errorCodesOn(element) shouldContain "scope_loop"
         }
     }
 }

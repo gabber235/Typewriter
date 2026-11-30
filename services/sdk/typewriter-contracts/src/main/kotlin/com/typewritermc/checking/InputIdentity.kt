@@ -1,5 +1,6 @@
 package com.typewritermc.checking
 
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
@@ -36,9 +37,14 @@ sealed interface InputIdentity {
         val query: SelectionId,
     ) : InputIdentity
 
+    /**
+     * The links of [relation], or of every relation when null, at [resource]: where it is the first end
+     * ([TraversalDirection.FORWARD]), the second ([TraversalDirection.REVERSE]), or either.
+     */
     data class Incoming(
         val resource: ResourceId,
         val relation: RelationId?,
+        val direction: TraversalDirection,
     ) : InputIdentity
 
     /** The types [resource] declares. */

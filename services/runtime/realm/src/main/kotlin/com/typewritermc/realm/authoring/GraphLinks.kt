@@ -9,11 +9,13 @@ import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.LinkOccurrence
+import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -25,6 +27,9 @@ internal data class LinkSlice(
     /** The occurrences whose target is this resource. */
     val into: List<LinkOccurrence>,
 ) {
+    /** [own] by occurrence, built on first need. */
+    val ownById: Map<LinkOccurrenceId, LinkOccurrence> by lazy { own.associateBy { it.id } }
+
     companion object {
         val EMPTY = LinkSlice(emptyList(), emptyList())
     }
@@ -98,13 +103,7 @@ internal fun CapturedAuthoringReads.judge(
         observeInput(InputIdentity.Existence(end))
         observeInput(InputIdentity.Form(ValueLocation.of(end)))
     }
-    occurrences.forEach { occurrence ->
-        observeInput(InputIdentity.Value(occurrence.id.location))
-        // A link's slot follows the actual type of each union value above it, so each ancestor's form counts.
-        occurrence.id.location
-            .ancestors()
-            .forEach { observeInput(InputIdentity.Form(it)) }
-    }
+    occurrences.forEach { observeOccurrence(it) }
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
     val result = ResourceValueMapper.project(occurrences, known, viewCatalog.relations, typeCatalog)
     return ResourceProjection(
@@ -114,6 +113,36 @@ internal fun CapturedAuthoringReads.judge(
         problems = result.problems.filter { it.location.resource == resource },
         fit = result.fit.filter { it.location.resource == resource },
     )
+}
+
+/**
+ * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
+ * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
+ */
+internal fun CapturedAuthoringReads.judgeLink(
+    occurrence: LinkOccurrence,
+    oppositeAt: (ValueLocation, EndpointId) -> LinkOccurrence?,
+): LinkJudgement {
+    val ends = listOf(occurrence.source, occurrence.target.resource).distinct()
+    ends.forEach { end ->
+        observeInput(InputIdentity.Existence(end))
+        observeInput(InputIdentity.Form(ValueLocation.of(end)))
+    }
+    observeOccurrence(occurrence)
+    val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
+    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog)
+}
+
+/** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */
+private fun CapturedAuthoringReads.observeOccurrence(occurrence: LinkOccurrence) {
+    observeInput(InputIdentity.Value(occurrence.id.location))
+    // A link's slot follows the actual type of each union value above it, so each ancestor's form counts, except a
+    // collection's form above one of its items: it lists every item, and the item's own row says whether it is there,
+    // so adding an item elsewhere in the list leaves this judgement alone.
+    occurrence.id.location
+        .ancestors()
+        .filter { it.nextIn(occurrence.id.location) !is PathSegment.ItemWrapper }
+        .forEach { observeInput(InputIdentity.Form(it)) }
 }
 
 /** What a graph read needs at one node, in one selection. */
@@ -199,6 +228,9 @@ private fun CapturedAuthoringReads.isAvailable(resource: ResourceId): Boolean {
     val selected = view.resources[resource]?.configuration ?: return false
     return typeCatalog.completeTypeOf(resource, selected) != null
 }
+
+/** The segment of [descendant]'s path that follows this location's path. */
+private fun ValueLocation.nextIn(descendant: ValueLocation): PathSegment = descendant.path.segments[path.segments.size]
 
 /** Every location strictly above this one in its resource, the resource root first. */
 private fun ValueLocation.ancestors(): List<ValueLocation> =

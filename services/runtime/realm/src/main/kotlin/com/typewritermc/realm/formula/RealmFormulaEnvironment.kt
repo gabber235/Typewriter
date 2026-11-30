@@ -11,6 +11,7 @@ import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.readType
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
 import com.typewritermc.realm.authoring.formulaTypeNames
@@ -71,26 +72,28 @@ internal class RealmFormulaEnvironment(
     override fun isMissing(id: TypeDefinitionId): Boolean = checked.definition(id) is DeclarationStatus.UnavailableWrapper
 }
 
-/** What naming [target] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
+/** What naming [resource] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
 internal data class NamedAs(
-    val target: ResourceId,
-) : RealmQuery<TypeUse?> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<TypeUse?> {
     context(reads: RealmReads)
     override fun compute(): TypeUse? {
-        val binding = (tracked().resourceBinding(target) as? Availability.Available)?.value ?: return null
-        val resource = (binding.type as? ResourceType.Complete)?.checked ?: return null
-        val export = reads.read(DynamicOf(target)).exports ?: return CONTENT_REFERENCE.use(listOf(resource.use))
-        return resource.fieldType(export.path.segments)?.let(::readType)
+        val binding = (tracked().resourceBinding(resource) as? Availability.Available)?.value ?: return null
+        val checked = (binding.type as? ResourceType.Complete)?.checked ?: return null
+        val export = reads.read(DynamicOf(resource)).exports ?: return CONTENT_REFERENCE.use(listOf(checked.use))
+        return checked.fieldType(export.path.segments)?.let(::readType)
     }
 }
 
 /** The type a resource's exported field holds plainly, or null when it holds a formula or no type. */
 internal data class TypeValueOf(
-    val target: ResourceId,
-) : RealmQuery<TypeUse?> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<TypeUse?> {
     context(reads: RealmReads)
     override fun compute(): TypeUse? {
-        val export = reads.read(DynamicOf(target)).exports ?: return null
+        val export = reads.read(DynamicOf(resource)).exports ?: return null
         val stored = (tracked().authoredValue(export) as? Availability.Available)?.value ?: return null
         val plain = (stored as? DataValue.NamedWrapper)?.takeIf { it.value.actualType.definition == VAR_VALUE }
         val value = plain?.let { (it.value.payload as? DataValue.RecordWrapper)?.field("value") } ?: stored

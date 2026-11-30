@@ -151,7 +151,7 @@ Move from `services/runtime/realm` into the proposed module `services/sdk/typewr
 - `requiredExpectations` and `sameFact` (`edit/EditExpectations.kt:24-195`)
 - `AuthoringPlanningSession` and `AuthoringMutationPlanner` (`edit/AuthoringPlanningSession.kt`, `edit/AuthoringMutationPlanner.kt`)
 - `WorkingViewEditContext` (`edit/WorkingViewEditContext.kt`), generalized from `AuthoringView` to `AuthoringBaseline` *(proposed interface)*: catalog, observation id, the resources in scope, their links
-- the parts of `ResourceValueMapper` and `CurrentAuthoringValues` that read values and links
+- the parts of `ResourceValueMapper` and `AuthoringFacts` that read values and links
 
 Admission keeps calling the same `requiredExpectations`. Client and server can no longer drift.
 
@@ -498,15 +498,18 @@ when (val outcome = tools.setField(entry, listOf("to", "wrold"), json)) {
     else -> reply(outcome.toString())
 }
 
-val outcome = realm.edit(AuthoringScope.resources(listOf(section))) {
-    delete(section)   // a realm section owned by the realm root
+val outcome = realm.edit(AuthoringScope.resources(listOf(entry))) {
+    set(entry.at("weight"), DataValue.wrapStringValue("heavy"))   // text in a number field
 }
 when (outcome) {
-    // Refused by the planner or admission: invalid intent, broken relation rule, missing guard, no right to write.
-    is EditOutcome.Refused -> log.warn(outcome.message) // owner_required
+    // Refused by the planner or admission: invalid intent, a value that does not fit its schema, a link that does not
+    // project, missing guard, no right to write.
+    is EditOutcome.Refused -> log.warn(outcome.message)
     is EditOutcome.Committed -> Unit
 }
 ```
+
+Broken structure never refuses an edit. Deleting a realm section, leaving a resource without an owner, exceeding a relation's cardinality or closing a cycle of an acyclic relation commits, and the realm reports it as a content finding with error severity (`owner_required`, `singleton_required`, `relation_cycle`, ...) that blocks publish until an author fixes it.
 
 Catalog changed: the client sends `catalog = G1`; an extension reload produced `G2`; admission answers `catalog_changed_error(G2)` (`SurrealAuthoringRepository.kt:62-66`). `edit` fetches the `G2` catalog, rereads, and reruns the block once. If the field no longer exists in `G2`, the typed draft read returns `Unavailable` or the path write is rejected with `ValueProblem`, and the outcome is `Refused`. A catalog change never counts toward `attempts`.
 
@@ -531,7 +534,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 | `services/platform/messaging/.../CommunicatorRouter.kt:103-110` | `IncomingUnaryCall.caller` |
 | `services/runtime/realm/.../routes/AuthoringRoutes.kt:48-53, 56-87` | pass `Actor` to commit; filter the view by scope |
 | `.../edit/AuthoringRepository.kt:10-12`, `SurrealAuthoringRepository.kt:59-107` | `commit(edit, actor)`; reject `initiated_by` from non service principals and apply the authoring policy before planning; publish `AuthoringChanged{actor}` |
-| `.../edit/EditExpectations.kt`, `AuthoringPlanningSession.kt`, `AuthoringMutationPlanner.kt`, `WorkingViewEditContext.kt`, parts of `authoring/ResourceValueMapper.kt`, `authoring/CurrentAuthoringValues.kt` | move to the shared module over `AuthoringBaseline` |
+| `.../edit/EditExpectations.kt`, `AuthoringPlanningSession.kt`, `AuthoringMutationPlanner.kt`, `WorkingViewEditContext.kt`, parts of `authoring/ResourceValueMapper.kt`, `authoring/AuthoringFacts.kt` | move to the shared module over `AuthoringBaseline` |
 | `.../edit/RealmStructureProvisioning.kt:58-62` | use `InProcessRealmAuthoring.edit` *(proposed)* with the realm's own principal |
 | `services/sdk/typewriter-api/.../authoring/EditContext.kt` | `createNative`, `encode`; `AuthoredReads.resourceDraft` |
 | `services/sdk/typewriter-codegen/.../emit/DraftEmitter.kt:66-163` | `Companion.draft`, `Companion.create`, `insertX`/`removeX`/`moveX` for list fields; fixtures in `src/test/fixtures/accepted` |
@@ -541,7 +544,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 ## Costs
 
 - **Extraction** is the largest item: about 1,000 lines of realm edit code plus the read helpers it depends on (`authoring/` is about 4,400 lines; only part moves). It must lose its dependency on the full `AuthoringView`.
-- **Scoped planning is weaker than admission.** Rules that need the whole realm (`singleton_exists`, relation cycles across unread resources) can only be checked by the realm. The client planner reports what it can; admission stays authoritative, and such rejections arrive as `Refused` after a round trip.
+- **Scoped planning is weaker than admission.** A rule that needs facts outside the scope (a link judged against a resource the client did not read) can only be checked by the realm. The client planner reports what it can; admission stays authoritative, and such rejections arrive as `Refused` after a round trip. Structure rules that need the whole realm (`singleton_exists`, relation cycles across unread resources) are not refusals: the realm reports them as findings after the commit.
 - **List guards.** Today an insert guards the whole list value; the settled change (Open 8) guards only the named items, a change to `requiredExpectations`, admission, and the 15 files using `resource_exists`.
 - **Transport generator work** for caller bound subjects, plus a second principal kind in grants.
 - **`valueFromJson`** is a new converter over every `ResolvedRepresentation` (scalar, record, sequence, mapping, link, named wrappers).

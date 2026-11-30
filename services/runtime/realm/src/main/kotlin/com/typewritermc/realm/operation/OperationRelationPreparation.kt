@@ -54,9 +54,16 @@ internal class OperationRelationPreparation(
         val moved = mutableListOf<ResourceId>()
         subjects.forEach { subject ->
             val membership =
-                relations.ownership(subject, operation.invocation.origin)
-                    ?: error("The resource does not have one exact owner occurrence")
-            if (membership.source == destination) return@forEach
+                requireNotNull(relations.ownership(subject, operation.invocation.origin)) {
+                    if (relations.owners(subject).size > 1) {
+                        "The resource has more than one owner; remove all but one before moving it."
+                    } else {
+                        "The resource has no single owner occurrence to move it from."
+                    }
+                }
+            // A membership the subject holds is its own field, which names the owner.
+            val owner = if (membership.source == subject) membership.target.resource else membership.source
+            if (owner == destination) return@forEach
             val sources = relations.ownerSources(subject, membership, destination, operation.identities::item)
             require(sources.isNotEmpty()) { "The destination does not accept this resource" }
             val source =

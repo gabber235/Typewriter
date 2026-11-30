@@ -10,31 +10,14 @@ void main() {
     // with a refined, tinted placement of the same size.
     final root = testTypeId("GraphResource");
     final refined = testTypeId("TintedGraphPlacement");
-    final integer = skir.TypeTemplate.wrapScalar(
-      skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
-    );
     final catalog = testCheckedCatalog(
       types: [
-        declaredRecord(
-          root,
-          fields: {
-            "placement": skir.TypeTemplate.createNamed(
-              definition: graphPlacementTypeRef,
-              arguments: const [],
-            ),
-          },
-          placementField: editorRootPath.field("placement"),
-        ),
-        declaredRecord(
-          graphPlacementTypeRef,
-          fields: {
-            for (final key in ["x", "y", "width", "height"]) key: integer,
-          },
-        ),
+        declaredGraphResource(root),
+        declaredGraphPlacement(),
         declaredRecord(
           refined,
           fields: {
-            for (final key in ["x", "y", "width", "height"]) key: integer,
+            ...graphPlacementFields,
             "tint": skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
           },
           parents: [
@@ -58,39 +41,29 @@ void main() {
             catalog: catalog,
             resources: [
               for (final id in [existing, created])
-                skir.AuthoringResource(
-                  id: id,
-                  content: skir.AuthoringRecord(
-                    types: const [],
-                    configuration: configuration,
-                    fields: [
-                      skir.FieldValue(
-                        name: "placement",
-                        value: id == existing
-                            ? placement.toAuthoredValue()
-                            : skir.DataValue.createNamed(
-                                actualType: skir.NamedTypeUse(
-                                  definition: refined,
-                                  arguments: const [],
-                                ),
-                                payload: skir.DataValue.createRecord(
-                                  fields: [
-                                    ...placement
-                                        .toAuthoredValue()
-                                        .authoredRecord!
-                                        .fields,
-                                    skir.FieldValue(
-                                      name: "tint",
-                                      value: skir.DataValue.wrapStringValue(
-                                        "blue",
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                placedResource(
+                  id,
+                  configuration: configuration,
+                  placement: id == existing
+                      ? placement.toAuthoredValue()
+                      : skir.DataValue.createNamed(
+                          actualType: skir.NamedTypeUse(
+                            definition: refined,
+                            arguments: const [],
+                          ),
+                          payload: skir.DataValue.createRecord(
+                            fields: [
+                              ...placement
+                                  .toAuthoredValue()
+                                  .authoredRecord!
+                                  .fields,
+                              skir.FieldValue(
+                                name: "tint",
+                                value: skir.DataValue.wrapStringValue("blue"),
                               ),
-                      ),
-                    ],
-                  ),
+                            ],
+                          ),
+                        ),
                 ),
             ],
             links: const [],
@@ -127,6 +100,73 @@ void main() {
 
       expect(draft.resource(created)!.graphRect(catalog), placed);
     });
+  });
+
+  test("a created graph resource two owners hold is placed as unowned, clear of its type", () {
+    final member = testTypeId("GraphResource");
+    final owner = testTypeId("GraphOwner");
+    final catalog = testCheckedCatalog(
+      types: [
+        declaredGraphResource(member),
+        declaredGraphPlacement(),
+        declaredRecord(owner, fields: const {}),
+      ],
+      relations: [testOwnershipRelation("owns", owner: owner, member: member)],
+    );
+    final memberSelection = catalog.beginSelection(member);
+    final existing = skir.ResourceId(value: "graph:existing");
+    final created = skir.ResourceId(value: "graph:created");
+    final owners = [
+      skir.ResourceId(value: "owner:first"),
+      skir.ResourceId(value: "owner:second"),
+    ];
+    final placement = GraphPlacement(x: 0, y: 0, width: 3, height: 2);
+    final draft =
+        AuthoringEdit(
+          generation: catalog.snapshot.generation,
+          catalog: catalog,
+          resources: [
+            for (final id in [existing, created])
+              placedResource(
+                id,
+                configuration: memberSelection,
+                placement: placement.toAuthoredValue(),
+              ),
+            for (final id in owners)
+              skir.AuthoringResource(
+                id: id,
+                content: skir.AuthoringRecord(
+                  types: const [],
+                  configuration: catalog.beginSelection(owner),
+                  fields: const [],
+                ),
+              ),
+          ],
+          links: [
+            for (final id in owners)
+              skir.LinkProjection(
+                contract: skir.RelationId(value: "owns"),
+                first: id,
+                second: created,
+                firstLocation: null,
+                secondLocation: null,
+              ),
+          ],
+        )..placeCreatedResource(
+          ResourceCreationRequest(
+            id: created,
+            type: member,
+            configuration: memberSelection,
+          ),
+        );
+
+    expect(
+      draft
+          .resource(created)!
+          .graphRect(catalog)!
+          .overlaps(placement.gridRect, gap: 1),
+      isFalse,
+    );
   });
 
   test("a placement with an unfilled coordinate reads as unfinished at it", () {

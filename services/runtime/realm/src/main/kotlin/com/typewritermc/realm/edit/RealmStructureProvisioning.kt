@@ -18,6 +18,8 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
+import com.typewritermc.realm.formula.declaresRealmRoot
+import com.typewritermc.realm.formula.sectionTypes
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.actualType
@@ -63,11 +65,11 @@ internal class RealmStructureProvisioning(
 
     /**
      * The edit that creates the missing root and sections of [view], or null when nothing is missing. A catalog that
-     * declares no usable realm root has no structure to provision.
+     * declares no usable realm root has no structure to provision, and neither has a realm with more than one root.
      */
     internal suspend fun prepare(view: AuthoringView): PreparedEdit? {
         val catalog = view.catalog
-        if (catalog.checked.readyOrNull(RealmRootDefinition.id.use()) == null) return null
+        if (!catalog.checked.declaresRealmRoot()) return null
         val present = view.resources.values.mapTo(hashSetOf()) { it.configuration.definition }
         val displayName = { type: NamedTypeUse ->
             catalog.displays
@@ -77,17 +79,13 @@ internal class RealmStructureProvisioning(
         }
         val missing =
             catalog.checked
-                .readyOrNull(RealmSectionDefinition.id.use())
-                ?.let(catalog.checked::concreteForms)
-                .orEmpty()
-                .map { (it.use as TypeUse.NamedWrapper).value }
+                .sectionTypes()
                 .filter { it.definition !in present }
                 .sortedWith(compareBy(displayName).thenBy { it.definition.canonicalText })
-        val existingRoot =
-            view.resources.entries
-                .singleOrNull { (_, record) ->
-                    record.configuration.definition == RealmRootDefinition.id
-                }?.key
+        val roots = view.resources.filterValues { it.configuration.definition == RealmRootDefinition.id }.keys
+        // A realm with two roots has no root to put sections in; its singleton_exists findings ask a creator to keep one.
+        if (roots.size > 1) return null
+        val existingRoot = roots.singleOrNull()
         if (existingRoot != null && missing.isEmpty()) return null
         val edit = WorkingViewEditContext(view, "realm-structure:${view.observationId}")
         val root = existingRoot ?: newResource().also { edit.create(it.toResourceId(), rootRecord(view)) }

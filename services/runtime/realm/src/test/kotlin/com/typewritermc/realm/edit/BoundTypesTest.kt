@@ -291,7 +291,7 @@ val BoundTypesTest by testSuite {
     }
 
     test("a value of a board's row type is judged again only when an edit changes that row type") {
-        withSetup(staticPage, catalog = routeFixtureCatalog) {
+        withSetup(staticPage, catalog = routeFixtureCatalog, countsRuns = true) {
             val (board, _, holder) = commitScoredRow()
             settle()
             val judged = fitRuns(holder)

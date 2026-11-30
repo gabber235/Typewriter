@@ -1,25 +1,31 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.Cell
+import com.typewritermc.formula.testing.CellTable
 import com.typewritermc.formula.testing.Cells
+import com.typewritermc.formula.testing.Doubled
 import com.typewritermc.formula.testing.Gate
-import com.typewritermc.formula.testing.GraphLog
 import com.typewritermc.formula.testing.ProbeFailure
 import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.forkWith
 import com.typewritermc.formula.testing.freshComputation
+import com.typewritermc.formula.testing.heldOnFirstRun
 import com.typewritermc.formula.testing.onThread
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 
 val TrackedGraphTest by testSuite {
     test("a query computes from an input") {
@@ -107,13 +113,7 @@ val TrackedGraphTest by testSuite {
     test("a run overtaken by a new revision leaves no result behind") {
         val bench = QueryBench()
         val gate = Gate()
-        lateinit var held: Query<Cells, Int>
-        held =
-            bench.query("held") {
-                val value = read(Cell("a")) ?: 0
-                if (bench.runs(held) == 1) gate.hold()
-                value
-            }
+        val held = bench.heldOnFirstRun("held", gate)
         val graph = TrackedGraph(cells("a" to 1))
         var outcome: Result<Int>? = null
         val reader = Thread { outcome = runCatching { graph.read(held) } }
@@ -126,6 +126,69 @@ val TrackedGraphTest by testSuite {
         checkNotNull(outcome).exceptionOrNull().shouldBeInstanceOf<StaleRevision>()
         graph.read(held) shouldBe 2
         bench.runs(held) shouldBe 2
+    }
+
+    test("a read of a query another thread is computing at the same revision waits for that result instead of computing it again") {
+        val bench = QueryBench()
+        val gate = Gate()
+        val held = bench.heldOnFirstRun("held", gate)
+        val second = CountDownLatch(1)
+        val waiter =
+            bench.query("waiter") {
+                second.countDown()
+                read(held)
+            }
+        val graph = TrackedGraph(cells("a" to 1))
+        var first: Result<Int>? = null
+        var waited: Result<Int>? = null
+        val computing = Thread { first = runCatching { graph.read(held) } }
+        computing.start()
+        gate.awaitHeld()
+        val reading = Thread { waited = runCatching { graph.read(waiter) } }
+        reading.start()
+        second.await(10, TimeUnit.SECONDS) shouldBe true
+        // A read that computed the query itself would be done long before this; one that waits is still waiting.
+        reading.join(500)
+        reading.isAlive shouldBe true
+        gate.open()
+        computing.join()
+        reading.join()
+        checkNotNull(first).getOrThrow() shouldBe 1
+        checkNotNull(waited).getOrThrow() shouldBe 1
+        bench.runs(held) shouldBe 1
+    }
+
+    test("a cycle closed across two threads, each computing one member, is reported as a cycle and never deadlocks") {
+        val bench = QueryBench()
+        // Both first runs start before either reads the other, so each member is being computed when the other reads it.
+        val started = CyclicBarrier(2)
+        lateinit var first: Query<Cells, Int>
+        lateinit var second: Query<Cells, Int>
+        first =
+            bench.query("first") {
+                if (bench.runs(first) == 1) started.await(10, TimeUnit.SECONDS)
+                read(second)
+            }
+        second =
+            bench.query("second") {
+                if (bench.runs(second) == 1) started.await(10, TimeUnit.SECONDS)
+                read(first)
+            }
+        val graph = TrackedGraph(cells())
+        var fromFirst: Result<Int>? = null
+        var fromSecond: Result<Int>? = null
+        val one = Thread { fromFirst = runCatching { graph.read(first) } }
+        val other = Thread { fromSecond = runCatching { graph.read(second) } }
+        one.start()
+        other.start()
+        one.join(10_000)
+        other.join(10_000)
+        one.isAlive shouldBe false
+        other.isAlive shouldBe false
+        listOf(fromFirst, fromSecond).forEach { outcome ->
+            checkNotNull(outcome).exceptionOrNull().shouldBeInstanceOf<QueryCycle>().members shouldContainExactlyInAnyOrder
+                listOf(first, second)
+        }
     }
 
     test("a throwing query is not memoized, and the next read tries again") {
@@ -187,6 +250,77 @@ val TrackedGraphTest by testSuite {
         graph.read(first) shouldBe -1
         graph.read(second) shouldBe -2
         graph.read(other) shouldBe 7
+    }
+
+    test("every query of a group that reads each other recovers with the whole group, whichever member is read first") {
+        listOf(true, false).forEach { firstFirst ->
+            val bench = QueryBench()
+            lateinit var first: Query<Cells, Int>
+            lateinit var second: Query<Cells, Int>
+            // first closes a loop on itself before it reads second, which reads first back.
+            first = bench.query("first", recovery = { it.size }) { read(first) + read(second) }
+            second = bench.query("second", recovery = { 100 + it.size }) { read(first) + 1 }
+            val graph = TrackedGraph(cells())
+            val order = if (firstFirst) listOf(first, second) else listOf(second, first)
+
+            order.associateWith { graph.read(it) } shouldBe mapOf(first to 2, second to 102)
+        }
+    }
+
+    test("a member that fails inside a group still lets the member that read it read on, so the group is the same either way") {
+        listOf(true, false).forEach { fromZ ->
+            val bench = QueryBench()
+            lateinit var z: Query<Cells, Int>
+            lateinit var x: Query<Cells, Int>
+            lateinit var w: Query<Cells, Int>
+            z = bench.query("z", recovery = { -3 }) { read(x) + read(w) }
+            x =
+                bench.query("x", recovery = { -1 }) {
+                    read(z)
+                    throw ProbeFailure()
+                }
+            w = bench.query("w", recovery = { -2 }) { read(x) }
+            val graph = TrackedGraph(cells())
+            val order = if (fromZ) listOf(z, x, w) else listOf(w, x, z)
+
+            order.associateWith { graph.read(it) } shouldBe mapOf(z to -3, x to -1, w to -2)
+        }
+    }
+
+    test("a fork that reads a group the base checked after the fork was made gives every member the group's value") {
+        val bench = QueryBench()
+        lateinit var top: Query<Cells, Int>
+        val outside =
+            bench.query("outside") {
+                read(Cell("c"))
+                0
+            }
+        val bottom = bench.query("bottom", recovery = { -30 }) { read(top) }
+        val middle = bench.query("middle", recovery = { -20 }) { read(bottom) }
+        top = bench.query("top", recovery = { -10 }) { read(middle) + read(outside) }
+        val base = TrackedGraph(cells("c" to 0))
+        base.read(top)
+        base.change("c" to 1)
+        val forked = base.forkWith("c" to 2)
+        base.read(top)
+
+        listOf(top, middle, bottom).associateWith { forked.read(it) } shouldBe mapOf(top to -10, middle to -20, bottom to -30)
+    }
+
+    test("a chain closed into a cycle and read from its middle runs each member a bounded number of times, however long") {
+        val runs =
+            listOf(100, 400).map { length ->
+                val bench = QueryBench()
+                val chain = bench.closableChain(length, Cell("closed"))
+                val graph = TrackedGraph(cells("closed" to 0))
+                graph.read(chain.last()) shouldBe length - 1
+                // Closing marks every link, so a read from the middle cleans down to the first link before it meets the cycle.
+                graph.change("closed" to 1)
+                graph.read(chain[length / 2]) shouldBe -1
+                chain.forEach { link -> graph.read(link) shouldBe -1 }
+                chain.sumOf { link -> bench.runs(link) }
+            }
+        runs[1] shouldBeLessThanOrEqual runs[0] * 4
     }
 
     test("breaking a cycle clears the recovery values of every member") {
@@ -269,15 +403,43 @@ val TrackedGraphTest by testSuite {
         bench.runs(parent) shouldBe 1
     }
 
-    test("the listener sees an equal rerun as a computation") {
+    test("a query that walked another's reads walks again when they change below a result that kept its value") {
+        val bench = QueryBench()
+        val child = bench.query("child") { if (read(Cell("useA")) == 1) read(Cell("a")) else read(Cell("b")) }
+        val parent = bench.query("parent") { read(child) }
+        val found = bench.query("found") { readsOf(parent) }
+        val graph = TrackedGraph(cells("useA" to 1, "a" to 5, "b" to 5))
+        graph.read(found) shouldBe setOf(child, Cell("useA"), Cell("a"))
+        graph.change("useA" to 0)
+        graph.read(found) shouldBe setOf(child, Cell("useA"), Cell("b"))
+        graph.change("a" to 6)
+        graph.read(found)
+        bench.runs(found) shouldBe 2
+    }
+
+    test("work asked for its keys lists each result the graph gained, also an equal rerun and what a merged fork computed") {
         val bench = QueryBench()
         val parity = bench.query("parity") { (read(Cell("a")) ?: 0) % 2 }
-        val log = GraphLog()
-        val graph = TrackedGraph(cells("a" to 2), listener = log)
-        graph.read(parity)
+        val onB = bench.query("onB") { read(Cell("b")) ?: 0 }
+        val graph = TrackedGraph(cells("a" to 2))
+        val listed = mutableListOf<GraphKey<*>>()
+
+        fun <T> listing(block: (GraphWork) -> T): T = GraphWork.counted({ listed += it.recomputed() }, listKeys = true, block)
+
+        listing { graph.pin(it).read(parity) }
         graph.change("a" to 4)
-        graph.read(parity) shouldBe 0
-        log.computed shouldBe listOf(parity, parity)
+        listing { graph.pin(it).read(parity) } shouldBe 0
+        listed shouldBe listOf(parity, parity)
+        val forked = graph.forkWith("b" to 1)
+        // A fork is scratch until merged: what it computes is listed by the merge that keeps it.
+        listing { forked.pin(it).read(onB) } shouldBe 1
+        listed shouldBe listOf(parity, parity)
+        listing { graph.merge(forked, it) } shouldBe true
+        listed shouldBe listOf(parity, parity, onB)
+    }
+
+    test("work not asked for its keys refuses to list them") {
+        shouldThrow<IllegalStateException> { GraphWork.counted({ it.recomputed() }) {} }
     }
 
     test("a run overtaken by a new revision and then an undo leaves no wrong answer") {
@@ -378,18 +540,54 @@ val TrackedGraphTest by testSuite {
         bench.runs(topParity) shouldBe 1
     }
 
-    test("a fork keeps answering with its own state after the base moves on") {
+    test("a fork's reads throw a stale revision once the base moves on, and a new fork answers") {
         val bench = QueryBench()
         val shared = bench.query("shared") { read(Cell("a")) ?: 0 }
         val top = bench.query("top") { read(shared) + 1 }
-        val otherReader = bench.query("otherReader") { read(shared) * 10 }
         val base = TrackedGraph(cells("a" to 1))
         base.read(top)
-        val forked = base.forkWith("a" to 2)
-        forked.read(top) shouldBe 3
+        val forked = base.forkWith("b" to 2)
+        forked.read(top) shouldBe 2
         base.change("a" to 3)
-        base.read(shared) shouldBe 3
-        forked.read(otherReader) shouldBe 20
+        shouldThrow<StaleRevision> { forked.read(top) }
+        shouldThrow<StaleRevision> { forked.read(Cell("a")) }
+        base.forkWith("b" to 2).read(top) shouldBe 4
+    }
+
+    test("a fork's reads throw a stale revision once the base is reset") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
+        val base = TrackedGraph(cells("a" to 1))
+        val forked = base.forkWith("b" to 5)
+        base.reset(cells("a" to 3))
+        shouldThrow<StaleRevision> { forked.read(onA) }
+    }
+
+    test("a fork of one changed input reuses every unrelated result of the base without checking it") {
+        val bench = QueryBench()
+        val readers = List(100) { index -> bench.query("reader$index") { read(Cell("c$index")) ?: 0 } }
+        val base = TrackedGraph(cells())
+        readers.forEach { base.read(it) }
+        val forked = base.forkWith("c0" to 7)
+        val work = GraphWork()
+        val pinned = forked.pin(work)
+        readers.map { pinned.read(it) } shouldBe listOf(7) + List(99) { 0 }
+        work.counts() shouldBe GraphWork.Counts(computed = 1, read = 101)
+    }
+
+    test("a fork made while the base still has unchecked changes answers right after the base checks them") {
+        val bench = QueryBench()
+        // The base checks gate only after the fork was made, and only then does gate read x, the fork's overlay.
+        val gate = bench.query("gate") { if (read(Cell("switch")) == 1) (read(Cell("x")) ?: 0) - 1 else 0 }
+        val top = bench.query("top") { read(gate) + 1 }
+        val base = TrackedGraph(cells("switch" to 0, "x" to 1))
+        base.read(top) shouldBe 1
+        base.change("switch" to 1)
+        val forked = base.forkWith("x" to 5)
+        base.read(top) shouldBe 1
+        // In the fork switch is 1 and x is 5, so gate is 4.
+        forked.read(top) shouldBe 5
+        bench.runs(top) shouldBe 2
     }
 
     test("a fork's results never reach the base") {
@@ -408,20 +606,14 @@ val TrackedGraphTest by testSuite {
         base.read(fresh) shouldBe 1
     }
 
-    test("evicting a memo costs a rerun and never a wrong value") {
+    test("a graph keeps every result it computed, however many, so reading them again computes none") {
         val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + 1 }
-        val others = List(3) { index -> bench.query("other$index") { read(Cell("b")) ?: index } }
-        val log = GraphLog()
-        val graph = TrackedGraph(cells("a" to 1), GraphLimits(maxMemos = 2), log)
-        graph.read(top) shouldBe 2
-        others.forEach { graph.read(it) }
-        graph.change("a" to 5)
-        graph.read(top) shouldBe 6
-        graph.read(onA) shouldBe 5
-        bench.runs(onA) shouldBe 2
-        log.evicted shouldContain onA
+        val results = List(250_000) { index -> bench.query("result-$index") { (read(Cell("a")) ?: 0) + index } }
+        val graph = TrackedGraph(cells("a" to 1))
+        results.forEach { graph.read(it) }
+        val again = GraphWork()
+        results.forEachIndexed { index, result -> graph.pin(again).read(result) shouldBe 1 + index }
+        again.counts().computed shouldBe 0
     }
 
     test("reset forgets every memo") {
@@ -434,7 +626,7 @@ val TrackedGraphTest by testSuite {
         bench.runs(onA) shouldBe 2
     }
 
-    test("a pin counts the queries it computed and the memos it found unchanged") {
+    test("a pin counts the queries it computed, and a change nothing read costs a later read nothing") {
         val bench = QueryBench()
         val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
         val top = bench.query("top") { read(onA) + 1 }
@@ -444,8 +636,54 @@ val TrackedGraphTest by testSuite {
         graph.change("b" to 2)
         val second = GraphWork()
         graph.pin(second).read(top)
-        first.counts() shouldBe GraphWork.Counts(computed = 2, verified = 0, walked = 0)
-        second.counts() shouldBe GraphWork.Counts(computed = 0, verified = 2, walked = 0)
+        first.counts() shouldBe GraphWork.Counts(computed = 2, read = 3)
+        // Nothing read b, so nothing is checked again.
+        second.counts() shouldBe GraphWork.Counts(read = 1)
+    }
+
+    test("a pin counts every read, also of a memo already current at its revision") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
+        val top = bench.query("top") { read(onA) + read(onA) }
+        val graph = TrackedGraph(cells("a" to 1))
+        graph.read(top)
+        val work = GraphWork()
+        val pinned = graph.pin(work)
+        pinned.read(top)
+        pinned.read(onA)
+        work.counts() shouldBe GraphWork.Counts(read = 2)
+    }
+
+    test("an advance marks the readers of what changed and no one else, at any number of other queries") {
+        listOf(10, 10_000).forEach { size ->
+            val bench = QueryBench()
+            val readers = List(size) { index -> bench.query("reader$index") { read(Cell("c$index")) ?: 0 } }
+            val sum = bench.query("sum") { read(readers[0]) + read(readers[1]) }
+            val graph = TrackedGraph(cells())
+            readers.forEach { graph.read(it) }
+            graph.read(sum)
+            val advance = GraphWork()
+            graph.change("c0" to 3, work = advance)
+            val reads = GraphWork()
+            val pinned = graph.pin(reads)
+            readers.forEach { pinned.read(it) }
+            pinned.read(sum) shouldBe 3
+            advance.counts() shouldBe GraphWork.Counts(dirtied = 2)
+            // The pinned reads, and reader0 and sum reading again.
+            reads.counts() shouldBe GraphWork.Counts(computed = 2, read = size + 4L)
+        }
+    }
+
+    test("a reader of a query that reran to an equal value is cleaned, not rerun") {
+        val bench = QueryBench()
+        val parity = bench.query("parity") { (read(Cell("a")) ?: 0) % 2 }
+        val top = bench.query("top") { if (read(parity) == 0) "even" else "odd" }
+        val graph = TrackedGraph(cells("a" to 2))
+        graph.read(top)
+        graph.change("a" to 4)
+        val work = GraphWork()
+        graph.pin(work).read(top) shouldBe "even"
+        work.counts() shouldBe GraphWork.Counts(computed = 1, cleaned = 1, read = 2)
     }
 
     test("counted work reaches its recorder with what the reads did, also when they fail") {
@@ -456,10 +694,24 @@ val TrackedGraphTest by testSuite {
         graph.change("a" to null)
         shouldThrow<IllegalStateException> { GraphWork.counted({ recorded += it.counts() }) { work -> graph.pin(work).read(failing) } }
         recorded shouldBe
-            listOf(GraphWork.Counts(computed = 1, verified = 0, walked = 0), GraphWork.Counts(computed = 1, verified = 0, walked = 0))
+            listOf(GraphWork.Counts(computed = 1, read = 2), GraphWork.Counts(computed = 1, read = 2))
     }
 
-    test("a pin counts its work by the kind of key it computed, verified or walked") {
+    test("a key's kind is the simple name of its class, and anonymous for a key whose class has none") {
+        Cell("a").kind shouldBe "Cell"
+        object : InputKey<Cells, Int?> {
+            override fun read(environment: Cells): Int? = null
+        }.kind shouldBe "anonymous"
+    }
+
+    test("a part of a table names its table in its kind, so work on one table counts apart from another's") {
+        Row(CellTable, "a").kind shouldBe "Row(CellTable)"
+        Rows(CellTable).kind shouldBe "Rows(CellTable)"
+        RowOf(Doubled, "a").kind shouldBe "RowOf(Doubled)"
+        DerivedRows(Doubled).kind shouldBe "DerivedRows(Doubled)"
+    }
+
+    test("a pin counts its work by the kind of key it computed, read or walked") {
         val onA = QueryBench().query("onA") { read(Cell("a")) ?: 0 }
         val graph = TrackedGraph(cells("a" to 1))
         val work = GraphWork()
@@ -467,8 +719,8 @@ val TrackedGraphTest by testSuite {
         graph.pin(work).readsOf(onA)
         work.countsByKind() shouldBe
             mapOf(
-                "Probe" to GraphWork.Counts(computed = 1, verified = 0, walked = 0),
-                "Cell" to GraphWork.Counts(computed = 0, verified = 0, walked = 1),
+                "Probe" to GraphWork.Counts(computed = 1, read = 1),
+                "Cell" to GraphWork.Counts(walked = 1, read = 1),
             )
     }
 
@@ -497,53 +749,6 @@ val TrackedGraphTest by testSuite {
         base.read(onA)
         forked.read(onA) shouldBe 1
         bench.runs(onA) shouldBe 1
-    }
-
-    test("a fork does not trust a result the base computed again after the fork, even when it came out equal") {
-        val bench = QueryBench()
-        val pick = bench.query("pick") { if (read(Cell("useA")) == 1) read(Cell("a")) else read(Cell("b")) }
-        val base = TrackedGraph(cells("useA" to 1, "a" to 5, "b" to 5))
-        base.read(pick)
-        val forked = base.forkWith("a" to 7)
-        base.change("useA" to 0)
-        base.read(pick) shouldBe 5
-        forked.read(pick) shouldBe freshComputation(forked.cells, pick)
-    }
-
-    test("a fork trusts a result the base only verified after the fork") {
-        val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) }
-        val base = TrackedGraph(cells("a" to 1, "b" to 1))
-        base.read(onA)
-        val forked = base.forkWith("b" to 2)
-        base.change("c" to 1)
-        base.read(onA)
-        forked.read(onA) shouldBe 1
-        bench.runs(onA) shouldBe 1
-    }
-
-    test("a fork recomputes, and answers right, when the base evicts what it trusted") {
-        val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + (read(Cell("b")) ?: 0) }
-        val others = List(3) { index -> bench.query("other$index") { read(Cell("c")) ?: index } }
-        val base = TrackedGraph(cells("a" to 1, "b" to 1), GraphLimits(maxMemos = 2))
-        base.read(top)
-        val forked = base.forkWith("b" to 5)
-        others.forEach { base.read(it) }
-        forked.read(top) shouldBe 6
-        forked.read(onA) shouldBe 1
-    }
-
-    test("a fork answers right after the base is reset") {
-        val bench = QueryBench()
-        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
-        val top = bench.query("top") { read(onA) + (read(Cell("b")) ?: 0) }
-        val base = TrackedGraph(cells("a" to 1, "b" to 1))
-        base.read(top)
-        val forked = base.forkWith("b" to 5)
-        base.reset(cells("a" to 3, "b" to 1))
-        forked.read(top) shouldBe freshComputation(forked.cells, top)
     }
 
     test("a fork merged into a base still at its revision gives the base its results without a rerun") {

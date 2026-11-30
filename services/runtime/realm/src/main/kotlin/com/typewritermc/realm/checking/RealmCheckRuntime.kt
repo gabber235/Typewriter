@@ -4,6 +4,7 @@ import com.typewritermc.authoring.ReadContext
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.StaleRevision
+import com.typewritermc.formula.graph.Watch
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.GraphOperation
@@ -34,6 +35,8 @@ import skirout.editor.v1.checking.CheckTicket
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.checking.FindingStatus
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.RuleId
+import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -52,10 +55,13 @@ data class CapturedCheckReport(
 /**
  * Owns the realm's check instances and the findings editor clients see, and runs every check as a graph query.
  *
- * One pass per revision owns all scheduling: each change of the view store starts a pass that reads every instance's
- * [CheckRun] at its revision and cancels the one before, so a run overtaken by a commit is always read again. A memo
- * hit does no check work, and no query runs under this runtime's lock. Applying discovery and storing a result both
- * require that the pass's revision is still current, so an overtaken pass changes nothing.
+ * One pass per revision owns all scheduling: each change of the view store starts a pass and cancels the one before.
+ * A pass watches [CheckFindings]: it rediscovers the resources whose findings may have changed since the last pass it
+ * completed, reads each of their checks' [CheckFound] apart, in parallel, so a stuck check holds back only its own
+ * result, and then polls the watch, which finds those rows derived. So a pass costs what the commits since touched, and
+ * a run overtaken by a commit is read again, since an overtaken pass takes no poll. No query runs under this runtime's
+ * lock. Applying discovery and storing a result both require that the pass's revision is still current, so an
+ * overtaken pass changes nothing.
  *
  * Publication uses [evaluateCapture] to evaluate exactly the view it captured, through a fork of the graph. Finding
  * notifications are hints for clients to query state, sent only when what a reader can see changed. Closing cancels
@@ -83,6 +89,13 @@ class RealmCheckRuntime(
     private val started = AtomicBoolean()
     private val closing: CompletableJob = Job()
     private val instances = linkedMapOf<CheckInstanceId, InstanceState>()
+
+    // The instances each resource root discovered, and the realm wide ones.
+    private val groups = hashMapOf<CheckGroup, Set<CheckInstanceId>>()
+
+    // Instances no longer discovered but kept outdated, since their rule's discovery did not finish.
+    private val kept = linkedSetOf<CheckInstanceId>()
+    private val watch = Watch(CheckFindings)
     private var closed = false
 
     /** Runs every check now, and again on every change of the view store. Returns while the checks run; a second call does nothing. */
@@ -124,20 +137,15 @@ class RealmCheckRuntime(
         view: AuthoringView,
         reads: RealmReads,
     ): CapturedCheckReport {
-        val subjects = reads.read(CheckSubjects).subjects
-        val results =
-            subjects.map { subject ->
-                val run = CheckRun(subject.id)
-                runCatching { with(reads) { read(run).toCheckResult(run.evidence()) } }.getOrElse { failure ->
-                    failure.rethrowExceptional()
-                    subject
-                        .failedRun(
-                            CheckTicket(instance = subject.id, catalog = view.catalog.generation),
-                            failure,
-                        ).toCheckResult(emptyList())
-                }
-            }
-        return CapturedCheckReport(view.readContext, view.catalog.generation, subjects.mapTo(linkedSetOf()) { it.id }, results)
+        val found =
+            reads.read(CheckFindings.rows()).values.flatMap { it.entries.map { (id, found) -> id to found } } +
+                reads.read(RealmSubjects).subjects.map { it.id to reads.read(CheckFound(it.id)) }
+        return CapturedCheckReport(
+            view.readContext,
+            view.catalog.generation,
+            found.mapTo(linkedSetOf()) { it.first },
+            found.map { it.second.toCheckResult() },
+        )
     }
 
     override fun close() {
@@ -146,6 +154,8 @@ class RealmCheckRuntime(
             if (closed) return
             closed = true
             instances.clear()
+            groups.clear()
+            kept.clear()
         }
         closing.complete()
         scope.cancel()
@@ -169,17 +179,31 @@ class RealmCheckRuntime(
     private suspend fun settle(work: GraphWork) {
         views.pin(work).use { pinned ->
             val reads = pinned.reads
-            val discovery =
+            val (discovered, realm) =
                 try {
-                    reads.read(CheckSubjects)
+                    watch.candidates(reads).let { candidates ->
+                        // Every row may have changed: a resource root that holds no row now lost its instances.
+                        val gone =
+                            if (candidates.whole) {
+                                synchronized(lock) { groups.keys.filterIsInstance<CheckGroup.Root>().map(CheckGroup.Root::at) }
+                            } else {
+                                emptyList()
+                            }
+                        (gone + candidates.keys).associateWith { reads.read(SubjectsOf.row(it))?.subjects.orEmpty() }
+                    } to reads.read(RealmSubjects)
                 } catch (_: StaleRevision) {
                     return
                 }
-            if (!reconcile(discovery, reads.revision)) return
+            if (!reconcile(discovered, realm, reads.revision)) return
             supervisorScope {
-                discovery.subjects.forEach { subject ->
+                (discovered.values.flatten() + realm.subjects).forEach { subject ->
                     launch { runOne(subject, reads, pinned.view) }
                 }
+            }
+            try {
+                watch.poll(reads) { synchronized(lock) { !closed && reads.revision == views.graph.revision } }
+            } catch (_: StaleRevision) {
+                return
             }
         }
     }
@@ -189,15 +213,14 @@ class RealmCheckRuntime(
         reads: RealmReads,
         view: AuthoringView,
     ) {
-        val run = CheckRun(subject.id)
-        val (result, evidence) =
-            runCatching { with(reads) { read(run) to run.evidence() } }.getOrElse { failure ->
+        val found =
+            runCatching { reads.read(CheckFound(subject.id)) }.getOrElse { failure ->
                 // The next pass reads an overtaken run again.
                 if (failure is StaleRevision) return
                 failure.rethrowExceptional()
-                subject.failedRun(CheckTicket(instance = subject.id, catalog = view.catalog.generation), failure) to emptyList()
+                Found(subject.failedRun(CheckTicket(instance = subject.id, catalog = view.catalog.generation), failure), emptyList())
             }
-        val next = result.toFindingSet(evidence, FindingStatus.CURRENT)
+        val next = found.toFindingSet(FindingStatus.CURRENT)
         val changed =
             synchronized(lock) {
                 if (closed || reads.revision != views.graph.revision) return
@@ -209,27 +232,68 @@ class RealmCheckRuntime(
         if (changed) mutableFindingChanges.tryEmit(Unit)
     }
 
-    /** Applies [discovery] at [revision]: removes instances that are gone and adds new ones. False once a newer revision exists. */
+    /**
+     * Applies at [revision] what each resource root of [discovered] and the realm wide [realm] discovery found: adds new
+     * instances and removes those that are gone, keeping outdated the ones a rule whose discovery did not finish no
+     * longer found, until it finishes again. False once a newer revision exists.
+     */
     private fun reconcile(
-        discovery: SubjectDiscovery,
+        discovered: Map<ValueLocation, List<CheckSubject>>,
+        realm: SubjectDiscovery,
         revision: Long,
     ): Boolean {
         val removed =
             synchronized(lock) {
                 if (closed || revision != views.graph.revision) return false
-                instances.filterKeys { it.rule in discovery.incompleteRules }.values.forEach(InstanceState::markOutdated)
-                val discovered = discovery.subjects.mapTo(hashSetOf(), CheckSubject::id)
-                val removed = (instances.keys - discovered).filter { it.rule !in discovery.incompleteRules }
-                removed.forEach(instances::remove)
-                discovered.forEach { id -> instances.getOrPut(id) { InstanceState() } }
+                val removed = mutableListOf<CheckInstanceId>()
+                val incomplete = realm.incompleteRules
+                val finished = kept.filter { it.rule !in incomplete }
+                kept -= finished.toSet()
+                finished.forEach { id -> instances.remove(id)?.let { removed += id } }
+                discovered.forEach { (root, subjects) -> removed += regroup(CheckGroup.Root(root), subjects, incomplete) }
+                removed += regroup(CheckGroup.Realm, realm.subjects, incomplete)
                 removed
             }
         if (removed.isNotEmpty()) mutableFindingChanges.tryEmit(Unit)
         return true
     }
 
+    /**
+     * Makes [subjects] the instances of [group] and returns the ones it removed: an instance the group no longer finds
+     * is kept outdated while its rule is in [incomplete], and removed otherwise. Called under the lock.
+     */
+    private fun regroup(
+        group: CheckGroup,
+        subjects: List<CheckSubject>,
+        incomplete: Set<RuleId>,
+    ): List<CheckInstanceId> {
+        val removed = mutableListOf<CheckInstanceId>()
+        val now = subjects.mapTo(linkedSetOf(), CheckSubject::id)
+        (groups[group].orEmpty() - now).forEach { id ->
+            if (id.rule in incomplete) {
+                kept += id
+                instances[id]?.markOutdated()
+            } else if (instances.remove(id) != null) {
+                removed += id
+            }
+        }
+        kept -= now
+        now.forEach { id -> instances.getOrPut(id) { InstanceState() } }
+        if (now.isEmpty()) groups.remove(group) else groups[group] = now
+        return removed
+    }
+
     private companion object {
         val PASS_FAILED = ErrorSlug.of("realm-check-pass-failed")
+    }
+
+    /** What discovered a group of check instances: one resource root, or the realm wide discovery. */
+    private sealed interface CheckGroup {
+        data class Root(
+            val at: ValueLocation,
+        ) : CheckGroup
+
+        data object Realm : CheckGroup
     }
 
     private class InstanceState(

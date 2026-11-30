@@ -100,7 +100,7 @@ val CustomTypeDemoTest by testSuite {
     }
 
     test("adding a field to Reward reruns its readers and flags values that no longer fit") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             val before = settledRuns()
             commit(addField(demo.reward, "note", textUse))
             settle()

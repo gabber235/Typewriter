@@ -65,7 +65,7 @@ internal data class DerivedTypeOf(
     override fun compute(): DerivedTarget = tracked().boundType(owner, key)
 
     /** Sorted, so the answer is equal whichever member a pass entered first, and readers keep early cutoff. */
-    override fun onCycle(members: List<GraphKey<*>>): DerivedTarget =
+    override fun onCycle(members: Set<GraphKey<*>>): DerivedTarget =
         DerivedTarget.Missing(
             DerivedFailure.Loop(
                 members

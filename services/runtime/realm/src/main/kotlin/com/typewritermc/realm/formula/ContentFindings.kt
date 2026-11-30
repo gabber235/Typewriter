@@ -1,11 +1,16 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.ResourceKey
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+
+/** Where a finding about the realm as a whole sits: the subject of every realm wide check and of realm structure. */
+internal val REALM_SUBJECT = ValueLocation.of(ResourceId(value = "typewriter.realm"))
 
 /** One problem a creator sees on a resource's content, at the field it is about. [related] points at other uses. */
 data class ContentFinding(
@@ -16,15 +21,16 @@ data class ContentFinding(
 )
 
 /**
- * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, an owner chain that
- * loops, each value that does not fit its schema, each emptied reference once per distinct name at a formula, and
+ * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
+ * it breaks, each value that does not fit its schema, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, and each formula whose evaluation failed by itself. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
  * since that source has its own finding.
  */
 internal data class ContentFindings(
-    val resource: ResourceId,
-) : RealmQuery<List<ContentFinding>> {
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> =
         buildList {
@@ -35,10 +41,8 @@ internal data class ContentFindings(
                         skirout.editor.v1.type_catalog.ValuePath
                             .partial(),
                 )
-            reads.read(DynamicOf(resource)).failures.forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
-            if (reads.read(OwnerChain(resource)).loops) {
-                add(ContentFinding("scope_loop", "This resource is inside its own owner chain.", root))
-            }
+            hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
+            addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(FitOf(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->
                 if (site.computedAtFunction) {

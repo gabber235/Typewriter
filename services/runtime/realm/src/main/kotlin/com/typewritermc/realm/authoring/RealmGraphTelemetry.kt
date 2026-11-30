@@ -1,7 +1,5 @@
 package com.typewritermc.realm.authoring
 
-import com.typewritermc.formula.graph.GraphKey
-import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 
@@ -9,6 +7,9 @@ import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 enum class GraphOperation(
     internal val label: String,
 ) {
+    /** Installing a view, which marks what its changes reach in the live graph. */
+    VIEW_INSTALL("view.install"),
+
     /** Binding the names a commit makes resolve. */
     COMMIT_BIND("commit.bind"),
 
@@ -34,22 +35,20 @@ fun interface GraphWorkRecorder {
         operation: GraphOperation,
         work: GraphWork,
     )
+
+    /** Whether each operation's work lists the keys it recomputed, for a recorder that reads them. */
+    val listsKeys: Boolean get() = false
 }
 
 /**
  * The realm's graph telemetry. What each operation's graph reads did goes on one counter, split by kind of work, by
  * operation and by kind of query, so an operator sees what every operation cost in graph steps and which queries that
- * work went to. From the live graph's per key events it counts only evictions, by kind of query, so an operator sees
- * whether the memo limit forgets results.
+ * work went to.
  */
 class RealmGraphTelemetry(
     telemetry: ServiceTelemetry,
-) : GraphWorkRecorder,
-    GraphListener {
+) : GraphWorkRecorder {
     private val counter = telemetry.counter("typewriter.realm.graph_work", "{step}")
-    private val evictions = telemetry.counter("typewriter.graph.evicted", "{memo}")
-
-    override fun evicted(key: GraphKey<*>) = evictions.add(QUERY to (key::class.simpleName ?: "anonymous"))
 
     override fun record(
         operation: GraphOperation,
@@ -57,8 +56,10 @@ class RealmGraphTelemetry(
     ) {
         work.countsByKind().forEach { (query, counts) ->
             counter.add(counts.computed, KIND to "computed", OPERATION to operation.label, QUERY to query)
-            counter.add(counts.verified, KIND to "verified", OPERATION to operation.label, QUERY to query)
+            counter.add(counts.cleaned, KIND to "cleaned", OPERATION to operation.label, QUERY to query)
+            counter.add(counts.dirtied, KIND to "dirtied", OPERATION to operation.label, QUERY to query)
             counter.add(counts.walked, KIND to "walked", OPERATION to operation.label, QUERY to query)
+            counter.add(counts.read, KIND to "read", OPERATION to operation.label, QUERY to query)
         }
     }
 

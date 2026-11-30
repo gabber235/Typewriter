@@ -190,7 +190,7 @@ val RealmLifecycleTest by testSuite {
                         fixture.counts(
                             "typewriter.realm.graph_work",
                             listOf("query.kind", "graph.work"),
-                        )[listOf("CheckSubjects", "computed")] shouldBe
+                        )[listOf("RealmSubjects", "computed")] shouldBe
                             1L
                     }
                 }

@@ -2,25 +2,35 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.links
+import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.graph.EachTable
+import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
+import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.Row
+import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
+import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.catalog.DerivedOrigin
 import com.typewritermc.types.ownsResources
 import skirout.editor.v1.authoring.LinkOccurrence
+import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
-import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -57,20 +67,18 @@ typealias AuthoringGraph = TrackedGraph<RealmEnvironment>
 typealias RealmQuery<T> = Query<RealmEnvironment, T>
 typealias RealmReads = QueryReads<RealmEnvironment>
 
-// Private to this file: a query reads records, links and ids through Fact, ProjectionAt or tracked(), so its evidence
-// is complete.
-private data class ResourceInput(
-    val id: ResourceId,
-) : InputKey<RealmEnvironment, AuthoringRecord?> {
-    override fun read(environment: RealmEnvironment) = environment.view.resources[id]
+/**
+ * A graph key of one resource. Its hash mixes in the kind of key, so the many keys of one resource, which differ only in
+ * kind, fall in bins of their own in the graph's maps instead of sharing one bin per resource.
+ */
+internal abstract class ResourceKey {
+    abstract val resource: ResourceId
+
+    final override fun hashCode(): Int = 31 * javaClass.name.hashCode() + resource.hashCode()
 }
 
-/** This resource's slice of the view's stored links. */
-private data class LinksInput(
-    val resource: ResourceId,
-) : InputKey<RealmEnvironment, LinkSlice> {
-    override fun read(environment: RealmEnvironment) = environment.view.linkSlice(resource)
-}
+// Private to this file: a query reads records, links and ids through Fact, the link judgements or tracked(), so its
+// evidence is complete. Values are read from AuthoredValues, keyed by location.
 
 private data object ResourceIdsInput : InputKey<RealmEnvironment, Set<ResourceId>> {
     override fun read(environment: RealmEnvironment) = environment.view.resources.keys
@@ -80,22 +88,24 @@ private data object ResourceIdsInput : InputKey<RealmEnvironment, Set<ResourceId
 data class Fact(
     val identity: InputIdentity,
 ) : RealmQuery<List<EditExpectation>> {
+    /** Mixes in the kind of fact, since the facts of one resource or location differ only in kind. */
+    override fun hashCode(): Int = 31 * identity.javaClass.name.hashCode() + identity.hashCode()
+
     @OptIn(UntrackedEnvironment::class)
     context(reads: RealmReads)
     override fun compute(): List<EditExpectation> {
         val view = reads.environment.view
         return when (identity) {
-            // Incoming's value comes from the judged projection, so a retyped end reruns it, not only a stored change.
+            // Incoming's value comes from the link judgements, so a retyped end reruns it, not only a stored change.
             is InputIdentity.Incoming -> {
-                val judged = reads.read(ProjectionAt(identity.resource))
                 view.catalog.relations.filter { identity.relation == null || it.id == identity.relation }.map { contract ->
                     EditExpectation.links(
                         identity.resource,
                         contract.id,
-                        TraversalDirection.BOTH,
-                        judged.projections.filterTo(linkedSetOf()) {
-                            it.contract == contract.id && (it.first == identity.resource || it.second == identity.resource)
-                        },
+                        identity.direction,
+                        judgementsAtEnd(identity.resource, contract, identity.direction)
+                            .projections(identity.resource)
+                            .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(identity.resource, identity.direction) },
                     )
                 }
             }
@@ -111,49 +121,201 @@ data class Fact(
             }
 
             else -> {
-                reads.read(ResourceInput(identity.resource()))
+                follow(identity)
                 view.expectations(identity)
             }
         }
     }
 }
 
-private fun InputIdentity.resource(): ResourceId =
-    when (this) {
-        is InputIdentity.Value -> at.resource
-        is InputIdentity.Form -> at.resource
-        is InputIdentity.Membership -> at.resource
-        is InputIdentity.Order -> at.resource
-        is InputIdentity.Existence -> resource
-        is InputIdentity.Resource -> resource
-        is InputIdentity.Types -> resource
-        is InputIdentity.Incoming -> resource
-        is InputIdentity.Selection, is InputIdentity.Catalog -> error("$this reads no single resource.")
+/**
+ * Records what [identity] depends on among the authored values: a value, its members or their order follow every row
+ * under its location; a form, an existence or the declared types read the one row whose shape holds them; a whole
+ * resource follows every row under its root.
+ */
+context(reads: RealmReads)
+private fun follow(identity: InputIdentity) {
+    when (identity) {
+        is InputIdentity.Value -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Membership -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Order -> reads.follow(AuthoredValues, identity.at.valuePrefix)
+        is InputIdentity.Form -> reads.read(AuthoredValues.row(identity.at))
+        is InputIdentity.Existence -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Types -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Resource -> reads.follow(AuthoredValues, ValueLocation.of(identity.resource).valuePrefix)
+        is InputIdentity.Incoming, is InputIdentity.Selection, is InputIdentity.Catalog -> error("$identity reads no authored value.")
     }
-
-/** Judges one resource's slice of links through the tracked reader, so every record and declaration it read is its evidence. */
-internal data class ProjectionAt(
-    val resource: ResourceId,
-) : RealmQuery<ResourceProjection> {
-    context(reads: RealmReads)
-    override fun compute(): ResourceProjection = tracked().judge(resource, reads.read(LinksInput(resource)))
 }
 
-/** What a graph read needs at one node in one selection. A graph read reads it only at the nodes it visits. */
+/**
+ * What a graph read needs at one node in one selection. A graph read reads it only at the nodes it visits, and it reads
+ * only the judgements of the links at the selected endpoints, so a link added at another endpoint never reruns it.
+ */
 internal data class LinksAt(
     val resource: ResourceId,
     val selection: RelationSelection,
 ) : RealmQuery<NodeLinks> {
     context(reads: RealmReads)
-    override fun compute(): NodeLinks = tracked().linksAt(resource, reads.read(ProjectionAt(resource)), selection)
+    override fun compute(): NodeLinks {
+        val authored = tracked()
+        val endpoints =
+            selectedContracts(
+                authored.viewCatalog.relations,
+                selection,
+            ).flatMap { listOf(it.first.id, it.second.id) }.distinct()
+        return authored.linksAt(resource, judgementsAt(resource, endpoints).projection(resource), selection)
+    }
 }
 
-/** The links [resource] itself stores, unjudged: they change only with its record. */
-internal data class OwnLinks(
-    val resource: ResourceId,
-) : RealmQuery<List<LinkOccurrence>> {
+/**
+ * The judgement of each stored link on its own, keyed as [StoredLinks] keys it, so a reader of the links one resource
+ * holds at one endpoint reads only those judgements. Adding a link judges that link alone: an element added to a page
+ * leaves the judgements of every other element in place.
+ */
+internal data object LinkJudgements : EachTable<RealmEnvironment, LinkOccurrenceId, LinkOccurrence, LinkJudgement> {
+    override val source: Table<RealmEnvironment, LinkOccurrenceId, LinkOccurrence> = StoredLinks
+
     context(reads: RealmReads)
-    override fun compute(): List<LinkOccurrence> = reads.read(LinksInput(resource)).own
+    override fun derive(
+        key: LinkOccurrenceId,
+        row: LinkOccurrence,
+    ): LinkJudgement =
+        tracked().judgeLink(
+            row,
+        ) { location, endpoint -> reads.read(StoredLinks.row(LinkOccurrenceId(endpoint = endpoint, location = location))) }
+}
+
+/** Where a link ends: the resource it targets and the endpoint it is stored at. */
+internal data class LinkEnd(
+    val target: ResourceId,
+    val endpoint: EndpointId,
+)
+
+/** The judgement of each link, filed under the resource it targets and its endpoint: what points at a node. */
+internal data object LinksInto : IndexTable<RealmEnvironment, LinkOccurrenceId, LinkJudgement, LinkEnd, LinkJudgement> {
+    override val source: Table<RealmEnvironment, LinkOccurrenceId, LinkJudgement> = LinkJudgements
+
+    override fun path(key: LinkEnd): List<Any> = listOf(key.target, key.endpoint)
+
+    context(reads: RealmReads)
+    override fun entries(
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ): Map<LinkEnd, LinkJudgement> = mapOf(LinkEnd(row.occurrence.target.resource, key.endpoint) to row)
+}
+
+/** The links [resource] holds that do not fit its schema, by occurrence: an added link folds in its own judgement only. */
+internal data class LinkFitOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, Map<LinkOccurrenceId, LinkJudgement>> {
+    override val table: Table<RealmEnvironment, LinkOccurrenceId, LinkJudgement> = LinkJudgements
+    override val prefix: List<Any> get() = listOf(resource)
+    override val empty: Map<LinkOccurrenceId, LinkJudgement> get() = emptyMap()
+
+    override fun add(
+        total: Map<LinkOccurrenceId, LinkJudgement>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = if (row.fit == null) total else total + (key to row)
+
+    override fun remove(
+        total: Map<LinkOccurrenceId, LinkJudgement>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = total - key
+}
+
+/** The judgements at one node: the links it holds and the links that target it. */
+internal data class NodeJudgements(
+    val own: List<LinkJudgement>,
+    val into: List<LinkJudgement>,
+) {
+    /** Every link projection at [resource], each once, in projection order. */
+    fun projections(resource: ResourceId): List<LinkProjection> =
+        (own + into)
+            .mapNotNullTo(linkedSetOf()) { it.projection?.takeIf { p -> p.first == resource || p.second == resource } }
+            .sortedByKeyOnce(::projectionKey)
+
+    /** These judgements as the projection of one resource's slice, which a graph read takes. */
+    fun projection(resource: ResourceId): ResourceProjection =
+        ResourceProjection(
+            projections = projections(resource),
+            own = own.map { it.occurrence },
+            into = into.map { it.occurrence },
+            problems = own.mapNotNull { it.problem }.distinct(),
+            fit = own.fitInOrder(),
+        )
+}
+
+/** The judgements of the links [resource] holds at [endpoints] and of the links into it at those endpoints. */
+context(reads: RealmReads)
+internal fun judgementsAt(
+    resource: ResourceId,
+    endpoints: Collection<EndpointId>,
+): NodeJudgements =
+    NodeJudgements(
+        own = endpoints.flatMap { reads.read(LinkJudgements.rows(listOf(resource, it))).values },
+        into = endpoints.flatMap { reads.read(LinksInto.row(LinkEnd(resource, it))).orEmpty().values },
+    )
+
+/**
+ * The judgements of the links of [contract] that can put [resource] at [direction]'s end: as the first end it holds
+ * links at the first endpoint and is the target of links at the second, and the reverse as the second end.
+ */
+context(reads: RealmReads)
+private fun judgementsAtEnd(
+    resource: ResourceId,
+    contract: RelationContract,
+    direction: TraversalDirection,
+): NodeJudgements {
+    val (own, into) =
+        when (direction) {
+            TraversalDirection.FORWARD -> listOf(contract.first.id) to listOf(contract.second.id)
+            TraversalDirection.REVERSE -> listOf(contract.second.id) to listOf(contract.first.id)
+            else -> listOf(contract.first.id, contract.second.id).distinct().let { it to it }
+        }
+    return NodeJudgements(
+        own = own.flatMap { reads.read(LinkJudgements.rows(listOf(resource, it))).values },
+        into = into.flatMap { reads.read(LinksInto.row(LinkEnd(resource, it))).orEmpty().values },
+    )
+}
+
+/** Whether [resource] is this link's end on [direction]'s side, either side for [TraversalDirection.BOTH]. */
+private fun LinkProjection.hasEnd(
+    resource: ResourceId,
+    direction: TraversalDirection,
+): Boolean =
+    when (direction) {
+        TraversalDirection.FORWARD -> first == resource
+        TraversalDirection.REVERSE -> second == resource
+        else -> first == resource || second == resource
+    }
+
+/**
+ * Every link the view's resources store, unjudged, one row per occurrence, keyed under the resource that holds it, then
+ * its endpoint, then its location. A reader of the links one resource holds at one endpoint follows only those rows, so
+ * a link added elsewhere in that resource, such as an element listed on its page, never reruns it.
+ */
+private data object StoredLinks : InputTable<RealmEnvironment, LinkOccurrenceId, LinkOccurrence> {
+    override fun path(key: LinkOccurrenceId): List<Any> = listOf<Any>(key.location.resource, key.endpoint) + key.location.path.segments
+
+    override fun read(
+        environment: RealmEnvironment,
+        key: LinkOccurrenceId,
+    ): LinkOccurrence? = environment.view.linkSlice(key.location.resource).ownById[key]
+
+    override fun readUnder(
+        environment: RealmEnvironment,
+        prefix: List<Any>,
+    ): Map<LinkOccurrenceId, LinkOccurrence> {
+        val view = environment.view
+        val holders = if (prefix.isEmpty()) view.linkSlices.keys else listOfNotNull(prefix.first() as? ResourceId)
+        return holders
+            .flatMap { view.linkSlice(it).own }
+            .filter { path(it.id).let { at -> at.size >= prefix.size && at.subList(0, prefix.size) == prefix } }
+            .associateByTo(LinkedHashMap()) { it.id }
+    }
 }
 
 // The only opt ins outside Fact. Each builds a tracked reader, or reads what only a new generation changes, and a new
@@ -184,6 +346,16 @@ internal val formulaTypeNames: Map<String, List<CatalogType>> get() = reads.envi
 @OptIn(UntrackedEnvironment::class)
 context(reads: RealmReads)
 internal val formulaExtensions: Set<ExtensionName> get() = reads.environment.view.catalog.code.formulaExtensions
+
+/** The relations of the view's catalog. */
+@OptIn(UntrackedEnvironment::class)
+context(reads: RealmReads)
+internal val relations: List<RelationContract> get() = reads.environment.view.catalog.relations
+
+/** The view's code catalog, without what its resources declare: only a new generation changes it. */
+@OptIn(UntrackedEnvironment::class)
+context(reads: RealmReads)
+internal val codeCatalog: AuthoringCatalogLease get() = reads.environment.view.catalog
 
 /** The relations of the view's catalog that own resources. */
 @OptIn(UntrackedEnvironment::class)
@@ -247,16 +419,21 @@ class PinnedReads internal constructor(
 }
 
 /**
- * The inputs whose value may differ between [before] and this view of the same generation. Reference comparisons
- * only, so install runs it under the view lock: an untouched record and an untouched slice keep their identity.
+ * The inputs whose value may differ between [before] and this view of the same generation: the value rows a changed
+ * record changed and the stored link rows a changed slice changed, found by reference comparisons, so install runs it under the view lock: an untouched record, value
+ * and slice keep their identity.
  */
 internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<RealmEnvironment, *>> =
     buildSet {
         (resources.keys + before.resources.keys)
             .filter { resources[it] !== before.resources[it] }
-            .forEach { add(ResourceInput(it)) }
+            .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
-            .forEach { add(LinksInput(it)) }
+            .forEach { resource ->
+                val earlier = before.linkSlice(resource).ownById
+                val later = linkSlice(resource).ownById
+                (earlier.keys + later.keys).filter { earlier[it] != later[it] }.forEach { add(Row(StoredLinks, it)) }
+            }
     }

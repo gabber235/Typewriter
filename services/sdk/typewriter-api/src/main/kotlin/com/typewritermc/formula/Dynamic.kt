@@ -1,6 +1,7 @@
 package com.typewritermc.formula
 
 import com.typewritermc.authoring.AuthoredReads
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.checking.DraftType
@@ -106,13 +107,38 @@ interface DynamicBuilder : AuthoredReads {
     fun exports(block: ExportBuilder.() -> Unit)
 }
 
-/** One level of names. Two resources under one name on one level are an ambiguity where a formula uses that name. */
+/**
+ * What one item of a list says on the level its [ScopeBuilder.each] runs for. It has no `each` of its own: a level
+ * iterates one list deep, and a list that is another resource's contents joins through [include].
+ */
 @TypewriterDsl
-interface ScopeBuilder : AuthoredReads {
+interface ItemScopeBuilder : AuthoredReads {
     /** [name] means the resource [id], so a formula naming it can hold a reference to it. */
     fun resource(
         name: String,
         id: ResourceId,
+    )
+
+    /**
+     * This level also holds every name the contents level of [owner] holds, such as a book holding the names of each
+     * of its pages. Names a level holds directly and names it includes are one level: the same name twice is an
+     * ambiguity, wherever each came from.
+     */
+    fun include(owner: ResourceId)
+}
+
+/** One level of names. Two resources under one name on one level are an ambiguity where a formula uses that name. */
+@TypewriterDsl
+interface ScopeBuilder : ItemScopeBuilder {
+    /**
+     * Runs [block] for each item of [list] on its own, with the item's value, so adding, removing or changing one item
+     * runs only that item's block again, and an item whose value is unavailable says nothing. Over a list of the
+     * resource the hook runs for, an item's block runs apart from the rest of the hook; over another resource's list,
+     * every block runs whenever the hook does.
+     */
+    fun <T> each(
+        list: BoundPath<List<T>>,
+        block: ItemScopeBuilder.(T) -> Unit,
     )
 }
 

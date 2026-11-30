@@ -108,7 +108,7 @@ val ContentReferencesTest by testSuite {
     }
 
     test("linksOf does not list a content reference, and a check over it does not rerun when one appears") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             graphLinksOf(demo.smith)
             val runs = graphLinkRuns(demo.smith)
             val id =
@@ -122,7 +122,7 @@ val ContentReferencesTest by testSuite {
     }
 
     test("usages list a content reference, and a check over usages reruns when one appears") {
-        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+        withSetup(page, catalog = routeFixtureCatalog, countsRuns = true) { demo ->
             usagesOf(demo.smith)
             val runs = usageRuns(demo.smith)
             val id =

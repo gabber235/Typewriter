@@ -1,11 +1,16 @@
 package com.typewritermc.formula.testing
 
+import com.typewritermc.formula.graph.EachTable
+import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
-import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.InputTable
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.Row
+import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +30,154 @@ data class Cell(
     override fun read(environment: Cells): Int? = environment[name]
 }
 
+/** The cells as a table: a cell's name split at "/" is its path, so "quest/a" sits under the prefix ["quest"]. */
+object CellTable : InputTable<Cells, String, Int> {
+    override fun read(
+        environment: Cells,
+        key: String,
+    ): Int? = environment[key]
+
+    override fun readUnder(
+        environment: Cells,
+        prefix: List<Any>,
+    ): Map<String, Int> = environment.filterKeys { path(it).take(prefix.size) == prefix }
+
+    override fun path(key: String): List<Any> = key.split("/")
+}
+
+/** The row of [CellTable] named [name]. */
+fun row(name: String): Row<Cells, String, Int> = Row(CellTable, name)
+
+/**
+ * Builds derived tables and sums over tables that count their own work, so a test observes from outside the graph which
+ * rows were derived and which rows a sum applied. Two tables or sums of one bench with the same name are the same key.
+ */
+class TableBench {
+    private val derived = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
+    private val applied = ConcurrentHashMap<String, AtomicInteger>()
+    private val filed = ConcurrentHashMap<String, CopyOnWriteArrayList<String>>()
+    private val paths = ConcurrentHashMap<String, AtomicInteger>()
+
+    /**
+     * A table whose row under a key is [derive] of [source]'s row under it, absent where [derive] gives null or [covers]
+     * leaves the source row out.
+     */
+    fun <S : Any> each(
+        name: String,
+        source: Table<Cells, String, S>,
+        covers: (key: String, row: S) -> Boolean = { _, _ -> true },
+        derive: QueryReads<Cells>.(key: String, row: S) -> Int?,
+    ): EachTable<Cells, String, S, Int> = Derived(name, this, source, covers, derive)
+
+    /** An index of [source]: the source row under a key files under each key of [entries], with its value there. */
+    fun <S : Any> index(
+        name: String,
+        source: Table<Cells, String, S>,
+        entries: QueryReads<Cells>.(key: String, row: S) -> Map<String, Int>,
+    ): IndexTable<Cells, String, S, String, Int> = Indexed(name, this, source, entries)
+
+    /** The sum of the rows of [table] under [prefix]. */
+    fun sum(
+        name: String,
+        table: Table<Cells, String, Int>,
+        prefix: List<Any> = emptyList(),
+    ): Fold<Cells, String, Int, Int> = Sum(name, this, table, prefix)
+
+    /** The keys of every row [table] derived, in every graph and fork, one entry per derivation. */
+    fun derived(table: EachTable<Cells, String, *, Int>): List<String> = derived[(table as Derived<*>).name].orEmpty()
+
+    /** The source keys of every row [index] filed, in every graph and fork, one entry per filing. */
+    fun filed(index: IndexTable<Cells, String, *, String, Int>): List<String> = filed[(index as Indexed<*>).name].orEmpty()
+
+    /** How many rows [sum] added or removed, in every graph and fork. */
+    fun applied(sum: Fold<Cells, String, Int, Int>): Int = applied[(sum as Sum).name]?.get() ?: 0
+
+    /** How often the graph asked [table] where one of its rows sits, in every graph and fork. */
+    fun pathsAsked(table: EachTable<Cells, String, *, Int>): Int = paths[(table as Derived<*>).name]?.get() ?: 0
+
+    private class Derived<S : Any>(
+        val name: String,
+        private val bench: TableBench,
+        override val source: Table<Cells, String, S>,
+        private val covering: (String, S) -> Boolean,
+        private val body: QueryReads<Cells>.(String, S) -> Int?,
+    ) : EachTable<Cells, String, S, Int> {
+        override fun covers(
+            key: String,
+            row: S,
+        ): Boolean = covering(key, row)
+
+        override fun path(key: String): List<Any> =
+            source.path(key).also { bench.paths.computeIfAbsent(name) { AtomicInteger() }.incrementAndGet() }
+
+        context(reads: QueryReads<Cells>)
+        override fun derive(
+            key: String,
+            row: S,
+        ): Int? {
+            bench.derived.computeIfAbsent(name) { CopyOnWriteArrayList() } += key
+            return reads.body(key, row)
+        }
+
+        override fun equals(other: Any?): Boolean = other is Derived<*> && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+
+    private class Indexed<S : Any>(
+        val name: String,
+        private val bench: TableBench,
+        override val source: Table<Cells, String, S>,
+        private val body: QueryReads<Cells>.(String, S) -> Map<String, Int>,
+    ) : IndexTable<Cells, String, S, String, Int> {
+        context(reads: QueryReads<Cells>)
+        override fun entries(
+            key: String,
+            row: S,
+        ): Map<String, Int> {
+            bench.filed.computeIfAbsent(name) { CopyOnWriteArrayList() } += key
+            return reads.body(key, row)
+        }
+
+        override fun equals(other: Any?): Boolean = other is Indexed<*> && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+
+    private class Sum(
+        val name: String,
+        private val bench: TableBench,
+        override val table: Table<Cells, String, Int>,
+        override val prefix: List<Any>,
+    ) : Fold<Cells, String, Int, Int> {
+        override val empty: Int = 0
+
+        override fun add(
+            total: Int,
+            key: String,
+            row: Int,
+        ): Int = total + row.also { count() }
+
+        override fun remove(
+            total: Int,
+            key: String,
+            row: Int,
+        ): Int = total - row.also { count() }
+
+        private fun count() = bench.applied.computeIfAbsent(name) { AtomicInteger() }.incrementAndGet()
+
+        override fun equals(other: Any?): Boolean = other is Sum && other.name == name && other.bench === bench
+
+        override fun hashCode(): Int = name.hashCode()
+
+        override fun toString(): String = name
+    }
+}
+
 /** A query's own failure, as a provider would throw it. */
 class ProbeFailure(
     message: String = "probe failed",
@@ -39,7 +192,7 @@ class QueryBench {
 
     fun <T> query(
         name: String,
-        recovery: ((List<GraphKey<*>>) -> T)? = null,
+        recovery: ((Set<GraphKey<*>>) -> T)? = null,
         body: QueryReads<Cells>.() -> T,
     ): Query<Cells, T> = Probe(name, this, recovery, body)
 
@@ -67,10 +220,32 @@ class QueryBench {
         return chain
     }
 
+    /**
+     * Queries `link-0` to `link-<length - 1>`, each adding 1 to the one before it. `link-0` reads [closer] and, while it
+     * is 1, the last link, which closes the chain into one cycle whose members recover to -1; otherwise it is 0.
+     */
+    fun closableChain(
+        length: Int,
+        closer: Cell,
+    ): List<Query<Cells, Int>> {
+        val chain = ArrayList<Query<Cells, Int>>(length)
+        repeat(length) { level ->
+            chain +=
+                query("link-$level", recovery = { -1 }) {
+                    when {
+                        level > 0 -> read(chain[level - 1]) + 1
+                        read(closer) == 1 -> read(chain.last()) + 1
+                        else -> 0
+                    }
+                }
+        }
+        return chain
+    }
+
     private class Probe<T>(
         val name: String,
         private val bench: QueryBench,
-        private val recovery: ((List<GraphKey<*>>) -> T)?,
+        private val recovery: ((Set<GraphKey<*>>) -> T)?,
         private val body: QueryReads<Cells>.() -> T,
     ) : Query<Cells, T> {
         context(reads: QueryReads<Cells>)
@@ -79,7 +254,7 @@ class QueryBench {
             return reads.body()
         }
 
-        override fun onCycle(members: List<GraphKey<*>>): T = recovery?.invoke(members) ?: super.onCycle(members)
+        override fun onCycle(members: Set<GraphKey<*>>): T = recovery?.invoke(members) ?: super.onCycle(members)
 
         override fun equals(other: Any?): Boolean = other is Probe<*> && other.name == name && other.bench === bench
 
@@ -100,6 +275,21 @@ fun <T> QueryReads<Cells>.readOr(
 
 fun cells(vararg values: Pair<String, Int>): Cells = mapOf(*values)
 
+/** A query named [name] that reads cell `a`, absent reading 0, and holds at [gate] on its first run only. */
+fun QueryBench.heldOnFirstRun(
+    name: String,
+    gate: Gate,
+): Query<Cells, Int> {
+    lateinit var held: Query<Cells, Int>
+    held =
+        query(name) {
+            val value = read(Cell("a")) ?: 0
+            if (runs(held) == 1) gate.hold()
+            value
+        }
+    return held
+}
+
 /** Reads [key] at the graph's current revision. */
 fun <E, T> TrackedGraph<E>.read(key: GraphKey<T>): T = pin(GraphWork()).read(key)
 
@@ -107,10 +297,25 @@ fun <E, T> TrackedGraph<E>.read(key: GraphKey<T>): T = pin(GraphWork()).read(key
 @OptIn(UntrackedEnvironment::class)
 val TrackedGraph<Cells>.cells: Cells get() = pin(GraphWork()).environment
 
-/** Advances to the current cells with [values] applied; a null value removes the cell. */
-fun TrackedGraph<Cells>.change(vararg values: Pair<String, Int?>) {
-    advance(cells.with(*values), values.map { Cell(it.first) }.toSet())
+/** Advances to the current cells with [values] applied, counting the marking on [work]; a null value removes the cell. */
+fun TrackedGraph<Cells>.change(
+    vararg values: Pair<String, Int?>,
+    work: GraphWork = GraphWork(),
+) {
+    advance(cells.with(*values), values.map { Cell(it.first) }.toSet(), work)
 }
+
+/** Advances to the current cells with [values] applied as changed rows of [CellTable], counting the marking on [work]. */
+fun TrackedGraph<Cells>.changeRows(
+    vararg values: Pair<String, Int?>,
+    work: GraphWork = GraphWork(),
+) {
+    advance(cells.with(*values), values.map { row(it.first) }.toSet(), work)
+}
+
+/** A fork at the current cells with [values] applied as changed rows of [CellTable]. */
+fun TrackedGraph<Cells>.forkRows(vararg values: Pair<String, Int?>): TrackedGraph<Cells> =
+    fork(cells.with(*values), values.map { row(it.first) }.toSet())
 
 /** A fork at the current cells with [values] applied as its overlay. */
 fun TrackedGraph<Cells>.forkWith(vararg values: Pair<String, Int?>): TrackedGraph<Cells> =
@@ -126,20 +331,6 @@ private fun Cells.with(vararg values: Pair<String, Int?>): Cells =
     toMutableMap().apply {
         values.forEach { (name, value) -> if (value == null) remove(name) else put(name, value) }
     }
-
-/** Records what a graph reports, in order. */
-class GraphLog : GraphListener {
-    val computed: MutableList<GraphKey<*>> = CopyOnWriteArrayList()
-    val evicted: MutableList<GraphKey<*>> = CopyOnWriteArrayList()
-
-    override fun computed(key: GraphKey<*>) {
-        computed += key
-    }
-
-    override fun evicted(key: GraphKey<*>) {
-        evicted += key
-    }
-}
 
 /**
  * Holds one thread at a point until the test opens it, so a test can change the graph while a run is in flight. Every
@@ -211,13 +402,35 @@ class GeneratedGraph(
     /** Cells with random values, some of them absent. */
     fun cells(random: Random): Cells = names.filter { random.nextInt(4) != 0 }.associateWith { random.nextInt(4) }
 
+    /** A graph at random cells after up to three random changes, read in full at each revision, so its memos span several revisions. */
+    fun usedGraph(random: Random): TrackedGraph<Cells> {
+        val graph = TrackedGraph(cells(random))
+        repeat(random.nextInt(4)) {
+            outcomes(graph)
+            graph.change(*changes(random).toTypedArray())
+        }
+        outcomes(graph)
+        return graph
+    }
+
     /** One to three random changes, some of them removing a cell. */
     fun changes(random: Random): List<Pair<String, Int?>> =
         List(random.nextInt(1, 4)) { names.random(random) to random.nextInt(-1, 4).takeIf { it >= 0 } }
 
-    /** What each query gives at the graph's revision, a failure as its class. */
-    fun outcomes(graph: TrackedGraph<Cells>): List<Any?> =
-        queries.map { query -> runCatching { graph.read(query) }.fold({ it }, { it::class }) }
+    /** What each query gives at the graph's revision, a failure as its class, read in [order] and listed by query. */
+    fun outcomes(
+        graph: TrackedGraph<Cells>,
+        order: List<Int> = queries.indices.toList(),
+    ): List<Any?> {
+        val read = order.associateWith { index -> outcome(graph, index) }
+        return queries.indices.map(read::getValue)
+    }
+
+    /** What the query at [index] gives at the graph's revision, a failure as its class. */
+    fun outcome(
+        graph: TrackedGraph<Cells>,
+        index: Int,
+    ): Any? = runCatching { graph.read(queries[index]) }.fold({ it }, { it::class })
 
     private fun step(
         random: Random,
@@ -288,4 +501,15 @@ class GeneratedGraph(
             ): Int = reads.readOr(queries[target], fallback = -1)
         }
     }
+}
+
+/** A derived table that doubles each row of [CellTable]. */
+data object Doubled : EachTable<Cells, String, Int, Int> {
+    override val source = CellTable
+
+    context(reads: QueryReads<Cells>)
+    override fun derive(
+        key: String,
+        row: Int,
+    ): Int = row * 2
 }

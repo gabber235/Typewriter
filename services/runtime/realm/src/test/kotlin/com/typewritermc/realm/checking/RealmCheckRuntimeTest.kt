@@ -24,7 +24,6 @@ import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.TEXT_USE
 import com.typewritermc.realm.authoring.TestDraft
 import com.typewritermc.realm.authoring.TestDraftType
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.conflicts
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
@@ -178,17 +177,6 @@ val RealmCheckRuntimeTest by testSuite {
             ),
         )
 
-    val discoveryLocationForTest =
-        ValueLocation.of(
-            ResourceId(value = "typewriter.discovery"),
-            ValuePath(
-                segments =
-                    listOf(
-                        PathSegment.createField(name = "subjects"),
-                    ),
-            ),
-        )
-
     test("a capture against another catalog generation is refused and releases its retained snapshot") {
         val realm = RealmFixture.of(DefinitionCatalog(TEST_DEFINITIONS))
         val openLeases = realm.openCatalogLeases()
@@ -210,7 +198,7 @@ val RealmCheckRuntimeTest by testSuite {
             ) { _, runtime ->
                 runtime.reported() shouldBe setOf(firstResource to "Name is invalid.", REALM to "Realm is invalid.")
                 runtime
-                    .findings()
+                    .registeredFindings()
                     .map { it.ticket.instance.rule }
                     .distinct()
                     .size shouldBe 2
@@ -274,7 +262,7 @@ val RealmCheckRuntimeTest by testSuite {
             checking(catalog, mapOf(firstResource to record()), StandardTestDispatcher(testScheduler)) { _, runtime ->
                 runtime.settle()
 
-                val failed = runtime.findings().single()
+                val failed = runtime.registeredFindings().single()
                 val outcome = failed.outcome.shouldBeInstanceOf<CheckOutcome.FailedWrapper>()
                 outcome.value.map { it.code to it.primary } shouldBe listOf("check_callback_failed" to ValueLocation.of(firstResource))
             }
@@ -358,7 +346,7 @@ val RealmCheckRuntimeTest by testSuite {
                     edited.countDown()
                     runtime.drain()
 
-                    runtime.findings().map { it.status } shouldBe listOf(FindingStatus.CURRENT)
+                    runtime.registeredFindings().map { it.status } shouldBe listOf(FindingStatus.CURRENT)
                     runtime.reported() shouldBe emptySet()
                 }
             }
@@ -476,7 +464,7 @@ val RealmCheckRuntimeTest by testSuite {
             ) { _, runtime ->
                 runtime.settle()
 
-                val finding = runtime.findings().single()
+                val finding = runtime.registeredFindings().single()
                 finding.outcome shouldBe CheckOutcome.IncompleteWrapper("graph traversal limit exceeded")
                 finding.status shouldBe FindingStatus.CURRENT
                 finding.findings.map { it.message } shouldBe listOf("Partial finding.")
@@ -490,7 +478,7 @@ val RealmCheckRuntimeTest by testSuite {
             checking(catalog, mapOf(firstResource to record(name = "")), StandardTestDispatcher(testScheduler)) { realm, runtime ->
                 runtime.settle()
 
-                val current = runtime.findings().single()
+                val current = runtime.registeredFindings().single()
                 current.ticket.instance.location shouldBe location(firstResource, "name")
                 current.findings.map { it.code } shouldBe listOf("name_rule")
 
@@ -703,33 +691,6 @@ val RealmCheckRuntimeTest by testSuite {
                 realm.views.read { it.facts.conflicts(evidence) }.isEmpty() shouldBe true
                 realm.commit(rename(firstResource, "renamed")).shouldBeCommitted()
                 realm.views.read { it.facts.conflicts(evidence) }.isNotEmpty() shouldBe true
-            }
-        }
-    }
-
-    test("bounded subject discovery publishes a failure and blocks captured coverage without dropping partial subjects") {
-        runTest {
-            val catalog = DefinitionCatalog(TEST_DEFINITIONS, configuration = portableNameRule(nameIsNotEmpty()))
-            checking(
-                catalog,
-                mapOf(firstResource to record(name = "valid")),
-                StandardTestDispatcher(testScheduler),
-                readLimits = ViewReadLimits(maxOccurrenceValues = 1),
-            ) { realm, runtime ->
-                runtime.settle()
-
-                val current = runtime.findings()
-                current.any { it.ticket.instance.location == location(firstResource, "name") } shouldBe true
-                val discovery = current.single { it.ticket.instance.location == discoveryLocationForTest }
-                discovery.outcome.shouldBeInstanceOf<CheckOutcome.IncompleteWrapper>()
-                discovery.findings.map { it.code } shouldBe listOf("check_discovery_incomplete")
-
-                val captured = realm.views.capture().use { runtime.evaluateCapture(it.root) }
-                captured.complete shouldBe false
-                captured.results.any { it.ticket.instance.location == location(firstResource, "name") } shouldBe true
-                captured.results.any {
-                    it.ticket.instance.location == discoveryLocationForTest && it.outcome is CheckOutcome.IncompleteWrapper
-                } shouldBe true
             }
         }
     }

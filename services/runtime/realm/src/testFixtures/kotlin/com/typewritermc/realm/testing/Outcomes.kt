@@ -23,6 +23,18 @@ data class Refusal(
 /** The refusal reasons of [problems], as resource and code. */
 val List<ValueProblem>.refusals: List<Refusal> get() = map { Refusal(it.location.resource.value, it.code) }
 
+/**
+ * A finding that blocks publishing, where an author sees it: the resource it points at, or null for a finding about the
+ * realm as a whole, and its code.
+ */
+data class Blocker(
+    val resource: String?,
+    val code: String,
+)
+
+/** What blocks publishing the saved content now, as resource and code. */
+suspend fun RealmFixture.blockers(): List<Blocker> = publicationBlockers().map { Blocker(it.primary?.resource?.value, it.code) }
+
 /** The codes of [problems]. */
 val List<ValueProblem>.codes: List<String> get() = map { it.code }
 

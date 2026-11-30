@@ -145,21 +145,29 @@ tasks.check {
     dependsOn(verifyLoaderManagedArtifact)
 }
 
-// The seeded realm measurement checks the realm's scale gates on a realm of thousands of resources and takes minutes,
-// so it runs on its own (`cargo xtask check realm-scale`) instead of in every test run.
-val seededRealmMeasurement = "com.typewritermc.realm.formula.SeededRealmMeasurement*"
+// The realm measurements check the realm's scale gates on realms of thousands of resources and take minutes, so they run
+// on their own (`cargo xtask check realm-scale`) instead of in every test run.
+val realmMeasurements =
+    listOf(
+        "com.typewritermc.realm.formula.SeededRealmMeasurement*",
+        "com.typewritermc.realm.edit.LongChainMeasurement*",
+    )
 
 tasks.test {
-    filter { excludeTestsMatching(seededRealmMeasurement) }
+    filter { realmMeasurements.forEach(::excludeTestsMatching) }
 }
 
 tasks.register<Test>("realmScaleTest") {
     group = "verification"
-    description = "Runs the seeded realm measurement and its scale gates"
+    description = "Runs the realm measurements and their scale gates"
     val tests = sourceSets.test.get()
     testClassesDirs = tests.output.classesDirs
     classpath = tests.runtimeClasspath
-    filter { includeTestsMatching(seededRealmMeasurement) }
+    filter { realmMeasurements.forEach(::includeTestsMatching) }
+    // The 100,000 resource chain keeps about 23 graph results per resource since the graph stopped forgetting results:
+    // the test JVM's live heap is 1.56 GB once the chain is opened, and closing it into a cycle adds a finding per member,
+    // past the shared 2 GB. Fewer results per resource (a recorded follow-up) should bring this back to the shared heap.
+    maxHeapSize = "3g"
 }
 
 // Coverage comes from `test`; the merged report must not run the measurement.

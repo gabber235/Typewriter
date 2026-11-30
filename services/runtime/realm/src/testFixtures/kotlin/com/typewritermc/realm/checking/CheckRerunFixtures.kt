@@ -5,6 +5,7 @@ package com.typewritermc.realm.checking
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
@@ -17,7 +18,7 @@ import com.typewritermc.checking.check
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.INT_USE
-import com.typewritermc.realm.authoring.ProjectionAt
+import com.typewritermc.realm.authoring.LinksAt
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.TEST_TYPE
@@ -29,6 +30,7 @@ import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.authoring.valueAt
+import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.formula.FitOf
 import com.typewritermc.realm.testing.DefinitionCatalog
@@ -64,6 +66,7 @@ import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.map
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
@@ -137,6 +140,23 @@ internal object RerunChecks : RealmCheckProvider {
     }
 
     private fun recurse(depth: Int): Int = recurse(depth + 1) + 1
+}
+
+/**
+ * Checks of one test resource each and nothing realm wide: its name must be "valid" and its count not negative, so
+ * what a commit costs them depends only on the resources it touched.
+ */
+internal object ResourceChecks : RealmCheckProvider {
+    override fun RealmChecks.register() {
+        each(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE))) { draft ->
+            check(read(boundPath<String>(location(draft.binding.location.resource, "name"), TEXT_USE))) { it == "valid" }
+                .error("Name is invalid.", draft.binding.location)
+        }
+        each(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE))) { draft ->
+            check(read(boundPath<Int>(location(draft.binding.location.resource, "count"), INT_USE))) { it >= 0 }
+                .error("Count is negative.", draft.binding.location)
+        }
+    }
 }
 
 /** Where the NAME check of a resource named "gated" waits, after its reads, until a test releases it. */
@@ -238,7 +258,7 @@ internal object UnlinkableChecks : RealmCheckProvider {
 internal fun rerunCatalog(providers: TestCheckProviders = checksOf(30, RerunChecks)) =
     DefinitionCatalog(TEST_DEFINITIONS, providers = providers)
 
-/** Runs [test] on a Realm of [seed] whose own check runtime runs the checks of [catalog] and has settled. */
+/** Runs [test] on a Realm of [seed] that counts runs, whose own check runtime runs the checks of [catalog] and has settled. */
 internal suspend fun reruns(
     seed: Map<ResourceId, AuthoringRecord>,
     catalog: DefinitionCatalog = rerunCatalog(),
@@ -247,18 +267,25 @@ internal suspend fun reruns(
 ) {
     RerunGate.reset()
     DiscoveryGate.reset()
-    RealmFixture.of(catalog, seed, storage).use { realm ->
+    RealmFixture.of(catalog, seed, storage, countsRuns = true).use { realm ->
         realm.checks
         realm.settle()
         realm.test()
     }
 }
 
-/** The label of one check instance: the check, and for an each check the resource, as "name@first". */
+/**
+ * The label of one check instance: the check, and for an each check the resource, as "name@first"; "content" for the
+ * content check every realm runs on its own.
+ */
 internal val CheckInstanceId.label: String
     get() =
-        RerunCheck.entries[rule.localIndex].let { check ->
-            if (check.each) "${check.name.lowercase()}@${location.resource.value}" else check.name.lowercase()
+        if (rule == CONTENT_RULE) {
+            "content"
+        } else {
+            RerunCheck.entries[rule.localIndex].let { check ->
+                if (check.each) "${check.name.lowercase()}@${location.resource.value}" else check.name.lowercase()
+            }
         }
 
 /** The labels of these instances. */
@@ -466,6 +493,6 @@ internal suspend fun RealmFixture.apply(
     commit(intent)
 }
 
-/** Every read a declaration edit can change: each resource's projection and fit, and who uses [world]'s entry. */
+/** Every read a declaration edit can change: each resource's links and fit, and who uses [world]'s entry. */
 internal fun RealmFixture.declarationReads(world: DeclarationWorld): List<RealmQuery<*>> =
-    resources.keys.flatMap { listOf(ProjectionAt(it), FitOf(it)) } + UsagesOf(world.smith)
+    resources.keys.flatMap { listOf(LinksAt(it, RelationSelection.All(TraversalDirection.BOTH)), FitOf(it)) } + UsagesOf(world.smith)

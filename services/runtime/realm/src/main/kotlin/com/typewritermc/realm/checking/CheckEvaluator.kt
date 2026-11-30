@@ -22,8 +22,8 @@ import skirout.kernel.v1.resource_id.ResourceId
  */
 internal class CheckEvaluator(
     private val checkInputs: RealmCheckInputs,
-    /** What the content rule found on a resource; the realm reads it through the graph. */
-    private val contentFindings: (ResourceId) -> List<ContentFinding>,
+    /** What the content rule found at a subject: a resource, or the realm as a whole; the realm reads it through the graph. */
+    private val contentFindings: (ValueLocation) -> List<ContentFinding>,
 ) {
     private val expressions = RealmExpressionRuntime()
 
@@ -89,8 +89,10 @@ internal class CheckEvaluator(
             }
 
             is CheckPlan.Content -> {
-                contentFindings(subject.location.resource).forEach { finding ->
-                    report(diagnostics.error(plan.rule.origin, finding.code, finding.message, finding.at, finding.related))
+                contentFindings(subject.location).forEach { finding ->
+                    // A finding about the realm as a whole points at no resource.
+                    val at = finding.at.takeUnless { it.realmWide }
+                    report(diagnostics.error(plan.rule.origin, finding.code, finding.message, at, finding.related))
                 }
                 null
             }

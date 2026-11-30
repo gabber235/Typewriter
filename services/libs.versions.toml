@@ -32,6 +32,7 @@ surrealdb-java-sdk = "2.1.2"
 # below the 576 levels BoundedDecoding admits.
 kotlin-serialize = "1.11.0"
 kotlin-coroutines = "1.11.0"
+kotlin-collections-immutable = "0.5.2"
 jline = "4.7.0"
 clikt = "5.2.1"
 gradle-buildconfig = "6.1.2"
@@ -98,6 +99,8 @@ kotlin-serialize-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-
 
 kotlin-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlin-coroutines" }
 kotlin-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlin-coroutines" }
+
+kotlin-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlin-collections-immutable" }
 
 opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api" }

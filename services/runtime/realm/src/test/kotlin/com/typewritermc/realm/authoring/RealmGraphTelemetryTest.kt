@@ -25,11 +25,11 @@ val RealmGraphTelemetryTest by testSuite {
             val checkRuns = listOf("checks.pass", "CheckRun", "computed")
             realm.checks
             realm.settle()
-            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 4L
+            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 5L
 
             realm.commitChecked(rename(first, "valid"))
             realm.commitChecked(renumber(first))
-            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 5L
+            realm.telemetry.counts(GRAPH_WORK, listOf("realm.operation", "query.kind", "graph.work"))[checkRuns] shouldBe 6L
         }
     }
 
@@ -43,7 +43,7 @@ val RealmGraphTelemetryTest by testSuite {
             realm.commitChecked(rename(first, "valid"))
 
             val recorded = realm.telemetry.counts("typewriter.realm.graph_work", "realm.operation")
-            recorded.keys shouldBe setOf("commit.bind", "commit.reply", "checks.pass", "state.reply")
+            recorded.keys shouldBe setOf("view.install", "commit.bind", "commit.reply", "checks.pass", "state.reply")
             recorded.filterValues { it <= 0 }.keys.shouldBeEmpty()
         }
     }

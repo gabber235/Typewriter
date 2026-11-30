@@ -166,7 +166,7 @@ extension ResourceBreadcrumbTrail on AuthoringDocument {
         ResourceCrumb(
           resource: id,
           siblings: [
-            for (final sibling in switch (ownership.parents[id]?.singleOrNull) {
+            for (final sibling in switch (ownership.ownerOf(id)) {
               final owner? => ownership.ownedBy(owner),
               null => [id],
             })

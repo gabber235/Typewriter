@@ -38,6 +38,7 @@ import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.operation.OperationAvailability
 import skirout.editor.v1.operation.OperationCardinality
@@ -253,8 +254,8 @@ internal class ResourceOperationRuntime(
         invocation.origin.occurrences.forEach { occurrence ->
             require(baseline.links[occurrence.id] == occurrence) { "The captured resource occurrence changed" }
             reads.observeInput(InputIdentity.Value(occurrence.id.location))
-            reads.observeInput(InputIdentity.Incoming(occurrence.source, null))
-            reads.observeInput(InputIdentity.Incoming(occurrence.target.resource, null))
+            reads.observeInput(InputIdentity.Incoming(occurrence.source, null, TraversalDirection.BOTH))
+            reads.observeInput(InputIdentity.Incoming(occurrence.target.resource, null, TraversalDirection.BOTH))
         }
     }
 }

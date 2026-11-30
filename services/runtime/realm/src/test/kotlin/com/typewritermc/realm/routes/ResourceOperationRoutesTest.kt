@@ -14,9 +14,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.Page
-import com.typewritermc.library.Tag
-import com.typewritermc.library.TagDefinition
-import com.typewritermc.library.TagFields
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.tag
@@ -37,8 +34,6 @@ import com.typewritermc.operations.capability
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
-import com.typewritermc.realm.testing.codes
-import com.typewritermc.realm.testing.expectRefused
 import com.typewritermc.realm.testing.link
 import com.typewritermc.realm.testing.links
 import com.typewritermc.realm.testing.shouldBeCommitted
@@ -50,22 +45,18 @@ import com.typewritermc.testing.routes.fixtureGraphEntry
 import com.typewritermc.testing.routes.fixtureGraphPage
 import com.typewritermc.testing.routes.fixtureTimelineEntry
 import com.typewritermc.testing.routes.fixtureTimelinePage
-import com.typewritermc.types.Ref
 import com.typewritermc.types.fieldMap
-import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
-import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsResult
 import skirout.editor.v1.type_catalog.CatalogGeneration
-import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 val ResourceOperationRoutesTest by testSuite {
@@ -270,14 +261,14 @@ val ResourceOperationRoutesTest by testSuite {
     }
 
     test("a preparation the planner rejects is invalid with the broken rule") {
-        withSetup(tagGraph, catalog = RealmCatalog(operations = { origin -> listOf(orphanTag(origin)) })) { graph ->
-            val result = operations.routes.prepare(operations.prepare(operations.operation("fixture.OrphanTag"), graph.tag.resource))
+        withSetup(tagGraph, catalog = RealmCatalog(operations = { origin -> listOf(recreateTag(origin)) })) { graph ->
+            val result = operations.routes.prepare(operations.prepare(operations.operation("fixture.RecreateTag"), graph.tag.resource))
 
             result
                 .shouldBeInstanceOf<AuthoringActionResult.InvalidErrorWrapper>()
                 .value.diagnostics
                 .map { it.code } shouldContain
-                "owner_required"
+                "resource_already_exists"
         }
     }
 
@@ -336,24 +327,6 @@ val ResourceOperationRoutesTest by testSuite {
             val saved = link(Unlink, graph.tag, UnlinkInput(graph.parent.id))
 
             saved.getValue(graph.tag.resource).links("parents") shouldBe emptyList()
-        }
-    }
-
-    test("a tag cycle written directly into the parents field is refused and changes nothing") {
-        withSetup(tagGraph) { graph ->
-            // The panel's raw write of the field, as an author editing it by hand sends it.
-            val cyclic =
-                encoder.record(
-                    TagDefinition.id.use(),
-                    Tag(taxonomy = Ref(graph.parent.id), parents = setOf(Ref(graph.tag.id)), placement = GraphPlacement()),
-                )
-            val write =
-                EditIntent.createSetValue(
-                    at = ValueLocation.of(graph.parent.resource, TagFields.parents.path),
-                    value = cyclic.fieldMap.getValue("parents"),
-                )
-
-            expectRefused(write).codes.toSet() shouldBe setOf("relation_cycle")
         }
     }
 

@@ -357,19 +357,17 @@ extension CreatedResourcePlacement on AuthoringEdit {
     if (original == null) return;
     final document = toDocument();
     final relations = document.relations;
-    final parents = relations.parents[request.id] ?? const <skir.ResourceId>[];
-    if (parents.length > 1) {
-      throw StateError("The created resource has multiple owners");
-    }
-    final siblings = parents.isEmpty
-        ? document.entries.values
-              .where(
-                (entry) =>
-                    entry.content.configuration.definition ==
-                    request.configuration.definition,
-              )
-              .map((entry) => entry.id)
-        : relations.children[parents.single] ?? const <skir.ResourceId>[];
+    final siblings = switch (relations.ownerOf(request.id)) {
+      final owner? => relations.ownedBy(owner),
+      null =>
+        document.entries.values
+            .where(
+              (entry) =>
+                  entry.content.configuration.definition ==
+                  request.configuration.definition,
+            )
+            .map((entry) => entry.id),
+    };
     final rect = const GraphIncrementalPlacer()
         .placeGroup(
           obstacles: [

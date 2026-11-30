@@ -192,10 +192,10 @@ val CapturedAuthoringReadsTest by testSuite {
             val found =
                 CapturedAuthoringReads(
                     lease.originalView(),
-                ).discoverResources(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE)))
+                ).discoverResource(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE)), resource)
 
-            found.map { it.location.resource } shouldBe listOf(resource)
-            found.single().type.shouldBeInstanceOf<ResourceType.Partial>()
+            found?.location?.resource shouldBe resource
+            found?.type.shouldBeInstanceOf<ResourceType.Partial>()
         }
     }
 

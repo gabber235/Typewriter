@@ -40,32 +40,60 @@ val TrackedGraphPropertyTest by testSuite {
         }
     }
 
+    test("on a fresh graph, reading the queries in any order gives the same outcomes") {
+        checkAll(config, Arb.long()) { seed ->
+            val random = Random(seed)
+            val generated = GeneratedGraph(random)
+            val cells = generated.cells(random)
+            val order = generated.queries.indices.shuffled(random)
+            generated.outcomes(TrackedGraph(cells), order) shouldBe generated.outcomes(TrackedGraph(cells))
+        }
+    }
+
     test(
         "after any changes and any overlay, every fork query equals a fresh computation over the fork's environment, " +
-            "and so does every query of an untouched base the fork merged into, before and after its next change",
+            "and every base query one over the base's, read in any interleaving",
     ) {
         checkAll(config, Arb.long()) { seed ->
             val random = Random(seed)
             val generated = GeneratedGraph(random)
-            val base = TrackedGraph(generated.cells(random))
-            repeat(random.nextInt(4)) {
-                generated.outcomes(base)
-                base.change(*generated.changes(random).toTypedArray())
-            }
-            generated.outcomes(base)
+            val base = generated.usedGraph(random)
+            // Sometimes the base still has changes nobody checked when the fork is made.
+            if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
             val forked = base.forkWith(*generated.changes(random).toTypedArray())
-            val moved = random.nextBoolean()
-            if (moved) {
-                base.change(*generated.changes(random).toTypedArray())
-                generated.outcomes(base)
-            }
-            generated.outcomes(forked) shouldBe generated.outcomes(TrackedGraph(forked.cells))
-            if (!moved && random.nextBoolean()) {
-                base.merge(forked) shouldBe true
-                generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(forked.cells))
-                base.change(*generated.changes(random).toTypedArray())
-            }
+            // Base and fork read in any interleaving, so the base checks its changes while the fork reads.
+            val order = (generated.queries.indices.map { it to true } + generated.queries.indices.map { it to false }).shuffled(random)
+            val answers = order.associateWith { (index, fromFork) -> generated.outcome(if (fromFork) forked else base, index) }
+            generated.queries.indices.map { answers.getValue(it to true) } shouldBe generated.outcomes(TrackedGraph(forked.cells))
+            generated.queries.indices.map { answers.getValue(it to false) } shouldBe generated.outcomes(TrackedGraph(base.cells))
+        }
+    }
+
+    test("once the base moves on, every read of a fork throws a stale revision") {
+        checkAll(config, Arb.long()) { seed ->
+            val random = Random(seed)
+            val generated = GeneratedGraph(random)
+            val base = generated.usedGraph(random)
+            val forked = base.forkWith(*generated.changes(random).toTypedArray())
+            generated.outcomes(forked)
+            base.change(*generated.changes(random).toTypedArray())
+            generated.outcomes(forked).toSet() shouldBe setOf(StaleRevision::class)
+        }
+    }
+
+    test("after a fork is merged, and after any changes that follow, every query equals a fresh computation") {
+        checkAll(config, Arb.long()) { seed ->
+            val random = Random(seed)
+            val generated = GeneratedGraph(random)
+            val base = generated.usedGraph(random)
+            val forked = base.forkWith(*generated.changes(random).toTypedArray())
+            generated.outcomes(forked)
+            base.merge(forked) shouldBe true
             generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+            repeat(4) {
+                base.change(*generated.changes(random).toTypedArray())
+                generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+            }
         }
     }
 

@@ -13,9 +13,11 @@ import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.library.PageDraftType
 import com.typewritermc.library.PageFields
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.catalog.CONTENT_RULE
+import com.typewritermc.realm.formula.DynamicOf
 import com.typewritermc.realm.formula.NameAt
 import com.typewritermc.realm.formula.NamedAs
 import com.typewritermc.realm.routeFixtureCatalog
@@ -132,6 +134,19 @@ object BrokenDynamics : DynamicProvider {
     override fun Dynamics.register(): Unit = error("The fixture dynamic provider broke.")
 }
 
+/** A page hook whose block for an element named `explode` throws, as one broken item of an extension's list might. */
+object ItemFailingDynamics : DynamicProvider {
+    override fun Dynamics.register() {
+        each(PageDraftType) { page ->
+            scopeContents {
+                each(PageFields.elements.bind(page.id)) { element ->
+                    if (read(ElementFields.name.bind(element.target)).orNull() == "explode") error("The fixture item hook broke.")
+                }
+            }
+        }
+    }
+}
+
 /** A dynamic provider whose register fails to link a class it needs. */
 object UnlinkableDynamics : DynamicProvider {
     override fun Dynamics.register(): Unit = throw NoClassDefFoundError("com/example/RemovedDynamicClass")
@@ -145,6 +160,16 @@ fun RealmFixture.meaningOf(
     resource: ResourceId,
     name: String,
 ): List<ResourceId> = readNow(NameAt(ValueLocation.of(resource, ValuePath.root.field("value")), name))
+
+/** How often the hooks of [resource] ran so far, in a check pass or in a commit's binding. */
+internal fun RealmFixture.hookRuns(resource: ResourceId): Long = graphRuns.runsOf(DynamicOf(resource))
+
+/** How often the realm's graph marked a lookup of a name as possibly changed so far, over every operation. */
+internal fun RealmFixture.lookupsMarked(): Long = marked("NameAt")
+
+/** How often the realm's graph marked a result of the [kind] of query as possibly changed so far, over every operation. */
+internal fun RealmFixture.marked(kind: String): Long =
+    telemetry.counts("typewriter.realm.graph_work", listOf("query.kind", "graph.work"))[listOf(kind, "dirtied")] ?: 0
 
 /** What a formula gets when it names [resource]: its export's type, or a Ref to its type. */
 fun RealmFixture.namingType(resource: ResourceId): TypeUse? = readNow(NamedAs(resource))
@@ -202,12 +227,16 @@ suspend fun RealmFixture.contentEvidence(resource: ResourceId): List<CheckEviden
 /** The facts of this evidence, without its scope entries. */
 val List<CheckEvidence>.facts: List<EditExpectation> get() = filterIsInstance<CheckEvidence.FactWrapper>().map { it.value }
 
-/** The resource this evidence is about: a fact's resource, or where a scope was looked up; none for the realm wide ids. */
+/** The resource this evidence is about: a fact's resource, where a scope was looked up, or the resource a cycle answer is about; none for the realm wide ids. */
 val CheckEvidence.subject: ResourceId?
     get() =
         when (this) {
             is CheckEvidence.ScopeWrapper -> {
                 value.at.resource
+            }
+
+            is CheckEvidence.CycleWrapper -> {
+                value.resource
             }
 
             is CheckEvidence.FactWrapper -> {
@@ -266,17 +295,3 @@ fun retitle(
     title: String,
 ): EditIntent =
     EditIntent.createSetValue(at = ValueLocation.of(book, ValuePath.root.field("title")), value = DataValue.StringValueWrapper(title))
-
-/** [resource]'s saved record with the link stored in [field] pointed at [target], as no commit would write it. */
-fun RealmFixture.relinked(
-    resource: ResourceId,
-    field: String,
-    target: ResourceId,
-): AuthoringRecord = record(resource).with(field, checkNotNull(value(resource, field)).pointedAt(target))
-
-private fun DataValue.pointedAt(target: ResourceId): DataValue =
-    when (this) {
-        is DataValue.LinkWrapper -> DataValue.LinkWrapper(value.copy(target = value.target.copy(resource = target)))
-        is DataValue.NamedWrapper -> DataValue.named(value.actualType, value.payload.pointedAt(target))
-        else -> error("$this holds no link.")
-    }

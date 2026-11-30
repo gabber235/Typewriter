@@ -29,6 +29,7 @@ import com.typewritermc.realm.authoring.TEXT_USE
 import com.typewritermc.realm.authoring.TestDraftType
 import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.location
+import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.publication.AuthoringAcceptance
 import com.typewritermc.realm.publication.CapturedAssessment
 import com.typewritermc.realm.testing.DefinitionCatalog
@@ -52,6 +53,7 @@ import skirout.editor.v1.catalog.ConfigurationRecipe
 import skirout.editor.v1.catalog.OwnedRule
 import skirout.editor.v1.catalog.RepresentationKind
 import skirout.editor.v1.catalog.RuleDescriptor
+import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.diagnostic.DiagnosticTemplate
 import skirout.editor.v1.expression.ExpressionNode
@@ -85,11 +87,10 @@ internal suspend fun checking(
     catalog: DefinitionCatalog,
     seed: Map<ResourceId, AuthoringRecord>,
     dispatcher: CoroutineDispatcher,
-    readLimits: ViewReadLimits = ViewReadLimits(),
     selectionPredicates: SelectionPredicateEvaluator = RealmSelectionPredicateEvaluator(),
     test: suspend (RealmFixture, RealmCheckRuntime) -> Unit,
 ) {
-    RealmFixture.of(catalog, seed, services = RealmServices(selectionPredicates, readLimits, checkingServices().names)).use { realm ->
+    RealmFixture.of(catalog, seed, services = RealmServices(selectionPredicates, ViewReadLimits(), checkingServices().names)).use { realm ->
         val runtime = RealmCheckRuntime(realm.views, realm.telemetry.telemetry, dispatcher)
         realm.findings = runtime::findings
         try {
@@ -114,6 +115,9 @@ internal fun rename(
     resource: ResourceId,
     name: String,
 ) = EditIntent.createSetValue(at = location(resource, "name"), value = DataValue.StringValueWrapper(name))
+
+/** The finding sets of the checks the catalog registers, without the content check every realm runs on its own. */
+internal fun RealmCheckRuntime.registeredFindings(): List<FindingSet> = findings().filter { it.ticket.instance.rule != CONTENT_RULE }
 
 /** Every published finding as the resource it points at and its message. */
 internal fun RealmCheckRuntime.reported(): Set<Pair<ResourceId?, String>> =

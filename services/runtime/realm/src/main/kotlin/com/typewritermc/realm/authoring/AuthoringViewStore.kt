@@ -2,7 +2,6 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
-import com.typewritermc.formula.graph.GraphListener
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
@@ -19,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -47,8 +47,8 @@ data class AuthoringView internal constructor(
             .toString(),
     /** Each resource's stored links. A view prepared from another shares every slice its change did not touch. */
     internal val linkSlices: Map<ResourceId, LinkSlice> = links.values.slices(),
-    /** What names mean in this view; only a view of the realm's store can say. */
-    internal val scopes: ViewScopes = ViewScopes.NONE,
+    /** What names mean in this view and which resources sit on a cycle; only a view of the realm's store can say. */
+    internal val answers: ViewAnswers = ViewAnswers.NONE,
 ) {
     internal val readContext = ReadContext(catalog.generation)
     private val judgements =
@@ -80,15 +80,11 @@ data class AuthoringView internal constructor(
     /** Every judged slice folded together; the planner, publication and relation reads read it, a check pass never does. */
     internal val projection by lazy { linkSlices.keys.map(::judged).fold() }
 
-    /**
-     * This view's values without names: what edit expectations compare, which never ask what a name means. Asking one
-     * throws, so a name answer cannot go uncounted here.
-     */
-    internal val facts by lazy { CapturedAuthoringValues(resources) { id -> judged(id).projections } }
+    /** This view's facts: what edit expectations compare, which never ask what a name means. */
+    internal val facts: AuthoringFacts by lazy { CapturedAuthoringFacts(resources) { id -> judged(id).projections } }
 
-    /** This view's values, whose name answers count their graph work on [work]. */
-    internal fun values(work: GraphWork): CapturedAuthoringValues =
-        CapturedAuthoringValues(resources, { at, name -> scopes.nameAt(this, at, name, work) }) { id -> judged(id).projections }
+    /** What names mean in this view and which resources sit on a cycle, counting the graph work of each answer on [work]. */
+    internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
 
     /**
      * The graph that reads this view, made on first need: names judged here, binding over it and capture evaluation
@@ -101,8 +97,11 @@ data class AuthoringView internal constructor(
     internal val fork = AtomicReference<AuthoringGraph?>()
 }
 
-/** What a name means where a formula looks it up in a view, as the realm's graph answers it, counting the work on a [GraphWork]. */
-internal fun interface ViewScopes {
+/**
+ * What the realm's graph answers about a view that its facts cannot: what a name means where a formula looks it up, and
+ * whether a resource sits on a cycle of a relation. Each answer counts its work on a [GraphWork].
+ */
+internal interface ViewAnswers {
     fun nameAt(
         view: AuthoringView,
         at: ValueLocation,
@@ -110,8 +109,30 @@ internal fun interface ViewScopes {
         work: GraphWork,
     ): List<ResourceId>
 
+    fun onCycle(
+        view: AuthoringView,
+        resource: ResourceId,
+        relation: RelationId,
+        work: GraphWork,
+    ): Boolean
+
     companion object {
-        val NONE = ViewScopes { _, _, _, _ -> throw IllegalStateException("Only a view of the realm's store can judge what a name means.") }
+        val NONE: ViewAnswers =
+            object : ViewAnswers {
+                override fun nameAt(
+                    view: AuthoringView,
+                    at: ValueLocation,
+                    name: String,
+                    work: GraphWork,
+                ): List<ResourceId> = throw IllegalStateException("Only a view of the realm's store can judge what a name means.")
+
+                override fun onCycle(
+                    view: AuthoringView,
+                    resource: ResourceId,
+                    relation: RelationId,
+                    work: GraphWork,
+                ): Boolean = throw IllegalStateException("Only a view of the realm's store can judge whether a resource sits on a cycle.")
+            }
     }
 }
 
@@ -330,23 +351,25 @@ interface AuthoringViewStore : AutoCloseable {
         operation: GraphOperation,
         work: GraphWork,
     )
+
+    /** Whether the work [counting] makes lists the keys it recomputed, for a recorder that reads them. */
+    val listsKeys: Boolean
 }
 
 /** Runs [block] on a fresh [GraphWork] and records what it counted under [operation], also when [block] fails. */
 inline fun <T> AuthoringViewStore.counting(
     operation: GraphOperation,
     block: (GraphWork) -> T,
-): T = GraphWork.counted({ record(operation, it) }, block)
+): T = GraphWork.counted({ record(operation, it) }, listsKeys, block)
 
 /**
- * The view store of one realm. [services] are what every query reads besides the view, [listener] hears what the live
- * graph computes, a fork reports to no one, and [recorder] receives what each operation's graph reads did.
+ * The view store of one realm. [services] are what every query reads besides the view, and [recorder] receives what
+ * each operation's graph reads did, with the keys they recomputed when it asks for them.
  */
 class InMemoryAuthoringViewStore(
     catalog: AuthoringCatalogLease,
     seed: AuthoringSeed,
     private val services: RealmServices = RealmServices(),
-    listener: GraphListener,
     private val recorder: GraphWorkRecorder,
 ) : AuthoringViewStore {
     private val lock = Any()
@@ -356,16 +379,28 @@ class InMemoryAuthoringViewStore(
     private var closed = false
     private var reload: (() -> AuthoringSeed)? = null
 
-    /** Names in the current view come from the live graph, and in any other view from one fork made for it. */
-    private val scopes =
-        ViewScopes { view, at, name, work ->
-            val query = services.names.at(at, name)
-            val live = synchronized(lock) { graph.pin(work).takeIf { current.root === view } }
-            live?.let { reads -> runCatching { reads.read(query) }.getOrElse { if (it is StaleRevision) null else throw it } }
-                ?: forkAt(view).pin(work).read(query)
+    /**
+     * Names in the current view come from the live graph, and in any other view from one fork made for it. A read a commit
+     * overtakes reads again, from the live graph when the view became current and otherwise from a fork made anew.
+     */
+    private val answers =
+        object : ViewAnswers {
+            override fun nameAt(
+                view: AuthoringView,
+                at: ValueLocation,
+                name: String,
+                work: GraphWork,
+            ): List<ResourceId> = readIn(view, services.names.at(at, name), work)
+
+            override fun onCycle(
+                view: AuthoringView,
+                resource: ResourceId,
+                relation: RelationId,
+                work: GraphWork,
+            ): Boolean = readIn(view, OnCycle(resource, relation), work)
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
-    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), listener = listener)
+    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services))
 
     override fun <T> read(block: (AuthoringView) -> T): T =
         synchronized(lock) {
@@ -393,6 +428,20 @@ class InMemoryAuthoringViewStore(
             ensureCurrent()
             PinnedReads(retain(current), graph.pin(work))
         }
+
+    private fun <T> readIn(
+        view: AuthoringView,
+        query: RealmQuery<T>,
+        work: GraphWork,
+    ): T {
+        val reads = synchronized(lock) { if (current.root === view) graph.pin(work) else null } ?: forkAt(view).pin(work)
+        return try {
+            reads.read(query)
+        } catch (_: StaleRevision) {
+            // Overtaken by a commit: read again at the newer revision.
+            readIn(view, query, work)
+        }
+    }
 
     override fun forkAt(view: AuthoringView): AuthoringGraph =
         synchronized(lock) {
@@ -438,8 +487,10 @@ class InMemoryAuthoringViewStore(
             val fork = view.fork.get()
             if (view.catalog.generation != before.root.catalog.generation) {
                 graph.reset(environment)
-            } else if (fork?.let(graph::merge) != true) {
-                graph.advance(environment, view.changesFrom(before.root))
+            } else {
+                counting(GraphOperation.VIEW_INSTALL) { work ->
+                    if (fork?.let { graph.merge(it, work) } != true) graph.advance(environment, view.changesFrom(before.root), work)
+                }
             }
             changed.value += 1
         }
@@ -459,6 +510,8 @@ class InMemoryAuthoringViewStore(
         operation: GraphOperation,
         work: GraphWork,
     ) = recorder.record(operation, work)
+
+    override val listsKeys: Boolean get() = recorder.listsKeys
 
     override fun invalidate(reload: () -> AuthoringSeed) =
         synchronized(lock) {
@@ -493,7 +546,7 @@ class InMemoryAuthoringViewStore(
         try {
             val immutable = merged.immutableMapCopy()
             return viewOver(catalog, immutable) { viewCatalog ->
-                AuthoringView(viewCatalog, immutable, links, linkSlices = slices.immutableMapCopy(), scopes = scopes)
+                AuthoringView(viewCatalog, immutable, links, linkSlices = slices.immutableMapCopy(), answers = answers)
             }
         } catch (failure: Throwable) {
             catalog.closeAfter(failure)
@@ -509,7 +562,7 @@ class InMemoryAuthoringViewStore(
             val immutable = immutableResources(resources)
             return RootRetention(
                 viewOver(catalog, immutable) { viewCatalog ->
-                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).immutableMapCopy(), scopes = scopes)
+                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).immutableMapCopy(), answers = answers)
                 },
             )
         } catch (failure: Throwable) {

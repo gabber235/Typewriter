@@ -4,7 +4,7 @@ import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.edit.AuthoringSnapshotValidator
-import com.typewritermc.realm.edit.planned
+import com.typewritermc.realm.edit.touching
 import com.typewritermc.types.immutableMapCopy
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.kernel.v1.resource_id.ResourceId
@@ -40,10 +40,10 @@ internal fun AuthoringLease.operationObservation(working: WorkingObservation): A
     val projected = ResourceValueMapper.project(links, resources, root.catalog.relations, catalog.checked)
     val problems =
         AuthoringSnapshotValidator(catalog.checked, root.catalog.checked, root.catalog.relations, root)
-            .validate(root.resources, resources, upserts.keys + removals, projected.planned(links, upserts.keys + removals)) { id ->
+            .validate(root.resources, resources, upserts.keys + removals, projected.touching(links, upserts.keys + removals)) { id ->
                 root.judged(id).fit
             }
-    require(problems.isEmpty()) { "An overlay violates resource structure or relation policy: $problems" }
+    require(problems.isEmpty()) { "An overlay holds values or links the realm refuses: $problems" }
     return AuthoringView(
         catalog,
         resources,

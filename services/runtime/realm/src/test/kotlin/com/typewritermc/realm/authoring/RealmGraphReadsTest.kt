@@ -96,10 +96,10 @@ val RealmGraphReadsTest by testSuite {
             reachable(a, selected, maxDepth = 3)
 
             val dependencies = observedInputs()
-            (InputIdentity.Incoming(a, EDGE.id) in dependencies) shouldBe true
+            (InputIdentity.Incoming(a, EDGE.id, TraversalDirection.BOTH) in dependencies) shouldBe true
             observedContentAt(ValueLocation.of(a, ValuePath.root.field("outgoing"))) shouldBe true
-            (InputIdentity.Incoming(a, BAD.id) in dependencies) shouldBe false
-            (InputIdentity.Incoming(a, null) in dependencies) shouldBe false
+            (InputIdentity.Incoming(a, BAD.id, TraversalDirection.BOTH) in dependencies) shouldBe false
+            (InputIdentity.Incoming(a, null, TraversalDirection.BOTH) in dependencies) shouldBe false
         }
     }
 
@@ -184,7 +184,7 @@ val RealmGraphReadsTest by testSuite {
                 .value.location.resource shouldBe stagedTarget
 
             val dependencies = observedInputs()
-            (InputIdentity.Incoming(source, EDGE.id) in dependencies) shouldBe true
+            (InputIdentity.Incoming(source, EDGE.id, TraversalDirection.BOTH) in dependencies) shouldBe true
             observedContentAt(ValueLocation.of(source, ValuePath.root.field("outgoing"))) shouldBe true
         }
     }

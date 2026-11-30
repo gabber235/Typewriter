@@ -8,7 +8,6 @@
     <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$fun append</ID>
     <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$private fun connection</ID>
     <ID>CyclomaticComplexMethod:AuthoringSearchProjection.kt:private fun DataValue.collectText</ID>
-    <ID>CyclomaticComplexMethod:AuthoringSnapshotValidator.kt:StructureRules$fun realmStructure</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$fun discoverOccurrences: List&lt;DraftBinding&gt;</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$internal fun bindOccurrence: DraftBinding?</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$override fun &lt;D&gt; select: PartialSelection&lt;D&gt;</ID>
@@ -16,7 +15,7 @@
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$override fun binding: Availability&lt;DraftBinding&gt;</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$private fun match: TypeMatch</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$private fun valueAt: LocatedValue</ID>
-    <ID>CyclomaticComplexMethod:EditExpectations.kt:internal fun CurrentAuthoringValues.requiredExpectations: List&lt;EditExpectation&gt;</ID>
+    <ID>CyclomaticComplexMethod:EditExpectations.kt:internal fun AuthoringFacts.requiredExpectations: List&lt;EditExpectation&gt;</ID>
     <ID>CyclomaticComplexMethod:GraphGroupPlacement.kt:GraphGroupPlacement$fun place: List&lt;GraphPlacement&gt;</ID>
     <ID>CyclomaticComplexMethod:OperationClonePreparation.kt:OperationClonePreparation$context(operation: OperationPreparation) suspend fun duplicateOwned: List&lt;ResourceId&gt;</ID>
     <ID>CyclomaticComplexMethod:OperationRealmPresentationSearchSource.kt:OperationRealmPresentationSearchSource$override suspend fun watch: RealmPresentationSearchUpdate</ID>
@@ -36,7 +35,6 @@
     <ID>CyclomaticComplexMethod:ResourceOperationRuntime.kt:ResourceOperationRuntime$suspend fun prepare: OperationPreparationResult</ID>
     <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:ResourceValueMapper$fun project: ProjectionResult</ID>
     <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkEvidenceWalk$fun collect</ID>
-    <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkSlotWalk$fun collect</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:DefaultTypeArgumentOperations$override fun preview: PreviewTypeArgumentChangeResponse</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:TypeChangeRepairs$fun collect</ID>
     <ID>SwallowedException:WorkingViewEditContext.kt:WorkingViewEditContext$failure: IllegalArgumentException</ID>

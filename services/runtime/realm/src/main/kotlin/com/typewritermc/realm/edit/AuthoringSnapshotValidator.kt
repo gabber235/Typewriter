@@ -1,8 +1,6 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.Misfit
-import com.typewritermc.authoring.RealmRootDefinition
-import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.root
@@ -16,24 +14,18 @@ import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.misfiledDeclarations
 import com.typewritermc.types.catalog.misfits
 import com.typewritermc.types.catalog.namesDerivedKey
-import com.typewritermc.types.definition
-import com.typewritermc.types.isAcyclic
-import com.typewritermc.types.ownsResources
 import com.typewritermc.types.record
 import skirout.editor.v1.authoring.LinkOccurrence
-import skirout.editor.v1.authoring_facts.LinkProjection
-import skirout.editor.v1.catalog.EndpointCardinality
-import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
-import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * Validates an authored snapshot against structure, relation and realm structure rules. [catalog] reads the proposed
- * state and [savedCatalog] the saved one.
+ * Validates an authored snapshot: misfiled declarations, values that stopped fitting their schema, and links that do
+ * not project. Broken structure (owners, link counts, cycles, singletons) is never refused here; it is a content
+ * finding that blocks publish ([com.typewritermc.realm.formula.StructureOf]). [catalog] reads the proposed state and
+ * [savedCatalog] the saved one.
  */
 internal class AuthoringSnapshotValidator(
     private val catalog: CheckedCatalog,
@@ -44,7 +36,8 @@ internal class AuthoringSnapshotValidator(
 ) {
     /**
      * Validates the same affected graph boundary for replay and caller supplied working overlays. [before] holds the
-     * resources the change started from, so removing the realm root or a realm section is detected.
+     * resources the change started from, and [touching] the judged links with an affected end: only these can change,
+     * so only their problems refuse a change.
      *
      * A value can stop fitting its schema through an edit on another resource or a new generation, so a record is
      * refused only for what this change made worse: its misfits now, less the ones it already had. The old record is
@@ -56,11 +49,10 @@ internal class AuthoringSnapshotValidator(
         before: Map<ResourceId, AuthoringRecord>,
         resources: Map<ResourceId, AuthoringRecord>,
         affected: Set<ResourceId>,
-        links: PlannedLinks,
+        touching: ProjectionResult,
         savedFit: (ResourceId) -> List<ValueProblem>,
     ): List<ValueProblem> {
         val problems = mutableListOf<ValueProblem>()
-        val touching = links.touching
         resources.filterKeys { it in affected }.forEach { (id, record) ->
             problems += record.misfiledDeclarations(id)
             val old = before[id]
@@ -87,11 +79,6 @@ internal class AuthoringSnapshotValidator(
                     .map { it.problem }
         }
         problems += touching.problems
-        val rules = StructureRules(links, contracts, problems)
-        rules.ownership()
-        rules.realmStructure(before, resources, affected, catalog)
-        rules.cardinality()
-        rules.acyclic(affected)
         return problems.distinct()
     }
 
@@ -124,177 +111,15 @@ private fun List<Misfit>.withoutOwnBinds(owner: ResourceId): List<Misfit> {
     return filterNot { misfit -> misfit in own || values.any { misfit.problem.location.isWithin(it) } }
 }
 
-/**
- * The structure rules a planned change must keep, read over its planned [links] and the relation [contracts] they
- * follow; each rule adds what it refuses to [problems].
- */
-private class StructureRules(
-    private val links: PlannedLinks,
-    private val contracts: List<RelationContract>,
-    private val problems: MutableList<ValueProblem>,
-) {
-    /** A resource with more than one owner, where one of its ownership links has an affected end. */
-    fun ownership() {
-        val ownership = contracts.filter { it.ownsResources }
-        links.touching.projections
-            .filter { link -> ownership.any { it.id == link.contract } }
-            .mapTo(linkedSetOf()) { it.second }
-            .filter { owned -> ownership.sumOf { links.at(owned, it.id, EndpointSlot.SECOND).size } > 1 }
-            .forEach { resource -> problems += problem(resource, "multiple_immediate_owners") }
-    }
-
-    /**
-     * Keeps every resource reachable from the single realm root. An affected resource whose type is the member of an
-     * ownership relation needs an owner (owner_required); catalog assembly makes every concrete resource type except the
-     * realm root such a member, so this is every resource but the root. The root and each concrete realm section type
-     * have exactly one instance, so a second one is rejected (singleton_exists) and so is removing or retyping the last
-     * one (singleton_required).
-     */
-    fun realmStructure(
-        before: Map<ResourceId, AuthoringRecord>,
-        resources: Map<ResourceId, AuthoringRecord>,
-        affected: Set<ResourceId>,
-        catalog: CheckedCatalog,
-    ) {
-        fun AuthoringRecord.isRealmRoot() =
-            configuration.definition.let {
-                it == RealmRootDefinition.id ||
-                    catalog.isNominalSubtype(it, RealmRootDefinition.id)
-            }
-
-        fun AuthoringRecord.singletonKey(): TypeDefinitionId? =
-            when {
-                isRealmRoot() -> RealmRootDefinition.id
-                catalog.isNominalSubtype(configuration.definition, RealmSectionDefinition.id) -> configuration.definition
-                else -> null
-            }
-
-        val ownership = contracts.filter { it.ownsResources }
-        // A member endpoint naming every resource, with no definition, makes every resource ownable.
-        val members = ownership.map { it.second.resource.definition }
-
-        fun ResourceId.isOwned() = ownership.any { links.at(this, it.id, EndpointSlot.SECOND).isNotEmpty() }
-
-        fun AuthoringRecord.isOwnable() =
-            configuration.definition.let { type -> members.any { it == null || it == type || catalog.isNominalSubtype(type, it) } }
-
-        // A member without a back reference loses its owner when only the owner's record changes, so the resources an
-        // affected resource owned before the change are checked too.
-        val formerlyOwned =
-            ResourceValueMapper
-                .project(ResourceValueMapper.discover(before.filterKeys { it in affected }), before, contracts, catalog)
-                .projections
-                .filter { projection -> projection.first in affected && ownership.any { it.id == projection.contract } }
-                .map { it.second }
-        (affected + formerlyOwned)
-            .distinct()
-            .filter { id -> resources[id]?.let { !it.isRealmRoot() && it.isOwnable() } == true && !id.isOwned() }
-            .forEach { id -> problems += problem(id, "owner_required") }
-        val singletons = resources.entries.groupBy({ it.value.singletonKey() }, { it.key })
-        singletons
-            .filterKeys { it != null }
-            .filterValues { ids -> ids.size > 1 && ids.any { it in affected } }
-            .values
-            .forEach { ids -> ids.filter { it in affected }.forEach { id -> problems += problem(id, "singleton_exists") } }
-        before
-            .filterKeys { it in affected }
-            .forEach { (id, record) ->
-                val key = record.singletonKey() ?: return@forEach
-                if (resources[id]?.singletonKey() != key && singletons[key].isNullOrEmpty()) problems += problem(id, "singleton_required")
-            }
-    }
-
-    /** An end of a link with an affected end that holds more links of its relation than its endpoint allows. */
-    fun cardinality() {
-        val touching = links.touching.projections.groupBy { it.contract }
-        contracts.forEach { contract ->
-            val touched = touching[contract.id].orEmpty()
-            if (contract.first.cardinality == EndpointCardinality.ONE) {
-                touched
-                    .mapTo(linkedSetOf()) { it.second }
-                    .filter { links.at(it, contract.id, EndpointSlot.SECOND).size > 1 }
-                    .forEach { resource -> problems += problem(resource, "first_endpoint_cardinality_exceeded") }
-            }
-            if (contract.second.cardinality == EndpointCardinality.ONE) {
-                touched
-                    .mapTo(linkedSetOf()) { it.first }
-                    .filter { links.at(it, contract.id, EndpointSlot.FIRST).size > 1 }
-                    .forEach { resource -> problems += problem(resource, "second_endpoint_cardinality_exceeded") }
-            }
-        }
-    }
-
-    /**
-     * Rejects a cycle through any acyclic relation reachable from an affected resource.
-     *
-     * Walks first to second endpoints iteratively so long chains cannot exhaust the stack, and finishes every resource
-     * once per contract.
-     */
-    fun acyclic(affected: Set<ResourceId>) {
-        contracts.filter { it.isAcyclic }.forEach { contract ->
-            val next = { id: ResourceId -> links.at(id, contract.id, EndpointSlot.FIRST).map { it.second } }
-            val finished = hashSetOf<ResourceId>()
-            affected.forEach root@{ root ->
-                val active = hashSetOf<ResourceId>()
-                val stack = ArrayDeque(listOf(root to false))
-                while (stack.isNotEmpty()) {
-                    val (id, leaving) = stack.removeLast()
-                    if (leaving) {
-                        active -= id
-                        finished += id
-                        continue
-                    }
-                    if (id in finished) continue
-                    if (!active.add(id)) {
-                        problems += problem(root, "relation_cycle")
-                        return@root
-                    }
-                    stack.addLast(id to true)
-                    next(id).forEach { stack.addLast(it to false) }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The links of the state a change proposes, as the rules read them: every link with an affected end, judged with its
- * problems and misfits, and any resource's links of one relation at one end, which a rule asks for by name.
- */
-internal interface PlannedLinks {
-    /** The judged links with an affected end: only these can change, so only their problems refuse a change. */
-    val touching: ProjectionResult
-
-    /** The links of [contract] in which [resource] is the [slot] end. */
-    fun at(
-        resource: ResourceId,
-        contract: RelationId,
-        slot: EndpointSlot,
-    ): List<LinkProjection>
-}
-
-/** The links of a whole judged state, for a change to [affected] read from its [occurrences]. */
-internal fun ProjectionResult.planned(
+/** The judged links of a whole state with an end in [affected], read from its [occurrences]: what a change to [affected] can touch. */
+internal fun ProjectionResult.touching(
     occurrences: Collection<LinkOccurrence>,
     affected: Set<ResourceId>,
-): PlannedLinks {
+): ProjectionResult {
     val locations = occurrences.filter { it.source in affected || it.target.resource in affected }.mapTo(hashSetOf()) { it.id.location }
-    val touching =
-        ProjectionResult(
-            projections = projections.filter { it.first in affected || it.second in affected },
-            problems = problems.filter { it.location in locations },
-            fit = fit,
-        )
-    val byEnd =
-        projections.groupBy { Triple(it.contract, EndpointSlot.FIRST, it.first) } +
-            projections.groupBy { Triple(it.contract, EndpointSlot.SECOND, it.second) }
-    return object : PlannedLinks {
-        override val touching = touching
-
-        override fun at(
-            resource: ResourceId,
-            contract: RelationId,
-            slot: EndpointSlot,
-        ) = byEnd[Triple(contract, slot, resource)].orEmpty()
-    }
+    return ProjectionResult(
+        projections = projections.filter { it.first in affected || it.second in affected },
+        problems = problems.filter { it.location in locations },
+        fit = fit,
+    )
 }

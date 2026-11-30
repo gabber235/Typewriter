@@ -4,6 +4,7 @@ import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.resourceIds
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.types.actualType
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unknownVariant
@@ -20,7 +21,11 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
-internal interface CurrentAuthoringValues {
+/**
+ * The saved values of one view, as edit expectations compare them. Facts never say what a name means or whether a
+ * resource sits on a cycle; [GraphAnswers] do.
+ */
+internal interface AuthoringFacts {
     fun value(at: ValueLocation): DataValue?
 
     fun resource(id: ResourceId): AuthoringRecord?
@@ -42,35 +47,39 @@ internal interface CurrentAuthoringValues {
         contract: RelationId,
         direction: TraversalDirection,
     ): Set<LinkProjection>
-
-    /** What [name] means where the formula at [at] looks it up. */
-    fun scope(
-        at: ValueLocation,
-        name: String,
-    ): List<ResourceId>
 }
 
 /**
- * Values of one view. Links are read per node from [projectionsAt], so reading one node's links judges only that node;
- * what a name means comes from [scopes], which only the realm's graph can answer.
+ * What names mean in [view] and which resources sit on a cycle, as the realm's graph answers them. Built only with the
+ * [GraphWork] the answers count on, so an answer whose graph work goes uncounted does not compile.
  */
-internal class CapturedAuthoringValues(
+internal class GraphAnswers(
+    private val view: AuthoringView,
+    private val work: GraphWork,
+) {
+    /** What [name] means where the formula at [at] looks it up. */
+    fun meaning(
+        at: ValueLocation,
+        name: String,
+    ): List<ResourceId> = view.answers.nameAt(view, at, name, work)
+
+    /** Whether [resource] sits on a cycle of [relation]'s links. */
+    fun onCycle(
+        resource: ResourceId,
+        relation: RelationId,
+    ): Boolean = view.answers.onCycle(view, resource, relation, work)
+}
+
+/** Facts of one view. Links are read per node from [projectionsAt], so reading one node's links judges only that node. */
+internal class CapturedAuthoringFacts(
     private val resources: Map<ResourceId, AuthoringRecord>,
-    private val scopes: (ValueLocation, String) -> List<ResourceId> = { _, _ ->
-        throw IllegalStateException("These values cannot judge what a name means.")
-    },
     private val projectionsAt: (ResourceId) -> Collection<LinkProjection>,
-) : CurrentAuthoringValues {
+) : AuthoringFacts {
     override fun value(at: ValueLocation): DataValue? = resources[at.resource]?.valueAt(at.path)
 
     override fun resource(id: ResourceId): AuthoringRecord? = resources[id]
 
     override fun resourceIds(): Set<ResourceId> = resources.keys
-
-    override fun scope(
-        at: ValueLocation,
-        name: String,
-    ): List<ResourceId> = scopes(at, name)
 
     override fun links(
         resource: ResourceId,
@@ -117,8 +126,8 @@ internal fun AuthoringView.expectations(identity: InputIdentity): List<EditExpec
                 EditExpectation.links(
                     identity.resource,
                     contract.id,
-                    TraversalDirection.BOTH,
-                    facts.links(identity.resource, contract.id, TraversalDirection.BOTH),
+                    identity.direction,
+                    facts.links(identity.resource, contract.id, identity.direction),
                 )
             }
         }
@@ -140,7 +149,7 @@ private fun InputIdentity.locationOf(): ValueLocation =
         else -> error("$this has no value location.")
     }
 
-internal fun CurrentAuthoringValues.actual(expected: EditExpectation): EditExpectation =
+internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
     when (expected) {
         is EditExpectation.ValueWrapper -> {
             EditExpectation.ValueWrapper(expected.value.copy(expected = value(expected.value.at)))
@@ -180,17 +189,24 @@ internal fun CurrentAuthoringValues.actual(expected: EditExpectation): EditExpec
         }
     }
 
-/** Whether everything a check read still holds here: each fact as these values have it, and what each name means. */
-internal fun CurrentAuthoringValues.holds(evidence: List<CheckEvidence>): Boolean =
+/**
+ * Whether everything a check read still holds here: each fact as these facts have it, and what each name means and
+ * which resources sit on a cycle as [answers] say.
+ */
+internal fun AuthoringFacts.holds(
+    evidence: List<CheckEvidence>,
+    answers: GraphAnswers,
+): Boolean =
     evidence.all { entry ->
         when (entry) {
             is CheckEvidence.FactWrapper -> actual(entry.value) == entry.value
-            is CheckEvidence.ScopeWrapper -> scope(entry.value.at, entry.value.name) == entry.value.expected
+            is CheckEvidence.ScopeWrapper -> answers.meaning(entry.value.at, entry.value.name) == entry.value.expected
+            is CheckEvidence.CycleWrapper -> answers.onCycle(entry.value.resource, entry.value.relation) == entry.value.expected
             else -> unknownVariant(entry)
         }
     }
 
-internal fun CurrentAuthoringValues.conflicts(expectations: List<EditExpectation>): List<ExpectationConflict> =
+internal fun AuthoringFacts.conflicts(expectations: List<EditExpectation>): List<ExpectationConflict> =
     expectations.mapNotNull { expected ->
         val actual = actual(expected)
         if (actual == expected) null else ExpectationConflict(expected = expected, actual = actual)

@@ -19,6 +19,7 @@ import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -61,8 +62,8 @@ internal class RelationReads(
     fun observe(source: LinkOccurrence) {
         val relation = contract(source.id.endpoint).id
         reads.observeInput(InputIdentity.Value(source.id.location))
-        reads.observeInput(InputIdentity.Incoming(source.source, relation))
-        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation))
+        reads.observeInput(InputIdentity.Incoming(source.source, relation, TraversalDirection.BOTH))
+        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation, TraversalDirection.BOTH))
     }
 
     /** Bindings this resource declares for [endpoint]; the evidence is recorded as read before anyone inspects it. */
@@ -73,34 +74,63 @@ internal class RelationReads(
         }
 
     /**
-     * The occurrence through which the current owner holds [subject], authored on the owner side. A captured origin
-     * occurrence of an ownership relation wins, so a drag from one of several memberships moves that one.
+     * The owners of [subject]: the first end of every judged link of an ownership relation into it, whichever end holds
+     * the link. One definition for structure findings, owner reads and moves, so a stored link the judgement rejects
+     * makes no owner anywhere.
+     */
+    fun owners(subject: ResourceId): List<ResourceId> {
+        val ownership = catalog.ownershipRelationIds
+        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
+        return projections
+            .filter { it.contract in ownership && it.second == subject }
+            .map { it.first }
+            .distinct()
+    }
+
+    /**
+     * The occurrence through which the one owner of [subject] holds it: one the owner authors, or else the subject's own
+     * field naming the owner. A captured origin occurrence of that ownership wins, so a drag from one of several
+     * memberships of one owner moves that one. A subject with no owner or more than one has none.
      */
     fun ownership(
         subject: ResourceId,
         origin: OperationOrigin = OperationOrigin(),
     ): LinkOccurrence? {
-        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it)) }
+        val owner = owners(subject).singleOrNull() ?: return null
+        val held = links.values.filter { it.isOwnershipBetween(owner, subject) }
         val membership =
-            origin.occurrences.singleOrNull { it.target.resource == subject && it.holdsOwnership() }
-                ?: links.values.singleOrNull { it.target.resource == subject && it.holdsOwnership() }
+            origin.occurrences.singleOrNull { it in held }
+                ?: held.filter { it.source == owner }.singleOrNull()
+                ?: held.singleOrNull()
                 ?: return null
         require(links[membership.id] == membership) { "The source ownership changed" }
         observe(membership)
         return membership
     }
 
-    /** Whether this occurrence is the owner side of an ownership relation. */
-    private fun LinkOccurrence.holdsOwnership(): Boolean {
+    /** Whether this occurrence links [owner] and [subject] through an ownership relation, from either end. */
+    private fun LinkOccurrence.isOwnershipBetween(
+        owner: ResourceId,
+        subject: ResourceId,
+    ): Boolean {
         val relation = contract(id.endpoint)
-        return relation.ownsResources && id.endpoint == relation.first.id
+        if (!relation.ownsResources) return false
+        return if (id.endpoint == relation.first.id) {
+            source == owner && target.resource == subject
+        } else {
+            source == subject && target.resource == owner
+        }
     }
 
-    /** The occurrence on [subject]'s inverse field that points at an owner of [membership]'s relation, if it has one. */
+    /**
+     * The occurrence on [subject]'s inverse field that points at an owner of [membership]'s relation, if it has one; a
+     * membership the subject holds is that field already.
+     */
     fun memberSource(
         subject: ResourceId,
         membership: LinkOccurrence,
     ): LinkOccurrence? {
+        if (membership.source == subject) return membership
         val inverse = membership.target.opposite ?: return null
         val relation = contract(membership.id.endpoint)
         val endpoint = if (relation.first.id == membership.id.endpoint) relation.second.id else relation.first.id
@@ -185,7 +215,7 @@ internal class RelationReads(
             val id = pending.removeFirst()
             if (!visited.add(id)) continue
             reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
-            reads.observeInput(InputIdentity.Incoming(id, relation.id))
+            reads.observeInput(InputIdentity.Incoming(id, relation.id, TraversalDirection.FORWARD))
             if (id == other) return true
             next[id].orEmpty().forEach(pending::add)
         }
@@ -237,7 +267,7 @@ internal class RelationReads(
     fun linksOf(id: ResourceId): List<LinkOccurrence> {
         val graphLinks = catalog.graphLinkRelationIds
         reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
-        graphLinks.forEach { reads.observeInput(InputIdentity.Incoming(id, it)) }
+        graphLinks.forEach { reads.observeInput(InputIdentity.Incoming(id, it, TraversalDirection.BOTH)) }
         return links.values.filter { occurrence ->
             (occurrence.source == id || occurrence.target.resource == id) && contract(occurrence.id.endpoint).id in graphLinks
         }
