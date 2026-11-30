@@ -87,6 +87,7 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
             val blobs = FileDigestBlobStore(root, io = HostWork(recorded.work, 1.seconds).io)
 
             blobs.fetch(BLOB.digest) shouldBe BlobResult.NotFound
+            while (recorded.work.count > 0) delay(1.milliseconds)
 
             recorded.events shouldContainExactly listOf(WorkEvent.Began("loader io", null), WorkEvent.Ended("loader io"))
         } finally {
@@ -147,6 +148,7 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                 withContext(host.service.files) {}
             }
         }
+        while (recorded.work.count > 0) delay(1.milliseconds)
 
         val began = recorded.events.filterIsInstance<WorkEvent.Began>()
         began.map { it.name.substringBefore(' ') } shouldContainExactly listOf("http", "http", "publish", "loader")
