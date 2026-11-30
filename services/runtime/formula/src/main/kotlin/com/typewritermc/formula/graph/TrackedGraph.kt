@@ -296,7 +296,7 @@ class TrackedGraph<E> private constructor(
                     TrackedGraph(
                         next,
                         limits,
-                        ForkBase(this, current.revision, resets, sequence, changed, cone, pending),
+                        ForkBase(this, ForkPoint(current.revision, resets, sequence), changed, cone, pending),
                     )
                 synchronized(forked.maps) {
                     changed.forEach { forked.partChangedAt[it] = next.revision }
@@ -314,7 +314,7 @@ class TrackedGraph<E> private constructor(
      */
     fun isCurrentFork(fork: TrackedGraph<E>): Boolean {
         val from = fork.base ?: return false
-        return from.graph === this && synchronized(maps) { state.revision == from.revision && resets == from.resets }
+        return from.graph === this && synchronized(maps) { !from.moved }
     }
 
     /**
@@ -331,7 +331,7 @@ class TrackedGraph<E> private constructor(
         val from = fork.base ?: return false
         if (from.graph !== this) return false
         synchronized(maps) {
-            if (state.revision != from.revision || resets != from.resets) return false
+            if (from.moved) return false
             val adopted = synchronized(fork.maps) { Adopted(fork) }
             val next = adopted.state
             for (key in from.changed) partChangedAt[key] = next.revision
@@ -344,7 +344,7 @@ class TrackedGraph<E> private constructor(
             val own = adopted.memos
             for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
             state = next
-            work.merged(own.filterValues { it.computedAt > from.revision }.keys)
+            work.merged(own.filterValues { it.computedAt > from.at.revision }.keys)
         }
         return true
     }
@@ -1521,8 +1521,15 @@ class TrackedGraph<E> private constructor(
         crossinline body: () -> T,
     ): T = if (depth % STACK_SEGMENT != 0 && DeepStacks.isCurrent()) body() else DeepStacks.run { body() }
 
+    /** Where the base stood when a fork was made: its [revision], how often it was [resets], and its store [sequence]. */
+    private data class ForkPoint(
+        val revision: Long,
+        val resets: Long,
+        val sequence: Long,
+    )
+
     /**
-     * What a fork knows of the graph it was forked from at [revision]: the inputs its overlay changed, and the [cone] of
+     * What a fork knows of the graph it was forked from [at]: the inputs its overlay changed, and the [cone] of
      * results that read them when it was made. The base cannot advance while the fork is valid, so each of its results is
      * a true statement about the fork's revision too, unless it reads the overlay. A result the base had no dirty edge on
      * when the fork was made and has not touched since reads the overlay exactly when it is in the cone; one the base
@@ -1530,9 +1537,7 @@ class TrackedGraph<E> private constructor(
      */
     private class ForkBase<E>(
         val graph: TrackedGraph<E>,
-        val revision: Long,
-        val resets: Long,
-        val sequence: Long,
+        val at: ForkPoint,
         val changed: Set<InputKey<E, *>>,
         /** Grows only while the fork resolves its indexes at its first read, before that read or any other reads on. */
         val cone: MutableSet<GraphKey<*>>,
@@ -1541,7 +1546,8 @@ class TrackedGraph<E> private constructor(
     ) {
         private val usable = ConcurrentHashMap<GraphKey<*>, Boolean>()
 
-        val moved: Boolean get() = graph.state.revision != revision || graph.resets != resets
+        /** Whether the base advanced or was reset since the fork was made, so the fork's reads no longer hold. */
+        val moved: Boolean get() = graph.state.revision != at.revision || graph.resets != at.resets
 
         fun memoOf(key: GraphKey<*>): Memo? = synchronized(graph.maps) { graph.memos[key] }
 
@@ -1627,7 +1633,7 @@ class TrackedGraph<E> private constructor(
                 val memo = graph.memos[key] ?: return@synchronized false
                 when {
                     memo.isVolatile || memo.value === FAILED || key in graph.dirty -> false
-                    memo.sequence <= sequence -> key !in cone
+                    memo.sequence <= at.sequence -> key !in cone
                     memo.cycle != null -> false
                     else -> null
                 }
