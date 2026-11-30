@@ -1,13 +1,11 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.CellTable
-import com.typewritermc.formula.testing.Cells
-import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.TableBench
+import com.typewritermc.formula.testing.agreesWithFreshComputation
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
-import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -176,34 +174,7 @@ val IndexTableTest by testSuite {
                         prefixes.flatMap { listOf(index.keys(it), index.rows(it)) }
                 } +
                     keys.map { counted.row(it) } + listOf(counted.keys(), counted.rows())
-            val queries = QueryBench()
-            val readers = parts.mapIndexed { index, part -> queries.query<Any?>("reader$index") { read(part) } }
-
-            fun changes() = List(random.nextInt(1, 4)) { names.random(random) to random.nextInt(-1, 4).takeIf { it >= 0 } }
-
-            fun outcomes(graph: TrackedGraph<Cells>) = readers.shuffled(random).associateWith { graph.read(it) }
-
-            fun fresh(graph: TrackedGraph<Cells>) = readers.associateWith { freshComputation(graph.cells, it) }
-
-            val graph = TrackedGraph(cells(*names.filter { random.nextBoolean() }.map { it to random.nextInt(4) }.toTypedArray()))
-            repeat(8) {
-                if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
-                graph.changeRows(*changes().toTypedArray())
-            }
-            if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
-            val forked = graph.forkRows(*changes().toTypedArray())
-            // The base and the fork read some of their parts in any order before the merge.
-            repeat(4) {
-                val reader = if (random.nextBoolean()) graph else forked
-                val some = readers.filter { random.nextInt(3) == 0 }
-                some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
-            }
-            outcomes(forked) shouldBe fresh(forked)
-            outcomes(graph) shouldBe fresh(graph)
-            graph.merge(forked) shouldBe true
-            outcomes(graph) shouldBe fresh(graph)
-            graph.changeRows(*changes().toTypedArray())
-            outcomes(graph) shouldBe fresh(graph)
+            agreesWithFreshComputation(random, names, parts)
         }
     }
 }

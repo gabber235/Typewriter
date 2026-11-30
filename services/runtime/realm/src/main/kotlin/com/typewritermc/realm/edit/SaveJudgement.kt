@@ -92,15 +92,13 @@ internal fun judgeSave(
     after: AuthoringView,
     changed: Map<ResourceId, AuthoringRecord>,
     work: GraphWork,
-): SaveJudgement {
-    while (true) {
-        try {
-            return SaveJudge(before, after, changed, work).judge()
-        } catch (_: StaleRevision) {
-            // A commit overtook the reads; the next try forks the graph it left.
-        }
+): SaveJudgement =
+    try {
+        SaveJudge(before, after, changed, work).judge()
+    } catch (_: StaleRevision) {
+        // A commit overtook the reads: judge again on a fork of the graph it left.
+        judgeSave(before, after, changed, work)
     }
-}
 
 private class SaveJudge(
     private val before: AuthoringView,
