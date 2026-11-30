@@ -13,7 +13,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.root
-import com.typewritermc.authoring.validateStructure
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
@@ -39,7 +38,6 @@ import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
-import skirout.editor.v1.diagnostic.StructuralResult
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -223,7 +221,6 @@ internal object ResourceValueMapper {
         contracts: List<RelationContract>,
         catalog: CheckedCatalog? = null,
     ): ProjectionResult {
-        val structurallyValid = hashMapOf<ResourceId, Boolean>()
         val byEndpoint = contracts.byEndpoint()
         val byLocation = occurrences.associateBy { it.id.location }
         val judged =
@@ -234,9 +231,6 @@ internal object ResourceValueMapper {
                     resources = resources,
                     byEndpoint = byEndpoint,
                     catalog = catalog,
-                    structurallyValid = { holder, record, checked ->
-                        structurallyValid.getOrPut(holder) { record.validateStructure(holder, checked) == StructuralResult.VALID }
-                    },
                 )
             }
         return ProjectionResult(
@@ -248,8 +242,7 @@ internal object ResourceValueMapper {
 
     /**
      * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends,
-     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be, and
-     * [structurallyValid] says whether a holder's structure fits, asked only for a link its holder's type has no slot for.
+     * and [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
      */
     fun judgeLink(
         occurrence: LinkOccurrence,
@@ -257,7 +250,6 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         contracts: List<RelationContract>,
         catalog: CheckedCatalog,
-        structurallyValid: (ResourceId) -> Boolean,
     ): LinkJudgement =
         judge(
             occurrence = occurrence,
@@ -265,7 +257,6 @@ internal object ResourceValueMapper {
             resources = resources,
             byEndpoint = contracts.byEndpoint(),
             catalog = catalog,
-            structurallyValid = { holder, _, _ -> structurallyValid(holder) },
         )
 
     private fun judge(
@@ -274,7 +265,6 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         byEndpoint: Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>>,
         catalog: CheckedCatalog?,
-        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
     ): LinkJudgement {
         val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
         if (candidates.size != 1) {
@@ -295,7 +285,7 @@ internal object ResourceValueMapper {
                 catalog,
             )?.let { return LinkJudgement(occurrence, problem = it) }
         }
-        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it, structurallyValid) }
+        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it) }
         val expected = targetEndpoint.id
         val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
         val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
@@ -342,15 +332,13 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         targetEndpoint: EndpointDefinition,
         catalog: CheckedCatalog,
-        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
     ): ValueProblem? {
-        val sourceRecord = resources.getValue(occurrence.source)
-        val declared = sourceRecord.linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
+        val declared = resources.getValue(occurrence.source).linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
         val code =
             when {
                 declared == null || declared.endpoint != occurrence.id.endpoint -> {
-                    // A record whose structure fits but holds a link its schema has no slot for still does not fit.
-                    if (structurallyValid(occurrence.source, sourceRecord, catalog)) "endpoint_location_not_declared" else return null
+                    // The shape check reports a link where the holder's type has no slot for it.
+                    return null
                 }
 
                 declared.containsCollection && targetEndpoint.cardinality != EndpointCardinality.MANY -> {

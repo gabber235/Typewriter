@@ -137,7 +137,6 @@ internal fun CapturedAuthoringReads.judgeLink(
         known,
         viewCatalog.relations,
         typeCatalog,
-        recorder.structurallyValid(this),
     )
 }
 

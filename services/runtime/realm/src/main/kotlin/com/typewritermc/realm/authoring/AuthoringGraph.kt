@@ -3,7 +3,6 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.validateStructure
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -31,7 +30,6 @@ import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
-import skirout.editor.v1.diagnostic.StructuralResult
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -408,24 +406,6 @@ internal class TrackedRecorder(
 
     override fun derivedTypes(reads: CapturedAuthoringReads): DerivedOrigin =
         DerivedOrigin { owner, key -> this.reads.read(DerivedTypeOf(owner, key)) }
-
-    override fun structurallyValid(reads: CapturedAuthoringReads): (ResourceId) -> Boolean = { this.reads.read(StructurallyValid(it)) }
-}
-
-/**
- * Whether [resource]'s record has no structural problem: what tells a link where its holder's type has no slot apart from
- * a link in a holder that is broken anyway. Only the judgement of such a link reads it, so an edit anywhere in the
- * record reruns that judgement alone.
- */
-internal data class StructurallyValid(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<Boolean> {
-    context(reads: RealmReads)
-    override fun compute(): Boolean {
-        val authored = tracked()
-        return authored.record(resource)?.validateStructure(resource, authored.typeCatalog) == StructuralResult.VALID
-    }
 }
 
 /** A lease on one view and reads pinned to it, taken together. The view's catalog stays open with the lease. */

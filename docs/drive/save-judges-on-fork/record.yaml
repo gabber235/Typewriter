@@ -6,13 +6,20 @@ goal: >-
 pieces:
   - id: structurally-valid
     status: done
-    what: judgeLink reads whether its holder's structure fits through a StructurallyValid query, not untracked
+    what: >-
+      the StructurallyValid query, its parameters and the endpoint_location_not_declared code are deleted; a link at a
+      place its holder's type has no slot for, or one naming another endpoint, gets no link fit verdict, since the shape
+      check reports it there
     taught: >-
-      the plan's red test cannot be built: a link where its holder's type has no slot is itself a structural problem of
-      the holder in every case tried (unknown_field, wrong_endpoint, expected_link, unreadable_actual_type for a named
-      value of an unknown or gone type, dependent_field_requires_type), so the branch that asks is unreachable today and
-      endpoint_location_not_declared never fires. The query stays as a tracking fix, without a test; raised in the
-      handback
+      the first plan kept a tracked query so slotFit could tell a link without a slot in a well formed holder apart. No
+      such holder exists: a link where its holder's type has no slot is itself a structural problem of the holder in
+      every case tried (unknown_field, wrong_endpoint, expected_link, unreadable_actual_type for a named value of an
+      unknown or gone type, dependent_field_requires_type), so the branch was unreachable and the query only cost reads.
+      The two walks that find a slot (ValueWalk and slotAlong) stay separate for now; merging them is a later PR
+    evidence: >-
+      LinkPlacePropertyTest: over generated node records with a link at an undeclared place or a slot of another
+      endpoint, every such link has a shape error on its holder at its place or above and no link fit error; it passes
+      before and after the deletion
   - id: save-judgement
     status: done
     what: >-

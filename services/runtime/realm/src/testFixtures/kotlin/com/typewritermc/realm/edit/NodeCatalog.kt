@@ -98,7 +98,7 @@ private val CHILDREN = TypeDefinitionId.qualified("test", "children")
 private val MANY_FIRST_LIST = TypeDefinitionId.qualified("test", "many_first_list")
 private val MANY_SECOND_LIST = TypeDefinitionId.qualified("test", "many_second_list")
 private val HELD = TypeDefinitionId.qualified("test", "held")
-private val ENDPOINTS =
+internal val ENDPOINTS =
     listOf(
         PAIR_FIRST,
         PAIR_SECOND,
