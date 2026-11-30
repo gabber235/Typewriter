@@ -490,7 +490,10 @@ private sealed interface SlotNode {
         /** Every value one level below, produced as it is asked for. */
         abstract val children: Sequence<SlotStep>
 
-        /** The one value one level below on the way to [toward], found by its field name or item id alone. */
+        /**
+         * The one value one level below on the way to [toward], found by its field name or item id alone. A lookup
+         * scans the sibling names or ids and builds a step only for the one it returns, never [children].
+         */
         abstract fun toward(toward: List<PathSegment>): SlotStep?
     }
 
