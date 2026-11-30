@@ -44,7 +44,7 @@ sealed interface InputIdentity {
     data class Incoming(
         val resource: ResourceId,
         val relation: RelationId?,
-        val direction: TraversalDirection = TraversalDirection.BOTH,
+        val direction: TraversalDirection,
     ) : InputIdentity
 
     /** The types [resource] declares. */

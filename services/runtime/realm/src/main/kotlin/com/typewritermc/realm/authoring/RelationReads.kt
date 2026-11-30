@@ -19,6 +19,7 @@ import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -61,8 +62,8 @@ internal class RelationReads(
     fun observe(source: LinkOccurrence) {
         val relation = contract(source.id.endpoint).id
         reads.observeInput(InputIdentity.Value(source.id.location))
-        reads.observeInput(InputIdentity.Incoming(source.source, relation))
-        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation))
+        reads.observeInput(InputIdentity.Incoming(source.source, relation, TraversalDirection.BOTH))
+        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation, TraversalDirection.BOTH))
     }
 
     /** Bindings this resource declares for [endpoint]; the evidence is recorded as read before anyone inspects it. */
@@ -79,7 +80,7 @@ internal class RelationReads(
      */
     fun owners(subject: ResourceId): List<ResourceId> {
         val ownership = catalog.ownershipRelationIds
-        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it)) }
+        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
         return projections
             .filter { it.contract in ownership && it.second == subject }
             .map { it.first }
@@ -214,7 +215,7 @@ internal class RelationReads(
             val id = pending.removeFirst()
             if (!visited.add(id)) continue
             reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
-            reads.observeInput(InputIdentity.Incoming(id, relation.id))
+            reads.observeInput(InputIdentity.Incoming(id, relation.id, TraversalDirection.FORWARD))
             if (id == other) return true
             next[id].orEmpty().forEach(pending::add)
         }
@@ -266,7 +267,7 @@ internal class RelationReads(
     fun linksOf(id: ResourceId): List<LinkOccurrence> {
         val graphLinks = catalog.graphLinkRelationIds
         reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
-        graphLinks.forEach { reads.observeInput(InputIdentity.Incoming(id, it)) }
+        graphLinks.forEach { reads.observeInput(InputIdentity.Incoming(id, it, TraversalDirection.BOTH)) }
         return links.values.filter { occurrence ->
             (occurrence.source == id || occurrence.target.resource == id) && contract(occurrence.id.endpoint).id in graphLinks
         }

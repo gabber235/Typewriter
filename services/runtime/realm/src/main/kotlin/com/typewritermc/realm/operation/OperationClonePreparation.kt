@@ -34,6 +34,7 @@ import skirout.editor.v1.authoring.ConnectIntent
 import skirout.editor.v1.authoring.CounterpartChoice
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
@@ -71,7 +72,7 @@ internal class OperationClonePreparation(
             capturedReads.observeInput(InputIdentity.Existence(resource))
             capturedReads.observeInput(InputIdentity.Form(ValueLocation.of(resource)))
             capturedReads.observeInput(InputIdentity.Value(ValueLocation.of(resource)))
-            owning.forEach { capturedReads.observeInput(InputIdentity.Incoming(resource, it)) }
+            owning.forEach { capturedReads.observeInput(InputIdentity.Incoming(resource, it, TraversalDirection.FORWARD)) }
             ownership.filter { it.first == resource }.forEach { pending += it.second }
         }
         val copies = closure.associateWith { operation.identities.resource("clone:${it.value.length}:${it.value}").toSkir() }

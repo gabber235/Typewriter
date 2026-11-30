@@ -18,6 +18,7 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -158,7 +159,11 @@ internal class RealmGraphFacts(
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
             if (!closure.add(id)) continue
-            catalog.ownershipRelationIds.forEach { relations.reads.observeInput(InputIdentity.Incoming(id, it)) }
+            catalog.ownershipRelationIds.forEach {
+                relations.reads.observeInput(
+                    InputIdentity.Incoming(id, it, TraversalDirection.FORWARD),
+                )
+            }
             owned[id].orEmpty().forEach(pending::add)
         }
         return closure

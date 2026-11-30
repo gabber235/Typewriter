@@ -220,7 +220,7 @@ private class CapturedGraph(
             }
         }
         node.contracts.forEach { contract ->
-            reads.observeInput(InputIdentity.Incoming(resource, contract.id))
+            reads.observeInput(InputIdentity.Incoming(resource, contract.id, TraversalDirection.BOTH))
         }
     }
 

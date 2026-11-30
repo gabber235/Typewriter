@@ -21,6 +21,7 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.encodeGeneratedDefault
 import com.typewritermc.types.ownsResources
 import com.typewritermc.types.use
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -69,7 +70,9 @@ internal class OperationLayoutPreparation(
                 .mapTo(hashSetOf()) { it.first.id }
         val memberships = relations.links.values.filter { it.source == this && it.id.endpoint in owningEndpoints }
         subjects.forEach { subject ->
-            relations.catalog.ownershipRelationIds.forEach { relations.reads.observeInput(InputIdentity.Incoming(subject, it)) }
+            relations.catalog.ownershipRelationIds.forEach {
+                relations.reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE))
+            }
             requireNotNull(memberships.singleOrNull { it.target.resource == subject }) {
                 "Place resources in one exact destination ownership occurrence before preparing layout."
             }
