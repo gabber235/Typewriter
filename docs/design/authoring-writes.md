@@ -502,12 +502,14 @@ val outcome = realm.edit(AuthoringScope.resources(listOf(entry))) {
     set(entry.at("weight"), DataValue.wrapStringValue("heavy"))   // text in a number field
 }
 when (outcome) {
-    // Refused by the planner or admission: invalid intent, a value that does not fit its schema, a link that does not
-    // project, missing guard, no right to write.
+    // Refused by the planner or admission: invalid intent, a new problem in a value or link the edit wrote, missing
+    // guard, no right to write.
     is EditOutcome.Refused -> log.warn(outcome.message)
     is EditOutcome.Committed -> Unit
 }
 ```
+
+A save is refused only for a new problem in a row it wrote: a value misfit or a link problem at or under a value row the save changed. A problem with the same code at the same location before the save is old and never refuses, so a link that was already broken does not block an unrelated edit to its holder. A problem at a row the save did not write, such as a link whose verdict changed because its target changed, is a content finding that blocks publish. One save that drops a field from a type and writes a value under that field is refused (`unknown_field`), since the value it wrote is new and does not fit; written as two saves, the second commits, since its value was already a misfit there.
 
 Broken structure never refuses an edit. Deleting a realm section, leaving a resource without an owner, exceeding a relation's cardinality or closing a cycle of an acyclic relation commits, and the realm reports it as a content finding with error severity (`owner_required`, `singleton_required`, `relation_cycle`, ...) that blocks publish until an author fixes it.
 
