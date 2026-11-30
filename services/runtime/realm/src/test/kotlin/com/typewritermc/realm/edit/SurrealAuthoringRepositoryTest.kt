@@ -439,7 +439,8 @@ val SurrealAuthoringRepositoryTest by testSuite {
     }
 
     test("a save that breaks an already broken link another way is refused at that link and saves nothing") {
-        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node(first = link(PAIR_FIRST, ghost)), target to node())).use { realm ->
+        val seed = mapOf(source to node(first = link(PAIR_FIRST, ghost)), target to node())
+        RealmFixture.of(nodeCatalog(pairRelation()), seed).use { realm ->
             realm
                 .expectRefused(
                     EditIntent.createSetValue(
@@ -452,7 +453,8 @@ val SurrealAuthoringRepositoryTest by testSuite {
 
     test("deleting a resource while a link elsewhere is broken commits") {
         val bystander = ResourceId(value = "bystander")
-        RealmFixture.of(nodeCatalog(pairRelation()), mapOf(source to node(), bystander to node(first = link(PAIR_FIRST, ghost)))).use { realm ->
+        val seed = mapOf(source to node(), bystander to node(first = link(PAIR_FIRST, ghost)))
+        RealmFixture.of(nodeCatalog(pairRelation()), seed).use { realm ->
             realm.commit(EditIntent.createDeleteResource(id = source)).shouldBeCommitted()
 
             realm.resources.keys shouldBe setOf(bystander)
