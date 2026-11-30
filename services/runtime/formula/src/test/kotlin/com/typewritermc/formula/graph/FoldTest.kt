@@ -65,7 +65,9 @@ val FoldTest by testSuite {
         tables.applied(sum) - applied shouldBe 2
     }
 
-    test("after any row changes, every sum over a table and over a derived table equals a fresh computation, also in a fork read in any order with its base and after a merge") {
+    test(
+        "after any row changes, every sum over a table and over a derived table equals a fresh computation, also in a fork read in any order with its base and after a merge",
+    ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
         checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->

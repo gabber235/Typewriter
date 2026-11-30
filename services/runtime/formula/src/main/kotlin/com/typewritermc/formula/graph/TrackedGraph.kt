@@ -467,7 +467,6 @@ class TrackedGraph<E> private constructor(
         }
     }
 
-
     /**
      * Marks every edge that reads one of [changed] dirty, and through each reader that had no dirty edge yet, the edges
      * that read that reader. A reader already dirty has dirty readers, so marking stops there. A row of a derived table
