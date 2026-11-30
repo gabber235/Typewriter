@@ -64,7 +64,7 @@ internal fun AuthoringView.propose(
             proposed.catalog.close()
             return Proposal.Refused(judgement.problems)
         }
-        return Proposal.Accepted(AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations), proposed)
+        return Proposal.Accepted(AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads), proposed)
     } catch (failure: Throwable) {
         runCatching { proposed.catalog.close() }.exceptionOrNull()?.let(failure::addSuppressed)
         throw failure

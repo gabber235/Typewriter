@@ -11,8 +11,6 @@ import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring_facts.EditExpectation
-import skirout.editor.v1.authoring_facts.TraversalDirection
-import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -20,7 +18,6 @@ import skirout.kernel.v1.resource_id.ResourceId
 /** Derives mandatory guards independently of client supplied expectations. */
 internal fun AuthoringFacts.requiredExpectations(
     edit: PreparedEdit,
-    relations: Set<RelationId>,
     plan: AuthoringMutationPlan? = null,
 ): List<EditExpectation> {
     val required = linkedSetOf<EditExpectation>()
@@ -41,12 +38,6 @@ internal fun AuthoringFacts.requiredExpectations(
         }
     }
 
-    fun links(id: ResourceId) {
-        relations.forEach { relation ->
-            required += EditExpectation.links(id, relation, TraversalDirection.BOTH, links(id, relation, TraversalDirection.BOTH))
-        }
-    }
-
     edit.intents.forEach { intent ->
         when (intent) {
             is EditIntent.CreateResourceWrapper -> {
@@ -55,7 +46,6 @@ internal fun AuthoringFacts.requiredExpectations(
 
             is EditIntent.DeleteResourceWrapper -> {
                 expectResource(intent.value.id)
-                links(intent.value.id)
             }
 
             is EditIntent.SetValueWrapper -> {
@@ -128,9 +118,10 @@ internal fun AuthoringFacts.requiredExpectations(
             }
         }
     }
-    plan?.removedResources?.forEach {
-        expectResource(it)
-        links(it)
+    plan?.removedResources?.forEach(::expectResource)
+    // What a deletion cascades to or is restricted by is what it read, so a link added there since refuses it.
+    plan?.deletionReads?.forEach { read ->
+        required += EditExpectation.links(read.resource, read.relation, read.direction, links(read.resource, read.relation, read.direction))
     }
     val delta = plan?.relations ?: RelationProjectionDelta(removals = emptyList(), created = emptyList())
     (delta.removals + delta.created).forEach { edge ->

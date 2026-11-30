@@ -29,6 +29,7 @@ import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.catalog.RelationDeletePolicy
@@ -51,6 +52,8 @@ internal sealed interface Replay {
         /** Every record the edit changed, with what it changed to. */
         val resources: Map<ResourceId, AuthoringRecord>,
         val removed: Set<ResourceId>,
+        /** The links each deletion read, which decide what it cascades to or is restricted by. */
+        val deletionReads: Set<LinksRead>,
     ) : Replay
 }
 
@@ -72,6 +75,9 @@ internal class AuthoringMutationPlanner(
     /** The saved state's catalog: the code catalog plus what the saved resources declare. */
     private val catalog: CheckedCatalog get() = saved.catalog.checked
     private val contracts: List<RelationContract> get() = saved.catalog.relations
+
+    /** What every deletion replayed so far read; see [recordDeletionReads]. */
+    private val deletionReads = linkedSetOf<LinksRead>()
 
     /**
      * Replays [edit], then [repairs]: realm owned writes that follow it. What a client sent for formula references is
@@ -96,7 +102,7 @@ internal class AuthoringMutationPlanner(
             resources.filter { (id, record) -> latestResources[id] != record }.flatMap { (id, record) -> record.misfiledDeclarations(id) }
         if (problems.isNotEmpty()) return Replay.Refused(problems)
         dropUnreachableTypes(resources, latestResources)
-        return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed)
+        return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed, deletionReads.toSet())
     }
 
     /**
@@ -235,6 +241,7 @@ internal class AuthoringMutationPlanner(
         while (pending.isNotEmpty()) {
             val current = pending.removeFirst()
             if (!deleting.add(current)) continue
+            recordDeletionReads(current)
             ResourceValueMapper.project(links.at(current), resources, contracts, catalog).projections.forEach { link ->
                 reached += link
                 val contract = byRelation.getValue(link.contract)
@@ -261,6 +268,18 @@ internal class AuthoringMutationPlanner(
         deleting.forEach { resource ->
             resources.remove(resource)
             removed += resource
+        }
+    }
+
+    /**
+     * Records the links at [resource] whose delete policy changes what deleting it does: a link that cascades the delete
+     * on, or one that restricts it. A cleared link changes only its counterpart, which the relation delta guards.
+     */
+    private fun recordDeletionReads(resource: ResourceId) {
+        val deciding = setOf(RelationDeletePolicy.CASCADE, RelationDeletePolicy.RESTRICT)
+        contracts.forEach { contract ->
+            if (contract.first.onDelete in deciding) deletionReads += LinksRead(resource, contract.id, TraversalDirection.FORWARD)
+            if (contract.second.onDelete in deciding) deletionReads += LinksRead(resource, contract.id, TraversalDirection.REVERSE)
         }
     }
 

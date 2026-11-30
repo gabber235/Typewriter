@@ -178,9 +178,6 @@ internal class DefaultTypeArgumentOperations(
         val required =
             root.facts.requiredExpectations(
                 witness,
-                root.catalog.relations.mapTo(linkedSetOf()) {
-                    it.id
-                },
                 plan,
             )
         val observed = (reads.observations() + required).distinct()

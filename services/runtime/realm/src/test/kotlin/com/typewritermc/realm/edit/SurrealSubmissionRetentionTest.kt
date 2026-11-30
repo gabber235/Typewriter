@@ -11,7 +11,7 @@ val SurrealSubmissionRetentionTest by testSuite {
         realmDatabase("submission_retention").use { database ->
             val storage = SurrealAuthoringStorage(database)
             val nothing =
-                AuthoringMutationPlan(emptyMap(), emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()))
+                AuthoringMutationPlan(emptyMap(), emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
             val keys = (0..COMMIT_SUBMISSIONS_KEPT).map { SubmissionKey("save-$it") }
             keys.forEach { storage.persistAtomic(nothing, it, request = "digest-${it.value}") }
 

@@ -74,7 +74,7 @@ internal val SEED_SUBMISSION = SubmissionKey("fixture-seed")
 /** Saves [resources] as one write, as content no author committed. */
 internal fun SurrealAuthoringStorage.storeSeed(resources: Map<ResourceId, AuthoringRecord>) {
     if (resources.isEmpty()) return
-    val plan = AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()))
+    val plan = AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
     persistAtomic(plan, SEED_SUBMISSION, request = "fixture-seed")
 }
 
@@ -305,8 +305,7 @@ class RealmFixture private constructor(
 
                 is Proposal.Accepted -> {
                     val plan = proposed.view.catalog.use { proposed.plan }
-                    val relations = view.catalog.relations.mapTo(linkedSetOf()) { it.id }
-                    edit.copy(expectations = view.facts.requiredExpectations(edit, relations, plan))
+                    edit.copy(expectations = view.facts.requiredExpectations(edit, plan))
                 }
             }
         }

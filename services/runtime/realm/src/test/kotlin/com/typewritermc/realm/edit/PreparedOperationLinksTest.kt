@@ -139,6 +139,20 @@ val PreparedOperationLinksTest by testSuite {
                     ),
             ) { move(listOf(subject).toResourceIds(), destination.toResourceId(), null) },
             PreparedOperationCase(
+                operation = "deleting a resource",
+                catalog = owning,
+                seed = moving,
+                subjects = listOf(holder),
+                reliedOn =
+                    listOf(
+                        // The child names its owner in its own field, so the owner's record stays as it was.
+                        LinkChange(
+                            "another author links a new owned child under it from the child",
+                            EditIntent.createSetValue(at = at(loose, "parent"), value = link(PARENT_SECOND, holder)),
+                        ),
+                    ),
+            ) { delete(listOf(holder).toResourceIds()) },
+            PreparedOperationCase(
                 operation = "linking a resource to a target in an acyclic relation",
                 catalog = nodeCatalog(manyRelation(families = ACYCLIC_FAMILY)),
                 seed =

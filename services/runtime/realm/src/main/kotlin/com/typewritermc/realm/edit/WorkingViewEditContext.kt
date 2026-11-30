@@ -155,7 +155,6 @@ internal class WorkingViewEditContext(
         val required =
             baseline.facts.requiredExpectations(
                 edit,
-                baseline.catalog.relations.mapTo(linkedSetOf()) { it.id },
                 plan,
             )
         return edit.copy(expectations = (capturedReads.observations() + required).distinct().immutableListCopy())

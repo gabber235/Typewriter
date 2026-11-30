@@ -143,7 +143,6 @@ internal class RealmAuthoringOwner(
         val required =
             values.requiredExpectations(
                 edit,
-                current.catalog.relations.mapTo(linkedSetOf()) { it.id },
                 plan,
             )
         val given = edit.expectations.mapTo(hashSetOf()) { it.factKey() }
