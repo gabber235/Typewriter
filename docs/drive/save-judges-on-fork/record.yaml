@@ -119,6 +119,11 @@ decided:
       fork from a fork as a general formula graph primitive in this PR, never a second evaluator
   - id: cloneability-reads
     what: cloneability records the outside target's form read that picks the counterpart binding
+  - id: fork-never-stale
+    what: >-
+      a fork never goes stale on a commit and can advance: it reuses a base result only when every input under it reads
+      the same in the fork; only a reset of the base makes it stale; one staging fork per operation advances per staged
+      write; the base keeps no registry of open forks
 
 slices:
   - id: list-guards
@@ -170,6 +175,26 @@ slices:
       staged delete cost test 43,004, 166,004 and 652,004 graph steps at 100, 200 and 400 writes (judging at finish
       1,618, 3,218, 6,418); the saved state still lists a link whose target was retyped away from its endpoint
 
+  - id: round3-fork-never-stale
+    status: figuring out
+    tries:
+      - try: >-
+          fork reads base results by what they read (a base result settled or input changed after the fork is refused,
+          revisions the fork takes from the base capped at the fork point), fork advance walks the base's readers to
+          drop what the change reaches
+        status: dropped
+        reason: >-
+          the fork relies on what base memos read as of the fork: results it reads as they are, and rows of derived
+          tables it copied. Once the base replaces such a memo, its readers no longer show those reads, so a later walk
+          over them misses results and rows the fork's change reaches. Results the fork holds are checkable (the base
+          marked or replaced them: drop them); copied rows are not, short of looking at every copied row
+    evidence: >-
+      differential property tests (fork and base move in any interleaving, every read equals a fresh graph) found and
+      pinned five fork faults with example tests, all red before their fix; still red: a copied derived row after the
+      base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
+      after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
+      handoff/fork-model-wip.patch
+
 measured:
   - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
     numbers: >-
@@ -191,6 +216,6 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  maintainer decision on how proposals and staged reads survive commits (snapshot forks, fork from a fork, or bounded
-  retries then the commit lock) before building one link judgement and staged derived views; a broken link that no check
-  walks blocks no publish in a catalog without graph checks
+  maintainer decision on the fork model: a fork that never goes stale on a commit holds only if it learns everything its
+  base's readers say about it before the base moves (resolve its indexes when it is made) and advances only while the
+  base has not moved since; otherwise the base keeps a bounded log of the memos it replaced and rows it re-derived
