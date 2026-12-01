@@ -124,6 +124,11 @@ decided:
       a fork never goes stale on a commit and can advance: it reuses a base result only when every input under it reads
       the same in the fork; only a reset of the base makes it stale; one staging fork per operation advances per staged
       write; the base keeps no registry of open forks
+  - id: link-findings
+    what: >-
+      every broken link is a content finding: the check pass reports every link problem from the graph's link
+      judgements as an error content finding, so authors always see it and it blocks publish, wherever the link is; one
+      source for link problems
 
 slices:
   - id: list-guards
@@ -194,6 +199,12 @@ slices:
       base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
       after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
       handoff/fork-model-wip.patch
+  - id: link-findings
+    status: done
+    evidence: >-
+      RetypedTargetTest the retyped link blocks publish, and a broken link outside every published unit is a finding at
+      the link on its holder (both red before); OwnershipClosureCompilerTest a missing owned resource blocks publish as a
+      finding on the page that links it; the compiler no longer reports link problems
 
 measured:
   - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
