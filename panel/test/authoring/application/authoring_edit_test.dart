@@ -14,6 +14,10 @@ final listRecord = authoredDoc([
 ], generation: skir.CatalogGeneration(value: "catalog:1"));
 final titleAt = valueAt("resource:1", ["title"]);
 final itemsAt = valueAt("resource:1", ["items"]);
+final mine = skir.ListItem(
+  id: skir.ItemId(value: "mine"),
+  value: skir.DataValue.wrapStringValue("mine"),
+);
 
 void main() {
   test("expression edits enroll reads only after the mutation succeeds", () {
@@ -395,14 +399,7 @@ void main() {
   test("an insert still saves once another author inserted into the same "
       "list", () {
     final draft = listRecord.edit
-      ..insert(
-        itemsAt,
-        skir.ItemId(value: "first"),
-        skir.ListItem(
-          id: skir.ItemId(value: "mine"),
-          value: skir.DataValue.wrapStringValue("mine"),
-        ),
-      );
+      ..insert(itemsAt, skir.ItemId(value: "first"), mine);
     expect(
       draft,
       savesAfter(
@@ -421,14 +418,7 @@ void main() {
 
   test("an insert is refused once the item it follows was removed", () {
     final draft = listRecord.edit
-      ..insert(
-        itemsAt,
-        skir.ItemId(value: "first"),
-        skir.ListItem(
-          id: skir.ItemId(value: "mine"),
-          value: skir.DataValue.wrapStringValue("mine"),
-        ),
-      );
+      ..insert(itemsAt, skir.ItemId(value: "first"), mine);
     expect(
       draft,
       refusedAfter(
