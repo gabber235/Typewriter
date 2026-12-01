@@ -35,8 +35,7 @@ internal val misplacedLinkConfig = PropTestConfig(seed = 7_204_119_853L, iterati
  * Batches of nodes, each holding one link to [target] at a place its type does not declare for it: a link field or list
  * item declared for another endpoint, the text field, a field the node does not declare, or one its wrapper does not.
  */
-internal fun misplacedLinks(target: ResourceId): Arb<List<MisplacedLink>> =
-    Arb.list(arbitrary { it.random.misplacedLink(target) }, 15..15)
+internal fun misplacedLinks(target: ResourceId): Arb<List<MisplacedLink>> = Arb.list(arbitrary { it.random.misplacedLink(target) }, 15..15)
 
 private val ITEM = ItemId(value = "misplaced")
 

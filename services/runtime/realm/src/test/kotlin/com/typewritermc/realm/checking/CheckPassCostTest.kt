@@ -23,7 +23,10 @@ val CheckPassCostTest by testSuite {
                     realm
                         .measuredCommit(
                             "added under the leaf of $size",
-                            EditIntent.createCreateResource(id = ResourceId(value = "child"), record = node(first = link(PAIR_FIRST, chain.first()))),
+                            EditIntent.createCreateResource(
+                                id = ResourceId(value = "child"),
+                                record = node(first = link(PAIR_FIRST, chain.first())),
+                            ),
                         ).passWork.read
                 }
             }

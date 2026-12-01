@@ -49,7 +49,10 @@ val WatchTest by testSuite {
         ).forEach { change ->
             val tables = TableBench()
             val byValue = tables.index("byValue", CellTable) { key, row -> if (key.startsWith("r/")) mapOf("v/$row" to 1) else emptyMap() }
-            val alike = tables.each("alike", CellTable, covers = { key, _ -> key.startsWith("s/") }) { _, row -> read(byValue.row("v/$row"))?.size }
+            val alike =
+                tables.each("alike", CellTable, covers = { key, _ -> key.startsWith("s/") }) { _, row ->
+                    read(byValue.row("v/$row"))?.size
+                }
             val watch = Watch(alike)
             val graph = TrackedGraph(cells("r/a" to 1, "r/b" to 2, "s/x" to 1))
             watch.poll(graph.pin(GraphWork())) shouldBe WatchReport.Whole(mapOf("s/x" to 1))

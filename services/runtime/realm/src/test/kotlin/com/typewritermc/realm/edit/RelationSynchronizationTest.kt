@@ -347,7 +347,10 @@ val RelationSynchronizationTest by testSuite {
                 .commit {
                     connect(connection(NESTED_SECOND, at(source, "nestedSecond"), target, newWrapper(at(target, "children"))))
                 }.shouldBeCommitted()
-            realm.resources.getValue(target).itemIds("children").size shouldBe 2
+            realm.resources
+                .getValue(target)
+                .itemIds("children")
+                .size shouldBe 2
         }
     }
 

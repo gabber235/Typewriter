@@ -233,7 +233,10 @@ internal class AuthoringMutationPlanner(
         // Only links that project take part, as the graph judges them on the staged state: a broken link neither
         // cascades nor needs clearing, and it is no reason to refuse.
         readingStaged(resources, removed) { view, reads ->
-            val endpoints = view.catalog.relations.flatMap { listOf(it.first.id, it.second.id) }.distinct()
+            val endpoints =
+                view.catalog.relations
+                    .flatMap { listOf(it.first.id, it.second.id) }
+                    .distinct()
             while (pending.isNotEmpty()) {
                 val current = pending.removeFirst()
                 if (!deleting.add(current)) continue

@@ -191,7 +191,14 @@ class RealmCheckRuntime(
                     discovery.poll(reads) { report -> reconcile(report, realm, reads.revision).also { applied = it } }
                     if (!applied) return
                     synchronized(lock) {
-                        val roots = if (candidates.whole) groups.keys.filterIsInstance<CheckGroup.Root>() else candidates.keys.map(CheckGroup::Root)
+                        val roots =
+                            if (candidates.whole) {
+                                groups.keys.filterIsInstance<CheckGroup.Root>()
+                            } else {
+                                candidates.keys.map(
+                                    CheckGroup::Root,
+                                )
+                            }
                         roots.flatMap { groups[it].orEmpty() } + realm.subjects
                     }
                 } catch (_: StaleRevision) {
@@ -250,10 +257,14 @@ class RealmCheckRuntime(
                 if (closed || revision != views.graph.revision) return false
                 val discovered =
                     when (report) {
-                        is WatchReport.Changed -> report.rows.mapValues { (_, row) -> row?.subjects.orEmpty() }
-                        is WatchReport.Whole ->
+                        is WatchReport.Changed -> {
+                            report.rows.mapValues { (_, row) -> row?.subjects.orEmpty() }
+                        }
+
+                        is WatchReport.Whole -> {
                             groups.keys.filterIsInstance<CheckGroup.Root>().associate { it.at to emptyList<CheckSubject>() } +
                                 report.rows.mapValues { (_, row) -> row.subjects }
+                        }
                     }
                 val removed = mutableListOf<CheckInstanceId>()
                 val incomplete = realm.incompleteRules

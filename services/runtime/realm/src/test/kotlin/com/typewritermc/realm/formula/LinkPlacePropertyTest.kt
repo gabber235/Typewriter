@@ -28,8 +28,10 @@ val LinkPlacePropertyTest by testSuite {
                     withClue("a link at ${case.at} found ${errors.map { it.code to it.primary }}") {
                         errors.filter { error -> error.primary?.let { at.isWithin(it) } == true }.shouldNotBeEmpty()
                         errors
-                            .filter { it.primary == at && it.code in setOf("endpoint_binding_cardinality_mismatch", "binding_target_type_mismatch") }
-                            .shouldBeEmpty()
+                            .filter {
+                                it.primary == at &&
+                                    it.code in setOf("endpoint_binding_cardinality_mismatch", "binding_target_type_mismatch")
+                            }.shouldBeEmpty()
                     }
                 }
             }
