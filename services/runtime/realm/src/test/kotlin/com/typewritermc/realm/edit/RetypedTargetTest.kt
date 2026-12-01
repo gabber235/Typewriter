@@ -3,8 +3,10 @@ package com.typewritermc.realm.edit
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.codes
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.linkValue
@@ -17,6 +19,8 @@ import com.typewritermc.types.of
 import com.typewritermc.types.qualified
 import com.typewritermc.types.template
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -97,6 +101,7 @@ val RetypedTargetTest by testSuite {
         )
     val linkToTarget = linkValue(typedLink.namedUse(), first, target)
     val declared = ValueLocation.of(declarer, ValuePath.root.field("value"))
+    val otherTarget = ValueLocation.of(other, ValuePath.root.field("target"))
 
     fun holderRecord(link: DataValue) = AuthoringRecord.of(TypeSelection.of(holderType.namedUse()), mapOf("target" to link))
 
@@ -128,6 +133,29 @@ val RetypedTargetTest by testSuite {
     test("retyping a link's target through a third resource commits with the panel's guards") {
         RealmFixture.of(catalog, seed).use { realm ->
             realm.commit(realm.retypeAsThePanelSends()).shouldBeCommitted()
+        }
+    }
+
+    test(
+        "a save prepared on a state another author has since overtaken is judged against that state, also where it writes what they wrote",
+    ) {
+        RealmFixture.of(catalog, seed).use { realm ->
+            realm.views.capture().use { loaded ->
+                realm.commit(EditIntent.createSetValue(at = otherTarget, value = linkToTarget)).shouldBeCommitted()
+                realm.commit(realm.retypeAsThePanelSends()).shouldBeCommitted()
+
+                // The state the author loaded has the target of the relation's type, so the same link is new to it and broken.
+                val save =
+                    PreparedEdit(
+                        catalog = loaded.root.catalog.generation,
+                        expectations = emptyList(),
+                        intents = listOf(EditIntent.createSetValue(at = otherTarget, value = linkToTarget), retypeTo(intUse)),
+                    )
+                loaded.root
+                    .propose(save, GraphOperation.PREVIEW_JUDGE)
+                    .shouldBeInstanceOf<Proposal.Refused>()
+                    .problems.codes shouldContain "target_resource_type_mismatch"
+            }
         }
     }
 }

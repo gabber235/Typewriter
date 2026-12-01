@@ -181,12 +181,16 @@ private class SaveJudge(
     }
 
     /**
-     * The link verdicts that changed between [before] and [after]: what [after]'s fork logged. A fork whose log ran past
-     * its bound names none, so every link at a changed or removed resource is read instead, a superset of the ones a
-     * written row can hold.
+     * The link verdicts that changed between [before] and [after]: what [after]'s fork logged, while [before] is the view
+     * that fork was made from. [after]'s fork is made from the live graph, so once a commit overtook [before] its log lists
+     * what differs from that commit's view instead, and a fork whose log ran past its bound names nothing. Then every link
+     * at a changed or removed resource is read instead, a superset of the ones a written row can hold.
      */
     private fun changedLinks(): Set<LinkOccurrenceId> {
-        afterReads.changes(LinkJudgements, since = afterReads.revision - 1)?.let { return it.keys }
+        // Asked after the fork was made: a view that is current now was current when it was made.
+        if (before.answers.isCurrent(before)) {
+            afterReads.changes(LinkJudgements, since = afterReads.revision - 1)?.let { return it.keys }
+        }
         val touched = changed.keys + (before.resources.keys - after.resources.keys)
         return touched.flatMapTo(linkedSetOf()) { resource ->
             listOf(before, after).flatMap { view -> view.linkSlice(resource).let { it.own + it.into } }.map { it.id }

@@ -111,6 +111,9 @@ internal interface ViewAnswers {
         work: GraphWork,
     ): RealmReads
 
+    /** Whether [view] is the store's current view. A view that stopped being current never becomes current again. */
+    fun isCurrent(view: AuthoringView): Boolean
+
     /** Runs [block] on fresh work and records what it counted under [operation]. */
     fun <T> counting(
         operation: GraphOperation,
@@ -138,6 +141,8 @@ internal interface ViewAnswers {
                     view: AuthoringView,
                     work: GraphWork,
                 ): RealmReads = throw IllegalStateException("Only a view of the realm's store reads the realm's graph.")
+
+                override fun isCurrent(view: AuthoringView): Boolean = false
 
                 override fun <T> counting(
                     operation: GraphOperation,
@@ -414,6 +419,8 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 work: GraphWork,
             ): RealmReads = synchronized(lock) { if (current.root === view) graph.pin(work) else null } ?: forkAt(view).pin(work)
+
+            override fun isCurrent(view: AuthoringView): Boolean = synchronized(lock) { current.root === view }
 
             override fun <T> counting(
                 operation: GraphOperation,
