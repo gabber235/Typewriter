@@ -134,15 +134,20 @@ internal fun AuthoringFacts.requiredExpectations(
     plan?.deletionReads?.forEach { read ->
         required += EditExpectation.links(read.resource, read.relation, read.direction, links(read.resource, read.relation, read.direction))
     }
+    // A link the save changed is guarded at each end it wrote: replay also rewrites counterparts no intent names, such
+    // as a link a delete clears, and the save relies on what it replaced there. An end it did not write is the link's
+    // own state, which a changed verdict leaves a finding and never refuses, so it needs no guard.
     val delta = plan?.relations ?: RelationProjectionDelta(removals = emptyList(), created = emptyList())
+    val written = plan?.let { WrittenRows.of(::resource, it.resources) }
     (delta.removals + delta.created).forEach { edge ->
         listOfNotNull(
             edge.firstLocation?.let { ValueLocation.of(edge.first, it) },
             edge.secondLocation?.let { ValueLocation.of(edge.second, it) },
-        ).forEach { at ->
-            path(at)
-            expectValue(at)
-        }
+        ).filter { written != null && it in written }
+            .forEach { at ->
+                path(at)
+                expectValue(at)
+            }
     }
     return required.toList()
 }

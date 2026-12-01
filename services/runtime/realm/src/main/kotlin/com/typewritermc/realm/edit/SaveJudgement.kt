@@ -91,6 +91,25 @@ private fun AuthoringView.propose(
     }
 }
 
+/**
+ * The rows of [AuthoredValues][com.typewritermc.realm.authoring.AuthoredValues] a save wrote: each that differs between a
+ * record's state before and the one the save gives it. A location is written when it lies at or under one of them. The
+ * one definition of what a save wrote, for what refuses it and for what guards it.
+ */
+internal class WrittenRows private constructor(
+    private val rows: Map<ResourceId, List<ValueLocation>>,
+) {
+    operator fun contains(location: ValueLocation): Boolean = rows[location.resource].orEmpty().any { location.isWithin(it) }
+
+    companion object {
+        /** The rows [changed] wrote over the records [before] gives. */
+        fun of(
+            before: (ResourceId) -> AuthoringRecord?,
+            changed: Map<ResourceId, AuthoringRecord>,
+        ): WrittenRows = WrittenRows(changed.mapValues { (id, record) -> changedValueRows(id, before(id), record) })
+    }
+}
+
 /** What a save changed in the realm's judgement: the new problems that refuse it, and how its relations changed. */
 internal data class SaveJudgement(
     val problems: List<ValueProblem>,
@@ -134,8 +153,7 @@ private class SaveJudge(
     private val beforeReads: RealmReads = before.answers.reads(before, work).also { it.changes(LinkJudgements, since = it.revision) }
     private val afterReads: RealmReads = after.answers.reads(after, work)
 
-    private val written: Map<ResourceId, List<ValueLocation>> =
-        changed.mapValues { (id, record) -> changedValueRows(id, before.resources[id], record) }
+    private val written = WrittenRows.of(before.resources::get, changed)
 
     private val contracts: Map<RelationId, RelationContract> =
         (before.catalog.relations + after.catalog.relations).associateBy(RelationContract::id)
@@ -178,7 +196,7 @@ private class SaveJudge(
     private fun beforeRow(key: LinkOccurrenceId): LinkJudgement? =
         if (before.linkSlice(key.location.resource).ownById[key] == null) null else beforeReads.read(LinkJudgements.row(key))
 
-    private fun isWritten(location: ValueLocation): Boolean = written[location.resource].orEmpty().any { location.isWithin(it) }
+    private fun isWritten(location: ValueLocation): Boolean = location in written
 
     /**
      * How the relations changed: the projections the changed verdicts dropped and gained. A two sided link projects from
