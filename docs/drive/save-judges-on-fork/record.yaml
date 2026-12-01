@@ -92,6 +92,34 @@ decided:
       every path (merge and plain advance); the check pass asks the discovery table once what changed and reuses the
       subjects it holds. Never raise a gate. Not now: merging the fork row by row, the cycle check per ancestor
 
+  # Review round 2 (2026-12-01), decided by the maintainer, all for this PR.
+  - id: guards-where-written
+    what: >-
+      a changed link's end is guarded only where the save wrote that row, by the refusal rule's definition of written;
+      the delta guards stay for counterpart rows replay rewrites without an intent naming them (CLEAR on delete)
+  - id: overtaken-before
+    what: >-
+      when before is not the live root, changedLinks reads every link at touched resources instead of the fork's change
+      log; no precondition on callers
+  - id: retry-staged-delete
+    what: a delete during preparation that a commit overtakes is retried as propose retries
+  - id: one-link-judgement
+    what: >-
+      the graph's LinkJudgements is the only link judgement, read through pinned reads of the view's graph: per node for
+      facts, owners, owned and cycle reach; one realm wide fold for replies, publication and search. JudgedSlices, view
+      projections, CapturedAuthoringReads.judge, ResourceProjection.fold, ResourceValueMapper.project and search
+      linksForOwnership go; AuthoringState.links keeps its shape with judged content
+  - id: staged-derived-views
+    what: >-
+      staged states are derived AuthoringViews, each from the previous one, read through the graph; Working, Staged,
+      AuthoringView.staged and saved.staged(...).content go
+  - id: fork-from-fork
+    what: >-
+      measure graph work of one operation at 100, 200 and 400 staged writes; if it grows faster than the writes, build
+      fork from a fork as a general formula graph primitive in this PR, never a second evaluator
+  - id: cloneability-reads
+    what: cloneability records the outside target's form read that picks the counterpart binding
+
 slices:
   - id: list-guards
     status: done
@@ -118,6 +146,30 @@ slices:
       set with findings. features/v1 has the same code but never reported it there, since its pass listed candidates
       before the index marks existed and never reran those roots
 
+  - id: round3-guards-where-written
+    status: done
+    evidence: >-
+      RetypedTargetTest a retype through a third resource commits with the guards the panel sends for set_value (red:
+      missing_expectation at the link holder)
+  - id: round3-overtaken-before
+    status: done
+    evidence: >-
+      RetypedTargetTest a save prepared on an overtaken state is judged against it where it writes what a newer commit
+      wrote (red with the fork log read for any before)
+  - id: round3-cloneability-reads
+    status: done
+    evidence: PreparedOperationLinksTest duplicating relies on the type of each outside resource it links to (red before)
+  - id: round3-staging
+    status: figuring out
+    what: >-
+      retry of a staged delete, one link judgement, staged derived views and fork from a fork wait on a maintainer
+      decision: under a stream of commits a proposal on an older view never finishes (propose retries recursively until
+      the stack overflows), and staging cost is quadratic in the writes
+    evidence: >-
+      a delete prepared while another author commits in a loop: StackOverflowError, 211 frames of SaveJudgement.kt:61;
+      staged delete cost test 43,004, 166,004 and 652,004 graph steps at 100, 200 and 400 writes (judging at finish
+      1,618, 3,218, 6,418); the saved state still lists a link whose target was retyped away from its endpoint
+
 measured:
   - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
     numbers: >-
@@ -139,6 +191,6 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  handback for round 2: design record changes as before and after text, the reply finding explanation, and the review
-  mismatches (skir snapshot not retaken, work item 3 added beyond the plan, a second judging path through
-  ResourceValueMapper.project in CapturedAuthoringReads.judge, cone cleaning stays proportional)
+  maintainer decision on how proposals and staged reads survive commits (snapshot forks, fork from a fork, or bounded
+  retries then the commit lock) before building one link judgement and staged derived views; a broken link that no check
+  walks blocks no publish in a catalog without graph checks
