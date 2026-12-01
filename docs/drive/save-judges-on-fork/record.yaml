@@ -199,6 +199,14 @@ slices:
       base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
       after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
       handoff/fork-model-wip.patch
+  - id: persistent-fork-model
+    status: figuring out
+    evidence: >-
+      handoff/persistent-fork-model.patch: bookkeeping persistent, fork takes it in constant time, advances, forks again;
+      every formula test green, the interleaving property at 3000 iterations and the index property at 900 on new seeds.
+      Realm: merge drops the base's post-fork work; merge only while the base is untouched passes the scaling gates but
+      loses the fork's judging when binding touched the base; routing current view reads through a fork
+      (handoff/route-current-view-through-fork.patch) breaks 7 more realm tests
   - id: link-findings
     status: done
     evidence: >-
@@ -227,6 +235,7 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  maintainer decision on the fork model: a fork that never goes stale on a commit holds only if it learns everything its
-  base's readers say about it before the base moves (resolve its indexes when it is made) and advances only while the
-  base has not moved since; otherwise the base keeps a bounded log of the memos it replaced and rows it re-derived
+  maintainer decision on what a merge does with what the base computed after the fork was made: the persistent fork
+  model (handoff/persistent-fork-model.patch, formula tests green) drops it, and commit binding reads the current view on
+  the base between judge and install, so every commit settles UnboundFormulas whole again (CheckRerunsTest scaling gates
+  200 vs 140 and 2020 vs 820)
