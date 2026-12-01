@@ -7,6 +7,8 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
 import com.typewritermc.types.qualified
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
@@ -75,11 +77,10 @@ val OwnershipClosureCompilerTest by testSuite {
             .map { it.key.source } shouldBe listOf(nested)
     }
 
-    test("missing owned resources block publication") {
-        val result = compileOwnershipClosure(mapOf(pageId to ownershipPageRecord(listOf(missingId))), pageId)
+    test("a missing owned resource blocks publication as a finding on the page that links it") {
+        val blockers = ownershipBlockers(mapOf(pageId to ownershipPageRecord(listOf(missingId))))
 
-        result as ResourceGraphCompileResult.Blocked
-        result.diagnostics.single().code shouldBe "missing_owned_resource"
+        blockers.map { it.code to it.primary } shouldContain ("target_resource_missing" to ValueLocation.of(pageId, ownershipChildPath(0)))
     }
 
     test("a resource two pages own blocks the shard of each, so it is never published twice") {
@@ -121,11 +122,14 @@ val OwnershipClosureCompilerTest by testSuite {
         result.diagnostics.map { it.code to it.primary } shouldBe listOf("unresolved_type" to ValueLocation.of(pageId))
     }
 
-    test("an invalid ownership edge does not block an independent page") {
+    test("a broken ownership link leaves an independent page's shard whole, and is no edge of its own page's shard") {
         val other = ResourceId(value = "other")
         val records = mapOf(pageId to ownershipPageRecord(listOf(missingId)), other to ownershipPageRecord(emptyList()))
 
-        compileOwnershipClosure(records, pageId).shouldBeInstanceOf<ResourceGraphCompileResult.Blocked>()
+        // The link's finding blocks publish; the compiler reads only the links the graph judged whole.
+        (compileOwnershipClosure(records, pageId) as ResourceGraphCompileResult.Success)
+            .shard.facts.edges
+            .shouldBeEmpty()
         val independent = compileOwnershipClosure(records, other) as ResourceGraphCompileResult.Success
         independent.shard.facts.resources
             .map { it.key.source } shouldBe listOf(other)

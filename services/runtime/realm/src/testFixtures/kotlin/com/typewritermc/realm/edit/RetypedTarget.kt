@@ -64,6 +64,9 @@ internal object RetypedTarget {
     /** The declarer's field whose type the target is a box of. */
     val declared = ValueLocation.of(declarer, ValuePath.root.field("value"))
 
+    /** The link field of [holder], where its link to the target sits. */
+    val holderTarget = ValueLocation.of(holder, ValuePath.root.field("target"))
+
     /** The empty link field of [other], a second holder. */
     val otherTarget = ValueLocation.of(other, ValuePath.root.field("target"))
 

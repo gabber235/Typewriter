@@ -65,12 +65,6 @@ internal class OwnershipClosureCompiler(
     context(snapshot: AuthoringView)
     fun compile(root: ResourceId): ResourceGraphCompileResult {
         val projected = snapshot.projection
-        val occurrencesByLocation = snapshot.links.values.associateBy { it.id.location }
-        val relationByEndpoint =
-            snapshot.catalog.relations
-                .flatMap { relation ->
-                    listOf(relation.first.id to relation.id, relation.second.id to relation.id)
-                }.toMap()
         val ownershipEndpoints =
             snapshot.catalog.relations
                 .filter { it.id in ownershipRelations }
@@ -107,31 +101,6 @@ internal class OwnershipClosureCompiler(
             diagnostics +=
                 compilationDiagnostic("multiple_immediate_owners", "Resource ${child.value} has more than one owner.", source = child)
         }
-        diagnostics +=
-            projected.problems
-                .filter { problem ->
-                    problem.location.resource in owned ||
-                        occurrencesByLocation[problem.location]?.target?.resource in owned
-                }.map { problem ->
-                    val occurrence = occurrencesByLocation[problem.location]
-                    val missingOwned =
-                        occurrence != null &&
-                            occurrence.target.resource !in snapshot.resources &&
-                            relationByEndpoint[occurrence.id.endpoint] in ownershipRelations
-                    compilationDiagnostic(
-                        code = if (missingOwned) "missing_owned_resource" else problem.code,
-                        message =
-                            if (missingOwned) {
-                                "Owned resource ${occurrence.target.resource.value} is absent from the captured snapshot."
-                            } else {
-                                "Captured link projection is invalid at ${problem.location.resource.value} ${problem.location.path.text}."
-                            },
-                        severity = DiagnosticSeverity.ERROR,
-                        source = occurrence?.source ?: problem.location.resource,
-                        location = problem.location,
-                        target = occurrence?.target?.resource,
-                    )
-                }
         val projectedEdges =
             projected.projections
                 .filter { projection -> projection.first in owned || projection.second in owned }

@@ -291,8 +291,8 @@ internal data class FormulasOf(
 }
 
 /**
- * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, or
- * its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
+ * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, it
+ * holds a broken link, or its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
  */
 internal data class HoldsContent(
     override val resource: ResourceId,
@@ -302,6 +302,7 @@ internal data class HoldsContent(
     override fun compute(): Boolean =
         reads.read(FormulasOf(resource)).isNotEmpty() ||
             reads.read(FitOf(resource)).isNotEmpty() ||
+            reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty()
 }

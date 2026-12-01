@@ -204,8 +204,11 @@ internal data object LinksInto : IndexTable<RealmEnvironment, LinkOccurrenceId, 
     ): Map<LinkEnd, LinkJudgement> = mapOf(LinkEnd(row.occurrence.target.resource, key.endpoint) to row)
 }
 
-/** The links [resource] holds that do not fit its schema, by occurrence: an added link folds in its own judgement only. */
-internal data class LinkFitOf(
+/**
+ * The links [resource] holds that are broken or do not fit its schema, by occurrence: an added link folds in its own
+ * judgement only.
+ */
+internal data class FaultyLinksOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
     Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, Map<LinkOccurrenceId, LinkJudgement>> {
@@ -217,7 +220,7 @@ internal data class LinkFitOf(
         total: Map<LinkOccurrenceId, LinkJudgement>,
         key: LinkOccurrenceId,
         row: LinkJudgement,
-    ) = if (row.fit == null) total else total + (key to row)
+    ) = if (row.fit == null && row.problem == null) total else total + (key to row)
 
     override fun remove(
         total: Map<LinkOccurrenceId, LinkJudgement>,

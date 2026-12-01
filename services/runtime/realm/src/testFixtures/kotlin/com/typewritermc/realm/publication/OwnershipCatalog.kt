@@ -21,6 +21,8 @@ import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.diagnostic.Diagnostic
+import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
@@ -56,6 +58,16 @@ internal suspend fun compileOwnershipClosure(
             }
         }
     }
+
+/** The error findings that block publishing [resources] saved on the compiler catalog. */
+internal suspend fun ownershipBlockers(resources: Map<ResourceId, AuthoringRecord>): List<Diagnostic> =
+    viewStore(COMPILER_CATALOG.lease(), resources)
+        .use { store ->
+            RealmCheckRuntime(store, UNOBSERVED_TELEMETRY).use { checks ->
+                val acceptance = AuthoringAcceptance(store, checks)
+                acceptance.capture().use { captured -> acceptance.evaluate(captured).findings }
+            }
+        }.filter { it.severity == DiagnosticSeverity.ERROR }
 
 /** The authored location of the page's child link item number [index]. */
 internal fun ownershipChildPath(index: Int) =

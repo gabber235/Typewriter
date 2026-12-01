@@ -2,20 +2,34 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.RetypedTarget.retypeAsThePanelSends
+import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.codes
+import com.typewritermc.realm.testing.errorCodesOn
+import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.shouldBeCommitted
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 
 val RetypedTargetTest by testSuite {
-    test("retyping a link's target through a third resource commits with the panel's guards") {
+    test("retyping a link's target through a third resource commits with the panel's guards, and the broken link blocks publish") {
         RealmFixture.of(RetypedTarget.catalog, RetypedTarget.seed).use { realm ->
             realm.commit(realm.retypeAsThePanelSends()).shouldBeCommitted()
+            realm.blockers() shouldContain Blocker(RetypedTarget.holder.value, "target_resource_type_mismatch")
+        }
+    }
+
+    test("a broken link outside every published unit is a finding on the resource that holds it") {
+        RealmFixture.of(RetypedTarget.catalog, RetypedTarget.seed).use { realm ->
+            realm.commit(RetypedTarget.retypeTo(intUse)).shouldBeCommitted()
+            realm.errorCodesOn(RetypedTarget.holder) shouldBe listOf("target_resource_type_mismatch")
+            realm.errorsOn(RetypedTarget.holder).single().primary shouldBe RetypedTarget.holderTarget
         }
     }
 

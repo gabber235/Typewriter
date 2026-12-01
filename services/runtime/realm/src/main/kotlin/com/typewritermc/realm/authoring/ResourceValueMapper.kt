@@ -766,6 +766,10 @@ private fun occurrenceKey(value: LinkOccurrence): String =
 internal fun Collection<LinkJudgement>.fitInOrder(): List<ValueProblem> =
     filter { it.fit != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.fit }.distinct()
 
+/** The problems of these judgements' broken links, each once, in the order a projection of their links lists them. */
+internal fun Collection<LinkJudgement>.problemsInOrder(): List<ValueProblem> =
+    filter { it.problem != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.problem }.distinct()
+
 /** Sorts by [key] built once per element; the keys serialize paths, which costs too much to repeat on every comparison. */
 internal fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map { key(it) to it }.sortedBy { it.first }.map { it.second }
 
