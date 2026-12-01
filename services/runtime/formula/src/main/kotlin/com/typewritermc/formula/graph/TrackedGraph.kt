@@ -1794,11 +1794,12 @@ class TrackedGraph<E> private constructor(
             since: Long,
         ): Map<K, V?>? = changes(table, prefix, since, frame())
 
+        // Listing is a read: the indexes come up to date first, as for any read, so every row a change reaches is marked.
         override fun <K : Any> mayHaveChanged(
             table: Table<E, K, *>,
             prefix: List<Any>,
             since: Long,
-        ): Set<K>? = mayHaveChanged(table, prefix, since, revision)
+        ): Set<K>? = mayHaveChanged(table, prefix, since, frame().revision)
 
         override fun follow(
             table: Table<E, *, *>,
