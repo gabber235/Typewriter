@@ -394,15 +394,15 @@ void main() {
 
   test("an insert still saves once another author inserted into the same "
       "list", () {
-    final draft = listRecord.edit;
-    draft.insert(
-      itemsAt,
-      skir.ItemId(value: "first"),
-      skir.ListItem(
-        id: skir.ItemId(value: "mine"),
-        value: skir.DataValue.wrapStringValue("mine"),
-      ),
-    );
+    final draft = listRecord.edit
+      ..insert(
+        itemsAt,
+        skir.ItemId(value: "first"),
+        skir.ListItem(
+          id: skir.ItemId(value: "mine"),
+          value: skir.DataValue.wrapStringValue("mine"),
+        ),
+      );
     expect(
       draft,
       savesAfter(
@@ -420,15 +420,15 @@ void main() {
   });
 
   test("an insert is refused once the item it follows was removed", () {
-    final draft = listRecord.edit;
-    draft.insert(
-      itemsAt,
-      skir.ItemId(value: "first"),
-      skir.ListItem(
-        id: skir.ItemId(value: "mine"),
-        value: skir.DataValue.wrapStringValue("mine"),
-      ),
-    );
+    final draft = listRecord.edit
+      ..insert(
+        itemsAt,
+        skir.ItemId(value: "first"),
+        skir.ListItem(
+          id: skir.ItemId(value: "mine"),
+          value: skir.DataValue.wrapStringValue("mine"),
+        ),
+      );
     expect(
       draft,
       refusedAfter(
