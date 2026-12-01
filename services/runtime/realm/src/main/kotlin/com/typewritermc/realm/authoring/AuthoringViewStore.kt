@@ -88,11 +88,11 @@ data class AuthoringView internal constructor(
 
     /**
      * The graph that reads this view, made on first need: names judged here, binding over it and capture evaluation
-     * share it. For a view of the live graph's catalog generation it is a fork of the live graph, valid only at the
-     * revision it started from: once the live graph moves on it would recompute what the live graph learned since, so
-     * the next need forks again, and installing this view merges a valid one into the live graph so that work is not
-     * done again. For a view of another generation it is a graph of its own that shares nothing with the live graph, so
-     * it stays valid for the view's life.
+     * share it. For a view of the live graph's catalog generation it is a fork of the live graph, which keeps answering
+     * the view whatever commits since, until a reset of the live graph; the next need after the live graph moved on forks
+     * again to reuse what the live graph learned, and installing this view merges a current one into the live graph so
+     * that work is not done again. For a view of another generation it is a graph of its own that shares nothing with the
+     * live graph, so it stays valid for the view's life.
      */
     internal val fork = AtomicReference<AuthoringGraph?>()
 }
@@ -363,10 +363,11 @@ interface AuthoringViewStore : AutoCloseable {
     fun pin(work: GraphWork): PinnedReads
 
     /**
-     * The graph that reads exactly [view], starting from the live graph's results where it can: one per view while the
-     * live graph stays at the revision it forked from, and a new one once the live graph moved on; for a view of another
-     * catalog generation, one graph of its own for the view's life. Forking copies nothing, so it costs no graph work;
-     * reads of the graph count theirs on the work they are pinned with.
+     * The graph that reads exactly [view], starting from the live graph's results: one fork per view while the live graph
+     * stays where it forked, and a new one once the live graph moved on, though an earlier one keeps answering; for a
+     * view of another catalog generation, one graph of its own for the view's life. Forking takes the live graph's
+     * bookkeeping in constant time and marks what the view changed; reads of the graph count their work on the work they
+     * are pinned with.
      */
     fun forkAt(view: AuthoringView): AuthoringGraph
 
@@ -486,7 +487,9 @@ class InMemoryAuthoringViewStore(
     override fun forkAt(view: AuthoringView): AuthoringGraph =
         synchronized(lock) {
             val otherGeneration = view.catalog.generation != current.root.catalog.generation
-            // A graph of another generation shares nothing with the live graph, so it stays valid for the view's life.
+            // A fork keeps answering its view whatever commits since, but once the live graph moved on it would compute
+            // for itself what the live graph learned, so the next need forks again to reuse it. A graph of another
+            // generation shares nothing with the live graph, so it stays valid for the view's life.
             view.fork
                 .get()
                 ?.takeIf { otherGeneration || graph.isCurrentFork(it) }

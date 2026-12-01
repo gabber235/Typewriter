@@ -9,7 +9,6 @@ import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.realm.checking.nameFinding
 import com.typewritermc.realm.checking.recount
 import com.typewritermc.realm.checking.rename
@@ -88,7 +87,7 @@ val AuthoringViewStoreTest by testSuite {
             }
         }
     }
-    test("a view no longer current is read through a fork made anew after each install, and still answers that view") {
+    test("a fork of a view keeps answering that view after an install, and the next read of the view forks anew") {
         /** The name stored on [id], read through the graph. */
         data class NameOf(
             val id: ResourceId,
@@ -105,13 +104,10 @@ val AuthoringViewStoreTest by testSuite {
 
                 realm.commit(rename(id, "Saga")).shouldBeCommitted()
 
-                shouldThrow<StaleRevision> { unobserved { first.pin(it).read(NameOf(id)) } }
-                unobserved {
-                    realm.views
-                        .forkAt(earlier.root)
-                        .pin(it)
-                        .read(NameOf(id))
-                } shouldBe "Quest"
+                unobserved { first.pin(it).read(NameOf(id)) } shouldBe "Quest"
+                val second = realm.views.forkAt(earlier.root)
+                (second === first) shouldBe false
+                unobserved { second.pin(it).read(NameOf(id)) } shouldBe "Quest"
             }
         }
     }
