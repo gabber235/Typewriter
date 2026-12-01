@@ -7,6 +7,7 @@ import com.typewritermc.formula.testing.Doubled
 import com.typewritermc.formula.testing.Gate
 import com.typewritermc.formula.testing.ProbeFailure
 import com.typewritermc.formula.testing.QueryBench
+import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.changeRows
@@ -17,6 +18,7 @@ import com.typewritermc.formula.testing.heldOnFirstRun
 import com.typewritermc.formula.testing.onThread
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
+import com.typewritermc.formula.testing.row
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -904,6 +906,84 @@ val TrackedGraphTest by testSuite {
         bench.runs(onB) shouldBe 1
         bench.runs(onA) shouldBe 2
         bench.runs(both) shouldBe 2
+    }
+
+    test("a merge into a base that wrote nothing since the fork was made marks nothing, since the fork already marked what it changed") {
+        val bench = QueryBench()
+        val chain = bench.chain(50, Cell("a"))
+        val base = TrackedGraph(cells("a" to 1))
+        base.read(chain.last())
+        val forked = base.forkWith("a" to 2)
+        // The fork reads only the bottom, so the rest of the chain stays marked in it.
+        forked.read(chain.first()) shouldBe 2
+        val work = GraphWork()
+        base.merge(forked, work) shouldBe true
+        work.counts().dirtied shouldBe 0
+        base.read(chain.last()) shouldBe 51
+        bench.runs(chain.last()) shouldBe 2
+    }
+
+    test(
+        "a merge keeps what the base stored, cleaned, settled and resolved after the fork was made, and marks each of " +
+            "those that read what the fork changed",
+    ) {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val queries = QueryBench()
+        val onB = queries.query("onB") { read(row("b")) ?: 0 }
+        val parity = queries.query("parity") { (read(row("c")) ?: 0) % 2 }
+        val odd = queries.query("odd") { read(parity) == 1 }
+        val both = queries.query("both") { (read(row("a")) ?: 0) + read(onB) }
+        val doubledA = queries.query("doubledA") { read(doubled.row("a")) }
+        val doubledB = queries.query("doubledB") { read(doubled.row("b")) }
+        val threes = queries.query("threes") { read(byValue.row("n3"))?.keys.orEmpty() }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 3, "c" to 1))
+        graph.read(odd)
+        // Unchecked when the fork is made: the base reruns parity to an equal value and finds odd unchanged.
+        graph.changeRows("c" to 3)
+        val forked = graph.forkRows("a" to 3)
+        forked.read(row("a")) shouldBe 3
+        graph.read(onB) shouldBe 3
+        graph.read(odd) shouldBe true
+        graph.read(both) shouldBe 4
+        graph.read(doubledA) shouldBe 2
+        graph.read(doubledB) shouldBe 6
+        graph.read(threes) shouldBe setOf("b", "c")
+        val derived = tables.derived(doubled).size
+        val filed = tables.filed(byValue).size
+        graph.merge(forked) shouldBe true
+        graph.read(onB) shouldBe 3
+        graph.read(odd) shouldBe true
+        graph.read(both) shouldBe 6
+        graph.read(doubledA) shouldBe 6
+        graph.read(doubledB) shouldBe 6
+        graph.read(threes) shouldBe setOf("a", "b", "c")
+        queries.runs(onB) shouldBe 1
+        queries.runs(parity) shouldBe 2
+        queries.runs(odd) shouldBe 1
+        queries.runs(both) shouldBe 2
+        queries.runs(doubledB) shouldBe 1
+        tables.derived(doubled).drop(derived) shouldBe listOf("a")
+        tables.filed(byValue).drop(filed) shouldBe listOf("a")
+    }
+
+    test(
+        "a merge keeps the rows of a table and an index the fork settled in full, without a row the base derived of a source row the fork removed",
+    ) {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 2))
+        val forked = graph.forkRows("b" to null)
+        // Neither graph read the table or the index before, so each settles them in full on its own.
+        forked.read(doubled.rows()) shouldBe mapOf("a" to 2)
+        forked.read(byValue.keys()) shouldBe setOf("n1")
+        graph.read(doubled.rows()) shouldBe mapOf("a" to 2, "b" to 4)
+        graph.read(byValue.keys()) shouldBe setOf("n1", "n2")
+        graph.merge(forked) shouldBe true
+        graph.read(doubled.rows()) shouldBe mapOf("a" to 2)
+        graph.read(byValue.keys()) shouldBe setOf("n1")
     }
 
     test("a fork is not merged once the base moved on, and the base keeps its own state") {
