@@ -76,7 +76,6 @@ internal class AuthoringPlanningSession(
     val baseline: AuthoringView,
     private val invocationId: String,
 ) {
-    val planner = AuthoringMutationPlanner(baseline)
     private val staged = baseline.resources.toMutableMap()
 
     /** The catalog over what is staged now, with its bindings: an earlier write's declarations are visible to the next one. */
@@ -94,11 +93,7 @@ internal class AuthoringPlanningSession(
     fun deleteAll(ids: List<ResourceId>) {
         val deletion = ids.distinct().map { EditIntent.createDeleteResource(id = it) }
         val problems =
-            planner.replayStaged(
-                staged,
-                removed,
-                PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = deletion),
-            )
+            replayStaged(PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = deletion))
         if (problems.isNotEmpty()) throw AuthoringPlanRejected(problems)
         emitted += deletion
     }
@@ -201,7 +196,7 @@ internal class AuthoringPlanningSession(
             }
         // Commit normalizes formula references and drops declarations nothing reaches any more, so the staged graph is
         // compared after the same rules.
-        val normalized = resources.toMutableMap().also { planner.normalize(it, baseline.resources) }
+        val normalized = resources.toMutableMap().also { normalize(it, baseline.resources) }
         val expected =
             normalized.mapValues { (id, record) ->
                 if (baseline.resources[id] !=
@@ -218,10 +213,16 @@ internal class AuthoringPlanningSession(
 
     private fun emit(intent: EditIntent) {
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = listOf(intent))
-        val problems = planner.replayStaged(staged, removed, edit)
+        val problems = replayStaged(edit)
         if (problems.isNotEmpty()) throw AuthoringPlanRejected(problems)
         emitted += intent
     }
+
+    /** Replays [edit] on what is staged, counting the graph reads a deletion makes as preparation work. */
+    private fun replayStaged(edit: PreparedEdit): List<ValueProblem> =
+        baseline.answers.counting(GraphOperation.PREPARATION) { work ->
+            AuthoringMutationPlanner(baseline, work).replayStaged(staged, removed, edit)
+        }
 
     private fun connection(intent: ConnectIntent) {
         val source = intent.source

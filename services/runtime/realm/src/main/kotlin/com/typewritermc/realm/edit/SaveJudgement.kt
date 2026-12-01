@@ -47,21 +47,33 @@ internal sealed interface Proposal {
 
 /**
  * Replays [edit], then [repairs], on this saved view, and judges the result on a graph fork of it ([judgeSave]),
- * counting the graph work under [operation]. A refused proposal closes the view it made.
+ * counting the graph work of both under [operation]. A refused proposal closes the view it made.
  */
 internal fun AuthoringView.propose(
     edit: PreparedEdit,
     operation: GraphOperation,
     repairs: List<EditIntent> = emptyList(),
+): Proposal =
+    try {
+        answers.counting(operation) { work -> propose(edit, repairs, work) }
+    } catch (_: StaleRevision) {
+        // A commit overtook the graph reads a deletion made in replay: replay again on the graph it left.
+        propose(edit, operation, repairs)
+    }
+
+private fun AuthoringView.propose(
+    edit: PreparedEdit,
+    repairs: List<EditIntent>,
+    work: GraphWork,
 ): Proposal {
     val replayed =
-        when (val replay = AuthoringMutationPlanner(this).replay(edit, repairs)) {
+        when (val replay = AuthoringMutationPlanner(this, work).replay(edit, repairs)) {
             is Replay.Refused -> return Proposal.Refused(replay.problems)
             is Replay.Replayed -> replay
         }
     val proposed = derived(replayed.resources, replayed.removed, catalog.retain())
     try {
-        val judgement = answers.counting(operation) { work -> judgeSave(this, proposed, replayed.resources, work) }
+        val judgement = judgeSave(this, proposed, replayed.resources, work)
         if (judgement.problems.isNotEmpty()) {
             proposed.catalog.close()
             return Proposal.Refused(judgement.problems)

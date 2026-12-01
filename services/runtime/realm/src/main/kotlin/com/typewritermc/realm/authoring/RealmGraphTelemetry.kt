@@ -16,6 +16,9 @@ enum class GraphOperation(
     /** Judging the links and values a previewed edit changes, as a commit would judge them. */
     PREVIEW_JUDGE("preview.judge"),
 
+    /** Replaying the writes an operation stages while it prepares: what a deletion among them reaches. */
+    PREPARATION("preparation"),
+
     /** Judging the links and values a caller's unsaved overlay changes, before an operation reads it. */
     OVERLAY_JUDGE("overlay.judge"),
 
