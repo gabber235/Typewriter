@@ -117,8 +117,7 @@ internal fun CapturedAuthoringReads.judge(
 
 /**
  * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
- * occurrence's own value and forms are observed, the occurrence stored at its opposite is read through [oppositeAt], and
- * whether its holder's structure fits is read through the recorder, only for a link its holder's type has no slot for.
+ * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
  */
 internal fun CapturedAuthoringReads.judgeLink(
     occurrence: LinkOccurrence,
