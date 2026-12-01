@@ -51,8 +51,7 @@ pieces:
     taught: >-
       a delete whose cascade target gains a link from the target's own field is caught only by the recorded read, since
       the owner's record stays as it was; a delete whose far end gains a link the delete must clear is refused as
-      missing_expectation, which was already so. A plain list insert still guards the whole list (authoring writes open
-      item 8), so only prepared operations get the item guard today
+      missing_expectation, which was already so
     evidence: >-
       PreparedOperationLinksTest rows: moving into an owner another author adds a member to, moving while an unrelated
       relation changes, deleting a resource refused after a new owned child; CloneAndMoveTest duplicate while an
@@ -79,7 +78,45 @@ decided:
       drop the whole collection guard for a link inside an item (an insert guards only its after anchor); two authors
       adding members to one page both commit
 
-slices: []
+  - id: list-guards
+    what: >-
+      build authoring writes open item 8 in this PR: list operations guard only the items they name through one general
+      EditExpectation.exists (replacing resource_exists), realm and panel together
+  - id: no-structurally-valid
+    what: >-
+      delete StructurallyValid and endpoint_location_not_declared; a property beside FitPropertyTest guards the shape walk
+      and the slot walk from drifting; merging the two walks is a separate PR after #591
+  - id: marks-before-listing
+    what: >-
+      when a revision becomes current, everything that may differ is marked before anything can list or read it, on
+      every path (merge and plain advance); the check pass asks the discovery table once what changed and reuses the
+      subjects it holds. Never raise a gate. Not now: merging the fork row by row, the cycle check per ancestor
+
+slices:
+  - id: list-guards
+    status: done
+    evidence: >-
+      RealmStructureTest two authors inserting into one list both commit (red before), an insert after a removed anchor
+      is refused and changes nothing; panel authoring_edit_test an insert still saves once another author inserted into
+      the same list (red on the whole list guard), an insert is refused once the item it follows was removed
+  - id: one-judgement
+    status: done
+    what: >-
+      judgeSave owns the misfiled declaration rule for commit, preview and overlay; an operation's origin reads through
+      RelationReads.observe; a delete reads what it cascades through and is restricted by from the graph's link
+      judgement (LinkJudgements and LinksInto) on the saved graph, or on a fork of the staged state once earlier intents
+      changed it, so StagedLinks is gone and a staged view's slices come from LinkSlices.after
+  - id: marks-before-listing
+    status: done
+    evidence: >-
+      WatchTest a watch names a row an index change reaches before anything read the new revision, after an advance or
+      a merge (red before); CheckPassCostTest the pass after a leaf add reads the same at chains of 100 and 400 (152
+      against 452 before)
+    taught: >-
+      the reply's finding set after a leaf add is real: the chain measurement links five children to one end of a one
+      to one relation, so the root and then the leaf hold first_endpoint_cardinality_exceeded, and the reply lists every
+      set with findings. features/v1 has the same code but never reported it there, since its pass listed candidates
+      before the index marks existed and never reran those roots
 
 measured:
   - what: cargo xtask check realm-scale on 3a80a27 and on features/v1 (d451ddb4a), same machine, medians of five
