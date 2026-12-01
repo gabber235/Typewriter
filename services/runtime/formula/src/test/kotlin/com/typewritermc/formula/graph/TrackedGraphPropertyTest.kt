@@ -6,6 +6,8 @@ import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.forkWith
+import com.typewritermc.formula.testing.mergesAfterStaging
+import com.typewritermc.formula.testing.mergesFirstOfMany
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -187,69 +189,5 @@ val TrackedGraphPropertyTest by testSuite {
         advancing.set(false)
         readers.forEach { it.join() }
         wrong.shouldBeEmpty()
-    }
-}
-
-/**
- * Forks a used graph, lets the fork stage changes while the base and the fork read queries in any interleaving, merges,
- * and checks that the base and the merged fork answer as fresh graphs, also after changes that follow.
- */
-private fun mergesAfterStaging(seed: Long) {
-    val random = Random(seed)
-    val generated = GeneratedGraph(random)
-    val base = generated.usedGraph(random)
-    if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
-    val forked = base.forkWith(*generated.changes(random).toTypedArray())
-    repeat(random.nextInt(4)) {
-        if (random.nextBoolean()) forked.change(*generated.changes(random).toTypedArray())
-        val order =
-            generated.queries.indices
-                .filter { random.nextInt(3) != 0 }
-                .shuffled(random)
-        for (index in order) {
-            val graph = if (random.nextBoolean()) forked else base
-            generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
-        }
-    }
-    base.merge(forked) shouldBe true
-    // The merged fork still answers its environment, read in any order with the base.
-    val order = (generated.queries.indices.map { it to true } + generated.queries.indices.map { it to false }).shuffled(random)
-    for ((index, fromFork) in order) {
-        val graph = if (fromFork) forked else base
-        generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
-    }
-    repeat(3) {
-        base.change(*generated.changes(random).toTypedArray())
-        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
-    }
-}
-
-/**
- * Makes several forks of one revision, reads them and the base in any interleaving, merges each in turn (only the first
- * takes effect, the base advances to the others), and checks the base against a fresh graph after each.
- */
-private fun mergesFirstOfMany(seed: Long) {
-    val random = Random(seed)
-    val generated = GeneratedGraph(random)
-    val base = generated.usedGraph(random)
-    if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
-    val forks = List(random.nextInt(2, 5)) { base.forkWith(*generated.changes(random).toTypedArray()) }
-    val order =
-        (forks.indices.flatMap { fork -> generated.queries.indices.map { fork to it } } + generated.queries.indices.map { -1 to it })
-            .filter { random.nextInt(3) != 0 }
-            .shuffled(random)
-    for ((fork, index) in order) {
-        val graph = if (fork < 0) base else forks[fork]
-        generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
-    }
-    forks.forEachIndexed { position, forked ->
-        val merged = base.merge(forked)
-        merged shouldBe (position == 0)
-        if (!merged) base.advance(forked.cells, (base.cells.keys + forked.cells.keys).mapTo(hashSetOf()) { Cell(it) })
-        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
-    }
-    repeat(2) {
-        base.change(*generated.changes(random).toTypedArray())
-        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
     }
 }
