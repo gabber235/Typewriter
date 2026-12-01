@@ -200,6 +200,91 @@ slices:
       after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
       handoff/fork-model-wip.patch
   - id: persistent-fork-model
+    status: done
+    evidence: >-
+      623f8bcb14: bookkeeping persistent, a fork takes it in constant time and never goes stale on a commit, a merge
+      replays the fork onto the base as it is now (marks over the base's edges, the fork's rows and filings against the
+      base's, sources first, then the fork's stored results). TrackedGraphPropertyTest merge after staged changes with
+      base reads in between (red on the swap merge), the seeded group cleaning case; all formula tests and every realm
+      test green, CheckRerunsTest scaling gates pass unchanged. ddfed52ed0: a view's fork keeps answering after an
+      install; the next need still forks again (without that, AuthoringViewStoreTest capture evaluation computes 8 and
+      FormulaReferencesTest 760 instead of 0)
+  - id: link-findings
+    what: >-
+      every broken link is a content finding: the check pass reports every link problem from the graph's link
+      judgements as an error content finding, so authors always see it and it blocks publish, wherever the link is; one
+      source for link problems
+
+slices:
+  - id: list-guards
+    status: done
+    evidence: >-
+      RealmStructureTest two authors inserting into one list both commit (red before), an insert after a removed anchor
+      is refused and changes nothing; panel authoring_edit_test an insert still saves once another author inserted into
+      the same list (red on the whole list guard), an insert is refused once the item it follows was removed
+  - id: one-judgement
+    status: done
+    what: >-
+      judgeSave owns the misfiled declaration rule for commit, preview and overlay; an operation's origin reads through
+      RelationReads.observe; a delete reads what it cascades through and is restricted by from the graph's link
+      judgement (LinkJudgements and LinksInto) on the saved graph, or on a fork of the staged state once earlier intents
+      changed it, so StagedLinks is gone and a staged view's slices come from LinkSlices.after
+  - id: marks-before-listing
+    status: done
+    evidence: >-
+      WatchTest a watch names a row an index change reaches before anything read the new revision, after an advance or
+      a merge (red before); CheckPassCostTest the pass after a leaf add reads the same at chains of 100 and 400 (152
+      against 452 before)
+    taught: >-
+      the reply's finding set after a leaf add is real: the chain measurement links five children to one end of a one
+      to one relation, so the root and then the leaf hold first_endpoint_cardinality_exceeded, and the reply lists every
+      set with findings. features/v1 has the same code but never reported it there, since its pass listed candidates
+      before the index marks existed and never reran those roots
+
+  - id: round3-guards-where-written
+    status: done
+    evidence: >-
+      RetypedTargetTest a retype through a third resource commits with the guards the panel sends for set_value (red:
+      missing_expectation at the link holder)
+  - id: round3-overtaken-before
+    status: done
+    evidence: >-
+      RetypedTargetTest a save prepared on an overtaken state is judged against it where it writes what a newer commit
+      wrote (red with the fork log read for any before)
+  - id: round3-cloneability-reads
+    status: done
+    evidence: PreparedOperationLinksTest duplicating relies on the type of each outside resource it links to (red before)
+  - id: round3-staging
+    status: figuring out
+    what: >-
+      retry of a staged delete, one link judgement, staged derived views and fork from a fork wait on a maintainer
+      decision: under a stream of commits a proposal on an older view never finishes (propose retries recursively until
+      the stack overflows), and staging cost is quadratic in the writes
+    evidence: >-
+      a delete prepared while another author commits in a loop: StackOverflowError, 211 frames of SaveJudgement.kt:61;
+      staged delete cost test 43,004, 166,004 and 652,004 graph steps at 100, 200 and 400 writes (judging at finish
+      1,618, 3,218, 6,418); the saved state still lists a link whose target was retyped away from its endpoint
+
+  - id: round3-fork-never-stale
+    status: figuring out
+    tries:
+      - try: >-
+          fork reads base results by what they read (a base result settled or input changed after the fork is refused,
+          revisions the fork takes from the base capped at the fork point), fork advance walks the base's readers to
+          drop what the change reaches
+        status: dropped
+        reason: >-
+          the fork relies on what base memos read as of the fork: results it reads as they are, and rows of derived
+          tables it copied. Once the base replaces such a memo, its readers no longer show those reads, so a later walk
+          over them misses results and rows the fork's change reaches. Results the fork holds are checkable (the base
+          marked or replaced them: drop them); copied rows are not, short of looking at every copied row
+    evidence: >-
+      differential property tests (fork and base move in any interleaving, every read equals a fresh graph) found and
+      pinned five fork faults with example tests, all red before their fix; still red: a copied derived row after the
+      base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
+      after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
+      handoff/fork-model-wip.patch
+  - id: persistent-fork-model
     status: figuring out
     evidence: >-
       handoff/persistent-fork-model.patch: bookkeeping persistent, fork takes it in constant time, advances, forks again;
@@ -235,7 +320,8 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  maintainer decision on what a merge does with what the base computed after the fork was made: the persistent fork
-  model (handoff/persistent-fork-model.patch, formula tests green) drops it, and commit binding reads the current view on
-  the base between judge and install, so every commit settles UnboundFormulas whole again (CheckRerunsTest scaling gates
-  200 vs 140 and 2020 vs 820)
+  maintainer decision on the StaleRevision retries in readIn, propose and judgeSave: they guard live graph pins of the
+  current view, which still go stale on a commit. Routing every view read through a never stale fork removes them but
+  costs PlanningScaleTest judge 1667 to 3267, OperationObservationTest overlay 3450 to 13650, FormulaReferencesTest 0
+  to 760 and loses publication check reuse; the alternative reads once through the view's fork when its live pin went
+  stale. Likewise forkAt keeps forking again once the live graph moved, so a view reuses the live graph's later work
