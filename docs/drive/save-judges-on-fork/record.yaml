@@ -119,18 +119,26 @@ slices:
       before the index marks existed and never reran those roots
 
 measured:
-  - what: cargo xtask check realm-scale on 3a80a27 and on features/v1 (d451ddb4a), same machine, medians of five
+  - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
     numbers: >-
-      seeded realm graph work per commit at 500 and 1000 names: value edit 498 (495), added 576 (571), renamed 199
-      (199), removed 348 (373), one broken formula 500 (491), twenty broken 538 (529), break one 627 (614), break
-      nineteen more 11,155 (10,944). Chain: label edit 46 (42), added under the root 234 (225), added under the leaf
-      43,739 (40,230) at 5k and 178,398 (160,230) at 20k against the 180,000 gate; bytes per resource 8,354 (8,374);
-      100k chain 82.8 s (83.1 s); churn keeps 3.28 MB per round (3.09)
+      seeded realm graph work per commit at 500 and 1000 names: value edit 494 (495), added 566 (571), renamed 198
+      (199), removed 382 (373), one broken formula 496 (491), twenty broken 534 (529), break one 607 (614), break
+      nineteen more 10,761 (10,944); reply work the same as features/v1 on every seeded row. Chain: label edit 45 (42),
+      added under the root 223 (225), added under the leaf 38,729 (40,230) at 5k and 158,388 (160,230) at 20k against
+      the 180,000 gate, reply work 1,501 and 1,842 (0); bytes per resource 8,306 (8,374); 100k chain 85.5 s (83.1 s);
+      churn keeps 3.22 MB per round (3.09)
     taught: >-
-      the leaf add costs 9 to 11 percent more: the commit's merge now marks the chain's cone (commit dirtied 20,016,
-      before 6), so the reply right after it judges the outdated finding sets (1,501 steps, about 1.2 KB of findings)
-      and the pass reads about 5,000 rows more, where features/v1 marked during the pass after the reply. Deterministic
-      (178,335 to 178,400), 0.9 percent under the 20k gate
+      once listing what may have changed brings indexes up to date first and the pass asks discovery once, the leaf add
+      costs about 4 percent less than features/v1 (round 1 was 9 to 11 percent more). The commit still dirties the
+      chain's cone (20,028 at 5k) and the pass cleans it (18,508), which stays proportional to the chain as on
+      features/v1; the pass's own reads are flat (65 at both lengths). The reply work is the real
+      first_endpoint_cardinality_exceeded finding set (see marks-before-listing)
+  - what: round 1, cargo xtask check realm-scale on 3a80a27, same base
+    numbers: >-
+      leaf add 43,739 at 5k and 178,398 at 20k; label edit 46; root add 234; removed element 348; bytes per resource
+      8,354; churn 3.28 MB per round
 
 next: >-
-  handback: PR body, decisions to raise (plain list inserts still guard the whole list, leaf add headroom)
+  handback for round 2: design record changes as before and after text, the reply finding explanation, and the review
+  mismatches (skir snapshot not retaken, work item 3 added beyond the plan, a second judging path through
+  ResourceValueMapper.project in CapturedAuthoringReads.judge, cone cleaning stays proportional)
