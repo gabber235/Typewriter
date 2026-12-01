@@ -80,7 +80,8 @@ internal fun normalize(
  * Broken structure (more or fewer owners than one, link counts past an endpoint's cardinality, cycles, a missing or
  * second realm root or section) is never refused: it is a content finding that blocks publish, so fixing structure may
  * pass through a state more broken than the one it started from. Expectation comparison and persistence belong to
- * [RealmAuthoringOwner], outside this pure planner.
+ * [RealmAuthoringOwner], outside this planner. Replay reads the realm's graph only where a deletion decides what it
+ * cascades through or is restricted by, which it reads from the graph's link judgement of the staged state.
  */
 internal class AuthoringMutationPlanner(
     private val saved: AuthoringView,
