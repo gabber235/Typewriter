@@ -134,6 +134,8 @@ internal class RealmGraphFacts(
             if (relation.id !in owning && source.id.endpoint != relation.first.id) return@forEach
             val opposite = if (source.id.endpoint == relation.first.id) relation.second.id else relation.first.id
             val record = relations.resources[source.target.resource] ?: return@forEach
+            // Which slot holds the other end follows the outside resource's type.
+            relations.observeForm(source.target.resource)
             val binding = ResourceValueMapper.counterpartBinding(opposite, source.target.resource, record, catalog.checked)
             if (binding is CounterpartBinding.Scalar) {
                 relations.reads.observeInput(InputIdentity.Value(binding.location))

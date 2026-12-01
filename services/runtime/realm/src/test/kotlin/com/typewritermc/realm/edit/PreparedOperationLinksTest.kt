@@ -1,17 +1,22 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.of
 import com.typewritermc.operations.Cloneability
 import com.typewritermc.realm.edit.PreparedOperationCase.LinkChange
+import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.catalog.RelationDeletePolicy
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 val PreparedOperationLinksTest by testSuite {
@@ -201,6 +206,24 @@ val PreparedOperationLinksTest by testSuite {
             test("${case.operation}: when ${far.name} before the confirm, the confirm still commits") {
                 case.confirmAfter(far).response.shouldBeCommitted()
             }
+        }
+    }
+
+    // Whether a copy can keep an outside link follows the slot the outside resource's type gives the link's other end.
+    test("asking whether a resource can be duplicated relies on the type of each outside resource it links to") {
+        val seed = mapOf(subject to node(first = link(PAIR_FIRST, holder)), holder to holder())
+        RealmFixture.of(nodeCatalog(pairRelation()), seed).use { realm ->
+            val prepared =
+                realm.asUser("author").operate(listOf(subject)) {
+                    check(cloneabilityOf(listOf(subject).toResourceIds()) == Cloneability.Allowed)
+                    checkedSet(at(subject, "label"), DataValue.StringValueWrapper("copyable"))
+                }
+
+            prepared.expectations shouldContainAll
+                listOf(
+                    EditExpectation.createExists(at = ValueLocation.of(holder), expected = true),
+                    EditExpectation.createConfiguration(at = ValueLocation.of(holder), expected = holder().configuration),
+                )
         }
     }
 }
