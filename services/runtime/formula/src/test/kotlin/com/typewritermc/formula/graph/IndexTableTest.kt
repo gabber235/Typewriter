@@ -178,4 +178,27 @@ val IndexTableTest by testSuite {
             agreesWithFreshComputation(random, names, parts)
         }
     }
+
+    test("a fork that first reads after its base moved sees an index change through a row its base derived otherwise since") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { key, row -> if (key.startsWith("el")) mapOf("n$row" to row) else emptyMap() }
+        // A row of s reads how many rows file under n1, but only while its own value is not 0.
+        val sized =
+            tables.each("sized", CellTable, covers = { key, _ -> key.startsWith("s") }) { _, row ->
+                if (row ==
+                    0
+                ) {
+                    0
+                } else {
+                    read(byValue.row("n1"))?.size ?: 0
+                }
+            }
+        val base = TrackedGraph(cells("s/a" to 1, "el/1" to 1))
+        base.read(sized.rows()) shouldBe mapOf("s/a" to 1)
+        val forked = base.forkRows("el/2" to 1)
+        // The base derives s/a again after the fork was made, from a value that reads no index row.
+        base.changeRows("s/a" to 0)
+        base.read(sized.rows()) shouldBe mapOf("s/a" to 0)
+        forked.read(sized.rows()) shouldBe mapOf("s/a" to 2)
+    }
 }

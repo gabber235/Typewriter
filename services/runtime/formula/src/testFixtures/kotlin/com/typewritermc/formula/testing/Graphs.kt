@@ -330,7 +330,9 @@ fun <T> freshComputation(
 
 /**
  * Changes rows named by [names] at random, forks the graph, reads [parts] in the base and the fork in any order, merges
- * the fork and changes rows again, and checks after each step that every part read equals a fresh computation.
+ * the fork and changes rows again, forks again while the base and the fork both change rows, forks once more and merges
+ * that fork after it staged several changes while the base read, and checks after each step that every part read
+ * equals a fresh computation.
  */
 fun agreesWithFreshComputation(
     random: Random,
@@ -362,6 +364,39 @@ fun agreesWithFreshComputation(
     outcomes(forked) shouldBe fresh(forked)
     outcomes(graph) shouldBe fresh(graph)
     graph.merge(forked) shouldBe true
+    outcomes(graph) shouldBe fresh(graph)
+    graph.changeRows(*changes().toTypedArray())
+    outcomes(graph) shouldBe fresh(graph)
+    // A second fork while the base commits and the fork stages its own changes, in any interleaving.
+    val staging = graph.forkRows(*changes().toTypedArray())
+    repeat(6) {
+        when (random.nextInt(3)) {
+            0 -> {
+                graph.changeRows(*changes().toTypedArray())
+            }
+
+            1 -> {
+                staging.changeRows(*changes().toTypedArray())
+            }
+
+            else -> {}
+        }
+        repeat(2) {
+            val reader = if (random.nextBoolean()) graph else staging
+            val some = readers.filter { random.nextInt(3) == 0 }
+            some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+        }
+    }
+    outcomes(staging) shouldBe fresh(staging)
+    // A last fork that stages several changes while only the base reads, which then merges onto what the base read.
+    val last = graph.forkRows(*changes().toTypedArray())
+    repeat(4) {
+        if (random.nextBoolean()) last.changeRows(*changes().toTypedArray())
+        val reader = if (random.nextBoolean()) graph else last
+        val some = readers.filter { random.nextInt(3) == 0 }
+        some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+    }
+    graph.merge(last) shouldBe true
     outcomes(graph) shouldBe fresh(graph)
     graph.changeRows(*changes().toTypedArray())
     outcomes(graph) shouldBe fresh(graph)

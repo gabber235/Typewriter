@@ -77,13 +77,31 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
 
 ## Forks
 
-- A fork is a separate graph at an environment one revision past its base, valid only while the base stays at that
-  revision; then every read of the fork throws `StaleRevision`.
-- Making a fork marks its **cone**: the base results that read the changed inputs. It copies nothing. A base result
-  outside the cone without dirty edges is read as it is; any other is copied into the fork and cleaned there. The base
-  is never marked by a fork.
-- `merge(fork)` makes the fork's revision the base's next one, marks what the fork's changes reach, and keeps every
-  result the fork computed.
+- **Persistent bookkeeping.** Memos, the reverse index, the dirty marks, change revisions, settled and resolved table
+  rows and which tables derive from which are persistent values the graph swaps under its lock. An edge is immutable;
+  a mark is the edge's membership in the graph's set of marked edges.
+- A fork is a separate graph at an environment one revision past its base. Making it takes the base's bookkeeping as it
+  stands, in constant time, and marks what the changed inputs reach, as an advance does. From then on each goes its own
+  way: the base advancing never touches the fork, the fork advances on its own (one staging fork per operation advances
+  per staged write) and can be forked again, and the base keeps no record of its forks.
+- A fork recomputes what it reads that its base computed only after the fork was made.
+- Only a reset of the base, or of a graph it was forked from, makes the fork's reads throw `StaleRevision`.
+- A fork's change log holds its own changes; `changes` adds the base's log up to the revision the fork was made at.
+- A fork keeps a **journal** of what it wrote: the inputs its advances changed, the derived rows and index filings it
+  committed, the tables it found over a source, and the results it stored or found unchanged.
+- `merge(fork)`, when the base is still at the revision `r` the fork was made at and was not reset, replays the fork
+  onto the base as it is now, so the base ends as if it had advanced to the fork's environment itself and then computed
+  the fork's results. Base entries are statements about `r` and survive only through that advance; fork entries enter
+  only as stored results and rows:
+  1. the inputs the fork changed are marked as an advance marks them, over every edge the base holds now, also the ones
+     it added after the fork was made;
+  2. each derived row and index filing the fork holds as current, and each the base has pending, is committed against
+     the base's own rows, sources first, marking the readers of each that differs; a table or index the base never
+     settled takes the fork's state as it is;
+  3. each result the fork stored or found unchanged and still holds as current takes the base's place;
+  4. the base takes the fork's revision and environment.
+- Until a fork read at its last revision, its indexes have not filed what that revision changed, so a merge leaves
+  whatever reads an index to the base. A fork not at its base's revision is not merged; the base advances instead.
 
 ## Failures
 

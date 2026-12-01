@@ -1,8 +1,10 @@
 package com.typewritermc.formula.graph
 
 import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.PersistentSet
+import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentHashMapOf
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.collections.immutable.persistentHashSetOf
 import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -147,44 +149,41 @@ data class GraphLimits(
 class TrackedGraph<E> private constructor(
     initial: Snapshot<E>,
     private val limits: GraphLimits,
-    /** The graph this one was forked from, read through for what the fork's overlay does not reach; null for a root. */
-    private val base: ForkBase<E>?,
+    /** Where this graph was forked from, for its base's log, its staleness and a merge; null for a root. */
+    private val origin: Origin<E>?,
+    book: Book<E>?,
 ) {
     constructor(
         environment: E,
         limits: GraphLimits = GraphLimits(),
-    ) : this(Snapshot(FIRST_REVISION, environment), limits, null)
+    ) : this(Snapshot(FIRST_REVISION, environment), limits, null, null)
 
-    /** Every result and the edges it read, by key. A fork holds only its own. */
-    private val memos = HashMap<GraphKey<*>, Memo>()
+    /** Every result and the edges it read, by key. */
+    private var memos: PersistentMap<GraphKey<*>, Memo> = persistentHashMapOf()
 
     /** The edges that read each key, so an advance finds what a change reaches without looking at anything else. */
-    private val readers = Readers()
+    private var readers = Readers()
 
-    /** How many dirty edges each key has; a key missing here has none. */
-    private val dirty = HashMap<GraphKey<*>, Int>()
+    /** The edges an advance reached since their reader last ran or was found unchanged. */
+    private var marked: PersistentSet<Edge> = persistentHashSetOf()
+
+    /** How many marked edges each key has; a key missing here has none. */
+    private var dirty: PersistentMap<GraphKey<*>, Int> = persistentHashMapOf()
 
     /** Results that are rerun at every revision a reader needs them: failures, and group members whose reads are partial. */
-    private val volatiles = HashSet<GraphKey<*>>()
+    private var volatiles: PersistentSet<GraphKey<*>> = persistentHashSetOf()
 
-    /**
-     * The revision at which each input last read differently and each derived part last changed; a key missing here never
-     * changed, or for a fork, did not change in it.
-     */
-    private val partChangedAt = HashMap<GraphKey<*>, Long>()
+    /** The revision at which each input last read differently and each derived part last changed; a key missing here never changed. */
+    private var partChangedAt: PersistentMap<GraphKey<*>, Long> = persistentHashMapOf()
 
-    /**
-     * The store [sequence] at which each derived table last settled rows or each index last resolved them. A table settles
-     * within a revision too, rows still pending, so a fork made earlier in that revision tells by this whether a result
-     * over the table was stored from rows the fork may derive otherwise.
-     */
-    private val settledSequence = HashMap<Table<E, *, *>, Long>()
+    /** The rows each derived table settled at. */
+    private var settled: PersistentMap<EachTable<E, *, *, *>, Settled> = persistentHashMapOf()
 
-    /** The rows each derived table settled at. A fork holds the tables it read, copied from its base when first read. */
-    private val settled = HashMap<EachTable<E, *, *, *>, Settled>()
+    /** The rows each index resolved at. */
+    private var indexed: PersistentMap<IndexTable<E, *, *, *, *>, Resolved> = persistentHashMapOf()
 
-    /** The rows each index resolved at. A fork holds a copy of every index of its base, resolved when it was made. */
-    private val indexed = HashMap<IndexTable<E, *, *, *, *>, Resolved>()
+    /** The derived tables and indexes each table is the source of, once they settled, so a change of a source row reaches them. */
+    private var tablesOver: PersistentMap<Table<E, *, *>, PersistentSet<Table<E, *, *>>> = persistentHashMapOf()
 
     /** The revision every index was last resolved at; a read at a newer revision resolves them first. */
     @Volatile
@@ -193,23 +192,17 @@ class TrackedGraph<E> private constructor(
     /** Held while this graph resolves its indexes at a revision. */
     private val resolveLock = Any()
 
-    /** What resolving its indexes changed in a fork, for the base that merges it to mark. */
-    private val resolvedChanges = ArrayList<DerivedChanges<E>>()
-
-    /** The derived tables and indexes each table is the source of, once they settled, so a change of a source row reaches them. */
-    private val tablesOver = HashMap<Table<E, *, *>, MutableSet<Table<E, *, *>>>()
-
-    /** Which rows of each table changed when, for [QueryReads.changes]. A fork logs only its own changes. */
+    /**
+     * Which rows of each table changed when, for [QueryReads.changes]. A fork logs only its own changes and reads the rest
+     * from the graph it was forked from, up to where it was forked.
+     */
     private val logs = HashMap<Table<E, *, *>, ChangeLog>()
 
-    /**
-     * The oldest revision every log still answers from: when the graph was made or last reset. A fork's own log holds all
-     * of its one revision, so its base alone decides how far back the fork answers.
-     */
-    private var logFloor = if (base == null) initial.revision else Long.MIN_VALUE
+    /** The oldest revision every log still answers from: when the graph was made or last reset. A fork's own log holds all of its revisions. */
+    private var logFloor = if (origin == null) initial.revision else Long.MIN_VALUE
 
-    /** Rises with every memo stored or cleaned, so a fork tells results it saw when it was made from later ones. */
-    private var sequence = 0L
+    /** What a fork wrote since it was made, which a merge replays onto its base; null for a root. */
+    private val journal: Journal<E>? = if (origin == null) null else Journal()
 
     /** The query each read is cleaning or computing now, so a second read of it at the same revision waits for the first. */
     private val flights = HashMap<Query<E, *>, Flight>()
@@ -217,7 +210,11 @@ class TrackedGraph<E> private constructor(
     /** The flight each read waits for, so a wait that would close a cycle of waits is never taken. */
     private val waiting = HashMap<RunningQueries, Flight>()
 
-    /** Guards every map above, [sequence], and every swap of [state] and [resets]. Never held while a query runs. */
+    /**
+     * Guards every swap of the bookkeeping above, of [state] and of [resets]. Never held while a query runs. The
+     * bookkeeping is persistent, so a fork takes all of it as it stands in constant time and neither graph sees what the
+     * other does afterwards.
+     */
     private val maps = Any()
 
     /** How often this graph was reset, so a fork knows when what it started from is gone. */
@@ -228,44 +225,46 @@ class TrackedGraph<E> private constructor(
     @Volatile
     private var state: Snapshot<E> = initial
 
+    init {
+        book?.let(::take)
+    }
+
     val revision: Long get() = state.revision
 
     /**
      * Starts a revision at [environment]. Of [candidates], only keys that read differently from before count as changed,
-     * and the edges that reach them are marked on [work]. A fork does not advance; fork the base again instead.
+     * and the edges that reach them are marked on [work]. A fork advances on its own, whatever its base does.
      */
     fun advance(
         environment: E,
         candidates: Set<InputKey<E, *>>,
         work: GraphWork = GraphWork(),
     ) {
-        check(base == null) { "A fork does not advance; fork its base again" }
         synchronized(maps) {
             val previous = state
-            val next = previous.revision + 1
             val changed = changedInputs(previous.environment, environment, candidates)
-            for (key in changed) {
-                partChangedAt[key] = next
-            }
-            markReadersOf(changed, work)
-            markVolatiles(work)
-            log(changed, next)
-            state = Snapshot(next, environment)
+            moveTo(Snapshot(previous.revision + 1, environment), changed, work)
         }
+    }
+
+    /** Makes [next] this graph's revision, of which [changed] read differently, marking what they reach on [work]. Called under the lock. */
+    private fun moveTo(
+        next: Snapshot<E>,
+        changed: Set<InputKey<E, *>>,
+        work: GraphWork,
+    ) {
+        journal?.inputs?.addAll(changed)
+        partChangedAt = partChangedAt.mutate { parts -> changed.forEach { parts[it] = next.revision } }
+        markReadersOf(changed, work)
+        markVolatiles(work)
+        log(changed, next.revision)
+        state = next
     }
 
     /** Forgets every memo, for a change that makes all of them meaningless, such as a new catalog. */
     fun reset(environment: E) {
         synchronized(maps) {
-            memos.clear()
-            readers.clear()
-            dirty.clear()
-            volatiles.clear()
-            partChangedAt.clear()
-            settledSequence.clear()
-            settled.clear()
-            indexed.clear()
-            tablesOver.clear()
+            take(Book())
             logs.clear()
             resets++
             // The revision keeps rising, so a run that started before the reset can never store.
@@ -281,153 +280,217 @@ class TrackedGraph<E> private constructor(
     fun pin(work: GraphWork): QueryReads<E> = Pinned(state, work)
 
     /**
-     * A separate graph at [environment], one revision past this one's current, valid only while this graph stays at that
-     * revision: once this graph advances or is reset, every read of the fork throws [StaleRevision], and a caller that
-     * still needs [environment] forks again. It copies nothing. Making it marks, on [work], the results of this graph
-     * that read the changed inputs; every other result of this graph it reads as it is. Nothing it computes reaches
-     * this graph unless this graph [merge]s it, so work that lists its keys lists none of it until then.
+     * A separate graph at [environment], one revision past this one's current. It takes this graph's results and
+     * everything it knows of them as they stand now, in constant time, and marks on [work] the results that read the
+     * changed inputs, as an advance would. From then on each graph goes its own way: this one advancing never touches
+     * the fork, the fork advances on its own and can be forked again, and nothing the fork computes reaches this graph
+     * unless this graph [merge]s it. Only a [reset] of this graph makes the fork's reads throw [StaleRevision].
      */
     fun fork(
         environment: E,
         candidates: Set<InputKey<E, *>>,
         work: GraphWork = GraphWork(),
-    ): TrackedGraph<E> {
-        val forked =
-            synchronized(maps) {
-                check(base == null) { "A fork is not forked again; fork its base" }
-                val current = state
-                val changed = changedInputs(current.environment, environment, candidates)
-                val next = Snapshot(current.revision + 1, environment)
-                val pending = HashMap<Table<E, *, *>, MutableSet<Any>>()
-                val cone = coneOf(changed, pending, work)
-                val forked =
-                    TrackedGraph(
-                        next,
-                        limits,
-                        ForkBase(this, ForkPoint(current.revision, resets, sequence), changed, cone, pending, statesAtFork()),
-                    )
-                synchronized(forked.maps) {
-                    changed.forEach { forked.partChangedAt[it] = next.revision }
-                    forked.log(changed, next.revision)
-                }
-                forked
-            }
-        return forked
-    }
+    ): TrackedGraph<E> =
+        synchronized(maps) {
+            val current = state
+            val changed = changedInputs(current.environment, environment, candidates)
+            val forked = TrackedGraph(current, limits, Origin(this, current.revision, resets), book())
+            synchronized(forked.maps) { forked.moveTo(Snapshot(current.revision + 1, environment), changed, work) }
+            forked
+        }
+
+    /** Whether the graph this one was forked from, or one it was forked from, was reset since, so every read throws [StaleRevision]. */
+    val stale: Boolean get() = origin?.stale == true
 
     /**
-     * Whether [fork] was forked from this graph at its current revision, with no reset since. Once this graph moves on,
-     * the fork's reads throw [StaleRevision]; so a caller that keeps a fork forks again once this is false, and only a
-     * fork for which this is true can be [merge]d.
+     * Whether [fork] was forked from this graph at its current revision, with no reset since, so it holds every result
+     * this graph holds and only a fork for which this is true can be [merge]d. A fork no longer current still answers its
+     * environment, but computes for itself what this graph learned since; a caller that wants this graph's newer results
+     * forks again.
      */
     fun isCurrentFork(fork: TrackedGraph<E>): Boolean {
-        val from = fork.base ?: return false
-        return from.graph === this && synchronized(maps) { !from.moved }
+        val from = fork.origin ?: return false
+        return from.graph === this && synchronized(maps) { from.current }
     }
 
     /**
-     * Makes [fork]'s revision this graph's next one, keeping every result it computed, when this graph is still at the
-     * revision [fork] started from and was not reset since; [work] lists each result the fork computed. So work done
-     * on a fork of what becomes this graph's next state is not done again. Returns false, changing nothing, when [fork] is
-     * not a fork of this graph or this graph moved on; the caller then advances as usual. The edges the fork's changes
-     * reach are marked on [work], as an advance marks them.
+     * Makes [fork]'s revision this graph's current one when this graph is still at the revision [fork] was made at and
+     * was not reset since, however often the fork advanced; [work] lists each result the fork computed and counts the
+     * marking. Afterwards this graph is what it would be had it advanced to the fork's environment itself and then
+     * computed the fork's results: what it computed after the fork was made stays, as a statement about its revision that
+     * the advance marks like any other, and what the fork wrote enters as stored results and rows. So work done on a
+     * fork of what becomes this graph's next state is not done again. Returns false, changing nothing, when [fork] is not
+     * a fork of this graph or this graph moved on; the caller then advances as usual.
      */
     fun merge(
         fork: TrackedGraph<E>,
         work: GraphWork = GraphWork(),
     ): Boolean {
-        val from = fork.base ?: return false
+        val from = fork.origin ?: return false
         if (from.graph !== this) return false
         synchronized(maps) {
-            if (from.moved) return false
-            val adopted = synchronized(fork.maps) { Adopted(fork) }
-            val next = adopted.state
-            for (key in from.changed) partChangedAt[key] = next.revision
-            markReadersOf(from.changed, work)
-            adopted.resolvedChanges.forEach { markReadersOf(it.parts, work, it.rows) }
-            derivedBesideFork(from, adopted).forEach { changes ->
-                changes.parts.forEach { partChangedAt[it] = next.revision }
-                markReadersOf(changes.parts, work, changes.rows)
-            }
-            markVolatiles(work)
-            log(from.changed, next.revision)
-            adopt(adopted)
-            resolvedAt = adopted.resolvedAt
-            val own = adopted.memos
-            for ((key, memo) in own) install(key, memo, memo.edges.count { it.dirty })
-            state = next
-            work.merged(own.filterValues { it.computedAt > from.at.revision }.keys)
+            if (!from.current) return false
+            synchronized(fork.maps) { replay(fork, checkNotNull(fork.journal), work) }
         }
         return true
     }
 
     /**
-     * The rows of derived tables and indexes this graph settled or resolved after [from]'s fork was made that the fork
-     * holds otherwise. A fork derives from the copy it took, so what it changed is relative to that copy; rows this graph
-     * derived again after the copy can differ from the fork's although the fork never touched them, and the merge takes
-     * the fork's. Each such table is compared on the keys this graph logged at the fork's revision, every key when the log
-     * no longer reaches it. Called under the lock.
+     * Replays what [fork] wrote, as [journal] lists it, onto this graph as it is now, then makes the fork's revision this
+     * graph's: the inputs the fork changed are marked as an advance marks them, over every edge this graph holds now;
+     * the derived rows and index filings the fork still holds as current are committed against this graph's own rows,
+     * sources first, marking the readers of each that differs; and each result the fork stored or cleaned and still holds
+     * as current takes the place of this graph's. Called under both locks.
      */
-    private fun derivedBesideFork(
-        from: ForkBase<E>,
-        adopted: Adopted,
-    ): List<DerivedChanges<E>> =
-        adopted.indexed.mapNotNull { (index, theirs) -> indexBesideFork(from, index, theirs) } +
-            adopted.settled.mapNotNull { (table, theirs) -> tableBesideFork(from, table, theirs) }
-
-    /** The keys of [table] to compare against a fork made at [from], or null when this graph settled it no later. */
-    private fun keysBesideFork(
-        from: ForkBase<E>,
-        table: Table<E, *, *>,
-        all: () -> Collection<Any>,
-    ): List<Any>? {
-        if ((settledSequence[table] ?: return null) <= from.at.sequence) return null
-        return logs[table]?.since(from.at.revision - 1, emptyList())?.distinct() ?: all().toList()
+    private fun replay(
+        fork: TrackedGraph<E>,
+        journal: Journal<E>,
+        work: GraphWork,
+    ) {
+        val next = fork.state
+        val from = state.revision
+        val changed = changedInputs(state.environment, next.environment, journal.inputs)
+        partChangedAt = partChangedAt.mutate { parts -> changed.forEach { parts[it] = next.revision } }
+        markReadersOf(changed, work)
+        markVolatiles(work)
+        log(changed, next.revision)
+        for ((source, table) in journal.tablesOver) addTableOver(source, table)
+        // An index files what changed only at the first read of a revision, so until the fork read at its last revision,
+        // what it holds over an index may be behind; this graph derives that itself.
+        val behind = fork.resolvedAt != next.revision
+        replayTables(fork, journal, behind, next.revision, work)
+        val installed = installMemos(fork, journal, behind).filter { checkNotNull(memos[it]).computedAt > from }
+        state = next
+        work.merged(installed)
     }
 
-    /** The rows of [index] where this graph and a fork made at [from] resolved it differently, as [theirs]. */
-    private fun indexBesideFork(
-        from: ForkBase<E>,
-        index: IndexTable<E, *, *, *, *>,
-        theirs: Resolved,
-    ): DerivedChanges<E>? {
-        val mine = indexed[index] ?: return null
-        val keys = keysBesideFork(from, index) { mine.rows.keys + theirs.rows.keys } ?: return null
-        val differing = keys.filter { mine.rows[it] != theirs.rows[it] }
-        if (differing.isEmpty()) return null
-        val parts = ArrayList<DerivedPart<E, *>>()
-        for (key in differing) {
-            parts += IndexRow(index.anyIndex, key)
-            for (prefix in index.pathOf(key).prefixes) {
-                parts += IndexRows(index.anyIndex, prefix)
-                parts += IndexKeys(index.anyIndex, prefix)
+    /** Replays the derived rows and index filings of [journal], sources first, skipping those over an index when [behind]. Called under both locks. */
+    private fun replayTables(
+        fork: TrackedGraph<E>,
+        journal: Journal<E>,
+        behind: Boolean,
+        revision: Long,
+        work: GraphWork,
+    ) {
+        val tables = (journal.rows.keys + journal.filed.keys).filter { !behind || !fork.readsIndex(it) }.sortedBy { it.depth }
+        for (table in tables) {
+            when (table) {
+                is IndexTable<E, *, *, *, *> -> {
+                    fork.indexed[table]?.let { replayFilings(table, it, journal, revision, work) }
+                }
+
+                is EachTable<E, *, *, *> -> {
+                    fork.settled[table]?.let { replayRows(table, it, journal, revision, work) }
+                }
+
+                else -> {}
             }
         }
-        return DerivedChanges(parts, differing.map { index to it })
     }
 
-    /** The rows of [table] where this graph and a fork made at [from] settled it differently, as [theirs]. */
-    private fun tableBesideFork(
-        from: ForkBase<E>,
+    /**
+     * Installs each result of [journal] the fork still holds as current and this graph does not already hold as is,
+     * except one that read an index when [behind]; returns the keys installed. Called under both locks.
+     */
+    private fun installMemos(
+        fork: TrackedGraph<E>,
+        journal: Journal<E>,
+        behind: Boolean,
+    ): List<GraphKey<*>> =
+        journal.memos.mapNotNull { key ->
+            val memo = fork.memos[key] ?: return@mapNotNull null
+            val skip = key in fork.dirty || (behind && memo.indexes.isNotEmpty()) || (memos[key] === memo && key !in dirty)
+            if (skip) return@mapNotNull null
+            install(key, memo)
+            key
+        }
+
+    /** Whether a row of [table] may read an index: through its source, or for a derived table, while it derives. Called under the lock. */
+    private fun readsIndex(table: Table<E, *, *>): Boolean =
+        when (table) {
+            is IndexTable<E, *, *, *, *> -> {
+                table.source.let { it is IndexTable<*, *, *, *, *> || readsIndex(it) }
+            }
+
+            is EachTable<E, *, *, *> -> {
+                settled[table]?.indexes?.isNotEmpty() == true ||
+                    table.source.let { it is IndexTable<*, *, *, *, *> || readsIndex(it) }
+            }
+
+            else -> {
+                false
+            }
+        }
+
+    /**
+     * Commits the rows of [table] the fork derived, or that this graph has pending, and the fork holds as current, as
+     * [theirs] holds them. Called under the lock.
+     */
+    private fun replayRows(
         table: EachTable<E, *, *, *>,
         theirs: Settled,
-    ): DerivedChanges<E>? {
-        val mine = settled[table] ?: return null
-        val keys = keysBesideFork(from, table) { mine.rows.keys + theirs.rows.keys } ?: return null
-        val parts = ArrayList<DerivedPart<E, *>>()
-        val differing = ArrayList<Any>()
-        for (key in keys) {
-            val path = table.pathOf(key)
-            val before = mine.rows[key, path]
-            val after = theirs.rows[key, path]
-            if (before == after) continue
-            differing += key
-            for (prefix in path.prefixes) {
-                parts += DerivedRows(table.any, prefix)
-                if ((before == null) != (after == null)) parts += DerivedKeys(table.any, prefix)
-            }
+        journal: Journal<E>,
+        revision: Long,
+        work: GraphWork,
+    ) {
+        val mine = settled[table]
+        // A table this graph never settled has no reader here, so it takes the fork's state as it is.
+        if (mine == null || mine.whole) {
+            settled = settled.put(table, theirs)
+            return
         }
-        return if (differing.isEmpty()) null else DerivedChanges(parts, differing.map { table to it })
+        if (theirs.whole) return
+        // Also each row this graph has pending that the fork holds as current, which the fork took from this graph.
+        val derived =
+            (journal.rows[table].orEmpty() + mine.pending).filter { it !in theirs.pending }.map { key ->
+                key to
+                    theirs.rows[key, table.pathOf(key)]
+            }
+        val changes = commitRows(table, derived, theirs.indexes, revision)
+        markReadersOf(changes.parts, work, changes.rows)
+    }
+
+    /**
+     * Commits the filings of [index] the fork made, or that this graph has pending, and the fork holds as current, as
+     * [theirs] holds them. Called under the lock.
+     */
+    private fun replayFilings(
+        index: IndexTable<E, *, *, *, *>,
+        theirs: Resolved,
+        journal: Journal<E>,
+        revision: Long,
+        work: GraphWork,
+    ) {
+        val mine = indexed[index]
+        // An index this graph never resolved has no reader here, so it takes the fork's state, to resolve at next read.
+        if (mine == null || mine.whole) {
+            indexed = indexed.put(index, theirs.copy(resolvedAt = NO_REVISION))
+            return
+        }
+        if (theirs.whole) return
+        val entries =
+            (journal.filed[index].orEmpty() + mine.pending).filter { it !in theirs.pending }.map { key ->
+                key to Result.success(theirs.filed[key].orEmpty())
+            }
+        // Still resolved at its earlier revision, so the next read files what the advance left pending.
+        commitFilings(index, entries, revision, work, resolvedAt = mine.resolvedAt)
+    }
+
+    /** All of this graph's bookkeeping as it stands, for a fork to start from. Called under the lock. */
+    private fun book(): Book<E> =
+        Book(ResultBook(memos, readers, marked, dirty, volatiles, partChangedAt), TableBook(settled, indexed, tablesOver))
+
+    /** Makes [book] this graph's bookkeeping. Called under the lock. */
+    private fun take(book: Book<E>) {
+        memos = book.results.memos
+        readers = book.results.readers
+        marked = book.results.marked
+        dirty = book.results.dirty
+        volatiles = book.results.volatiles
+        partChangedAt = book.results.partChangedAt
+        settled = book.tables.settled
+        indexed = book.tables.indexed
+        tablesOver = book.tables.tablesOver
     }
 
     /**
@@ -477,60 +540,56 @@ class TrackedGraph<E> private constructor(
         changed: Collection<GraphKey<*>>,
         work: GraphWork,
         rows: Collection<Pair<Table<E, *, *>, Any>> = emptyList(),
-    ) = spread(
-        changed,
-        rows,
-        reach = { edge ->
-            if (edge.dirty) {
-                false
-            } else {
-                edge.dirty = true
-                work.dirtied(edge.reader)
-                dirty.merge(edge.reader, 1, Int::plus) == 1
-            }
-        },
-        pend = { table, key ->
-            when (table) {
-                is EachTable<E, *, *, *> -> settled[table]?.pending?.add(key) == true
-                is IndexTable<E, *, *, *, *> -> indexed[table]?.pending?.add(key) == true
-                else -> false
-            }
-        },
-    )
+    ) {
+        val edges = marked.builder()
+        val counts = dirty.builder()
+        spread(
+            changed,
+            rows,
+            reach = { edge ->
+                if (!edges.add(edge)) {
+                    false
+                } else {
+                    work.dirtied(edge.reader)
+                    val count = (counts[edge.reader] ?: 0) + 1
+                    counts[edge.reader] = count
+                    count == 1
+                }
+            },
+            pend = { table, key ->
+                when (table) {
+                    is EachTable<E, *, *, *> -> {
+                        val state = settled[table]
+                        if (state == null || key in state.pending) {
+                            false
+                        } else {
+                            settled = settled.put(table, state.copy(pending = state.pending.add(key)))
+                            true
+                        }
+                    }
+
+                    is IndexTable<E, *, *, *, *> -> {
+                        val state = indexed[table]
+                        if (state == null || key in state.pending) {
+                            false
+                        } else {
+                            indexed = indexed.put(table, state.copy(pending = state.pending.add(key)))
+                            true
+                        }
+                    }
+
+                    else -> {
+                        false
+                    }
+                }
+            },
+        )
+        marked = edges.build()
+        dirty = counts.build()
+    }
 
     /** Marks the readers of every failure and cycle member, which rerun at each revision. Called under the lock. */
     private fun markVolatiles(work: GraphWork) = markReadersOf(volatiles.toList(), work)
-
-    /**
-     * A copy of the state of each derived table and index that kept rows: what a fork made now starts from, whatever this
-     * graph derives later. Rows are persistent, so a copy costs the pending rows. Called under the lock.
-     */
-    private fun statesAtFork(): ForkStates =
-        ForkStates(
-            settled.filterValues { !it.whole }.mapValues { (_, state) -> state.copy() },
-            indexed.filterValues { !it.whole }.mapValues { (_, state) -> state.copy() },
-        )
-
-    /**
-     * Every key whose result read one of [changed], directly or through other results or derived tables, at this graph's
-     * revision, with the derived parts over them; the rows of derived tables it reaches go to [pending]. Called under the
-     * lock.
-     */
-    private fun coneOf(
-        changed: Set<InputKey<E, *>>,
-        pending: MutableMap<Table<E, *, *>, MutableSet<Any>>,
-        work: GraphWork,
-    ): MutableSet<GraphKey<*>> {
-        val cone = HashSet<GraphKey<*>>()
-        spread(
-            changed,
-            emptyList(),
-            reach = { edge -> cone.add(edge.reader).also { if (it) work.dirtied(edge.reader) } },
-            pend = { table, key -> pending.getOrPut(table) { HashSet() }.add(key) },
-            part = { cone += it },
-        )
-        return cone
-    }
 
     /**
      * Walks what a change of [start] reaches: through each edge [reach] lets on to its reader, and from each row of a
@@ -648,24 +707,58 @@ class TrackedGraph<E> private constructor(
         revision: Long,
     ) = synchronized(maps) {
         ensureCurrent(revision)
+        commitRows(table, derived, indexes, revision)
+    }
+
+    /**
+     * Takes the [derived] rows of [table] as of [revision] and returns the parts over them that changed, with the rows,
+     * for a merge to mark. Called under the lock.
+     */
+    private fun commitRows(
+        table: EachTable<E, *, *, *>,
+        derived: List<Pair<Any, Any?>>,
+        indexes: Set<IndexTable<*, *, *, *, *>>,
+        revision: Long,
+    ): DerivedChanges<E> {
+        journal?.rows?.getOrPut(table) { HashSet() }?.addAll(derived.map { it.first })
         val state = settled.getValue(table)
-        if (derived.isNotEmpty()) settledSequence[table] = ++sequence
-        if (!state.indexes.containsAll(indexes)) state.indexes += indexes
-        tablesOver.getOrPut(table.source) { HashSet() } += table
+        val changedParts = ArrayList<DerivedPart<E, *>>()
+        val changedRows = ArrayList<Pair<Table<E, *, *>, Any>>()
+        var rows = state.rows
+        val pending = state.pending.builder()
+        val parts = partChangedAt.builder()
         for ((key, row) in derived) {
-            state.pending -= key
+            pending -= key
             val path = table.pathOf(key)
-            val old = state.rows[key, path]
+            val old = rows[key, path]
             if (old == row) continue
-            state.rows = state.rows.with(key, path, row)
+            rows = rows.with(key, path, row)
+            changedRows += table to key
             for (prefix in path.prefixes) {
-                partChangedAt[DerivedRows(table.any, prefix)] = revision
-                if ((old == null) != (row == null)) partChangedAt[DerivedKeys(table.any, prefix)] = revision
+                parts[DerivedRows(table.any, prefix)] = revision
+                changedParts += DerivedRows(table.any, prefix)
+                if ((old == null) != (row == null)) {
+                    parts[DerivedKeys(table.any, prefix)] = revision
+                    changedParts += DerivedKeys(table.any, prefix)
+                }
             }
             logs.getOrPut(table) { ChangeLog(logFloor) }.add(LoggedChange(revision, key, path), limits.maxChanges)
         }
-        if (state.whole) state.pending.clear()
-        state.whole = false
+        if (state.whole) pending.clear()
+        settled = settled.put(table, Settled(rows, pending.build(), whole = false, state.indexes + indexes))
+        partChangedAt = parts.build()
+        addTableOver(table.source, table)
+        return DerivedChanges(changedParts, changedRows)
+    }
+
+    /** Notes that [table] is derived from [source], so a change of a source row reaches it. Called under the lock. */
+    private fun addTableOver(
+        source: Table<E, *, *>,
+        table: Table<E, *, *>,
+    ) {
+        journal?.tablesOver?.add(source to table)
+        val over = tablesOver[source] ?: persistentHashSetOf()
+        if (table !in over) tablesOver = tablesOver.put(source, over.add(table))
     }
 
     /** Every key of [table] at [frame]'s revision, without recording: a derived table settles first. */
@@ -692,18 +785,11 @@ class TrackedGraph<E> private constructor(
             }
         }
 
-    /**
-     * The settled state of [table] in this graph. A fork copies its base's when it first needs it, with the rows its
-     * overlay reaches pending; a table nobody settled yet starts with every row to derive. The base's lock is never taken
-     * under this graph's own.
-     */
-    private fun stateOf(table: EachTable<E, *, *, *>): Settled {
-        synchronized(maps) { settled[table] }?.let { return it }
-        val fork = base
-        val inherited = fork?.stateOf(table)?.also { it.pending.addAll(fork.pending[table].orEmpty()) }
-        val fresh = inherited ?: Settled(PathRows(), HashSet(), whole = true)
-        return synchronized(maps) { settled.getOrPut(table) { fresh } }
-    }
+    /** The settled state of [table] in this graph as it stands; a table nobody settled yet starts with every row to derive. */
+    private fun stateOf(table: EachTable<E, *, *, *>): Settled =
+        synchronized(maps) {
+            settled[table] ?: Settled(PathRows(), persistentHashSetOf(), whole = true).also { settled = settled.put(table, it) }
+        }
 
     /** The value of [part] at [frame]'s revision, from the rows its table settled at or its index resolved. */
     @Suppress("UNCHECKED_CAST")
@@ -765,9 +851,10 @@ class TrackedGraph<E> private constructor(
         readsNoOtherIndex(setOf(index), part, frame)
         if (part !is IndexHealth<*>) follow(IndexHealth(index), frame)
         val state = resolvedState(index, frame)
-        val failed = synchronized(maps) { state.failed }
-        failed.values.firstOrNull()?.let { throw it }
-        return synchronized(maps) { state.rows }
+        state.failed.values
+            .firstOrNull()
+            ?.let { throw it }
+        return state.rows
     }
 
     /** The state of [index] in this graph, resolved now when it never was: an index nobody read has no reader to mark. */
@@ -775,9 +862,8 @@ class TrackedGraph<E> private constructor(
         index: IndexTable<E, *, *, *, *>,
         frame: Frame,
     ): Resolved {
-        val state = indexStateOf(index)
-        if (synchronized(maps) { state.whole }) resolve(index, frame.withoutRecording())
-        return state
+        if (indexStateOf(index).whole) resolve(index, frame.withoutRecording())
+        return indexStateOf(index)
     }
 
     /**
@@ -788,11 +874,11 @@ class TrackedGraph<E> private constructor(
     private fun resolveIndexes(frame: Frame) {
         if (resolvedAt == frame.revision) return
         // One resolve at a time: a second first read waits for it, so nothing reads before the readers of what changed are
-        // marked, or in a fork, before the base results that read it joined the cone. Never taken under another lock.
+        // marked. Never taken under another lock.
         synchronized(resolveLock) {
             if (resolvedAt == frame.revision) return
-            val known = synchronized(maps) { indexed.keys.toList() } + base?.indexes().orEmpty()
-            for (index in known.distinct().sortedBy { it.depth }) resolve(index, frame)
+            val known = synchronized(maps) { indexed.keys.toList() }
+            for (index in known.sortedBy { it.depth }) resolve(index, frame)
             synchronized(maps) { if (state.revision == frame.revision) resolvedAt = frame.revision }
         }
     }
@@ -800,7 +886,7 @@ class TrackedGraph<E> private constructor(
     /**
      * Files again the source rows of [index] pending since it last resolved, every row on its first resolve, and commits
      * what changed. A row whose entries fail keeps what it filed before and stays pending, and the index fails until it
-     * files again. In a fork, the base results that read what changed join the fork's cone.
+     * files again.
      */
     private fun resolve(
         index: IndexTable<E, *, *, *, *>,
@@ -815,28 +901,44 @@ class TrackedGraph<E> private constructor(
             } ?: sourceKeys(index.source, frame)
         val filing = frame.resolvingIndex(index)
         val entries = keys.map { key -> key to filed { fetch(EntriesOf(index.anyIndex, key), filing) } }
-        val changes = commitIndex(index, entries, frame.revision, frame.work)
-        base?.extend(changes)
+        commitIndex(index, entries, frame.revision, frame.work)
     }
 
     /**
      * Takes the [entries] of [index]'s source rows at [revision]: updates the index rows each changed, their revisions,
-     * health and change log, marks their readers and the tables over them, and returns what changed. Called once per
-     * revision; a second resolve of the same revision finds every row equal.
+     * health and change log, and marks their readers and the tables over them. Called once per revision; a second
+     * resolve of the same revision finds every row equal.
      */
     private fun commitIndex(
         index: IndexTable<E, *, *, *, *>,
         entries: List<Pair<Any, Result<Map<Any, Any>>>>,
         revision: Long,
         work: GraphWork,
-    ): DerivedChanges<E> =
+    ) {
         synchronized(maps) {
             ensureCurrent(revision)
-            val state = indexed.getValue(index)
-            tablesOver.getOrPut(index.source) { HashSet() } += index
-            val failedBefore = state.failed
+            commitFilings(index, entries, revision, work, resolvedAt = revision)
+        }
+    }
+
+    /**
+     * Takes the [entries] of [index]'s source rows as of [revision], marks the readers of the rows they changed on [work],
+     * and notes the index resolved at [resolvedAt]. Called under the lock.
+     */
+    private fun commitFilings(
+        index: IndexTable<E, *, *, *, *>,
+        entries: List<Pair<Any, Result<Map<Any, Any>>>>,
+        revision: Long,
+        work: GraphWork,
+        resolvedAt: Long,
+    ) {
+        run {
+            journal?.filed?.getOrPut(index) { HashSet() }?.addAll(entries.map { it.first })
+            val before = indexed.getValue(index)
+            addTableOver(index.source, index)
             val touched = HashMap<Any, Boolean>()
-            for ((key, result) in entries) state.file(key, result, touched)
+            var state = before
+            for ((key, result) in entries) state = state.file(key, result, touched)
             val parts = ArrayList<DerivedPart<E, *>>()
             for ((key, appearedOrWent) in touched) {
                 val path = index.pathOf(key)
@@ -847,28 +949,20 @@ class TrackedGraph<E> private constructor(
                 }
                 logs.getOrPut(index) { ChangeLog(logFloor) }.add(LoggedChange(revision, key, path), limits.maxChanges)
             }
-            if (state.failed.isNotEmpty() || failedBefore.isNotEmpty()) parts += IndexHealth(index)
-            parts.forEach { partChangedAt[it] = revision }
-            if (entries.isNotEmpty()) settledSequence[index] = ++sequence
-            state.whole = false
-            state.resolvedAt = revision
-            val changes = DerivedChanges(parts, touched.keys.map { index to it })
-            if (base == null) markReadersOf(changes.parts, work, changes.rows) else resolvedChanges += changes
-            changes
-        }
-
-    /** The state of [index] in this graph; a fork copies its base's with the rows its overlay reaches pending. */
-    private fun indexStateOf(index: IndexTable<E, *, *, *, *>): Resolved {
-        synchronized(maps) { indexed[index] }?.let { return it }
-        val fork = base
-        val inherited = fork?.indexStateOf(index)
-        return synchronized(maps) {
-            indexed.getOrPut(index) {
-                (inherited ?: Resolved(persistentHashMapOf(), persistentHashMapOf(), persistentHashMapOf(), HashSet(), whole = true))
-                    .also { it.pending.addAll(fork?.pending?.get(index).orEmpty()) }
-            }
+            if (state.failed.isNotEmpty() || before.failed.isNotEmpty()) parts += IndexHealth(index)
+            partChangedAt = partChangedAt.mutate { changed -> parts.forEach { changed[it] = revision } }
+            indexed = indexed.put(index, state.copy(whole = false, resolvedAt = resolvedAt))
+            markReadersOf(parts, work, touched.keys.map { index to it })
         }
     }
+
+    /** The state of [index] in this graph as it stands; an index nobody resolved yet starts with every source row to file. */
+    private fun indexStateOf(index: IndexTable<E, *, *, *, *>): Resolved =
+        synchronized(maps) {
+            indexed[index]
+                ?: Resolved(persistentHashMapOf(), persistentHashMapOf(), persistentHashMapOf(), persistentHashSetOf(), whole = true)
+                    .also { indexed = indexed.put(index, it) }
+        }
 
     /** The rows of [table] under [prefix], settled at [frame]'s revision. */
     private fun settledRows(
@@ -880,33 +974,6 @@ class TrackedGraph<E> private constructor(
         val (rows, indexes) = synchronized(maps) { settled.getValue(table).let { it.rows to it.indexes } }
         readsNoOtherIndex(indexes, table, frame)
         return rows.under(prefix) { table.pathOf(it) }
-    }
-
-    /** Takes [adopted] into this graph: the tables the fork settled, their revisions and change logs. Called under the lock. */
-    private fun adopt(adopted: Adopted) {
-        settled.putAll(adopted.settled)
-        indexed.putAll(adopted.indexed)
-        for ((key, revision) in adopted.parts) partChangedAt[key] = revision
-        for ((table, log) in adopted.logs) {
-            val into = logs.getOrPut(table) { ChangeLog(logFloor) }
-            log.entries.forEach { into.add(it, limits.maxChanges) }
-        }
-        for ((source, tables) in adopted.tablesOver) tablesOver.getOrPut(source) { HashSet() } += tables
-    }
-
-    /** What a merge takes from a fork, read under the fork's lock. */
-    private inner class Adopted(
-        fork: TrackedGraph<E>,
-    ) {
-        val state = fork.state
-        val memos = HashMap(fork.memos)
-        val settled = HashMap(fork.settled)
-        val indexed = HashMap(fork.indexed)
-        val resolvedAt = fork.resolvedAt
-        val resolvedChanges = fork.resolvedChanges.toList()
-        val parts = fork.partChangedAt.filterKeys { it is DerivedPart<*, *> }
-        val logs = fork.logs.filterKeys { it !is InputTable<*, *, *> }
-        val tablesOver = fork.tablesOver.mapValues { (_, tables) -> tables.toSet() }
     }
 
     private fun <T> fetch(
@@ -1179,7 +1246,7 @@ class TrackedGraph<E> private constructor(
         body: context(QueryReads<E>) () -> T = { query.compute() },
     ): Ran {
         val before = memoOf(query)
-        running.work.computed(query, kept = base == null)
+        running.work.computed(query, kept = origin == null)
         val value = failing(query, running) { body(running) }
         val changedAt = before?.takeIf { !it.isVolatile && it.value == value }?.changedAt ?: running.revision
         val edges = running.edges(query)
@@ -1233,7 +1300,7 @@ class TrackedGraph<E> private constructor(
      * ran in full, so its reads outside the group are all it depends on; reads inside the group give recovery values,
      * which change only with the group. A member that was stored apart since, or whose reads are partial, means the
      * group must be found again, and so does another member this read is still running: it is finding the group again
-     * already, so [query] is in what it finds. A fork takes its own copy of each member the base has.
+     * already, so [query] is in what it finds.
      */
     private fun cleanGroup(
         query: Query<E, *>,
@@ -1247,14 +1314,16 @@ class TrackedGraph<E> private constructor(
                 @Suppress("UNCHECKED_CAST")
                 lookup(key as Query<E, *>, frame.revision)?.memo?.takeIf { it.cycle === group && !it.isVolatile } ?: return false
             }
-        return members.all { member -> cleanEdges(member) { it.dependency !in group }.all { unchanged(it, frame) } }
+        val unchanged = members.all { member -> cleanEdges(member) { it.dependency !in group }.all { unchanged(it, frame) } }
+        // Cleaning one member's reads can run another member anew, which then reads otherwise than the group did.
+        return unchanged && group.zip(members).all { (key, member) -> memoOf(key) === member }
     }
 
     /** The dirty edges of [memo] that [accept] takes, read under the lock. */
     private inline fun cleanEdges(
         memo: Memo,
         crossinline accept: (Edge) -> Boolean,
-    ): List<Edge> = synchronized(maps) { memo.edges.filter { it.dirty && accept(it) } }
+    ): List<Edge> = synchronized(maps) { memo.edges.filter { it in marked && accept(it) } }
 
     /** Whether the dependency [edge] read is brought up to date without failing and has not changed since the edge saw it. */
     private fun unchanged(
@@ -1377,30 +1446,17 @@ class TrackedGraph<E> private constructor(
     }
 
     /**
-     * The memo of [key] and whether it is current at [revision]: no dirty edge, and for a
-     * failure or a member whose reads are partial, computed at [revision]. A failure is never current, so a read tries again. A fork finds
-     * its own memo, or one of its base's it can use as it is, or copies the base's with the edges its overlay reaches
-     * marked dirty.
+     * The memo of [key] and whether it is current at [revision]: no dirty edge, and for a failure or a member whose reads
+     * are partial, computed at [revision]. A failure is never current, so a read tries again.
      */
     private fun lookup(
         key: Query<E, *>,
         revision: Long,
-    ): Found? {
-        val fork = base
+    ): Found? =
         synchronized(maps) {
             ensureCurrent(revision)
-            memos[key]?.let { memo -> return Found(memo, isCurrent(key, memo, revision)) }
+            memos[key]?.let { memo -> Found(memo, isCurrent(key, memo, revision)) }
         }
-        if (fork == null) return null
-        fork.usableMemo(key)?.let { return Found(it, true) }
-        val copy = fork.copyOf(key) ?: return null
-        synchronized(maps) {
-            ensureCurrent(revision)
-            memos[key]?.let { memo -> return Found(memo, isCurrent(key, memo, revision)) }
-            install(key, copy, copy.edges.count { it.dirty })
-            return Found(copy, false)
-        }
-    }
 
     /** Called under the lock. */
     private fun isCurrent(
@@ -1413,11 +1469,9 @@ class TrackedGraph<E> private constructor(
         return true
     }
 
-    /** The memo of [key] this graph reads: its own, or for a fork, its base's when the fork can use it as it is. */
-    private fun memoOf(key: GraphKey<*>): Memo? = synchronized(maps) { memos[key] } ?: base?.usableMemo(key)
+    private fun memoOf(key: GraphKey<*>): Memo? = synchronized(maps) { memos[key] }
 
-    private fun partChangedAtOf(key: GraphKey<*>): Long =
-        synchronized(maps) { partChangedAt[key] } ?: base?.partChangedAt(key) ?: NEVER_CHANGED
+    private fun partChangedAtOf(key: GraphKey<*>): Long = synchronized(maps) { partChangedAt[key] } ?: NEVER_CHANGED
 
     /**
      * Clears the marks of [memo] found unchanged at the frame's revision. advance and reset swap the revision under the
@@ -1431,10 +1485,11 @@ class TrackedGraph<E> private constructor(
     ): Boolean =
         synchronized(maps) {
             ensureCurrent(frame.revision)
-            if (memos[key] !== memo) return false
-            memo.edges.forEach { it.dirty = false }
-            memos[key] = memo.copy(sequence = ++sequence)
-            dirty.remove(key) != null
+            if (memos[key] !== memo || key !in dirty) return false
+            journal?.memos?.add(key)
+            marked = marked.removeAll(memo.edges)
+            dirty = dirty.remove(key)
+            true
         }
 
     /** The only write of a computed memo. advance and reset swap the revision under the same lock, so a stale run never stores. */
@@ -1445,23 +1500,24 @@ class TrackedGraph<E> private constructor(
     ) {
         synchronized(maps) {
             ensureCurrent(frame.revision)
-            install(key, memo, 0)
+            install(key, memo)
         }
     }
 
-    /** Puts [memo] in place of whatever [key] held, with [dirtyEdges] of its edges marked. Called under the lock. */
+    /** Puts [memo], none of whose edges is marked, in place of whatever [key] held. Called under the lock. */
     private fun install(
         key: GraphKey<*>,
         memo: Memo,
-        dirtyEdges: Int,
     ) {
-        val before = memos.put(key, memo.copy(sequence = ++sequence))
-        if (before?.edges !== memo.edges) {
-            before?.edges?.forEach(readers::remove)
-            memo.edges.forEach(readers::add)
+        val before = memos[key]
+        journal?.memos?.add(key)
+        memos = memos.put(key, memo)
+        if (before != null && key in dirty) {
+            marked = marked.removeAll(before.edges)
+            dirty = dirty.remove(key)
         }
-        if (dirtyEdges > 0) dirty[key] = dirtyEdges else dirty.remove(key)
-        if (memo.isVolatile) volatiles += key else volatiles -= key
+        if (before?.edges !== memo.edges) readers = readers.replacing(before?.edges.orEmpty(), memo.edges)
+        volatiles = if (memo.isVolatile) volatiles.add(key) else volatiles.remove(key)
     }
 
     /**
@@ -1488,15 +1544,15 @@ class TrackedGraph<E> private constructor(
         revision: Long,
     ) {
         synchronized(maps) {
-            if (state.revision == revision && base?.moved != true) {
-                install(query, Memo(FAILED, edges, null, revision, revision, indexes = indexesOf(edges)), 0)
+            if (state.revision == revision && origin?.stale != true) {
+                install(query, Memo(FAILED, edges, null, revision, revision, indexes = indexesOf(edges)))
             }
         }
     }
 
     /**
      * What [QueryReads.changes] answers on [frame]: it records a read of the rows under [prefix], then lists the keys
-     * logged since. A fork answers its base's log, which cannot change while the fork is valid, and its own. The two locks
+     * logged since. A fork answers its base's log up to where it was forked, and its own. The two locks
      * are taken one after the other, never nested, since merge nests them the other way.
      */
     private fun <K : Any, V : Any> changes(
@@ -1513,7 +1569,7 @@ class TrackedGraph<E> private constructor(
                 val log = logs[table]
                 if (log == null) emptyList() else log.since(since, prefix) ?: return null
             }
-        val inherited = if (base == null) emptyList() else base.graph.logged(table, prefix, since) ?: return null
+        val inherited = origin?.let { it.graph.logged(table, prefix, since, it.revision) ?: return null }.orEmpty()
         ensureCurrent(frame.revision)
         @Suppress("UNCHECKED_CAST")
         return (inherited + own).associateWith { rowNow(table, it as K, frame) } as Map<K, V?>
@@ -1537,7 +1593,7 @@ class TrackedGraph<E> private constructor(
                 val logged = if (log == null) emptyList() else log.since(since, prefix) ?: return null
                 logged + pending?.pending.orEmpty().filter { (table as EachTable<E, *, *, *>).pathOf(it).startsWith(prefix) }
             }
-        val inherited = if (base == null) emptyList() else base.graph.logged(table, prefix, since) ?: return null
+        val inherited = origin?.let { it.graph.logged(table, prefix, since, it.revision) ?: return null }.orEmpty()
         ensureCurrent(revision)
         return (inherited + own).toSet() as Set<K>
     }
@@ -1588,23 +1644,31 @@ class TrackedGraph<E> private constructor(
             else -> error("A table is an input table, a derived table or an index, not $table")
         }
 
-    /** The keys of [table] under [prefix] this graph logged after [since], oldest first, or null when it no longer knows that far back. */
+    /**
+     * The keys of [table] under [prefix] this graph, and the graphs it was forked from up to where it was forked, logged
+     * after [since] and up to [until], oldest first, or null when it no longer knows that far back.
+     */
     private fun logged(
         table: Table<E, *, *>,
         prefix: List<Any>,
         since: Long,
-    ): List<Any>? =
-        synchronized(maps) {
-            val log = logs[table]
-            when {
-                since < logFloor -> null
-                log == null -> emptyList()
-                else -> log.since(since, prefix)
-            }
-        }
+        until: Long,
+    ): List<Any>? {
+        val own =
+            synchronized(maps) {
+                val log = logs[table]
+                when {
+                    since < logFloor -> null
+                    log == null -> emptyList()
+                    else -> log.since(since, prefix, until)
+                }
+            } ?: return null
+        val inherited = origin?.let { it.graph.logged(table, prefix, since, minOf(until, it.revision)) ?: return null }.orEmpty()
+        return inherited + own
+    }
 
     private fun ensureCurrent(revision: Long) {
-        if (state.revision != revision || base?.moved == true) throw StaleRevision()
+        if (state.revision != revision || origin?.stale == true) throw StaleRevision()
     }
 
     /** Every [STACK_SEGMENT] nested queries, and at the first query on a thread outside the pool, the next one runs on a fresh large stack. */
@@ -1613,154 +1677,17 @@ class TrackedGraph<E> private constructor(
         crossinline body: () -> T,
     ): T = if (depth % STACK_SEGMENT != 0 && DeepStacks.isCurrent()) body() else DeepStacks.run { body() }
 
-    /** Where the base stood when a fork was made: its [revision], how often it was [resets], and its store [sequence]. */
-    private data class ForkPoint(
+    /** Where a fork was made: from [graph] at its [revision], after it was reset [resets] times. */
+    private class Origin<E>(
+        val graph: TrackedGraph<E>,
         val revision: Long,
         val resets: Long,
-        val sequence: Long,
-    )
-
-    /**
-     * What a fork knows of the graph it was forked from [at]: the inputs its overlay changed, and the [cone] of
-     * results that read them when it was made. The base cannot advance while the fork is valid, so each of its results is
-     * a true statement about the fork's revision too, unless it reads the overlay. A result the base had no dirty edge on
-     * when the fork was made and has not touched since reads the overlay exactly when it is in the cone; one the base
-     * stored or cleaned since is judged by its dependencies, since its edges are what it reads now.
-     *
-     * Each derived table and index starts from [states], the base's as it stood when the fork was made: the base may derive
-     * rows it still had pending later, by its own environment, which the fork derives by its own. One the base kept no
-     * rows of then is derived whole by the fork, which reads none of its parts from the base, since the cone reaches only
-     * the tables the base kept rows of.
-     */
-    private class ForkBase<E>(
-        val graph: TrackedGraph<E>,
-        val at: ForkPoint,
-        val changed: Set<InputKey<E, *>>,
-        /** Grows only while the fork resolves its indexes at its first read, before that read or any other reads on. */
-        val cone: MutableSet<GraphKey<*>>,
-        /** The rows of each derived table and index the overlay may change; grows like [cone]. */
-        val pending: MutableMap<Table<E, *, *>, MutableSet<Any>>,
-        /** The base's derived tables and indexes that kept rows, as they stood when the fork was made. */
-        private val states: ForkStates,
     ) {
-        private val usable = ConcurrentHashMap<GraphKey<*>, Verdict>()
+        /** Whether [graph], or a graph it was forked from, was reset since, so what the fork started from is gone. */
+        val stale: Boolean get() = graph.resets != resets || graph.origin?.stale == true
 
-        /** Whether the base advanced or was reset since the fork was made, so the fork's reads no longer hold. */
-        val moved: Boolean get() = graph.state.revision != at.revision || graph.resets != at.resets
-
-        fun memoOf(key: GraphKey<*>): Memo? = synchronized(graph.maps) { graph.memos[key] }
-
-        fun partChangedAt(key: GraphKey<*>): Long = synchronized(graph.maps) { graph.partChangedAt[key] } ?: NEVER_CHANGED
-
-        /** Whether the base settled or resolved rows of [part]'s table after the fork was made. */
-        private fun changedSince(part: DerivedPart<*, *>): Boolean =
-            synchronized(graph.maps) { graph.settledSequence[part.table] }?.let { it > at.sequence } == true
-
-        /** The indexes the base knew when the fork was made. */
-        @Suppress("UNCHECKED_CAST")
-        fun indexes(): List<IndexTable<E, *, *, *, *>> = states.indexed.keys.map { it as IndexTable<E, *, *, *, *> }
-
-        /** A copy of the base's state of [index], or null when the base had not resolved it when the fork was made. */
-        fun indexStateOf(index: IndexTable<E, *, *, *, *>): Resolved? = states.indexed[index]?.copy()
-
-        /** Adds to the cone the base results that read what the fork's indexes changed, and the derived rows over it. */
-        fun extend(changes: DerivedChanges<E>) =
-            synchronized(graph.maps) {
-                cone += changes.parts
-                graph.spread(
-                    changes.parts,
-                    changes.rows,
-                    reach = { edge -> cone.add(edge.reader) },
-                    pend = { table, key -> pending.getOrPut(table) { HashSet() }.add(key) },
-                    part = { cone += it },
-                )
-            }
-
-        /** A copy of the base's settled state of [table], or null when the base had not settled it when the fork was made. */
-        fun stateOf(table: EachTable<E, *, *, *>): Settled? = states.settled[table]?.copy()
-
-        /**
-         * The base's memo of [key] for the fork, with fresh edges marked dirty where the base marked them or the overlay
-         * reaches, or null when the base stored it over a table it settled after the fork was made: the fork may derive those
-         * rows otherwise, and within one revision no check of revisions can tell, so the fork computes it anew.
-         */
-        fun copyOf(key: GraphKey<*>): Memo? =
-            synchronized(graph.maps) {
-                val memo = graph.memos[key] ?: return@synchronized null
-                if (memo.edges.any { (it.dependency as? DerivedPart<*, *>)?.let(::changedSince) == true }) return@synchronized null
-                memo.copyFor(key) { edge -> edge.dirty || !usableDependency(edge.dependency) }
-            }
-
-        fun usableDependency(key: GraphKey<*>): Boolean =
-            when (key) {
-                is InputKey<*, *> -> key !in changed
-                is DerivedPart<*, *> -> key !in cone && states.kept(key.table) && !changedSince(key)
-                is Query<*, *> -> usable(key) && heldAsNow(key)
-            }
-
-        /** True when a result of the base's for [key] is the fork's result too, so the fork reads it as it is. */
-        fun usable(key: GraphKey<*>): Boolean = usableMemo(key) != null
-
-        /**
-         * The base's memo of [key] the fork reads as it is, or null when the fork computes its own. The fork holds the very
-         * memo it judged from then on: the base may store another within its revision, from rows the fork derives
-         * otherwise, so the fork never takes a later one unjudged.
-         */
-        fun usableMemo(key: GraphKey<*>): Memo? {
-            usable[key]?.let { return it.memo.takeIf { _ -> it.usable } }
-            // Depth first, dependencies before the result that read them, without recursion, so a long chain fits.
-            val pending = ArrayDeque<GraphKey<*>>(listOf(key))
-            while (pending.isNotEmpty()) {
-                val next = pending.last()
-                if (usable.containsKey(next)) {
-                    pending.removeLast()
-                    continue
-                }
-                val (memo, judged) = judge(next)
-                if (memo == null || judged != null) {
-                    usable.putIfAbsent(next, Verdict(memo, judged == true))
-                    pending.removeLast()
-                    continue
-                }
-                val dependencies = memo.edges.map { it.dependency }.filter { it is Query<*, *> }
-                val unjudged = dependencies.filter { !usable.containsKey(it) }
-                if (unjudged.isEmpty()) {
-                    val verdict = memo.edges.all { usableDependency(it.dependency) }
-                    usable.putIfAbsent(next, Verdict(memo, verdict))
-                    pending.removeLast()
-                } else {
-                    pending += unjudged
-                }
-            }
-            return usable.getValue(key).let { if (it.usable) it.memo else null }
-        }
-
-        /**
-         * Whether the result the fork holds for [key] is the one the base holds now, by value: a result the base stored
-         * since read the base's, so the fork may read it as it is only when the two agree.
-         */
-        private fun heldAsNow(key: GraphKey<*>): Boolean {
-            val held = usable[key]?.takeIf { it.usable }?.memo ?: return false
-            val now = synchronized(graph.maps) { graph.memos[key] } ?: return false
-            return now.value === held.value || now.value == held.value
-        }
-
-        /**
-         * The base's memo of [key] and the answer for it that needs no look at its dependencies, or null when they decide.
-         * A group member the base stored since the fork was made is not reused: its dependencies loop back to it, so they
-         * cannot decide first.
-         */
-        private fun judge(key: GraphKey<*>): Pair<Memo?, Boolean?> =
-            synchronized(graph.maps) {
-                val memo = graph.memos[key] ?: return@synchronized null to false
-                memo to
-                    when {
-                        memo.isVolatile || memo.value === FAILED || key in graph.dirty -> false
-                        memo.sequence <= at.sequence -> key !in cone
-                        memo.cycle != null -> false
-                        else -> null
-                    }
-            }
+        /** Whether [graph] is still where the fork was made, so a merge takes effect. Read under [graph]'s lock. */
+        val current: Boolean get() = graph.state.revision == revision && !stale
     }
 
     /** Reads at [snapshot] counting on [work], each through the frame [frame] gives. */
@@ -1883,27 +1810,62 @@ class TrackedGraph<E> private constructor(
 
 /**
  * The rows a derived table settled at, and the keys whose rows may have changed since. [whole] holds until its first
- * settle, which derives every row. Only its graph's lock reads or writes it; [rows] is persistent, so a fork copies it
- * for nothing.
+ * settle, which derives every row. Immutable, so a fork shares it with its base until either changes it.
  */
-private class Settled(
-    var rows: PathRows,
-    val pending: MutableSet<Any>,
-    var whole: Boolean,
+private data class Settled(
+    val rows: PathRows,
+    val pending: PersistentSet<Any>,
+    val whole: Boolean,
     /** The indexes any of its rows ever read; it only grows, so a reader of the table is never judged too lightly. */
-    var indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
-) {
-    fun copy(): Settled = Settled(rows, HashSet(pending), whole, indexes)
+    val indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
+)
+
+/** What a fork wrote since it was made, for a merge to replay onto its base. Only the fork's lock reads or writes it. */
+private class Journal<E> {
+    /** Every input an advance of the fork, or its making, named as changed. */
+    val inputs = HashSet<InputKey<E, *>>()
+
+    /** The keys of each derived table the fork derived. */
+    val rows = HashMap<EachTable<E, *, *, *>, MutableSet<Any>>()
+
+    /** The source keys of each index the fork filed. */
+    val filed = HashMap<IndexTable<E, *, *, *, *>, MutableSet<Any>>()
+
+    /** The derived tables and indexes the fork found over a source. */
+    val tablesOver = HashSet<Pair<Table<E, *, *>, Table<E, *, *>>>()
+
+    /** Every result the fork stored or found unchanged. */
+    val memos = HashSet<GraphKey<*>>()
 }
 
-/** The states of a graph's derived tables and indexes that kept rows, as a fork found them when it was made. */
-private class ForkStates(
-    val settled: Map<EachTable<*, *, *, *>, Settled>,
-    val indexed: Map<IndexTable<*, *, *, *, *>, Resolved>,
-) {
-    /** Whether the base kept rows of [table] when the fork was made. */
-    fun kept(table: Table<*, *, *>): Boolean = table in settled || table in indexed
-}
+/** What a commit of rows changed: the parts whose revision moved, and the rows, for the tables over them. */
+private class DerivedChanges<E>(
+    val parts: List<DerivedPart<E, *>>,
+    val rows: List<Pair<Table<E, *, *>, Any>>,
+)
+
+/** All the bookkeeping of a graph, persistent, so a fork takes it as it stands in constant time. */
+private class Book<E>(
+    val results: ResultBook = ResultBook(),
+    val tables: TableBook<E> = TableBook(),
+)
+
+/** The bookkeeping of stored results: each result, who reads what, which edges are marked, and when each part last changed. */
+private class ResultBook(
+    val memos: PersistentMap<GraphKey<*>, Memo> = persistentHashMapOf(),
+    val readers: Readers = Readers(),
+    val marked: PersistentSet<Edge> = persistentHashSetOf(),
+    val dirty: PersistentMap<GraphKey<*>, Int> = persistentHashMapOf(),
+    val volatiles: PersistentSet<GraphKey<*>> = persistentHashSetOf(),
+    val partChangedAt: PersistentMap<GraphKey<*>, Long> = persistentHashMapOf(),
+)
+
+/** The bookkeeping of derived tables: the rows of each, the filings of each index, and which tables derive from each. */
+private class TableBook<E>(
+    val settled: PersistentMap<EachTable<E, *, *, *>, Settled> = persistentHashMapOf(),
+    val indexed: PersistentMap<IndexTable<E, *, *, *, *>, Resolved> = persistentHashMapOf(),
+    val tablesOver: PersistentMap<Table<E, *, *>, PersistentSet<Table<E, *, *>>> = persistentHashMapOf(),
+)
 
 /**
  * The rows of a derived table, grouped by the first element of their path, which names what they belong to, such as a
@@ -1951,39 +1913,30 @@ private class PathRows(
 /**
  * The rows an index resolved at: index rows by key, what each source row [filed], the source rows whose entries
  * [failed], and the source keys pending since. [whole] holds until its first resolve, which files every source row.
- * Only its graph's lock reads or writes it.
+ * Immutable, so a fork shares it with its base until either changes it.
  */
-private class Resolved(
-    var rows: PersistentMap<Any, PersistentMap<Any, Any>>,
-    var filed: PersistentMap<Any, Map<Any, Any>>,
-    var failed: PersistentMap<Any, Throwable>,
-    val pending: MutableSet<Any>,
-    var whole: Boolean,
+private data class Resolved(
+    val rows: PersistentMap<Any, PersistentMap<Any, Any>>,
+    val filed: PersistentMap<Any, Map<Any, Any>>,
+    val failed: PersistentMap<Any, Throwable>,
+    val pending: PersistentSet<Any>,
+    val whole: Boolean,
+    val resolvedAt: Long = NO_REVISION,
 ) {
-    var resolvedAt = NO_REVISION
-
-    fun copy(): Resolved = Resolved(rows, filed, failed, HashSet(pending), whole)
-
     /**
-     * Takes what the source row under [key] files now: on a failure, keeps what it filed and the row stays pending; else
-     * moves it out of the index rows it left and into the ones it joined, noting in [touched] each index key whose row
-     * changed and whether it appeared or went.
+     * These rows with what the source row under [key] files now: on a failure, it keeps what it filed and the row stays
+     * pending; else it moves out of the index rows it left and into the ones it joined, noting in [touched] each index
+     * key whose row changed and whether it appeared or went.
      */
     fun file(
         key: Any,
         result: Result<Map<Any, Any>>,
         touched: MutableMap<Any, Boolean>,
-    ) {
-        val entries =
-            result.getOrElse { failure ->
-                failed = failed.put(key, failure)
-                return
-            }
-        failed = failed.remove(key)
-        pending -= key
+    ): Resolved {
+        val entries = result.getOrElse { failure -> return copy(failed = failed.put(key, failure)) }
         val old = filed[key].orEmpty()
-        if (old == entries) return
-        filed = if (entries.isEmpty()) filed.remove(key) else filed.put(key, entries)
+        if (old == entries) return copy(failed = failed.remove(key), pending = pending.remove(key))
+        var rows = rows
         for (indexKey in old.keys + entries.keys) {
             if (old[indexKey] == entries[indexKey]) continue
             val before = rows[indexKey]
@@ -1992,14 +1945,14 @@ private class Resolved(
             rows = if (after == null) rows.remove(indexKey) else rows.put(indexKey, after)
             touched[indexKey] = touched[indexKey] == true || (before == null) != (after == null)
         }
+        return copy(
+            rows = rows,
+            filed = if (entries.isEmpty()) filed.remove(key) else filed.put(key, entries),
+            failed = failed.remove(key),
+            pending = pending.remove(key),
+        )
     }
 }
-
-/** What one resolve of an index, or a merge, changed: the parts whose revision moved, and the rows, for the tables over them. */
-private class DerivedChanges<E>(
-    val parts: List<DerivedPart<E, *>>,
-    val rows: List<Pair<Table<E, *, *>, Any>>,
-)
 
 /** No revision yet. */
 private const val NO_REVISION = -1L
@@ -2024,6 +1977,15 @@ private fun <E> Table<*, *, *>.ofIndex(): IndexTable<E, *, *, *, *> = this as In
 
 /** How many indexes sit below this one through its sources; an index resolves after the ones below it. */
 private val IndexTable<*, *, *, *, *>.depth: Int get() = (source as? IndexTable<*, *, *, *, *>)?.depth?.plus(1) ?: 0
+
+/** How many derived tables and indexes sit below this table through its sources; a merge replays sources first. */
+private val Table<*, *, *>.depth: Int
+    get() =
+        when (this) {
+            is EachTable<*, *, *, *> -> source.depth + 1
+            is IndexTable<*, *, *, *, *> -> (source as Table<*, *, *>).depth + 1
+            else -> 0
+        }
 
 /** The table with its type arguments let go, for the keys the graph builds from untyped rows. */
 @Suppress("UNCHECKED_CAST")
@@ -2056,14 +2018,18 @@ private class ChangeLog(
         while (entries.size > limit) floor = entries.removeFirst().revision
     }
 
-    /** The keys under [prefix] that changed after [since], oldest first, or null when this log forgot some of them. */
+    /**
+     * The keys under [prefix] that changed after [since] and up to [until], oldest first, or null when this log forgot some
+     * of them.
+     */
     fun since(
         since: Long,
         prefix: List<Any>,
+        until: Long = Long.MAX_VALUE,
     ): List<Any>? {
         if (since < floor) return null
         val after = entries.asReversed().takeWhile { it.revision > since }
-        return after.asReversed().filter { it.path.startsWith(prefix) }.map { it.key }
+        return after.asReversed().filter { it.revision <= until && it.path.startsWith(prefix) }.map { it.key }
     }
 }
 
@@ -2076,12 +2042,6 @@ private class Snapshot<E>(
 /** The value of a memo whose query failed with a failure of its own. */
 private object FAILED
 
-/** Whether a fork can read its base's [memo] of a key as it is; the fork holds that memo from then on. */
-private class Verdict(
-    val memo: Memo?,
-    val usable: Boolean,
-)
-
 /** The result of a lookup: a memo, and whether it is current at the revision asked about. */
 private class Found(
     val memo: Memo,
@@ -2089,26 +2049,24 @@ private class Found(
 )
 
 /**
- * One read a query made: of [dependency], which last changed at revision [seen] when [reader] read it. [dirty] says an
- * advance reached it since; only the graph's lock reads or writes it.
+ * One read a query made: of [dependency], which last changed at revision [seen] when [reader] read it. Immutable and
+ * equal only to itself, so the graph marks it by holding it in a set, and a fork shares it with its base.
  */
 private class Edge(
     val reader: GraphKey<*>,
     val dependency: GraphKey<*>,
     val seen: Long,
-) {
-    var dirty = false
-}
+)
 
 /**
- * The edges that read each key, in the order they were added. Most keys have one reader, held as the edge itself; a few
- * are held in a list, which is cheap to scan; past [LISTED] a set, so removing a reader of a key that many results read,
- * such as a table every resource reads, stays constant time. Only the graph's lock reads or writes it.
+ * The edges that read each key. Most keys have one reader, held as the edge itself; a few are held in a list, which is
+ * cheap to copy; past [LISTED] a persistent set, so changing the readers of a key that many results read, such as a table
+ * every resource reads, stays cheap. Immutable, so a fork shares it with its base until either changes it.
  */
-private class Readers {
+private class Readers(
     // An edge equals only itself, so a set or a list finds it by identity.
-    private val byKey = HashMap<GraphKey<*>, Any>()
-
+    private val byKey: PersistentMap<GraphKey<*>, Any> = persistentHashMapOf(),
+) {
     /** The edges that read [key]. */
     fun of(key: GraphKey<*>): Collection<Edge> =
         @Suppress("UNCHECKED_CAST")
@@ -2118,63 +2076,62 @@ private class Readers {
             else -> held as Collection<Edge>
         }
 
-    fun add(edge: Edge) {
+    /** These readers without [removed] and with [added]. */
+    fun replacing(
+        removed: List<Edge>,
+        added: List<Edge>,
+    ): Readers {
+        if (removed.isEmpty() && added.isEmpty()) return this
+        val edited = byKey.builder()
+        removed.forEach { edited.remove(it) }
+        added.forEach { edited.add(it) }
+        return Readers(edited.build())
+    }
+
+    private fun MutableMap<GraphKey<*>, Any>.add(edge: Edge) {
         val key = edge.dependency
         @Suppress("UNCHECKED_CAST")
-        when (val held = byKey[key]) {
+        when (val held = this[key]) {
             null -> {
-                byKey[key] = edge
+                this[key] = edge
             }
 
             is Edge -> {
-                if (held !== edge) {
-                    byKey[key] =
-                        ArrayList<Edge>(LISTED).apply {
-                            add(held)
-                            add(edge)
-                        }
-                }
+                if (held !== edge) this[key] = listOf(held, edge)
             }
 
-            is ArrayList<*> -> {
-                val listed = held as ArrayList<Edge>
+            is PersistentSet<*> -> {
+                this[key] = (held as PersistentSet<Edge>).add(edge)
+            }
+
+            else -> {
+                val listed = held as List<Edge>
                 when {
-                    edge in listed -> Unit
-                    listed.size < LISTED -> listed += edge
-                    else -> byKey[key] = LinkedHashSet<Edge>(listed).apply { add(edge) }
+                    listed.any { it === edge } -> Unit
+                    listed.size < LISTED -> this[key] = listed + edge
+                    else -> this[key] = persistentHashSetOf<Edge>().addAll(listed).add(edge)
                 }
-            }
-
-            else -> {
-                (held as MutableSet<Edge>) += edge
             }
         }
     }
 
-    fun remove(edge: Edge) {
+    private fun MutableMap<GraphKey<*>, Any>.remove(edge: Edge) {
         val key = edge.dependency
+
         @Suppress("UNCHECKED_CAST")
-        when (val held = byKey[key]) {
-            null -> {
-                Unit
+        val rest: Collection<Edge> =
+            when (val held = this[key]) {
+                null -> return
+                is Edge -> if (held === edge) emptyList() else return
+                is PersistentSet<*> -> (held as PersistentSet<Edge>).remove(edge)
+                else -> (held as List<Edge>).filter { it !== edge }
             }
-
-            is Edge -> {
-                if (held === edge) byKey.remove(key)
-            }
-
-            else -> {
-                val edges = held as MutableCollection<Edge>
-                edges.remove(edge)
-                when (edges.size) {
-                    0 -> byKey.remove(key)
-                    1 -> byKey[key] = edges.first()
-                }
-            }
+        when (rest.size) {
+            0 -> this.remove(key)
+            1 -> this[key] = rest.first()
+            else -> this[key] = rest
         }
     }
-
-    fun clear() = byKey.clear()
 
     private companion object {
         /** The most readers held in a list before a key's readers move to a set. */
@@ -2182,7 +2139,7 @@ private class Readers {
     }
 }
 
-/** Immutable apart from its edges' marks, and stamped with its own revisions. */
+/** Immutable, and stamped with its own revisions. */
 private data class Memo(
     val value: Any?,
     /** Direct, in read order. */
@@ -2195,8 +2152,6 @@ private data class Memo(
     val changedAt: Long,
     /** The revision its value and edges were last computed at. */
     val computedAt: Long,
-    /** The graph's sequence when it was stored or last cleaned. */
-    val sequence: Long = 0,
     /** The indexes it read, directly or through what it read, so filing an index cannot reuse it unseen. */
     val indexes: Set<IndexTable<*, *, *, *, *>> = emptySet(),
     /** A group member that took the group's recovery value before it read everything, so its edges are not all it reads. */
@@ -2204,12 +2159,6 @@ private data class Memo(
 ) {
     /** A failure or a member whose reads are partial, rerun at every revision a reader needs it. */
     val isVolatile: Boolean get() = value === FAILED || partial
-
-    /** A copy for a fork, read by [reader], with fresh edges marked dirty where [marked] says. */
-    fun copyFor(
-        reader: GraphKey<*>,
-        marked: (Edge) -> Boolean,
-    ): Memo = copy(edges = edges.map { edge -> Edge(reader, edge.dependency, edge.seen).also { it.dirty = marked(edge) } })
 }
 
 /** One read cleaning or computing a query at [revision]; [landed] opens once it stops, whatever it did. */

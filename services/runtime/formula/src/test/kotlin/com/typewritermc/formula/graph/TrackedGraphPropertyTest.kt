@@ -40,6 +40,17 @@ val TrackedGraphPropertyTest by testSuite {
         }
     }
 
+    test("a group whose member runs anew while the group is cleaned is found again, on a case that once failed") {
+        val random = Random(3_976_503_684_113_263_602L)
+        val generated = GeneratedGraph(random)
+        val graph = TrackedGraph(generated.cells(random))
+        generated.outcomes(graph) shouldBe generated.outcomes(TrackedGraph(graph.cells))
+        repeat(12) {
+            graph.change(*generated.changes(random).toTypedArray())
+            generated.outcomes(graph) shouldBe generated.outcomes(TrackedGraph(graph.cells))
+        }
+    }
+
     test("on a fresh graph, reading the queries in any order gives the same outcomes") {
         checkAll(config, Arb.long()) { seed ->
             val random = Random(seed)
@@ -69,14 +80,79 @@ val TrackedGraphPropertyTest by testSuite {
         }
     }
 
-    test("once the base moves on, every read of a fork throws a stale revision") {
+    test(
+        "while its base and the fork itself move on in any interleaving, every fork query equals a fresh computation " +
+            "over the fork's environment, and every base query one over the base's",
+    ) {
+        checkAll(config, Arb.long()) { seed ->
+            val random = Random(seed)
+            val generated = GeneratedGraph(random)
+            val base = generated.usedGraph(random)
+            if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
+            val forked = base.forkWith(*generated.changes(random).toTypedArray())
+            repeat(8) {
+                when (random.nextInt(3)) {
+                    0 -> {
+                        base.change(*generated.changes(random).toTypedArray())
+                    }
+
+                    1 -> {
+                        forked.change(*generated.changes(random).toTypedArray())
+                    }
+
+                    else -> {}
+                }
+                // Some queries in some order, so what each graph holds when the other moves differs from step to step.
+                val order =
+                    (generated.queries.indices.map { it to true } + generated.queries.indices.map { it to false })
+                        .filter { random.nextInt(3) != 0 }
+                        .shuffled(random)
+                for ((index, fromFork) in order) {
+                    val graph = if (fromFork) forked else base
+                    generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
+                }
+            }
+        }
+    }
+
+    test(
+        "a fork merged after it staged any changes, while the base read any queries in between, leaves a base whose every " +
+            "query equals a fresh computation, also after changes that follow",
+    ) {
+        checkAll(config, Arb.long()) { seed ->
+            val random = Random(seed)
+            val generated = GeneratedGraph(random)
+            val base = generated.usedGraph(random)
+            if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
+            val forked = base.forkWith(*generated.changes(random).toTypedArray())
+            repeat(random.nextInt(4)) {
+                if (random.nextBoolean()) forked.change(*generated.changes(random).toTypedArray())
+                val order =
+                    generated.queries.indices
+                        .filter { random.nextInt(3) != 0 }
+                        .shuffled(random)
+                for (index in order) {
+                    val graph = if (random.nextBoolean()) forked else base
+                    generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
+                }
+            }
+            base.merge(forked) shouldBe true
+            generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+            repeat(3) {
+                base.change(*generated.changes(random).toTypedArray())
+                generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+            }
+        }
+    }
+
+    test("once the base is reset, every read of a fork throws a stale revision") {
         checkAll(config, Arb.long()) { seed ->
             val random = Random(seed)
             val generated = GeneratedGraph(random)
             val base = generated.usedGraph(random)
             val forked = base.forkWith(*generated.changes(random).toTypedArray())
             generated.outcomes(forked)
-            base.change(*generated.changes(random).toTypedArray())
+            base.reset(base.cells)
             generated.outcomes(forked).toSet() shouldBe setOf(StaleRevision::class)
         }
     }
