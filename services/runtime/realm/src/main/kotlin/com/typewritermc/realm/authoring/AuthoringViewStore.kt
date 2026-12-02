@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
+import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
@@ -27,7 +28,6 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.IdentityHashMap
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -65,24 +65,29 @@ class AuthoringView internal constructor(
     internal val linkSlices: Map<ResourceId, LinkSlice> get() = linkIndex.made.slices
 
     internal val readContext = ReadContext(catalog.generation)
-    private val judgements =
-        JudgedSlices { resource ->
-            CapturedAuthoringReads(this).judge(resource, linkSlice(resource))
-        }
 
     internal fun linkSlice(resource: ResourceId): LinkSlice = linkSlices[resource] ?: LinkSlice.EMPTY
 
     /** What binds compute over this view. */
     internal val binds by lazy { ViewBinds(this) }
 
-    /** [resource]'s slice judged once for this view with a plain reader over it. */
-    internal fun judged(resource: ResourceId): ResourceProjection = judgements[resource]
+    /**
+     * This view's facts: what edit expectations compare, which never ask what a name means. Its links are the graph's
+     * judgements at one node ([linksAtEnd]), read through [read], so reading one node's links judges only that node.
+     */
+    internal val facts: AuthoringFacts by lazy {
+        CapturedAuthoringFacts(resources) { resource, contract, direction ->
+            read { reads -> with(reads) { linksAtEnd(resource, contract, direction) }.toCollection(linkedSetOf()) }
+        }
+    }
 
-    /** Every judged slice folded together; the planner, publication and relation reads read it, a check pass never does. */
-    internal val projection by lazy { linkSlices.keys.map(::judged).fold() }
+    /** Runs [block] on reads of this view's graph ([ViewAnswers.reading]), counting its work as a [GraphOperation.VIEW_READ]. */
+    internal fun <T> read(block: (RealmReads) -> T): T =
+        answers.counting(GraphOperation.VIEW_READ) { work -> answers.reading(this, work, block) }
 
-    /** This view's facts: what edit expectations compare, which never ask what a name means. */
-    internal val facts: AuthoringFacts by lazy { CapturedAuthoringFacts(resources) { id -> judged(id).projections } }
+    /** Every judged link of this view, each once in projection order, counting the graph work on [work]. */
+    internal fun linkProjections(work: GraphWork): List<LinkProjection> =
+        answers.reading(this, work) { reads -> reads.read(JudgedLinks).total.values }.distinct().sortedByKeyOnce(::projectionKey)
 
     /** What names mean in this view and which resources sit on a cycle, counting the graph work of each answer on [work]. */
     internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
@@ -230,17 +235,6 @@ internal interface ViewAnswers {
                 ): Boolean = throw IllegalStateException("Only a view of the realm's store can judge whether a resource sits on a cycle.")
             }
     }
-}
-
-/** Judgements of slices, each computed once on first read. */
-private class JudgedSlices(
-    private val judge: (ResourceId) -> ResourceProjection,
-) {
-    private val judged = ConcurrentHashMap<ResourceId, ResourceProjection>()
-
-    // Not computeIfAbsent: judging reads the catalog, and a reader may ask this map again on the same thread.
-    operator fun get(resource: ResourceId): ResourceProjection =
-        judged[resource] ?: judge(resource).let { judged.putIfAbsent(resource, it) ?: it }
 }
 
 data class AuthoringViewDelta(

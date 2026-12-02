@@ -65,17 +65,6 @@ internal data class StoredDeclaredEdge(
     val targetLocation: ValuePath?,
 )
 
-internal data class ProjectionResult(
-    val projections: List<LinkProjection>,
-    /** Hard problems: the link does not exist as a stored fact (endpoint, target or source is wrong). */
-    val problems: List<ValueProblem>,
-    /**
-     * Links that exist but do not fit their holder's current schema. A holder's schema can change through another
-     * resource or a new generation, so the link still projects and the misfit is judged like any other.
-     */
-    val fit: List<ValueProblem> = emptyList(),
-)
-
 /**
  * What the catalog says about one stored link: what it projects to, or the hard problem that keeps it from projecting,
  * and whether it fits its holder's current schema, which a link that projects can also fail.
@@ -215,33 +204,8 @@ internal object ResourceValueMapper {
                 )
             }.toList()
 
-    fun project(
-        occurrences: Collection<LinkOccurrence>,
-        resources: Map<ResourceId, AuthoringRecord>,
-        contracts: List<RelationContract>,
-        catalog: CheckedCatalog? = null,
-    ): ProjectionResult {
-        val byEndpoint = contracts.byEndpoint()
-        val byLocation = occurrences.associateBy { it.id.location }
-        val judged =
-            occurrences.sortedByKeyOnce(::occurrenceKey).map { occurrence ->
-                judge(
-                    occurrence = occurrence,
-                    oppositeAt = { location, _ -> byLocation[location] },
-                    resources = resources,
-                    byEndpoint = byEndpoint,
-                    catalog = catalog,
-                )
-            }
-        return ProjectionResult(
-            judged.mapNotNullTo(linkedSetOf()) { it.projection }.sortedByKeyOnce(::projectionKey),
-            judged.mapNotNull { it.problem }.distinct(),
-            judged.mapNotNull { it.fit }.distinct(),
-        )
-    }
-
     /**
-     * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends,
+     * Judges [occurrence] on its own: [resources] holds at least its two ends,
      * and [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
      */
     fun judgeLink(

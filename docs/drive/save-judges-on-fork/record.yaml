@@ -210,95 +210,50 @@ slices:
       install; the next need still forks again (without that, AuthoringViewStoreTest capture evaluation computes 8 and
       FormulaReferencesTest 760 instead of 0)
   - id: link-findings
-    what: >-
-      every broken link is a content finding: the check pass reports every link problem from the graph's link
-      judgements as an error content finding, so authors always see it and it blocks publish, wherever the link is; one
-      source for link problems
-
-slices:
-  - id: list-guards
-    status: done
-    evidence: >-
-      RealmStructureTest two authors inserting into one list both commit (red before), an insert after a removed anchor
-      is refused and changes nothing; panel authoring_edit_test an insert still saves once another author inserted into
-      the same list (red on the whole list guard), an insert is refused once the item it follows was removed
-  - id: one-judgement
-    status: done
-    what: >-
-      judgeSave owns the misfiled declaration rule for commit, preview and overlay; an operation's origin reads through
-      RelationReads.observe; a delete reads what it cascades through and is restricted by from the graph's link
-      judgement (LinkJudgements and LinksInto) on the saved graph, or on a fork of the staged state once earlier intents
-      changed it, so StagedLinks is gone and a staged view's slices come from LinkSlices.after
-  - id: marks-before-listing
-    status: done
-    evidence: >-
-      WatchTest a watch names a row an index change reaches before anything read the new revision, after an advance or
-      a merge (red before); CheckPassCostTest the pass after a leaf add reads the same at chains of 100 and 400 (152
-      against 452 before)
-    taught: >-
-      the reply's finding set after a leaf add is real: the chain measurement links five children to one end of a one
-      to one relation, so the root and then the leaf hold first_endpoint_cardinality_exceeded, and the reply lists every
-      set with findings. features/v1 has the same code but never reported it there, since its pass listed candidates
-      before the index marks existed and never reran those roots
-
-  - id: round3-guards-where-written
-    status: done
-    evidence: >-
-      RetypedTargetTest a retype through a third resource commits with the guards the panel sends for set_value (red:
-      missing_expectation at the link holder)
-  - id: round3-overtaken-before
-    status: done
-    evidence: >-
-      RetypedTargetTest a save prepared on an overtaken state is judged against it where it writes what a newer commit
-      wrote (red with the fork log read for any before)
-  - id: round3-cloneability-reads
-    status: done
-    evidence: PreparedOperationLinksTest duplicating relies on the type of each outside resource it links to (red before)
-  - id: round3-staging
-    status: figuring out
-    what: >-
-      retry of a staged delete, one link judgement, staged derived views and fork from a fork wait on a maintainer
-      decision: under a stream of commits a proposal on an older view never finishes (propose retries recursively until
-      the stack overflows), and staging cost is quadratic in the writes
-    evidence: >-
-      a delete prepared while another author commits in a loop: StackOverflowError, 211 frames of SaveJudgement.kt:61;
-      staged delete cost test 43,004, 166,004 and 652,004 graph steps at 100, 200 and 400 writes (judging at finish
-      1,618, 3,218, 6,418); the saved state still lists a link whose target was retyped away from its endpoint
-
-  - id: round3-fork-never-stale
-    status: figuring out
-    tries:
-      - try: >-
-          fork reads base results by what they read (a base result settled or input changed after the fork is refused,
-          revisions the fork takes from the base capped at the fork point), fork advance walks the base's readers to
-          drop what the change reaches
-        status: dropped
-        reason: >-
-          the fork relies on what base memos read as of the fork: results it reads as they are, and rows of derived
-          tables it copied. Once the base replaces such a memo, its readers no longer show those reads, so a later walk
-          over them misses results and rows the fork's change reaches. Results the fork holds are checkable (the base
-          marked or replaced them: drop them); copied rows are not, short of looking at every copied row
-    evidence: >-
-      differential property tests (fork and base move in any interleaving, every read equals a fresh graph) found and
-      pinned five fork faults with example tests, all red before their fix; still red: a copied derived row after the
-      base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
-      after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
-      handoff/fork-model-wip.patch
-  - id: persistent-fork-model
-    status: figuring out
-    evidence: >-
-      handoff/persistent-fork-model.patch: bookkeeping persistent, fork takes it in constant time, advances, forks again;
-      every formula test green, the interleaving property at 3000 iterations and the index property at 900 on new seeds.
-      Realm: merge drops the base's post-fork work; merge only while the base is untouched passes the scaling gates but
-      loses the fork's judging when binding touched the base; routing current view reads through a fork
-      (handoff/route-current-view-through-fork.patch) breaks 7 more realm tests
-  - id: link-findings
     status: done
     evidence: >-
       RetypedTargetTest the retyped link blocks publish, and a broken link outside every published unit is a finding at
       the link on its holder (both red before); OwnershipClosureCompilerTest a missing owned resource blocks publish as a
       finding on the page that links it; the compiler no longer reports link problems
 
+  - id: round4-one-graph-per-view
+    status: done
+    evidence: >-
+      b79e04655a. A view keeps one graph for its life (a stale fork after a reset of the live graph is replaced by a
+      graph of its own: AuthoringViewStoreTest, red before). ViewAnswers.reading replaces the StaleRevision loops in
+      readIn, propose and judgeSave: a live read of the current view that goes stale runs once more on the view's own
+      graph. Capture evaluation reads the same way, so FormulaReferencesTest stays at 0 computed. CommitStreamTest with
+      100 cascaded children: proposal 1,635 quiet against 1,229 streamed, judgement 408 against 407, preparation 3,046
+      against 3,060; a staged delete then create under a commit stream is never cancelled (decision 3 fell away)
+  - id: round4-staged-derived-views
+    status: done
+    what: >-
+      staged states are AuthoringViews, each AuthoringView.next of the one before; views staged in a row share one
+      graph (StagedGraph) that forks the base's graph on first read and then advances by the records written since
+      (changesAmong); StagedRecords holds the planner's mutable records and makes the next view when read;
+      AuthoredReadView (Original, Staged, Working), AuthoringLease.originalView and stagedView and the per intent
+      saved.staged(...) are gone; CapturedAuthoringReads reads an AuthoringView (original for expectations, reading for
+      the staged view). 8bc23c1c77
+    evidence: >-
+      StagingCostTest 5,780, 11,580, 23,180 graph steps at 100, 200 and 400 staged deletes, the same with a commit
+      between every write (43,004, 166,004, 652,004 before). FormulaEvaluationTest's chain of 2000 Definitions timed out
+      until a view's record, link and slice maps became persistent (kotlinx.collections.immutable, a maintainer approved
+      dependency) and its link index lazy (StoredLinkIndex, made on first read from the nearest ancestor that made its
+      own); now every realm test is green. Making a view's fork counts its marking: the quiet proposal reads 3,653
+      (1,635 with the fork uncounted)
+  - id: round4-one-link-judgement
+    status: done
+    what: >-
+      the graph's LinkJudgements is the only link judgement. AuthoringView.read runs a block on reads of the view's graph
+      counted as GraphOperation.VIEW_READ; facts, owners, owned, cycle reach, clone, search's ownership closure and a
+      shard's edges read judged links per node (linksAtEnd, judgedLinksAt); a saved state replies with the JudgedLinks
+      fold over LinkJudgements; a reader outside a query reads LinksAt from the graph and records the facts the graph's
+      answer read as its own. JudgedSlices, AuthoringView.judged and projection, CapturedAuthoringReads.judge,
+      ResourceProjection.fold, ResourceValueMapper.project, ProjectionResult and search linksForOwnership are gone
+    evidence: >-
+      RetypedTargetTest: a link whose target was retyped away from its endpoint's type is absent from the saved state's
+      links, and the panel's delete of that target commits (both red before: the reply listed the link, the delete hit
+      a links conflict)
 measured:
   - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
     numbers: >-
@@ -320,8 +275,5 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  maintainer decision on the StaleRevision retries in readIn, propose and judgeSave: they guard live graph pins of the
-  current view, which still go stale on a commit. Routing every view read through a never stale fork removes them but
-  costs PlanningScaleTest judge 1667 to 3267, OperationObservationTest overlay 3450 to 13650, FormulaReferencesTest 0
-  to 760 and loses publication check reuse; the alternative reads once through the view's fork when its live pin went
-  stale. Likewise forkAt keeps forking again once the live graph moved, so a view reuses the live graph's later work
+  realm-scale for the PR, every touched check area and quality, typewriter-review, the PR body with the design record
+  changes

@@ -75,7 +75,7 @@ The module declares `@TypewriterTypeImports(Resource::class)`, as the codegen fi
 - The relation of a rewired link comes from the side that is not a relay.
 - An endpoint in the `resource.relay` family accepts any resource. `Resource` is not readable as a catalog type (KSP drops it as a parent), so this is the predicate's job, not `isReadableAs`.
 
-The rule is one shared predicate, used wherever a link target is checked today: `ResourceValueMapper.project` (`source_resource_type_mismatch`, `target_resource_type_mismatch`, `binding_target_type_mismatch`), `RelationReads.accepts`, `RealmGraphFacts.linkCapacityOf`, search, and the panel's `linkTargets`. It records reads of the relay's links, so editing an inlet's `through` rechecks every link coming in.
+The rule is one shared predicate, used wherever a link target is checked today: `ResourceValueMapper.judgeLink`, which the graph's `LinkJudgements` runs for every stored link (`source_resource_type_mismatch`, `target_resource_type_mismatch`, `binding_target_type_mismatch`), `RelationReads.accepts`, `RealmGraphFacts.linkCapacityOf`, search, and the panel's `linkTargets`. It records reads of the relay's links, so editing an inlet's `through` rechecks every link coming in.
 
 A link from an inlet to an outlet passes straight through, and rewiring repeats. A loop across books is a publish error.
 

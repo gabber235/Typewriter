@@ -1,14 +1,17 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.linkValue
 import com.typewritermc.realm.testing.textUse
+import com.typewritermc.realm.testing.unobserved
 import com.typewritermc.testkit.definitions
 import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.namedUse
@@ -18,6 +21,8 @@ import com.typewritermc.types.template
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
@@ -138,6 +143,29 @@ internal object RetypedTarget {
                     ),
                     EditExpectation.createConfiguration(at = declared, expected = null),
                     EditExpectation.createValue(at = declared, expected = DataValue.TypeUseWrapper(textUse)),
+                ),
+        )
+
+    /** The links the saved state replies with, as an editor receives them. */
+    fun RealmFixture.repliedLinks(): List<LinkProjection> = unobserved { work -> views.read { it.savedState(emptyList(), work) } }.links
+
+    /**
+     * Deleting the target, guarded as the panel sends a delete: the target's record, existence and configuration, and the
+     * links into it at the end that restricts deleting it, those the saved state replied with.
+     */
+    fun RealmFixture.deleteTargetAsThePanelSends(): PreparedEdit =
+        prepare(listOf(EditIntent.createDeleteResource(id = target))).copy(
+            expectations =
+                listOf(
+                    EditExpectation.createResource(id = target, expected = seed.getValue(target)),
+                    EditExpectation.createExists(at = ValueLocation.of(target), expected = true),
+                    EditExpectation.createConfiguration(at = ValueLocation.of(target), expected = seed.getValue(target).configuration),
+                    EditExpectation.links(
+                        target,
+                        typed,
+                        TraversalDirection.REVERSE,
+                        repliedLinks().filterTo(linkedSetOf()) { it.contract == typed && it.second == target },
+                    ),
                 ),
         )
 }

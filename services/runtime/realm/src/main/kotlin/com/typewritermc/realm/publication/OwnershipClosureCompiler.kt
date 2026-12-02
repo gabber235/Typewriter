@@ -15,6 +15,9 @@ import com.typewritermc.engine.dataValue
 import com.typewritermc.engine.relation
 import com.typewritermc.engine.semanticDigest
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.judgedLinksAt
+import com.typewritermc.realm.authoring.projectionKey
+import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -64,7 +67,6 @@ internal class OwnershipClosureCompiler(
 ) {
     context(snapshot: AuthoringView)
     fun compile(root: ResourceId): ResourceGraphCompileResult {
-        val projected = snapshot.projection
         val ownershipEndpoints =
             snapshot.catalog.relations
                 .filter { it.id in ownershipRelations }
@@ -102,8 +104,10 @@ internal class OwnershipClosureCompiler(
                 compilationDiagnostic("multiple_immediate_owners", "Resource ${child.value} has more than one owner.", source = child)
         }
         val projectedEdges =
-            projected.projections
-                .filter { projection -> projection.first in owned || projection.second in owned }
+            snapshot
+                .read { reads -> owned.flatMap { with(reads) { judgedLinksAt(it) } } }
+                .distinct()
+                .sortedByKeyOnce(::projectionKey)
                 .map { projection ->
                     CompiledEdge(
                         source = CompiledResourceKey(source = projection.first, context = CompilationContext.Root),

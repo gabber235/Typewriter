@@ -7,8 +7,8 @@ import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.checking.FindingSet
 
 /**
- * The saved state of this view as editors receive it, with the [findings] it reports judged against it alone; judging
- * counts its graph work on [work].
+ * The saved state of this view as editors receive it, its links as the graph judges them and the [findings] it reports
+ * judged against it alone; both count their graph work on [work].
  */
 internal fun AuthoringView.savedState(
     findings: List<FindingSet>,
@@ -17,7 +17,7 @@ internal fun AuthoringView.savedState(
     AuthoringState(
         generation = catalog.generation,
         resources = resources.entries.sortedBy { it.key.value }.map { (id, record) -> AuthoringResource(id = id, content = record) },
-        links = ResourceValueMapper.project(links.values, resources, catalog.relations).projections,
+        links = linkProjections(work),
         findings = findings.forReply { it.judgedAgainst(this, work) },
         confirmedObservation = AuthoringObservationId(value = observationId),
     )

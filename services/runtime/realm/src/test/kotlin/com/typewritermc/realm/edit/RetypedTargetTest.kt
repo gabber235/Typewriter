@@ -1,6 +1,8 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.edit.RetypedTarget.deleteTargetAsThePanelSends
+import com.typewritermc.realm.edit.RetypedTarget.repliedLinks
 import com.typewritermc.realm.edit.RetypedTarget.retypeAsThePanelSends
 import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmFixture
@@ -12,6 +14,7 @@ import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.shouldBeCommitted
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
@@ -22,6 +25,21 @@ val RetypedTargetTest by testSuite {
         RealmFixture.of(RetypedTarget.catalog, RetypedTarget.seed).use { realm ->
             realm.commit(realm.retypeAsThePanelSends()).shouldBeCommitted()
             realm.blockers() shouldContain Blocker(RetypedTarget.holder.value, "target_resource_type_mismatch")
+        }
+    }
+
+    test("a link whose target was retyped away from its endpoint's type is absent from the saved state's links") {
+        RealmFixture.of(RetypedTarget.catalog, RetypedTarget.seed).use { realm ->
+            realm.repliedLinks().map { it.first } shouldContain RetypedTarget.holder
+            realm.commit(RetypedTarget.retypeTo(intUse)).shouldBeCommitted()
+            realm.repliedLinks().map { it.first } shouldNotContain RetypedTarget.holder
+        }
+    }
+
+    test("the panel's delete of a target retyped away from its endpoint's type commits, since no judged link restricts it") {
+        RealmFixture.of(RetypedTarget.catalog, RetypedTarget.seed).use { realm ->
+            realm.commit(RetypedTarget.retypeTo(intUse)).shouldBeCommitted()
+            realm.commit(realm.deleteTargetAsThePanelSends()).shouldBeCommitted()
         }
     }
 

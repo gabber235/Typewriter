@@ -12,6 +12,8 @@ import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
+import com.typewritermc.realm.authoring.projectionKey
+import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.remappingContent
@@ -33,6 +35,7 @@ import skirout.editor.v1.authoring.ConnectIntent
 import skirout.editor.v1.authoring.CounterpartChoice
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
@@ -212,7 +215,12 @@ internal class OperationClonePreparation(
 
         // Ownership can be authored only on the external owner, with no inverse field on a copied root. The owner reads
         // of the walk above recorded every ownership into the closure.
-        val heldFromOutside = reads.projections.filter { it.contract in owning && it.second in closure && it.first !in closure }
+        val heldFromOutside =
+            closure
+                .flatMap { owned -> owning.flatMap { reads.linksAt(owned, it, TraversalDirection.REVERSE) } }
+                .filter { it.first !in closure }
+                .distinct()
+                .sortedByKeyOnce(::projectionKey)
         heldFromOutside.filter { it.secondLocation == null }.forEach { edge ->
             val oldPath = requireNotNull(edge.firstLocation)
             require(oldPath.segments.lastOrNull() is PathSegment.ItemWrapper) {

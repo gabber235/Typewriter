@@ -39,6 +39,9 @@ enum class GraphOperation(
 
     /** Judging the findings a release is gated on. */
     RELEASE_JUDGEMENT("release.judgement"),
+
+    /** Reading a view's judged links outside any other operation: an edit's guard, a relation read, a search, a shard. */
+    VIEW_READ("view.read"),
 }
 
 /** Where the realm records what one operation's graph reads did. */

@@ -83,43 +83,8 @@ internal data class ResourceProjection(
     val fit: List<ValueProblem>,
 )
 
-/** Every judged slice folded together, as one realm wide projection. */
-internal fun Collection<ResourceProjection>.fold(): ProjectionResult =
-    ProjectionResult(
-        projections = flatMapTo(linkedSetOf()) { it.projections }.sortedByKeyOnce(::projectionKey),
-        problems = flatMapTo(linkedSetOf()) { it.problems }.toList(),
-        fit = flatMapTo(linkedSetOf()) { it.fit }.toList(),
-    )
-
 /**
- * Judges [resource]'s [slice] the way the realm wide projection judges it. A tracked reader records the catalog reads
- * by construction, and the record facts observed here are what the answer depends on: projecting reads of a link end
- * only its configuration, and of its holder the values on the paths of the occurrences it holds.
- */
-internal fun CapturedAuthoringReads.judge(
-    resource: ResourceId,
-    slice: LinkSlice,
-): ResourceProjection {
-    val occurrences = (slice.own + slice.into).distinctBy { it.id }
-    val ends = (listOf(resource) + slice.own.map { it.target.resource } + slice.into.map { it.source }).distinct()
-    ends.forEach { end ->
-        observeInput(InputIdentity.Existence(end))
-        observeInput(InputIdentity.Form(ValueLocation.of(end)))
-    }
-    occurrences.forEach { observeOccurrence(it) }
-    val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
-    val result = ResourceValueMapper.project(occurrences, known, viewCatalog.relations, typeCatalog)
-    return ResourceProjection(
-        projections = result.projections.filter { it.first == resource || it.second == resource }.distinct(),
-        own = slice.own,
-        into = slice.into,
-        problems = result.problems.filter { it.location.resource == resource },
-        fit = result.fit.filter { it.location.resource == resource },
-    )
-}
-
-/**
- * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
+ * Judges one stored [occurrence] through this reader: both ends and the
  * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
  */
 internal fun CapturedAuthoringReads.judgeLink(

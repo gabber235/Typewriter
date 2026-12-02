@@ -9,6 +9,7 @@ import com.typewritermc.realm.edit.node
 import com.typewritermc.realm.edit.nodeCatalog
 import com.typewritermc.realm.edit.pairRelation
 import com.typewritermc.realm.search.ownershipClosure
+import com.typewritermc.realm.testing.RealmFixture
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ItemId
@@ -35,10 +36,8 @@ val OwnershipClosureTest by testSuite {
                 grandchild to node(first = link(PAIR_FIRST, root)),
                 outside to node(),
             )
-        catalog.lease().use { lease ->
-            val view = AuthoringView(lease, resources, ResourceValueMapper.discover(resources).associateBy { it.id })
-
-            view.ownershipClosure(setOf(root)) shouldBe setOf(root, child, grandchild)
+        RealmFixture.of(catalog, resources).use { realm ->
+            realm.views.read { it.ownershipClosure(setOf(root)) } shouldBe setOf(root, child, grandchild)
         }
     }
 }

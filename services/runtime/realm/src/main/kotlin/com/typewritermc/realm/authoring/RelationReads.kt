@@ -26,6 +26,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -46,8 +47,15 @@ internal class RelationReads(
     /** Changes whenever a staged write replaces the graph; saved and staged views never change. */
     val view: AuthoringView get() = reads.view
 
-    /** Relation projections of the current graph; a working view rebuilds them after a staged write replaces it. */
-    val projections: List<LinkProjection> get() = reads.view.projection.projections
+    /**
+     * The judged links of [contract] with [resource] at [direction]'s end, as the view's graph judges them; a staged write
+     * makes a new view, which the next read reads.
+     */
+    fun linksAt(
+        resource: ResourceId,
+        contract: RelationId,
+        direction: TraversalDirection,
+    ): Set<LinkProjection> = view.facts.links(resource, contract, direction)
 
     fun contract(endpoint: EndpointId): RelationContract = catalog.relations.single { it.first.id == endpoint || it.second.id == endpoint }
 
@@ -94,7 +102,10 @@ internal class RelationReads(
      */
     fun owners(subject: ResourceId): List<ResourceId> {
         catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
-        return ownership().owners[subject].orEmpty()
+        return catalog.ownershipRelationIds
+            .flatMap { linksAt(subject, it, TraversalDirection.REVERSE) }
+            .map { it.first }
+            .distinct()
     }
 
     /**
@@ -103,28 +114,11 @@ internal class RelationReads(
      */
     fun owned(owner: ResourceId): List<ResourceId> {
         catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(owner, it, TraversalDirection.FORWARD)) }
-        return ownership().owned[owner].orEmpty()
+        return catalog.ownershipRelationIds
+            .flatMap { linksAt(owner, it, TraversalDirection.FORWARD) }
+            .map { it.second }
+            .distinct()
     }
-
-    /** Ownership projections by each end, built once per [view], so a walk over many owners reads the graph once. */
-    private class Ownership(
-        val view: AuthoringView,
-        val owners: Map<ResourceId, List<ResourceId>>,
-        val owned: Map<ResourceId, List<ResourceId>>,
-    )
-
-    private var ownershipIndex: Ownership? = null
-
-    private fun ownership(): Ownership =
-        ownershipIndex?.takeIf { it.view === view } ?: run {
-            val owning = catalog.ownershipRelationIds
-            val edges = projections.filter { it.contract in owning }
-            Ownership(
-                view,
-                owners = edges.groupBy({ it.second }, { it.first }).mapValues { (_, it) -> it.distinct() },
-                owned = edges.groupBy({ it.first }, { it.second }).mapValues { (_, it) -> it.distinct() },
-            ).also { ownershipIndex = it }
-        }
 
     /**
      * The occurrence through which the one owner of [subject] holds it: one the owner authors, or else the subject's own
@@ -250,7 +244,6 @@ internal class RelationReads(
         other: ResourceId,
         relation: RelationContract,
     ): Boolean {
-        val next = projections.filter { it.contract == relation.id }.groupBy({ it.first }, { it.second })
         val visited = hashSetOf<ResourceId>()
         val pending = ArrayDeque(listOf(this))
         while (pending.isNotEmpty()) {
@@ -259,7 +252,7 @@ internal class RelationReads(
             reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
             reads.observeInput(InputIdentity.Incoming(id, relation.id, TraversalDirection.FORWARD))
             if (id == other) return true
-            next[id].orEmpty().forEach(pending::add)
+            linksAt(id, relation.id, TraversalDirection.FORWARD).forEach { pending.add(it.second) }
         }
         return false
     }

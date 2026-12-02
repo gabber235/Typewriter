@@ -23,6 +23,8 @@ import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.catalog.DerivedOrigin
 import com.typewritermc.types.ownsResources
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -103,9 +105,7 @@ data class Fact(
                         identity.resource,
                         contract.id,
                         identity.direction,
-                        judgementsAtEnd(identity.resource, contract, identity.direction)
-                            .projections(identity.resource)
-                            .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(identity.resource, identity.direction) },
+                        judgedAtEnd(identity.resource, contract, identity.direction),
                     )
                 }
             }
@@ -282,6 +282,44 @@ private fun judgementsAtEnd(
         own = own.flatMap { reads.read(LinkJudgements.rows(listOf(resource, it))).values },
         into = into.flatMap { reads.read(LinksInto.row(LinkEnd(resource, it))).orEmpty().values },
     )
+}
+
+/** The judged links of [contract] with [resource] at [direction]'s end: what a links fact holds. */
+context(reads: RealmReads)
+private fun judgedAtEnd(
+    resource: ResourceId,
+    contract: RelationContract,
+    direction: TraversalDirection,
+): Set<LinkProjection> =
+    judgementsAtEnd(resource, contract, direction)
+        .projections(resource)
+        .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(resource, direction) }
+
+/** Every judged link with [resource] at either end, of any relation, each once in projection order. */
+context(reads: RealmReads)
+internal fun judgedLinksAt(resource: ResourceId): List<LinkProjection> =
+    judgementsAt(resource, relations.flatMap { listOf(it.first.id, it.second.id) }.distinct()).projections(resource)
+
+/**
+ * Every judged link of the view, by occurrence: what a saved state replies with. A changed link folds in its own
+ * judgement only, so a reply after a commit judges only the links the commit reached.
+ */
+internal data object JudgedLinks :
+    Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, PersistentMap<LinkOccurrenceId, LinkProjection>> {
+    override val table: Table<RealmEnvironment, LinkOccurrenceId, LinkJudgement> = LinkJudgements
+    override val empty: PersistentMap<LinkOccurrenceId, LinkProjection> get() = persistentHashMapOf()
+
+    override fun add(
+        total: PersistentMap<LinkOccurrenceId, LinkProjection>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = row.projection?.let { total.put(key, it) } ?: total
+
+    override fun remove(
+        total: PersistentMap<LinkOccurrenceId, LinkProjection>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = total.remove(key)
 }
 
 /** Whether [resource] is this link's end on [direction]'s side, either side for [TraversalDirection.BOTH]. */

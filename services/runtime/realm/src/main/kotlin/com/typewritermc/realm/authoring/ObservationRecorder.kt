@@ -7,9 +7,20 @@ import com.typewritermc.types.catalog.DerivedOrigin
 internal interface ObservationRecorder {
     fun observe(identity: InputIdentity)
 
-    /** Where a graph read over [reads] reads a node: judged here from the reader's own view. */
+    /**
+     * Where a graph read over [reads] reads a node: from the graph of the reader's own view, as a query reads it, with
+     * every fact the graph's answer read recorded on [reads] as its own, so its evidence is the query's.
+     */
     fun graphLinks(reads: CapturedAuthoringReads): GraphLinks =
-        GraphLinks { resource, selection -> reads.linksAt(resource, reads.judge(resource, reads.view.linkSlice(resource)), selection) }
+        GraphLinks { resource, selection ->
+            val node = LinksAt(resource, selection)
+            val (links, facts) =
+                reads.view.read { graph ->
+                    graph.read(node) to graph.readsOf(node) { it is Fact }.filterIsInstance<Fact>()
+                }
+            facts.forEach { reads.observeInput(it.identity) }
+            links
+        }
 
     /** What the binds of [reads]' catalog compute. */
     fun derivedTypes(reads: CapturedAuthoringReads): DerivedOrigin

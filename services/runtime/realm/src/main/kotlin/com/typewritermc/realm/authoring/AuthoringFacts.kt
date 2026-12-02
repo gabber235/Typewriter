@@ -73,10 +73,10 @@ internal class GraphAnswers(
     ): Boolean = view.answers.onCycle(view, resource, relation, work)
 }
 
-/** Facts of one view. Links are read per node from [projectionsAt], so reading one node's links judges only that node. */
+/** Facts of one view. Links are read per node from [linksAt], so reading one node's links judges only that node. */
 internal class CapturedAuthoringFacts(
     private val resources: Map<ResourceId, AuthoringRecord>,
-    private val projectionsAt: (ResourceId) -> Collection<LinkProjection>,
+    private val linksAt: (ResourceId, RelationId, TraversalDirection) -> Set<LinkProjection>,
 ) : AuthoringFacts {
     override fun value(at: ValueLocation): DataValue? = resources[at.resource]?.valueAt(at.path)
 
@@ -88,16 +88,7 @@ internal class CapturedAuthoringFacts(
         resource: ResourceId,
         contract: RelationId,
         direction: TraversalDirection,
-    ): Set<LinkProjection> =
-        projectionsAt(resource).filterTo(linkedSetOf()) { projection ->
-            projection.contract == contract &&
-                when (direction) {
-                    TraversalDirection.FORWARD -> projection.first == resource
-                    TraversalDirection.REVERSE -> projection.second == resource
-                    TraversalDirection.BOTH -> projection.first == resource || projection.second == resource
-                    else -> unknownVariant(direction)
-                }
-        }
+    ): Set<LinkProjection> = linksAt(resource, contract, direction)
 }
 
 /** The commit guard expectations a read of [identity] stands for in this view. */
