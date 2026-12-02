@@ -52,7 +52,9 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 
 /**
@@ -250,60 +252,34 @@ class DefaultInitializationRuntime(
         return inputs.values.toList()
     }
 
+    /**
+     * Visits every position of [content] in pre order with the type its position declares, the value stored there, and
+     * the record definition and field that declare it when it is a field. It goes below each value by its own type,
+     * whether or not that type fits its position, and never below an unfilled or null value.
+     */
     private fun walkPrepared(
         target: PreparationTarget,
         content: PreparedContent,
         visit: (ValuePath, TypeUse, DataValue, Pair<TypeDefinitionId, FieldOwner>?) -> Unit,
     ) {
         fun walk(
-            type: TypeUse,
-            value: DataValue,
-            path: ValuePath,
+            position: Position,
             owner: Pair<TypeDefinitionId, FieldOwner>? = null,
         ) {
-            visit(path, type, value, owner)
-            if (value == DataValue.UNFILLED || value == DataValue.NULL) return
-            val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: type
-            val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return
-            val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-            when (val representation = checked.schema.representation) {
-                is ResolvedRepresentation.RecordWrapper -> {
-                    val record = payload as? DataValue.RecordWrapper ?: return
-                    val definition = (actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
-                    representation.value.fields.forEach { field ->
-                        walk(
-                            field.type,
-                            record.field(field.key) ?: DataValue.UNFILLED,
-                            path.field(field.key),
-                            definition to FieldOwner(definition = field.declarationOwner, name = field.key),
-                        )
+            visit(position.at.path, position.declared, position.value, owner)
+            when (val opened = catalog.open(position)) {
+                is Opened.Record -> {
+                    val definition = (position.actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
+                    opened.fields.forEach { field ->
+                        walk(opened.field(field), definition to FieldOwner(definition = field.declarationOwner, name = field.key))
                     }
                 }
 
-                is ResolvedRepresentation.SequenceWrapper -> {
-                    val items =
-                        when (payload) {
-                            is DataValue.ListValueWrapper -> payload.items
-                            is DataValue.SetValueWrapper -> payload.items
-                            else -> return
-                        }
-                    items.forEach { walk(representation.value.item, it.value, path.item(it.id)) }
+                is Opened.Branch -> {
+                    opened.children.forEach { walk(it) }
                 }
 
-                is ResolvedRepresentation.MappingWrapper -> {
-                    (payload as? DataValue.MapValueWrapper)?.rows?.forEach {
-                        walk(representation.value.key, it.key, path.item(it.id).append(PathSegment.MAP_KEY))
-                        walk(representation.value.value, it.value, path.item(it.id).append(PathSegment.MAP_VALUE))
-                    }
-                }
-
-                is ResolvedRepresentation.ScalarWrapper,
-                is ResolvedRepresentation.LinkWrapper,
-                -> {}
-
-                else -> {
-                    unknownVariant(representation)
-                }
+                else -> {}
             }
         }
         val type =
@@ -312,7 +288,7 @@ class DefaultInitializationRuntime(
                 is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
                 else -> unknownVariant(target)
             } ?: return
-        walk(type, content.portableValue(), ValuePath.root)
+        walk(Position(type, content.portableValue(), ValueLocation.of(PREPARED_ROOT)))
     }
 
     private fun resumeValue(
@@ -881,6 +857,9 @@ private class DefaultInitializationContext(
 private fun TypeUse.strictlyContains(candidate: TypeUse): Boolean = walk().drop(1).any { it == candidate }
 
 private const val MAX_DEFAULT_DEPTH = 512
+
+/** The resource a prepared value is walked on: it belongs to none yet, so its positions differ only by path. */
+private val PREPARED_ROOT = ResourceId(value = "prepared")
 
 fun ScalarKind.authoredDefault(): DataValue =
     when (this) {

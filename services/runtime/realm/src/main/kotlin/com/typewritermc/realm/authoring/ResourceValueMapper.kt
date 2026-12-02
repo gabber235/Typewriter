@@ -1,19 +1,25 @@
 package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.LocatedPortableValue
+import com.typewritermc.authoring.Opened
+import com.typewritermc.authoring.Position
+import com.typewritermc.authoring.Standing
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.descendants
+import com.typewritermc.authoring.expected
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.fieldPositions
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.locate
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.root
-import com.typewritermc.types.actualType
+import com.typewritermc.authoring.rootPosition
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
@@ -43,11 +49,7 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.LinkResolvedRepresentation
-import skirout.editor.v1.type_catalog.ListItem
-import skirout.editor.v1.type_catalog.MapRow
-import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.ResolvedField
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeUse
@@ -335,14 +337,7 @@ internal object ResourceValueMapper {
         capabilities: LinkSchemaCapabilities = LinkSchemaCapabilities(catalog),
     ): DeclaredLinkEvidence {
         val walk = LinkEvidenceWalk(endpoint, catalog, capabilities)
-        val fields = record.resolvedFields(resource, catalog)
-        fields.forEach { field ->
-            walk.collect(
-                declared = field.type,
-                value = record.field(field.key) ?: DataValue.UNFILLED,
-                path = ValuePath.root.field(field.key),
-            )
-        }
+        record.fieldPositions(resource, catalog).forEach(walk::collect)
         val (values, memberships, forms) = Triple(walk.values, walk.memberships, walk.forms)
         return DeclaredLinkEvidence(
             values = values.sortedBy(ValuePath.serializer::toJsonCode).map { ValueLocation.of(resource, it) },
@@ -383,6 +378,10 @@ internal object ResourceValueMapper {
             ?.target
 }
 
+/**
+ * A link slot this record's schema declares: its [endpoint] and [target], where it sits ([location], null for the
+ * items of a collection of links), whether a collection holds it, and the collection of links it is an item of.
+ */
 private data class LinkSchemaSlot(
     val endpoint: EndpointId,
     val target: ResourceMatch,
@@ -391,233 +390,89 @@ private data class LinkSchemaSlot(
     val directCollection: ValuePath?,
 )
 
+/**
+ * Every link slot this record's schema declares, in pre order over its stored values. A slot walk goes below a value
+ * whose own type no longer fits its position: the links such a kept value holds keep their slots while it is kept.
+ */
 private fun AuthoringRecord.linkSlots(
     owner: ResourceId,
     catalog: CheckedCatalog,
 ): List<LinkSchemaSlot> {
     val slots = mutableListOf<LinkSchemaSlot>()
-    resolvedFields(owner, catalog).forEach { field ->
-        catalog.slotsBelow(SlotStep(field.type, this.field(field.key) ?: DataValue.UNFILLED, ValuePath.root.field(field.key)), slots)
-    }
+    fieldPositions(owner, catalog).forEach { catalog.slotsBelow(it, containsCollection = false, directCollection = null, into = slots) }
     return slots.distinct()
 }
 
-/** The slot this record's schema declares at [path], found by walking only along it, or null when none or several do. */
+/**
+ * Every link slot at or below [position], added to [into]. A link type is a slot also where nothing or something of
+ * another form is stored, and a list of links is a collection slot while it is empty; a null declares none.
+ */
+private fun CheckedCatalog.slotsBelow(
+    position: Position,
+    containsCollection: Boolean,
+    directCollection: ValuePath?,
+    into: MutableList<LinkSchemaSlot>,
+) {
+    val opened = open(position)
+    if (opened is Opened.Null) return
+    val path = position.at.path
+    when (val shape = opened.shape) {
+        is ResolvedRepresentation.LinkWrapper -> {
+            into += LinkSchemaSlot(shape.value.endpoint, shape.value.target, path, containsCollection, directCollection)
+        }
+
+        is ResolvedRepresentation.SequenceWrapper -> {
+            val direct = linkOf(shape.value.item)
+            direct?.let { into += LinkSchemaSlot(it.endpoint, it.target, null, true, path) }
+            (opened as? Opened.Items)?.children?.forEach { slotsBelow(it, true, path.takeIf { direct != null }, into) }
+        }
+
+        is ResolvedRepresentation.MappingWrapper -> {
+            (opened as? Opened.Mapping)?.children?.forEach { slotsBelow(it, true, null, into) }
+        }
+
+        is ResolvedRepresentation.RecordWrapper -> {
+            (opened as? Opened.Record)?.children?.forEach { slotsBelow(it, containsCollection, directCollection, into) }
+        }
+
+        else -> {}
+    }
+}
+
+/** The link [use] is, or null when it is no link. */
+private fun CheckedCatalog.linkOf(use: TypeUse): LinkResolvedRepresentation? =
+    ((resolve(use) as? Resolution.Ready)?.value?.schema?.representation as? ResolvedRepresentation.LinkWrapper)?.value
+
+/**
+ * The slot this record's schema declares at [path], found by following [Opened.toward] along it: one field of a
+ * record, one item of a list or set, one key or value of a map, never the rest of them. The slot follows the declared
+ * shape where nothing is stored yet, so a new item of a collection of links has its slot. Null when no link type is
+ * declared there.
+ */
 private fun AuthoringRecord.linkSlotAt(
     owner: ResourceId,
     path: ValuePath,
     catalog: CheckedCatalog,
 ): LinkSchemaSlot? {
-    val first = path.segments.firstOrNull() ?: return null
-    val field =
-        resolvedFields(owner, catalog).firstOrNull {
-            ValuePath.root
-                .field(it.key)
-                .segments
-                .single() == first
-        } ?: return null
-    return catalog.slotAlong(
-        SlotStep(field.type, this.field(field.key) ?: DataValue.UNFILLED, ValuePath.root.field(field.key)),
-        path.segments,
-    )
-}
-
-/** One value a link slot walk reaches: the type its position declares, where it sits, and what holds it above. */
-private data class SlotStep(
-    val declared: TypeUse,
-    val value: DataValue,
-    val path: ValuePath,
-    val containsCollection: Boolean = false,
-    val directCollection: ValuePath? = null,
-)
-
-/** What a value on a link slot walk declares: the link slot it is, or the values one level below it. */
-private sealed interface SlotNode {
-    data class Link(
-        val slot: LinkSchemaSlot,
-    ) : SlotNode
-
-    /** A record, collection or map: the values below it, and the slot of a collection whose items are links. */
-    sealed class Branch(
-        val collection: LinkSchemaSlot? = null,
-    ) : SlotNode {
-        /** Every value one level below, produced as it is asked for. */
-        abstract val children: Sequence<SlotStep>
-
-        /**
-         * The one value one level below on the way to [toward], found by its field name or item id alone. A lookup
-         * scans the sibling names or ids and builds a step only for the one it returns, never [children].
-         */
-        abstract fun toward(toward: List<PathSegment>): SlotStep?
-    }
-
-    /** The fields of [record] below [step], each declared by [schema]. */
-    class Fields(
-        private val step: SlotStep,
-        private val schema: ResolvedRepresentation.RecordWrapper,
-        private val record: DataValue.RecordWrapper,
-    ) : Branch() {
-        override val children get() =
-            schema.value.fields
-                .asSequence()
-                .map(::child)
-
-        override fun toward(toward: List<PathSegment>): SlotStep? {
-            val name = (toward.getOrNull(step.path.segments.size) as? PathSegment.FieldWrapper)?.value?.name ?: return null
-            return schema.value.fields
-                .firstOrNull { it.key == name }
-                ?.let(::child)
+    var position = rootPosition(owner, path, catalog) ?: return null
+    var containsCollection = false
+    while (true) {
+        val opened = catalog.open(position)
+        if (position.at.path.segments.size == path.segments.size) {
+            val link = (opened.shape as? ResolvedRepresentation.LinkWrapper)?.value ?: return null
+            return LinkSchemaSlot(link.endpoint, link.target, path, containsCollection, null)
         }
-
-        private fun child(field: ResolvedField) =
-            SlotStep(
-                field.type,
-                record.field(field.key) ?: DataValue.UNFILLED,
-                step.path.field(field.key),
-                step.containsCollection,
-                step.directCollection,
-            )
-    }
-
-    /** The [items] of a list or set below [step], each declared as [item]; [direct] when the items are links. */
-    class Items(
-        private val step: SlotStep,
-        private val item: TypeUse,
-        private val items: List<ListItem>,
-        private val direct: LinkResolvedRepresentation?,
-    ) : Branch(direct?.let { LinkSchemaSlot(it.endpoint, it.target, null, true, step.path) }) {
-        override val children get() = items.asSequence().map(::child)
-
-        override fun toward(toward: List<PathSegment>): SlotStep? {
-            val id = (toward.getOrNull(step.path.segments.size) as? PathSegment.ItemWrapper)?.value?.id ?: return null
-            return items.firstOrNull { it.id == id }?.let(::child)
-        }
-
-        private fun child(entry: ListItem) =
-            SlotStep(item, entry.value, step.path.item(entry.id), true, step.path.takeIf { direct != null })
-    }
-
-    /** The key and value of every row of [mapping] below [step], declared by [schema]. */
-    class Rows(
-        private val step: SlotStep,
-        private val schema: ResolvedRepresentation.MappingWrapper,
-        private val mapping: DataValue.MapValueWrapper,
-    ) : Branch() {
-        override val children get() = mapping.rows.asSequence().flatMap { sequenceOf(key(it), value(it)) }
-
-        override fun toward(toward: List<PathSegment>): SlotStep? {
-            val depth = step.path.segments.size
-            val id = (toward.getOrNull(depth) as? PathSegment.ItemWrapper)?.value?.id ?: return null
-            val row = mapping.rows.firstOrNull { it.id == id } ?: return null
-            return when (toward.getOrNull(depth + 1)) {
-                PathSegment.MAP_KEY -> key(row)
-                PathSegment.MAP_VALUE -> value(row)
-                else -> null
-            }
-        }
-
-        private fun key(row: MapRow) = SlotStep(schema.value.key, row.key, step.path.item(row.id).mapKey(), true)
-
-        private fun value(row: MapRow) = SlotStep(schema.value.value, row.value, step.path.item(row.id).mapValue(), true)
+        val shape = opened.shape
+        if (shape is ResolvedRepresentation.SequenceWrapper || shape is ResolvedRepresentation.MappingWrapper) containsCollection = true
+        position = opened.toward(path) ?: return null
     }
 }
-
-/**
- * The representation and payload of [step]'s value as stored, or null for a null value or an unresolved type. A stored
- * value declares the slots of its own type, also where its position now declares another: whether the value still
- * fits there is judged on the value, and the links it holds keep their slots while it is kept.
- */
-private fun CheckedCatalog.stored(step: SlotStep): Pair<ResolvedRepresentation, DataValue>? {
-    if (step.value == DataValue.NULL) return null
-    val declared = step.declared
-    val nonNull = (if (declared is TypeUse.NullableWrapper) declared.value.value else declared).storedUse
-    val named = step.value as? DataValue.NamedWrapper
-    val resolved = resolve(named?.actualType?.use ?: nonNull) as? Resolution.Ready ?: return null
-    return resolved.value.schema.representation to (named?.payload ?: step.value)
-}
-
-/**
- * What [step]'s value declares under this catalog, or null where [stored] finds nothing or the value is a leaf. Its
- * children are produced as they are asked for, so a walk along one path resolves nothing beside it.
- */
-private fun CheckedCatalog.slotNode(step: SlotStep): SlotNode? {
-    val (representation, payload) = stored(step) ?: return null
-    return when (representation) {
-        is ResolvedRepresentation.LinkWrapper -> {
-            val link = representation.value
-            SlotNode.Link(LinkSchemaSlot(link.endpoint, link.target, step.path, step.containsCollection, step.directCollection))
-        }
-
-        is ResolvedRepresentation.RecordWrapper -> {
-            SlotNode.Fields(step, representation, payload as? DataValue.RecordWrapper ?: return null)
-        }
-
-        is ResolvedRepresentation.SequenceWrapper -> {
-            val item = representation.value.item
-            val direct = ((resolve(item) as? Resolution.Ready)?.value?.schema?.representation as? ResolvedRepresentation.LinkWrapper)?.value
-            SlotNode.Items(step, item, payload.collectionItems(), direct)
-        }
-
-        is ResolvedRepresentation.MappingWrapper -> {
-            SlotNode.Rows(step, representation, payload as? DataValue.MapValueWrapper ?: return null)
-        }
-
-        else -> {
-            null
-        }
-    }
-}
-
-/** The items of a list or set value, or none for any other value. */
-private fun DataValue.collectionItems(): List<ListItem> =
-    when (this) {
-        is DataValue.ListValueWrapper -> items
-        is DataValue.SetValueWrapper -> items
-        else -> emptyList()
-    }
-
-/** Every link slot at or below [step], read under this catalog, added to [into]. */
-private fun CheckedCatalog.slotsBelow(
-    step: SlotStep,
-    into: MutableList<LinkSchemaSlot>,
-) {
-    when (val node = slotNode(step)) {
-        is SlotNode.Link -> {
-            into += node.slot
-        }
-
-        is SlotNode.Branch -> {
-            node.collection?.let(into::add)
-            node.children.forEach { slotsBelow(it, into) }
-        }
-
-        null -> {}
-    }
-}
-
-/**
- * The one link slot at the end of [toward], found by following it from [step]: one field of a record, one item of a
- * list or set, one key or value of a map, never the rest of them.
- */
-private fun CheckedCatalog.slotAlong(
-    step: SlotStep,
-    toward: List<PathSegment>,
-): LinkSchemaSlot? {
-    val node = slotNode(step) ?: return null
-    if (step.path.segments.size == toward.size) return (node as? SlotNode.Link)?.slot
-    val branch = node as? SlotNode.Branch ?: return null
-    return slotAlong(branch.toward(toward) ?: return null, toward)
-}
-
-private fun AuthoringRecord.resolvedFields(
-    owner: ResourceId,
-    catalog: CheckedCatalog,
-) = (catalog.typeOf(owner, configuration) as? Resolution.Ready)?.value?.knownFields.orEmpty()
 
 /**
  * Walks values for where they link to [endpoint], reading types through [catalog] and [capabilities]: the paths
  * holding such a link ([values]), the collections whose items can ([memberships]), and every form that can hold one
- * ([forms]).
+ * ([forms]). It goes only below types that can hold such a link, and not below a value whose own type its position
+ * cannot read: that value is a form, since replacing it can bring such a link, but what it holds is no binding.
  */
 private class LinkEvidenceWalk(
     private val endpoint: EndpointId,
@@ -628,83 +483,42 @@ private class LinkEvidenceWalk(
     val memberships = linkedSetOf<ValuePath>()
     val forms = linkedSetOf<ValuePath>()
 
-    fun collect(
-        declared: TypeUse,
-        value: DataValue,
-        path: ValuePath,
-    ) {
-        val nonNull = (if (declared is TypeUse.NullableWrapper) declared.value.value else declared).storedUse
-        if (declared is TypeUse.NullableWrapper && value == DataValue.NULL) {
-            if (capabilities.contains(nonNull, endpoint)) forms += path
+    fun collect(position: Position) {
+        val opened = catalog.open(position)
+        val path = position.at.path
+        val standing = opened.standing
+        if ((opened is Opened.Null && standing == Standing.Fits) || standing is Standing.Foreign) {
+            if (capabilities.contains(position.declared.expected, endpoint)) forms += path
             return
         }
-        val named = value as? DataValue.NamedWrapper
-        val effective = named?.actualType?.use ?: nonNull
-        if (named != null && !catalog.isReadableAs(named.actualType.use, nonNull)) {
-            if (capabilities.contains(nonNull, endpoint)) forms += path
-            return
-        }
-        val resolved = catalog.resolve(effective) as? Resolution.Ready ?: return
-        val payload = named?.payload ?: value
-        when (val representation = resolved.value.schema.representation) {
+        when (val shape = opened.shape) {
             is ResolvedRepresentation.LinkWrapper -> {
-                if (representation.value.endpoint == endpoint) values += path
+                if (shape.value.endpoint == endpoint) values += path
             }
 
             is ResolvedRepresentation.RecordWrapper -> {
-                if (!capabilities.contains(effective, endpoint)) return
+                if (!capabilities.contains(position.actual.expected, endpoint)) return
                 forms += path
-                val record = payload as? DataValue.RecordWrapper ?: return
-                representation.value.fields.forEach { field ->
-                    collect(
-                        field.type,
-                        record.field(field.key) ?: DataValue.UNFILLED,
-                        path.field(field.key),
-                    )
-                }
+                (opened as? Opened.Record)?.children?.forEach(::collect)
             }
 
             is ResolvedRepresentation.SequenceWrapper -> {
-                if (!capabilities.contains(representation.value.item, endpoint)) return
+                if (!capabilities.contains(shape.value.item, endpoint)) return
                 forms += path
                 memberships += path
-                val items =
-                    when (payload) {
-                        is DataValue.ListValueWrapper -> payload.items
-                        is DataValue.SetValueWrapper -> payload.items
-                        else -> emptyList()
-                    }
-                items.forEach { item ->
-                    collect(
-                        representation.value.item,
-                        item.value,
-                        path.item(item.id),
-                    )
-                }
+                (opened as? Opened.Items)?.children?.forEach(::collect)
             }
 
             is ResolvedRepresentation.MappingWrapper -> {
-                val keyContains = capabilities.contains(representation.value.key, endpoint)
-                val valueContains = capabilities.contains(representation.value.value, endpoint)
+                val keyContains = capabilities.contains(shape.value.key, endpoint)
+                val valueContains = capabilities.contains(shape.value.value, endpoint)
                 if (!keyContains && !valueContains) return
                 forms += path
                 memberships += path
-                val mapping = payload as? DataValue.MapValueWrapper ?: return
+                val mapping = opened as? Opened.Mapping ?: return
                 mapping.rows.forEach { row ->
-                    if (keyContains) {
-                        collect(
-                            representation.value.key,
-                            row.key,
-                            path.item(row.id).mapKey(),
-                        )
-                    }
-                    if (valueContains) {
-                        collect(
-                            representation.value.value,
-                            row.value,
-                            path.item(row.id).mapValue(),
-                        )
-                    }
+                    if (keyContains) collect(mapping.key(row))
+                    if (valueContains) collect(mapping.value(row))
                 }
             }
 

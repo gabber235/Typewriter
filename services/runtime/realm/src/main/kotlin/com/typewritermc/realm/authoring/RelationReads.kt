@@ -1,6 +1,5 @@
 package com.typewritermc.realm.authoring
 
-import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
@@ -9,7 +8,6 @@ import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.graphLinkRelationIds
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.types.catalog.Fit
-import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.fits
 import com.typewritermc.types.endpoint
 import com.typewritermc.types.isAcyclic
@@ -27,7 +25,6 @@ import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -202,12 +199,7 @@ internal class RelationReads(
         // What the slot accepts follows the source's types along its path, and the answer the target's configuration.
         reads.observeInput(InputIdentity.Form(source.id.location))
         observeForm(target)
-        val expected =
-            ResourceValueMapper.expectedTarget(source, sourceRecord, catalog.checked) ?: run {
-                val type = sourceRecord.authoredTypeAt(source.source, source.id.location.path, catalog.checked) ?: return false
-                val checked = catalog.checked.resolve(type) as? Resolution.Ready ?: return false
-                (checked.value.schema.representation as? ResolvedRepresentation.LinkWrapper)?.value?.target ?: return false
-            }
+        val expected = ResourceValueMapper.expectedTarget(source, sourceRecord, catalog.checked) ?: return false
         return catalog.checked.fits(destination.configuration, expected, owner = target) == Fit.YES
     }
 

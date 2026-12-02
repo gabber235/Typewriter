@@ -8,6 +8,7 @@ import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.LocatedPortableValue
+import com.typewritermc.authoring.Position
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.authoring.StructuralStep
 import com.typewritermc.authoring.append
@@ -325,7 +326,7 @@ class CapturedAuthoringReads internal constructor(
                 observe(InputIdentity.Value(path.location))
                 val value = located.value
                 if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
-                val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: path.expected
+                val actual = Position(path.expected, value, path.location).actual
                 if (!typeCatalog
                         .isReadableAs(actual, path.expected)
                 ) {
@@ -454,7 +455,7 @@ class CapturedAuthoringReads internal constructor(
         located as LocatedValue.Available
         observe(InputIdentity.Value(path.location))
         if (located.value == DataValue.UNFILLED) return unavailable(path.location)
-        val actual = (located.value as? DataValue.NamedWrapper)?.actualType?.use ?: path.expected
+        val actual = Position(path.expected, located.value, path.location).actual
         if (!typeCatalog
                 .isReadableAs(actual, path.expected)
         ) {
