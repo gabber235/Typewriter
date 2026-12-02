@@ -135,6 +135,17 @@ val OwnershipClosureCompilerTest by testSuite {
             .map { it.key.source } shouldBe listOf(other)
     }
 
+    test("a broken ownership link leaves the resource it names out of its owner's shard, and blocks publish at the link") {
+        val other = ResourceId(value = "other")
+        // A page is no child, so the page's link to the other page is broken although the other page exists.
+        val records = mapOf(pageId to ownershipPageRecord(listOf(other)), other to ownershipPageRecord(emptyList()))
+
+        (compileOwnershipClosure(records, pageId) as ResourceGraphCompileResult.Success)
+            .shard.facts.resources
+            .map { it.key.source } shouldBe listOf(pageId)
+        ownershipBlockers(records).map { it.primary } shouldContain ValueLocation.of(pageId, ownershipChildPath(0))
+    }
+
     test("a complete sibling cannot hide an unfinished owned resource") {
         val sibling = ResourceId(value = "sibling")
         val unfinished = AuthoringRecord.of(ownershipChildRecord("draft").configuration, mapOf("value" to DataValue.UNFILLED))
