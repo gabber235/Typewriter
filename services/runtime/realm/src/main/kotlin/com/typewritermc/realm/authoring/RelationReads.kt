@@ -44,7 +44,7 @@ internal class RelationReads(
     val links: Map<LinkOccurrenceId, LinkOccurrence> get() = reads.view.links
 
     /** Changes whenever a staged write replaces the graph; saved and staged views never change. */
-    val revision: Long get() = (reads.view as? AuthoredReadView.Working)?.revision ?: 0L
+    val view: AuthoringView get() = reads.view
 
     /** Relation projections of the current graph; a working view rebuilds them after a staged write replaces it. */
     val projections: List<LinkProjection> get() = reads.view.projection.projections
@@ -106,9 +106,9 @@ internal class RelationReads(
         return ownership().owned[owner].orEmpty()
     }
 
-    /** Ownership projections by each end, built once per [revision], so a walk over many owners reads the graph once. */
+    /** Ownership projections by each end, built once per [view], so a walk over many owners reads the graph once. */
     private class Ownership(
-        val revision: Long,
+        val view: AuthoringView,
         val owners: Map<ResourceId, List<ResourceId>>,
         val owned: Map<ResourceId, List<ResourceId>>,
     )
@@ -116,11 +116,11 @@ internal class RelationReads(
     private var ownershipIndex: Ownership? = null
 
     private fun ownership(): Ownership =
-        ownershipIndex?.takeIf { it.revision == revision } ?: run {
+        ownershipIndex?.takeIf { it.view === view } ?: run {
             val owning = catalog.ownershipRelationIds
             val edges = projections.filter { it.contract in owning }
             Ownership(
-                revision,
+                view,
                 owners = edges.groupBy({ it.second }, { it.first }).mapValues { (_, it) -> it.distinct() },
                 owned = edges.groupBy({ it.first }, { it.second }).mapValues { (_, it) -> it.distinct() },
             ).also { ownershipIndex = it }

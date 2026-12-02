@@ -6,7 +6,6 @@ import com.typewritermc.capability.RealmSearchContext
 import com.typewritermc.capability.RealmSearchUpdate
 import com.typewritermc.capability.ResourceOperationSearchContext
 import com.typewritermc.operations.OperationInvocation
-import com.typewritermc.realm.authoring.AuthoredReadView
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
@@ -193,7 +192,7 @@ class CapabilityRealmPresentationSearchSource(
             return CapturedOperationSearch(
                 lease,
                 invocation,
-                CapturedAuthoringReads(AuthoredReadView.Original(baseline)),
+                CapturedAuthoringReads(baseline),
                 captured.confirmed,
                 views,
             )

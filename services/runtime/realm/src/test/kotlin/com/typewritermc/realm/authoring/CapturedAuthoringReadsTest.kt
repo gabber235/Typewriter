@@ -76,7 +76,7 @@ val CapturedAuthoringReadsTest by testSuite {
         val resource = ResourceId(value = "pending")
         val resources = mapOf(resource to AuthoringRecord.of(TypeSelection.of(PENDING_GENERIC), emptyMap()))
         captured(resources, DefinitionCatalog(TEST_DEFINITIONS + PENDING_GENERIC_DEFINITION)) { lease ->
-            CapturedAuthoringReads(lease.originalView())
+            CapturedAuthoringReads(lease.root)
                 .binding(boundPath<Any>(ValueLocation.of(resource), PENDING_GENERIC.use(listOf(TEXT_USE))))
                 .shouldBeInstanceOf<Availability.Available<DraftBinding>>()
                 .value.type
@@ -111,7 +111,7 @@ val CapturedAuthoringReadsTest by testSuite {
             )
         val resources = mapOf(resource to record)
         captured(resources) { lease ->
-            val reads = CapturedAuthoringReads(lease.originalView())
+            val reads = CapturedAuthoringReads(lease.root)
 
             val nullChild =
                 ValueLocation.of(
@@ -157,7 +157,7 @@ val CapturedAuthoringReadsTest by testSuite {
                     ),
             )
         captured(resources) { lease ->
-            val reads = CapturedAuthoringReads(lease.originalView())
+            val reads = CapturedAuthoringReads(lease.root)
 
             val selected = reads.select(TypedSelection(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE))))
 
@@ -191,7 +191,7 @@ val CapturedAuthoringReadsTest by testSuite {
 
             val found =
                 CapturedAuthoringReads(
-                    lease.originalView(),
+                    lease.root,
                 ).discoverResource(TestDraftType(ResourceMatch.DefinitionWrapper(TEST_TYPE)), resource)
 
             found?.location?.resource shouldBe resource
@@ -210,7 +210,7 @@ val CapturedAuthoringReadsTest by testSuite {
         captured(resources, DefinitionCatalog(TEST_DEFINITIONS + PENDING_GENERIC_DEFINITION)) { lease ->
 
             val result =
-                CapturedAuthoringReads(lease.originalView()).select(
+                CapturedAuthoringReads(lease.root).select(
                     TypedSelection(TestDraftType(ResourceMatch.TypeWrapper(PENDING_GENERIC.namedUse(listOf(TEXT_USE))))),
                 )
 
@@ -244,7 +244,7 @@ val CapturedAuthoringReadsTest by testSuite {
         captured(resources, catalog) { lease ->
 
             val selected =
-                CapturedAuthoringReads(lease.originalView()).select(
+                CapturedAuthoringReads(lease.root).select(
                     TypedSelection(TestDraftType(ResourceMatch.TypeWrapper(textUse))),
                 )
 
@@ -283,7 +283,7 @@ val CapturedAuthoringReadsTest by testSuite {
         captured(resources, DefinitionCatalog(TEST_DEFINITIONS + PENDING_GENERIC_DEFINITION + definitions)) { lease ->
 
             val selected =
-                CapturedAuthoringReads(lease.originalView()).select(
+                CapturedAuthoringReads(lease.root).select(
                     TypedSelection(TestDraftType(ResourceMatch.TypeWrapper(PENDING_GENERIC.namedUse(listOf(TEXT_USE))))),
                 )
 
@@ -303,7 +303,7 @@ val CapturedAuthoringReadsTest by testSuite {
         captured(resources, DefinitionCatalog(TEST_DEFINITIONS + PENDING_PAIR_DEFINITION)) { lease ->
 
             val selected =
-                CapturedAuthoringReads(lease.originalView()).select(
+                CapturedAuthoringReads(lease.root).select(
                     TypedSelection(TestDraftType(ResourceMatch.TypeWrapper(PENDING_PAIR.namedUse(listOf(TEXT_USE, INT_USE))))),
                 )
 
@@ -334,10 +334,10 @@ val CapturedAuthoringReadsTest by testSuite {
         captured(resources, catalog) { lease ->
             val root = ValueLocation.of(resource)
 
-            val matching = CapturedAuthoringReads(lease.originalView()).binding(boundPath<Any>(root, textUse.use))
-            val mismatched = CapturedAuthoringReads(lease.originalView()).binding(boundPath<Any>(root, numberUse.use))
+            val matching = CapturedAuthoringReads(lease.root).binding(boundPath<Any>(root, textUse.use))
+            val mismatched = CapturedAuthoringReads(lease.root).binding(boundPath<Any>(root, numberUse.use))
             val unresolvedBinding =
-                CapturedAuthoringReads(lease.originalView()).binding(
+                CapturedAuthoringReads(lease.root).binding(
                     boundPath<Any>(ValueLocation.of(unresolved), textUse.use),
                 )
 
@@ -352,7 +352,7 @@ val CapturedAuthoringReadsTest by testSuite {
         val resource = ResourceId(value = "page")
         val authored = record(numbers = listOf("a" to 1, "b" to 2))
         captured(mapOf(resource to authored)) { lease ->
-            val reads = CapturedAuthoringReads(lease.originalView())
+            val reads = CapturedAuthoringReads(lease.root)
 
             val expanded =
                 reads.expand(
@@ -371,7 +371,7 @@ val CapturedAuthoringReadsTest by testSuite {
 
     test("a read marked incomplete reports the check incomplete even when inputs are missing") {
         captured(emptyMap()) { lease ->
-            val reads = CapturedAuthoringReads(lease.originalView())
+            val reads = CapturedAuthoringReads(lease.root)
             reads.resourceBinding(ResourceId(value = "missing"))
             reads.recordIncomplete("graph traversal limit exceeded")
 

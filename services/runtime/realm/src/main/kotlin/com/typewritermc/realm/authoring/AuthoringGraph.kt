@@ -329,7 +329,7 @@ private data object StoredLinks : InputTable<RealmEnvironment, LinkOccurrenceId,
 context(reads: RealmReads)
 internal fun tracked(): CapturedAuthoringReads =
     CapturedAuthoringReads(
-        AuthoredReadView.Original(reads.environment.view),
+        reads.environment.view,
         TrackedRecorder(reads),
         reads.environment.services.predicates,
         reads.environment.services.limits,
@@ -433,6 +433,28 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
             .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         (linkSlices.keys + before.linkSlices.keys)
+            .filter { linkSlices[it] !== before.linkSlices[it] }
+            .forEach { resource ->
+                val earlier = before.linkSlice(resource).ownById
+                val later = linkSlice(resource).ownById
+                (earlier.keys + later.keys).filter { earlier[it] != later[it] }.forEach { add(Row(StoredLinks, it)) }
+            }
+    }
+
+/**
+ * [changesFrom] where only the records of [touched] may differ, as between staged views: a staged write changes the
+ * values and stored links of the records it writes, so the cost follows the writes and not the realm.
+ */
+internal fun AuthoringView.changesAmong(
+    before: AuthoringView,
+    touched: Set<ResourceId>,
+): Set<InputKey<RealmEnvironment, *>> =
+    buildSet {
+        touched
+            .filter { resources[it] !== before.resources[it] }
+            .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
+        if (touched.any { (it in resources) != (it in before.resources) }) add(ResourceIdsInput)
+        touched
             .filter { linkSlices[it] !== before.linkSlices[it] }
             .forEach { resource ->
                 val earlier = before.linkSlice(resource).ownById

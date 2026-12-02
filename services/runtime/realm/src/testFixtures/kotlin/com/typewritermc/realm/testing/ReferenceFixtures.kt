@@ -84,7 +84,7 @@ fun RealmFixture.elementNamed(
     name: String,
 ): ResourceId =
     views.capture().use { lease ->
-        val reads = CapturedAuthoringReads(lease.originalView())
+        val reads = CapturedAuthoringReads(lease.root)
         reads
             .read(PageFields.elements.bind(page.toResourceId()))
             .orNull()

@@ -217,7 +217,7 @@ internal fun <T> graphReads(
     val store = viewStore(GRAPH_CATALOG.lease(CatalogGeneration(value = "graph_catalog")), resources)
     return try {
         store.capture().use { lease ->
-            CapturedAuthoringReads(if (staged == null) lease.originalView() else lease.stagedView(staged)).block()
+            CapturedAuthoringReads(if (staged == null) lease.root else lease.root.next(staged)).block()
         }
     } finally {
         store.close()

@@ -15,6 +15,7 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CounterpartBinding
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.ResourceValueMapper
+import com.typewritermc.realm.authoring.derived
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.services.libs.utils.sha256Hex
@@ -76,16 +77,20 @@ internal class AuthoringPlanningSession(
     val baseline: AuthoringView,
     private val invocationId: String,
 ) {
-    private val staged = baseline.resources.toMutableMap()
+    private val staged = StagedRecords(baseline)
+
+    /** The staged view of what this preparation wrote so far: what its reads read, each from the one before. */
+    val view: AuthoringView get() = staged.view
 
     /** The catalog over what is staged now, with its bindings: an earlier write's declarations are visible to the next one. */
-    val stagedCatalog: AuthoringCatalogLease get() = catalogWith(emptyMap())
+    val stagedCatalog: AuthoringCatalogLease get() = view.catalog
 
     /** The catalog over what is staged now with [upserts] written over it, for a record whose values need its own declarations. */
-    fun catalogWith(upserts: Map<ResourceId, AuthoringRecord>): AuthoringCatalogLease = baseline.staged(staged + upserts).catalog
+    fun catalogWith(upserts: Map<ResourceId, AuthoringRecord>): AuthoringCatalogLease =
+        if (upserts.isEmpty()) stagedCatalog else view.let { it.derived(upserts, emptySet(), it.catalog) }.catalog
 
     private val removed = linkedSetOf<ResourceId>()
-    val resources: Map<ResourceId, AuthoringRecord> = Collections.unmodifiableMap(staged)
+    val resources: Map<ResourceId, AuthoringRecord> = Collections.unmodifiableMap(staged.records)
     private val emitted = mutableListOf<EditIntent>()
     val intents: List<EditIntent> get() = emitted.toList()
     private var allocation = 0L
@@ -103,14 +108,13 @@ internal class AuthoringPlanningSession(
      * are as they were before, so the caller may continue with other writes.
      */
     fun appendAtomically(intent: EditIntent) {
-        val stagedBefore = staged.toMap()
+        val stagedBefore = staged.view
         val removedBefore = removed.toSet()
         val emittedBefore = emitted.size
         try {
             append(intent)
         } catch (failure: IllegalArgumentException) {
-            staged.clear()
-            staged.putAll(stagedBefore)
+            staged.reset(stagedBefore)
             removed.clear()
             removed.addAll(removedBefore)
             while (emitted.size > emittedBefore) emitted.removeLast()

@@ -8,6 +8,8 @@ import com.typewritermc.checking.InputIdentity
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
+import kotlinx.collections.immutable.mutate
+import kotlinx.collections.immutable.toPersistentMap
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
@@ -50,22 +52,23 @@ internal fun Map<ResourceId, LinkSlice>.after(
     val touched = holders + dropped.map { it.target.resource } + added.map { it.target.resource }
     val addedBySource = added.groupBy(LinkOccurrence::source)
     val addedByTarget = added.groupBy { it.target.resource }
-    val slices = HashMap(this)
-    touched.forEach { id ->
-        val own = if (id in holders) addedBySource[id].orEmpty() else slice(id).own
-        val arriving = addedByTarget[id].orEmpty().associateByTo(LinkedHashMap()) { it.id }
-        val kept = slice(id).into.mapNotNull { if (it.source in holders) arriving.remove(it.id) else it }
-        val into = kept + arriving.values
-        if (own.isEmpty() && into.isEmpty()) slices.remove(id) else slices[id] = LinkSlice(own, into)
+    // A persistent map, so the slices of a derived view cost what changed, not the size of the realm.
+    return toPersistentMap().mutate { slices ->
+        touched.forEach { id ->
+            val own = if (id in holders) addedBySource[id].orEmpty() else slice(id).own
+            val arriving = addedByTarget[id].orEmpty().associateByTo(LinkedHashMap()) { it.id }
+            val kept = slice(id).into.mapNotNull { if (it.source in holders) arriving.remove(it.id) else it }
+            val into = kept + arriving.values
+            if (own.isEmpty() && into.isEmpty()) slices.remove(id) else slices[id] = LinkSlice(own, into)
+        }
     }
-    return slices
 }
 
 /** Groups links by resource once. Every view kind calls it over its own links. */
 internal fun Collection<LinkOccurrence>.slices(): Map<ResourceId, LinkSlice> {
     val own = groupBy { it.source }
     val into = groupBy { it.target.resource }
-    return (own.keys + into.keys).associateWith { LinkSlice(own[it].orEmpty(), into[it].orEmpty()) }
+    return (own.keys + into.keys).associateWith { LinkSlice(own[it].orEmpty(), into[it].orEmpty()) }.toPersistentMap()
 }
 
 /** What the catalog says about one slice. */

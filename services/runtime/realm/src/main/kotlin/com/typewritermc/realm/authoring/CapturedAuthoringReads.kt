@@ -101,41 +101,45 @@ data class ViewReadHealth(
 /**
  * Reads a captured or request staged authored view while recording conflict evidence from its original baseline.
  *
- * Returned values come from [view], including prior operation writes in a working view. Expectations always
- * witness [AuthoredReadView.original], allowing commit admission to compare saved inputs independently of staged
+ * Returned values come from [view], including prior operation writes in a staged view. Expectations always
+ * witness [original], allowing commit admission to compare saved inputs independently of staged
  * output. Missing values, callback failures, and exhausted budgets are tracked separately in [health]; callers
  * must inspect that health before treating collected evidence as complete. Each evaluation owns its recorder
  * and mutable counters, so this reader requires serialized use.
  */
 class CapturedAuthoringReads internal constructor(
-    internal val view: AuthoredReadView,
+    /** The view whose saved inputs expectations witness. */
+    internal val original: AuthoringView,
     internal val recorder: ObservationRecorder = DefaultObservationRecorder(),
     private val predicates: SelectionPredicateEvaluator = MissingSelectionPredicateEvaluator,
     private val limits: ViewReadLimits = ViewReadLimits(),
-    override val readContext: ReadContext = view.readContext,
+    override val readContext: ReadContext = original.readContext,
+    /** The view values come from: [original], or the staged view an operation's writes left so far. */
+    private val reading: () -> AuthoringView = { original },
 ) : AuthoredReads {
-    override val catalog: CatalogGeneration = view.original.catalog.generation
+    override val catalog: CatalogGeneration = original.catalog.generation
 
-    private var builtCatalog: Pair<Long, ViewCatalogLease>? = null
+    /** The view this reader reads now. */
+    internal val view: AuthoringView get() = reading()
+
+    private var builtCatalog: Pair<AuthoringView, ViewCatalogLease>? = null
 
     /**
      * This reader's catalog: the code catalog plus what the view it reads declares, recording each declaration and held
-     * type it reaches. A working view gets a new one when its revision changes, so an operation reads what it staged.
+     * type it reaches. Each staged view gets its own, so an operation reads what it staged.
      */
     internal val viewCatalog: ViewCatalogLease
         get() {
-            builtCatalog?.takeIf { it.first == revision }?.let { return it.second }
+            val view = view
+            builtCatalog?.takeIf { it.first === view }?.let { return it.second }
             val resources = view.resources
-            return ViewCatalogLease(view.original.catalog.code, contentTypesOf(resources::get, derivedTypes, ::observe)).also {
+            return ViewCatalogLease(original.catalog.code, contentTypesOf(resources::get, derivedTypes, ::observe)).also {
                 builtCatalog =
-                    revision to it
+                    view to it
             }
         }
 
     internal val typeCatalog: CheckedCatalog get() = viewCatalog.checked
-
-    /** The revision of the view this reader reads: a working view counts its staged writes, any other view stays at 0. */
-    internal val revision: Long get() = (view as? AuthoredReadView.Working)?.revision ?: 0L
 
     /** What the binds of this reader's catalog compute, as its recorder answers them. */
     internal val derivedTypes: DerivedOrigin get() = recorder.derivedTypes(this)
@@ -540,7 +544,7 @@ class CapturedAuthoringReads internal constructor(
      * The commit guard expectations for every fact this reader read, witnessed by the view's original. Only a reader
      * outside a query keeps them; inside one, the graph holds what it read.
      */
-    fun observations(): List<EditExpectation> = observedInputs().flatMap { view.original.expectations(it) }.distinct()
+    fun observations(): List<EditExpectation> = observedInputs().flatMap { original.expectations(it) }.distinct()
 
     /** Every fact this reader read, in read order. Only a reader outside a query keeps them. */
     internal fun observedInputs(): Set<InputIdentity> =

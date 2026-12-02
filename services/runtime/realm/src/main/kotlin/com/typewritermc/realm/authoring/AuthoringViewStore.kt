@@ -3,6 +3,7 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
@@ -12,6 +13,8 @@ import com.typewritermc.realm.catalog.over
 import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.types.catalog.contentTypesOf
 import com.typewritermc.types.immutableMapCopy
+import kotlinx.collections.immutable.mutate
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,44 +38,42 @@ import java.util.concurrent.atomic.AtomicReference
  * callers needing the view beyond a synchronous read hold an [AuthoringLease]. Operation overlays can share
  * the observation identity while carrying request local values, without installing them as saved state.
  */
-@ConsistentCopyVisibility
-data class AuthoringView internal constructor(
+class AuthoringView internal constructor(
     val catalog: AuthoringCatalogLease,
     val resources: Map<ResourceId, AuthoringRecord>,
-    val links: Map<LinkOccurrenceId, LinkOccurrence>,
+    /** This view's stored links and their slices, made on first need. */
+    internal val linkIndex: StoredLinkIndex,
     /** Identifies this saved view until replacement, including across state transfer chunks. */
     val observationId: String =
         UUID
             .randomUUID()
             .toString(),
-    /** Each resource's stored links. A view prepared from another shares every slice its change did not touch. */
-    internal val linkSlices: Map<ResourceId, LinkSlice> = links.values.slices(),
     /** What names mean in this view and which resources sit on a cycle; only a view of the realm's store can say. */
     internal val answers: ViewAnswers = ViewAnswers.NONE,
 ) {
+    internal constructor(
+        catalog: AuthoringCatalogLease,
+        resources: Map<ResourceId, AuthoringRecord>,
+        links: Map<LinkOccurrenceId, LinkOccurrence>,
+        observationId: String = UUID.randomUUID().toString(),
+        answers: ViewAnswers = ViewAnswers.NONE,
+    ) : this(catalog, resources, StoredLinkIndex.of(links), observationId, answers)
+
+    val links: Map<LinkOccurrenceId, LinkOccurrence> get() = linkIndex.made.links
+
+    /** Each resource's stored links. A view prepared from another shares every slice its change did not touch. */
+    internal val linkSlices: Map<ResourceId, LinkSlice> get() = linkIndex.made.slices
+
     internal val readContext = ReadContext(catalog.generation)
     private val judgements =
         JudgedSlices { resource ->
-            CapturedAuthoringReads(AuthoredReadView.Original(this)).judge(resource, linkSlice(resource))
+            CapturedAuthoringReads(this).judge(resource, linkSlice(resource))
         }
 
     internal fun linkSlice(resource: ResourceId): LinkSlice = linkSlices[resource] ?: LinkSlice.EMPTY
 
     /** What binds compute over this view. */
-    internal val binds by lazy { ViewBinds(AuthoredReadView.Original(this)) }
-
-    /**
-     * This view with [resources] in place of its own, sharing the links of every record it kept: what an operation or a
-     * plan reads, and what binds compute over, before anything is saved.
-     */
-    internal fun staged(resources: Map<ResourceId, AuthoringRecord>): AuthoredReadView.Staged =
-        AuthoredReadView.Staged(this, resources) {
-            resources
-                .flatMap { (id, record) ->
-                    if (this.resources[id] === record) linkSlice(id).own else ResourceValueMapper.discover(mapOf(id to record))
-                }.associateBy(LinkOccurrence::id)
-                .immutableMapCopy()
-        }
+    internal val binds by lazy { ViewBinds(this) }
 
     /** [resource]'s slice judged once for this view with a plain reader over it. */
     internal fun judged(resource: ResourceId): ResourceProjection = judgements[resource]
@@ -95,6 +96,67 @@ data class AuthoringView internal constructor(
      * that shares nothing with the live graph and that nothing makes stale.
      */
     internal val fork = AtomicReference<AuthoringGraph?>()
+
+    /** The chain of staged views this view belongs to, when [next] made it; see [StagedGraph]. */
+    internal val staging = AtomicReference<StagedGraph?>()
+
+    /**
+     * The staged state that follows this view: this view with the records of [upserts] replaced and [removed] gone, as
+     * one operation's next staged write leaves it. It holds no catalog lease of its own, so it lives as long as the lease
+     * of the saved view it was staged from. Views staged one from the other share one graph, which advances with each
+     * staged write a read needs ([StagedGraph]), so what one staged write costs does not grow with the writes before it.
+     */
+    internal fun next(
+        upserts: Map<ResourceId, AuthoringRecord>,
+        removed: Set<ResourceId> = emptySet(),
+    ): AuthoringView {
+        if (upserts.isEmpty() && removed.isEmpty()) return this
+        val next = derived(upserts, removed, catalog)
+        val chain =
+            staging.get()?.takeIf { it.follow(this, next, upserts.keys + removed) } ?: StagedGraph(this, next, upserts.keys + removed)
+        next.staging.set(chain)
+        return next
+    }
+}
+
+/**
+ * One graph that reads the latest of a chain of staged views, each [AuthoringView.next] of the one before, starting at
+ * [base]: it forks [base]'s graph when a staged view is first read, and then advances by what the writes staged since
+ * changed, so an operation's staged writes cost what they change and nothing more. Only the latest view of the chain
+ * reads through it; staging from an earlier view starts a chain of its own, forked from that view's graph.
+ */
+internal class StagedGraph(
+    val base: AuthoringView,
+    latest: AuthoringView,
+    touched: Set<ResourceId>,
+) {
+    /** The view staged last; the only one [graph] may read. */
+    var latest: AuthoringView = latest
+        private set
+
+    /** The graph, at the view [at], or null before any staged view was read. */
+    var graph: AuthoringGraph? = null
+    var at: AuthoringView? = null
+
+    /** The resources a staged write changed since [at], or since [base] while there is no graph. */
+    val since: MutableSet<ResourceId> = touched.toMutableSet()
+
+    /** The resources a staged write changed since [base], to fork again when a reset of the live graph ended [graph]. */
+    val sinceBase: MutableSet<ResourceId> = touched.toMutableSet()
+
+    /** Makes [next], staged from [view], the latest of this chain, unless [view] is no longer its latest. */
+    @Synchronized
+    fun follow(
+        view: AuthoringView,
+        next: AuthoringView,
+        touched: Set<ResourceId>,
+    ): Boolean {
+        if (latest !== view) return false
+        latest = next
+        since += touched
+        sinceBase += touched
+        return true
+    }
 }
 
 /**
@@ -192,149 +254,12 @@ data class AuthoringSeed(
 )
 
 /**
- * Keeps one captured baseline and its executable catalog alive across suspension.
- *
- * Staged read views overlay this baseline without saving changes. Close the lease after all readers finish;
- * creating a staged view does not independently retain its catalog.
+ * Keeps one captured baseline and its executable catalog alive across suspension. Views staged from it
+ * ([AuthoringView.next]) hold no lease of their own and live as long as this one. Close the lease after all readers finish.
  */
 interface AuthoringLease : AutoCloseable {
     val root: AuthoringView
-
-    fun originalView(): AuthoredReadView
-
-    fun stagedView(
-        upsertedResources: Map<ResourceId, AuthoringRecord>,
-        removedResources: Set<ResourceId> = emptySet(),
-    ): AuthoredReadView
 }
-
-sealed interface AuthoredReadView {
-    val original: AuthoringView
-    val resources: Map<ResourceId, AuthoringRecord>
-    val links: Map<LinkOccurrenceId, LinkOccurrence>
-    val readContext: ReadContext
-
-    class Original internal constructor(
-        override val original: AuthoringView,
-    ) : AuthoredReadView {
-        override val resources get() = original.resources
-        override val links get() = original.links
-        override val readContext get() = original.readContext
-
-        internal fun linkSlice(resource: ResourceId) = original.linkSlice(resource)
-
-        internal fun judged(resource: ResourceId) = original.judged(resource)
-
-        internal val projection get() = original.projection
-
-        internal val binds get() = original.binds
-    }
-
-    class Staged internal constructor(
-        override val original: AuthoringView,
-        override val resources: Map<ResourceId, AuthoringRecord>,
-        findLinks: () -> Map<LinkOccurrenceId, LinkOccurrence>,
-    ) : AuthoredReadView {
-        override val links by lazy(findLinks)
-        override val readContext = ReadContext(original.catalog.generation)
-        internal val binds by lazy { ViewBinds(this) }
-
-        /** What [resources] declare and what binds compute over them. */
-        internal val content by lazy { contentTypesOf(resources::get, binds.origin) }
-
-        /** The code catalog plus [content]. */
-        internal val catalog by lazy { ViewCatalogLease(original.catalog.code, content) }
-        private val slices by lazy { links.values.slices() }
-        private val judgements = JudgedSlices { resource -> CapturedAuthoringReads(this).judge(resource, linkSlice(resource)) }
-
-        internal fun linkSlice(resource: ResourceId) = slices[resource] ?: LinkSlice.EMPTY
-
-        internal fun judged(resource: ResourceId) = judgements[resource]
-
-        internal val projection by lazy { slices.keys.map(::judged).fold() }
-    }
-
-    /** A request owned staged graph whose evidence remains attached to its immutable baseline. */
-    class Working internal constructor(
-        override val original: AuthoringView,
-    ) : AuthoredReadView {
-        override var resources: Map<ResourceId, AuthoringRecord> = original.resources
-            private set
-        private var cachedLinks: Map<LinkOccurrenceId, LinkOccurrence>? = original.links
-        override val links: Map<LinkOccurrenceId, LinkOccurrence>
-            get() = cachedLinks ?: discoverLinks(resources).immutableMapCopy().also { cachedLinks = it }
-        override val readContext = original.readContext
-        private var derived: Derived? = null
-        private var revisionBinds: ViewBinds? = null
-
-        /**
-         * Counts the staged writes applied so far. A writer may replace the graph with the same map instance it
-         * mutated, so readers caching derived facts key them on this counter rather than on map identity.
-         */
-        var revision: Long = 0
-            private set
-
-        internal fun linkSlice(resource: ResourceId) = derived().slices[resource] ?: LinkSlice.EMPTY
-
-        internal fun judged(resource: ResourceId) = derived().judgements[resource]
-
-        internal val projection: ProjectionResult get() = derived().projection
-
-        /** What binds compute over this view at its current revision. */
-        internal val binds: ViewBinds get() = revisionBinds ?: ViewBinds(this).also { revisionBinds = it }
-
-        fun replace(next: Map<ResourceId, AuthoringRecord>) {
-            resources = next
-            cachedLinks = null
-            derived = null
-            revisionBinds = null
-            revision++
-        }
-
-        private fun derived(): Derived = derived ?: Derived().also { derived = it }
-
-        /** What this view derives from its links, built on first read after each replace. */
-        private inner class Derived {
-            val slices = links.values.slices()
-            val judgements = JudgedSlices { resource -> CapturedAuthoringReads(this@Working).judge(resource, linkSlice(resource)) }
-            val projection by lazy { slices.keys.map(::judged).fold() }
-        }
-    }
-}
-
-/** [resource]'s stored links in this view. */
-internal fun AuthoredReadView.linkSlice(resource: ResourceId): LinkSlice =
-    when (this) {
-        is AuthoredReadView.Original -> linkSlice(resource)
-        is AuthoredReadView.Staged -> linkSlice(resource)
-        is AuthoredReadView.Working -> linkSlice(resource)
-    }
-
-/** What binds compute over this view. */
-internal val AuthoredReadView.binds: ViewBinds
-    get() =
-        when (this) {
-            is AuthoredReadView.Original -> binds
-            is AuthoredReadView.Staged -> binds
-            is AuthoredReadView.Working -> binds
-        }
-
-/** [resource]'s slice judged once per view with a plain reader over it. */
-internal fun AuthoredReadView.judged(resource: ResourceId): ResourceProjection =
-    when (this) {
-        is AuthoredReadView.Original -> judged(resource)
-        is AuthoredReadView.Staged -> judged(resource)
-        is AuthoredReadView.Working -> judged(resource)
-    }
-
-/** Every judged slice of this view folded together, built lazily. */
-internal val AuthoredReadView.projection: ProjectionResult
-    get() =
-        when (this) {
-            is AuthoredReadView.Original -> projection
-            is AuthoredReadView.Staged -> projection
-            is AuthoredReadView.Working -> projection
-        }
 
 /**
  * Owns the current saved authoring view and retains retired views while readers still lease them.
@@ -430,14 +355,14 @@ class InMemoryAuthoringViewStore(
                         if (live.revision == graph.revision) throw overtaken
                     }
                 }
-                val own = forkAt(view)
+                val own = graphFor(view, work)
                 return try {
                     block(own.pin(work))
                 } catch (reset: StaleRevision) {
                     if (!own.stale) throw reset
                     // The live graph was reset to another catalog while the fork read, so the view now has a graph of its
                     // own, which has no base to be reset: this runs once at most.
-                    block(forkAt(view).pin(work))
+                    block(graphFor(view, work).pin(work))
                 }
             }
 
@@ -492,8 +417,15 @@ class InMemoryAuthoringViewStore(
             PinnedReads(retain(current), graph.pin(work))
         }
 
-    override fun forkAt(view: AuthoringView): AuthoringGraph =
-        synchronized(lock) {
+    override fun forkAt(view: AuthoringView): AuthoringGraph = graphFor(view, null)
+
+    /** [forkAt], counting on [work], when given, what making or advancing the graph marks. */
+    private fun graphFor(
+        view: AuthoringView,
+        work: GraphWork?,
+    ): AuthoringGraph {
+        view.staging.get()?.let { chain -> stagedGraph(chain, view, work)?.let { return it } }
+        return synchronized(lock) {
             val otherGeneration = view.catalog.generation != current.root.catalog.generation
             // One graph per view for its whole life: a fork keeps answering its view whatever commits since, so what the
             // view computed is never thrown away. Only a reset of the live graph ends a fork, and a reset means another
@@ -506,8 +438,37 @@ class InMemoryAuthoringViewStore(
             if (otherGeneration) {
                 TrackedGraph(environment)
             } else {
-                graph.fork(environment, view.changesFrom(current.root))
+                graph.forkCounting(environment, view.changesFrom(current.root), work)
             }.also(view.fork::set)
+        }
+    }
+
+    /**
+     * The graph of [chain] at [view], its latest staged view: a fork of the chain base's graph on the first read, then the
+     * same graph advanced by what the writes staged since changed. Null when [view] is not the latest, so it forks alone.
+     */
+    private fun stagedGraph(
+        chain: StagedGraph,
+        view: AuthoringView,
+        work: GraphWork?,
+    ): AuthoringGraph? =
+        synchronized(chain) {
+            if (chain.latest !== view) return null
+            val environment = RealmEnvironment(view, services)
+            val graph = chain.graph?.takeUnless { it.stale }
+            when {
+                graph == null -> {
+                    chain.graph = graphFor(chain.base, work).forkCounting(environment, view.changesAmong(chain.base, chain.sinceBase), work)
+                }
+
+                chain.at !== view -> {
+                    val changes = view.changesAmong(checkNotNull(chain.at), chain.since)
+                    if (work == null) graph.advance(environment, changes) else graph.advance(environment, changes, work)
+                }
+            }
+            chain.at = view
+            chain.since.clear()
+            chain.graph
         }
 
     override fun prepare(delta: AuthoringViewDelta): AuthoringView =
@@ -590,7 +551,7 @@ class InMemoryAuthoringViewStore(
             val immutable = immutableResources(resources)
             return RootRetention(
                 viewOver(catalog, immutable) { viewCatalog ->
-                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).immutableMapCopy(), answers = answers)
+                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).toPersistentMap(), answers = answers)
                 },
             )
         } catch (failure: Throwable) {
@@ -625,6 +586,13 @@ class InMemoryAuthoringViewStore(
     )
 }
 
+/** [TrackedGraph.fork], counting on [work] when given. */
+private fun AuthoringGraph.forkCounting(
+    environment: RealmEnvironment,
+    changes: Set<InputKey<RealmEnvironment, *>>,
+    work: GraphWork?,
+): AuthoringGraph = if (work == null) fork(environment, changes) else fork(environment, changes, work)
+
 private fun AuthoringCatalogLease.closeAfter(failure: Throwable) = listOf(this).closeAll(failure)
 
 private class DefaultAuthoringLease(
@@ -632,18 +600,6 @@ private class DefaultAuthoringLease(
     private val release: () -> Unit,
 ) : AuthoringLease {
     private val closed = AtomicBoolean()
-
-    override fun originalView(): AuthoredReadView = AuthoredReadView.Original(root)
-
-    override fun stagedView(
-        upsertedResources: Map<ResourceId, AuthoringRecord>,
-        removedResources: Set<ResourceId>,
-    ): AuthoredReadView {
-        check(!closed.get()) { "The original read view lease is closed." }
-        require(upsertedResources.keys.intersect(removedResources).isEmpty())
-        val resources = immutableResources(root.resources + upsertedResources - removedResources)
-        return root.staged(resources)
-    }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) release()
@@ -663,14 +619,14 @@ internal fun AuthoringView.derived(
 ): AuthoringView {
     try {
         require(upserts.keys.intersect(removed).isEmpty()) { "A view cannot replace and remove the same resource" }
-        val holders = upserts.keys + removed
-        val dropped = holders.flatMap { linkSlice(it).own }
-        val added = ResourceValueMapper.discover(upserts)
-        val links = (this.links - dropped.map(LinkOccurrence::id).toSet() + added.associateBy(LinkOccurrence::id)).immutableMapCopy()
-        val slices = linkSlices.after(holders, added).immutableMapCopy()
-        val resources = (this.resources + upserts - removed).immutableMapCopy()
+        // Persistent maps and links made on first read, so a derived view costs what it changes, not the size of the realm.
+        val resources =
+            this.resources.toPersistentMap().mutate { resources ->
+                resources.putAll(upserts)
+                removed.forEach(resources::remove)
+            }
         return viewOver(catalog, resources) { viewCatalog ->
-            AuthoringView(viewCatalog, resources, links, observationId, linkSlices = slices, answers = answers)
+            AuthoringView(viewCatalog, resources, linkIndex.after(upserts.keys + removed, resources), observationId, answers)
         }
     } catch (
         // Any failure releases the catalog this view would have held, and the caller still sees it.
@@ -695,11 +651,83 @@ private fun viewOver(
     return view
 }
 
+/**
+ * A view's stored links and their slices. A derived view makes them on first need from the nearest view before it that
+ * made its own, rebuilding only the records written since, so a chain of staged views that nobody reads links of costs
+ * nothing, and one read costs what the writes since changed.
+ */
+internal class StoredLinkIndex private constructor(
+    made: Made?,
+    @Volatile private var parent: StoredLinkIndex?,
+    private val holders: Set<ResourceId>,
+    private val resources: Map<ResourceId, AuthoringRecord>,
+) {
+    /** The links by occurrence and the slices by resource. */
+    class Made(
+        val links: Map<LinkOccurrenceId, LinkOccurrence>,
+        val slices: Map<ResourceId, LinkSlice>,
+    )
+
+    @Volatile
+    private var known: Made? = made
+
+    val made: Made get() =
+        known ?: synchronized(this) {
+            known ?: make().also {
+                known = it
+                parent = null
+            }
+        }
+
+    /** The index of the view whose [holders] were written to give [resources]. */
+    fun after(
+        holders: Set<ResourceId>,
+        resources: Map<ResourceId, AuthoringRecord>,
+    ): StoredLinkIndex = StoredLinkIndex(null, this, holders, resources)
+
+    /** Walks up to the nearest index that made its own and rebuilds the slices of every holder written since, once. */
+    private fun make(): Made {
+        val written = HashSet(holders)
+        var ancestor = checkNotNull(parent)
+        while (true) {
+            ancestor.known?.let { return rebuilt(it, written) }
+            // An ancestor that made its own meanwhile dropped its parent: the next pass reads what it made.
+            val above = ancestor.parent ?: continue
+            written += ancestor.holders
+            ancestor = above
+        }
+    }
+
+    /** [base] with the links of the [written] records as [resources] holds them. */
+    private fun rebuilt(
+        base: Made,
+        written: Set<ResourceId>,
+    ): Made {
+        val added = ResourceValueMapper.discover(written.mapNotNull { id -> resources[id]?.let { id to it } }.toMap())
+        val links =
+            base.links.toPersistentMap().mutate { links ->
+                written.forEach { holder ->
+                    base.slices[holder]
+                        ?.own
+                        .orEmpty()
+                        .forEach { links.remove(it.id) }
+                }
+                added.forEach { links[it.id] = it }
+            }
+        return Made(links, base.slices.after(written, added))
+    }
+
+    companion object {
+        fun of(links: Map<LinkOccurrenceId, LinkOccurrence>): StoredLinkIndex =
+            StoredLinkIndex(Made(links, links.values.slices()), null, emptySet(), emptyMap())
+    }
+}
+
 private fun discoverLinks(resources: Map<ResourceId, AuthoringRecord>): Map<LinkOccurrenceId, LinkOccurrence> =
     ResourceValueMapper
         .discover(resources)
         .associateBy(LinkOccurrence::id)
 
-private fun immutableResources(resources: Map<ResourceId, AuthoringRecord>): Map<ResourceId, AuthoringRecord> = resources.immutableMapCopy()
+private fun immutableResources(resources: Map<ResourceId, AuthoringRecord>): Map<ResourceId, AuthoringRecord> = resources.toPersistentMap()
 
 internal val RESOURCE_SELECTION_INPUT: InputIdentity = InputIdentity.Selection(SelectionId(value = "realm.resources"))

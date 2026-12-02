@@ -173,7 +173,7 @@ internal class DefaultTypeArgumentOperations(
                 is Proposal.Refused -> return PreviewTypeArgumentChangeResponse.RejectedErrorWrapper(proposed.problems)
                 is Proposal.Accepted -> proposed.view.catalog.use { proposed.plan }
             }
-        val reads = CapturedAuthoringReads(snapshot.originalView())
+        val reads = CapturedAuthoringReads(snapshot.root)
         evidence.forEach(reads::observeInput)
         val required =
             root.facts.requiredExpectations(

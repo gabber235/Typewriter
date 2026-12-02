@@ -600,7 +600,7 @@ val RealmFixture.viewCatalog: CheckedCatalog get() = views.read { view -> view.c
 
 /** The catalog a view of the saved state with [upserts] replaced would have, without admitting that state. */
 fun RealmFixture.catalogOver(upserts: Map<ResourceId, AuthoringRecord>): CheckedCatalog =
-    views.read { view -> view.staged(view.resources + upserts).catalog.checked }
+    views.read { view -> view.next(upserts).catalog.checked }
 
 /** The code catalog alone, without any declaration a resource holds. */
 val RealmFixture.codeCatalog: CheckedCatalog get() = views.read { view -> view.catalog.code.checked }

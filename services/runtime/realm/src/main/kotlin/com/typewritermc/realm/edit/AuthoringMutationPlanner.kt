@@ -7,8 +7,6 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.derived
 import com.typewritermc.realm.authoring.judgementsAt
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.formula.withRealmReferences
@@ -103,25 +101,30 @@ internal class AuthoringMutationPlanner(
         repairs: List<EditIntent> = emptyList(),
     ): Replay {
         val latestResources = saved.resources
-        val resources = latestResources.toMutableMap()
+        val staged = StagedRecords(saved)
+        val resources = staged.records
         val removed = linkedSetOf<ResourceId>()
-        val problems = replayStaged(resources, removed, edit).toMutableList()
+        val problems = replayStaged(staged, removed, edit).toMutableList()
         if (problems.isNotEmpty()) return Replay.Refused(problems)
         normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
-            problems += replayStaged(resources, removed, edit.copy(expectations = emptyList(), intents = repairs))
+            problems += replayStaged(staged, removed, edit.copy(expectations = emptyList(), intents = repairs))
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
         dropUnreachableTypes(resources, latestResources)
         return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed, deletionReads.toSet())
     }
 
-    /** Applies ordered mutations to a request owned graph without rebuilding global projections. */
+    /**
+     * Applies ordered mutations to one operation's [staged] state. Each intent reads the staged view the intents before
+     * it left, whose catalog holds what they declared and whose graph advances with them.
+     */
     fun replayStaged(
-        resources: MutableMap<ResourceId, AuthoringRecord>,
+        staged: StagedRecords,
         removed: MutableSet<ResourceId>,
         edit: PreparedEdit,
     ): List<ValueProblem> {
+        val resources = staged.records
         val problems = mutableListOf<ValueProblem>()
         var deletionRunEnd = 0
         val batchIdentity by lazy(LazyThreadSafetyMode.NONE) { canonicalPreparedIntentDigest(edit) }
@@ -129,8 +132,8 @@ internal class AuthoringMutationPlanner(
         edit.intents.forEachIndexed { index, intent ->
             if (problems.isNotEmpty()) return@forEachIndexed
             if (index < deletionRunEnd) return@forEachIndexed
-            // An overlay caches what it reaches, and any intent can change what a content type means, so each intent reads a fresh one.
-            val catalog = this.catalog.withContent(saved.staged(resources).content)
+            // Any intent can change what a content type means, so each intent reads the catalog of the view staged so far.
+            val catalog = staged.view.catalog.checked
             val relations = RelationValueSynchronizer(catalog, contracts)
             when (intent) {
                 is EditIntent.CreateResourceWrapper -> {
@@ -145,7 +148,7 @@ internal class AuthoringMutationPlanner(
                         requested += deleting.value.id
                         deletionRunEnd++
                     }
-                    delete(resources, removed, requested, relations, problems)
+                    delete(staged, removed, requested, relations, problems)
                 }
 
                 is EditIntent.SetValueWrapper -> {
@@ -216,12 +219,13 @@ internal class AuthoringMutationPlanner(
     }
 
     private fun delete(
-        resources: MutableMap<ResourceId, AuthoringRecord>,
+        staged: StagedRecords,
         removed: MutableSet<ResourceId>,
         requested: Set<ResourceId>,
         relations: RelationValueSynchronizer,
         problems: MutableList<ValueProblem>,
     ) {
+        val resources = staged.records
         val missing = requested.filter { it !in resources && it !in removed }
         if (missing.isNotEmpty()) {
             problems += missing.map { problem(it, "resource_missing") }
@@ -231,27 +235,29 @@ internal class AuthoringMutationPlanner(
         // Only links that project take part, as the graph judges them on the staged state: a broken link neither
         // cascades nor needs clearing, and it is no reason to refuse.
         val (deleting, reached) =
-            readingStaged(resources, removed) { view, reads ->
-                val endpoints =
-                    view.catalog.relations
-                        .flatMap { listOf(it.first.id, it.second.id) }
-                        .distinct()
-                val deleting = linkedSetOf<ResourceId>()
-                val reached = linkedSetOf<LinkProjection>()
-                val pending = ArrayDeque<ResourceId>().also { it.addAll(requested.filter(resources::containsKey)) }
-                while (pending.isNotEmpty()) {
-                    val current = pending.removeFirst()
-                    if (!deleting.add(current)) continue
-                    with(reads) { judgementsAt(current, endpoints) }.projections(current).forEach { link ->
-                        reached += link
-                        val contract = byRelation.getValue(link.contract)
-                        val endpoint = if (link.first == current) contract.first else contract.second
-                        if (endpoint.onDelete == RelationDeletePolicy.CASCADE) {
-                            pending += if (link.first == current) link.second else link.first
+            staged.view.let { view ->
+                view.answers.reading(view, work) { reads ->
+                    val endpoints =
+                        view.catalog.relations
+                            .flatMap { listOf(it.first.id, it.second.id) }
+                            .distinct()
+                    val deleting = linkedSetOf<ResourceId>()
+                    val reached = linkedSetOf<LinkProjection>()
+                    val pending = ArrayDeque<ResourceId>().also { it.addAll(requested.filter(resources::containsKey)) }
+                    while (pending.isNotEmpty()) {
+                        val current = pending.removeFirst()
+                        if (!deleting.add(current)) continue
+                        with(reads) { judgementsAt(current, endpoints) }.projections(current).forEach { link ->
+                            reached += link
+                            val contract = byRelation.getValue(link.contract)
+                            val endpoint = if (link.first == current) contract.first else contract.second
+                            if (endpoint.onDelete == RelationDeletePolicy.CASCADE) {
+                                pending += if (link.first == current) link.second else link.first
+                            }
                         }
                     }
+                    deleting to reached
                 }
-                deleting to reached
             }
         deleting.forEach(::recordDeletionReads)
         reached
@@ -271,23 +277,6 @@ internal class AuthoringMutationPlanner(
         deleting.forEach { resource ->
             resources.remove(resource)
             removed += resource
-        }
-    }
-
-    /**
-     * Runs [block] on graph reads of the staged state: [saved] itself while nothing is staged, otherwise a view of [saved]
-     * with what is staged written over it, whose graph is a fork of [saved]'s. [block] runs once more when a commit
-     * overtakes the reads ([com.typewritermc.realm.authoring.ViewAnswers.reading]), so it keeps what it learns in its result.
-     */
-    private fun <T> readingStaged(
-        resources: Map<ResourceId, AuthoringRecord>,
-        removed: Set<ResourceId>,
-        block: (AuthoringView, RealmReads) -> T,
-    ): T {
-        val changed = resources.filter { (id, record) -> saved.resources[id] !== record }
-        if (changed.isEmpty() && removed.isEmpty()) return saved.answers.reading(saved, work) { block(saved, it) }
-        return saved.derived(changed, removed, saved.catalog.retain()).let { view ->
-            view.catalog.use { view.answers.reading(view, work) { block(view, it) } }
         }
     }
 

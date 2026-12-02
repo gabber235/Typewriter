@@ -195,7 +195,7 @@ private class CapturedGraph(
     private val selection: RelationSelection,
 ) {
     private val view = reads.view
-    private val root = view.original
+    private val root = reads.original
     private val links = reads.graphLinks
     private val reportedProblems = mutableSetOf<ValueProblem>()
 

@@ -46,7 +46,7 @@ val PortablePatternConformanceTest by testSuite {
             val owner = ResourceId(value = case.string("owner"))
             val expanded =
                 captured(mapOf(owner to case.ownerRecord())) { lease ->
-                    CapturedAuthoringReads(lease.originalView()).expand(
+                    CapturedAuthoringReads(lease.root).expand(
                         ValueLocation.of(owner),
                         RelativeFieldPattern.serializer.fromJsonCode(case.getValue("pattern").toString()),
                     )

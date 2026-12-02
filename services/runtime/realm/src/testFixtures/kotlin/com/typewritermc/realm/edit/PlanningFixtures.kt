@@ -253,3 +253,38 @@ internal fun prepareDeleteThenCreate(
     session.finish()
     return session.resources.toMap()
 }
+
+/**
+ * The graph work one preparation counts while it stages [writes] writes, each deleting one of [writes] children of a
+ * parent that owns them through a relation that cascades a delete, so each reads the graph for what it cascades through.
+ * With [commitBetween], another author commits a label edit of an unrelated resource between every two writes.
+ */
+internal fun stagingWork(
+    writes: Int,
+    commitBetween: Boolean,
+): Long {
+    val parent = ResourceId(value = "parent")
+    val other = ResourceId(value = "other")
+    val owned = (0 until writes).map { ResourceId(value = "child_$it") }
+    val seed =
+        mapOf(parent to node(children = childItems(*owned.toTypedArray())), other to node()) +
+            owned.associateWith { node(parent = ownedBy(parent, it)) }
+    val total = AtomicLong()
+    val recorder =
+        GraphWorkRecorder { operation, work ->
+            if (operation == GraphOperation.PREPARATION) total.addAndGet(work.counts().run { computed + cleaned + dirtied + walked + read })
+        }
+    val catalog = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY))
+    viewStore(catalog.lease(), seed, recorder = recorder).use { views ->
+        views.capture().use { lease ->
+            val session = AuthoringPlanningSession(lease.root, invocationId = "staging")
+            owned.forEachIndexed { index, child ->
+                session.deleteAll(listOf(child))
+                if (commitBetween) {
+                    views.install(views.prepare(AuthoringViewDelta(upsertedResources = mapOf(other to node(label = "edit $index")))))
+                }
+            }
+        }
+    }
+    return total.get()
+}

@@ -23,7 +23,6 @@ import com.typewritermc.operations.PreparationChoices
 import com.typewritermc.operations.UnavailableAuthoredValue
 import com.typewritermc.operations.UnfinishedOperationInput
 import com.typewritermc.operations.requireAuthored
-import com.typewritermc.realm.authoring.AuthoredReadView
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
@@ -111,9 +110,9 @@ internal class ResourceOperationRuntime(
         observe(expectedCatalog, working) { view ->
             val operations =
                 invocation
-                    .applicableIn(view, CapturedAuthoringReads(AuthoredReadView.Original(view)))
+                    .applicableIn(view, CapturedAuthoringReads(view))
                     .mapNotNull { operation ->
-                        val reads = CapturedAuthoringReads(AuthoredReadView.Original(view))
+                        val reads = CapturedAuthoringReads(view)
                         val availability = operation.evaluate(invocation.targets, RealmOperationReads(reads), reads)
                         if (availability == OperationAvailability.HIDDEN) {
                             null
@@ -142,10 +141,10 @@ internal class ResourceOperationRuntime(
     ): List<DropCandidates> =
         observe(expectedCatalog, working) { view ->
             invocation
-                .applicableIn(view, CapturedAuthoringReads(AuthoredReadView.Original(view)))
+                .applicableIn(view, CapturedAuthoringReads(view))
                 .mapNotNull { operation ->
                     val field = operation.dropField ?: return@mapNotNull null
-                    val captured = CapturedAuthoringReads(AuthoredReadView.Original(view))
+                    val captured = CapturedAuthoringReads(view)
                     val reads = RealmOperationReads(captured)
                     if (operation.evaluate(invocation.targets, reads, captured) != OperationAvailability.ENABLED) return@mapNotNull null
                     val destinations =

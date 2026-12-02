@@ -5,7 +5,6 @@ import com.typewritermc.authoring.BoundCollectionPath
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.EditablePath
-import com.typewritermc.realm.authoring.AuthoredReadView
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.types.NativeBinding
@@ -28,22 +27,28 @@ import skirout.kernel.v1.resource_id.ResourceId
 import java.util.UUID
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
-/** A request owned edit context. Reads see prior writes and expectations witness its working baseline. */
-internal class WorkingViewEditContext(
+/**
+ * A request owned edit context. Reads see prior writes, through the staged view the session's writes left so far, and
+ * expectations witness its baseline.
+ */
+internal class WorkingViewEditContext private constructor(
     private val baseline: AuthoringView,
     private val invocationId: String,
-    private val working: AuthoredReadView.Working = AuthoredReadView.Working(baseline),
-    val capturedReads: CapturedAuthoringReads = CapturedAuthoringReads(working),
+    val session: AuthoringPlanningSession,
+    val capturedReads: CapturedAuthoringReads = CapturedAuthoringReads(baseline, reading = { session.view }),
 ) : EditContext,
     AuthoredReads by capturedReads {
-    val session = AuthoringPlanningSession(baseline, invocationId)
+    constructor(
+        baseline: AuthoringView,
+        invocationId: String,
+    ) : this(baseline, invocationId, AuthoringPlanningSession(baseline, invocationId))
+
     private var allocated = 0L
     private var failedWrite: Throwable? = null
 
     private fun append(intent: EditIntent) {
         try {
             session.append(intent)
-            working.replace(session.resources)
         } catch (failure: Exception) {
             failedWrite = failure
             throw failure
@@ -64,7 +69,6 @@ internal class WorkingViewEditContext(
     fun deleteAll(ids: List<ResourceId>) {
         try {
             session.deleteAll(ids.filter { it in session.resources || it !in baseline.resources })
-            working.replace(session.resources)
         } catch (failure: Exception) {
             failedWrite = failure
             throw failure
@@ -141,7 +145,6 @@ internal class WorkingViewEditContext(
     ): CheckedWriteResult =
         try {
             session.appendAtomically(EditIntent.createSetValue(at = path, value = value))
-            working.replace(session.resources)
             CheckedWriteResult.Applied
         } catch (failure: IllegalArgumentException) {
             CheckedWriteResult.Rejected(listOf(ValueProblem(location = path, code = "operation_write_rejected")))

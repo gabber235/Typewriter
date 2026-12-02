@@ -4,7 +4,6 @@ import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.operations.CandidateSearch
 import com.typewritermc.operations.OperationInvocation
 import com.typewritermc.operations.OperationResourceOption
-import com.typewritermc.realm.authoring.AuthoredReadView
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
@@ -81,7 +80,7 @@ internal class OperationRealmPresentationSearchSource(
             require(
                 request.payload.requirePortable() is DataValue.StringValueWrapper,
             ) { "The operation search payload is invalid." }
-            require(search.operation in invocation.applicableIn(baseline, CapturedAuthoringReads(AuthoredReadView.Original(baseline)))) {
+            require(search.operation in invocation.applicableIn(baseline, CapturedAuthoringReads(baseline))) {
                 "The operation does not apply to the search selection."
             }
             val checked = (baseline.catalog.checked.resolve(search.descriptor.resultType) as Resolution.Ready).value
@@ -106,7 +105,7 @@ internal class OperationRealmPresentationSearchSource(
                         request.query.normalizedQuery
                             .trim()
                             .lowercase()
-                    val reads = CapturedAuthoringReads(AuthoredReadView.Original(baseline))
+                    val reads = CapturedAuthoringReads(baseline)
                     val active = coroutineContext
                     val options =
                         search.operation

@@ -165,9 +165,9 @@ val AuthoringViewStoreTest by testSuite {
                 ).shouldBeCommitted()
             retained.root.resources[id] shouldBe original
             realm.views.capture().use {
-                CapturedAuthoringReads(it.originalView()).read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
+                CapturedAuthoringReads(it.root).read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
             } shouldBe "Story"
-            CapturedAuthoringReads(retained.originalView()).members(boundCollectionPath(location(id, "numbers"))) shouldBe
+            CapturedAuthoringReads(retained.root).members(boundCollectionPath(location(id, "numbers"))) shouldBe
                 listOf(ItemId(value = "a"), ItemId(value = "b"))
             retained.close()
         }
@@ -211,7 +211,8 @@ val AuthoringViewStoreTest by testSuite {
         val id = ResourceId(value = "page")
         val original = record(name = "Quest")
         captured(mapOf(id to original)) { lease ->
-            val reads = CapturedAuthoringReads(lease.stagedView(mapOf(id to record(name = "Story"))))
+            val staged = lease.root.next(mapOf(id to record(name = "Story")))
+            val reads = CapturedAuthoringReads(lease.root, reading = { staged })
             reads.read(boundPath<String>(location(id, "name"), TEXT_USE)).available() shouldBe "Story"
             val expected =
                 reads.observations().filterIsInstance<skirout.editor.v1.authoring_facts.EditExpectation.ValueWrapper>().single {
@@ -258,7 +259,7 @@ val AuthoringViewStoreTest by testSuite {
                     "numbers" to DataValue.named(LIST_USE, DataValue.listValue(items)),
                 )
             val upserts = mutableMapOf(id to AuthoringRecord.of(TypeSelection.of(TEST_TYPE.namedUse()), fields))
-            val staged = lease.stagedView(upserts)
+            val staged = lease.root.next(upserts)
 
             upserts.clear()
             fields["name"] = DataValue.StringValueWrapper("Changed")

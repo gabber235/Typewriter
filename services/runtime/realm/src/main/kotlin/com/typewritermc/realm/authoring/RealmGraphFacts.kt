@@ -40,10 +40,10 @@ internal class RealmGraphFacts(
 
     /** Answers derived from the whole graph, kept until a staged write changes it. */
     private val memo: Memo
-        get() = memoized?.takeIf { it.revision == relations.revision } ?: Memo(relations.revision).also { memoized = it }
+        get() = memoized?.takeIf { it.view === relations.view } ?: Memo(relations.view).also { memoized = it }
 
     private inner class Memo(
-        val revision: Long,
+        val view: AuthoringView,
     ) {
         val ownerCandidates = hashMapOf<ResourceId, List<ResourceId>>()
     }

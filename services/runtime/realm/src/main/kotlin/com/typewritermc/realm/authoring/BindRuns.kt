@@ -35,7 +35,7 @@ internal fun CapturedAuthoringReads.boundType(
 ): DerivedTarget {
     val definition = record(owner)?.configuration?.definition ?: return DerivedTarget.Missing(DerivedFailure.NoBlock)
     val binds =
-        view.original.catalog.code.extensions.binds
+        original.catalog.code.extensions.binds
             .filter { it.key.owner == definition && it.key.name == key }
     val bind =
         when (binds.size) {
@@ -93,7 +93,7 @@ internal data class BoundAnswer(
  * answer. Callers on any thread share one instance; it runs one bind at a time, since its reader requires serialized use.
  */
 internal class ViewBinds(
-    view: AuthoredReadView,
+    view: AuthoringView,
 ) : ObservationRecorder {
     private val reads by lazy { CapturedAuthoringReads(view, this) }
     private val answers = mutableMapOf<Pair<ResourceId, String>, BoundAnswer>()
