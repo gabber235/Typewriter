@@ -114,6 +114,9 @@ internal object RetypedTarget {
             ),
         )
 
+    private fun declarerRecord(use: TypeUse) =
+        AuthoringRecord.of(TypeSelection.of(declarerType.namedUse()), mapOf("value" to DataValue.TypeUseWrapper(use)))
+
     private fun holderRecord(link: DataValue) = AuthoringRecord.of(TypeSelection.of(holderType.namedUse()), mapOf("target" to link))
 
     /** The declarer's field holds text, the target is a box of it, the holder links the target and the other holder is empty. */
@@ -124,6 +127,17 @@ internal object RetypedTarget {
             holder to holderRecord(linkToTarget),
             other to holderRecord(DataValue.UNFILLED),
         )
+
+    /**
+     * The declarer's field holds an integer, so the target is a box of it, and both holders link the target: two links
+     * broken by a third resource, with no relation row stored for either, as a seed stores none.
+     */
+    val retypedAwaySeed =
+        seed +
+            mapOf(
+                declarer to declarerRecord(intUse),
+                other to holderRecord(linkToTarget),
+            )
 
     /** Sets the declarer's field to [use], which the target is then a box of. */
     fun retypeTo(use: TypeUse): EditIntent = EditIntent.createSetValue(at = declared, value = DataValue.TypeUseWrapper(use))

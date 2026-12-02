@@ -3,6 +3,7 @@ package com.typewritermc.realm.testing
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.operations.OperationInvocation
 import com.typewritermc.operations.OperationOrigin
@@ -104,6 +105,7 @@ class RealmFixture private constructor(
     private val storage: AuthoringStorage,
     private val services: RealmServices = checkingServices(),
     countsRuns: Boolean = false,
+    private val graphLimits: GraphLimits = GraphLimits(),
 ) : AutoCloseable {
     private val authors = mutableListOf<RealmAuthor>()
     private var activation: AutoCloseable? = null
@@ -227,7 +229,7 @@ class RealmFixture private constructor(
         closeViews()
         val active = catalog.activate("realm-${++generations}")
         activation = active.owner
-        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork)
+        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork, graphLimits)
         val binding = views.commitRepairs()
         owner =
             RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->
@@ -456,15 +458,17 @@ class RealmFixture private constructor(
 
         /**
          * A Realm on [catalog] whose authoring is saved in an embedded SurrealDB with the Realm schema, starting with
-         * [seed] already saved, as [of] does in memory.
+         * [seed] already saved, as [of] does in memory. [graphLimits] bound its query graph, so a test can make a graph
+         * forget changes a realm logs only past a size no test reaches.
          */
         suspend fun surreal(
             catalog: DefinitionCatalog,
             seed: Map<ResourceId, AuthoringRecord> = emptyMap(),
+            graphLimits: GraphLimits = GraphLimits(),
         ): RealmFixture {
             val database = realmDatabase()
             val storage = SurrealAuthoringStorage(database).apply { storeSeed(seed) }
-            return start(RealmFixture(database, catalog, storage))
+            return start(RealmFixture(database, catalog, storage, graphLimits = graphLimits))
         }
 
         private suspend fun start(fixture: RealmFixture): RealmFixture =

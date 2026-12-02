@@ -2,6 +2,7 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.StaleRevision
@@ -316,14 +317,16 @@ inline fun <T> AuthoringViewStore.counting(
 ): T = GraphWork.counted({ record(operation, it) }, listsKeys, block)
 
 /**
- * The view store of one realm. [services] are what every query reads besides the view, and [recorder] receives what
- * each operation's graph reads did, with the keys they recomputed when it asks for them.
+ * The view store of one realm. [services] are what every query reads besides the view, [recorder] receives what
+ * each operation's graph reads did, with the keys they recomputed when it asks for them, and [graphLimits] bound the
+ * live graph and every graph made for a view.
  */
 class InMemoryAuthoringViewStore(
     catalog: AuthoringCatalogLease,
     seed: AuthoringSeed,
     private val services: RealmServices = RealmServices(),
     private val recorder: GraphWorkRecorder,
+    private val graphLimits: GraphLimits = GraphLimits(),
 ) : AuthoringViewStore {
     private val lock = Any()
     private val changed = MutableStateFlow(0L)
@@ -382,7 +385,7 @@ class InMemoryAuthoringViewStore(
             ): Boolean = reading(view, work) { it.read(OnCycle(resource, relation)) }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
-    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services))
+    override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)
 
     override fun <T> read(block: (AuthoringView) -> T): T =
         synchronized(lock) {
@@ -430,7 +433,7 @@ class InMemoryAuthoringViewStore(
                 ?.let { return@synchronized it }
             val environment = RealmEnvironment(view, services)
             if (otherGeneration) {
-                TrackedGraph(environment)
+                TrackedGraph(environment, graphLimits)
             } else {
                 graph.forkCounting(environment, view.changesFrom(current.root), work)
             }.also(view.fork::set)

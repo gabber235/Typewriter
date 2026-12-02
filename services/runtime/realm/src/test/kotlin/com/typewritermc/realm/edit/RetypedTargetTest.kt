@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.edit.RetypedTarget.deleteTargetAsThePanelSends
 import com.typewritermc.realm.edit.RetypedTarget.repliedLinks
@@ -12,6 +13,7 @@ import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.realm.testing.textUse
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
@@ -19,6 +21,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.type_catalog.DataValue
 
 val RetypedTargetTest by testSuite {
     test("retyping a link's target through a third resource commits with the panel's guards, and the broken link blocks publish") {
@@ -48,6 +51,20 @@ val RetypedTargetTest by testSuite {
             realm.commit(RetypedTarget.retypeTo(intUse)).shouldBeCommitted()
             realm.errorCodesOn(RetypedTarget.holder) shouldBe listOf("target_resource_type_mismatch")
             realm.errorsOn(RetypedTarget.holder).single().primary shouldBe RetypedTarget.holderTarget
+        }
+    }
+
+    test("a save that changes more link verdicts than the graph logs stores every relation its links now project") {
+        // The graph logs one changed verdict, so the retype, which mends both links, outruns the log.
+        RealmFixture.surreal(RetypedTarget.catalog, RetypedTarget.retypedAwaySeed, GraphLimits(maxChanges = 1)).use { realm ->
+            realm.commit(RetypedTarget.retypeTo(textUse)).shouldBeCommitted()
+            realm.relationRows(RetypedTarget.typed).map { it.first to it.second }.toSet() shouldBe
+                setOf(RetypedTarget.holder to RetypedTarget.target, RetypedTarget.other to RetypedTarget.target)
+
+            // Clearing a link removes the row it projects.
+            realm.commit(EditIntent.createSetValue(at = RetypedTarget.holderTarget, value = DataValue.UNFILLED)).shouldBeCommitted()
+            realm.relationRows(RetypedTarget.typed).map { it.first to it.second } shouldBe
+                listOf(RetypedTarget.other to RetypedTarget.target)
         }
     }
 

@@ -169,20 +169,29 @@ private class SaveJudge(
 
     /**
      * The link verdicts that changed between [before] and [after]: what [after]'s fork logged, while [before] is the view
-     * that fork was made from. [after]'s fork is made from the live graph, so once a commit overtook [before] its log lists
-     * what differs from that commit's view instead, and a fork whose log ran past its bound names nothing. Then every link
-     * at a changed or removed resource is read instead, a superset of the ones a written row can hold.
+     * that fork was made from. A fork whose log ran past its bound names nothing; the save then changed more verdicts
+     * than the log keeps, wherever they are, since a verdict can change through a third resource (a retyped target), so
+     * every link of both views is read. Only that keeps the relation delta complete, which a commit persists.
+     *
+     * [after]'s fork is made from the live graph, so once a commit overtook [before] its log lists what differs from that
+     * commit's view instead. Then every link at a changed or removed resource is read instead, a superset of the ones a
+     * written row can hold, so the refusal is complete but the relation delta may not be. No commit persists such a
+     * delta: admission judges on the live view under its lock, so only a preview judges an overtaken view.
      */
     private fun changedLinks(): Set<LinkOccurrenceId> {
         // Asked after the fork was made: a view that is current now was current when it was made.
         if (before.answers.isCurrent(before)) {
-            afterReads.changes(LinkJudgements, since = afterReads.revision - 1)?.let { return it.keys }
+            return afterReads.changes(LinkJudgements, since = afterReads.revision - 1)?.keys
+                ?: linksAt(before.resources.keys + after.resources.keys)
         }
-        val touched = changed.keys + (before.resources.keys - after.resources.keys)
-        return touched.flatMapTo(linkedSetOf()) { resource ->
+        return linksAt(changed.keys + (before.resources.keys - after.resources.keys))
+    }
+
+    /** Every link held by or pointing at one of [resources], in [before] or in [after]. */
+    private fun linksAt(resources: Set<ResourceId>): Set<LinkOccurrenceId> =
+        resources.flatMapTo(linkedSetOf()) { resource ->
             listOf(before, after).flatMap { view -> view.linkSlice(resource).let { it.own + it.into } }.map { it.id }
         }
-    }
 
     private fun beforeRow(key: LinkOccurrenceId): LinkJudgement? =
         if (before.linkSlice(key.location.resource).ownById[key] == null) null else beforeReads.read(LinkJudgements.row(key))
