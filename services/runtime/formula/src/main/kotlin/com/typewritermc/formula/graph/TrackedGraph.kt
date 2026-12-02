@@ -312,17 +312,6 @@ class TrackedGraph<E> private constructor(
     val stale: Boolean get() = origin?.stale == true
 
     /**
-     * Whether [fork] was forked from this graph at its current revision, with no reset since, so it holds every result
-     * this graph holds and only a fork for which this is true can be [merge]d. A fork no longer current still answers its
-     * environment, but computes for itself what this graph learned since; a caller that wants this graph's newer results
-     * forks again.
-     */
-    fun isCurrentFork(fork: TrackedGraph<E>): Boolean {
-        val from = fork.origin ?: return false
-        return from.graph === this && synchronized(maps) { from.current }
-    }
-
-    /**
      * Makes [fork]'s revision this graph's current one when this graph is still at the revision [fork] was made at and
      * was not reset since, however often the fork advanced; [work] lists each result the fork computed and counts the
      * marking. Afterwards this graph is what it would be had it advanced to the fork's environment itself and then
