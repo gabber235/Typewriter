@@ -450,23 +450,7 @@ class TrackedGraph<E> private constructor(
         val base =
             replay.mine.tables.settled
                 .getValue(table)
-        val theirs = settled[table]?.takeUnless { it.whole }
-        if (theirs == null) {
-            val reached = reachedSourceKeys(table.source, replay.fork)?.plus(upstream)
-            settled =
-                settled.put(
-                    table,
-                    if (reached ==
-                        null
-                    ) {
-                        Settled(PathRows(), persistentHashSetOf(), whole = true)
-                    } else {
-                        base.copy(pending = base.pending.addAll(reached))
-                    },
-                )
-            replayParts(replay, forkCommitted = false)
-            return reached ?: base.rows.keys
-        }
+        val theirs = settled[table]?.takeUnless { it.whole } ?: return adoptRows(table, replay, upstream, base)
         val ownsAll = table in replay.journal.whole
         val own = replay.journal.rows[table].orEmpty()
         val reached = replay.journal.pended[table].orEmpty()
@@ -476,7 +460,7 @@ class TrackedGraph<E> private constructor(
         var kept = false
         for (key in replay.keys) {
             val path = table.pathOf(key)
-            if (ownsAll || key in own || key in upstream) {
+            if (forkKeeps(key, ownsAll, own, upstream)) {
                 kept = true
                 if (key in theirs.pending || rows[key, path] != base.rows[key, path]) differ += key
                 continue
@@ -487,6 +471,25 @@ class TrackedGraph<E> private constructor(
         settled = settled.put(table, theirs.copy(rows = rows, pending = pending.build(), indexes = theirs.indexes + base.indexes))
         replayParts(replay, kept || own.isNotEmpty())
         return differ
+    }
+
+    /**
+     * Gives [table], which the fork never derived, this graph's state with every row the fork's changes may reach pending,
+     * or the whole table pending when a log forgot what the fork changed. Returns the keys whose row may differ. Called
+     * under both locks.
+     */
+    private fun adoptRows(
+        table: EachTable<E, *, *, *>,
+        replay: TableReplay<E>,
+        upstream: Set<Any>,
+        base: Settled,
+    ): Set<Any> {
+        val reached = reachedSourceKeys(table.source, replay.fork)?.plus(upstream)
+        val adopted =
+            reached?.let { base.copy(pending = base.pending.addAll(it)) } ?: Settled(PathRows(), persistentHashSetOf(), whole = true)
+        settled = settled.put(table, adopted)
+        replayParts(replay, forkCommitted = false)
+        return reached ?: base.rows.keys
     }
 
     /**
@@ -508,24 +511,7 @@ class TrackedGraph<E> private constructor(
         val base =
             replay.mine.tables.indexed
                 .getValue(index)
-        val theirs = indexed[index]?.takeUnless { it.whole }
-        if (theirs == null) {
-            val reached = reachedSourceKeys(index.source, replay.fork)?.plus(upstream)
-            indexed =
-                indexed.put(
-                    index,
-                    reached?.let { base.copy(pending = base.pending.addAll(it)) }
-                        ?: Resolved(
-                            persistentHashMapOf(),
-                            persistentHashMapOf(),
-                            persistentHashMapOf(),
-                            persistentHashSetOf(),
-                            whole = true,
-                        ),
-                )
-            replayParts(replay, forkCommitted = false)
-            return emptySet<Any>() to (reached?.isNotEmpty() ?: true)
-        }
+        val theirs = indexed[index]?.takeUnless { it.whole } ?: return adoptFilings(index, replay, upstream, base)
         val ownsAll = index in replay.journal.whole
         val own = replay.journal.filed[index].orEmpty()
         val reached = replay.journal.pended[index].orEmpty()
@@ -533,8 +519,8 @@ class TrackedGraph<E> private constructor(
         val touched = HashMap<Any, Boolean>()
         val kept = HashSet<Any>()
         for (key in replay.keys) {
-            if (ownsAll || key in own || key in upstream) {
-                if (theirs.filed[key] != base.filed[key] || theirs.failed[key] != base.failed[key]) {
+            if (forkKeeps(key, ownsAll, own, upstream)) {
+                if (!theirs.filesAlike(base, key)) {
                     kept.addAll(theirs.filed[key].orEmpty().keys)
                     kept.addAll(base.filed[key].orEmpty().keys)
                 }
@@ -547,19 +533,67 @@ class TrackedGraph<E> private constructor(
         indexed = indexed.put(index, state)
         val differ = kept.filterTo(HashSet()) { state.rows[it] != base.rows[it] }
         replayParts(replay, ownsAll || kept.isNotEmpty() || own.isNotEmpty())
-        if (touched.isNotEmpty() || state.failed != theirs.failed) {
-            val parts = ArrayList<DerivedPart<E, *>>()
-            for ((key, appearedOrWent) in touched) {
-                parts += IndexRow(index.anyIndex, key)
-                for (prefix in index.pathOf(key).prefixes) {
-                    parts += IndexRows(index.anyIndex, prefix)
-                    if (appearedOrWent) parts += IndexKeys(index.anyIndex, prefix)
-                }
-            }
-            if (state.failed != theirs.failed) parts += IndexHealth(index)
-            markReadersOf(parts, work, touched.keys.map { index to it })
-        }
+        markReplayedFilings(index, touched, healthChanged = state.failed != theirs.failed, work)
         return differ to false
+    }
+
+    /**
+     * Whether the fork's row or filing at [key] stays in a merge: the fork committed it, as it did every one of a table it
+     * settled in full ([ownsAll]) or the ones in [own], or its source row differs from what this graph read ([upstream]).
+     */
+    private fun forkKeeps(
+        key: Any,
+        ownsAll: Boolean,
+        own: Set<Any>,
+        upstream: Set<Any>,
+    ): Boolean = ownsAll || key in own || key in upstream
+
+    /** Whether [other] files [key] as this state does: the same rows and the same failure. */
+    private fun Resolved.filesAlike(
+        other: Resolved,
+        key: Any,
+    ): Boolean = filed[key] == other.filed[key] && failed[key] == other.failed[key]
+
+    /**
+     * Gives [index], which the fork never resolved, this graph's state with every source row the fork's changes may reach
+     * pending, or the whole index pending when a log forgot what the fork changed. Returns no differing keys, and whether
+     * source rows wait to be filed. Called under both locks.
+     */
+    private fun adoptFilings(
+        index: IndexTable<E, *, *, *, *>,
+        replay: TableReplay<E>,
+        upstream: Set<Any>,
+        base: Resolved,
+    ): Pair<Set<Any>, Boolean> {
+        val reached = reachedSourceKeys(index.source, replay.fork)?.plus(upstream)
+        val whole = Resolved(persistentHashMapOf(), persistentHashMapOf(), persistentHashMapOf(), persistentHashSetOf(), whole = true)
+        indexed = indexed.put(index, reached?.let { base.copy(pending = base.pending.addAll(it)) } ?: whole)
+        replayParts(replay, forkCommitted = false)
+        return emptySet<Any>() to (reached?.isNotEmpty() ?: true)
+    }
+
+    /**
+     * Marks the readers of each row of [index] the replay [touched] (true where a row appeared or went, so its prefixes'
+     * keys changed too), and of the index's health when [healthChanged], as this graph marked them when it filed. Called
+     * under the lock.
+     */
+    private fun markReplayedFilings(
+        index: IndexTable<E, *, *, *, *>,
+        touched: Map<Any, Boolean>,
+        healthChanged: Boolean,
+        work: GraphWork,
+    ) {
+        if (touched.isEmpty() && !healthChanged) return
+        val parts = ArrayList<DerivedPart<E, *>>()
+        for ((key, appearedOrWent) in touched) {
+            parts += IndexRow(index.anyIndex, key)
+            for (prefix in index.pathOf(key).prefixes) {
+                parts += IndexRows(index.anyIndex, prefix)
+                if (appearedOrWent) parts += IndexKeys(index.anyIndex, prefix)
+            }
+        }
+        if (healthChanged) parts += IndexHealth(index)
+        markReadersOf(parts, work, touched.keys.map { index to it })
     }
 
     /**
@@ -623,15 +657,23 @@ class TrackedGraph<E> private constructor(
             val memo = mine.results.memos[key] ?: continue
             if (memo.cycle?.all { it in keys } == false) continue
             install(key, memo)
-            val stale = memo.edges.filter(::readsDifferently)
-            if (stale.isNotEmpty()) {
-                marked = marked.addAll(stale)
-                dirty = dirty.put(key, (dirty[key] ?: 0) + stale.size)
-                repeat(stale.size) { work.dirtied(key) }
-            }
-            if (stale.isNotEmpty() || memo.isVolatile) reached += key
+            if (markStaleEdges(key, memo, work) || memo.isVolatile) reached += key
         }
         markReadersOf(reached, work)
+    }
+
+    /** Marks each edge of [key]'s [memo] that may read differently now, counting on [work]; true when it marked any. Called under the lock. */
+    private fun markStaleEdges(
+        key: GraphKey<*>,
+        memo: Memo,
+        work: GraphWork,
+    ): Boolean {
+        val stale = memo.edges.filter(::readsDifferently)
+        if (stale.isEmpty()) return false
+        marked = marked.addAll(stale)
+        dirty = dirty.put(key, (dirty[key] ?: 0) + stale.size)
+        repeat(stale.size) { work.dirtied(key) }
+        return true
     }
 
     /**
@@ -642,12 +684,19 @@ class TrackedGraph<E> private constructor(
     private fun readsDifferently(edge: Edge): Boolean {
         val dependency = edge.dependency
         if (dependency in dirty || dependency in volatiles) return true
-        val changedAt =
-            when (dependency) {
-                is InputKey<*, *>, is DerivedPart<*, *> -> partChangedAt[dependency] ?: NEVER_CHANGED
-                is Query<*, *> -> memos[dependency]?.changedAt ?: NEVER_CHANGED
-            }
-        if (changedAt != edge.seen) return true
+        if (changedAt(dependency) != edge.seen) return true
+        return pendingUnder(dependency)
+    }
+
+    /** The revision [dependency] last changed at. Called under the lock. */
+    private fun changedAt(dependency: GraphKey<*>): Long =
+        when (dependency) {
+            is InputKey<*, *>, is DerivedPart<*, *> -> partChangedAt[dependency] ?: NEVER_CHANGED
+            is Query<*, *> -> memos[dependency]?.changedAt ?: NEVER_CHANGED
+        }
+
+    /** Whether [dependency] is the rows or keys of a derived table with a row pending under its prefix. Called under the lock. */
+    private fun pendingUnder(dependency: GraphKey<*>): Boolean {
         val (table, prefix) =
             when (dependency) {
                 is DerivedRows<*, *, *, *> -> dependency.table.of<E>() to dependency.prefix
