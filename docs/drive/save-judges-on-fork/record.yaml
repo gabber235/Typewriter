@@ -265,7 +265,7 @@ measured:
     taught: >-
       a state reply now reads the JudgedLinks fold, which cleans the link judgements a leaf add marked before the check
       pass does, so work moves from the commit to the reply: commit plus reply is 40,240 at 5k and 160,240 at 20k
-      against 40,236 and 160,236 in round 2. A label edit's reply costs 1, so reading the fold is free when nothing is
+      against 40,230 and 160,230 in round 2. A label edit's reply costs 1, so reading the fold is free when nothing is
       marked
   - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
     numbers: >-
