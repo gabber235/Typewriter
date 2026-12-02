@@ -254,7 +254,27 @@ slices:
       RetypedTargetTest: a link whose target was retyped away from its endpoint's type is absent from the saved state's
       links, and the panel's delete of that target commits (both red before: the reply listed the link, the delete hit
       a links conflict)
+  - id: round5-shard-closure-judged
+    status: done
+    what: >-
+      a shard's ownership closure, each owned resource's owners and its edges are read node by node from the captured
+      view's graph (OwnershipClosureCompiler judgedClosure), as search reads its closure; the closure over stored links
+      is gone
+    evidence: >-
+      995a7582af. OwnershipClosureCompilerTest: a broken ownership link to an existing resource leaves that resource out
+      of its owner's shard and blocks publish at the link (red before: the shard held it)
 measured:
+  - what: seeded realm, removed element at 500 names, traced per commit since round 2 (one run each; the counts are deterministic)
+    numbers: >-
+      164c433df86 382 (commit dirtied 198, cleaned 1); 7360a9f895 387 (dirtied 202, pass cleaned 14); 4897ae6ece 213
+      (dirtied 1, cleaned 28: fork marking went uncounted, the replay merge cleans 27 more); b79e04655a 213; 8bc23c1c77
+      423 (dirtied 211: fork marking counted again); 46c08d54f7 424 (dirtied 212). Value edit 494 to 506: cleaned 1 to
+      4 (4897ae6ece), dirtied 59 to 62 (8bc23c1c77), pass walked and read 225 and 156 to 228 and 159 (7360a9f895)
+    taught: >-
+      of the 42: 27 are commit cleaning that came with the replay merge, 13 are marking (fork marking counted marks 9
+      more than round 2's install did, link findings 4), 1 is the pass and 1 the view read. The marking is not counted
+      twice. Whether the 27 cleanings are needed is not proven: they appear with the merge that replays the base's
+      writes since the fork, and a commit binds on the base between fork and merge
   - what: cargo xtask check realm-scale on 46c08d54f7 (round 4), same machine, medians of five
     numbers: >-
       chain: label edit 47, added under the root 230, added under the leaf 37,276 at 5k and 148,205 at 20k (features/v1
@@ -287,5 +307,4 @@ measured:
       8,354; churn 3.28 MB per round
 
 next: >-
-  realm-scale for the PR, every touched check area and quality, typewriter-review, the PR body with the design record
-  changes
+  maintainer: whether the 27 cleanings the replay merge adds to a seeded removed element are needed
