@@ -28,6 +28,9 @@ a Rust and wasmCloud backend, a Flutter panel, and Skir contracts shared between
 - Run `cargo xtask check <area>` for every area touched and always `cargo xtask check quality`;
   `cargo xtask check --list` names the areas a change affects.
 - Before reporting planned work done, run the `typewriter-review` skill and raise every mismatch.
+- Before each review round, sort open items by impact: fix now what is broken, unsafe, or would
+  spread through the codebase if left; record the rest on the PR's later list instead of widening
+  the PR.
 - Build every layer test first: write the failing test, see it fail for the expected reason, then
   write the code.
 
