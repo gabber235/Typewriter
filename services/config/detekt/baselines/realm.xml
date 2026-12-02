@@ -33,7 +33,6 @@
     <ID>CyclomaticComplexMethod:RelationValueSynchronizer.kt:RelationValueSynchronizer$fun connect</ID>
     <ID>CyclomaticComplexMethod:ResourceOperationRoutes.kt:ResourceOperationRoutes$internal suspend fun prepare: AuthoringActionResult</ID>
     <ID>CyclomaticComplexMethod:ResourceOperationRuntime.kt:ResourceOperationRuntime$suspend fun prepare: OperationPreparationResult</ID>
-    <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:ResourceValueMapper$fun project: ProjectionResult</ID>
     <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkEvidenceWalk$fun collect</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:DefaultTypeArgumentOperations$override fun preview: PreviewTypeArgumentChangeResponse</ID>
     <ID>CyclomaticComplexMethod:TypeArgumentOperations.kt:TypeChangeRepairs$fun collect</ID>
