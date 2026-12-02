@@ -87,12 +87,12 @@ data class AuthoringView internal constructor(
     internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
 
     /**
-     * The graph that reads this view, made on first need: names judged here, binding over it and capture evaluation
-     * share it. For a view of the live graph's catalog generation it is a fork of the live graph, which keeps answering
-     * the view whatever commits since, until a reset of the live graph; the next need after the live graph moved on forks
-     * again to reuse what the live graph learned, and installing this view merges a current one into the live graph so
-     * that work is not done again. For a view of another generation it is a graph of its own that shares nothing with the
-     * live graph, so it stays valid for the view's life.
+     * The graph that reads this view, made on first need and kept for the view's whole life: names judged here, binding
+     * over it and capture evaluation share it, so nothing the view computed is ever computed again for it. For a view of
+     * the live graph's catalog generation it is a fork of the live graph, which keeps answering the view whatever commits
+     * since, and installing this view merges it into the live graph when the live graph is still where the fork was made.
+     * For a view of another generation, or once the live graph was reset to another catalog, it is a graph of its own
+     * that shares nothing with the live graph and that nothing makes stale.
      */
     internal val fork = AtomicReference<AuthoringGraph?>()
 }
@@ -103,13 +103,16 @@ data class AuthoringView internal constructor(
  */
 internal interface ViewAnswers {
     /**
-     * Reads pinned to [view], counting on [work]: the live graph's while [view] is current, and otherwise those of a fork
-     * of the live graph made for [view]. They throw [StaleRevision] once a commit overtakes them; the caller reads again.
+     * Runs [block] on reads pinned to [view], counting on [work]: the live graph's while [view] is current, and otherwise
+     * those of [view]'s own graph ([AuthoringViewStore.forkAt]). When a commit overtakes the live reads, [block] runs once
+     * more on [view]'s own graph, which no commit makes stale, so a read finishes in at most twice its work however many
+     * commits land meanwhile. [block] may therefore run twice and keeps what it learns in its result.
      */
-    fun reads(
+    fun <T> reading(
         view: AuthoringView,
         work: GraphWork,
-    ): RealmReads
+        block: (RealmReads) -> T,
+    ): T
 
     /** Whether [view] is the store's current view. A view that stopped being current never becomes current again. */
     fun isCurrent(view: AuthoringView): Boolean
@@ -137,10 +140,11 @@ internal interface ViewAnswers {
     companion object {
         val NONE: ViewAnswers =
             object : ViewAnswers {
-                override fun reads(
+                override fun <T> reading(
                     view: AuthoringView,
                     work: GraphWork,
-                ): RealmReads = throw IllegalStateException("Only a view of the realm's store reads the realm's graph.")
+                    block: (RealmReads) -> T,
+                ): T = throw IllegalStateException("Only a view of the realm's store reads the realm's graph.")
 
                 override fun isCurrent(view: AuthoringView): Boolean = false
 
@@ -363,11 +367,10 @@ interface AuthoringViewStore : AutoCloseable {
     fun pin(work: GraphWork): PinnedReads
 
     /**
-     * The graph that reads exactly [view], starting from the live graph's results: one fork per view while the live graph
-     * stays where it forked, and a new one once the live graph moved on, though an earlier one keeps answering; for a
-     * view of another catalog generation, one graph of its own for the view's life. Forking takes the live graph's
-     * bookkeeping in constant time and marks what the view changed; reads of the graph count their work on the work they
-     * are pinned with.
+     * The graph that reads exactly [view] for its whole life ([AuthoringView.fork]): a fork of the live graph, taken when
+     * first needed, that no commit makes stale; for a view of another catalog generation, or once the live graph was reset
+     * to another catalog, a graph of its own. Forking takes the live graph's bookkeeping in constant time and marks what
+     * the view changed; reads of the graph count their work on the work they are pinned with.
      */
     fun forkAt(view: AuthoringView): AuthoringGraph
 
@@ -410,16 +413,33 @@ class InMemoryAuthoringViewStore(
     private var closed = false
     private var reload: (() -> AuthoringSeed)? = null
 
-    /**
-     * Names in the current view come from the live graph, and in any other view from one fork made for it. A read a commit
-     * overtakes reads again, from the live graph when the view became current and otherwise from a fork made anew.
-     */
+    /** Names in the current view come from the live graph, and in any other view, or once a commit overtook a read, from the view's own graph. */
     private val answers =
         object : ViewAnswers {
-            override fun reads(
+            override fun <T> reading(
                 view: AuthoringView,
                 work: GraphWork,
-            ): RealmReads = synchronized(lock) { if (current.root === view) graph.pin(work) else null } ?: forkAt(view).pin(work)
+                block: (RealmReads) -> T,
+            ): T {
+                val live = synchronized(lock) { if (current.root === view) graph.pin(work) else null }
+                if (live != null) {
+                    try {
+                        return block(live)
+                    } catch (overtaken: StaleRevision) {
+                        // Another pin [block] holds went stale, not this one: that one's owner answers for it.
+                        if (live.revision == graph.revision) throw overtaken
+                    }
+                }
+                val own = forkAt(view)
+                return try {
+                    block(own.pin(work))
+                } catch (reset: StaleRevision) {
+                    if (!own.stale) throw reset
+                    // The live graph was reset to another catalog while the fork read, so the view now has a graph of its
+                    // own, which has no base to be reset: this runs once at most.
+                    block(forkAt(view).pin(work))
+                }
+            }
 
             override fun isCurrent(view: AuthoringView): Boolean = synchronized(lock) { current.root === view }
 
@@ -433,14 +453,14 @@ class InMemoryAuthoringViewStore(
                 at: ValueLocation,
                 name: String,
                 work: GraphWork,
-            ): List<ResourceId> = readIn(view, services.names.at(at, name), work)
+            ): List<ResourceId> = reading(view, work) { it.read(services.names.at(at, name)) }
 
             override fun onCycle(
                 view: AuthoringView,
                 resource: ResourceId,
                 relation: RelationId,
                 work: GraphWork,
-            ): Boolean = readIn(view, OnCycle(resource, relation), work)
+            ): Boolean = reading(view, work) { it.read(OnCycle(resource, relation)) }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services))
@@ -472,27 +492,15 @@ class InMemoryAuthoringViewStore(
             PinnedReads(retain(current), graph.pin(work))
         }
 
-    private fun <T> readIn(
-        view: AuthoringView,
-        query: RealmQuery<T>,
-        work: GraphWork,
-    ): T =
-        try {
-            answers.reads(view, work).read(query)
-        } catch (_: StaleRevision) {
-            // Overtaken by a commit: read again at the newer revision.
-            readIn(view, query, work)
-        }
-
     override fun forkAt(view: AuthoringView): AuthoringGraph =
         synchronized(lock) {
             val otherGeneration = view.catalog.generation != current.root.catalog.generation
-            // A fork keeps answering its view whatever commits since, but once the live graph moved on it would compute
-            // for itself what the live graph learned, so the next need forks again to reuse it. A graph of another
-            // generation shares nothing with the live graph, so it stays valid for the view's life.
+            // One graph per view for its whole life: a fork keeps answering its view whatever commits since, so what the
+            // view computed is never thrown away. Only a reset of the live graph ends a fork, and a reset means another
+            // catalog, so the view then gets a graph of its own, which shares nothing with the live graph.
             view.fork
                 .get()
-                ?.takeIf { otherGeneration || graph.isCurrentFork(it) }
+                ?.takeUnless { it.stale }
                 ?.let { return@synchronized it }
             val environment = RealmEnvironment(view, services)
             if (otherGeneration) {

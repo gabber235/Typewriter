@@ -131,10 +131,13 @@ class RealmCheckRuntime(
             instances.values.mapNotNull(InstanceState::findings)
         }
 
-    /** Evaluates [view] exactly, whatever has been committed since it was captured. */
+    /**
+     * Evaluates [view] exactly, whatever has been committed since it was captured: on the live graph, which the check
+     * pass keeps checked, while [view] is current, and otherwise on the view's own graph.
+     */
     suspend fun evaluateCapture(view: AuthoringView): CapturedCheckReport =
         views.retain(view.readContext).use {
-            views.counting(GraphOperation.CAPTURE_EVALUATION) { work -> evaluate(view, views.forkAt(view).pin(work)) }
+            views.counting(GraphOperation.CAPTURE_EVALUATION) { work -> view.answers.reading(view, work) { evaluate(view, it) } }
         }
 
     private fun evaluate(

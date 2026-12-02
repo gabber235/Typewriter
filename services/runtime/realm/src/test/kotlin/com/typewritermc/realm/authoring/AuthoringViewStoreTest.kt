@@ -87,7 +87,7 @@ val AuthoringViewStoreTest by testSuite {
             }
         }
     }
-    test("a fork of a view keeps answering that view after an install, and the next read of the view forks anew") {
+    test("a view keeps one graph for its whole life, which answers it whatever commits since") {
         /** The name stored on [id], read through the graph. */
         data class NameOf(
             val id: ResourceId,
@@ -105,9 +105,30 @@ val AuthoringViewStoreTest by testSuite {
                 realm.commit(rename(id, "Saga")).shouldBeCommitted()
 
                 unobserved { first.pin(it).read(NameOf(id)) } shouldBe "Quest"
-                val second = realm.views.forkAt(earlier.root)
-                (second === first) shouldBe false
-                unobserved { second.pin(it).read(NameOf(id)) } shouldBe "Quest"
+                (realm.views.forkAt(earlier.root) === first) shouldBe true
+            }
+        }
+    }
+    test("a view whose fork a reset of the live graph ended gets a graph of its own that still answers it") {
+        /** The name stored on [id], read through the graph. */
+        data class NameOf(
+            val id: ResourceId,
+        ) : RealmQuery<String?> {
+            context(reads: RealmReads)
+            override fun compute(): String? = tracked().read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
+        }
+        val id = ResourceId(value = "page")
+        val catalog = DefinitionCatalog(TEST_DEFINITIONS)
+        RealmFixture.of(catalog, mapOf(id to record(name = "Quest"))).use { realm ->
+            realm.commit(rename(id, "Story")).shouldBeCommitted()
+            realm.views.capture().use { renamed ->
+                // A fork of the live graph, made while the view is current.
+                realm.views.forkAt(renamed.root)
+                realm.views.install(realm.views.prepare(AuthoringViewDelta(catalog = catalog.lease(CatalogGeneration(value = "next")))))
+
+                val own = realm.views.forkAt(renamed.root)
+                own.stale shouldBe false
+                unobserved { own.pin(it).read(NameOf(id)) } shouldBe "Story"
             }
         }
     }
@@ -249,7 +270,7 @@ val AuthoringViewStoreTest by testSuite {
             (numbers.payload as DataValue.ListValueWrapper).items.map(ListItem::id) shouldBe listOf(ItemId(value = "staged"))
         }
     }
-    test("a capture evaluation of a view retained across installs computes nothing the live graph already checked") {
+    test("a capture evaluation of a view retained across installs computes on the view's own graph once") {
         val first = ResourceId(value = "first")
         RealmFixture.of(rerunCatalog(), mapOf(first to record(name = "bad"))).use { realm ->
             realm.checks
@@ -260,14 +281,23 @@ val AuthoringViewStoreTest by testSuite {
                 unobserved { work ->
                     nameFinding(retained.root.catalog.generation, ValueLocation.of(first)).judgedForRelease(retained.root, work)
                 }
-                // Back to what the retained view holds: the live graph checks it again, newer than that fork.
+                val computed = {
+                    realm.telemetry
+                        .counts(
+                            "typewriter.realm.graph_work",
+                            listOf("realm.operation", "graph.work"),
+                        )[listOf("capture.evaluation", "computed")]
+                        ?: 0L
+                }
                 realm.commitChecked(rename(first, "bad"))
+                realm.checks.evaluateCapture(retained.root)
+                val once = computed()
 
+                // The view's one graph keeps what it computed, so a later evaluation computes nothing however many commits since.
+                realm.commitChecked(rename(first, "valid"))
                 realm.checks.evaluateCapture(retained.root)
 
-                val work = realm.telemetry.counts("typewriter.realm.graph_work", listOf("realm.operation", "graph.work"))
-                work[listOf("capture.evaluation", "read")].shouldNotBeNull() shouldBeGreaterThan 0
-                work[listOf("capture.evaluation", "computed")] shouldBe 0L
+                computed() shouldBe once
             }
         }
     }

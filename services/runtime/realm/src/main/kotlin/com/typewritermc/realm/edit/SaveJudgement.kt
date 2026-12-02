@@ -4,7 +4,6 @@ import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
 import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.LinkJudgement
@@ -53,13 +52,7 @@ internal fun AuthoringView.propose(
     edit: PreparedEdit,
     operation: GraphOperation,
     repairs: List<EditIntent> = emptyList(),
-): Proposal =
-    try {
-        answers.counting(operation) { work -> propose(edit, repairs, work) }
-    } catch (_: StaleRevision) {
-        // A commit overtook the graph reads a deletion made in replay: replay again on the graph it left.
-        propose(edit, operation, repairs)
-    }
+): Proposal = answers.counting(operation) { work -> propose(edit, repairs, work) }
 
 private fun AuthoringView.propose(
     edit: PreparedEdit,
@@ -133,26 +126,20 @@ internal fun judgeSave(
     changed: Map<ResourceId, AuthoringRecord>,
     work: GraphWork,
 ): SaveJudgement =
-    try {
-        SaveJudge(before, after, changed, work).judge()
-    } catch (_: StaleRevision) {
-        // A commit overtook the reads: judge again on a fork of the graph it left.
-        judgeSave(before, after, changed, work)
+    before.answers.reading(before, work) { beforeReads ->
+        // Settled before [after]'s fork is made: a fork starts from its base's settled verdicts, so an unsettled base
+        // would log what the save never changed.
+        beforeReads.changes(LinkJudgements, since = beforeReads.revision)
+        after.answers.reading(after, work) { afterReads -> SaveJudge(before, after, changed, beforeReads, afterReads).judge() }
     }
 
 private class SaveJudge(
     private val before: AuthoringView,
     private val after: AuthoringView,
     private val changed: Map<ResourceId, AuthoringRecord>,
-    work: GraphWork,
+    private val beforeReads: RealmReads,
+    private val afterReads: RealmReads,
 ) {
-    /**
-     * Settled before [after]'s fork is made: a fork starts from its base's settled verdicts, so an unsettled base would
-     * log what the save never changed.
-     */
-    private val beforeReads: RealmReads = before.answers.reads(before, work).also { it.changes(LinkJudgements, since = it.revision) }
-    private val afterReads: RealmReads = after.answers.reads(after, work)
-
     private val written = WrittenRows.of(before.resources::get, changed)
 
     private val contracts: Map<RelationId, RelationContract> =

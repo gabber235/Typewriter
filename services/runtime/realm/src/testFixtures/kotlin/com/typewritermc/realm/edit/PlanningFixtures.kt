@@ -2,6 +2,8 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.GraphWorkRecorder
 import com.typewritermc.realm.authoring.ResourceValueMapper
@@ -12,15 +14,22 @@ import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ContentTypes
 import com.typewritermc.types.catalog.Resolution
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.concurrent.thread
 
 /**
  * The type resolutions planning one added child asks of the catalog, on a parent that owns [children] children
@@ -144,4 +153,103 @@ private class CountingCatalog(
     override fun resolve(candidate: TypeUse): Resolution<CheckedType> = inner.resolve(candidate).also { resolves.incrementAndGet() }
 
     override fun withContent(source: ContentTypes): CheckedCatalog = CountingCatalog(inner.withContent(source), resolves)
+}
+
+/** What [underCommitStream] saw: the most graph work one counted operation took, per operation, and how many runs a commit overtook. */
+internal class StreamRun(
+    val mostWork: Map<GraphOperation, Long>,
+    val overtaken: Int,
+)
+
+/**
+ * Runs [block] [times] times, each on the saved view as it is when the run starts, of a parent that owns [children]
+ * children through a relation that cascades a delete and is owned itself, so deleting the parent deletes them all. With
+ * [streaming], another thread commits a label
+ * edit of an unrelated resource, one after another, for as long as the runs take, so most runs start on the current view
+ * and see a commit overtake it while they read.
+ */
+internal fun underCommitStream(
+    children: Int,
+    times: Int,
+    streaming: Boolean,
+    block: (view: AuthoringView, parent: ResourceId) -> Unit,
+): StreamRun {
+    val top = ResourceId(value = "top")
+    val parent = ResourceId(value = "parent")
+    val other = ResourceId(value = "other")
+    val owned = (0 until children).map { ResourceId(value = "child_$it") }
+    val seed =
+        mapOf(
+            top to node(children = childItems(parent)),
+            parent to node(children = childItems(*owned.toTypedArray()), parent = ownedBy(top, parent)),
+            other to node(),
+        ) + owned.associateWith { node(parent = ownedBy(parent, it)) }
+    val most = ConcurrentHashMap<GraphOperation, Long>()
+    val recorder =
+        GraphWorkRecorder { operation, work ->
+            val total = work.counts().run { computed + cleaned + dirtied + walked + read }
+            most.merge(operation, total, ::maxOf)
+        }
+    val catalog = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY))
+    return viewStore(catalog.lease(), seed, recorder = recorder).use { views ->
+        val running = AtomicBoolean(streaming)
+        val committer =
+            thread {
+                var edits = 0
+                while (running.get()) {
+                    views.install(views.prepare(AuthoringViewDelta(upsertedResources = mapOf(other to node(label = "edit ${edits++}")))))
+                }
+            }
+        var overtaken = 0
+        try {
+            repeat(times) {
+                views.capture().use { lease ->
+                    block(lease.root, parent)
+                    if (views.read { it } !== lease.root) overtaken++
+                }
+            }
+        } finally {
+            running.set(false)
+            committer.join()
+        }
+        StreamRun(most.toMap(), overtaken)
+    }
+}
+
+/** Reads whether [parent] sits on a cycle, proposes deleting it with its children, and judges that save again. */
+internal fun readProposeAndJudge(
+    view: AuthoringView,
+    parent: ResourceId,
+) {
+    view.answers.counting(GraphOperation.PREPARATION) { work ->
+        view.answers.onCycle(view, parent, RelationId(value = "parent_child"), work)
+    } shouldBe false
+    val edit =
+        PreparedEdit(
+            catalog = view.catalog.generation,
+            expectations = emptyList(),
+            intents = listOf(EditIntent.createDeleteResource(id = parent)),
+        )
+    val accepted = view.propose(edit, GraphOperation.PREVIEW_JUDGE).shouldBeInstanceOf<Proposal.Accepted>()
+    accepted.view.catalog.use {
+        view.answers
+            .counting(GraphOperation.COMMIT_JUDGE) { work ->
+                judgeSave(view, accepted.view, accepted.plan.resources, work)
+            }.problems shouldBe emptyList()
+    }
+}
+
+/**
+ * Prepares, on [view], deleting [parent] with what it owns and then creating a resource `fresh`: two staged writes, the
+ * first of which reads the graph for what the delete cascades through. Returns the resources the preparation staged.
+ */
+internal fun prepareDeleteThenCreate(
+    view: AuthoringView,
+    parent: ResourceId,
+): Map<ResourceId, AuthoringRecord> {
+    val session = AuthoringPlanningSession(view, invocationId = "stream")
+    session.deleteAll(listOf(parent))
+    session.append(EditIntent.createCreateResource(id = ResourceId(value = "fresh"), record = node()))
+    session.finish()
+    return session.resources.toMap()
 }
