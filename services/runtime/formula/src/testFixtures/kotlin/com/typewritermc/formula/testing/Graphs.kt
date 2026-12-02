@@ -13,6 +13,7 @@ import com.typewritermc.formula.graph.Row
 import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
+import io.kotest.matchers.shouldBe
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -327,6 +328,80 @@ fun <T> freshComputation(
     key: GraphKey<T>,
 ): T = TrackedGraph(environment).read(key)
 
+/**
+ * Changes rows named by [names] at random, forks the graph, reads [parts] in the base and the fork in any order, merges
+ * the fork and changes rows again, forks again while the base and the fork both change rows, forks once more and merges
+ * that fork after it staged several changes while the base read, and checks after each step that every part read
+ * equals a fresh computation.
+ */
+fun agreesWithFreshComputation(
+    random: Random,
+    names: List<String>,
+    parts: List<GraphKey<*>>,
+) {
+    val queries = QueryBench()
+    val readers = parts.mapIndexed { index, part -> queries.query<Any?>("reader$index") { read(part) } }
+
+    fun changes() = List(random.nextInt(1, 4)) { names.random(random) to random.nextInt(-1, 4).takeIf { it >= 0 } }
+
+    fun outcomes(graph: TrackedGraph<Cells>) = readers.shuffled(random).associateWith { graph.read(it) }
+
+    fun fresh(graph: TrackedGraph<Cells>) = readers.associateWith { freshComputation(graph.cells, it) }
+
+    val graph = TrackedGraph(cells(*names.filter { random.nextBoolean() }.map { it to random.nextInt(4) }.toTypedArray()))
+    repeat(8) {
+        if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
+        graph.changeRows(*changes().toTypedArray())
+    }
+    if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
+    val forked = graph.forkRows(*changes().toTypedArray())
+    // The base and the fork read some of their parts in any order before the merge.
+    repeat(4) {
+        val reader = if (random.nextBoolean()) graph else forked
+        val some = readers.filter { random.nextInt(3) == 0 }
+        some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+    }
+    outcomes(forked) shouldBe fresh(forked)
+    outcomes(graph) shouldBe fresh(graph)
+    graph.merge(forked) shouldBe true
+    outcomes(graph) shouldBe fresh(graph)
+    graph.changeRows(*changes().toTypedArray())
+    outcomes(graph) shouldBe fresh(graph)
+    // A second fork while the base commits and the fork stages its own changes, in any interleaving.
+    val staging = graph.forkRows(*changes().toTypedArray())
+    repeat(6) {
+        when (random.nextInt(3)) {
+            0 -> {
+                graph.changeRows(*changes().toTypedArray())
+            }
+
+            1 -> {
+                staging.changeRows(*changes().toTypedArray())
+            }
+
+            else -> {}
+        }
+        repeat(2) {
+            val reader = if (random.nextBoolean()) graph else staging
+            val some = readers.filter { random.nextInt(3) == 0 }
+            some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+        }
+    }
+    outcomes(staging) shouldBe fresh(staging)
+    // A last fork that stages several changes while only the base reads, which then merges onto what the base read.
+    val last = graph.forkRows(*changes().toTypedArray())
+    repeat(4) {
+        if (random.nextBoolean()) last.changeRows(*changes().toTypedArray())
+        val reader = if (random.nextBoolean()) graph else last
+        val some = readers.filter { random.nextInt(3) == 0 }
+        some.associateWith { reader.read(it) } shouldBe some.associateWith { freshComputation(reader.cells, it) }
+    }
+    graph.merge(last) shouldBe true
+    outcomes(graph) shouldBe fresh(graph)
+    graph.changeRows(*changes().toTypedArray())
+    outcomes(graph) shouldBe fresh(graph)
+}
+
 private fun Cells.with(vararg values: Pair<String, Int?>): Cells =
     toMutableMap().apply {
         values.forEach { (name, value) -> if (value == null) remove(name) else put(name, value) }
@@ -512,4 +587,68 @@ data object Doubled : EachTable<Cells, String, Int, Int> {
         key: String,
         row: Int,
     ): Int = row * 2
+}
+
+/**
+ * Forks a used graph, lets the fork stage changes while the base and the fork read queries in any interleaving, merges,
+ * and checks that the base and the merged fork answer as fresh graphs, also after changes that follow.
+ */
+fun mergesAfterStaging(seed: Long) {
+    val random = Random(seed)
+    val generated = GeneratedGraph(random)
+    val base = generated.usedGraph(random)
+    if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
+    val forked = base.forkWith(*generated.changes(random).toTypedArray())
+    repeat(random.nextInt(4)) {
+        if (random.nextBoolean()) forked.change(*generated.changes(random).toTypedArray())
+        val order =
+            generated.queries.indices
+                .filter { random.nextInt(3) != 0 }
+                .shuffled(random)
+        for (index in order) {
+            val graph = if (random.nextBoolean()) forked else base
+            generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
+        }
+    }
+    base.merge(forked) shouldBe true
+    // The merged fork still answers its environment, read in any order with the base.
+    val order = (generated.queries.indices.map { it to true } + generated.queries.indices.map { it to false }).shuffled(random)
+    for ((index, fromFork) in order) {
+        val graph = if (fromFork) forked else base
+        generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
+    }
+    repeat(3) {
+        base.change(*generated.changes(random).toTypedArray())
+        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+    }
+}
+
+/**
+ * Makes several forks of one revision, reads them and the base in any interleaving, merges each in turn (only the first
+ * takes effect, the base advances to the others), and checks the base against a fresh graph after each.
+ */
+fun mergesFirstOfMany(seed: Long) {
+    val random = Random(seed)
+    val generated = GeneratedGraph(random)
+    val base = generated.usedGraph(random)
+    if (random.nextBoolean()) base.change(*generated.changes(random).toTypedArray())
+    val forks = List(random.nextInt(2, 5)) { base.forkWith(*generated.changes(random).toTypedArray()) }
+    val order =
+        (forks.indices.flatMap { fork -> generated.queries.indices.map { fork to it } } + generated.queries.indices.map { -1 to it })
+            .filter { random.nextInt(3) != 0 }
+            .shuffled(random)
+    for ((fork, index) in order) {
+        val graph = if (fork < 0) base else forks[fork]
+        generated.outcome(graph, index) shouldBe generated.outcome(TrackedGraph(graph.cells), index)
+    }
+    forks.forEachIndexed { position, forked ->
+        val merged = base.merge(forked)
+        merged shouldBe (position == 0)
+        if (!merged) base.advance(forked.cells, (base.cells.keys + forked.cells.keys).mapTo(hashSetOf()) { Cell(it) })
+        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+    }
+    repeat(2) {
+        base.change(*generated.changes(random).toTypedArray())
+        generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
+    }
 }

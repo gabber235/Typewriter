@@ -41,8 +41,10 @@ enum EditExpectation(84030003) {
     id: ResourceId = 0;
     expected: AuthoringRecord? = 1;
   } = 2;
-  resource_exists: struct {
-    id: ResourceId = 0;
+  /// Whether something exists at a location: the resource itself when the path is empty, or the
+  /// collection item or map row the path ends at. A list operation guards only the items it names.
+  exists: struct {
+    at: ValueLocation = 0;
     expected: bool = 1;
   } = 3;
   configuration: struct {

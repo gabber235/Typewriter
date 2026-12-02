@@ -338,17 +338,19 @@ val RelationSynchronizationTest by testSuite {
         composed shouldBe alone
     }
 
-    test("a connect that embeds a new inverse conflicts when the target changed after the author loaded it") {
+    test("a connect that embeds a new inverse still commits after another author embedded one in the same collection") {
         RealmFixture.of(wrapperCatalog, mapOf(source to node(), target to node(), other to node())).use { realm ->
             val author = realm.asUser("author")
             realm.commit(connect(NESTED_SECOND, at(other, "nestedSecond"), target, newWrapper(at(target, "children")))).shouldBeCommitted()
-            val before = realm.resources
 
             author
                 .commit {
                     connect(connection(NESTED_SECOND, at(source, "nestedSecond"), target, newWrapper(at(target, "children"))))
-                }.shouldBeInstanceOf<CommitPreparedEditResponse.ConflictErrorWrapper>()
-            realm.resources shouldBe before
+                }.shouldBeCommitted()
+            realm.resources
+                .getValue(target)
+                .itemIds("children")
+                .size shouldBe 2
         }
     }
 

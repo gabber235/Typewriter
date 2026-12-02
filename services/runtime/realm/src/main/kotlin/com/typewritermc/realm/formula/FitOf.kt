@@ -4,11 +4,12 @@ import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
-import com.typewritermc.realm.authoring.LinkFitOf
+import com.typewritermc.realm.authoring.FaultyLinksOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.fitInOrder
+import com.typewritermc.realm.authoring.problemsInOrder
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.Unavailability
@@ -18,27 +19,36 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * The one reporter of fit, for every record, code or content: a type that is gone or invalid, a value of the wrong
- * shape, a link at a slot its type lacks. It reads the same misfits the planner refuses new ones by, so the two never
- * disagree. It reads the whole record and the tracked catalog, so a declaration edit reruns it on every holder that
- * reached that declaration, and a holder fixing its own value reruns it too. Each finding blocks publish.
+ * Every misfit of [resource]'s record: a type that is gone or invalid, a value of the wrong shape, a link at a slot its
+ * type lacks. It reads the whole record and the tracked catalog, so a declaration edit reruns it on every holder that
+ * reached that declaration, and a holder fixing its own value reruns it too. A save refuses the new ones at what it
+ * wrote, and [FitOf] shows them all, so the two never disagree.
  */
+internal data class MisfitsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<Misfit>> {
+    context(reads: RealmReads)
+    override fun compute(): List<Misfit> {
+        val authored = tracked()
+        val record = authored.record(resource) ?: return emptyList()
+        return record.misfits(resource, authored.viewCatalog.checked) {
+            reads
+                .read(FaultyLinksOf(resource))
+                .total.values
+                .fitInOrder()
+        }
+    }
+}
+
+/** The one reporter of fit, for every record, code or content: one finding per misfit worth showing. Each blocks publish. */
 internal data class FitOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        val authored = tracked()
-        val record = authored.record(resource) ?: return emptyList()
-        val catalog = authored.viewCatalog.checked
-        val all =
-            record.misfits(resource, catalog) {
-                reads
-                    .read(LinkFitOf(resource))
-                    .total.values
-                    .fitInOrder()
-            }
+        val all = reads.read(MisfitsOf(resource))
         // One finding per gone or invalid type, at its outermost use. What sits at or under a use of it is its
         // consequence and is not shown; a misfit elsewhere still is.
         val uses = all.filter { it.cause is MisfitCause.TypeUnavailable }
@@ -51,6 +61,35 @@ internal data class FitOf(
         }
     }
 }
+
+/**
+ * The one reporter of broken links: one finding per link [resource] holds that the graph judged broken, wherever the
+ * link is and whatever it points at, at the link itself. Each blocks publish.
+ */
+internal data class LinkProblemsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<ContentFinding>> {
+    context(reads: RealmReads)
+    override fun compute(): List<ContentFinding> =
+        reads
+            .read(FaultyLinksOf(resource))
+            .total.values
+            .problemsInOrder()
+            .map { ContentFinding(it.code, linkProblemMessage(it.code), it.location) }
+}
+
+/** What a creator reads about a broken link with problem [code]. */
+private fun linkProblemMessage(code: String): String =
+    when (code) {
+        "unknown_endpoint" -> "This link is at an endpoint no relation declares."
+        "ambiguous_endpoint" -> "This link is at an endpoint more than one relation declares."
+        "target_resource_missing" -> "This link points at a resource that does not exist."
+        "source_resource_type_mismatch" -> "The resource holding this link is not of a type its relation allows here."
+        "target_resource_type_mismatch" -> "This link points at a resource of a type its relation does not allow."
+        "opposite_occurrence_mismatch" -> "The other end of this link does not point back at it."
+        else -> "This link is broken ($code)."
+    }
 
 /** Whether this location is [other] or sits under it. */
 internal fun ValueLocation.isWithin(other: ValueLocation): Boolean =

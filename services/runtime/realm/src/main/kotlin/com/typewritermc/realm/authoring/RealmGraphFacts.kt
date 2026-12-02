@@ -3,6 +3,7 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.item
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.AuthoringGraphFacts
@@ -18,7 +19,6 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
-import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -40,18 +40,12 @@ internal class RealmGraphFacts(
 
     /** Answers derived from the whole graph, kept until a staged write changes it. */
     private val memo: Memo
-        get() = memoized?.takeIf { it.revision == relations.revision } ?: Memo(relations.revision).also { memoized = it }
+        get() = memoized?.takeIf { it.view === relations.view } ?: Memo(relations.view).also { memoized = it }
 
     private inner class Memo(
-        val revision: Long,
+        val view: AuthoringView,
     ) {
         val ownerCandidates = hashMapOf<ResourceId, List<ResourceId>>()
-        val owned: Map<ResourceId, List<ResourceId>> by lazy(LazyThreadSafetyMode.NONE) {
-            val owning = catalog.ownershipRelationIds
-            relations.projections
-                .filter { it.contract in owning }
-                .groupBy({ it.first }, { it.second })
-        }
     }
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
@@ -132,12 +126,16 @@ internal class RealmGraphFacts(
         val owning = catalog.ownershipRelationIds
         val closure = ownershipClosure(roots)
         val contracts = catalog.relations.flatMap { listOf(it.first.id to it, it.second.id to it) }.toMap()
+        // The links a member holds sit in its value.
+        closure.forEach { relations.reads.observeInput(InputIdentity.Value(ValueLocation.of(it))) }
         val leaving = relations.links.values.filter { it.source in closure && it.target.resource !in closure }
         leaving.forEach { source ->
             val relation = contracts.getValue(source.id.endpoint)
             if (relation.id !in owning && source.id.endpoint != relation.first.id) return@forEach
             val opposite = if (source.id.endpoint == relation.first.id) relation.second.id else relation.first.id
             val record = relations.resources[source.target.resource] ?: return@forEach
+            // Which slot holds the other end follows the outside resource's type.
+            relations.observeForm(source.target.resource)
             val binding = ResourceValueMapper.counterpartBinding(opposite, source.target.resource, record, catalog.checked)
             if (binding is CounterpartBinding.Scalar) {
                 relations.reads.observeInput(InputIdentity.Value(binding.location))
@@ -153,18 +151,11 @@ internal class RealmGraphFacts(
 
     /** [roots] and everything they own, transitively. */
     private fun ownershipClosure(roots: List<ResourceId>): Set<ResourceId> {
-        val owned = memo.owned
         val closure = linkedSetOf<ResourceId>()
         val pending = ArrayDeque(roots)
         while (pending.isNotEmpty()) {
             val id = pending.removeFirst()
-            if (!closure.add(id)) continue
-            catalog.ownershipRelationIds.forEach {
-                relations.reads.observeInput(
-                    InputIdentity.Incoming(id, it, TraversalDirection.FORWARD),
-                )
-            }
-            owned[id].orEmpty().forEach(pending::add)
+            if (closure.add(id)) pending += relations.owned(id)
         }
         return closure
     }

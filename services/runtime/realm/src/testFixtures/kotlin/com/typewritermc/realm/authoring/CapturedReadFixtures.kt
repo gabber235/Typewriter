@@ -43,7 +43,7 @@ internal suspend fun <T> projection(block: (CapturedAuthoringReads) -> T): T {
                     ("representation" to DataValue.named(REPRESENTATION_TYPE.namedUse(), DataValue.StringValueWrapper("value"))),
         )
     return captured(mapOf(PROJECTION to authored), DefinitionCatalog(TEST_DEFINITIONS + REPRESENTATION_DEFINITION)) { lease ->
-        block(CapturedAuthoringReads(lease.originalView()))
+        block(CapturedAuthoringReads(lease.root))
     }
 }
 

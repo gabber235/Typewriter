@@ -234,25 +234,7 @@ internal class RealmPublicationCoordinator(
                 val failed = compiled.filterIsInstance<CompilationResult.Blocked>()
                 val candidateRoots = compiled.mapTo(linkedSetOf()) { it.root }
                 val published = selected?.let { attempts.publishedRoots(it.publication) }.orEmpty().records()
-                val evidence = assessment.evidence.toMutableMap()
-                val projectionLocations =
-                    captured.root.projection.problems
-                        .mapTo(linkedSetOf()) { it.location }
-                failed.flatMap { it.diagnostics }.forEach { finding ->
-                    if (finding.id !in evidence && finding.primary in projectionLocations) {
-                        val dependencies = (listOfNotNull(finding.primary) + finding.related).map { it.resource }.distinct()
-                        evidence[finding.id] =
-                            DiagnosticEvidence(
-                                catalog = captured.root.catalog.generation,
-                                evidence =
-                                    dependencies.map { id ->
-                                        CheckEvidence.FactWrapper(
-                                            EditExpectation.createResource(id = id, expected = captured.root.resources[id]),
-                                        )
-                                    },
-                            )
-                    }
-                }
+                val evidence = assessment.evidence
                 val blockers =
                     (assessment.findings + failed.flatMap { it.diagnostics })
                         .filter { it.severity == DiagnosticSeverity.ERROR }

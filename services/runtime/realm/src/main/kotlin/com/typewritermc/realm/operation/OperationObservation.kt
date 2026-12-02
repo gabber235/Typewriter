@@ -2,10 +2,9 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.edit.AuthoringSnapshotValidator
-import com.typewritermc.realm.edit.touching
-import com.typewritermc.types.immutableMapCopy
+import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.authoring.derived
+import com.typewritermc.realm.edit.judgeSave
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -32,22 +31,10 @@ internal fun AuthoringLease.operationObservation(working: WorkingObservation): A
     require(upserts.keys.intersect(removals).isEmpty()) { "An overlay cannot replace and remove the same resource" }
     require((upserts.keys + removals).all { it.value.isNotBlank() }) { "An overlay resource identity is empty" }
     require(removals.all { it in root.resources }) { "An overlay removes an unknown resource" }
-    val resources = (root.resources + upserts - removals).immutableMapCopy()
-    val staged = root.staged(resources)
-    val links = staged.links.values.toList()
+    val changed = upserts.filter { (id, record) -> root.resources[id] != record }
     // The code catalog plus what this draft declares, judged by the same rule as a commit with root as the saved side.
-    val catalog = staged.catalog
-    val projected = ResourceValueMapper.project(links, resources, root.catalog.relations, catalog.checked)
-    val problems =
-        AuthoringSnapshotValidator(catalog.checked, root.catalog.checked, root.catalog.relations, root)
-            .validate(root.resources, resources, upserts.keys + removals, projected.touching(links, upserts.keys + removals)) { id ->
-                root.judged(id).fit
-            }
+    val overlay = root.derived(changed, removals, root.catalog, root.observationId)
+    val problems = root.answers.counting(GraphOperation.OVERLAY_JUDGE) { work -> judgeSave(root, overlay, changed, work).problems }
     require(problems.isEmpty()) { "An overlay holds values or links the realm refuses: $problems" }
-    return AuthoringView(
-        catalog,
-        resources,
-        links.associateBy { it.id }.immutableMapCopy(),
-        root.observationId,
-    )
+    return overlay
 }

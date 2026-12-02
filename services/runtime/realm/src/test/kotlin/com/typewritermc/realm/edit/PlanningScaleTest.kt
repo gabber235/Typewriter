@@ -16,6 +16,16 @@ val PlanningScaleTest by testSuite {
         atFourHundred - atTwoHundred shouldBeLessThanOrEqual 2 * (atTwoHundred - atHundred)
     }
 
+    test("judging a save costs the links it changed, however many children the parent owns") {
+        val atHundred = judgeWorkOfAdding(children = 100)
+        val atTwoHundred = judgeWorkOfAdding(children = 200)
+        val atFourHundred = judgeWorkOfAdding(children = 400)
+        println("graph work of judging an added child: 100 children $atHundred, 200 $atTwoHundred, 400 $atFourHundred")
+
+        atTwoHundred shouldBe atHundred
+        atFourHundred shouldBe atHundred
+    }
+
     test("finding what one link of a parent may point at asks for type work along its path, however many children the parent owns") {
         // Operations ask this once per link of a page, so work that grew with the page would make them cost its size squared.
         typeWorkOfOneLinkTarget(children = 400) shouldBe typeWorkOfOneLinkTarget(children = 10)

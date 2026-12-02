@@ -7,14 +7,18 @@ import com.typewritermc.formula.testing.Doubled
 import com.typewritermc.formula.testing.Gate
 import com.typewritermc.formula.testing.ProbeFailure
 import com.typewritermc.formula.testing.QueryBench
+import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
+import com.typewritermc.formula.testing.changeRows
+import com.typewritermc.formula.testing.forkRows
 import com.typewritermc.formula.testing.forkWith
 import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.heldOnFirstRun
 import com.typewritermc.formula.testing.onThread
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.readOr
+import com.typewritermc.formula.testing.row
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -540,18 +544,93 @@ val TrackedGraphTest by testSuite {
         bench.runs(topParity) shouldBe 1
     }
 
-    test("a fork's reads throw a stale revision once the base moves on, and a new fork answers") {
+    test("a fork answers for its own environment after its base moves on, and reuses what the base's change does not reach") {
         val bench = QueryBench()
         val shared = bench.query("shared") { read(Cell("a")) ?: 0 }
         val top = bench.query("top") { read(shared) + 1 }
-        val base = TrackedGraph(cells("a" to 1))
+        val onB = bench.query("onB") { read(Cell("b")) ?: 0 }
+        val base = TrackedGraph(cells("a" to 1, "b" to 1))
         base.read(top)
-        val forked = base.forkWith("b" to 2)
+        base.read(onB)
+        val forked = base.forkWith("c" to 2)
         forked.read(top) shouldBe 2
         base.change("a" to 3)
-        shouldThrow<StaleRevision> { forked.read(top) }
-        shouldThrow<StaleRevision> { forked.read(Cell("a")) }
-        base.forkWith("b" to 2).read(top) shouldBe 4
+        base.read(top) shouldBe 4
+        forked.read(top) shouldBe 2
+        forked.read(Cell("a")) shouldBe 1
+        forked.read(onB) shouldBe 1
+        bench.runs(top) shouldBe 2
+        bench.runs(onB) shouldBe 1
+    }
+
+    test("a fork does not take a result its base computed from a change the base made after the fork was made") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
+        val base = TrackedGraph(cells("a" to 1))
+        val forked = base.forkWith("b" to 1)
+        base.change("a" to 2)
+        base.read(onA) shouldBe 2
+        forked.read(onA) shouldBe 1
+    }
+
+    test("a fork that advances to a revision its base already numbered a result it holds still sees that result change") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) ?: 0 }
+        val top = bench.query("top") { read(onA) + 100 }
+        val base = TrackedGraph(cells("a" to 0))
+        base.read(onA)
+        // The base has a change of a unchecked when the fork is made, then moves on and checks it four revisions later.
+        base.change("a" to 1)
+        val forked = base.forkWith("c" to 0)
+        repeat(4) { base.change("x" to it) }
+        base.read(onA) shouldBe 1
+        // The fork holds the base's result, which the base numbered at a revision the fork has not reached yet.
+        forked.read(top) shouldBe 101
+        forked.change("d" to 1)
+        forked.change("d" to 2)
+        // Now the fork changes a at the revision the base numbered the result it holds at.
+        forked.change("a" to 5)
+        forked.read(top) shouldBe 105
+    }
+
+    test("a result a fork copied from its base and found unchanged reaches the fork's readers when the fork advances") {
+        val bench = QueryBench()
+        val tens = bench.query("tens") { (read(Cell("b")) ?: 0) / 10 }
+        val sum = bench.query("sum") { read(tens) + (read(Cell("a")) ?: 0) }
+        val top = bench.query("top") { read(sum) + 1 }
+        val base = TrackedGraph(cells("a" to 1, "b" to 1))
+        base.read(sum)
+        // The fork copies sum, whose read of tens changed, and finds tens the same; top is the fork's own.
+        val forked = base.forkWith("b" to 2)
+        forked.read(top) shouldBe 2
+        forked.change("a" to 5)
+        forked.read(top) shouldBe 6
+    }
+
+    test(
+        "a result the fork reads from its base no longer holds once the fork changes what it reads, though an older memo of it read the fork's first change",
+    ) {
+        val bench = QueryBench()
+        val gate = bench.query("gate") { if (read(Cell("switch")) == 1) read(Cell("x")) ?: 0 else read(Cell("switch")) ?: 0 }
+        val base = TrackedGraph(cells("switch" to 1, "x" to 0))
+        base.read(gate)
+        base.change("switch" to 2)
+        // The fork's change of x reaches the base's memo of gate as it stood, which read x.
+        val forked = base.forkWith("x" to 5)
+        // The base checks gate after the fork was made; it reads switch alone now, which the fork reads the same.
+        base.read(gate) shouldBe 2
+        forked.read(gate) shouldBe 2
+        forked.change("switch" to 7)
+        forked.read(gate) shouldBe 7
+    }
+
+    test("a fork lists what changed in its base only up to the fork's making") {
+        val base = TrackedGraph(cells("el/1" to 1, "el/2" to 1))
+        base.read(Cell("el/1"))
+        val since = base.revision
+        val forked = base.forkRows("el/2" to 2)
+        base.changeRows("el/1" to 9)
+        forked.pin(GraphWork()).changes(CellTable, emptyList(), since = since)?.keys shouldBe setOf("el/2")
     }
 
     test("a fork's reads throw a stale revision once the base is reset") {
@@ -741,14 +820,55 @@ val TrackedGraphTest by testSuite {
         work.counts().walked shouldBe 3
     }
 
-    test("a fork reuses a result the base computes at the fork's revision after the fork was made") {
+    test("a fork computes for itself a result its base computes only after the fork was made") {
         val bench = QueryBench()
         val onA = bench.query("onA") { read(Cell("a")) }
         val base = TrackedGraph(cells("a" to 1, "b" to 1))
         val forked = base.forkWith("b" to 2)
         base.read(onA)
         forked.read(onA) shouldBe 1
-        bench.runs(onA) shouldBe 1
+        bench.runs(onA) shouldBe 2
+    }
+
+    test("a fork of a fork answers for its own environment, and the fork it was made from still answers for its own") {
+        val bench = QueryBench()
+        val sum = bench.query("sum") { (read(Cell("a")) ?: 0) + (read(Cell("b")) ?: 0) }
+        val onC = bench.query("onC") { read(Cell("c")) ?: 0 }
+        val base = TrackedGraph(cells("a" to 1, "b" to 1, "c" to 1))
+        base.read(sum)
+        base.read(onC)
+        val first = base.forkWith("a" to 10)
+        first.read(sum) shouldBe 11
+        val second = first.forkWith("b" to 20)
+        second.read(sum) shouldBe 30
+        first.read(sum) shouldBe 11
+        second.read(onC) shouldBe 1
+        first.change("a" to 100)
+        first.read(sum) shouldBe 101
+        second.read(sum) shouldBe 30
+        bench.runs(onC) shouldBe 1
+    }
+
+    test("a fork that advanced several times merges into a base still at its revision, keeping its results") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { (read(Cell("a")) ?: 0) * 10 }
+        val onB = bench.query("onB") { read(Cell("b")) ?: 0 }
+        val base = TrackedGraph(cells("a" to 1, "b" to 1))
+        base.read(onA)
+        base.read(onB)
+        val forked = base.forkWith("a" to 2)
+        forked.change("a" to 3)
+        forked.change("b" to 4)
+        forked.read(onA) shouldBe 30
+        forked.read(onB) shouldBe 4
+        base.merge(forked) shouldBe true
+        base.revision shouldBe forked.revision
+        base.read(onA) shouldBe 30
+        base.read(onB) shouldBe 4
+        bench.runs(onA) shouldBe 2
+        bench.runs(onB) shouldBe 2
+        base.change("a" to 5)
+        base.read(onA) shouldBe 50
     }
 
     test("a fork merged into a base still at its revision gives the base its results without a rerun") {
@@ -766,6 +886,104 @@ val TrackedGraphTest by testSuite {
         base.read(onB) shouldBe 1
         bench.runs(onA) shouldBe 2
         bench.runs(onB) shouldBe 1
+    }
+
+    test("a merge keeps what the base computed after the fork was made, and what the fork computed") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { (read(Cell("a")) ?: 0) * 10 }
+        val onB = bench.query("onB") { read(Cell("b")) ?: 0 }
+        val both = bench.query("both") { read(onA) + read(onB) }
+        val base = TrackedGraph(cells("a" to 1, "b" to 1))
+        val forked = base.forkWith("a" to 2)
+        forked.read(onA) shouldBe 20
+        // The base reads after the fork was made: a result the fork never had, and one over what the fork changed.
+        base.read(onB) shouldBe 1
+        base.read(both) shouldBe 11
+        base.merge(forked) shouldBe true
+        base.read(onB) shouldBe 1
+        base.read(onA) shouldBe 20
+        base.read(both) shouldBe 21
+        bench.runs(onB) shouldBe 1
+        bench.runs(onA) shouldBe 2
+        bench.runs(both) shouldBe 2
+    }
+
+    test("a merge into a base that wrote nothing since the fork was made marks nothing, since the fork already marked what it changed") {
+        val bench = QueryBench()
+        val chain = bench.chain(50, Cell("a"))
+        val base = TrackedGraph(cells("a" to 1))
+        base.read(chain.last())
+        val forked = base.forkWith("a" to 2)
+        // The fork reads only the bottom, so the rest of the chain stays marked in it.
+        forked.read(chain.first()) shouldBe 2
+        val work = GraphWork()
+        base.merge(forked, work) shouldBe true
+        work.counts().dirtied shouldBe 0
+        base.read(chain.last()) shouldBe 51
+        bench.runs(chain.last()) shouldBe 2
+    }
+
+    test(
+        "a merge keeps what the base stored, cleaned, settled and resolved after the fork was made, and marks each of " +
+            "those that read what the fork changed",
+    ) {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val queries = QueryBench()
+        val onB = queries.query("onB") { read(row("b")) ?: 0 }
+        val parity = queries.query("parity") { (read(row("c")) ?: 0) % 2 }
+        val odd = queries.query("odd") { read(parity) == 1 }
+        val both = queries.query("both") { (read(row("a")) ?: 0) + read(onB) }
+        val doubledA = queries.query("doubledA") { read(doubled.row("a")) }
+        val doubledB = queries.query("doubledB") { read(doubled.row("b")) }
+        val threes = queries.query("threes") { read(byValue.row("n3"))?.keys.orEmpty() }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 3, "c" to 1))
+        graph.read(odd)
+        // Unchecked when the fork is made: the base reruns parity to an equal value and finds odd unchanged.
+        graph.changeRows("c" to 3)
+        val forked = graph.forkRows("a" to 3)
+        forked.read(row("a")) shouldBe 3
+        graph.read(onB) shouldBe 3
+        graph.read(odd) shouldBe true
+        graph.read(both) shouldBe 4
+        graph.read(doubledA) shouldBe 2
+        graph.read(doubledB) shouldBe 6
+        graph.read(threes) shouldBe setOf("b", "c")
+        val derived = tables.derived(doubled).size
+        val filed = tables.filed(byValue).size
+        graph.merge(forked) shouldBe true
+        graph.read(onB) shouldBe 3
+        graph.read(odd) shouldBe true
+        graph.read(both) shouldBe 6
+        graph.read(doubledA) shouldBe 6
+        graph.read(doubledB) shouldBe 6
+        graph.read(threes) shouldBe setOf("a", "b", "c")
+        queries.runs(onB) shouldBe 1
+        queries.runs(parity) shouldBe 2
+        queries.runs(odd) shouldBe 1
+        queries.runs(both) shouldBe 2
+        queries.runs(doubledB) shouldBe 1
+        tables.derived(doubled).drop(derived) shouldBe listOf("a")
+        tables.filed(byValue).drop(filed) shouldBe listOf("a")
+    }
+
+    test(
+        "a merge keeps the rows of a table and an index the fork settled in full, without a row the base derived of a source row the fork removed",
+    ) {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 2))
+        val forked = graph.forkRows("b" to null)
+        // Neither graph read the table or the index before, so each settles them in full on its own.
+        forked.read(doubled.rows()) shouldBe mapOf("a" to 2)
+        forked.read(byValue.keys()) shouldBe setOf("n1")
+        graph.read(doubled.rows()) shouldBe mapOf("a" to 2, "b" to 4)
+        graph.read(byValue.keys()) shouldBe setOf("n1", "n2")
+        graph.merge(forked) shouldBe true
+        graph.read(doubled.rows()) shouldBe mapOf("a" to 2)
+        graph.read(byValue.keys()) shouldBe setOf("n1")
     }
 
     test("a fork is not merged once the base moved on, and the base keeps its own state") {
@@ -791,15 +1009,14 @@ val TrackedGraphTest by testSuite {
         base.read(onA) shouldBe 1
     }
 
-    test("a fork is current only while its base stays at the revision it started from and is not reset") {
+    test("a fork is stale only once its base, or a graph its base was forked from, is reset") {
         val base = TrackedGraph(cells("a" to 1))
-        val moved = base.forkWith("a" to 2)
-        base.isCurrentFork(moved) shouldBe true
+        val forked = base.forkWith("a" to 2)
+        val again = forked.forkWith("a" to 3)
         base.change("b" to 1)
-        base.isCurrentFork(moved) shouldBe false
-        val reset = base.forkWith("a" to 2)
+        forked.stale shouldBe false
         base.reset(cells("a" to 1))
-        base.isCurrentFork(reset) shouldBe false
-        TrackedGraph(cells("a" to 1)).isCurrentFork(base.forkWith("a" to 2)) shouldBe false
+        forked.stale shouldBe true
+        again.stale shouldBe true
     }
 }

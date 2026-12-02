@@ -15,6 +15,10 @@ import com.typewritermc.engine.dataValue
 import com.typewritermc.engine.relation
 import com.typewritermc.engine.semanticDigest
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.judgedLinksAt
+import com.typewritermc.realm.authoring.linksAtEnd
+import com.typewritermc.realm.authoring.projectionKey
+import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -26,9 +30,9 @@ import com.typewritermc.types.named
 import com.typewritermc.types.ownsResources
 import com.typewritermc.types.record
 import com.typewritermc.types.toSkir
-import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.use
-import skirout.editor.v1.catalog.EndpointSlot
+import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
@@ -64,89 +68,26 @@ internal class OwnershipClosureCompiler(
 ) {
     context(snapshot: AuthoringView)
     fun compile(root: ResourceId): ResourceGraphCompileResult {
-        val projected = snapshot.projection
-        val occurrencesByLocation = snapshot.links.values.associateBy { it.id.location }
-        val relationByEndpoint =
-            snapshot.catalog.relations
-                .flatMap { relation ->
-                    listOf(relation.first.id to relation.id, relation.second.id to relation.id)
-                }.toMap()
-        val ownershipEndpoints =
-            snapshot.catalog.relations
-                .filter { it.id in ownershipRelations }
-                .flatMap { relation ->
-                    listOf(
-                        relation.first.id to EndpointSlot.FIRST,
-                        relation.second.id to EndpointSlot.SECOND,
-                    )
-                }.groupBy({ it.first }, { it.second })
-        val childrenByOwner =
-            snapshot.links.values
-                .flatMap { occurrence ->
-                    ownershipEndpoints[occurrence.id.endpoint].orEmpty().map { slot ->
-                        when (slot) {
-                            EndpointSlot.FIRST -> occurrence.source to occurrence.target.resource
-                            EndpointSlot.SECOND -> occurrence.target.resource to occurrence.source
-                            else -> unknownVariant(slot)
-                        }
-                    }
-                }.groupBy({ it.first }, { it.second })
-        val owned = linkedSetOf(root)
-        val pending = ArrayDeque<ResourceId>()
-        pending += root
+        val (owned, ownersOf, links) = snapshot.judgedClosure(root, ownershipRelations)
         val diagnostics = mutableListOf<Diagnostic>()
-        // A nested compilation unit is compiled as its own shard, so the closure ends at its root.
-        while (pending.isNotEmpty()) {
-            childrenByOwner[pending.removeFirst()].orEmpty().forEach { child ->
-                if (child in snapshot.resources && !child.isCompilationUnit() && owned.add(child)) pending += child
-            }
-        }
         // A resource is published in one shard only, so one with more than one owner blocks every closure it is in.
-        val ownersOf = childrenByOwner.flatMap { (owner, children) -> children.map { it to owner } }.groupBy({ it.first }, { it.second })
-        owned.filter { it != root && ownersOf[it].orEmpty().distinct().size > 1 }.forEach { child ->
+        owned.filter { it != root && ownersOf[it].orEmpty().size > 1 }.forEach { child ->
             diagnostics +=
                 compilationDiagnostic("multiple_immediate_owners", "Resource ${child.value} has more than one owner.", source = child)
         }
-        diagnostics +=
-            projected.problems
-                .filter { problem ->
-                    problem.location.resource in owned ||
-                        occurrencesByLocation[problem.location]?.target?.resource in owned
-                }.map { problem ->
-                    val occurrence = occurrencesByLocation[problem.location]
-                    val missingOwned =
-                        occurrence != null &&
-                            occurrence.target.resource !in snapshot.resources &&
-                            relationByEndpoint[occurrence.id.endpoint] in ownershipRelations
-                    compilationDiagnostic(
-                        code = if (missingOwned) "missing_owned_resource" else problem.code,
-                        message =
-                            if (missingOwned) {
-                                "Owned resource ${occurrence.target.resource.value} is absent from the captured snapshot."
-                            } else {
-                                "Captured link projection is invalid at ${problem.location.resource.value} ${problem.location.path.text}."
-                            },
-                        severity = DiagnosticSeverity.ERROR,
-                        source = occurrence?.source ?: problem.location.resource,
-                        location = problem.location,
-                        target = occurrence?.target?.resource,
-                    )
-                }
         val projectedEdges =
-            projected.projections
-                .filter { projection -> projection.first in owned || projection.second in owned }
-                .map { projection ->
-                    CompiledEdge(
-                        source = CompiledResourceKey(source = projection.first, context = CompilationContext.Root),
-                        target = CompiledResourceKey(source = projection.second, context = CompilationContext.Root),
-                        origin =
-                            CompiledEdgeOrigin.createRelation(
-                                relation = projection.contract,
-                                firstLocation = projection.firstLocation,
-                                secondLocation = projection.secondLocation,
-                            ),
-                    )
-                }
+            links.map { projection ->
+                CompiledEdge(
+                    source = CompiledResourceKey(source = projection.first, context = CompilationContext.Root),
+                    target = CompiledResourceKey(source = projection.second, context = CompilationContext.Root),
+                    origin =
+                        CompiledEdgeOrigin.createRelation(
+                            relation = projection.contract,
+                            firstLocation = projection.firstLocation,
+                            secondLocation = projection.secondLocation,
+                        ),
+                )
+            }
         val resources = owned.mapNotNull { id -> snapshot.resources[id]?.let { id to it } }.sortedBy { it.first.value }
         resources.forEach { (id, record) ->
             when (val state = readiness.getValue(id)) {
@@ -228,9 +169,43 @@ internal class OwnershipClosureCompiler(
     }
 }
 
-/** Whether this resource is a complete compilation unit, which the resource graph producer compiles as a root. */
-context(snapshot: AuthoringView)
-internal fun ResourceId.isCompilationUnit(): Boolean = snapshot.resources[this]?.isCompilationUnit(this, snapshot.catalog.checked) == true
+/** A shard's closure as the graph judges its links: what it owns, each owned resource's owners, and the links at it. */
+private data class JudgedClosure(
+    val owned: Set<ResourceId>,
+    val ownersOf: Map<ResourceId, List<ResourceId>>,
+    val links: List<LinkProjection>,
+)
+
+/**
+ * [root] and every resource its judged links of [ownership] reach, first end to second, read node by node from this
+ * view's graph, so a broken ownership link owns nothing. A nested compilation unit is compiled as its own shard, so the
+ * closure ends at its root.
+ */
+private fun AuthoringView.judgedClosure(
+    root: ResourceId,
+    ownership: Set<RelationId>,
+): JudgedClosure =
+    read { reads ->
+        with(reads) {
+            val owned = linkedSetOf(root)
+            val pending = ArrayDeque(listOf(root))
+            while (pending.isNotEmpty()) {
+                val owner = pending.removeFirst()
+                ownership.flatMap { linksAtEnd(owner, it, TraversalDirection.FORWARD) }.forEach { link ->
+                    val child = link.second
+                    val record = this@judgedClosure.resources[child]
+                    if (record != null && !record.isCompilationUnit(child, catalog.checked) && owned.add(child)) pending += child
+                }
+            }
+            JudgedClosure(
+                owned,
+                owned.associateWith { child ->
+                    ownership.flatMap { linksAtEnd(child, it, TraversalDirection.REVERSE) }.map { it.first }.distinct()
+                },
+                owned.flatMap { judgedLinksAt(it) }.distinct().sortedByKeyOnce(::projectionKey),
+            )
+        }
+    }
 
 /** Whether this record is a complete compilation unit, which the resource graph producer compiles as a root. */
 internal fun AuthoringRecord.isCompilationUnit(

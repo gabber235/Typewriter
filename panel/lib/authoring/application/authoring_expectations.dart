@@ -5,15 +5,12 @@ skir.EditExpectation _value({required skir.ValueLocation at}) =>
     skir.EditExpectation.createValue(at: at, expected: null);
 skir.EditExpectation _configuration({required skir.ValueLocation at}) =>
     skir.EditExpectation.createConfiguration(at: at, expected: null);
-skir.EditExpectation _exists({required skir.ResourceId resource}) =>
-    skir.EditExpectation.createResourceExists(id: resource, expected: false);
+skir.EditExpectation _exists({required skir.ValueLocation at}) =>
+    skir.EditExpectation.createExists(at: at, expected: false);
 Object _factKey(skir.EditExpectation expected) => switch (expected) {
   skir.EditExpectation_valueWrapper(:final value) => ("value", value.at),
   skir.EditExpectation_resourceWrapper(:final value) => ("resource", value.id),
-  skir.EditExpectation_resourceExistsWrapper(:final value) => (
-    "exists",
-    value.id,
-  ),
+  skir.EditExpectation_existsWrapper(:final value) => ("exists", value.at),
   skir.EditExpectation_configurationWrapper(:final value) => (
     "configuration",
     value.at,
@@ -140,6 +137,17 @@ bool _sameExpectedItems(
             first.elementAt(index).value,
             second.elementAt(index).value,
           ),
+    );
+
+skir.ValueLocation _item(skir.ValueLocation list, skir.ItemId item) =>
+    skir.ValueLocation(
+      resource: list.resource,
+      path: skir.ValuePath(
+        segments: [
+          ...list.path.segments,
+          skir.PathSegment.createItem(id: item),
+        ],
+      ),
     );
 
 skir.ValueLocation _root(skir.ResourceId resource) => skir.ValueLocation(

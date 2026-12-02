@@ -7,7 +7,9 @@ import skirout.editor.v1.authoring.AuthoringInvalid
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.RelationProjectionDelta
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Accepts edits when their original expected facts still hold; a committed [submission] is never applied again. */
@@ -22,6 +24,15 @@ data class AuthoringMutationPlan(
     val resources: Map<ResourceId, AuthoringRecord>,
     val removedResources: Set<ResourceId>,
     val relations: RelationProjectionDelta,
+    /** The links each deletion read to decide what it cascades to or is restricted by; the edit relies on them. */
+    val deletionReads: Set<LinksRead>,
+)
+
+/** A read of the links of [relation] at [resource] in [direction]. */
+data class LinksRead(
+    val resource: ResourceId,
+    val relation: RelationId,
+    val direction: TraversalDirection,
 )
 
 internal interface AuthoringStorage {

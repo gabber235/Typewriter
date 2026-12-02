@@ -30,6 +30,9 @@ internal interface AuthoringFacts {
 
     fun resource(id: ResourceId): AuthoringRecord?
 
+    /** Whether [at] exists: the resource when its path is empty, otherwise the collection item or map row it ends at. */
+    fun exists(at: ValueLocation): Boolean = if (at.path.segments.isEmpty()) resource(at.resource) != null else value(at) != null
+
     fun configuration(at: ValueLocation): TypeSelection? =
         if (at.path.segments.isEmpty()) {
             resource(at.resource)?.configuration
@@ -70,10 +73,10 @@ internal class GraphAnswers(
     ): Boolean = view.answers.onCycle(view, resource, relation, work)
 }
 
-/** Facts of one view. Links are read per node from [projectionsAt], so reading one node's links judges only that node. */
+/** Facts of one view. Links are read per node from [linksAt], so reading one node's links judges only that node. */
 internal class CapturedAuthoringFacts(
     private val resources: Map<ResourceId, AuthoringRecord>,
-    private val projectionsAt: (ResourceId) -> Collection<LinkProjection>,
+    private val linksAt: (ResourceId, RelationId, TraversalDirection) -> Set<LinkProjection>,
 ) : AuthoringFacts {
     override fun value(at: ValueLocation): DataValue? = resources[at.resource]?.valueAt(at.path)
 
@@ -85,16 +88,7 @@ internal class CapturedAuthoringFacts(
         resource: ResourceId,
         contract: RelationId,
         direction: TraversalDirection,
-    ): Set<LinkProjection> =
-        projectionsAt(resource).filterTo(linkedSetOf()) { projection ->
-            projection.contract == contract &&
-                when (direction) {
-                    TraversalDirection.FORWARD -> projection.first == resource
-                    TraversalDirection.REVERSE -> projection.second == resource
-                    TraversalDirection.BOTH -> projection.first == resource || projection.second == resource
-                    else -> unknownVariant(direction)
-                }
-        }
+    ): Set<LinkProjection> = linksAt(resource, contract, direction)
 }
 
 /** The commit guard expectations a read of [identity] stands for in this view. */
@@ -110,7 +104,8 @@ internal fun AuthoringView.expectations(identity: InputIdentity): List<EditExpec
         }
 
         is InputIdentity.Existence -> {
-            listOf(EditExpectation.createResourceExists(id = identity.resource, expected = facts.resource(identity.resource) != null))
+            val at = ValueLocation.of(identity.resource)
+            listOf(EditExpectation.createExists(at = at, expected = facts.exists(at)))
         }
 
         is InputIdentity.Resource -> {
@@ -159,8 +154,8 @@ internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
             EditExpectation.ResourceWrapper(expected.value.copy(expected = resource(expected.value.id)))
         }
 
-        is EditExpectation.ResourceExistsWrapper -> {
-            EditExpectation.ResourceExistsWrapper(expected.value.copy(expected = resource(expected.value.id) != null))
+        is EditExpectation.ExistsWrapper -> {
+            EditExpectation.ExistsWrapper(expected.value.copy(expected = exists(expected.value.at)))
         }
 
         is EditExpectation.ConfigurationWrapper -> {

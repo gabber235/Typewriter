@@ -65,7 +65,9 @@ val FoldTest by testSuite {
         tables.applied(sum) - applied shouldBe 2
     }
 
-    test("after any row changes, every sum over a table and over a derived table equals a fresh computation, also in a fork") {
+    test(
+        "after any row changes, every sum over a table and over a derived table equals a fresh computation, also in a fork read in any order with its base and after a merge",
+    ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
         checkAll(PropTestConfig(seed = 4_127_660_391L, iterations = 300), Arb.long()) { seed ->
@@ -101,9 +103,17 @@ val FoldTest by testSuite {
                 if (random.nextBoolean()) totals(graph) shouldBe fresh(graph)
                 graph.changeRows(*changes().toTypedArray())
             }
-            totals(graph) shouldBe fresh(graph)
+            if (random.nextBoolean()) totals(graph) shouldBe fresh(graph)
             val forked = graph.forkRows(*changes().toTypedArray())
+            // The base and the fork read some of their sums in any order before the merge.
+            repeat(4) {
+                val reader = if (random.nextBoolean()) graph else forked
+                val some = sums.filter { random.nextInt(3) == 0 }
+                some.associateWith { reader.read(it).total } shouldBe some.associateWith { freshComputation(reader.cells, it).total }
+            }
             totals(forked) shouldBe fresh(forked)
+            totals(graph) shouldBe fresh(graph)
+            graph.merge(forked) shouldBe true
             totals(graph) shouldBe fresh(graph)
         }
     }

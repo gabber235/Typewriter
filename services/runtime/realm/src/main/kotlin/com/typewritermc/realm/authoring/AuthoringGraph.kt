@@ -23,6 +23,8 @@ import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.catalog.DerivedOrigin
 import com.typewritermc.types.ownsResources
+import kotlinx.collections.immutable.PersistentMap
+import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -103,9 +105,7 @@ data class Fact(
                         identity.resource,
                         contract.id,
                         identity.direction,
-                        judgementsAtEnd(identity.resource, contract, identity.direction)
-                            .projections(identity.resource)
-                            .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(identity.resource, identity.direction) },
+                        judgedAtEnd(identity.resource, contract, identity.direction),
                     )
                 }
             }
@@ -204,8 +204,11 @@ internal data object LinksInto : IndexTable<RealmEnvironment, LinkOccurrenceId, 
     ): Map<LinkEnd, LinkJudgement> = mapOf(LinkEnd(row.occurrence.target.resource, key.endpoint) to row)
 }
 
-/** The links [resource] holds that do not fit its schema, by occurrence: an added link folds in its own judgement only. */
-internal data class LinkFitOf(
+/**
+ * The links [resource] holds that are broken or do not fit its schema, by occurrence: an added link folds in its own
+ * judgement only.
+ */
+internal data class FaultyLinksOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
     Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, Map<LinkOccurrenceId, LinkJudgement>> {
@@ -217,7 +220,7 @@ internal data class LinkFitOf(
         total: Map<LinkOccurrenceId, LinkJudgement>,
         key: LinkOccurrenceId,
         row: LinkJudgement,
-    ) = if (row.fit == null) total else total + (key to row)
+    ) = if (row.fit == null && row.problem == null) total else total + (key to row)
 
     override fun remove(
         total: Map<LinkOccurrenceId, LinkJudgement>,
@@ -281,6 +284,44 @@ private fun judgementsAtEnd(
     )
 }
 
+/** The judged links of [contract] with [resource] at [direction]'s end: what a links fact holds. */
+context(reads: RealmReads)
+private fun judgedAtEnd(
+    resource: ResourceId,
+    contract: RelationContract,
+    direction: TraversalDirection,
+): Set<LinkProjection> =
+    judgementsAtEnd(resource, contract, direction)
+        .projections(resource)
+        .filterTo(linkedSetOf()) { it.contract == contract.id && it.hasEnd(resource, direction) }
+
+/** Every judged link with [resource] at either end, of any relation, each once in projection order. */
+context(reads: RealmReads)
+internal fun judgedLinksAt(resource: ResourceId): List<LinkProjection> =
+    judgementsAt(resource, relations.flatMap { listOf(it.first.id, it.second.id) }.distinct()).projections(resource)
+
+/**
+ * Every judged link of the view, by occurrence: what a saved state replies with. A changed link folds in its own
+ * judgement only, so a reply after a commit judges only the links the commit reached.
+ */
+internal data object JudgedLinks :
+    Fold<RealmEnvironment, LinkOccurrenceId, LinkJudgement, PersistentMap<LinkOccurrenceId, LinkProjection>> {
+    override val table: Table<RealmEnvironment, LinkOccurrenceId, LinkJudgement> = LinkJudgements
+    override val empty: PersistentMap<LinkOccurrenceId, LinkProjection> get() = persistentHashMapOf()
+
+    override fun add(
+        total: PersistentMap<LinkOccurrenceId, LinkProjection>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = row.projection?.let { total.put(key, it) } ?: total
+
+    override fun remove(
+        total: PersistentMap<LinkOccurrenceId, LinkProjection>,
+        key: LinkOccurrenceId,
+        row: LinkJudgement,
+    ) = total.remove(key)
+}
+
 /** Whether [resource] is this link's end on [direction]'s side, either side for [TraversalDirection.BOTH]. */
 private fun LinkProjection.hasEnd(
     resource: ResourceId,
@@ -326,7 +367,7 @@ private data object StoredLinks : InputTable<RealmEnvironment, LinkOccurrenceId,
 context(reads: RealmReads)
 internal fun tracked(): CapturedAuthoringReads =
     CapturedAuthoringReads(
-        AuthoredReadView.Original(reads.environment.view),
+        reads.environment.view,
         TrackedRecorder(reads),
         reads.environment.services.predicates,
         reads.environment.services.limits,
@@ -430,6 +471,28 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
             .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         (linkSlices.keys + before.linkSlices.keys)
+            .filter { linkSlices[it] !== before.linkSlices[it] }
+            .forEach { resource ->
+                val earlier = before.linkSlice(resource).ownById
+                val later = linkSlice(resource).ownById
+                (earlier.keys + later.keys).filter { earlier[it] != later[it] }.forEach { add(Row(StoredLinks, it)) }
+            }
+    }
+
+/**
+ * [changesFrom] where only the records of [touched] may differ, as between staged views: a staged write changes the
+ * values and stored links of the records it writes, so the cost follows the writes and not the realm.
+ */
+internal fun AuthoringView.changesAmong(
+    before: AuthoringView,
+    touched: Set<ResourceId>,
+): Set<InputKey<RealmEnvironment, *>> =
+    buildSet {
+        touched
+            .filter { resources[it] !== before.resources[it] }
+            .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
+        if (touched.any { (it in resources) != (it in before.resources) }) add(ResourceIdsInput)
+        touched
             .filter { linkSlices[it] !== before.linkSlices[it] }
             .forEach { resource ->
                 val earlier = before.linkSlice(resource).ownById

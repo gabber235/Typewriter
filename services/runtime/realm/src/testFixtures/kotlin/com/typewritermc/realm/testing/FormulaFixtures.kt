@@ -185,7 +185,7 @@ fun <D, R> RealmFixture.readDraft(
     read: AuthoredReads.(D) -> R,
 ): R =
     views.capture().use { lease ->
-        val reads = CapturedAuthoringReads(lease.stagedView(mapOf(resource to record)))
+        val reads = CapturedAuthoringReads(lease.root.next(mapOf(resource to record)))
         val binding = reads.binding(boundPath<Any>(ValueLocation.of(resource), TypeUse.NamedWrapper(record.configuration.chosenUse)))
         reads.read(type.bind((binding as Availability.Available).value))
     }

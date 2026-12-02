@@ -1,13 +1,12 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.CellTable
-import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.TableBench
+import com.typewritermc.formula.testing.agreesWithFreshComputation
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
-import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -121,8 +120,41 @@ val IndexTableTest by testSuite {
         queries.runs(four) shouldBe 2
     }
 
+    test("a fork keeps the base's result it read although the base computes it again after the fork was made") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val queries = QueryBench()
+        val three = queries.query("three") { read(byValue.row("n3")) }
+        val graph = TrackedGraph(cells("el/1" to 3))
+        graph.read(three)
+        graph.changeRows("el/1" to 4)
+        val forked = graph.forkRows("el/1" to 3)
+        forked.read(three) shouldBe mapOf("el/1" to 3)
+        graph.read(three) shouldBe null
+        forked.read(three) shouldBe mapOf("el/1" to 3)
+    }
+
+    test("a merge keeps the fork's rows of a table over an index that its base derived again after the fork was made") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { _, row -> mapOf("n$row" to row) }
+        val counted = tables.each("counted", byValue) { _, filed -> filed.values.sum() }
+        val queries = QueryBench()
+        val all = queries.query("all") { read(counted.rows()) }
+        val keys = queries.query("keys") { read(counted.keys()) }
+        val graph = TrackedGraph(cells("el/1" to 3))
+        graph.read(all)
+        graph.changeRows("el/1" to 4)
+        val forked = graph.forkRows("el/1" to 3)
+        forked.read(all) shouldBe mapOf("n3" to 3)
+        // A read the base never made derives the table in the fork, which keeps the rows it found.
+        forked.read(keys) shouldBe setOf("n3")
+        graph.read(all) shouldBe mapOf("n4" to 4)
+        graph.merge(forked) shouldBe true
+        graph.read(all) shouldBe mapOf("n3" to 3)
+    }
+
     test(
-        "after any row changes, every part of an index, of an index over it and of a table derived from it equals a fresh computation, also in a fork and after a merge",
+        "after any row changes, every part of an index, of an index over it and of a table derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge",
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d")
         val prefixes = listOf(listOf(), listOf("n1"), listOf("n2"))
@@ -143,28 +175,30 @@ val IndexTableTest by testSuite {
                         prefixes.flatMap { listOf(index.keys(it), index.rows(it)) }
                 } +
                     keys.map { counted.row(it) } + listOf(counted.keys(), counted.rows())
-            val queries = QueryBench()
-            val readers = parts.mapIndexed { index, part -> queries.query<Any?>("reader$index") { read(part) } }
-
-            fun changes() = List(random.nextInt(1, 4)) { names.random(random) to random.nextInt(-1, 4).takeIf { it >= 0 } }
-
-            fun outcomes(graph: TrackedGraph<Cells>) = readers.shuffled(random).associateWith { graph.read(it) }
-
-            fun fresh(graph: TrackedGraph<Cells>) = readers.associateWith { freshComputation(graph.cells, it) }
-
-            val graph = TrackedGraph(cells(*names.filter { random.nextBoolean() }.map { it to random.nextInt(4) }.toTypedArray()))
-            repeat(8) {
-                if (random.nextBoolean()) outcomes(graph) shouldBe fresh(graph)
-                graph.changeRows(*changes().toTypedArray())
-            }
-            outcomes(graph) shouldBe fresh(graph)
-            val forked = graph.forkRows(*changes().toTypedArray())
-            outcomes(forked) shouldBe fresh(forked)
-            outcomes(graph) shouldBe fresh(graph)
-            graph.merge(forked) shouldBe true
-            outcomes(graph) shouldBe fresh(graph)
-            graph.changeRows(*changes().toTypedArray())
-            outcomes(graph) shouldBe fresh(graph)
+            agreesWithFreshComputation(random, names, parts)
         }
+    }
+
+    test("a fork that first reads after its base moved sees an index change through a row its base derived otherwise since") {
+        val tables = TableBench()
+        val byValue = tables.index("byValue", CellTable) { key, row -> if (key.startsWith("el")) mapOf("n$row" to row) else emptyMap() }
+        // A row of s reads how many rows file under n1, but only while its own value is not 0.
+        val sized =
+            tables.each("sized", CellTable, covers = { key, _ -> key.startsWith("s") }) { _, row ->
+                if (row ==
+                    0
+                ) {
+                    0
+                } else {
+                    read(byValue.row("n1"))?.size ?: 0
+                }
+            }
+        val base = TrackedGraph(cells("s/a" to 1, "el/1" to 1))
+        base.read(sized.rows()) shouldBe mapOf("s/a" to 1)
+        val forked = base.forkRows("el/2" to 1)
+        // The base derives s/a again after the fork was made, from a value that reads no index row.
+        base.changeRows("s/a" to 0)
+        base.read(sized.rows()) shouldBe mapOf("s/a" to 0)
+        forked.read(sized.rows()) shouldBe mapOf("s/a" to 2)
     }
 }

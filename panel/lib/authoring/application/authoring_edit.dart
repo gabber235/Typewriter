@@ -83,8 +83,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
   @override
   void observeExpressionReads(Iterable<skir.ValueLocation> reads) {
     for (final location in reads) {
-      _observePath(location);
-      _observe(_value(at: location));
+      _observeWrite(location);
     }
   }
 
@@ -231,8 +230,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
 
   @override
   PortablePathResult<skir.DataValue> expect(skir.ValueLocation location) {
-    _observePath(location);
-    _observe(_value(at: location));
+    _observeWrite(location);
     return read(location);
   }
 
@@ -287,8 +285,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       return rollback(materialized);
     }
     final writableRecord = _resources[location.resource]!;
-    _observePath(location);
-    _observe(_value(at: location));
+    _observeWrite(location);
     final updated = writableRecord.replaceAt(location.path, value);
     if (updated case PortablePathValue(value: final stagedRecord)) {
       _resources[location.resource] = stagedRecord;
@@ -469,7 +466,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ItemId? after,
     skir.ListItem item,
   ) {
-    _observeCollection(location);
+    _observePath(location);
+    if (after != null) _observe(_exists(at: _item(location, after)));
     return _updateCollection(location, (items) {
       if (items.any((candidate) => candidate.id == item.id)) return null;
       final index = after == null
@@ -542,7 +540,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ValueLocation location,
     skir.ItemId item,
   ) {
-    _observeCollection(location);
+    _observePath(location);
+    _observe(_exists(at: _item(location, item)));
     return _updateCollection(location, (items) {
       if (items.every((candidate) => candidate.id != item)) return null;
       return items.where((candidate) => candidate.id != item).toList();
@@ -554,7 +553,9 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ItemId item,
     skir.ItemId? after,
   ) {
-    _observeCollection(location);
+    _observePath(location);
+    _observe(_exists(at: _item(location, item)));
+    if (after != null) _observe(_exists(at: _item(location, after)));
     return _updateCollection(location, (items) {
       if (item == after || items.every((candidate) => candidate.id != item)) {
         return null;
@@ -576,7 +577,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     Iterable<skir.MapRow> rows,
   ) {
     final previous = Map<Object, skir.EditExpectation>.of(_observed);
-    _observeCollection(location);
     final observed = expect(location);
     if (observed is! PortablePathValue<skir.DataValue>) {
       return PortablePathUnavailable(
@@ -635,7 +635,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (_resources.containsKey(id)) {
       throw StateError("The resource already exists");
     }
-    _observe(_exists(resource: id));
+    _observe(_exists(at: _root(id)));
     _resources[id] = record;
     _intents.add(skir.EditIntent.createCreateResource(id: id, record: record));
   }
@@ -683,7 +683,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     _observe(_value(at: location));
     _observePath(location);
     _observe(_configuration(at: location));
-    _observeIncoming(location.resource, null);
     _resources[location.resource] = updated.value;
     _intents.add(skir.EditIntent.createRetag(at: location, type: type));
   }
@@ -698,9 +697,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       throw StateError("Resource configuration must retain its root type");
     }
     _observe(skir.EditExpectation.createResource(id: resource, expected: null));
-    _observe(_exists(resource: resource));
+    _observe(_exists(at: _root(resource)));
     _observe(_configuration(at: _root(resource)));
-    _observeIncoming(resource, null);
     _resources[resource] = skir.AuthoringRecord(
       configuration: configuration,
       fields: current.fields,
@@ -718,7 +716,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
   void setTypes(skir.ResourceId resource, List<skir.TypeDefinition> types) {
     final current = _resources[resource];
     if (current == null) throw StateError("The resource is absent");
-    _observe(_exists(resource: resource));
+    _observe(_exists(at: _root(resource)));
     _observe(
       skir.EditExpectation.createTypes(
         resource: resource,
@@ -769,59 +767,55 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     };
   }
 
-  void _observeCollection(skir.ValueLocation location) {
-    _observePath(location);
-    _observe(_configuration(at: location));
-    _observe(_value(at: location));
-  }
-
+  /// Guards a write's place: its resource, the configuration along its path
+  /// and every item the path passes through. A list operation guards only the
+  /// items it names, never the whole list, so two authors adding to one list
+  /// both save.
   void _observePath(skir.ValueLocation location) {
-    _observe(_exists(resource: location.resource));
+    _observe(_exists(at: _root(location.resource)));
     var current = _root(location.resource);
     _observe(_configuration(at: current));
     for (final segment in location.path.segments) {
-      if (segment is skir.PathSegment_itemWrapper) {
-        _observe(_value(at: current));
-      }
       current = skir.ValueLocation(
         resource: current.resource,
         path: skir.ValuePath(segments: [...current.path.segments, segment]),
       );
       _observe(_configuration(at: current));
+      if (segment is skir.PathSegment_itemWrapper) {
+        _observe(_exists(at: current));
+      }
     }
   }
 
-  void _observeIncoming(skir.ResourceId resource, skir.RelationId? relation) {
-    final contracts = relation == null
-        ? catalog?.snapshot.relations.map((value) => value.id) ??
-              const <skir.RelationId>[]
-        : [relation];
-    for (final contract in contracts) {
-      _observe(
-        skir.EditExpectation.createLinks(
-          resource: resource,
-          contract: contract,
-          direction: skir.TraversalDirection.both,
-          expected: const [],
-        ),
-      );
-    }
+  /// Guards a write's place and the value it replaces there.
+  void _observeWrite(skir.ValueLocation location) {
+    _observePath(location);
+    _observe(_value(at: location));
   }
 
+  void _observeIncoming(
+    skir.ResourceId resource,
+    skir.RelationId relation,
+    skir.TraversalDirection direction,
+  ) {
+    _observe(
+      skir.EditExpectation.createLinks(
+        resource: resource,
+        contract: relation,
+        direction: direction,
+        expected: const [],
+      ),
+    );
+  }
+
+  /// Guards the links already between [source] and [target], as the Realm's
+  /// required guards do; other links of the relation at either end decide
+  /// nothing about this one.
   void _observeRelationsForEndpoint(
     skir.EndpointId endpoint,
     skir.ResourceId source,
     skir.ResourceId target,
   ) {
-    if (catalog case final actualCatalog?) {
-      for (final contract in actualCatalog.snapshot.relations.where(
-        (relation) =>
-            relation.first.id == endpoint || relation.second.id == endpoint,
-      )) {
-        _observeIncoming(source, contract.id);
-        _observeIncoming(target, contract.id);
-      }
-    }
     for (final link in _links.where(
       (link) =>
           (link.first == source && link.second == target) ||
@@ -831,50 +825,57 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     }
   }
 
+  /// Guards what a deletion relied on, as the Realm's required guards do: each
+  /// removed resource, the links whose delete policy at its end cascades or
+  /// restricts, and the places of the links it clears.
   void _observeDeletionRelations(Set<skir.ResourceId> deleting) {
     for (final resource in deleting) {
       _observe(
         skir.EditExpectation.createResource(id: resource, expected: null),
       );
-      _observe(_exists(resource: resource));
+      _observe(_exists(at: _root(resource)));
       _observe(_configuration(at: _root(resource)));
-      _observeIncoming(resource, null);
+      _observeDeciding(resource);
     }
     for (final link in _links.where(
       (link) => deleting.contains(link.first) || deleting.contains(link.second),
     )) {
-      _observeIncoming(link.first, null);
-      _observeIncoming(link.second, null);
       _observeRelationProjection(link);
     }
   }
 
-  void _observeRelationProjection(skir.LinkProjection link) {
-    _observeIncoming(link.first, link.contract);
-    _observeIncoming(link.second, link.contract);
-    if (link.firstLocation case final path?) {
-      _observeRelationPath(
-        skir.ValueLocation(resource: link.first, path: path),
-      );
-    }
-    if (link.secondLocation case final path?) {
-      _observeRelationPath(
-        skir.ValueLocation(resource: link.second, path: path),
-      );
+  /// Guards the links at [resource] whose delete policy at its end decides
+  /// what deleting it does: one that cascades the delete or restricts it.
+  void _observeDeciding(skir.ResourceId resource) {
+    const deciding = {
+      skir.RelationDeletePolicy.cascade,
+      skir.RelationDeletePolicy.restrict,
+    };
+    for (final relation
+        in catalog?.snapshot.relations ?? const <skir.RelationContract>[]) {
+      if (deciding.contains(relation.first.onDelete)) {
+        _observeIncoming(
+          resource,
+          relation.id,
+          skir.TraversalDirection.forward,
+        );
+      }
+      if (deciding.contains(relation.second.onDelete)) {
+        _observeIncoming(
+          resource,
+          relation.id,
+          skir.TraversalDirection.reverse,
+        );
+      }
     }
   }
 
-  void _observeRelationPath(skir.ValueLocation location) {
-    _observePath(location);
-    _observe(_value(at: location));
-    final segments = location.path.segments.toList();
-    if (segments.lastOrNull is skir.PathSegment_itemWrapper) {
-      final parent = skir.ValueLocation(
-        resource: location.resource,
-        path: skir.ValuePath(segments: segments.take(segments.length - 1)),
-      );
-      _observe(_configuration(at: parent));
-      _observe(_value(at: parent));
+  void _observeRelationProjection(skir.LinkProjection link) {
+    if (link.firstLocation case final path?) {
+      _observeWrite(skir.ValueLocation(resource: link.first, path: path));
+    }
+    if (link.secondLocation case final path?) {
+      _observeWrite(skir.ValueLocation(resource: link.second, path: path));
     }
   }
 
@@ -1064,7 +1065,9 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     List<skir.ListItem>? Function(List<skir.ListItem> items) update,
     skir.EditIntent intent,
   ) {
-    final current = expect(location);
+    // The caller guards the items the operation names; the list as a whole is
+    // read, not guarded.
+    final current = read(location);
     if (current case PortablePathUnavailable(:final message)) {
       return PortablePathUnavailable(message);
     }

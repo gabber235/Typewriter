@@ -1,0 +1,382 @@
+goal: >-
+  a save is judged only on the link verdicts and values it changed and wrote, so a link that was already broken stops
+  blocking unrelated work; and the commit guard keeps only what a preparation read (one PR: judge on fork, then
+  preparations own their reads)
+
+pieces:
+  - id: structurally-valid
+    status: done
+    what: >-
+      the StructurallyValid query, its parameters and the endpoint_location_not_declared code are deleted; a link at a
+      place its holder's type has no slot for, or one naming another endpoint, gets no link fit verdict, since the shape
+      check reports it there
+    taught: >-
+      the first plan kept a tracked query so slotFit could tell a link without a slot in a well formed holder apart. No
+      such holder exists: a link where its holder's type has no slot is itself a structural problem of the holder in
+      every case tried (unknown_field, wrong_endpoint, expected_link, unreadable_actual_type for a named value of an
+      unknown or gone type, dependent_field_requires_type), so the branch was unreachable and the query only cost reads.
+      The two walks that find a slot (ValueWalk and slotAlong) stay separate for now; merging them is a later PR
+    evidence: >-
+      LinkPlacePropertyTest: over generated node records with a link at an undeclared place or a slot of another
+      endpoint, every such link has a shape error on its holder at its place or above and no link fit error; it passes
+      before and after the deletion
+  - id: save-judgement
+    status: done
+    what: >-
+      a proposal replays the edit, builds the proposed view through the store and judges it on a fork of the live graph
+      (edit/SaveJudgement.kt); commit, preview, type preview and overlays all judge this way, and the commit installs the
+      fork by merging it
+    taught: >-
+      judging on a fork and merging it exposed three graph faults, each with a test in the formula module: a fork read a
+      derived table's state the base settled after the fork was made, a fork took a base result stored after it judged
+      one (forks now hold the very memo they judged), and a merge kept the base's rows of tables the base derived again
+      after the fork (it now marks every row where the two differ). A value written by the same save that drops its
+      column is now refused (unknown_field), where the old baseline judged the old record under the new catalog and let
+      it commit; split into two saves, the second commits since its misfit is not new. Overlays add the misfiled
+      declarations of the records they change to their problems, since the fork judges written rows only
+    evidence: >-
+      PlanningScaleTest judging a save costs 47 graph steps at 100, 200 and 400 children; OperationObservationTest
+      judging an overlay costs 50 graph steps at 100 and 400 pairs; formula properties at 2500 and 3000 iterations on two
+      extra seeds
+  - id: guards-own-reads
+    status: done
+    what: >-
+      requiredExpectations keeps only the paths and values an intent writes; connect, disconnect, retag and configure
+      lose their links guards, a link inside a collection item guards that item alone, and a delete guards the
+      LinksRead rows its cascade and restrict walk recorded (AuthoringMutationPlan.deletionReads). Preparations record
+      what they decide on: RelationReads.observe reads the end and direction it uses, owned() is a recorded read over
+      one ownership index per revision, duplicate walks owned() and the member links it read, layouts and counterpart
+      candidates read the forms and values they choose by. The panel derives the same guards (_observeDeciding for a
+      delete)
+    taught: >-
+      a delete whose cascade target gains a link from the target's own field is caught only by the recorded read, since
+      the owner's record stays as it was; a delete whose far end gains a link the delete must clear is refused as
+      missing_expectation, which was already so
+    evidence: >-
+      PreparedOperationLinksTest rows: moving into an owner another author adds a member to, moving while an unrelated
+      relation changes, deleting a resource refused after a new owned child; CloneAndMoveTest duplicate while an
+      unrelated relation is broken; panel authoring_edit_test a connection still saves once the target gains a link of
+      the same relation in another slot (red on the old guards)
+
+decided:
+  - id: one-pr
+    what: one PR, part A (judge on fork) first, then part B (preparations own their reads), coherent commits
+  - id: refusal-rule
+    what: >-
+      a save is refused only for a NEW problem (problem code and location before and after) in a link row or a value row
+      the save WROTE. A touched link that stays broken the same way does not refuse; a link whose verdict changed with
+      neither end edited does not refuse and becomes a finding; value misfits refuse only at value rows this save wrote,
+      read from the fork over AuthoredValues; no old record in the proposed state baseline, projectAlone goes; untouched
+      broken links no longer refuse
+  - id: delete-records-cascade
+    what: >-
+      delete records what it cascades through a LinksInto read; the delete guard goes and delete stops judging every link
+      in the realm. Test: author 1 prepares deleting a resource, author 2 links a new owned child under it, author 1's
+      confirm is refused and nothing is deleted
+  - id: no-collection-guard
+    what: >-
+      drop the whole collection guard for a link inside an item (an insert guards only its after anchor); two authors
+      adding members to one page both commit
+
+  - id: list-guards
+    what: >-
+      build authoring writes open item 8 in this PR: list operations guard only the items they name through one general
+      EditExpectation.exists (replacing resource_exists), realm and panel together
+  - id: no-structurally-valid
+    what: >-
+      delete StructurallyValid and endpoint_location_not_declared; a property beside FitPropertyTest guards the shape walk
+      and the slot walk from drifting; merging the two walks is a separate PR after #591
+  - id: marks-before-listing
+    what: >-
+      when a revision becomes current, everything that may differ is marked before anything can list or read it, on
+      every path (merge and plain advance); the check pass asks the discovery table once what changed and reuses the
+      subjects it holds. Never raise a gate. Not now: merging the fork row by row, the cycle check per ancestor
+
+  # Review round 2 (2026-12-01), decided by the maintainer, all for this PR.
+  - id: guards-where-written
+    what: >-
+      a changed link's end is guarded only where the save wrote that row, by the refusal rule's definition of written;
+      the delta guards stay for counterpart rows replay rewrites without an intent naming them (CLEAR on delete)
+  - id: overtaken-before
+    what: >-
+      when before is not the live root, changedLinks reads every link at touched resources instead of the fork's change
+      log; no precondition on callers
+  - id: retry-staged-delete
+    what: a delete during preparation that a commit overtakes is retried as propose retries
+    superseded_by: [fork-never-stale, round4-one-graph-per-view]
+    why: >-
+      superseded in round 4: a fork never goes stale on a commit, and a live read a commit overtakes runs once more on
+      the view's own graph (ViewAnswers.reading), so nothing retries in a loop and a staged delete under a commit stream
+      is never cancelled
+  - id: one-link-judgement
+    what: >-
+      the graph's LinkJudgements is the only link judgement, read through pinned reads of the view's graph: per node for
+      facts, owners, owned, cycle reach, clone, search's ownership closure and a shard's closure; the realm wide
+      JudgedLinks fold only for state replies. JudgedSlices, view projections, CapturedAuthoringReads.judge,
+      ResourceProjection.fold, ResourceValueMapper.project and search linksForOwnership go; AuthoringState.links keeps
+      its shape with judged content
+    why: >-
+      corrected after review round 3: the decision first named one realm wide fold for publication and search, while
+      both read per node as built (round4-one-link-judgement, round5-shard-closure-judged)
+  - id: staged-derived-views
+    what: >-
+      staged states are derived AuthoringViews, each from the previous one, read through the graph; Working, Staged,
+      AuthoringView.staged and saved.staged(...).content go
+  - id: fork-from-fork
+    what: >-
+      measure graph work of one operation at 100, 200 and 400 staged writes; if it grows faster than the writes, build
+      fork from a fork as a general formula graph primitive in this PR, never a second evaluator
+  - id: cloneability-reads
+    what: cloneability records the outside target's form read that picks the counterpart binding
+  - id: fork-never-stale
+    what: >-
+      a fork never goes stale on a commit and can advance: it reuses a base result only when every input under it reads
+      the same in the fork; only a reset of the base makes it stale; one staging fork per operation advances per staged
+      write; the base keeps no registry of open forks
+  - id: link-findings
+    what: >-
+      every broken link is a content finding: the check pass reports every link problem from the graph's link
+      judgements as an error content finding, so authors always see it and it blocks publish, wherever the link is; one
+      source for link problems
+
+slices:
+  - id: list-guards
+    status: done
+    evidence: >-
+      RealmStructureTest two authors inserting into one list both commit (red before), an insert after a removed anchor
+      is refused and changes nothing; panel authoring_edit_test an insert still saves once another author inserted into
+      the same list (red on the whole list guard), an insert is refused once the item it follows was removed
+  - id: one-judgement
+    status: done
+    what: >-
+      judgeSave owns the misfiled declaration rule for commit, preview and overlay; an operation's origin reads through
+      RelationReads.observe; a delete reads what it cascades through and is restricted by from the graph's link
+      judgement (LinkJudgements and LinksInto) on the saved graph, or on a fork of the staged state once earlier intents
+      changed it, so StagedLinks is gone and a staged view's slices come from LinkSlices.after
+  - id: marks-before-listing
+    status: done
+    evidence: >-
+      WatchTest a watch names a row an index change reaches before anything read the new revision, after an advance or
+      a merge (red before); CheckPassCostTest the pass after a leaf add reads the same at chains of 100 and 400 (152
+      against 452 before)
+    taught: >-
+      the reply's finding set after a leaf add is real: the chain measurement links five children to one end of a one
+      to one relation, so the root and then the leaf hold first_endpoint_cardinality_exceeded, and the reply lists every
+      set with findings. features/v1 has the same code but never reported it there, since its pass listed candidates
+      before the index marks existed and never reran those roots
+
+  - id: round3-guards-where-written
+    status: done
+    evidence: >-
+      RetypedTargetTest a retype through a third resource commits with the guards the panel sends for set_value (red:
+      missing_expectation at the link holder)
+  - id: round3-overtaken-before
+    status: done
+    evidence: >-
+      RetypedTargetTest a save prepared on an overtaken state is judged against it where it writes what a newer commit
+      wrote (red with the fork log read for any before)
+  - id: round3-cloneability-reads
+    status: done
+    evidence: PreparedOperationLinksTest duplicating relies on the type of each outside resource it links to (red before)
+  - id: round3-staging
+    status: done
+    superseded_by: [persistent-fork-model, round4-one-graph-per-view, round4-staged-derived-views, round4-one-link-judgement]
+    why: >-
+      the maintainer decided what this waited on in round 4, and those slices built it: forks never go stale, so
+      propose no longer retries; staging is linear (StagingCostTest); the retyped link is gone from the saved state
+    what: >-
+      retry of a staged delete, one link judgement, staged derived views and fork from a fork wait on a maintainer
+      decision: under a stream of commits a proposal on an older view never finishes (propose retries recursively until
+      the stack overflows), and staging cost is quadratic in the writes
+    evidence: >-
+      a delete prepared while another author commits in a loop: StackOverflowError, 211 frames of SaveJudgement.kt:61;
+      staged delete cost test 43,004, 166,004 and 652,004 graph steps at 100, 200 and 400 writes (judging at finish
+      1,618, 3,218, 6,418); the saved state still lists a link whose target was retyped away from its endpoint
+
+  - id: round3-fork-never-stale
+    status: done
+    superseded_by: [persistent-fork-model]
+    why: >-
+      replaced by the persistent fork model: a fork captures the base's bookkeeping as one persistent state instead of
+      reading the base's memos and readers lazily, so a later commit overwrites nothing the fork relies on; the handoff
+      files below record the dropped approach and are no longer work in progress
+    tries:
+      - try: >-
+          fork reads base results by what they read (a base result settled or input changed after the fork is refused,
+          revisions the fork takes from the base capped at the fork point), fork advance walks the base's readers to
+          drop what the change reaches
+        status: dropped
+        reason: >-
+          the fork relies on what base memos read as of the fork: results it reads as they are, and rows of derived
+          tables it copied. Once the base replaces such a memo, its readers no longer show those reads, so a later walk
+          over them misses results and rows the fork's change reaches. Results the fork holds are checkable (the base
+          marked or replaced them: drop them); copied rows are not, short of looking at every copied row
+    evidence: >-
+      differential property tests (fork and base move in any interleaving, every read equals a fresh graph) found and
+      pinned five fork faults with example tests, all red before their fix; still red: a copied derived row after the
+      base re-derived it (handoff/advance-after-base-moved-replay.kt), and a fork whose first read resolves an index
+      after the base committed, without any fork advance (handoff/IndexAfterMoveTest.kt); work in progress in
+      handoff/fork-model-wip.patch
+  - id: persistent-fork-model
+    status: done
+    evidence: >-
+      623f8bcb14: bookkeeping persistent, a fork takes it in constant time and never goes stale on a commit, a merge
+      replays the fork onto the base as it is now (marks over the base's edges, the fork's rows and filings against the
+      base's, sources first, then the fork's stored results). TrackedGraphPropertyTest merge after staged changes with
+      base reads in between (red on the swap merge), the seeded group cleaning case; all formula tests and every realm
+      test green, CheckRerunsTest scaling gates pass unchanged. ddfed52ed0: a view's fork keeps answering after an
+      install; the next need still forks again (without that, AuthoringViewStoreTest capture evaluation computes 8 and
+      FormulaReferencesTest 760 instead of 0)
+  - id: link-findings
+    status: done
+    evidence: >-
+      RetypedTargetTest the retyped link blocks publish, and a broken link outside every published unit is a finding at
+      the link on its holder (both red before); OwnershipClosureCompilerTest a missing owned resource blocks publish as a
+      finding on the page that links it; the compiler no longer reports link problems
+
+  - id: round4-one-graph-per-view
+    status: done
+    evidence: >-
+      b79e04655a. A view keeps one graph for its life (a stale fork after a reset of the live graph is replaced by a
+      graph of its own: AuthoringViewStoreTest, red before). ViewAnswers.reading replaces the StaleRevision loops in
+      readIn, propose and judgeSave: a live read of the current view that goes stale runs once more on the view's own
+      graph. Capture evaluation reads the same way, so FormulaReferencesTest stays at 0 computed. CommitStreamTest with
+      100 cascaded children: proposal 1,635 quiet against 1,229 streamed, judgement 408 against 407, preparation 3,046
+      against 3,060; a staged delete then create under a commit stream is never cancelled (decision 3 fell away)
+  - id: round4-staged-derived-views
+    status: done
+    what: >-
+      staged states are AuthoringViews, each AuthoringView.next of the one before; views staged in a row share one
+      graph (StagedGraph) that forks the base's graph on first read and then advances by the records written since
+      (changesAmong); StagedRecords holds the planner's mutable records and makes the next view when read;
+      AuthoredReadView (Original, Staged, Working), AuthoringLease.originalView and stagedView and the per intent
+      saved.staged(...) are gone; CapturedAuthoringReads reads an AuthoringView (original for expectations, reading for
+      the staged view). 8bc23c1c77
+    evidence: >-
+      StagingCostTest 5,780, 11,580, 23,180 graph steps at 100, 200 and 400 staged deletes, the same with a commit
+      between every write (43,004, 166,004, 652,004 before). FormulaEvaluationTest's chain of 2000 Definitions timed out
+      until a view's record, link and slice maps became persistent (kotlinx.collections.immutable, a maintainer approved
+      dependency) and its link index lazy (StoredLinkIndex, made on first read from the nearest ancestor that made its
+      own); now every realm test is green. Making a view's fork counts its marking: the quiet proposal reads 3,653
+      (1,635 with the fork uncounted)
+  - id: round4-one-link-judgement
+    status: done
+    what: >-
+      the graph's LinkJudgements is the only link judgement. AuthoringView.read runs a block on reads of the view's graph
+      counted as GraphOperation.VIEW_READ; facts, owners, owned, cycle reach, clone, search's ownership closure and a
+      shard's edges read judged links per node (linksAtEnd, judgedLinksAt); a saved state replies with the JudgedLinks
+      fold over LinkJudgements; a reader outside a query reads LinksAt from the graph and records the facts the graph's
+      answer read as its own. JudgedSlices, AuthoringView.judged and projection, CapturedAuthoringReads.judge,
+      ResourceProjection.fold, ResourceValueMapper.project, ProjectionResult and search linksForOwnership are gone
+    evidence: >-
+      RetypedTargetTest: a link whose target was retyped away from its endpoint's type is absent from the saved state's
+      links, and the panel's delete of that target commits (both red before: the reply listed the link, the delete hit
+      a links conflict)
+  - id: round5-shard-closure-judged
+    status: done
+    what: >-
+      a shard's ownership closure, each owned resource's owners and its edges are read node by node from the captured
+      view's graph (OwnershipClosureCompiler judgedClosure), as search reads its closure; the closure over stored links
+      is gone
+    evidence: >-
+      995a7582af. OwnershipClosureCompilerTest: a broken ownership link to an existing resource leaves that resource out
+      of its owner's shard and blocks publish at the link (red before: the shard held it)
+  - id: round3-review-complete-delta
+    status: done
+    what: >-
+      when the fork's change log forgot (more changed verdicts than GraphLimits.maxChanges keeps), changedLinks reads
+      every link of both views instead of the links at touched resources, so the relation delta a commit persists holds
+      every verdict the save changed; a judgement on an overtaken view keeps the touched resource read, since only a
+      preview makes one. The view store takes GraphLimits, so a test can make the log forget
+    evidence: >-
+      RetypedTargetTest a save that changes more link verdicts than the graph logs stores every relation its links now
+      project (red before: a retype through a third resource that mends two links stored no row, and clearing one link
+      then failed its commit with "Stored relation projection is missing or ambiguous")
+measured:
+  - what: seeded realm, removed element at 500 names, traced per commit since round 2 (one run each; the counts are deterministic)
+    numbers: >-
+      164c433df86 382 (commit dirtied 198, cleaned 1); 7360a9f895 387 (dirtied 202, pass cleaned 14); 4897ae6ece 213
+      (dirtied 1, cleaned 28: fork marking went uncounted, fork cleaning counted from here); b79e04655a 213; 8bc23c1c77
+      423 (dirtied 211: fork marking counted again); 46c08d54f7 424 (dirtied 212). Value edit 494 to 506: cleaned 1 to
+      4 (4897ae6ece), dirtied 59 to 62 (8bc23c1c77), pass walked and read 225 and 156 to 228 and 159 (7360a9f895).
+      Per key trace at 164c433df86 and a7b39aa863, removed element: the judge's fork cleans the same 27 keys at both
+      (EntriesOf of HookFailures, ScopeNames and ScopeIncludes, each on the deleted entry's 8 locations and one location
+      of the shared page), counted at a7b39aa863 and uncounted at 164c433df86; binding cleans RowOf(UnboundFormulas)
+      at both
+    taught: >-
+      of the 42: 27 are commit cleaning, 13 are marking (fork marking counted marks 9 more than round 2's install did,
+      link findings 4), 1 is the pass and 1 the view read. The 27 are not new work: the fork resolves the index rows its
+      changes pended at its first read and finds each EntriesOf unchanged, at round 2 too, where the fork's cone left
+      no dirty mark for storeCleaned to clear, so the cleaning went uncounted. Round 2's removed element was really 382
+      plus 27 uncounted fork cleanings plus uncounted fork marks, so 424 is about round 2's real cost, and the merge
+      also drops the marks round 2's install left on the live graph, which nothing cleaned for a deleted entry. The
+      guess that the replay cleans what binding wrote is wrong: the 27 come before binding and the merge. Kept: the
+      model needs them; skipping EntriesOf for a deleted resource's rows would save 24 with a delete only filing path
+  - what: cargo xtask check realm-scale on 46c08d54f7 (round 4), same machine, medians of five
+    numbers: >-
+      chain: label edit 47, added under the root 230, added under the leaf 37,276 at 5k and 148,205 at 20k (commit work,
+      the gated commit plus pass; features/v1 d451ddb4a 40,230 and 160,230, below; 38,735 and 158,394, named features/v1
+      here before, are this branch's own commit work before the persistent fork model), reply work 2,964 and 12,035
+      (round 2: 1,501 and 1,842; features/v1: 0); bytes per resource 8,695; 100k chain
+      63.4 s; churn keeps 3.68 MB per round. Seeded at 500 and 1000 names (the same at both): value edit 506, added 579,
+      renamed 204, removed 424, one broken formula 508, twenty broken 546, break one 613, break nineteen more 10,857;
+      seeded reply work 1,989 and 3,989 on a value edit
+    taught: >-
+      a state reply now reads the JudgedLinks fold, which cleans the link judgements a leaf add marked before the check
+      pass does, so work moves from the commit to the reply: commit plus reply is 40,240 at 5k and 160,240 at 20k
+      against 40,230 and 160,230 in round 2 and 40,230 and 160,230 on features/v1 (commit work alone, its reply work
+      being 0). A label edit's reply costs 1, so reading the fold is free when nothing is marked
+  - what: cargo xtask check realm-scale on 164c433df86 (round 2) and on features/v1 (d451ddb4a), same machine, medians of five
+    # Graph work per commit is the gated window, commit plus pass; the reply is measured apart (MeasurementFixtures).
+    numbers: >-
+      seeded realm graph work per commit at 500 and 1000 names: value edit 494 (495), added 566 (571), renamed 198
+      (199), removed 382 (373), one broken formula 496 (491), twenty broken 534 (529), break one 607 (614), break
+      nineteen more 10,761 (10,944); reply work the same as features/v1 on every seeded row. Chain: label edit 45 (42),
+      added under the root 223 (225), added under the leaf 38,729 (40,230) at 5k and 158,388 (160,230) at 20k against
+      the 180,000 gate, all commit work, reply work 1,501 and 1,842 (0), so commit plus reply 40,230 and 160,230 (40,230
+      and 160,230); bytes per resource 8,306 (8,374); 100k chain 85.5 s (83.1 s);
+      churn keeps 3.22 MB per round (3.09)
+    taught: >-
+      once listing what may have changed brings indexes up to date first and the pass asks discovery once, the leaf add
+      costs about 4 percent less than features/v1 (round 1 was 9 to 11 percent more). The commit still dirties the
+      chain's cone (20,028 at 5k) and the pass cleans it (18,508), which stays proportional to the chain as on
+      features/v1; the pass's own reads are flat (65 at both lengths). The reply work is the real
+      first_endpoint_cardinality_exceeded finding set (see marks-before-listing)
+  - what: round 1, cargo xtask check realm-scale on 3a80a27, same base
+    numbers: >-
+      leaf add 43,739 at 5k and 178,398 at 20k; label edit 46; root add 234; removed element 348; bytes per resource
+      8,354; churn 3.28 MB per round
+
+later:
+  - id: reply-cone-cleaning
+    what: >-
+      reply work after a leaf add grows with the chain (2,964 at 5k, 12,035 at 20k): the reply's JudgedLinks fold now
+      cleans the link judgements the commit marked, which the check pass cleaned before. Commit plus reply equals round
+      2, so nothing regressed. Needs a decision where that cleaning belongs (the pass, or a fold that reads only rows
+      the commit changed) and a gate on the reply's graph work at chain scale
+  - id: relations-from-link-judgements
+    what: >-
+      derive the stored relation table (resource_relation) from LinkJudgements, so a save never carries a relation
+      delta it computes itself
+  - id: fork-diffs-every-resource
+    what: >-
+      making a view's fork diffs every resource and slice of both views (changesFrom and changesAmong,
+      AuthoringGraph.kt), work the graph work counters do not see; one function over the written records would do
+  - id: concurrent-merge-property
+    what: >-
+      a property test on several threads comparing the live graph after concurrent check pass reads and merges with a
+      freshly computed graph
+  - id: two-bind-evaluators
+    what: binds have two evaluators, DerivedTypeOf in the graph and ViewBinds outside it
+  - id: preview-fork-at-admission
+    what: reuse the preview's fork at admission instead of judging the same edit on a new fork
+  - id: check-pass-starvation
+    what: >-
+      the check pass abandons on StaleRevision and may starve under a stream of commits (RealmCheckRuntime.kt)
+  - id: playtest-fact-ledger
+    what: >-
+      the game work "expected fact Ledger synced" overran its 1 s limit (FACT-1, run 46803915783) and hung on
+      2026-11-30 (FACT-2)
+
+next: >-
+  a fresh review of the changes since 3be1fc8, then merge

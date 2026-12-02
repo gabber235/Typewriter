@@ -316,7 +316,7 @@ val BoundTypesTest by testSuite {
         }
     }
 
-    test("one commit that changes a board's columns and a value of its row type judges the value by the new columns") {
+    test("one commit that drops a board's column and writes a value of its row type under that column is refused by the new columns") {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val (board, row, holder) = commitScoredRow()
 
@@ -335,6 +335,7 @@ val BoundTypesTest by testSuite {
                 ),
             ).shouldBeCommitted()
             errorCodesOn(holder).shouldBeEmpty()
+            val saved = record(holder)
 
             commit(
                 setColumns(board, column("gold", number = true)),
@@ -349,8 +350,9 @@ val BoundTypesTest by testSuite {
                         ),
                     ),
                 ),
-            ).shouldBeCommitted()
-            errorCodesOn(holder) shouldContain "value_mismatch"
+            ).shouldBeRejected("unknown_field")
+            record(holder) shouldBe saved
+            errorCodesOn(holder).shouldBeEmpty()
         }
     }
 

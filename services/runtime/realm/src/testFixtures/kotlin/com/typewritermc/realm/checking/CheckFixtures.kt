@@ -44,7 +44,7 @@ internal fun evaluate(
     val catalog = TestCatalogLease(definitions = definitions)
     return viewStore(catalog, mapOf(RESOURCE to record)).use { store ->
         store.capture().use { lease ->
-            val reads = CapturedAuthoringReads(lease.originalView(), limits = limits)
+            val reads = CapturedAuthoringReads(lease.root, limits = limits)
             val binding =
                 DraftBinding(
                     catalog.generation,

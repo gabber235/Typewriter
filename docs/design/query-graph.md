@@ -77,13 +77,40 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
 
 ## Forks
 
-- A fork is a separate graph at an environment one revision past its base, valid only while the base stays at that
-  revision; then every read of the fork throws `StaleRevision`.
-- Making a fork marks its **cone**: the base results that read the changed inputs. It copies nothing. A base result
-  outside the cone without dirty edges is read as it is; any other is copied into the fork and cleaned there. The base
-  is never marked by a fork.
-- `merge(fork)` makes the fork's revision the base's next one, marks what the fork's changes reach, and keeps every
-  result the fork computed.
+- **Persistent bookkeeping.** Memos, the reverse index, the dirty marks, change revisions, settled and resolved table
+  rows and which tables derive from which are persistent values the graph swaps under its lock. An edge is immutable;
+  a mark is the edge's membership in the graph's set of marked edges.
+- A fork is a separate graph at an environment one revision past its base. Making it takes the base's bookkeeping as it
+  stands, in constant time, and marks what the changed inputs reach, as an advance does. From then on each goes its own
+  way: the base advancing never touches the fork, the fork advances on its own (one staging fork per operation advances
+  per staged write) and can be forked again, and the base keeps no record of its forks.
+- A fork recomputes what it reads that its base computed only after the fork was made.
+- Only a reset of the base, or of a graph it was forked from, makes the fork's reads throw `StaleRevision`.
+- A fork's change log holds its own changes; `changes` adds the base's log up to the revision the fork was made at.
+- A fork keeps a **journal** of what it wrote: the derived rows and index filings it committed, the tables and indexes
+  it settled in full, the results it stored or found unchanged, and the rows and source rows its own changes reached.
+- Every graph keeps a **write log** of what it wrote at its current revision once a fork was made at it: results stored
+  or found unchanged, derived rows and index filings committed with the parts they changed, and tables found over a
+  source. A fork remembers where the log stood when it was made. The log ends at the next advance, merge or reset, and
+  the graph keeps no record of its forks.
+- `merge(fork)`, when the base is still at the revision `r` the fork was made at and was not reset, takes the fork's
+  bookkeeping as it stands, which already marks what the fork changed, and replays onto it what the base wrote after
+  the fork was made, as statements about `r`. So the base ends as if it had advanced to the fork's environment itself,
+  computed the fork's results and then its own, and a merge costs what the base did meanwhile, not what the fork
+  changed:
+  1. tables found over a source are added;
+  2. derived rows and index filings, sources first: one the fork committed itself (every one of a table or index it
+     settled in full), or one over a source row whose merged row differs from what the base read, stays the fork's; any other takes the base's, and stays pending only when the
+     fork's own changes reached it. A table or index the fork never settled takes the base's state with every row the
+     fork's changes may reach pending. The readers of each index row the replay changes are marked, as the base marked
+     them when it filed. A part the base changed takes the base's revision when the fork committed nothing in its
+     table, and otherwise changes at the fork's revision unless the fork changed it since;
+  3. each result the fork did not store or find unchanged itself is installed, in the order the base wrote them, and
+     each of its edges that may read differently now is marked (a marked or volatile dependency, another change
+     revision than it saw, or a derived part with a row pending under it), then whatever reads a result so marked. A
+     group is decided as a unit: its members are installed together, and none of them when the fork decided one itself;
+  4. the base takes the fork's revision, environment, change log entries and index resolution.
+- A fork not at its base's revision is not merged; the base advances instead.
 
 ## Failures
 

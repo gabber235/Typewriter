@@ -1,11 +1,13 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.CellTable
+import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 
 val WatchTest by testSuite {
@@ -38,6 +40,26 @@ val WatchTest by testSuite {
         watch.candidates(graph.pin(GraphWork())) shouldBe WatchCandidates(setOf("r/2", "r/new"), whole = false)
         tables.derived(doubled).size shouldBe derived
         watch.poll(graph.pin(GraphWork())) shouldBe WatchReport.Changed(mapOf("r/2" to 40, "r/new" to 2))
+    }
+
+    test("a watch names a row an index change reaches before anything read the new revision, after an advance or a merge") {
+        listOf<(TrackedGraph<Cells>) -> Unit>(
+            { graph -> graph.changeRows("r/b" to 1) },
+            { graph -> graph.merge(graph.forkRows("r/b" to 1)) shouldBe true },
+        ).forEach { change ->
+            val tables = TableBench()
+            val byValue = tables.index("byValue", CellTable) { key, row -> if (key.startsWith("r/")) mapOf("v/$row" to 1) else emptyMap() }
+            val alike =
+                tables.each("alike", CellTable, covers = { key, _ -> key.startsWith("s/") }) { _, row ->
+                    read(byValue.row("v/$row"))?.size
+                }
+            val watch = Watch(alike)
+            val graph = TrackedGraph(cells("r/a" to 1, "r/b" to 2, "s/x" to 1))
+            watch.poll(graph.pin(GraphWork())) shouldBe WatchReport.Whole(mapOf("s/x" to 1))
+            change(graph)
+            watch.candidates(graph.pin(GraphWork())).keys shouldContain "s/x"
+            watch.poll(graph.pin(GraphWork())) shouldBe WatchReport.Changed(mapOf("s/x" to 2))
+        }
     }
 
     test("a report the poller did not take is reported again with what changed since, and a taken one is not") {

@@ -1,5 +1,9 @@
+@file:OptIn(GeneratedSdkApi::class)
+
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.GraphLayoutDefinition
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
@@ -13,6 +17,7 @@ import com.typewritermc.testkit.RecordFields
 import com.typewritermc.testkit.definitions
 import com.typewritermc.types.ACYCLIC_RELATION_FAMILY_ID
 import com.typewritermc.types.RESOURCE_OWNERSHIP_FAMILY_ID
+import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedTemplate
@@ -61,15 +66,16 @@ import skirout.kernel.v1.resource_id.ResourceId
  *   parent   children (list of links)  <-> parent (scalar)
  *   many     manyFirst (list of links) <-> manySecond (list of links)
  *   nested   wrapper.inner (scalar)    <-> nestedSecond (scalar)
- *   holding  held (list of links)      <-> holder (scalar), on holders only
+ *   holding  held (list of links)      <-> holder (scalar), on holders and layout nodes only
  *
- * A holder has fields only for the holding relation and a node for every relation but it, so a link between the two is
- * held at one end alone and changing it leaves the other end's record as it was. Every relation accepts either type at
- * either end, so a link of any other relation to a holder is held at the other end.
+ * Two more resource types take part in only some of these relations, so a link to them can be held by its other end
+ * alone and changing it leaves their record as it was: a holder has only the holding fields, and a layout node is laid
+ * out as a graph and owns through `children` and `held`. Every relation accepts any of the three at either end.
  */
 
 internal val NODE = TypeDefinitionId.qualified("test", "node")
 internal val HOLDER = TypeDefinitionId.qualified("test", "holder")
+internal val LAYOUT_NODE = TypeDefinitionId.qualified("test", "layout_node")
 internal val WRAPPER = TypeDefinitionId.qualified("test", "wrapper")
 
 internal val PAIR_FIRST = EndpointId(value = "pair:first")
@@ -86,13 +92,13 @@ internal val HOLDING_SECOND = EndpointId(value = "holding:second")
 internal val OWNERSHIP_FAMILY = setOf(RelationFamilyId(value = RESOURCE_OWNERSHIP_FAMILY_ID))
 internal val ACYCLIC_FAMILY = setOf(RelationFamilyId(value = ACYCLIC_RELATION_FAMILY_ID))
 
-/** What both resource types of the node catalog are, so each relation end accepts either. */
+/** What every resource type of the node catalog is, so each relation end accepts all of them. */
 private val NODE_RESOURCE = TypeDefinitionId.qualified("test", "node_resource")
 private val CHILDREN = TypeDefinitionId.qualified("test", "children")
 private val MANY_FIRST_LIST = TypeDefinitionId.qualified("test", "many_first_list")
 private val MANY_SECOND_LIST = TypeDefinitionId.qualified("test", "many_second_list")
 private val HELD = TypeDefinitionId.qualified("test", "held")
-private val ENDPOINTS =
+internal val ENDPOINTS =
     listOf(
         PAIR_FIRST,
         PAIR_SECOND,
@@ -150,13 +156,18 @@ internal fun nodeDefinitions(
             field("holder", linkType(HOLDING_SECOND).template())
             field("label", ScalarKind.TEXT.template)
         }
+        record(LAYOUT_NODE, parents = listOf(NODE_RESOURCE.namedTemplate(), GraphLayoutDefinition.id.namedTemplate())) {
+            field("children", CHILDREN.template())
+            field("held", HELD.template())
+            field("label", ScalarKind.TEXT.template)
+        }
         record(WRAPPER) { field("inner", linkType(NESTED_FIRST).template()) }
         ENDPOINTS.forEach { link(linkType(it), it, NODE_RESOURCE.template()) }
         sequence(CHILDREN, childItem.template(), CollectionKind.LIST)
         sequence(MANY_FIRST_LIST, linkType(MANY_FIRST).template(), CollectionKind.LIST)
         sequence(MANY_SECOND_LIST, linkType(MANY_SECOND).template(), CollectionKind.LIST)
         sequence(HELD, linkType(HOLDING_FIRST).template(), CollectionKind.LIST)
-    }
+    } + GraphLayoutDefinition.declaration + ResourceDefinition.declaration
 
 /** One node to the other through `first` and `second`, each side holding at most one link. */
 internal fun pairRelation(
@@ -195,8 +206,8 @@ internal fun manyRelation(
 )
 
 /**
- * A holder's `held` to each held resource's `holder`, a second relation beside `parent`: give it the ownership family
- * to own through two relations. A node has neither field, so only the holder holds a link to a node.
+ * A holder's or layout node's `held` to each held resource's `holder`, a second relation beside `parent`: give it the
+ * ownership family to own through two relations. A node has neither field, so only the other end holds its links.
  */
 internal fun holdingRelation(families: Set<RelationFamilyId> = emptySet()) =
     relation(
@@ -278,6 +289,20 @@ internal fun holder() =
             "label" to DataValue.StringValueWrapper(""),
         ),
     )
+
+/** A layout node record: laid out as a graph, owning through `children` and `held`. */
+internal fun layoutNode(
+    children: List<ListItem> = emptyList(),
+    held: List<ListItem> = emptyList(),
+    label: String = "",
+) = AuthoringRecord.of(
+    TypeSelection.of(LAYOUT_NODE.namedUse()),
+    mapOf(
+        "children" to DataValue.named(CHILDREN.namedUse(), DataValue.listValue(children)),
+        "held" to DataValue.named(HELD.namedUse(), DataValue.listValue(held)),
+        "label" to DataValue.StringValueWrapper(label),
+    ),
+)
 
 /** The value of the list field written for [endpoint], holding [linkItems] for [targets]. */
 internal fun linkList(

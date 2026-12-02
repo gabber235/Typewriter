@@ -22,7 +22,7 @@ data class ContentFinding(
 
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
- * it breaks, each value that does not fit its schema, each emptied reference once per distinct name at a formula, and
+ * it breaks, each value that does not fit its schema, each broken link it holds, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, and each formula whose evaluation failed by itself. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
  * since that source has its own finding.
@@ -44,6 +44,7 @@ internal data class ContentFindings(
             hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(FitOf(resource)))
+            addAll(reads.read(LinkProblemsOf(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->
                 if (site.computedAtFunction) {
                     add(ContentFinding("formula_computed_function", "A function's body is stored as its value, not computed.", site.at))

@@ -23,6 +23,7 @@ dependencies {
     imprintPlatformApi(project(":typewriter-api"))
     implementation(project(":engine-api"))
     implementation(project(":formula"))
+    implementation(libs.kotlin.collections.immutable)
     implementation(libs.surrealdb.java.sdk)
     implementation(libs.kotlin.serialize.json)
 

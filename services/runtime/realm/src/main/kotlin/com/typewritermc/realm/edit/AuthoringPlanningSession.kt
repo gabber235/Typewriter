@@ -13,7 +13,9 @@ import com.typewritermc.authoring.record
 import com.typewritermc.authoring.text
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CounterpartBinding
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.ResourceValueMapper
+import com.typewritermc.realm.authoring.derived
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.services.libs.utils.sha256Hex
@@ -75,17 +77,20 @@ internal class AuthoringPlanningSession(
     val baseline: AuthoringView,
     private val invocationId: String,
 ) {
-    val planner = AuthoringMutationPlanner(baseline)
-    private val staged = baseline.resources.toMutableMap()
+    private val staged = StagedRecords(baseline)
+
+    /** The staged view of what this preparation wrote so far: what its reads read, each from the one before. */
+    val view: AuthoringView get() = staged.view
 
     /** The catalog over what is staged now, with its bindings: an earlier write's declarations are visible to the next one. */
-    val stagedCatalog: AuthoringCatalogLease get() = catalogWith(emptyMap())
+    val stagedCatalog: AuthoringCatalogLease get() = view.catalog
 
     /** The catalog over what is staged now with [upserts] written over it, for a record whose values need its own declarations. */
-    fun catalogWith(upserts: Map<ResourceId, AuthoringRecord>): AuthoringCatalogLease = baseline.staged(staged + upserts).catalog
+    fun catalogWith(upserts: Map<ResourceId, AuthoringRecord>): AuthoringCatalogLease =
+        if (upserts.isEmpty()) stagedCatalog else view.let { it.derived(upserts, emptySet(), it.catalog) }.catalog
 
     private val removed = linkedSetOf<ResourceId>()
-    val resources: Map<ResourceId, AuthoringRecord> = Collections.unmodifiableMap(staged)
+    val resources: Map<ResourceId, AuthoringRecord> = Collections.unmodifiableMap(staged.records)
     private val emitted = mutableListOf<EditIntent>()
     val intents: List<EditIntent> get() = emitted.toList()
     private var allocation = 0L
@@ -93,11 +98,7 @@ internal class AuthoringPlanningSession(
     fun deleteAll(ids: List<ResourceId>) {
         val deletion = ids.distinct().map { EditIntent.createDeleteResource(id = it) }
         val problems =
-            planner.replayStaged(
-                staged,
-                removed,
-                PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = deletion),
-            )
+            replayStaged(PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = deletion))
         if (problems.isNotEmpty()) throw AuthoringPlanRejected(problems)
         emitted += deletion
     }
@@ -107,14 +108,13 @@ internal class AuthoringPlanningSession(
      * are as they were before, so the caller may continue with other writes.
      */
     fun appendAtomically(intent: EditIntent) {
-        val stagedBefore = staged.toMap()
+        val stagedBefore = staged.view
         val removedBefore = removed.toSet()
         val emittedBefore = emitted.size
         try {
             append(intent)
         } catch (failure: IllegalArgumentException) {
-            staged.clear()
-            staged.putAll(stagedBefore)
+            staged.reset(stagedBefore)
             removed.clear()
             removed.addAll(removedBefore)
             while (emitted.size > emittedBefore) emitted.removeLast()
@@ -193,10 +193,14 @@ internal class AuthoringPlanningSession(
      */
     fun finish(): Pair<PreparedEdit, AuthoringMutationPlan> {
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = intents)
-        val plan = accepted(planner.plan(edit))
+        val plan =
+            when (val proposed = baseline.propose(edit, GraphOperation.PREVIEW_JUDGE)) {
+                is Proposal.Refused -> throw AuthoringPlanRejected(proposed.problems)
+                is Proposal.Accepted -> proposed.view.catalog.use { proposed.plan }
+            }
         // Commit normalizes formula references and drops declarations nothing reaches any more, so the staged graph is
         // compared after the same rules.
-        val normalized = resources.toMutableMap().also { planner.normalize(it, baseline.resources) }
+        val normalized = resources.toMutableMap().also { normalize(it, baseline.resources) }
         val expected =
             normalized.mapValues { (id, record) ->
                 if (baseline.resources[id] !=
@@ -213,10 +217,16 @@ internal class AuthoringPlanningSession(
 
     private fun emit(intent: EditIntent) {
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = listOf(intent))
-        val problems = planner.replayStaged(staged, removed, edit)
+        val problems = replayStaged(edit)
         if (problems.isNotEmpty()) throw AuthoringPlanRejected(problems)
         emitted += intent
     }
+
+    /** Replays [edit] on what is staged, counting the graph reads a deletion makes as preparation work. */
+    private fun replayStaged(edit: PreparedEdit): List<ValueProblem> =
+        baseline.answers.counting(GraphOperation.PREPARATION) { work ->
+            AuthoringMutationPlanner(baseline, work).replayStaged(staged, removed, edit)
+        }
 
     private fun connection(intent: ConnectIntent) {
         val source = intent.source
@@ -427,12 +437,6 @@ internal class AuthoringPlanningSession(
         }
 
     private fun item(key: String): ItemId = ItemId(value = "operation:" + "$invocationId:$key:${allocation++}".sha256Hex())
-
-    private fun accepted(result: MutationPlanningResult): AuthoringMutationPlan =
-        when (result) {
-            is MutationPlanningResult.Accepted -> result.plan
-            is MutationPlanningResult.Rejected -> throw AuthoringPlanRejected(result.problems)
-        }
 }
 
 private fun ValuePath.atOrBelow(other: ValuePath) =

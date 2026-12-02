@@ -12,7 +12,8 @@ import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
-import com.typewritermc.realm.authoring.ResourceValueMapper
+import com.typewritermc.realm.authoring.projectionKey
+import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.remappingContent
@@ -58,11 +59,7 @@ internal class OperationClonePreparation(
     suspend fun duplicateOwned(roots: List<ResourceId>): List<ResourceId> {
         require(roots.isNotEmpty() && roots.distinct().size == roots.size)
         val resources = reads.resources
-        val occurrences = reads.links.values.toList()
-        val projection = ResourceValueMapper.project(occurrences, resources, catalog.relations, catalog.checked)
-        require(projection.problems.isEmpty()) { "Repair the selected relations before duplicating resources." }
         val owning = catalog.ownershipRelationIds
-        val ownership = projection.projections.filter { it.contract in owning }
         val closure = linkedSetOf<ResourceId>()
         // A member's owners decide whether it is an outer root, which owner its copy joins and which external owners
         // hold the copy too, so they come from the recorded owner read.
@@ -75,9 +72,8 @@ internal class OperationClonePreparation(
             capturedReads.observeInput(InputIdentity.Existence(resource))
             capturedReads.observeInput(InputIdentity.Form(ValueLocation.of(resource)))
             capturedReads.observeInput(InputIdentity.Value(ValueLocation.of(resource)))
-            owning.forEach { capturedReads.observeInput(InputIdentity.Incoming(resource, it, TraversalDirection.FORWARD)) }
             owners[resource] = reads.owners(resource)
-            ownership.filter { it.first == resource }.forEach { pending += it.second }
+            pending += reads.owned(resource)
         }
         val copies = closure.associateWith { operation.identities.resource("clone:${it.value.length}:${it.value}").toSkir() }
         require(copies.values.none { it in resources }) { "A copy identity already exists. Start a new operation." }
@@ -184,7 +180,8 @@ internal class OperationClonePreparation(
         records.forEach { (id, record) -> operation.create(id.toResourceId(), record) }
 
         val connected = hashSetOf<LinkOccurrenceId>()
-        for (old in occurrences.filter { it.source in closure }) {
+        // The links each member holds sit in its value, which the walk recorded as read.
+        for (old in reads.links.values.filter { it.source in closure }) {
             if (old.id in connected) continue
             if (!retained(DataValue.createLink(endpoint = old.id.endpoint, target = old.target))) continue
             val sourceLocation = locations.getValue(old.id.location)
@@ -216,8 +213,15 @@ internal class OperationClonePreparation(
             connected += old.id
         }
 
-        // Ownership can be authored only on the external owner, with no inverse field on a copied root.
-        ownership.filter { it.second in closure && it.first !in closure && it.secondLocation == null }.forEach { edge ->
+        // Ownership can be authored only on the external owner, with no inverse field on a copied root. The owner reads
+        // of the walk above recorded every ownership into the closure.
+        val heldFromOutside =
+            closure
+                .flatMap { owned -> owning.flatMap { reads.linksAt(owned, it, TraversalDirection.REVERSE) } }
+                .filter { it.first !in closure }
+                .distinct()
+                .sortedByKeyOnce(::projectionKey)
+        heldFromOutside.filter { it.secondLocation == null }.forEach { edge ->
             val oldPath = requireNotNull(edge.firstLocation)
             require(oldPath.segments.lastOrNull() is PathSegment.ItemWrapper) {
                 "The external owner cannot hold an additional copy in its scalar ownership field."

@@ -2,7 +2,7 @@ package com.typewritermc.realm.search
 
 import com.surrealdb.Surreal
 import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.ResourceValueMapper
+import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.realm.storage.decodeSkir
 import com.typewritermc.realm.storage.inPreviewTransaction
@@ -12,9 +12,9 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.isSelectionReadableAs
 import com.typewritermc.types.requireValid
 import com.typewritermc.types.use
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.NamedTypeUse
-import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -105,22 +105,19 @@ internal class SurrealAuthoringSearchRepository(
     }
 }
 
-internal fun AuthoringView.ownershipClosure(contexts: Set<ResourceId>): Set<ResourceId> {
-    val outgoing = linksForOwnership(catalog.ownershipRelationIds)
-    val reached = contexts.toMutableSet()
-    val pending = ArrayDeque(contexts)
-    while (pending.isNotEmpty()) {
-        outgoing[pending.removeFirst()].orEmpty().forEach { if (reached.add(it)) pending.addLast(it) }
+/** [contexts] and every resource their judged ownership links reach, first end to second, read node by node. */
+internal fun AuthoringView.ownershipClosure(contexts: Set<ResourceId>): Set<ResourceId> =
+    read { reads ->
+        val reached = contexts.toMutableSet()
+        val pending = ArrayDeque(contexts)
+        while (pending.isNotEmpty()) {
+            val owner = pending.removeFirst()
+            catalog.ownershipRelationIds
+                .flatMap { with(reads) { linksAtEnd(owner, it, TraversalDirection.FORWARD) } }
+                .forEach { if (reached.add(it.second)) pending.addLast(it.second) }
+        }
+        reached
     }
-    return reached
-}
-
-private fun AuthoringView.linksForOwnership(contracts: Set<RelationId>): Map<ResourceId, List<ResourceId>> =
-    ResourceValueMapper
-        .project(links.values, resources, catalog.relations, catalog.checked)
-        .projections
-        .filter { it.contract in contracts }
-        .groupBy({ it.first }, { it.second })
 
 private fun AuthoringRecord.matches(
     roots: Set<TypeDefinitionId>,

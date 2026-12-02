@@ -3,12 +3,14 @@ package com.typewritermc.realm.testing
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.operations.OperationInvocation
 import com.typewritermc.operations.OperationOrigin
 import com.typewritermc.operations.PreparationChoices
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringSeed
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.InMemoryAuthoringViewStore
 import com.typewritermc.realm.authoring.PinnedReads
 import com.typewritermc.realm.authoring.RealmGraphTelemetry
@@ -16,15 +18,15 @@ import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
 import com.typewritermc.realm.edit.AuthoringMutationPlan
-import com.typewritermc.realm.edit.AuthoringMutationPlanner
 import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.AuthoringStorage
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
-import com.typewritermc.realm.edit.MutationPlanningResult
+import com.typewritermc.realm.edit.Proposal
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.edit.WorkingViewEditContext
+import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.realm.operation.RuntimeOperationPreparation
@@ -73,7 +75,8 @@ internal val SEED_SUBMISSION = SubmissionKey("fixture-seed")
 /** Saves [resources] as one write, as content no author committed. */
 internal fun SurrealAuthoringStorage.storeSeed(resources: Map<ResourceId, AuthoringRecord>) {
     if (resources.isEmpty()) return
-    val plan = AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()))
+    val plan =
+        AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
     persistAtomic(plan, SEED_SUBMISSION, request = "fixture-seed")
 }
 
@@ -102,6 +105,7 @@ class RealmFixture private constructor(
     private val storage: AuthoringStorage,
     private val services: RealmServices = checkingServices(),
     countsRuns: Boolean = false,
+    private val graphLimits: GraphLimits = GraphLimits(),
 ) : AutoCloseable {
     private val authors = mutableListOf<RealmAuthor>()
     private var activation: AutoCloseable? = null
@@ -225,7 +229,7 @@ class RealmFixture private constructor(
         closeViews()
         val active = catalog.activate("realm-${++generations}")
         activation = active.owner
-        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork)
+        views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork, graphLimits)
         val binding = views.commitRepairs()
         owner =
             RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->
@@ -297,14 +301,14 @@ class RealmFixture private constructor(
     fun prepare(intents: List<EditIntent>): PreparedEdit =
         views.read { view ->
             val edit = PreparedEdit(catalog = view.catalog.generation, expectations = emptyList(), intents = intents)
-            when (val planned = AuthoringMutationPlanner(view).plan(edit)) {
-                is MutationPlanningResult.Rejected -> {
+            when (val proposed = view.propose(edit, GraphOperation.PREVIEW_JUDGE)) {
+                is Proposal.Refused -> {
                     edit
                 }
 
-                is MutationPlanningResult.Accepted -> {
-                    val relations = view.catalog.relations.mapTo(linkedSetOf()) { it.id }
-                    edit.copy(expectations = view.facts.requiredExpectations(edit, view.resources, relations, planned.plan))
+                is Proposal.Accepted -> {
+                    val plan = proposed.view.catalog.use { proposed.plan }
+                    edit.copy(expectations = view.facts.requiredExpectations(edit, plan))
                 }
             }
         }
@@ -454,15 +458,17 @@ class RealmFixture private constructor(
 
         /**
          * A Realm on [catalog] whose authoring is saved in an embedded SurrealDB with the Realm schema, starting with
-         * [seed] already saved, as [of] does in memory.
+         * [seed] already saved, as [of] does in memory. [graphLimits] bound its query graph, so a test can make a graph
+         * forget changes a realm logs only past a size no test reaches.
          */
         suspend fun surreal(
             catalog: DefinitionCatalog,
             seed: Map<ResourceId, AuthoringRecord> = emptyMap(),
+            graphLimits: GraphLimits = GraphLimits(),
         ): RealmFixture {
             val database = realmDatabase()
             val storage = SurrealAuthoringStorage(database).apply { storeSeed(seed) }
-            return start(RealmFixture(database, catalog, storage))
+            return start(RealmFixture(database, catalog, storage, graphLimits = graphLimits))
         }
 
         private suspend fun start(fixture: RealmFixture): RealmFixture =

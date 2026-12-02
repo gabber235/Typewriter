@@ -244,11 +244,11 @@ At the end of the block:
 
 ```kotlin
 val (edit, plan) = session.finish()
-val required = baseline.values.requiredExpectations(edit, baseline.resources, baseline.relationIds, plan)
+val required = baseline.facts.requiredExpectations(edit, plan)
 edit.copy(expectations = (capturedReads.observations() + required).distinct())
 ```
 
-This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, its configuration chain, and its links for every relation. The scope request therefore always widens to "resources written plus their link projections" (see below).
+This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through or is restricted by" (see below).
 
 ### Wire: scoped reads
 
@@ -502,12 +502,14 @@ val outcome = realm.edit(AuthoringScope.resources(listOf(entry))) {
     set(entry.at("weight"), DataValue.wrapStringValue("heavy"))   // text in a number field
 }
 when (outcome) {
-    // Refused by the planner or admission: invalid intent, a value that does not fit its schema, a link that does not
-    // project, missing guard, no right to write.
+    // Refused by the planner or admission: invalid intent, a new problem in a value or link the edit wrote, missing
+    // guard, no right to write.
     is EditOutcome.Refused -> log.warn(outcome.message)
     is EditOutcome.Committed -> Unit
 }
 ```
+
+A save is refused only for a new problem in a row it wrote: a value misfit or a link problem at or under a value row the save changed. A problem with the same code at the same location before the save is old and never refuses, so a link that was already broken does not block an unrelated edit to its holder. A problem at a row the save did not write, such as a link whose verdict changed because its target changed, is a content finding that blocks publish. Every link problem the graph's link judgements hold (`unknown_endpoint`, `target_resource_missing`, `target_resource_type_mismatch`, `opposite_occurrence_mismatch`, ...) is such a finding, with error severity, at the link on the resource that holds it, wherever the link is; it is the one source of link problems, and the publication compiler reads only the links the graph judged whole. So a shard's ownership closure follows judged links: the compiler (`OwnershipClosureCompiler`) reads each owned resource, its owners and its edges node by node from the graph's link judgements, as search reads its closure, and a resource reached only through a broken ownership link stays out of its owner's shard while that link blocks publish. One save that drops a field from a type and writes a value under that field is refused (`unknown_field`), since the value it wrote is new and does not fit; written as two saves, the second commits, since its value was already a misfit there.
 
 Broken structure never refuses an edit. Deleting a realm section, leaving a resource without an owner, exceeding a relation's cardinality or closing a cycle of an acyclic relation commits, and the realm reports it as a content finding with error severity (`owner_required`, `singleton_required`, `relation_cycle`, ...) that blocks publish until an author fixes it.
 
@@ -545,7 +547,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 
 - **Extraction** is the largest item: about 1,000 lines of realm edit code plus the read helpers it depends on (`authoring/` is about 4,400 lines; only part moves). It must lose its dependency on the full `AuthoringView`.
 - **Scoped planning is weaker than admission.** A rule that needs facts outside the scope (a link judged against a resource the client did not read) can only be checked by the realm. The client planner reports what it can; admission stays authoritative, and such rejections arrive as `Refused` after a round trip. Structure rules that need the whole realm (`singleton_exists`, relation cycles across unread resources) are not refusals: the realm reports them as findings after the commit.
-- **List guards.** Today an insert guards the whole list value; the settled change (Open 8) guards only the named items, a change to `requiredExpectations`, admission, and the 15 files using `resource_exists`.
+- **List guards.** Built (Open 8): list operations guard only the items they name through `EditExpectation.exists`. An insert guards its `after` anchor, a remove its item, a move its item and anchor, and a write under an item guards each item its path passes through; nothing guards a whole list. A new counterpart that joins a collection names no item and guards none there; one that fills a single slot guards the value it replaces.
 - **Transport generator work** for caller bound subjects, plus a second principal kind in grants.
 - **`valueFromJson`** is a new converter over every `ResolvedRepresentation` (scalar, record, sequence, mapping, link, named wrappers).
 - **`EditorCatalog` to `CheckedCatalog`**: a generic client needs a checked catalog. Whether `FetchEditorCatalog` carries enough to build `DefaultCheckedCatalog` needs verification.

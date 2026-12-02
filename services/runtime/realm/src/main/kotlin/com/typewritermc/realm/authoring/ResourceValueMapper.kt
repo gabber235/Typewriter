@@ -13,7 +13,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.root
-import com.typewritermc.authoring.validateStructure
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
@@ -39,7 +38,6 @@ import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
 import skirout.editor.v1.catalog.RelationContract
-import skirout.editor.v1.diagnostic.StructuralResult
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -65,17 +63,6 @@ internal data class StoredDeclaredEdge(
     val target: ResourceId,
     val sourceLocation: ValuePath?,
     val targetLocation: ValuePath?,
-)
-
-internal data class ProjectionResult(
-    val projections: List<LinkProjection>,
-    /** Hard problems: the link does not exist as a stored fact (endpoint, target or source is wrong). */
-    val problems: List<ValueProblem>,
-    /**
-     * Links that exist but do not fit their holder's current schema. A holder's schema can change through another
-     * resource or a new generation, so the link still projects and the misfit is judged like any other.
-     */
-    val fit: List<ValueProblem> = emptyList(),
 )
 
 /**
@@ -217,38 +204,9 @@ internal object ResourceValueMapper {
                 )
             }.toList()
 
-    fun project(
-        occurrences: Collection<LinkOccurrence>,
-        resources: Map<ResourceId, AuthoringRecord>,
-        contracts: List<RelationContract>,
-        catalog: CheckedCatalog? = null,
-    ): ProjectionResult {
-        val structurallyValid = hashMapOf<ResourceId, Boolean>()
-        val byEndpoint = contracts.byEndpoint()
-        val byLocation = occurrences.associateBy { it.id.location }
-        val judged =
-            occurrences.sortedByKeyOnce(::occurrenceKey).map { occurrence ->
-                judge(
-                    occurrence = occurrence,
-                    oppositeAt = { location, _ -> byLocation[location] },
-                    resources = resources,
-                    byEndpoint = byEndpoint,
-                    catalog = catalog,
-                    structurallyValid = { holder, record, checked ->
-                        structurallyValid.getOrPut(holder) { record.validateStructure(holder, checked) == StructuralResult.VALID }
-                    },
-                )
-            }
-        return ProjectionResult(
-            judged.mapNotNullTo(linkedSetOf()) { it.projection }.sortedByKeyOnce(::projectionKey),
-            judged.mapNotNull { it.problem }.distinct(),
-            judged.mapNotNull { it.fit }.distinct(),
-        )
-    }
-
     /**
-     * Judges [occurrence] on its own, as [project] judges it among others: [resources] holds at least its two ends, and
-     * [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
+     * Judges [occurrence] on its own: [resources] holds at least its two ends,
+     * and [oppositeAt] gives the occurrence stored at a location with an endpoint, the one an opposite must be.
      */
     fun judgeLink(
         occurrence: LinkOccurrence,
@@ -263,7 +221,6 @@ internal object ResourceValueMapper {
             resources = resources,
             byEndpoint = contracts.byEndpoint(),
             catalog = catalog,
-            structurallyValid = { holder, record, checked -> record.validateStructure(holder, checked) == StructuralResult.VALID },
         )
 
     private fun judge(
@@ -272,7 +229,6 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         byEndpoint: Map<EndpointId, List<Pair<RelationContract, EndpointSlot>>>,
         catalog: CheckedCatalog?,
-        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
     ): LinkJudgement {
         val candidates = byEndpoint[occurrence.id.endpoint].orEmpty()
         if (candidates.size != 1) {
@@ -293,7 +249,7 @@ internal object ResourceValueMapper {
                 catalog,
             )?.let { return LinkJudgement(occurrence, problem = it) }
         }
-        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it, structurallyValid) }
+        val fit = catalog?.let { slotFit(occurrence, resources, targetEndpoint, it) }
         val expected = targetEndpoint.id
         val oppositeLocation = occurrence.target.opposite?.let { ValueLocation(resource = occurrence.target.resource, path = it) }
         val opposite = oppositeLocation?.let { oppositeAt(it, expected) }
@@ -340,15 +296,13 @@ internal object ResourceValueMapper {
         resources: Map<ResourceId, AuthoringRecord>,
         targetEndpoint: EndpointDefinition,
         catalog: CheckedCatalog,
-        structurallyValid: (ResourceId, AuthoringRecord, CheckedCatalog) -> Boolean,
     ): ValueProblem? {
-        val sourceRecord = resources.getValue(occurrence.source)
-        val declared = sourceRecord.linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
+        val declared = resources.getValue(occurrence.source).linkSlotAt(occurrence.source, occurrence.id.location.path, catalog)
         val code =
             when {
                 declared == null || declared.endpoint != occurrence.id.endpoint -> {
-                    // A record whose structure fits but holds a link its schema has no slot for still does not fit.
-                    if (structurallyValid(occurrence.source, sourceRecord, catalog)) "endpoint_location_not_declared" else return null
+                    // The shape check reports a link where the holder's type has no slot for it.
+                    return null
                 }
 
                 declared.containsCollection && targetEndpoint.cardinality != EndpointCardinality.MANY -> {
@@ -775,6 +729,10 @@ private fun occurrenceKey(value: LinkOccurrence): String =
 /** The fit problems of these judgements, each once, in the order a projection of their links lists them. */
 internal fun Collection<LinkJudgement>.fitInOrder(): List<ValueProblem> =
     filter { it.fit != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.fit }.distinct()
+
+/** The problems of these judgements' broken links, each once, in the order a projection of their links lists them. */
+internal fun Collection<LinkJudgement>.problemsInOrder(): List<ValueProblem> =
+    filter { it.problem != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.problem }.distinct()
 
 /** Sorts by [key] built once per element; the keys serialize paths, which costs too much to repeat on every comparison. */
 internal fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map { key(it) to it }.sortedBy { it.first }.map { it.second }

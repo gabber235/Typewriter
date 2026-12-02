@@ -107,12 +107,16 @@ final class RealmEditModel
       );
     } on Object catch (error) {
       final missing = edit.request.expectations
-          .whereType<skir.EditExpectation_resourceExistsWrapper>()
+          .whereType<skir.EditExpectation_existsWrapper>()
           .firstWhereOrNull(
-            (fact) => fact.value.expected && onto.entry(fact.value.id) == null,
+            (fact) =>
+                fact.value.expected &&
+                fact.value.at.path.segments.isEmpty &&
+                onto.entry(fact.value.at.resource) == null,
           )
           ?.value
-          .id;
+          .at
+          .resource;
       return EditReplay(
         kind: missing == null
             ? EditReplayKind.invalid

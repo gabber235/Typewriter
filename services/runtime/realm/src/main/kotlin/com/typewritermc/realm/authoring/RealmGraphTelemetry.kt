@@ -10,6 +10,18 @@ enum class GraphOperation(
     /** Installing a view, which marks what its changes reach in the live graph. */
     VIEW_INSTALL("view.install"),
 
+    /** Judging the links and values a commit changed, on a fork of the state it proposes. */
+    COMMIT_JUDGE("commit.judge"),
+
+    /** Judging the links and values a previewed edit changes, as a commit would judge them. */
+    PREVIEW_JUDGE("preview.judge"),
+
+    /** Replaying the writes an operation stages while it prepares: what a deletion among them reaches. */
+    PREPARATION("preparation"),
+
+    /** Judging the links and values a caller's unsaved overlay changes, before an operation reads it. */
+    OVERLAY_JUDGE("overlay.judge"),
+
     /** Binding the names a commit makes resolve. */
     COMMIT_BIND("commit.bind"),
 
@@ -27,6 +39,9 @@ enum class GraphOperation(
 
     /** Judging the findings a release is gated on. */
     RELEASE_JUDGEMENT("release.judgement"),
+
+    /** Reading a view's judged links outside any other operation: an edit's guard, a relation read, a search, a shard. */
+    VIEW_READ("view.read"),
 }
 
 /** Where the realm records what one operation's graph reads did. */

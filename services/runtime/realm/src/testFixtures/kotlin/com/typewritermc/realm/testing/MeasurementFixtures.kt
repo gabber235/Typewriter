@@ -1,6 +1,7 @@
 package com.typewritermc.realm.testing
 
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.setup
 import com.typewritermc.types.integer
@@ -293,7 +294,7 @@ private fun RealmFixture.workByQuery(operations: Set<String>): Map<String, Long>
 private fun Long?.orZero(): Long = this ?: 0
 
 /** The operations of a commit this layer gates: binding its names and installing its view. */
-private val COMMIT_WORK = setOf("commit.bind", "view.install")
+private val COMMIT_WORK = setOf("commit.judge", "commit.bind", "view.install")
 
 /**
  * The operation that judges the findings of a commit's reply. It judges every stored finding set on every reply, so it
@@ -319,9 +320,17 @@ private fun RealmFixture.workCounted(operations: Set<String>): GraphWork.Counts 
     )
 }
 
-/** Every graph step the realm took while [block] ran, over every operation, as its telemetry counts it. */
-internal suspend fun RealmFixture.graphWorkOf(block: suspend () -> Unit): Long {
-    fun total() = telemetry.counts("typewriter.realm.graph_work", listOf("graph.work")).values.sum()
+/** Every graph step the realm took while [block] ran, in [operation] or over every operation, as its telemetry counts it. */
+internal suspend fun RealmFixture.graphWorkOf(
+    operation: GraphOperation? = null,
+    block: suspend () -> Unit,
+): Long {
+    fun total() =
+        telemetry
+            .counts("typewriter.realm.graph_work", listOf("realm.operation", "graph.work"))
+            .filterKeys { (name, _) -> operation == null || name == operation.label }
+            .values
+            .sum()
     val before = total()
     block()
     return total() - before

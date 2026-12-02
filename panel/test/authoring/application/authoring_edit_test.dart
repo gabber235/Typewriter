@@ -14,6 +14,10 @@ final listRecord = authoredDoc([
 ], generation: skir.CatalogGeneration(value: "catalog:1"));
 final titleAt = valueAt("resource:1", ["title"]);
 final itemsAt = valueAt("resource:1", ["items"]);
+final mine = skir.ListItem(
+  id: skir.ItemId(value: "mine"),
+  value: skir.DataValue.wrapStringValue("mine"),
+);
 
 void main() {
   test("expression edits enroll reads only after the mutation succeeds", () {
@@ -340,7 +344,7 @@ void main() {
     expect(pageBook?.target.resource, fixture.book);
     expect(
       staged,
-      refusedAfter(
+      savesAfter(
         (remote) => remote.insert(
           authoredFieldLocation(fixture.book, ["pages"]),
           null,
@@ -387,6 +391,38 @@ void main() {
       draft,
       refusedAfter(
         (remote) => remote.set(at, skir.DataValue.wrapInteger("5")),
+        saved: () => listRecord.edit,
+      ),
+    );
+  });
+
+  test("an insert still saves once another author inserted into the same "
+      "list", () {
+    final draft = listRecord.edit
+      ..insert(itemsAt, skir.ItemId(value: "first"), mine);
+    expect(
+      draft,
+      savesAfter(
+        (remote) => remote.insert(
+          itemsAt,
+          skir.ItemId(value: "first"),
+          skir.ListItem(
+            id: skir.ItemId(value: "theirs"),
+            value: skir.DataValue.wrapStringValue("theirs"),
+          ),
+        ),
+        saved: () => listRecord.edit,
+      ),
+    );
+  });
+
+  test("an insert is refused once the item it follows was removed", () {
+    final draft = listRecord.edit
+      ..insert(itemsAt, skir.ItemId(value: "first"), mine);
+    expect(
+      draft,
+      refusedAfter(
+        (remote) => remote.remove(itemsAt, skir.ItemId(value: "first")),
         saved: () => listRecord.edit,
       ),
     );
@@ -602,9 +638,40 @@ void main() {
     expect(fixture.draft.links, isEmpty);
   });
 
+  test("a connection still saves once the target gains a link of the same "
+      "relation in another slot", () {
+    final fixture = RelationEditFixture();
+    fixture.draft.connect(
+      fixture.occurrence,
+      fixture.newTarget,
+      counterpart: skir.CounterpartChoice.wrapExisting(fixture.counterpart),
+    );
+    expect(
+      fixture.draft,
+      savesAfter(
+        (remote) => remote.connect(
+          skir.LinkOccurrence(
+            id: skir.LinkOccurrenceId(
+              endpoint: fixture.alternateCounterpart.id.endpoint,
+              location: fixture.alternateOpposite,
+            ),
+            source: fixture.newTarget,
+            target: skir.LinkTarget(
+              resource: fixture.originalOpposite.resource,
+              opposite: null,
+            ),
+          ),
+          fixture.originalOpposite.resource,
+          counterpart: null,
+        ),
+        saved: () => RelationEditFixture().draft,
+      ),
+    );
+  });
+
   for (final reverse in [false, true]) {
-    test("a collection link from the ${reverse ? 'counterpart' : 'source'} is "
-        "refused once the owner's collection changed", () {
+    test("a collection link from the ${reverse ? 'counterpart' : 'source'} "
+        "still saves once another author adds to the owner's collection", () {
       final fixture = PageCreationFixture();
       final edit = fixture.draft..create(fixture.page, fixture.pageRecord);
       final parent = authoredFieldLocation(fixture.book, ["pages"]);
@@ -649,7 +716,7 @@ void main() {
       );
       expect(
         edit,
-        refusedAfter(
+        savesAfter(
           (remote) => remote.insert(
             parent,
             null,
@@ -676,7 +743,8 @@ void main() {
     });
   }
 
-  test("a collection disconnect is refused once the collection changed", () {
+  test("a collection disconnect still saves once another member joins the "
+      "collection", () {
     final draft = listRecord.edit;
     final item = skir.ValueLocation(
       resource: skir.ResourceId(value: "resource:1"),
@@ -703,7 +771,7 @@ void main() {
 
     expect(
       draft,
-      refusedAfter(
+      savesAfter(
         (remote) => remote.insert(
           itemsAt,
           null,

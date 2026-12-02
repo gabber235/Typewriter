@@ -8,6 +8,8 @@ import com.typewritermc.checking.InputIdentity
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.use
+import kotlinx.collections.immutable.mutate
+import kotlinx.collections.immutable.toPersistentMap
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
@@ -50,22 +52,23 @@ internal fun Map<ResourceId, LinkSlice>.after(
     val touched = holders + dropped.map { it.target.resource } + added.map { it.target.resource }
     val addedBySource = added.groupBy(LinkOccurrence::source)
     val addedByTarget = added.groupBy { it.target.resource }
-    val slices = HashMap(this)
-    touched.forEach { id ->
-        val own = if (id in holders) addedBySource[id].orEmpty() else slice(id).own
-        val arriving = addedByTarget[id].orEmpty().associateByTo(LinkedHashMap()) { it.id }
-        val kept = slice(id).into.mapNotNull { if (it.source in holders) arriving.remove(it.id) else it }
-        val into = kept + arriving.values
-        if (own.isEmpty() && into.isEmpty()) slices.remove(id) else slices[id] = LinkSlice(own, into)
+    // A persistent map, so the slices of a derived view cost what changed, not the size of the realm.
+    return toPersistentMap().mutate { slices ->
+        touched.forEach { id ->
+            val own = if (id in holders) addedBySource[id].orEmpty() else slice(id).own
+            val arriving = addedByTarget[id].orEmpty().associateByTo(LinkedHashMap()) { it.id }
+            val kept = slice(id).into.mapNotNull { if (it.source in holders) arriving.remove(it.id) else it }
+            val into = kept + arriving.values
+            if (own.isEmpty() && into.isEmpty()) slices.remove(id) else slices[id] = LinkSlice(own, into)
+        }
     }
-    return slices
 }
 
 /** Groups links by resource once. Every view kind calls it over its own links. */
 internal fun Collection<LinkOccurrence>.slices(): Map<ResourceId, LinkSlice> {
     val own = groupBy { it.source }
     val into = groupBy { it.target.resource }
-    return (own.keys + into.keys).associateWith { LinkSlice(own[it].orEmpty(), into[it].orEmpty()) }
+    return (own.keys + into.keys).associateWith { LinkSlice(own[it].orEmpty(), into[it].orEmpty()) }.toPersistentMap()
 }
 
 /** What the catalog says about one slice. */
@@ -80,43 +83,8 @@ internal data class ResourceProjection(
     val fit: List<ValueProblem>,
 )
 
-/** Every judged slice folded together, as one realm wide projection. */
-internal fun Collection<ResourceProjection>.fold(): ProjectionResult =
-    ProjectionResult(
-        projections = flatMapTo(linkedSetOf()) { it.projections }.sortedByKeyOnce(::projectionKey),
-        problems = flatMapTo(linkedSetOf()) { it.problems }.toList(),
-        fit = flatMapTo(linkedSetOf()) { it.fit }.toList(),
-    )
-
 /**
- * Judges [resource]'s [slice] the way the realm wide projection judges it. A tracked reader records the catalog reads
- * by construction, and the record facts observed here are what the answer depends on: projecting reads of a link end
- * only its configuration, and of its holder the values on the paths of the occurrences it holds.
- */
-internal fun CapturedAuthoringReads.judge(
-    resource: ResourceId,
-    slice: LinkSlice,
-): ResourceProjection {
-    val occurrences = (slice.own + slice.into).distinctBy { it.id }
-    val ends = (listOf(resource) + slice.own.map { it.target.resource } + slice.into.map { it.source }).distinct()
-    ends.forEach { end ->
-        observeInput(InputIdentity.Existence(end))
-        observeInput(InputIdentity.Form(ValueLocation.of(end)))
-    }
-    occurrences.forEach { observeOccurrence(it) }
-    val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
-    val result = ResourceValueMapper.project(occurrences, known, viewCatalog.relations, typeCatalog)
-    return ResourceProjection(
-        projections = result.projections.filter { it.first == resource || it.second == resource }.distinct(),
-        own = slice.own,
-        into = slice.into,
-        problems = result.problems.filter { it.location.resource == resource },
-        fit = result.fit.filter { it.location.resource == resource },
-    )
-}
-
-/**
- * Judges one stored [occurrence] through this reader, as [judge] judges it within a slice: both ends and the
+ * Judges one stored [occurrence] through this reader: both ends and the
  * occurrence's own value and forms are observed, and the occurrence stored at its opposite is read through [oppositeAt].
  */
 internal fun CapturedAuthoringReads.judgeLink(
@@ -130,7 +98,13 @@ internal fun CapturedAuthoringReads.judgeLink(
     }
     observeOccurrence(occurrence)
     val known = ends.mapNotNull { id -> view.resources[id]?.let { id to it } }.toMap()
-    return ResourceValueMapper.judgeLink(occurrence, oppositeAt, known, viewCatalog.relations, typeCatalog)
+    return ResourceValueMapper.judgeLink(
+        occurrence,
+        oppositeAt,
+        known,
+        viewCatalog.relations,
+        typeCatalog,
+    )
 }
 
 /** The facts judging [occurrence] reads in its holder: its own value and the forms above it that choose its slot. */

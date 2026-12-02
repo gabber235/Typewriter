@@ -1,13 +1,12 @@
 package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.CellTable
-import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.TableBench
+import com.typewritermc.formula.testing.agreesWithFreshComputation
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.changeRows
 import com.typewritermc.formula.testing.forkRows
-import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.row
 import de.infix.testBalloon.framework.core.testSuite
@@ -158,8 +157,20 @@ val EachTableTest by testSuite {
         queries.runs(others) shouldBe 1
     }
 
+    test("a fork reads a derived table its base first derives after the fork was made at the fork's rows, and a merge keeps them") {
+        val tables = TableBench()
+        val doubled = tables.each("doubled", CellTable) { _, row -> row * 2 }
+        val graph = TrackedGraph(cells("quest/a" to 1))
+        val forked = graph.forkRows("quest/a" to 5)
+        graph.read(doubled.rows()) shouldBe mapOf("quest/a" to 2)
+
+        forked.read(doubled.rows()) shouldBe mapOf("quest/a" to 10)
+        graph.merge(forked) shouldBe true
+        graph.read(doubled.rows()) shouldBe mapOf("quest/a" to 10)
+    }
+
     test(
-        "after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork and after a merge",
+        "after any row changes, every part of a derived table and of one derived from it equals a fresh computation, also in a fork read in any order with its base and after a merge",
     ) {
         val names = listOf("quest/a", "quest/b", "quest/x/c", "other/d", "boost/x")
         val prefixes = listOf(listOf(), listOf("quest"), listOf("quest", "x"), listOf("other"))
@@ -172,27 +183,7 @@ val EachTableTest by testSuite {
                 listOf(kept, shifted).flatMap { table ->
                     names.map { table.row(it) } + prefixes.flatMap { listOf(table.keys(it), table.rows(it)) }
                 }
-            val queries = QueryBench()
-            val readers = parts.mapIndexed { index, part -> queries.query<Any?>("reader$index") { read(part) } }
-
-            fun changes() = List(random.nextInt(1, 4)) { names.random(random) to random.nextInt(-1, 4).takeIf { it >= 0 } }
-
-            fun outcomes(graph: TrackedGraph<Cells>) = readers.shuffled(random).associateWith { graph.read(it) }
-
-            fun fresh(graph: TrackedGraph<Cells>) = readers.associateWith { freshComputation(graph.cells, it) }
-
-            val graph = TrackedGraph(cells(*names.filter { random.nextBoolean() }.map { it to random.nextInt(4) }.toTypedArray()))
-            repeat(8) {
-                outcomes(graph) shouldBe fresh(graph)
-                graph.changeRows(*changes().toTypedArray())
-            }
-            val forked = graph.forkRows(*changes().toTypedArray())
-            outcomes(forked) shouldBe fresh(forked)
-            outcomes(graph) shouldBe fresh(graph)
-            graph.merge(forked) shouldBe true
-            outcomes(graph) shouldBe fresh(graph)
-            graph.changeRows(*changes().toTypedArray())
-            outcomes(graph) shouldBe fresh(graph)
+            agreesWithFreshComputation(random, names, parts)
         }
     }
 }

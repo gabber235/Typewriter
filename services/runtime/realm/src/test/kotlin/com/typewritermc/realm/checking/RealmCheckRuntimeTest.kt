@@ -14,6 +14,7 @@ import com.typewritermc.checking.RealmChecks
 import com.typewritermc.checking.TypedSelection
 import com.typewritermc.checking.check
 import com.typewritermc.configuration.field
+import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.INT_USE
@@ -184,7 +185,11 @@ val RealmCheckRuntimeTest by testSuite {
         realm.use {
             RealmCheckRuntime(realm.views, realm.telemetry.telemetry).use { runtime ->
                 shouldThrow<IllegalArgumentException> {
-                    runtime.evaluateCapture(realm.views.capture().use { it.root.copy(catalog = wrong) })
+                    runtime.evaluateCapture(
+                        realm.views.capture().use {
+                            AuthoringView(wrong, it.root.resources, it.root.linkIndex, it.root.observationId, it.root.answers)
+                        },
+                    )
                 }
             }
         }

@@ -321,7 +321,10 @@ void main() {
         id: _resource,
         expected: preceding.resource(_resource),
       ),
-      skir.EditExpectation.createResourceExists(id: _resource, expected: true),
+      skir.EditExpectation.createExists(
+        at: skir.ValueLocation(resource: _resource, path: editorRootPath),
+        expected: true,
+      ),
       skir.EditExpectation.createConfiguration(
         at: skir.ValueLocation(resource: _resource, path: editorRootPath),
         expected: preceding.resource(_resource)!.configuration,

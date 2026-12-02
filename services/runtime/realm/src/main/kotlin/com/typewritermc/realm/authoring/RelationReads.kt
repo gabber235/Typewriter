@@ -26,6 +26,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -44,10 +45,17 @@ internal class RelationReads(
     val links: Map<LinkOccurrenceId, LinkOccurrence> get() = reads.view.links
 
     /** Changes whenever a staged write replaces the graph; saved and staged views never change. */
-    val revision: Long get() = (reads.view as? AuthoredReadView.Working)?.revision ?: 0L
+    val view: AuthoringView get() = reads.view
 
-    /** Relation projections of the current graph; a working view rebuilds them after a staged write replaces it. */
-    val projections: List<LinkProjection> get() = reads.view.projection.projections
+    /**
+     * The judged links of [contract] with [resource] at [direction]'s end, as the view's graph judges them; a staged write
+     * makes a new view, which the next read reads.
+     */
+    fun linksAt(
+        resource: ResourceId,
+        contract: RelationId,
+        direction: TraversalDirection,
+    ): Set<LinkProjection> = view.facts.links(resource, contract, direction)
 
     fun contract(endpoint: EndpointId): RelationContract = catalog.relations.single { it.first.id == endpoint || it.second.id == endpoint }
 
@@ -59,11 +67,25 @@ internal class RelationReads(
         reads.observeInput(InputIdentity.Form(ValueLocation.of(id)))
     }
 
+    /**
+     * Records that [source] was read: its slot, and the links of its relation at each end in the direction it runs
+     * there, out of its first end and into its second. A link of the relation the other way at either end, such as an
+     * owner's own owner, decides nothing about it.
+     */
     fun observe(source: LinkOccurrence) {
-        val relation = contract(source.id.endpoint).id
+        val relation = contract(source.id.endpoint)
+        val fromFirst = source.id.endpoint == relation.first.id
         reads.observeInput(InputIdentity.Value(source.id.location))
-        reads.observeInput(InputIdentity.Incoming(source.source, relation, TraversalDirection.BOTH))
-        reads.observeInput(InputIdentity.Incoming(source.target.resource, relation, TraversalDirection.BOTH))
+        reads.observeInput(
+            InputIdentity.Incoming(source.source, relation.id, if (fromFirst) TraversalDirection.FORWARD else TraversalDirection.REVERSE),
+        )
+        reads.observeInput(
+            InputIdentity.Incoming(
+                source.target.resource,
+                relation.id,
+                if (fromFirst) TraversalDirection.REVERSE else TraversalDirection.FORWARD,
+            ),
+        )
     }
 
     /** Bindings this resource declares for [endpoint]; the evidence is recorded as read before anyone inspects it. */
@@ -79,11 +101,22 @@ internal class RelationReads(
      * makes no owner anywhere.
      */
     fun owners(subject: ResourceId): List<ResourceId> {
-        val ownership = catalog.ownershipRelationIds
-        ownership.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
-        return projections
-            .filter { it.contract in ownership && it.second == subject }
+        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(subject, it, TraversalDirection.REVERSE)) }
+        return catalog.ownershipRelationIds
+            .flatMap { linksAt(subject, it, TraversalDirection.REVERSE) }
             .map { it.first }
+            .distinct()
+    }
+
+    /**
+     * What [owner] owns: the second end of every judged link of an ownership relation out of it, whichever end holds the
+     * link. The mirror of [owners], so a stored link the judgement rejects owns nothing.
+     */
+    fun owned(owner: ResourceId): List<ResourceId> {
+        catalog.ownershipRelationIds.forEach { reads.observeInput(InputIdentity.Incoming(owner, it, TraversalDirection.FORWARD)) }
+        return catalog.ownershipRelationIds
+            .flatMap { linksAt(owner, it, TraversalDirection.FORWARD) }
+            .map { it.second }
             .distinct()
     }
 
@@ -166,6 +199,9 @@ internal class RelationReads(
     ): Boolean {
         val sourceRecord = resources[source.source] ?: return false
         val destination = resources[target] ?: return false
+        // What the slot accepts follows the source's types along its path, and the answer the target's configuration.
+        reads.observeInput(InputIdentity.Form(source.id.location))
+        observeForm(target)
         val expected =
             ResourceValueMapper.expectedTarget(source, sourceRecord, catalog.checked) ?: run {
                 val type = sourceRecord.authoredTypeAt(source.source, source.id.location.path, catalog.checked) ?: return false
@@ -208,7 +244,6 @@ internal class RelationReads(
         other: ResourceId,
         relation: RelationContract,
     ): Boolean {
-        val next = projections.filter { it.contract == relation.id }.groupBy({ it.first }, { it.second })
         val visited = hashSetOf<ResourceId>()
         val pending = ArrayDeque(listOf(this))
         while (pending.isNotEmpty()) {
@@ -217,7 +252,7 @@ internal class RelationReads(
             reads.observeInput(InputIdentity.Value(ValueLocation.of(id)))
             reads.observeInput(InputIdentity.Incoming(id, relation.id, TraversalDirection.FORWARD))
             if (id == other) return true
-            next[id].orEmpty().forEach(pending::add)
+            linksAt(id, relation.id, TraversalDirection.FORWARD).forEach { pending.add(it.second) }
         }
         return false
     }
