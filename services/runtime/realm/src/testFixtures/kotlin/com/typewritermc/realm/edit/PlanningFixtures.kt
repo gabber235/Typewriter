@@ -10,9 +10,7 @@ import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.testing.viewStore
 import com.typewritermc.types.catalog.CheckedCatalog
-import com.typewritermc.types.catalog.CheckedType
-import com.typewritermc.types.catalog.ContentTypes
-import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.catalog.CountingCatalog
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -23,7 +21,6 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.ConcurrentHashMap
@@ -144,15 +141,6 @@ private class CountingLease(
     resolves: AtomicLong,
 ) : AuthoringCatalogLease by inner {
     override val checked: CheckedCatalog = CountingCatalog(inner.checked, resolves)
-}
-
-private class CountingCatalog(
-    private val inner: CheckedCatalog,
-    private val resolves: AtomicLong,
-) : CheckedCatalog by inner {
-    override fun resolve(candidate: TypeUse): Resolution<CheckedType> = inner.resolve(candidate).also { resolves.incrementAndGet() }
-
-    override fun withContent(source: ContentTypes): CheckedCatalog = CountingCatalog(inner.withContent(source), resolves)
 }
 
 /** What [underCommitStream] saw: the most graph work one counted operation took, per operation, and how many runs a commit overtook. */

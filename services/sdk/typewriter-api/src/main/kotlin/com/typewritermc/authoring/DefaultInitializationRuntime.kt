@@ -291,108 +291,73 @@ class DefaultInitializationRuntime(
         walk(Position(type, content.portableValue(), ValueLocation.of(PREPARED_ROOT)))
     }
 
+    /**
+     * [value] at [type] rebuilt for a resumed preparation: each record is prepared again by its own type, so omitted
+     * defaults and answers land, and every list, set and map is rebuilt item by item. A value of a type that does not
+     * resolve, or not of its type's form, stays as it is; a record with an undeclared field stays too, with a finding.
+     */
     private fun resumeValue(
         type: TypeUse,
         value: DataValue,
         context: DefaultInitializationContext,
         findings: MutableList<InitializationDiagnostic>,
         path: ValuePath,
+    ): DataValue = resume(Position(type, value, ValueLocation.of(PREPARED_ROOT, path)), context, findings)
+
+    private fun resume(
+        position: Position,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
     ): DataValue {
-        if (value == DataValue.UNFILLED || value == DataValue.NULL) return value
-        val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: type
-        val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return value
-        val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-        val resumed =
-            when (val representation = checked.schema.representation) {
-                is ResolvedRepresentation.RecordWrapper -> {
-                    val record = payload as? DataValue.RecordWrapper ?: return value
-                    if (record.fields.any { supplied -> checked.schema.fields.none { it.key == supplied.name } }) {
-                        findings +=
-                            InitializationDiagnostic(
-                                field = null,
-                                code = "unknown_field",
-                                message = "The continuation contains an undeclared field.",
-                                relativePath = path,
-                            )
-                        return value
-                    }
-                    val prepared = prepareRecordFields(checked, record.value.fieldMap, context, path)
-                    findings += prepared.findings
-                    DataValue.record(prepared.fields)
+        val value = position.value
+        val rebuilt =
+            when (val opened = catalog.open(position)) {
+                is Opened.Record -> {
+                    resumeRecord(opened, context, findings) ?: return value
                 }
 
-                is ResolvedRepresentation.SequenceWrapper -> {
-                    when (payload) {
-                        is DataValue.ListValueWrapper -> {
-                            DataValue.listValue(
-                                payload.items.map {
-                                    it.copy(
-                                        value = resumeValue(representation.value.item, it.value, context, findings, path.item(it.id)),
-                                    )
-                                },
-                            )
-                        }
-
-                        is DataValue.SetValueWrapper -> {
-                            DataValue.setValue(
-                                payload.items.map {
-                                    it.copy(
-                                        value = resumeValue(representation.value.item, it.value, context, findings, path.item(it.id)),
-                                    )
-                                },
-                            )
-                        }
-
-                        else -> {
-                            payload
-                        }
-                    }
+                is Opened.Items -> {
+                    val items = opened.items.map { it.copy(value = resume(opened.item(it), context, findings)) }
+                    if (opened.stored == CollectionKind.SET) DataValue.setValue(items) else DataValue.listValue(items)
                 }
 
-                is ResolvedRepresentation.MappingWrapper -> {
-                    when (payload) {
-                        is DataValue.MapValueWrapper -> {
-                            DataValue.mapValue(
-                                payload.rows.map { row ->
-                                    row.copy(
-                                        key =
-                                            resumeValue(
-                                                representation.value.key,
-                                                row.key,
-                                                context,
-                                                findings,
-                                                path.item(row.id).append(PathSegment.MAP_KEY),
-                                            ),
-                                        value =
-                                            resumeValue(
-                                                representation.value.value,
-                                                row.value,
-                                                context,
-                                                findings,
-                                                path.item(row.id).append(PathSegment.MAP_VALUE),
-                                            ),
-                                    )
-                                },
-                            )
-                        }
-
-                        else -> {
-                            payload
-                        }
-                    }
-                }
-
-                is ResolvedRepresentation.ScalarWrapper,
-                is ResolvedRepresentation.LinkWrapper,
-                -> {
-                    payload
+                is Opened.Mapping -> {
+                    DataValue.mapValue(
+                        opened.rows.map { row ->
+                            row.copy(key = resume(opened.key(row), context, findings), value = resume(opened.value(row), context, findings))
+                        },
+                    )
                 }
 
                 else -> {
-                    unknownVariant(representation)
+                    return value
                 }
             }
-        return if (value is DataValue.NamedWrapper) DataValue.named(value.actualType, resumed) else resumed
+        return if (value is DataValue.NamedWrapper) DataValue.named(value.actualType, rebuilt) else rebuilt
+    }
+
+    /** The record [opened] prepared again by its own type, or null when it holds a field that type does not declare. */
+    private fun resumeRecord(
+        opened: Opened.Record,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
+    ): DataValue? {
+        val path = opened.position.at.path
+        val record = opened.record
+        if (record.fields.any { supplied -> opened.fields.none { it.key == supplied.name } }) {
+            findings +=
+                InitializationDiagnostic(
+                    field = null,
+                    code = "unknown_field",
+                    message = "The continuation contains an undeclared field.",
+                    relativePath = path,
+                )
+            return null
+        }
+        val checked = (catalog.resolve(opened.position.actual) as? Resolution.Ready)?.value ?: return null
+        val prepared = prepareRecordFields(checked, record.value.fieldMap, context, path)
+        findings += prepared.findings
+        return DataValue.record(prepared.fields)
     }
 
     fun prepareNow(request: ValuePreparationRequest): PreparedValue = evaluate(request, DefaultInitializationContext())
