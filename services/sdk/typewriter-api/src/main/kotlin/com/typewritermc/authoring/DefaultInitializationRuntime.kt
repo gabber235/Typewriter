@@ -110,14 +110,26 @@ class DefaultInitializationRuntime(
                 requiredInputs = requirements,
                 findings = prepared.findings,
             )
-        val expected =
+        // A prepared record is the payload of its complete type, so it is admitted as a value of that type.
+        val admitted =
             when (val target = request.target) {
-                is PreparationTarget.ValueWrapper -> target.value
-                is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
-                else -> unknownVariant(target)
+                is PreparationTarget.ValueWrapper -> {
+                    target.value to prepared.content.portableValue()
+                }
+
+                is PreparationTarget.RecordWrapper -> {
+                    completeUse(target.value)?.let {
+                        it.use to
+                            DataValue.named(it, prepared.content.portableValue())
+                    }
+                }
+
+                else -> {
+                    unknownVariant(target)
+                }
             }
         val failed =
-            context.unavailable || expected == null || !admissibleInput(expected, prepared.content.portableValue()) ||
+            context.unavailable || admitted == null || !admissibleInput(admitted.first, admitted.second) ||
                 request.catalog != catalog.generation || requirements.any { catalog.resolve(it.expected) is Resolution.Invalid }
         return when {
             failed -> PrepareValueResult.UnavailableErrorWrapper(draft)
@@ -175,66 +187,67 @@ class DefaultInitializationRuntime(
         return null
     }
 
+    /**
+     * Whether [value] may stand at [expected] in a preparation: fit's verdict at every position, except that unfilled
+     * is allowed anywhere and a record must be instantiable. A set holding the same value twice or a map holding the
+     * same key twice is left to fit.
+     */
     private fun admissibleInput(
         expected: TypeUse,
         value: DataValue,
-        depth: Int = 0,
-    ): Boolean {
-        if (depth > MAX_DEFAULT_DEPTH) return false
-        if (value == DataValue.UNFILLED) return true
-        if (expected is TypeUse.NullableWrapper) {
-            if (value == DataValue.NULL) return true
-            return admissibleInput(expected.value.value, value, depth + 1)
-        }
-        val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: expected
-        if (!catalog.isReadableAs(actual, expected)) return false
-        val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return false
-        val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-        if (payload == DataValue.UNFILLED) return true
-        return when (val representation = checked.schema.representation) {
-            is ResolvedRepresentation.RecordWrapper -> {
-                val record = payload as? DataValue.RecordWrapper ?: return false
-                if (!checked.schema.representation.isInstantiable()) return false
-                record.fields.all { supplied ->
-                    val field = representation.value.fields.singleOrNull { it.key == supplied.name }
-                    field != null && admissibleInput(field.type, supplied.value, depth + 1)
-                }
+    ): Boolean = admissible(Position(expected, value, ValueLocation.of(PREPARED_ROOT)))
+
+    private fun admissible(position: Position): Boolean {
+        if (position.value == DataValue.UNFILLED) return true
+        val opened = catalog.open(position)
+        if (opened.standing != Standing.Fits) return false
+        return when (opened) {
+            is Opened.Null, is Opened.Unfilled -> {
+                true
             }
 
-            is ResolvedRepresentation.SequenceWrapper -> {
-                val items =
-                    when (representation.value.kind) {
-                        CollectionKind.LIST -> (payload as? DataValue.ListValueWrapper)?.items
-                        CollectionKind.SET -> (payload as? DataValue.SetValueWrapper)?.items
-                        else -> unknownVariant(representation.value.kind)
-                    } ?: return false
-                items.map { it.id }.toSet().size == items.size &&
-                    items.all { admissibleInput(representation.value.item, it.value, depth + 1) }
+            is Opened.Record -> {
+                admissibleRecord(opened)
             }
 
-            is ResolvedRepresentation.MappingWrapper -> {
-                val rows = (payload as? DataValue.MapValueWrapper)?.rows ?: return false
-                rows.map { it.id }.toSet().size == rows.size &&
-                    rows.all {
-                        admissibleInput(representation.value.key, it.key, depth + 1) &&
-                            admissibleInput(representation.value.value, it.value, depth + 1)
-                    }
+            is Opened.Items -> {
+                opened.stored == opened.representation.kind &&
+                    opened.items
+                        .map { it.id }
+                        .toSet()
+                        .size == opened.items.size &&
+                    opened.children.all(::admissible)
             }
 
-            is ResolvedRepresentation.ScalarWrapper,
-            is ResolvedRepresentation.LinkWrapper,
-            -> {
-                when (completeSample(expected, value)) {
-                    is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
-                    is CompletenessResult.Invalid, null -> false
-                }
+            is Opened.Mapping -> {
+                opened.rows
+                    .map { it.id }
+                    .toSet()
+                    .size == opened.rows.size && opened.children.all(::admissible)
             }
 
-            else -> {
-                unknownVariant(representation)
+            is Opened.Scalar, is Opened.Link -> {
+                admissibleLeaf(position)
+            }
+
+            is Opened.Opaque -> {
+                false
             }
         }
     }
+
+    /** An instantiable record whose every supplied field its type declares and admits. */
+    private fun admissibleRecord(opened: Opened.Record): Boolean =
+        opened.shape?.isInstantiable() == true &&
+            opened.record.fields.all { supplied -> opened.fields.any { it.key == supplied.name } } &&
+            opened.fields.filter { opened.record.field(it.key) != null }.all { admissible(opened.field(it)) }
+
+    /** A scalar or link that fit admits, finished or not. */
+    private fun admissibleLeaf(position: Position): Boolean =
+        when (completeSample(position.declared.withoutNull, position.value)) {
+            is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
+            is CompletenessResult.Invalid, null -> false
+        }
 
     private fun requiredInputs(
         target: PreparationTarget,
@@ -839,6 +852,9 @@ fun ScalarKind.authoredDefault(): DataValue =
         ScalarKind.TIMESTAMP, ScalarKind.TYPE -> DataValue.UNFILLED
         else -> unknownVariant(this)
     }
+
+/** This type without the nullable around it. */
+private val TypeUse.withoutNull: TypeUse get() = if (this is TypeUse.NullableWrapper) value.value else this
 
 private fun PreparedContent.portableValue(): DataValue =
     when (this) {
