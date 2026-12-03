@@ -1,18 +1,18 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.ValueReplacement
-import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
+import com.typewritermc.authoring.typedAt
 import com.typewritermc.authoring.writeField
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
-import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fields
 import com.typewritermc.types.items
 import com.typewritermc.types.listValue
@@ -149,9 +149,9 @@ private fun AuthoringRecord.declaredCollection(
     location: ValueLocation,
     catalog: CheckedCatalog,
 ): AuthoredCollection? {
-    val type = authoredTypeAt(location.resource, location.path, catalog).namedType() ?: return null
-    val checked = (catalog.resolve(type.use) as? Resolution.Ready)?.value ?: return null
-    val representation = checked.schema.representation as? ResolvedRepresentation.SequenceWrapper ?: return null
+    val opened = typedAt(location.resource, location.path, catalog)?.let(catalog::open) ?: return null
+    val representation = opened.shape as? ResolvedRepresentation.SequenceWrapper ?: return null
+    val type = opened.position.actual.namedType() ?: return null
     return AuthoredCollection(type, representation.value)
 }
 

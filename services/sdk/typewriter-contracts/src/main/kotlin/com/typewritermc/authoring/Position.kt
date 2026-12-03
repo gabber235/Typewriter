@@ -15,6 +15,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkResolvedRepresentation
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
@@ -99,6 +100,12 @@ sealed class Opened(
     val standing: Standing by lazy(LazyThreadSafetyMode.NONE, judge)
 
     /**
+     * Whether the value here can be read as its position's type: the type that structures it resolves and its own
+     * type, when it names one, is one the position reads. A bare value counts as readable; whether it fits is [standing]'s.
+     */
+    val readable: Boolean get() = shape != null && standing !is Standing.Foreign
+
+    /**
      * The position one step below this one on the way to [path], which lies at or below this position: the field,
      * the item, or the key or value of a map row it names next, by [shape], holding what is stored there or unfilled.
      * It builds that one position and never its siblings. Null below an [Opaque] value, when [shape] has no such part,
@@ -123,7 +130,7 @@ sealed class Opened(
     ): Position? {
         val record = (shape as? ResolvedRepresentation.RecordWrapper)?.value ?: return null
         val field = record.fields.firstOrNull { it.key == segment.value.name } ?: return null
-        return position.below(field.type, stored, position.at.append(segment))
+        return fieldBelow(field, stored)
     }
 
     /** The item [segment] names; for a map, the key or value of its row that [part] picks. */
@@ -134,24 +141,49 @@ sealed class Opened(
     ): Position? =
         when (val shape = shape) {
             is ResolvedRepresentation.SequenceWrapper -> {
-                position.below(shape.value.item, located.storedValue, position.at.append(segment))
+                itemBelow(shape.value, segment.id, located.storedValue)
             }
 
             is ResolvedRepresentation.MappingWrapper -> {
                 val row = (located as? LocatedPortableValue.Row)?.row
-                val (declared, stored) =
-                    when (part) {
-                        PathSegment.MAP_KEY -> shape.value.key to row?.key
-                        PathSegment.MAP_VALUE -> shape.value.value to row?.value
-                        else -> return null
-                    }
-                position.below(declared, stored ?: DataValue.UNFILLED, position.at.append(segment, part))
+                when (part) {
+                    PathSegment.MAP_KEY -> keyBelow(shape.value, segment.id, row?.key ?: DataValue.UNFILLED)
+                    PathSegment.MAP_VALUE -> valueBelow(shape.value, segment.id, row?.value ?: DataValue.UNFILLED)
+                    else -> null
+                }
             }
 
             else -> {
                 null
             }
         }
+
+    /** The position of [field] below this one, holding [stored]: the one place a field position is built. */
+    protected fun fieldBelow(
+        field: ResolvedField,
+        stored: DataValue,
+    ): Position = position.below(field.type, stored, position.at.field(field.key))
+
+    /** The position of item [id] of a [sequence] below this one, holding [stored]: the one place an item position is built. */
+    protected fun itemBelow(
+        sequence: SequenceResolvedRepresentation,
+        id: ItemId,
+        stored: DataValue,
+    ): Position = position.below(sequence.item, stored, position.at.item(id))
+
+    /** The position of the key of row [id] of a [mapping] below this one, holding [stored]. */
+    protected fun keyBelow(
+        mapping: MappingResolvedRepresentation,
+        id: ItemId,
+        stored: DataValue,
+    ): Position = position.below(mapping.key, stored, position.at.item(id).mapKey())
+
+    /** The position of the value of row [id] of a [mapping] below this one, holding [stored]. */
+    protected fun valueBelow(
+        mapping: MappingResolvedRepresentation,
+        id: ItemId,
+        stored: DataValue,
+    ): Position = position.below(mapping.value, stored, position.at.item(id).mapValue())
 
     /** Nothing is stored here yet: the value is unfilled, or a named value whose payload is. [shape] stays visible. */
     class Unfilled internal constructor(
@@ -207,8 +239,7 @@ sealed class Opened(
         val fields: List<ResolvedField> = representation.fields
 
         /** The position of [field], unfilled when the record does not store it. */
-        fun field(field: ResolvedField): Position =
-            position.below(field.type, record.field(field.key) ?: DataValue.UNFILLED, position.at.field(field.key))
+        fun field(field: ResolvedField): Position = fieldBelow(field, record.field(field.key) ?: DataValue.UNFILLED)
 
         override val children get() = fields.asSequence().map(::field)
     }
@@ -225,7 +256,7 @@ sealed class Opened(
         payload: DataValue,
         judge: () -> Standing,
     ) : Branch(position, ResolvedRepresentation.SequenceWrapper(representation), payload, judge) {
-        fun item(item: ListItem): Position = position.below(representation.item, item.value, position.at.item(item.id))
+        fun item(item: ListItem): Position = itemBelow(representation, item.id, item.value)
 
         override val children get() = items.asSequence().map(::item)
     }
@@ -238,9 +269,9 @@ sealed class Opened(
         payload: DataValue,
         judge: () -> Standing,
     ) : Branch(position, ResolvedRepresentation.MappingWrapper(representation), payload, judge) {
-        fun key(row: MapRow): Position = position.below(representation.key, row.key, position.at.item(row.id).mapKey())
+        fun key(row: MapRow): Position = keyBelow(representation, row.id, row.key)
 
-        fun value(row: MapRow): Position = position.below(representation.value, row.value, position.at.item(row.id).mapValue())
+        fun value(row: MapRow): Position = valueBelow(representation, row.id, row.value)
 
         override val children get() = rows.asSequence().flatMap { sequenceOf(key(it), value(it)) }
     }

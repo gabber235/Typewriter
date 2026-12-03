@@ -20,6 +20,7 @@ import com.typewritermc.authoring.locate
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.resourceIds
 import com.typewritermc.authoring.root
@@ -188,9 +189,7 @@ class CapturedAuthoringReads internal constructor(
                     "A representation read requires a named authored value.",
                     listOf(path.location),
                 ).cast()
-        if (!typeCatalog
-                .isReadableAs(named.actualType.use, path.expected)
-        ) {
+        if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
             return failed(
                 HostFailure.UnreadableValue,
                 "The authored value is not readable as the requested type.",
@@ -295,9 +294,7 @@ class CapturedAuthoringReads internal constructor(
                             "A draft binding requires a named authored value.",
                             listOf(path.location),
                         )
-                if (!typeCatalog
-                        .isReadableAs(named.actualType.use, path.expected)
-                ) {
+                if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
                     return failed(
                         HostFailure.UnreadableBinding,
                         "The authored value is not readable as the requested draft type.",
@@ -326,10 +323,7 @@ class CapturedAuthoringReads internal constructor(
                 observe(InputIdentity.Value(path.location))
                 val value = located.value
                 if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
-                val actual = Position(path.expected, value, path.location).actual
-                if (!typeCatalog
-                        .isReadableAs(actual, path.expected)
-                ) {
+                if (!typeCatalog.open(Position(path.expected, value, path.location)).readable) {
                     return failed(
                         HostFailure.UnreadableValue,
                         "The authored value is not readable as the requested type.",
@@ -455,13 +449,11 @@ class CapturedAuthoringReads internal constructor(
         located as LocatedValue.Available
         observe(InputIdentity.Value(path.location))
         if (located.value == DataValue.UNFILLED) return unavailable(path.location)
-        val actual = Position(path.expected, located.value, path.location).actual
-        if (!typeCatalog
-                .isReadableAs(actual, path.expected)
-        ) {
+        val position = Position(path.expected, located.value, path.location)
+        if (!typeCatalog.open(position).readable) {
             return failed(HostFailure.UnreadableValue, "The authored value is not readable as the requested type.", listOf(path.location))
         }
-        val checked = resolve(actual, path.location) ?: return Availability.Failed(failures.last())
+        val checked = resolve(position.actual, path.location) ?: return Availability.Failed(failures.last())
         return when (val result = checked.complete(located.value)) {
             is CompletenessResult.Complete -> {
                 Availability.Available(result.value)

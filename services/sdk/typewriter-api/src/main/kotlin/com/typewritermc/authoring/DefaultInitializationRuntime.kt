@@ -769,7 +769,7 @@ class DefaultInitializationRuntime(
     ): CompletenessResult? {
         val named = value as? DataValue.NamedWrapper
         if (named != null && named.actualType.use != expected) {
-            if (!catalog.isReadableAs(named.actualType.use, expected)) return null
+            if (!catalog.open(Position(expected, value, ValueLocation.of(PREPARED_ROOT))).readable) return null
             val actual = resolveNamed(named.actualType.use) ?: return null
             return actual.complete(value)
         }
