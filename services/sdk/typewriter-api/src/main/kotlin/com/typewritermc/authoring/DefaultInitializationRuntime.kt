@@ -91,7 +91,8 @@ class DefaultInitializationRuntime(
                 for (answer in operation.value.answers) {
                     value = (value.writeField(answer.path, answer.value) as ValueReplacement.Replaced).value
                 }
-                request = ValuePreparationRequest(catalog = draft.catalog, target = draft.target, suppliedValue = value, presets = emptyList())
+                request =
+                    ValuePreparationRequest(catalog = draft.catalog, target = draft.target, suppliedValue = value, presets = emptyList())
                 context = DefaultInitializationContext(draft.pendingDefaults.toSet(), resuming = true)
             }
 
@@ -410,19 +411,16 @@ class DefaultInitializationRuntime(
      * path no schema reaches, or whose value its position does not admit is refused with a finding.
      */
     private fun writePresets(request: ValuePreparationRequest): Presetting {
-        if (request.presets.isEmpty()) return Presetting.Written(request.suppliedValue, emptySet())
-        val at = ValueLocation.of(PREPARED_ROOT)
+        val unchanged = Presetting.Written(request.suppliedValue, emptySet())
+        if (request.presets.isEmpty()) return unchanged
         var root =
             when (val target = request.target) {
                 is PreparationTarget.ValueWrapper -> {
-                    Position(target.value, request.suppliedValue ?: DataValue.UNFILLED, at)
+                    Position(target.value, request.suppliedValue ?: DataValue.UNFILLED, ValueLocation.of(PREPARED_ROOT))
                 }
 
                 is PreparationTarget.RecordWrapper -> {
-                    // A partial selection has no type below its root yet, so no preset reaches into it.
-                    val use = completeUse(target.value)
-                    val fields = suppliedRecord(request) ?: return Presetting.Written(request.suppliedValue, emptySet())
-                    use?.let { Position(it.use, DataValue.named(it, DataValue.record(fields)), at) }
+                    recordPresetRoot(target.value, suppliedRecord(request) ?: return unchanged)
                 }
 
                 else -> {
@@ -431,41 +429,32 @@ class DefaultInitializationRuntime(
             }
         val records = linkedSetOf<ValuePath>()
         for (preset in request.presets) {
-            val path = preset.path
-            fun refused(
-                code: String,
-                message: String,
-                where: ValuePath = path,
-            ) = Presetting.Refused(InitializationDiagnostic(field = null, code = code, message = message, relativePath = where))
-
-            val unreachable = refused("preset_unreachable", "The preset addresses no field of the prepared type.")
-            if (root == null || path.segments.isEmpty() || path.segments.any { it !is PathSegment.FieldWrapper }) return unreachable
-            var position: Position = root
-            while (position.at.path.segments.size < path.segments.size) {
-                val holder = position.at.path
-                if (abstractRecord(position.declared)) {
-                    return refused(
-                        "preset_under_abstract_field",
-                        "The preset lies under a field whose type is not chosen yet.",
-                        holder,
-                    )
+            root =
+                when (val walk = writePreset(root ?: return presetUnreachable(preset.path), preset, records)) {
+                    is Presetting.Refused -> return walk
+                    is PresetWalk.Reached -> walk.root
                 }
-                val empty = position.value == DataValue.UNFILLED || position.value == DataValue.NULL
-                if (empty) {
-                    val made = emptyRecord(position.declared) ?: return unreachable
-                    root = root!!.written(holder, made)
-                    position = position.copy(value = made)
-                }
-                records += holder
-                position = catalog.open(position).toward(path) ?: return unreachable
-            }
-            if (!admissible(position.copy(value = preset.value))) {
-                return refused("preset_type_mismatch", "The preset value does not match the type of its field.")
-            }
-            root = root!!.written(path, preset.value)
         }
-        val value = checkNotNull(root).value
-        return when (request.target) {
+        return presetsWritten(request.target, checkNotNull(root).value, records)
+    }
+
+    /**
+     * The root presets are written into for a record target of [selection] holding [fields], or null when the selection
+     * is partial: a partial selection has no type below its root yet, so no preset reaches into it.
+     */
+    private fun recordPresetRoot(
+        selection: TypeSelection,
+        fields: Map<String, DataValue>,
+    ): Position? =
+        completeUse(selection)?.let { Position(it.use, DataValue.named(it, DataValue.record(fields)), ValueLocation.of(PREPARED_ROOT)) }
+
+    /** The supplied value of [target] once its presets are written into [value], with the [records] they passed through. */
+    private fun presetsWritten(
+        target: PreparationTarget,
+        value: DataValue,
+        records: Set<ValuePath>,
+    ): Presetting.Written =
+        when (target) {
             is PreparationTarget.RecordWrapper -> {
                 // The record's own fields are prepared as the target, so its root is no record to make whole.
                 Presetting.Written((value as DataValue.NamedWrapper).payload, records - ValuePath.root)
@@ -475,6 +464,59 @@ class DefaultInitializationRuntime(
                 Presetting.Written(value, records)
             }
         }
+
+    /**
+     * [root] with [preset] written at its path, adding to [records] each record the path passes through. Refuses a path
+     * that is not a chain of fields, that no schema reaches, or whose field does not admit the preset value.
+     */
+    private fun writePreset(
+        root: Position,
+        preset: InputAnswer,
+        records: MutableSet<ValuePath>,
+    ): PresetWalk {
+        val path = preset.path
+        if (path.segments.isEmpty() || path.segments.any { it !is PathSegment.FieldWrapper }) return presetUnreachable(path)
+        val reached =
+            when (val walk = walkPreset(root, path, records)) {
+                is Presetting.Refused -> return walk
+                is PresetWalk.Reached -> walk
+            }
+        if (!admissible(reached.leaf.copy(value = preset.value))) {
+            return presetRefused("preset_type_mismatch", "The preset value does not match the type of its field.", path)
+        }
+        return reached.copy(root = reached.root.written(path, preset.value))
+    }
+
+    /**
+     * Walks from [root] down to the field at [path], making each record on the way that holds nothing yet empty by the
+     * type its position declares and adding it to [records]. Refuses a record whose type is not chosen yet and a path
+     * no schema reaches.
+     */
+    private fun walkPreset(
+        root: Position,
+        path: ValuePath,
+        records: MutableSet<ValuePath>,
+    ): PresetWalk {
+        var written = root
+        var position = root
+        while (position.at.path.segments.size < path.segments.size) {
+            val holder = position.at.path
+            if (abstractRecord(position.declared)) {
+                return presetRefused(
+                    "preset_under_abstract_field",
+                    "The preset lies under a field whose type is not chosen yet.",
+                    holder,
+                )
+            }
+            if (position.value == DataValue.UNFILLED || position.value == DataValue.NULL) {
+                val made = emptyRecord(position.declared) ?: return presetUnreachable(path)
+                written = written.written(holder, made)
+                position = position.copy(value = made)
+            }
+            records += holder
+            position = catalog.open(position).toward(path) ?: return presetUnreachable(path)
+        }
+        return PresetWalk.Reached(root = written, leaf = position)
     }
 
     /** Whether [declared] is a record no value can be made of without choosing a type, such as a sealed interface. */
@@ -924,8 +966,26 @@ private sealed interface Presetting {
 
     data class Refused(
         val finding: InitializationDiagnostic,
-    ) : Presetting
+    ) : Presetting,
+        PresetWalk
 }
+
+/** How far one preset got: refused, or reached its field with [root] holding every record made on the way. */
+private sealed interface PresetWalk {
+    data class Reached(
+        val root: Position,
+        val leaf: Position,
+    ) : PresetWalk
+}
+
+private fun presetRefused(
+    code: String,
+    message: String,
+    where: ValuePath,
+) = Presetting.Refused(InitializationDiagnostic(field = null, code = code, message = message, relativePath = where))
+
+private fun presetUnreachable(path: ValuePath) =
+    presetRefused("preset_unreachable", "The preset addresses no field of the prepared type.", path)
 
 private data class RecordPreparation(
     val fields: Map<String, DataValue>,
@@ -950,6 +1010,7 @@ private class DefaultInitializationContext(
 
     /** Whether the supplied value at [path] is prepared again by its type instead of kept as supplied. */
     fun rebuilds(path: ValuePath): Boolean = resuming || path in presetRecords
+
     private val stack = mutableListOf<TypeUse>()
 
     fun enter(use: TypeUse): DefaultEntry {

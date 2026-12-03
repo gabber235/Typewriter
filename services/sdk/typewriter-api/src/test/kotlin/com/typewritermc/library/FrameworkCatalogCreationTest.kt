@@ -95,13 +95,13 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValuePath
-import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 import java.lang.reflect.Modifier
 import java.math.BigInteger
 import java.util.Collections
 import kotlin.reflect.KClass
 import skirout.editor.v1.expression.ExpressionNode as WireExpressionNode
 import skirout.editor.v1.type_catalog.PathSegment as WirePathSegment
+import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 
 val FrameworkCatalogCreationTest by testSuite {
     test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {

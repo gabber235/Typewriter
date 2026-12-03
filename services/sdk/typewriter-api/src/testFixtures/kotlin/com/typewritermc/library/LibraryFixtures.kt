@@ -90,6 +90,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.action.EditorAction
 import skirout.editor.v1.catalog.DeclarationStatus
 import skirout.editor.v1.catalog.EditorCatalog
+import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.PreparedValue
@@ -98,7 +99,6 @@ import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.PresentationTarget
 import skirout.editor.v1.catalog.RelationDeletePolicy
-import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.presentation.GraphDirection
 import skirout.editor.v1.presentation.PresentationElement
