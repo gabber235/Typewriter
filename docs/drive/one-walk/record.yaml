@@ -61,7 +61,13 @@ decided:
       the four walks a second sweep found (admissibleInput and resumeValue in DefaultInitializationRuntime, fitsShape in
       CatalogPortableTypes, the counterpart insert in AuthoringPlanningSession) move onto open in this PR
   - id: share-counting-catalog
-    what: realm tests depend on the contracts test fixtures, so CountingCatalog exists once
+    what: >-
+      realm test fixtures depend on the contracts test fixtures, so CountingCatalog exists once (testFixturesImplementation,
+      since its user PlanningFixtures is a test fixture)
+  - id: preparation-agrees-with-fit
+    what: >-
+      admissibleInput moves onto open; at a formula typed position preparation accepts what fit accepts (a named formula),
+      fixing today's disagreement
 
   - id: binds-own-pr
     what: >-
@@ -78,4 +84,4 @@ slices:
     tests: []
     status: building
 
-next: the build agent moves the four remaining walks onto open and shares CountingCatalog; then a fresh review
+next: the build agent moves admissibleInput onto open test first; then a fresh review
