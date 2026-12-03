@@ -393,6 +393,7 @@ class DefaultInitializationRuntime(
 
                 is Presetting.Written -> {
                     context.presetRecords = presetting.records
+                    context.presetMade += presetting.made
                     request.copy(suppliedValue = presetting.supplied, presets = emptyList())
                 }
             }
@@ -406,12 +407,14 @@ class DefaultInitializationRuntime(
     /**
      * The supplied value of [request] with each preset written at its path the way a resume answer is, and the paths of
      * the records the presets were written into, which preparation then makes whole by their types. A record a path
-     * passes through that holds nothing yet is made empty by the type its position declares. The first preset that
+     * passes through that holds nothing yet is made empty by the type its position declares, and its path is kept apart:
+     * preparation places what was written into it into the value the containing record's constructor default gives
+     * that field, when the record has one. The first preset that
      * passes through a field whose declared type is a record no value can be made of without choosing a type, whose
      * path no schema reaches, or whose value its position does not admit is refused with a finding.
      */
     private fun writePresets(request: ValuePreparationRequest): Presetting {
-        val unchanged = Presetting.Written(request.suppliedValue, emptySet())
+        val unchanged = Presetting.Written(request.suppliedValue, emptySet(), emptySet())
         if (request.presets.isEmpty()) return unchanged
         var root =
             when (val target = request.target) {
@@ -427,7 +430,7 @@ class DefaultInitializationRuntime(
                     unknownVariant(target)
                 }
             }
-        val records = linkedSetOf<ValuePath>()
+        val records = PresetRecords()
         for (preset in request.presets) {
             root =
                 when (val walk = writePreset(root ?: return presetUnreachable(preset.path), preset, records)) {
@@ -452,16 +455,16 @@ class DefaultInitializationRuntime(
     private fun presetsWritten(
         target: PreparationTarget,
         value: DataValue,
-        records: Set<ValuePath>,
+        records: PresetRecords,
     ): Presetting.Written =
         when (target) {
             is PreparationTarget.RecordWrapper -> {
                 // The record's own fields are prepared as the target, so its root is no record to make whole.
-                Presetting.Written((value as DataValue.NamedWrapper).payload, records - ValuePath.root)
+                Presetting.Written((value as DataValue.NamedWrapper).payload, records.passed - ValuePath.root, records.made)
             }
 
             else -> {
-                Presetting.Written(value, records)
+                Presetting.Written(value, records.passed, records.made)
             }
         }
 
@@ -472,7 +475,7 @@ class DefaultInitializationRuntime(
     private fun writePreset(
         root: Position,
         preset: InputAnswer,
-        records: MutableSet<ValuePath>,
+        records: PresetRecords,
     ): PresetWalk {
         val path = preset.path
         if (path.segments.isEmpty() || path.segments.any { it !is PathSegment.FieldWrapper }) return presetUnreachable(path)
@@ -488,14 +491,14 @@ class DefaultInitializationRuntime(
     }
 
     /**
-     * Walks from [root] down to the field at [path], making each record on the way that holds nothing yet empty by its
-     * type and adding it to [records]. Refuses an empty record whose declared type is not chosen
-     * yet and a path no schema reaches.
+     * Walks from [root] down to the field at [path], adding each record on the way to [records] and making each that
+     * holds nothing yet empty by its type. Refuses an empty record whose declared type is not chosen yet and a path no
+     * schema reaches.
      */
     private fun walkPreset(
         root: Position,
         path: ValuePath,
-        records: MutableSet<ValuePath>,
+        records: PresetRecords,
     ): PresetWalk {
         var written = root
         var position = root
@@ -513,6 +516,7 @@ class DefaultInitializationRuntime(
                         }
                         val made = emptyRecord(position.actual, stored.shape) ?: return presetUnreachable(path)
                         written = written.written(holder, made)
+                        records.made += holder
                         catalog.open(position.copy(value = made))
                     }
 
@@ -520,7 +524,7 @@ class DefaultInitializationRuntime(
                         stored
                     }
                 }
-            records += holder
+            records.passed += holder
             position = opened.toward(path) ?: return presetUnreachable(path)
         }
         return PresetWalk.Reached(root = written, leaf = position)
@@ -611,9 +615,10 @@ class DefaultInitializationRuntime(
         val findings = mutableListOf<InitializationDiagnostic>()
         val blockers = mutableListOf<InitializationDiagnostic>()
         val defaulted = bindings.defaultedFields(checked)
+        // A record presets were written into from nothing is omitted too, so its default is sampled to hold them.
         val omitted =
             checked.schema.fields.filter { field ->
-                (field.key !in suppliedFields || path.field(field.key) in context.pending) &&
+                (field.key !in suppliedFields || path.field(field.key) in context.pending || path.field(field.key) in context.presetMade) &&
                     FieldOwner(definition = field.declarationOwner, name = field.key) in defaulted
             }
         checked.schema.fields.forEach { field ->
@@ -705,10 +710,56 @@ class DefaultInitializationRuntime(
         val captured = (capture as? CaptureResult.Captured)?.values.orEmpty()
         omitted.forEach { field ->
             val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
+            val fieldPath = path.field(field.key)
+            val presetsMade = suppliedFields[field.key]?.takeIf { fieldPath in context.presetMade }
+            if (presetsMade != null) {
+                val fieldFindings = mutableListOf<InitializationDiagnostic>()
+                fields[field.key] = presetInto(field.type, captured[owner], presetsMade, context, fieldFindings, fieldPath)
+                findings += fieldFindings.map { it.prepend(PathSegment.createField(name = field.key)) }
+                return@forEach
+            }
             fields[field.key] = captured[owner] ?: DataValue.UNFILLED
-            if (owner !in captured) context.deferred += path.field(field.key)
+            if (owner !in captured) context.deferred += fieldPath
         }
         return RecordPreparation(fields, findings.distinct())
+    }
+
+    /**
+     * The field at [path] whose record presets were written into from nothing, [made]: what was written lands in
+     * [default], the value the containing record's constructor default gives the field, and the result is prepared
+     * again by its type. Without such a value, or while it waits for an unfinished input, the field's type supplies
+     * the other fields.
+     */
+    private fun presetInto(
+        type: TypeUse,
+        default: DataValue?,
+        made: DataValue,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
+        path: ValuePath,
+    ): DataValue = resumeValue(type, default?.holding(made, path, context) ?: made, context, findings, path)
+
+    /**
+     * This record, a constructor default, with the fields of [made] written into it, or [made] when this is no record.
+     * A field below that was made from nothing too lands in the record this default holds there, and every record made
+     * from nothing that now lands in this default leaves [DefaultInitializationContext.presetMade], so no inner default
+     * replaces what the outer one chose.
+     */
+    private fun DataValue.holding(
+        made: DataValue,
+        path: ValuePath,
+        context: DefaultInitializationContext,
+    ): DataValue {
+        val named = this as? DataValue.NamedWrapper ?: return made
+        val base = (named.payload as? DataValue.RecordWrapper)?.value?.fieldMap ?: return made
+        val written = ((made as? DataValue.NamedWrapper)?.payload as? DataValue.RecordWrapper)?.value?.fieldMap ?: return made
+        context.presetMade -= path
+        val fields = base.toMutableMap()
+        written.forEach { (name, value) ->
+            val below = path.field(name)
+            fields[name] = if (below in context.presetMade) base[name]?.holding(value, below, context) ?: value else value
+        }
+        return DataValue.named(named.actualType, DataValue.record(fields))
     }
 
     private fun preparePartial(
@@ -964,12 +1015,19 @@ private sealed interface Presetting {
     data class Written(
         val supplied: DataValue?,
         val records: Set<ValuePath>,
+        val made: Set<ValuePath>,
     ) : Presetting
 
     data class Refused(
         val finding: InitializationDiagnostic,
     ) : Presetting,
         PresetWalk
+}
+
+/** The records presets pass through, and among them those [made] from nothing on the way. */
+private class PresetRecords {
+    val passed = linkedSetOf<ValuePath>()
+    val made = linkedSetOf<ValuePath>()
 }
 
 /** How far one preset got: refused, or reached its field with [root] holding every record made on the way. */
@@ -1009,6 +1067,12 @@ private class DefaultInitializationContext(
 
     /** The records presets were written into; each is prepared again by its own type, as a resumed value is. */
     var presetRecords: Set<ValuePath> = emptySet()
+
+    /**
+     * The records among [presetRecords] that held nothing before the presets; each takes the value its containing
+     * record's constructor default gives its field as the base for what was written, when there is one.
+     */
+    val presetMade = linkedSetOf<ValuePath>()
 
     /** Whether the supplied value at [path] is prepared again by its type instead of kept as supplied. */
     fun rebuilds(path: ValuePath): Boolean = resuming || path in presetRecords

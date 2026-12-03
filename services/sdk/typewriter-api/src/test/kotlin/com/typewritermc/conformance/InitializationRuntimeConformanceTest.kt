@@ -131,6 +131,24 @@ val InitializationRuntimeConformanceTest by testSuite {
                 ),
         )
 
+    val defaultingParentId = TypeDefinitionId.qualified("test", "DefaultingParent")
+
+    val defaultingChildOwner = FieldOwner(definition = defaultingParentId, name = "child")
+
+    /** A record whose constructor defaults its [childDefinition] field, as `child: Child = Child("from parent", 50)`. */
+    val defaultingParentDefinition =
+        TypeDefinition.partial(
+            id = defaultingParentId,
+            representation =
+                RepresentationTemplate.createRecord(
+                    fields =
+                        listOf(
+                            FieldDeclaration.partial(owner = defaultingChildOwner, type = childId.template(), hasConstructorDefault = true),
+                        ),
+                    form = RecordForm.CONCRETE,
+                ),
+        )
+
     test("complete supplied values pass through without record synthesis") {
         val generation = CatalogGeneration(value = "complete supplied value")
         val catalog = DefaultCheckedCatalog(generation, emptyList())
@@ -530,7 +548,9 @@ val InitializationRuntimeConformanceTest by testSuite {
                     generation,
                     TypeSelection.of(parentId.namedUse()),
                     emptyMap(),
-                    listOf(InputAnswer(path = ValuePath.root.field("child").field("required"), value = DataValue.StringValueWrapper("preset"))),
+                    listOf(
+                        InputAnswer(path = ValuePath.root.field("child").field("required"), value = DataValue.StringValueWrapper("preset")),
+                    ),
                 ),
             )
 
@@ -546,6 +566,200 @@ val InitializationRuntimeConformanceTest by testSuite {
                 ),
             )
         prepared.findings shouldBe emptyList()
+    }
+
+    test("a preset under an empty field lands in the value its record's constructor default gives that field") {
+        val generation = CatalogGeneration(value = "preset into a container default")
+        val catalog = DefaultCheckedCatalog(generation, listOf(childDefinition, defaultingParentDefinition))
+        val containerDefault =
+            DataValue.named(
+                childId.namedUse(),
+                DataValue.record(
+                    mapOf(
+                        "required" to DataValue.StringValueWrapper("from parent"),
+                        "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(50)),
+                    ),
+                ),
+            )
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(
+                    PlanFactory(SamplingPlan(defaultingChildOwner, containerDefault), defaultingParentId),
+                    PlanFactory(SamplingPlan(CHILD_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(7))), childId),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(defaultingParentId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(path = ValuePath.root.field("child").field("required"), value = DataValue.StringValueWrapper("preset")),
+                    ),
+                ),
+            )
+
+        prepared.findings shouldBe emptyList()
+        prepared.record.fieldMap.getValue("child") shouldBe
+            DataValue.named(
+                childId.namedUse(),
+                DataValue.record(
+                    mapOf(
+                        "required" to DataValue.StringValueWrapper("preset"),
+                        "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(50)),
+                    ),
+                ),
+            )
+    }
+
+    test("a preset two empty records deep lands in the constructor default of the record that holds the deeper one") {
+        val generation = CatalogGeneration(value = "preset into a nested container default")
+        val outerId = TypeDefinitionId.qualified("test", "Outer")
+        val outerDefinition =
+            TypeDefinition.partial(
+                id = outerId,
+                representation =
+                    RepresentationTemplate.createRecord(
+                        fields =
+                            listOf(
+                                FieldDeclaration.partial(
+                                    owner = FieldOwner(definition = outerId, name = "inner"),
+                                    type = defaultingParentId.template(),
+                                ),
+                            ),
+                        form = RecordForm.CONCRETE,
+                    ),
+            )
+        val catalog = DefaultCheckedCatalog(generation, listOf(childDefinition, defaultingParentDefinition, outerDefinition))
+        val containerDefault =
+            DataValue.named(
+                childId.namedUse(),
+                DataValue.record(
+                    mapOf(
+                        "required" to DataValue.StringValueWrapper("from parent"),
+                        "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(50)),
+                    ),
+                ),
+            )
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(
+                    PlanFactory(SamplingPlan(defaultingChildOwner, containerDefault), defaultingParentId),
+                    PlanFactory(SamplingPlan(CHILD_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(7))), childId),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(outerId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(
+                            path =
+                                ValuePath.root
+                                    .field("inner")
+                                    .field("child")
+                                    .field("required"),
+                            value = DataValue.StringValueWrapper("preset"),
+                        ),
+                    ),
+                ),
+            )
+
+        prepared.findings shouldBe emptyList()
+        prepared.record.fieldMap.getValue("inner") shouldBe
+            DataValue.named(
+                defaultingParentId.namedUse(),
+                DataValue.record(
+                    mapOf(
+                        "child" to
+                            DataValue.named(
+                                childId.namedUse(),
+                                DataValue.record(
+                                    mapOf(
+                                        "required" to DataValue.StringValueWrapper("preset"),
+                                        "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(50)),
+                                    ),
+                                ),
+                            ),
+                    ),
+                ),
+            )
+    }
+
+    test("a preset under a field whose constructor default waits for an unfinished input takes the field type's defaults") {
+        val generation = CatalogGeneration(value = "preset under a waiting container default")
+        val waitingId = TypeDefinitionId.qualified("test", "WaitingParent")
+        val waitingChildOwner = FieldOwner(definition = waitingId, name = "child")
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                listOf(
+                    childDefinition,
+                    TypeDefinition.partial(
+                        id = abstractId,
+                        representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+                    ),
+                    TypeDefinition.partial(
+                        id = waitingId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields =
+                                    listOf(
+                                        FieldDeclaration.partial(
+                                            owner = FieldOwner(definition = waitingId, name = "input"),
+                                            type = abstractId.template(),
+                                        ),
+                                        FieldDeclaration.partial(
+                                            owner = waitingChildOwner,
+                                            type = childId.template(),
+                                            hasConstructorDefault = true,
+                                        ),
+                                    ),
+                                form = RecordForm.CONCRETE,
+                            ),
+                    ),
+                ),
+            )
+        val containerPlan = SamplingPlan(waitingChildOwner)
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(
+                    PlanFactory(containerPlan, waitingId),
+                    PlanFactory(SamplingPlan(CHILD_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(7))), childId),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(waitingId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(path = ValuePath.root.field("child").field("required"), value = DataValue.StringValueWrapper("preset")),
+                    ),
+                ),
+            )
+
+        containerPlan.calls shouldBe 0
+        prepared.record.fieldMap.getValue("child") shouldBe
+            DataValue.named(
+                childId.namedUse(),
+                DataValue.record(
+                    mapOf(
+                        "required" to DataValue.StringValueWrapper("preset"),
+                        "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(7)),
+                    ),
+                ),
+            )
     }
 
     test("nested initialization findings retain each occurrence path") {
