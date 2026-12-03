@@ -78,15 +78,17 @@ final class ParentFieldFixture {
   final skir.AuthoringState snapshot;
 
   /// The value the Realm prepares for [request]: a Style holding [bold],
-  /// unfilled repetitions and, when [includeItems], an empty item list.
+  /// [repetitions] (unfilled unless a preset wrote it) and, when
+  /// [includeItems], an empty item list.
   static skir.PreparedValue preparedStyle(
     skir.ValuePreparationRequest request, {
     required bool bold,
+    skir.DataValue repetitions = skir.DataValue.unfilled,
     bool includeItems = false,
   }) {
     final fields = <skir.FieldValue>[
       skir.FieldValue(name: "bold", value: skir.DataValue.wrapBoolean(bold)),
-      skir.FieldValue(name: "repetitions", value: skir.DataValue.unfilled),
+      skir.FieldValue(name: "repetitions", value: repetitions),
       if (includeItems)
         skir.FieldValue(
           name: "items",

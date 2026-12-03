@@ -130,44 +130,46 @@ void main() {
     },
   );
 
-  test("a nested create preset reaches creation as its path and value, so the "
-      "Realm makes the records on the way by their types", () async {
-    final document = realmDocument();
-    final created = <List<skir.InputAnswer>>[];
-    final placementX = editorRootPath.field("placement").field("x");
+  test(
+    "a nested create preset reaches creation as its path and evaluated value",
+    () async {
+      final document = realmDocument();
+      final created = <List<skir.InputAnswer>>[];
+      final placementX = editorRootPath.field("placement").field("x");
 
-    await ResourceActionDispatcher(
-      catalog: document.catalog,
-      context: PortableInvocationContext(
-        bindings: const {},
-        catalogGeneration: document.generation,
-      ),
-      isCurrent: () => true,
-      navigate: (_, _) async {},
-      prepare: (_, _, _) async {},
-      create: (_, _, presets) async => created.add(presets),
-    ).dispatch(
-      skir.EditorAction.createCreate(
-        type: libraryType("tag"),
-        owner: null,
-        fields: [
-          skir.CreateFieldValue(
-            path: placementX,
-            value: skir.ExpressionNode.wrapLiteral(
-              skir.DataValue.wrapInteger("2"),
+      await ResourceActionDispatcher(
+        catalog: document.catalog,
+        context: PortableInvocationContext(
+          bindings: const {},
+          catalogGeneration: document.generation,
+        ),
+        isCurrent: () => true,
+        navigate: (_, _) async {},
+        prepare: (_, _, _) async {},
+        create: (_, _, presets) async => created.add(presets),
+      ).dispatch(
+        skir.EditorAction.createCreate(
+          type: libraryType("tag"),
+          owner: null,
+          fields: [
+            skir.CreateFieldValue(
+              path: placementX,
+              value: skir.ExpressionNode.wrapLiteral(
+                skir.DataValue.wrapInteger("2"),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
 
-    expect(created.single, [
-      skir.InputAnswer(
-        path: placementX,
-        value: skir.DataValue.wrapInteger("2"),
-      ),
-    ]);
-  });
+      expect(created.single, [
+        skir.InputAnswer(
+          path: placementX,
+          value: skir.DataValue.wrapInteger("2"),
+        ),
+      ]);
+    },
+  );
 
   testWidgets("a new Book joins the single Library without asking", (
     tester,
