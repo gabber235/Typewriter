@@ -5,13 +5,21 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.with
 import com.typewritermc.checking.CheckInput
+import com.typewritermc.configuration.field
+import com.typewritermc.discovery.GeneratedProviderKind
+import com.typewritermc.discovery.GeneratedTypeProvider
+import com.typewritermc.formula.FormulaReferenceDefinition
 import com.typewritermc.realm.authoring.INT_USE
 import com.typewritermc.realm.authoring.LIST_USE
 import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.listItemAt
 import com.typewritermc.realm.authoring.record
+import com.typewritermc.testkit.generatedProviders
+import com.typewritermc.types.FORMULA_USE
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.fields
+import com.typewritermc.types.functionTemplate
 import com.typewritermc.types.integer
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.listValue
@@ -19,7 +27,9 @@ import com.typewritermc.types.mapValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.qualified
+import com.typewritermc.types.record
 import com.typewritermc.types.template
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.checking.CheckOutcome
@@ -35,6 +45,7 @@ import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RecordForm
+import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.RuleId
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -166,4 +177,50 @@ val RealmCheckInputsTest by testSuite {
             CheckOutcome.IncompleteWrapper("check occurrence tuple limit exceeded")
         result.findings.map { it.primary } shouldBe listOf(listItemAt(RESOURCE, "numbers", "a"))
     }
+
+    test("a check input typed as a function reads the stored formula there") {
+        val levelToInt = functionTemplate(parameters = listOf("level" to intKind.template), result = intKind.template)
+        val root =
+            TypeDefinition.partial(
+                id = TEST_TYPE,
+                representation =
+                    RepresentationTemplate.createRecord(
+                        fields = listOf(FieldDeclaration.partial(owner = FieldOwner(definition = TEST_TYPE, name = "rule"), type = levelToInt)),
+                        form = RecordForm.CONCRETE,
+                    ),
+            )
+        val formula =
+            DataValue.named(
+                FORMULA_USE,
+                DataValue.record(
+                    "source" to DataValue.StringValueWrapper("level * 2"),
+                    "references" to
+                        DataValue.named(
+                            StandardTypes.list.namedUse(listOf(FormulaReferenceDefinition.id.use())),
+                            DataValue.listValue(emptyList()),
+                        ),
+                ),
+            )
+        val read = mutableListOf<DataValue>()
+        val recipe =
+            recipe(
+                listOf(CheckInput(TEST_TYPE, RelativeFieldPattern(segments = listOf(FieldPatternSegment.field("rule"))), levelToInt)),
+                predicate(listOf(levelToInt)) { values ->
+                    read += values.single().value
+                    true
+                },
+            )
+        val definitions =
+            StandardTypes.definitions +
+                generatedProviders<GeneratedTypeProvider>(GeneratedProviderKind.Type)
+                    .map(GeneratedTypeProvider::definition)
+                    .filter { it.id != TEST_TYPE }
+                    .distinctBy(TypeDefinition::id) + root
+
+        val (result) = evaluate(recipe, AuthoringRecord.of(TypeSelection.of(TEST_TYPE.namedUse()), mapOf("rule" to formula)), definitions = definitions)
+
+        result.outcome shouldBe CheckOutcome.FINISHED
+        read shouldBe listOf(formula)
+    }
 }
+
