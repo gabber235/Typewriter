@@ -10,7 +10,7 @@ context: >-
 
 pieces:
   - id: one-walk
-    status: figuring-out
+    status: done
     open: >-
       what the one schema walk over a stored value is, so fit, evaluation, formula sites, link slots (all, and along one
       path) and link evidence all read through it; ResourceValueMapper.kt holds three walks of its own (slotsBelow,
@@ -81,7 +81,7 @@ slices:
     tests: [PositionTest (path read cost), LinkSlotTest]
     status: done
   - id: four-more-walks
-    tests: []
-    status: building
+    tests: [FunctionTypeTest (preparation takes for a function input exactly the formula fit admits there)]
+    status: done
 
-next: the build agent moves admissibleInput onto open test first; then a fresh review
+next: review round 1 by a fresh delegate
