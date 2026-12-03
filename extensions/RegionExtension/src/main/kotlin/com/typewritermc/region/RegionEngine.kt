@@ -21,7 +21,7 @@ import com.typewritermc.region.data.RegionDefinition
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.buildShapeOrNull
 import com.typewritermc.region.data.describeInLog
-import com.typewritermc.region.data.hasConstPlacement
+import com.typewritermc.region.data.isShared
 import com.typewritermc.region.handler.LazyInsideQueryHandler
 import com.typewritermc.region.handler.RegionHandler
 import com.typewritermc.region.tracker.PlayerBody
@@ -251,7 +251,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      */
     fun observe(data: RegionData, viewer: Player?, handler: RegionHandler): Subscription? {
         val definition = data.resolveDefinition() ?: return null
-        val shared = definition.hasConstPlacement
+        val shared = definition.isShared
         if (!shared && viewer == null) return null
 
         val key = TrackerKey(definition, if (shared) null else viewer?.uniqueId)
@@ -335,7 +335,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      */
     fun query(data: RegionData, viewer: Player): RegionTracker? {
         val definition = data.resolveDefinition() ?: return null
-        val shared = definition.hasConstPlacement
+        val shared = definition.isShared
         val key = TrackerKey(definition, if (shared) null else viewer.uniqueId)
 
         trackers[key]?.let { return it }
@@ -360,7 +360,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      */
     fun registeredTracker(data: RegionData, viewer: Player): RegionTracker? {
         val definition = data.resolveDefinition() ?: return null
-        val shared = definition.hasConstPlacement
+        val shared = definition.isShared
         return trackers[TrackerKey(definition, if (shared) null else viewer.uniqueId)]
     }
 

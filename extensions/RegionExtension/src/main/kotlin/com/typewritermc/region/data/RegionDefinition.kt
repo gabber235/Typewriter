@@ -1,7 +1,9 @@
 package com.typewritermc.region.data
 
+import com.typewritermc.core.entries.Ref
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
 import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.entry.entries.Var
 import com.typewritermc.engine.paper.entry.entries.get
@@ -25,6 +27,10 @@ import com.typewritermc.region.shape.Shape
  * [refreshRateTicks] is not a [Var] because changing it at runtime would break the
  * scheduler's ordering. To slow a region down conditionally, gate the handlers with a
  * `Var<Boolean>` instead.
+ *
+ * When [carriers] is set, every player in that audience carries their own copy of the region,
+ * placed from their point of view. [includeCarrier] decides whether a carrier counts as inside
+ * their own copy.
  */
 interface RegionDefinition {
     val origin: Var<Position>
@@ -34,6 +40,8 @@ interface RegionDefinition {
     val roll: Var<Float>
     val rotateWithOrigin: Boolean
     val refreshRateTicks: Int
+    val carriers: Ref<out AudienceEntry>
+    val includeCarrier: Boolean
     val color: Color
     fun buildShape(): Shape
 }
@@ -95,3 +103,14 @@ fun RegionDefinition.describeInLog(): String {
  */
 val RegionDefinition.hasConstPlacement: Boolean
     get() = origin is ConstVar && offset is ConstVar && yaw is ConstVar && pitch is ConstVar && roll is ConstVar
+
+/** `true` when the definition has [RegionDefinition.carriers], so each carrier gets a copy of their own. */
+val RegionDefinition.isCarried: Boolean
+    get() = carriers.isSet
+
+/**
+ * `true` when one tracker serves every subscriber: the placement is constant and no carrier
+ * has a copy of its own.
+ */
+val RegionDefinition.isShared: Boolean
+    get() = hasConstPlacement && !isCarried

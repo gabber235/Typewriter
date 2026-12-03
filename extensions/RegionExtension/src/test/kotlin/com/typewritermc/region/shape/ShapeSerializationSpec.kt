@@ -6,6 +6,7 @@ import com.typewritermc.core.utils.point.Vector
 import com.typewritermc.engine.paper.loader.serializers.VectorSerializer
 import com.typewritermc.region.data.RegionDefinitionData
 import com.typewritermc.region.data.buildShapeOrNull
+import com.typewritermc.region.data.isCarried
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
@@ -77,5 +78,16 @@ class ShapeSerializationSpec : FunSpec({
         val inline = RegionDefinitionData(shape = gson.fromJson(json, Shape::class.java))
 
         inline.buildShapeOrNull().shouldBeNull()
+    }
+
+    test("an inline region stored without carrier fields is not carried") {
+        val json = JsonParser.parseString(
+            """{"shape":{"case":"sphere_shape","value":{"radius":5.0}},"refreshRateTicks":1}""",
+        )
+
+        val inline = gson.fromJson(json, RegionDefinitionData::class.java)
+
+        inline.isCarried shouldBe false
+        inline.includeCarrier shouldBe false
     }
 })

@@ -12,7 +12,7 @@ import com.typewritermc.engine.paper.utils.server
 import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.buildShapeOrNull
-import com.typewritermc.region.data.hasConstPlacement
+import com.typewritermc.region.data.isShared
 import com.typewritermc.region.entries.modifier.AllowanceModifierEntry
 import com.typewritermc.region.entries.modifier.BlockBreakModifierEntry
 import com.typewritermc.region.entries.modifier.BlockBreakModifierHandler
@@ -166,7 +166,7 @@ internal fun buildFlaggedRegions(entries: List<RegionDefinitionEntry>): List<Fla
             )
         }
 
-        val tracker = if (entry.hasConstPlacement) RegionTracker(null, entry).also { it.refresh() } else null
+        val tracker = if (entry.isShared) RegionTracker(null, entry).also { it.refresh() } else null
         FlaggedRegion(
             entry = entry,
             priority = entry.ref().priority,

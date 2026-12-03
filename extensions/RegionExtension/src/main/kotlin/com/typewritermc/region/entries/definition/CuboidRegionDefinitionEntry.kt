@@ -2,10 +2,12 @@ package com.typewritermc.region.entries.definition
 
 import com.typewritermc.core.books.pages.Colors
 import com.typewritermc.core.entries.Ref
+import com.typewritermc.core.entries.emptyRef
 import com.typewritermc.core.extension.annotations.*
 import com.typewritermc.core.extension.annotations.Default
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
 import com.typewritermc.engine.paper.entry.entries.Var
 import com.typewritermc.engine.paper.utils.Color
 import com.typewritermc.region.content.CuboidRegionContentMode
@@ -67,6 +69,10 @@ class CuboidRegionDefinitionEntry(
     @Help("How often a region that follows a variable re-checks where it is. Higher values cost less and lag further behind.")
     @Default("1")
     override val refreshRateTicks: Int = RegionDefaults.REFRESH_RATE_TICKS,
+    @Help(RegionDefaults.CARRIERS_HELP)
+    override val carriers: Ref<out AudienceEntry> = emptyRef(),
+    @Help(RegionDefaults.INCLUDE_CARRIER_HELP)
+    override val includeCarrier: Boolean = false,
 ) : RegionDefinitionEntry {
     override fun buildShape(): Shape = CuboidShape(halfX, halfY, halfZ)
 }
