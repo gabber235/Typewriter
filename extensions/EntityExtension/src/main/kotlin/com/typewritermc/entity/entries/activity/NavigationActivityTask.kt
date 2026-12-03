@@ -3,6 +3,7 @@ package com.typewritermc.entity.entries.activity
 import com.typewritermc.core.entries.Ref
 import com.typewritermc.core.utils.UntickedAsync
 import com.typewritermc.core.utils.launch
+import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
 import com.typewritermc.core.utils.point.distanceSquared
 import com.typewritermc.core.utils.point.distanceSquaredWeightedY
@@ -193,13 +194,24 @@ sealed interface NavigationActivityTaskState {
     }
 
     class Walking(
-        private val roadNetwork: Ref<RoadNetworkEntry>,
+        roadNetwork: Ref<RoadNetworkEntry>,
         override val edge: GPSEdge,
         startPosition: PositionProperty,
         val speed: Float,
         private val rotationLookAhead: Int = 3,
         private val stuckThreshold: Int = 60,
         private val stuckTolerance: Double = 0.01,
+        private val findPath: suspend (Position, EntityPathingCapabilities) -> PathCalculationResult =
+            { start, capabilities ->
+                findPathBetweenPosition(
+                    startPosition = start,
+                    endPosition = edge.end,
+                    capabilities = capabilities,
+                    roadNetworkRef = roadNetwork,
+                    checkIntermediateNodes = false,
+                    allowFallback = true,
+                )
+            },
     ) : NavigationActivityTaskState {
         companion object {
             private const val MIN_DISTANCE_SQUARED = 0.001
@@ -259,14 +271,7 @@ sealed interface NavigationActivityTaskState {
 
             pathCalculationJob = Dispatchers.UntickedAsync.launch {
                 val entityPosition = location.toPosition()
-                val result = findPathBetweenPosition(
-                    startPosition = entityPosition.firstWalkableLocationBelow() ?: entityPosition,
-                    endPosition = edge.end,
-                    capabilities = capabilities,
-                    roadNetworkRef = roadNetwork,
-                    checkIntermediateNodes = false,
-                    allowFallback = true,
-                )
+                val result = findPath(entityPosition.firstWalkableLocationBelow() ?: entityPosition, capabilities)
 
                 when (result) {
                     is PathCalculationResult.Success -> {
