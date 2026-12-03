@@ -15,6 +15,7 @@ import com.typewritermc.region.handler.EnterExitHandler
 import com.typewritermc.region.shape.SphereShape
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.mockk.mockk
 import org.bukkit.Location
 import org.koin.core.context.startKoin
@@ -70,6 +71,7 @@ class TrackerSubjectsSpec : FunSpec() {
             tracker.isInside(alice) shouldBe false
             tracker.hitboxDistance(alice) shouldBe null
             tracker.isInside(bob) shouldBe true
+            tracker.countInside(listOf(alice, bob)) shouldBe 1
         }
 
         test("includeCarrier makes the carrier a subject") {
@@ -83,6 +85,15 @@ class TrackerSubjectsSpec : FunSpec() {
             tracker.subjects shouldBe Subjects.ONLY_VIEWER
             tracker.carrier shouldBe null
             tracker.classifies(bob) shouldBe false
+        }
+
+        test("a viewer placed tracker still answers reads for other players") {
+            val tracker = RegionTracker(alice, carried(includeCarrier = false).copy(carriers = emptyRef()))
+            tracker.refresh()
+            tracker.classifies(bob) shouldBe false
+            tracker.isInside(bob) shouldBe true
+            tracker.hitboxDistance(bob) shouldNotBe null
+            tracker.countInside(listOf(alice, bob)) shouldBe 2
         }
 
         test("a carried tracker with constant placement is dynamic") {

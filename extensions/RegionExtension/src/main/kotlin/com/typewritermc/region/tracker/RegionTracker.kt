@@ -229,7 +229,7 @@ class RegionTracker internal constructor(
      * is the same membership check enter and exit classification uses.
      */
     fun isInside(player: Player): Boolean {
-        if (!classifies(player)) return false
+        if (isCarrierOfOwnInstance(player)) return false
         val signed = classifyHitbox(PlayerBody.of(player)) ?: return false
         return signed <= 0.0
     }
@@ -279,9 +279,12 @@ class RegionTracker internal constructor(
      * can report exactly what the handlers see.
      */
     fun hitboxDistance(player: Player): Double? {
-        if (!classifies(player)) return null
+        if (isCarrierOfOwnInstance(player)) return null
         return classifyHitbox(PlayerBody.of(player))
     }
+
+    private fun isCarrierOfOwnInstance(player: Player): Boolean =
+        subjects == Subjects.EVERYONE_BUT_VIEWER && player.uniqueId == viewer?.uniqueId
 
     /** `true` when [player] is one of the players this tracker classifies, per its [subjects]. */
     fun classifies(player: Player): Boolean = when (subjects) {
