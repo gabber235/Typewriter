@@ -1,10 +1,10 @@
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.Opened
+import com.typewritermc.authoring.Position
 import com.typewritermc.authoring.field
-import com.typewritermc.authoring.item
-import com.typewritermc.authoring.mapKey
-import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.authoring.requireValid
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
@@ -19,7 +19,6 @@ import com.typewritermc.realm.edit.Proposal
 import com.typewritermc.realm.edit.factKey
 import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.requiredExpectations
-import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution
@@ -31,7 +30,6 @@ import com.typewritermc.types.endpoint
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
 import com.typewritermc.types.items
-import com.typewritermc.types.payload
 import com.typewritermc.types.requireValid
 import com.typewritermc.types.rows
 import com.typewritermc.types.toResourceId
@@ -53,6 +51,7 @@ import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.diagnostic.DeclarationDiagnostic
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
@@ -133,7 +132,7 @@ internal class DefaultTypeArgumentOperations(
                 cleared += location
                 inspected += InputIdentity.Value(location)
             } else {
-                valueRepairs.collect(value, oldField.type, newField.type, location)
+                valueRepairs.collect(Position(oldField.type, value, location, depth = 1), newField.type)
             }
         }
         (next.value as? ResourceType.Partial)?.schema?.dependentFields.orEmpty().forEach { field ->
@@ -277,15 +276,17 @@ private class TypeChangeRepairs(
     private val inspected: MutableSet<InputIdentity>,
 ) {
     /**
-     * Collects how [value] at [at], authored as [old], becomes readable as [next]: a retag where its definition stays
-     * and its shape matches, else a repair that clears it. Every input the decision read is added to [inspected].
+     * Collects how the value at [position], authored under its old declared type, becomes readable as [next]: a retag
+     * where its definition stays and its shape matches, else a repair that clears it. The old position is opened, and
+     * each position below a retagged value is judged against the type [next]'s shape declares there. Every input the
+     * decision read is added to [inspected].
      */
     fun collect(
-        value: DataValue,
-        old: TypeUse,
+        position: Position,
         next: TypeUse,
-        at: ValueLocation,
     ) {
+        val at = position.at
+        val value = position.value
         inspected += InputIdentity.Value(at)
         if (value == DataValue.UNFILLED) return
         if (value == DataValue.NULL) {
@@ -293,78 +294,51 @@ private class TypeChangeRepairs(
             return
         }
 
-        val expected = if (next is TypeUse.NullableWrapper) next.value.value else next
-        val declaredActual = if (old is TypeUse.NullableWrapper) old.value.value else old
-        val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: declaredActual
+        val actual = position.actual.nonNullable()
         if (catalog.isReadableAs(actual, next)) return
 
-        val namedValue = value as? DataValue.NamedWrapper
-        val actualNamed = actual as? TypeUse.NamedWrapper
-        val expectedNamed = (expected as? TypeUse.NamedWrapper)?.let { catalog.heldCase(it, actualNamed) ?: it }
-        val canRetag =
-            namedValue != null &&
-                actualNamed != null &&
-                expectedNamed != null &&
-                actualNamed.value.definition == expectedNamed.value.definition
-        if (!canRetag) {
+        val actualNamed = (value as? DataValue.NamedWrapper)?.let { actual as? TypeUse.NamedWrapper }
+        val expectedNamed = (next.nonNullable() as? TypeUse.NamedWrapper)?.let { catalog.heldCase(it, actualNamed) ?: it }
+        if (actualNamed == null || expectedNamed == null || actualNamed.value.definition != expectedNamed.value.definition) {
             repairs += at
             return
         }
 
         inspected += InputIdentity.Form(at)
-        val actualType = requireNotNull(actualNamed)
-        val expectedType = requireNotNull(expectedNamed)
-        val oldResolved = catalog.resolve(actualType) as? Resolution.Ready
-        val newResolved = catalog.resolve(expectedType) as? Resolution.Ready
-        val oldRepresentation = oldResolved?.value?.schema?.representation
-        val newRepresentation = newResolved?.value?.schema?.representation
-        if (oldRepresentation == null || newRepresentation == null || oldRepresentation::class != newRepresentation::class) {
+        val opened = catalog.open(position)
+        val newShape = (catalog.resolve(expectedNamed) as? Resolution.Ready)?.value?.schema?.representation
+        val oldShape = opened.shape
+        if (oldShape == null || newShape == null || oldShape::class != newShape::class) {
             repairs += at
             return
         }
-        retags += EditIntent.createRetag(at = at, type = expectedType.value)
-        val payload = requireNotNull(namedValue).payload
+        retags += EditIntent.createRetag(at = at, type = expectedNamed.value)
         when {
-            payload is DataValue.RecordWrapper && oldRepresentation is ResolvedRepresentation.RecordWrapper &&
-                newRepresentation is ResolvedRepresentation.RecordWrapper -> {
-                val oldFields = oldRepresentation.value.fields.associateBy { it.key }
-                newRepresentation.value.fields.forEach { field ->
-                    val child = payload.field(field.key)
+            opened is Opened.Record && newShape is ResolvedRepresentation.RecordWrapper -> {
+                val oldFields = opened.fields.associateBy { it.key }
+                newShape.value.fields.forEach { field ->
                     val previous = oldFields[field.key]
-                    val childLocation = at.field(field.key)
-                    if (child == null || previous == null) {
-                        repairs += childLocation
-                        inspected += InputIdentity.Value(childLocation)
+                    if (previous == null || opened.record.field(field.key) == null) {
+                        repairs += at.field(field.key)
+                        inspected += InputIdentity.Value(at.field(field.key))
                     } else {
-                        collect(child, previous.type, field.type, childLocation)
+                        collect(opened.field(previous), field.type)
                     }
                 }
             }
 
-            payload is DataValue.ListValueWrapper && oldRepresentation is ResolvedRepresentation.SequenceWrapper &&
-                newRepresentation is ResolvedRepresentation.SequenceWrapper -> {
+            opened is Opened.Items && newShape is ResolvedRepresentation.SequenceWrapper -> {
                 inspected += InputIdentity.Membership(at)
-                inspected += InputIdentity.Order(at)
-                payload.items.forEach { item ->
-                    collect(item.value, oldRepresentation.value.item, newRepresentation.value.item, at.item(item.id))
-                }
+                if (opened.stored == CollectionKind.LIST) inspected += InputIdentity.Order(at)
+                opened.items.forEach { item -> collect(opened.item(item), newShape.value.item) }
             }
 
-            payload is DataValue.SetValueWrapper && oldRepresentation is ResolvedRepresentation.SequenceWrapper &&
-                newRepresentation is ResolvedRepresentation.SequenceWrapper -> {
-                inspected += InputIdentity.Membership(at)
-                payload.items.forEach { item ->
-                    collect(item.value, oldRepresentation.value.item, newRepresentation.value.item, at.item(item.id))
-                }
-            }
-
-            payload is DataValue.MapValueWrapper && oldRepresentation is ResolvedRepresentation.MappingWrapper &&
-                newRepresentation is ResolvedRepresentation.MappingWrapper -> {
+            opened is Opened.Mapping && newShape is ResolvedRepresentation.MappingWrapper -> {
                 inspected += InputIdentity.Membership(at)
                 inspected += InputIdentity.Order(at)
-                payload.rows.forEach { row ->
-                    collect(row.key, oldRepresentation.value.key, newRepresentation.value.key, at.item(row.id).mapKey())
-                    collect(row.value, oldRepresentation.value.value, newRepresentation.value.value, at.item(row.id).mapValue())
+                opened.rows.forEach { row ->
+                    collect(opened.key(row), newShape.value.key)
+                    collect(opened.value(row), newShape.value.value)
                 }
             }
 
@@ -374,6 +348,8 @@ private class TypeChangeRepairs(
         }
     }
 }
+
+private fun TypeUse.nonNullable(): TypeUse = if (this is TypeUse.NullableWrapper) value.value else this
 
 /**
  * The case of the closed record [expected] that a value of [actual] holds, applied to [expected]'s arguments, so a

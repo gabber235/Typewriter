@@ -1,0 +1,100 @@
+# docs/drive/one-walk/record.yaml: the working state of the one walk topic.
+goal: >-
+  merge the two walks that find a value's slot along a path (ValueWalk and slotAlong) into one; check whether binds
+  having two evaluators (DerivedTypeOf versus ViewBinds) is the same missing concept, and raise it if so
+
+context: >-
+  next topic PR onto features/v1 in the split of #580 (event core), after #591 (save judges on fork). The #591 record
+  (docs/drive/save-judges-on-fork/record.yaml, piece structurally-valid, decision no-structurally-valid) kept the two
+  walks separate and named merging them a later PR; its later list holds two-bind-evaluators
+
+pieces:
+  - id: one-walk
+    status: done
+    open: >-
+      what the one schema walk over a stored value is, so fit, evaluation, formula sites, link slots (all, and along one
+      path) and link evidence all read through it; ResourceValueMapper.kt holds three walks of its own (slotsBelow,
+      slotAlong, LinkEvidenceWalk) beside ValueWalk in ValueAdmission.kt
+    tries:
+      - id: open-cursor
+        what: >-
+          one node opening rule in contracts (open a declared type and stored value into Unfilled, Null, Leaf, Branch
+          with lazy children and one child lookup, or Opaque, with a standing against the declared type); TypedPosition,
+          the slot walks, LinkEvidenceWalk, walkPrepared and TypeChangeRepairs descent and ValueWalk all become uses of it
+        taught: >-
+          a read only survey found six walks, not two; TypedPosition is already a path cursor and slotAlong duplicates it
+          (RelationReads.accepts asks one and falls back to the other); essential differences are cost along one path,
+          the declared shape at unfilled positions, and three policies on a kept but unreadable value
+        state: picked
+        why: the maintainer picked it (2026-12-02); one place matches a type against a value, and path reads keep their cost
+        evidence: [PlanningScaleTest (type work of one link target), LinkPlacePropertyTest, TypedPositionTest:114]
+      - id: visitor-prune
+        what: add pruning to ValueVisitor and run the slot readers as visitors of ValueWalk
+        state: dropped
+        why: a path read still builds sibling maps, unfilled shapes and the misfit choice do not fit a fold, and TypedPosition stays a second walk
+      - id: slotnode-general
+        what: make SlotNode the general tree in realm and rebuild ValueWalk on it
+        state: dropped
+        why: fit lives in contracts and the SDK uses it; wrong layer
+  - id: bind-evaluators
+    status: done
+    open: >-
+      whether DerivedTypeOf (query graph) and ViewBinds (outside it) in BindRuns.kt are the same missing concept as the
+      walks, or a separate one
+    tries:
+      - id: answer-from-view-graph
+        what: >-
+          one evaluator (boundType) exists; ViewBinds doubles the graph's memo, loop answer and evidence for readers
+          outside the graph; an outside reader taking a query answer with its Fact reads (as graphLinks already does)
+          would delete it
+        taught: separate concept from the walks; staged views without a graph and the 0 computed gates are the risks
+        state: picked
+        why: the maintainer moved it to its own topic PR after this one and before #580 (2026-12-02)
+
+decided:
+  - id: one-open-rule
+    what: >-
+      all six walks over a stored value (ValueWalk, TypedPosition, slotAlong and slotsBelow, LinkEvidenceWalk,
+      walkPrepared, TypeChangeRepairs) use one way to open a position
+  - id: four-more-walks
+    what: >-
+      the four walks a second sweep found (admissibleInput and resumeValue in DefaultInitializationRuntime, fitsShape in
+      CatalogPortableTypes, the counterpart insert in AuthoringPlanningSession) move onto open in this PR
+  - id: share-counting-catalog
+    what: >-
+      realm test fixtures depend on the contracts test fixtures, so CountingCatalog exists once (testFixturesImplementation,
+      since its user PlanningFixtures is a test fixture)
+  - id: preparation-agrees-with-fit
+    what: >-
+      admissibleInput moves onto open; at a formula typed position preparation accepts what fit accepts (a named formula),
+      fixing today's disagreement; this holds for constructor inputs too (completeSample)
+  - id: checks-read-formula-fields
+    what: >-
+      a check input on a formula typed field reads the stored formula through the shared readability rule, where it
+      failed with unreadable_value before; checks, preparation and save agree on formula fields
+
+  - id: binds-own-pr
+    what: >-
+      the two bind evaluators get their own topic PR right after this one and before #580: a reader outside the graph
+      takes an answer from its view's graph with the facts it read, and ViewBinds goes
+
+  - id: nested-presets-own-pr
+    what: >-
+      nested creation presets (the panel sent a bare partial record) are fixed in a parallel PR on top of this one:
+      ValuePreparationRequest carries presets as a path and a leaf value, services builds, names and defaults the
+      structure, and the panel drops presetFields
+
+open: []
+
+slices:
+  - id: open-rule-six-walks
+    tests: [PositionTest (path read cost), LinkSlotTest]
+    status: done
+  - id: four-more-walks
+    tests:
+      - FunctionTypeTest (preparation takes for a function input exactly the formula fit admits there)
+      - FunctionTypeTest (a constructor input typed as a function takes a named formula and its omitted defaults are sampled with it)
+      - RealmCheckInputsTest (a check input typed as a function reads the stored formula there)
+    status: done
+
+next: review round 3 (the last before asking the maintainer) on the round 2 fix

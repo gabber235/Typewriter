@@ -22,7 +22,6 @@ import com.typewritermc.types.payload
 import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.signed
-import com.typewritermc.types.storedUse
 import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.use
 import skirout.editor.v1.diagnostic.DeclarationDiagnostic
@@ -33,13 +32,9 @@ import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.IntegerWidth
-import skirout.editor.v1.type_catalog.LinkResolvedRepresentation
-import skirout.editor.v1.type_catalog.MappingResolvedRepresentation
 import skirout.editor.v1.type_catalog.PartialSchema
-import skirout.editor.v1.type_catalog.RecordResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ScalarKind
-import skirout.editor.v1.type_catalog.SequenceResolvedRepresentation
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -260,13 +255,15 @@ interface ValueVisitor<R> {
 }
 
 /**
- * The one schema walk over a stored value, so fit, evaluation and the formula sites cannot drift apart. It resolves each
- * node's type, checks it, and hands the node to [visitor]: one set of locations (item ids, map key and value), one
- * nullable rule, one actual type rule (a named value's own type decides its record), and the collection rules by
- * identity key. A content type that is gone or invalid is a problem at the named value or stored type use that names it.
+ * The one schema walk over a stored value, so fit, evaluation and the formula sites cannot drift apart: a post order
+ * fold over [open]. Each position is opened, a value that does not fit its declared type is a problem the walk does not
+ * go below, and the opened node is handed to [visitor] with its children's answers. The walk adds the checks between
+ * siblings and of leaves: missing and undeclared fields, duplicate item ids, set values and map keys, the stored
+ * collection kind, link endpoints, scalar forms and held types. A content type that is gone or invalid is a problem at
+ * the named value or stored type use that names it.
  */
 class ValueWalk<R>(
-    private val catalog: CheckedCatalog?,
+    private val catalog: CheckedCatalog,
     private val visitor: ValueVisitor<R>,
 ) {
     /** [value] at the declared [use]. */
@@ -274,253 +271,174 @@ class ValueWalk<R>(
         value: DataValue,
         use: TypeUse,
         at: ValueLocation,
-    ): R = validateUse(value, use, at, 0)
+    ): R = visit(Position(use, value, at))
 
     /** The payload [value] of [checked], such as a resource's fields under its configuration. */
     fun walkPayload(
         value: DataValue,
         checked: CheckedType,
         at: ValueLocation,
-    ): R = validatePayload(value, checked, checked.use, at, 0)
+    ): R {
+        val use = checkNotNull(checked.use.named) { "A payload belongs to a named type." }
+        return contents(catalog.open(Position(checked.use, DataValue.named(use, value), at)))
+    }
 
     /** [value] admitted against the applied [checked] type itself. */
     fun walkChecked(
         value: DataValue,
         checked: CheckedType,
         at: ValueLocation,
-    ): R = validateCheckedValue(value, checked, at, 0)
+    ): R = visit(Position(checked.use, value, at))
+
+    private fun visit(position: Position): R {
+        if (!position.tooDeep) deferredUse(position)?.let { return visitor.deferred(position.value, it, position.at) }
+        val opened = catalog.open(position)
+        (opened.standing as? Standing.Unfit)?.let { return problem(position.at, it.code) }
+        (position.value as? DataValue.NamedWrapper)?.let { noteUnavailable(it.actualType.use, position.at) }
+        return contents(opened)
+    }
+
+    /** The use [visitor] defers at [position]: its declared use, or the use inside a nullable one holding a value. */
+    private fun deferredUse(position: Position): TypeUse? {
+        val declared = position.declared
+        if (visitor.defers(declared)) return declared
+        val value = position.value
+        if (declared !is TypeUse.NullableWrapper || value == DataValue.UNFILLED || value == DataValue.NULL) return null
+        return declared.value.value.takeIf(visitor::defers)
+    }
+
+    private fun contents(opened: Opened): R {
+        val at = opened.position.at
+        return when (opened) {
+            is Opened.Unfilled -> {
+                visitor.unfinished(at)
+            }
+
+            is Opened.Null -> {
+                visitor.nullValue(at)
+            }
+
+            is Opened.Scalar -> {
+                scalar(opened)
+            }
+
+            is Opened.Link -> {
+                link(opened)
+            }
+
+            is Opened.Record -> {
+                record(opened)
+            }
+
+            is Opened.Items -> {
+                items(opened)
+            }
+
+            is Opened.Mapping -> {
+                mapping(opened)
+            }
+
+            is Opened.Opaque -> {
+                opaque(opened)
+            }
+        }
+    }
+
+    /** A scalar, answered as a named value when it is the payload of one. */
+    private fun scalar(opened: Opened.Scalar): R {
+        val at = opened.position.at
+        val answer = scalar(opened.value, opened.kind, at)
+        return opened.named?.let { visitor.named(it, answer, at) } ?: answer
+    }
+
+    private fun link(opened: Opened.Link): R {
+        val at = opened.position.at
+        if (opened.link.endpoint != opened.slot.endpoint) return problem(at, "wrong_endpoint")
+        return visitor.link(opened.link, at)
+    }
+
+    private fun record(opened: Opened.Record): R {
+        val at = opened.position.at
+        val declared = opened.fields.mapTo(linkedSetOf()) { it.key }
+        val present = opened.record.fields.mapView
+        (present.keys - declared).forEach { name -> visitor.problem(at.field(name), UNDECLARED_FIELD, MisfitCause.Undeclared) }
+        (declared - present.keys).forEach { name -> visitor.problem(at.field(name), "missing_field") }
+        val answers = opened.fields.filter { it.key in present }.associate { it.key to visit(opened.field(it)) }
+        return visitor.record(opened.actual, answers, at)
+    }
+
+    private fun items(opened: Opened.Items): R {
+        val at = opened.position.at
+        val kind = opened.representation.kind
+        if (opened.stored != kind) return problem(at, kind.expectedCode)
+        val items = opened.items
+        items
+            .groupBy { it.id }
+            .filterValues { it.size > 1 }
+            .keys
+            .forEach { id -> visitor.problem(at.item(id), "duplicate_item_id") }
+        if (kind == CollectionKind.SET) {
+            items.repeatsBy { it.value.identityKey() }.forEach { item -> visitor.problem(at.item(item.id), "duplicate_set_value") }
+        }
+        return visitor.sequence(kind, items.map { visit(opened.item(it)) }, at)
+    }
+
+    private fun mapping(opened: Opened.Mapping): R {
+        val at = opened.position.at
+        val rows = opened.rows
+        rows
+            .groupBy { it.id }
+            .filterValues { it.size > 1 }
+            .keys
+            .forEach { id -> visitor.problem(at.item(id), "duplicate_item_id") }
+        rows.repeatsBy { it.key.identityKey() }.forEach { row -> visitor.problem(at.item(row.id).mapKey(), "duplicate_map_key") }
+        return visitor.mapping(rows.map { visit(opened.key(it)) to visit(opened.value(it)) }, at)
+    }
+
+    /** A value with nothing readable below: the form its type asks for, or why that type does not resolve. */
+    private fun opaque(opened: Opened.Opaque): R {
+        val at = opened.position.at
+        val code =
+            when (val shape = opened.shape) {
+                null -> {
+                    (catalog.resolve(opened.position.actual) as? Resolution.Invalid)?.diagnostics?.forEach { visitor.problem(at, it.code) }
+                    return visitor.placeholder(at)
+                }
+
+                is ResolvedRepresentation.RecordWrapper -> {
+                    "expected_record"
+                }
+
+                is ResolvedRepresentation.SequenceWrapper -> {
+                    shape.value.kind.expectedCode
+                }
+
+                is ResolvedRepresentation.MappingWrapper -> {
+                    "expected_map"
+                }
+
+                is ResolvedRepresentation.LinkWrapper -> {
+                    "expected_link"
+                }
+
+                else -> {
+                    unknownVariant(shape)
+                }
+            }
+        return problem(at, code)
+    }
 
     /** Reports each content type [use] names that stands in as the error type, at [at]. */
     private fun noteUnavailable(
         use: TypeUse,
         at: ValueLocation,
     ) {
-        val resolver = catalog ?: return
         use.referencedDefinitions().distinct().filter { it.contentOwner() != null }.forEach { id ->
-            resolver.unavailability(id)?.let { visitor.problem(at, it.code, MisfitCause.TypeUnavailable(id, it)) }
+            catalog.unavailability(id)?.let { visitor.problem(at, it.code, MisfitCause.TypeUnavailable(id, it)) }
         }
     }
 
-    private fun validateCheckedValue(
-        value: DataValue,
-        checked: CheckedType,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        if (!withinDepth(at, depth)) return visitor.placeholder(at)
-        if (visitor.defers(checked.use)) return visitor.deferred(value, checked.use, at)
-        if (value == DataValue.UNFILLED) return visitor.unfinished(at)
-        return when (val use = checked.use) {
-            is TypeUse.NullableWrapper -> {
-                if (value == DataValue.NULL) {
-                    visitor.nullValue(at)
-                } else {
-                    validateUseWithResolver(value, use.value.value, at, depth + 1)
-                }
-            }
-
-            is TypeUse.NamedWrapper -> {
-                val named = value as? DataValue.NamedWrapper ?: return problem(at, "expected_named")
-                if (named.actualType == use.value) {
-                    noteUnavailable(named.actualType.use, at)
-                    validatePayload(named.payload, checked, expanded(named.actualType.use), at, depth + 1)
-                } else {
-                    validateUse(value, use, at, depth)
-                }
-            }
-
-            is TypeUse.ScalarWrapper -> {
-                validateScalar(value, use.value, at)
-            }
-
-            is TypeUse.FunctionWrapper -> {
-                validateUse(value, use.storedUse, at, depth)
-            }
-
-            else -> {
-                unknownVariant(use)
-            }
-        }
-    }
-
-    private fun validateUse(
-        value: DataValue,
-        expected: TypeUse,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        if (!withinDepth(at, depth)) return visitor.placeholder(at)
-        if (visitor.defers(expected)) return visitor.deferred(value, expected, at)
-        if (value == DataValue.UNFILLED) return visitor.unfinished(at)
-        return when (expected) {
-            is TypeUse.NullableWrapper -> {
-                if (value == DataValue.NULL) visitor.nullValue(at) else validateUse(value, expected.value.value, at, depth + 1)
-            }
-
-            is TypeUse.ScalarWrapper -> {
-                validateScalar(value, expected.value, at)
-            }
-
-            is TypeUse.NamedWrapper -> {
-                validateNamed(value, expected, at, depth)
-            }
-
-            is TypeUse.FunctionWrapper -> {
-                validateUse(value, expected.storedUse, at, depth)
-            }
-
-            else -> {
-                unknownVariant(expected)
-            }
-        }
-    }
-
-    /** A value at a named position: it carries its own type, which must be readable as [expected]. */
-    private fun validateNamed(
-        value: DataValue,
-        expected: TypeUse.NamedWrapper,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        val named = value as? DataValue.NamedWrapper ?: return problem(at, "expected_named")
-        val resolver = catalog
-        if (resolver == null) {
-            return if (named.actualType != expected.value) problem(at, "wrong_actual_type") else visitor.placeholder(at)
-        }
-        if (!resolver.isReadableAs(named.actualType.use, expected)) return problem(at, "unreadable_actual_type")
-        noteUnavailable(named.actualType.use, at)
-        return when (val actual = resolver.resolve(named.actualType.use)) {
-            is Resolution.Invalid -> {
-                actual.diagnostics.forEach { visitor.problem(at, it.code) }
-                visitor.placeholder(at)
-            }
-
-            is Resolution.Ready -> {
-                validatePayload(named.payload, actual.value, expanded(named.actualType.use), at, depth + 1)
-            }
-        }
-    }
-
-    /** [actual] is the named value's own type; a record answers through it, a scalar representation as a named value. */
-    private fun validatePayload(
-        value: DataValue,
-        checked: CheckedType,
-        actual: TypeUse,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        if (!withinDepth(at, depth)) return visitor.placeholder(at)
-        if (value == DataValue.UNFILLED) return visitor.unfinished(at)
-        return when (val representation = checked.schema.representation) {
-            is ResolvedRepresentation.ScalarWrapper -> visitor.named(actual, validateScalar(value, representation.value.kind, at), at)
-            is ResolvedRepresentation.RecordWrapper -> validateRecord(value, representation.value, actual, at, depth)
-            is ResolvedRepresentation.SequenceWrapper -> validateSequence(value, representation.value, at, depth)
-            is ResolvedRepresentation.MappingWrapper -> validateMapping(value, representation.value, at, depth)
-            is ResolvedRepresentation.LinkWrapper -> validateLink(value, representation.value, at)
-            else -> unknownVariant(representation)
-        }
-    }
-
-    private fun validateUseWithResolver(
-        value: DataValue,
-        use: TypeUse,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        if (!withinDepth(at, depth)) return visitor.placeholder(at)
-        if (catalog != null) return validateUse(value, use, at, depth)
-        return when (use) {
-            is TypeUse.ScalarWrapper -> {
-                validateScalar(value, use.value, at)
-            }
-
-            is TypeUse.NullableWrapper -> {
-                if (value != DataValue.NULL) validateUseWithResolver(value, use.value.value, at, depth + 1) else visitor.nullValue(at)
-            }
-
-            is TypeUse.NamedWrapper, is TypeUse.FunctionWrapper -> {
-                problem(at, "catalog_required_for_nested_named")
-            }
-
-            else -> {
-                unknownVariant(use)
-            }
-        }
-    }
-
-    private fun validateRecord(
-        value: DataValue,
-        representation: RecordResolvedRepresentation,
-        actual: TypeUse,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        val record = value as? DataValue.RecordWrapper ?: return problem(at, "expected_record")
-        val fields = representation.fields.associateBy { it.key }
-        val present = record.fields.mapView
-        (present.keys - fields.keys).forEach { name -> visitor.problem(at.field(name), UNDECLARED_FIELD, MisfitCause.Undeclared) }
-        (fields.keys - present.keys).forEach { name -> visitor.problem(at.field(name), "missing_field") }
-        val answers =
-            fields.entries.mapNotNull { (name, field) ->
-                present[name]?.let { name to validateUse(it.value, field.type, at.field(name), depth + 1) }
-            }
-        return visitor.record(actual, answers.toMap(), at)
-    }
-
-    private fun validateSequence(
-        value: DataValue,
-        representation: SequenceResolvedRepresentation,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        val items =
-            when (representation.kind) {
-                CollectionKind.LIST -> (value as? DataValue.ListValueWrapper)?.items
-                CollectionKind.SET -> (value as? DataValue.SetValueWrapper)?.items
-                else -> unknownVariant(representation.kind)
-            } ?: return problem(at, if (representation.kind == CollectionKind.LIST) "expected_list" else "expected_set")
-        val duplicateIds = items.groupBy { it.id }.filterValues { it.size > 1 }.keys
-        duplicateIds.forEach { id -> visitor.problem(at.item(id), "duplicate_item_id") }
-        if (representation.kind == CollectionKind.SET) {
-            items.repeatsBy { it.value.identityKey() }.forEach { item -> visitor.problem(at.item(item.id), "duplicate_set_value") }
-        }
-        return visitor.sequence(
-            representation.kind,
-            items.map { item -> validateUse(item.value, representation.item, at.item(item.id), depth + 1) },
-            at,
-        )
-    }
-
-    private fun validateMapping(
-        value: DataValue,
-        representation: MappingResolvedRepresentation,
-        at: ValueLocation,
-        depth: Int,
-    ): R {
-        val rows = (value as? DataValue.MapValueWrapper)?.rows ?: return problem(at, "expected_map")
-        val duplicateIds = rows.groupBy { it.id }.filterValues { it.size > 1 }.keys
-        duplicateIds.forEach { id -> visitor.problem(at.item(id), "duplicate_item_id") }
-        rows.repeatsBy { it.key.identityKey() }.forEach { row -> visitor.problem(at.item(row.id).mapKey(), "duplicate_map_key") }
-        return visitor.mapping(
-            rows.map { row ->
-                validateUse(row.key, representation.key, at.item(row.id).mapKey(), depth + 1) to
-                    validateUse(row.value, representation.value, at.item(row.id).mapValue(), depth + 1)
-            },
-            at,
-        )
-    }
-
-    private fun validateLink(
-        value: DataValue,
-        representation: LinkResolvedRepresentation,
-        at: ValueLocation,
-    ): R {
-        val link = value as? DataValue.LinkWrapper ?: return problem(at, "expected_link")
-        if (link.endpoint != representation.endpoint) return problem(at, "wrong_endpoint")
-        return visitor.link(link, at)
-    }
-
-    private fun validateScalar(
+    private fun scalar(
         value: DataValue,
         kind: ScalarKind,
         at: ValueLocation,
@@ -559,23 +477,19 @@ class ValueWalk<R>(
         use: TypeUse,
         at: ValueLocation,
     ): Boolean {
-        val resolver = catalog ?: return true
         var fits = true
-        (resolver.resolve(use) as? Resolution.Invalid)?.let { invalid ->
+        (catalog.resolve(use) as? Resolution.Invalid)?.let { invalid ->
             fits = false
             invalid.diagnostics.forEach { visitor.problem(at, it.code) }
         }
         use.referencedDefinitions().distinct().filter { it.contentOwner() != null }.forEach { id ->
-            resolver.unavailability(id)?.let {
+            catalog.unavailability(id)?.let {
                 fits = false
                 visitor.problem(at, it.code, MisfitCause.TypeUnavailable(id, it))
             }
         }
         return fits
     }
-
-    /** The named value's own type with every field key expanded, as the visitor receives it. */
-    private fun expanded(use: TypeUse): TypeUse = catalog?.expand(use) ?: use
 
     private fun problem(
         at: ValueLocation,
@@ -584,16 +498,16 @@ class ValueWalk<R>(
         visitor.problem(at, code)
         return visitor.placeholder(at)
     }
-
-    private fun withinDepth(
-        at: ValueLocation,
-        depth: Int,
-    ): Boolean {
-        if (depth <= MAX_AUTHORED_VALUE_DEPTH) return true
-        visitor.problem(at, "value_depth_limit")
-        return false
-    }
 }
+
+/** The code of a value stored where a collection of this kind is declared but not in that form. */
+private val CollectionKind.expectedCode: String
+    get() =
+        when (this) {
+            CollectionKind.LIST -> "expected_list"
+            CollectionKind.SET -> "expected_set"
+            else -> unknownVariant(this)
+        }
 
 /**
  * complete(), validateStructure and the misfits: the walk as a visitor that collects. A use of a type that is gone or
@@ -682,8 +596,6 @@ private fun Double.fits(width: FloatWidth): Boolean =
 private fun DeclarationDiagnostic.asValueProblem(at: ValueLocation) = ValueProblem(location = at, code = code)
 
 private val AUTHORING_ROOT = ResourceId("authoring")
-
-private const val MAX_AUTHORED_VALUE_DEPTH = 512
 
 /** Every element after the first whose [key] an earlier element already has. */
 private fun <T> List<T>.repeatsBy(key: (T) -> String): List<T> {

@@ -36,6 +36,7 @@ dependencies {
     testFixturesApi(testFixtures(project(":file-transfer")))
     testFixturesApi(testFixtures(project(":telemetry")))
     testFixturesApi(testFixtures(project(":internal-utils")))
+    testFixturesImplementation(testFixtures(project(":typewriter-contracts")))
     testFixturesApi(libs.kotlin.coroutines.test)
     // The extension JAR itself: the tests load it as an extension artifact, and its classes live in its common part.
     testFixturesApi(project(":realm-route-fixtures")) {

@@ -4,6 +4,7 @@ import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.TEXT
 import com.typewritermc.types.TEXT_TEMPLATE
 import com.typewritermc.types.bareRecord
+import com.typewritermc.types.catalog.CountingCatalog
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.field
@@ -38,7 +39,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
-val TypedPositionTest by testSuite {
+val PositionTest by testSuite {
     val holderResource = ResourceId(value = "holder")
     val int = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO)
     val prize = id("prize")
@@ -119,7 +120,7 @@ val TypedPositionTest by testSuite {
         walk.reported.shouldBeEmpty()
         val disagreeing =
             walk.visited.filter { visited ->
-                val position = record.typedAt(holderResource, visited.at.path, catalog) as? TypedPosition.Value
+                val position = record.typedAt(holderResource, visited.at.path, catalog)
                 position == null || (visited.actual != null && schemaOf(position.actual) != schemaOf(visited.actual))
             }
         disagreeing shouldBe emptyList()
@@ -128,12 +129,12 @@ val TypedPositionTest by testSuite {
     test("a field of a union case is found under the case its value names, and the other case's field is not") {
         val prizePath = ValuePath.root.field("prize")
 
-        (record.typedAt(holderResource, prizePath.field("carat"), catalog) as TypedPosition.Value).declared shouldBe int.use
+        record.typedAt(holderResource, prizePath.field("carat"), catalog)?.declared shouldBe int.use
         record.typedAt(holderResource, prizePath.field("worth"), catalog) shouldBe null
     }
 
     test("a nullable field keeps its nullable declared type while it holds a value") {
-        (record.typedAt(holderResource, ValuePath.root.field("spare"), catalog) as TypedPosition.Value).declared shouldBe
+        record.typedAt(holderResource, ValuePath.root.field("spare"), catalog)?.declared shouldBe
             coin.use().nullable()
         record.authoredTypeAt(holderResource, ValuePath.root.field("spare"), catalog) shouldBe coin.use()
     }
@@ -142,6 +143,43 @@ val TypedPositionTest by testSuite {
         val row = ValuePath.root.field("table").item(ItemId(value = "r"))
 
         record.authoredTypeAt(holderResource, row, catalog) shouldBe null
-        (record.typedAt(holderResource, row.mapValue(), catalog) as TypedPosition.Value).value shouldBe DataValue.integer(2)
+        record.typedAt(holderResource, row.mapValue(), catalog)?.value shouldBe DataValue.integer(2)
+    }
+
+    test("reading one item or one map value along its path costs type work independent of how many siblings it passes") {
+        val coinValue = checkNotNull(record.field("spare"))
+        val work =
+            listOf(10, 400).map { siblings ->
+                val ids = (0 until siblings).map { ItemId(value = "i$it") }
+                val items = DataValue.listValue(ids.map { ListItem(id = it, value = coinValue) })
+                val rows =
+                    DataValue.mapValue(
+                        ids.map { MapRow(id = it, key = DataValue.StringValueWrapper(it.value), value = DataValue.integer(2)) },
+                    )
+                val wide =
+                    AuthoringRecord.of(
+                        TypeSelection.of(holder.namedUse()),
+                        mapOf(
+                            "items" to DataValue.named(StandardTypes.list.namedUse(listOf(prize.use())), items),
+                            "table" to DataValue.named(StandardTypes.map.namedUse(listOf(TEXT, int.use)), rows),
+                        ),
+                    )
+                val counting = CountingCatalog(catalog)
+                val worth =
+                    ValuePath.root
+                        .field("items")
+                        .item(ids.last())
+                        .field("worth")
+                val mapped =
+                    ValuePath.root
+                        .field("table")
+                        .item(ids.last())
+                        .mapValue()
+                wide.typedAt(holderResource, worth, counting)?.declared shouldBe int.use
+                wide.typedAt(holderResource, mapped, counting)?.value shouldBe DataValue.integer(2)
+                counting.resolves.get()
+            }
+
+        work.last() shouldBe work.first()
     }
 }

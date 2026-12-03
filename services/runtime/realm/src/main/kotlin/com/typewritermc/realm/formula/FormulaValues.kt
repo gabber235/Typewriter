@@ -1,7 +1,6 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.MisfitCause
-import com.typewritermc.authoring.TypedPosition
 import com.typewritermc.authoring.ValueVisitor
 import com.typewritermc.authoring.ValueWalk
 import com.typewritermc.authoring.typedAt
@@ -138,6 +137,6 @@ internal fun AuthoringRecord.storedAt(
     catalog: CheckedCatalog,
 ): Pair<TypeUse, DataValue>? {
     catalog.completeTypeOf(owner, configuration) ?: return null
-    val position = typedAt(owner, path, catalog) as? TypedPosition.Value ?: return null
+    val position = typedAt(owner, path, catalog) ?: return null
     return position.declared to position.value
 }

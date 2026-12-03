@@ -1,6 +1,6 @@
 package com.typewritermc.realm.edit
 
-import com.typewritermc.authoring.authoredTypeAt
+import com.typewritermc.authoring.Opened
 import com.typewritermc.authoring.chosenUse
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.id
@@ -8,9 +8,11 @@ import com.typewritermc.authoring.item
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.text
+import com.typewritermc.authoring.typedAt
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CounterpartBinding
 import com.typewritermc.realm.authoring.GraphOperation
@@ -20,7 +22,6 @@ import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.actualType
-import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.withoutUnreachableTypes
 import com.typewritermc.types.endpoint
 import com.typewritermc.types.field
@@ -248,24 +249,20 @@ internal class AuthoringPlanningSession(
                     // The relation synchronizer refuses a counterpart whose type is partial before planning gets here.
                     val configured = record.configuration.chosenUse
                     val value = DataValue.named(configured, DataValue.RecordWrapper(record.payload))
-                    val existing = target.valueAt(requested.value.containing.path)
                     val catalog = stagedCatalog.checked
-                    val declared = target.authoredTypeAt(requested.value.containing.resource, requested.value.containing.path, catalog)
-                    val schema = declared?.let { catalog.resolve(it) } as? Resolution.Ready
+                    val containing =
+                        target
+                            .typedAt(requested.value.containing.resource, requested.value.containing.path, catalog)
+                            ?.let(catalog::open)
                     val embedded =
-                        if (schema?.value?.schema?.representation is ResolvedRepresentation.SequenceWrapper) {
+                        if (containing?.shape is ResolvedRepresentation.SequenceWrapper) {
                             val id =
                                 item(
                                     "counterpart:${LinkOccurrenceId.serializer.toJsonCode(
                                         source.id,
                                     )}:${ValueLocation.serializer.toJsonCode(requested.value.containing)}",
                                 )
-                            val items =
-                                when (val payload = if (existing is DataValue.NamedWrapper) existing.payload else existing) {
-                                    is DataValue.ListValueWrapper -> payload.items
-                                    is DataValue.SetValueWrapper -> payload.items
-                                    else -> emptyList()
-                                }
+                            val items = (containing as? Opened.Items)?.items.orEmpty()
                             append(
                                 EditIntent.createInsert(
                                     at = requested.value.containing,

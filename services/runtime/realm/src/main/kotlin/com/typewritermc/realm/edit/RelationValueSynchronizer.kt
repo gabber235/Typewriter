@@ -1,6 +1,5 @@
 package com.typewritermc.realm.edit
 
-import com.typewritermc.authoring.TypedPosition
 import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.chosenUse
 import com.typewritermc.authoring.id
@@ -462,7 +461,7 @@ internal class RelationValueSynchronizer(
             remove(resources, EditIntent.createRemove(at = parent, item = last.id), problems)
             return
         }
-        val position = resources[location.resource]?.typedAt(location.resource, location.path, catalog) as? TypedPosition.Value
+        val position = resources[location.resource]?.typedAt(location.resource, location.path, catalog)
         val nullable = position?.declared is TypeUse.NullableWrapper
         update(resources, location, if (nullable) DataValue.NULL else DataValue.UNFILLED, problems)
     }

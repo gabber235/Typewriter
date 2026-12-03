@@ -52,7 +52,9 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 
 /**
@@ -108,14 +110,26 @@ class DefaultInitializationRuntime(
                 requiredInputs = requirements,
                 findings = prepared.findings,
             )
-        val expected =
+        // A prepared record is the payload of its complete type, so it is admitted as a value of that type.
+        val admitted =
             when (val target = request.target) {
-                is PreparationTarget.ValueWrapper -> target.value
-                is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
-                else -> unknownVariant(target)
+                is PreparationTarget.ValueWrapper -> {
+                    target.value to prepared.content.portableValue()
+                }
+
+                is PreparationTarget.RecordWrapper -> {
+                    completeUse(target.value)?.let {
+                        it.use to
+                            DataValue.named(it, prepared.content.portableValue())
+                    }
+                }
+
+                else -> {
+                    unknownVariant(target)
+                }
             }
         val failed =
-            context.unavailable || expected == null || !admissibleInput(expected, prepared.content.portableValue()) ||
+            context.unavailable || admitted == null || !admissibleInput(admitted.first, admitted.second) ||
                 request.catalog != catalog.generation || requirements.any { catalog.resolve(it.expected) is Resolution.Invalid }
         return when {
             failed -> PrepareValueResult.UnavailableErrorWrapper(draft)
@@ -173,66 +187,67 @@ class DefaultInitializationRuntime(
         return null
     }
 
+    /**
+     * Whether [value] may stand at [expected] in a preparation: fit's verdict at every position, except that unfilled
+     * is allowed anywhere and a record must be instantiable. A set holding the same value twice or a map holding the
+     * same key twice is left to fit.
+     */
     private fun admissibleInput(
         expected: TypeUse,
         value: DataValue,
-        depth: Int = 0,
-    ): Boolean {
-        if (depth > MAX_DEFAULT_DEPTH) return false
-        if (value == DataValue.UNFILLED) return true
-        if (expected is TypeUse.NullableWrapper) {
-            if (value == DataValue.NULL) return true
-            return admissibleInput(expected.value.value, value, depth + 1)
-        }
-        val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: expected
-        if (!catalog.isReadableAs(actual, expected)) return false
-        val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return false
-        val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-        if (payload == DataValue.UNFILLED) return true
-        return when (val representation = checked.schema.representation) {
-            is ResolvedRepresentation.RecordWrapper -> {
-                val record = payload as? DataValue.RecordWrapper ?: return false
-                if (!checked.schema.representation.isInstantiable()) return false
-                record.fields.all { supplied ->
-                    val field = representation.value.fields.singleOrNull { it.key == supplied.name }
-                    field != null && admissibleInput(field.type, supplied.value, depth + 1)
-                }
+    ): Boolean = admissible(Position(expected, value, ValueLocation.of(PREPARED_ROOT)))
+
+    private fun admissible(position: Position): Boolean {
+        if (position.value == DataValue.UNFILLED) return true
+        val opened = catalog.open(position)
+        if (opened.standing != Standing.Fits) return false
+        return when (opened) {
+            is Opened.Null, is Opened.Unfilled -> {
+                true
             }
 
-            is ResolvedRepresentation.SequenceWrapper -> {
-                val items =
-                    when (representation.value.kind) {
-                        CollectionKind.LIST -> (payload as? DataValue.ListValueWrapper)?.items
-                        CollectionKind.SET -> (payload as? DataValue.SetValueWrapper)?.items
-                        else -> unknownVariant(representation.value.kind)
-                    } ?: return false
-                items.map { it.id }.toSet().size == items.size &&
-                    items.all { admissibleInput(representation.value.item, it.value, depth + 1) }
+            is Opened.Record -> {
+                admissibleRecord(opened)
             }
 
-            is ResolvedRepresentation.MappingWrapper -> {
-                val rows = (payload as? DataValue.MapValueWrapper)?.rows ?: return false
-                rows.map { it.id }.toSet().size == rows.size &&
-                    rows.all {
-                        admissibleInput(representation.value.key, it.key, depth + 1) &&
-                            admissibleInput(representation.value.value, it.value, depth + 1)
-                    }
+            is Opened.Items -> {
+                opened.stored == opened.representation.kind &&
+                    opened.items
+                        .map { it.id }
+                        .toSet()
+                        .size == opened.items.size &&
+                    opened.children.all(::admissible)
             }
 
-            is ResolvedRepresentation.ScalarWrapper,
-            is ResolvedRepresentation.LinkWrapper,
-            -> {
-                when (completeSample(expected, value)) {
-                    is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
-                    is CompletenessResult.Invalid, null -> false
-                }
+            is Opened.Mapping -> {
+                opened.rows
+                    .map { it.id }
+                    .toSet()
+                    .size == opened.rows.size && opened.children.all(::admissible)
             }
 
-            else -> {
-                unknownVariant(representation)
+            is Opened.Scalar, is Opened.Link -> {
+                admissibleLeaf(position)
+            }
+
+            is Opened.Opaque -> {
+                false
             }
         }
     }
+
+    /** An instantiable record whose every supplied field its type declares and admits. */
+    private fun admissibleRecord(opened: Opened.Record): Boolean =
+        opened.shape?.isInstantiable() == true &&
+            opened.record.fields.all { supplied -> opened.fields.any { it.key == supplied.name } } &&
+            opened.fields.filter { opened.record.field(it.key) != null }.all { admissible(opened.field(it)) }
+
+    /** A scalar or link that fit admits, finished or not. */
+    private fun admissibleLeaf(position: Position): Boolean =
+        when (completeSample(position.declared.withoutNull, position.value)) {
+            is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
+            is CompletenessResult.Invalid, null -> false
+        }
 
     private fun requiredInputs(
         target: PreparationTarget,
@@ -250,60 +265,34 @@ class DefaultInitializationRuntime(
         return inputs.values.toList()
     }
 
+    /**
+     * Visits every position of [content] in pre order with the type its position declares, the value stored there, and
+     * the record definition and field that declare it when it is a field. It goes below each value by its own type,
+     * whether or not that type fits its position, and never below an unfilled or null value.
+     */
     private fun walkPrepared(
         target: PreparationTarget,
         content: PreparedContent,
         visit: (ValuePath, TypeUse, DataValue, Pair<TypeDefinitionId, FieldOwner>?) -> Unit,
     ) {
         fun walk(
-            type: TypeUse,
-            value: DataValue,
-            path: ValuePath,
+            position: Position,
             owner: Pair<TypeDefinitionId, FieldOwner>? = null,
         ) {
-            visit(path, type, value, owner)
-            if (value == DataValue.UNFILLED || value == DataValue.NULL) return
-            val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: type
-            val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return
-            val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-            when (val representation = checked.schema.representation) {
-                is ResolvedRepresentation.RecordWrapper -> {
-                    val record = payload as? DataValue.RecordWrapper ?: return
-                    val definition = (actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
-                    representation.value.fields.forEach { field ->
-                        walk(
-                            field.type,
-                            record.field(field.key) ?: DataValue.UNFILLED,
-                            path.field(field.key),
-                            definition to FieldOwner(definition = field.declarationOwner, name = field.key),
-                        )
+            visit(position.at.path, position.declared, position.value, owner)
+            when (val opened = catalog.open(position)) {
+                is Opened.Record -> {
+                    val definition = (position.actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
+                    opened.fields.forEach { field ->
+                        walk(opened.field(field), definition to FieldOwner(definition = field.declarationOwner, name = field.key))
                     }
                 }
 
-                is ResolvedRepresentation.SequenceWrapper -> {
-                    val items =
-                        when (payload) {
-                            is DataValue.ListValueWrapper -> payload.items
-                            is DataValue.SetValueWrapper -> payload.items
-                            else -> return
-                        }
-                    items.forEach { walk(representation.value.item, it.value, path.item(it.id)) }
+                is Opened.Branch -> {
+                    opened.children.forEach { walk(it) }
                 }
 
-                is ResolvedRepresentation.MappingWrapper -> {
-                    (payload as? DataValue.MapValueWrapper)?.rows?.forEach {
-                        walk(representation.value.key, it.key, path.item(it.id).append(PathSegment.MAP_KEY))
-                        walk(representation.value.value, it.value, path.item(it.id).append(PathSegment.MAP_VALUE))
-                    }
-                }
-
-                is ResolvedRepresentation.ScalarWrapper,
-                is ResolvedRepresentation.LinkWrapper,
-                -> {}
-
-                else -> {
-                    unknownVariant(representation)
-                }
+                else -> {}
             }
         }
         val type =
@@ -312,111 +301,76 @@ class DefaultInitializationRuntime(
                 is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
                 else -> unknownVariant(target)
             } ?: return
-        walk(type, content.portableValue(), ValuePath.root)
+        walk(Position(type, content.portableValue(), ValueLocation.of(PREPARED_ROOT)))
     }
 
+    /**
+     * [value] at [type] rebuilt for a resumed preparation: each record is prepared again by its own type, so omitted
+     * defaults and answers land, and every list, set and map is rebuilt item by item. A value of a type that does not
+     * resolve, or not of its type's form, stays as it is; a record with an undeclared field stays too, with a finding.
+     */
     private fun resumeValue(
         type: TypeUse,
         value: DataValue,
         context: DefaultInitializationContext,
         findings: MutableList<InitializationDiagnostic>,
         path: ValuePath,
+    ): DataValue = resume(Position(type, value, ValueLocation.of(PREPARED_ROOT, path)), context, findings)
+
+    private fun resume(
+        position: Position,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
     ): DataValue {
-        if (value == DataValue.UNFILLED || value == DataValue.NULL) return value
-        val actual = (value as? DataValue.NamedWrapper)?.actualType?.use ?: type
-        val checked = (catalog.resolve(actual) as? Resolution.Ready)?.value ?: return value
-        val payload = (value as? DataValue.NamedWrapper)?.payload ?: value
-        val resumed =
-            when (val representation = checked.schema.representation) {
-                is ResolvedRepresentation.RecordWrapper -> {
-                    val record = payload as? DataValue.RecordWrapper ?: return value
-                    if (record.fields.any { supplied -> checked.schema.fields.none { it.key == supplied.name } }) {
-                        findings +=
-                            InitializationDiagnostic(
-                                field = null,
-                                code = "unknown_field",
-                                message = "The continuation contains an undeclared field.",
-                                relativePath = path,
-                            )
-                        return value
-                    }
-                    val prepared = prepareRecordFields(checked, record.value.fieldMap, context, path)
-                    findings += prepared.findings
-                    DataValue.record(prepared.fields)
+        val value = position.value
+        val rebuilt =
+            when (val opened = catalog.open(position)) {
+                is Opened.Record -> {
+                    resumeRecord(opened, context, findings) ?: return value
                 }
 
-                is ResolvedRepresentation.SequenceWrapper -> {
-                    when (payload) {
-                        is DataValue.ListValueWrapper -> {
-                            DataValue.listValue(
-                                payload.items.map {
-                                    it.copy(
-                                        value = resumeValue(representation.value.item, it.value, context, findings, path.item(it.id)),
-                                    )
-                                },
-                            )
-                        }
-
-                        is DataValue.SetValueWrapper -> {
-                            DataValue.setValue(
-                                payload.items.map {
-                                    it.copy(
-                                        value = resumeValue(representation.value.item, it.value, context, findings, path.item(it.id)),
-                                    )
-                                },
-                            )
-                        }
-
-                        else -> {
-                            payload
-                        }
-                    }
+                is Opened.Items -> {
+                    val items = opened.items.map { it.copy(value = resume(opened.item(it), context, findings)) }
+                    if (opened.stored == CollectionKind.SET) DataValue.setValue(items) else DataValue.listValue(items)
                 }
 
-                is ResolvedRepresentation.MappingWrapper -> {
-                    when (payload) {
-                        is DataValue.MapValueWrapper -> {
-                            DataValue.mapValue(
-                                payload.rows.map { row ->
-                                    row.copy(
-                                        key =
-                                            resumeValue(
-                                                representation.value.key,
-                                                row.key,
-                                                context,
-                                                findings,
-                                                path.item(row.id).append(PathSegment.MAP_KEY),
-                                            ),
-                                        value =
-                                            resumeValue(
-                                                representation.value.value,
-                                                row.value,
-                                                context,
-                                                findings,
-                                                path.item(row.id).append(PathSegment.MAP_VALUE),
-                                            ),
-                                    )
-                                },
-                            )
-                        }
-
-                        else -> {
-                            payload
-                        }
-                    }
-                }
-
-                is ResolvedRepresentation.ScalarWrapper,
-                is ResolvedRepresentation.LinkWrapper,
-                -> {
-                    payload
+                is Opened.Mapping -> {
+                    DataValue.mapValue(
+                        opened.rows.map { row ->
+                            row.copy(key = resume(opened.key(row), context, findings), value = resume(opened.value(row), context, findings))
+                        },
+                    )
                 }
 
                 else -> {
-                    unknownVariant(representation)
+                    return value
                 }
             }
-        return if (value is DataValue.NamedWrapper) DataValue.named(value.actualType, resumed) else resumed
+        return if (value is DataValue.NamedWrapper) DataValue.named(value.actualType, rebuilt) else rebuilt
+    }
+
+    /** The record [opened] prepared again by its own type, or null when it holds a field that type does not declare. */
+    private fun resumeRecord(
+        opened: Opened.Record,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
+    ): DataValue? {
+        val path = opened.position.at.path
+        val record = opened.record
+        if (record.fields.any { supplied -> opened.fields.none { it.key == supplied.name } }) {
+            findings +=
+                InitializationDiagnostic(
+                    field = null,
+                    code = "unknown_field",
+                    message = "The continuation contains an undeclared field.",
+                    relativePath = path,
+                )
+            return null
+        }
+        val checked = (catalog.resolve(opened.position.actual) as? Resolution.Ready)?.value ?: return null
+        val prepared = prepareRecordFields(checked, record.value.fieldMap, context, path)
+        findings += prepared.findings
+        return DataValue.record(prepared.fields)
     }
 
     fun prepareNow(request: ValuePreparationRequest): PreparedValue = evaluate(request, DefaultInitializationContext())
@@ -815,7 +769,7 @@ class DefaultInitializationRuntime(
     ): CompletenessResult? {
         val named = value as? DataValue.NamedWrapper
         if (named != null && named.actualType.use != expected) {
-            if (!catalog.isReadableAs(named.actualType.use, expected)) return null
+            if (!catalog.open(Position(expected, value, ValueLocation.of(PREPARED_ROOT))).readable) return null
             val actual = resolveNamed(named.actualType.use) ?: return null
             return actual.complete(value)
         }
@@ -882,6 +836,9 @@ private fun TypeUse.strictlyContains(candidate: TypeUse): Boolean = walk().drop(
 
 private const val MAX_DEFAULT_DEPTH = 512
 
+/** The resource a prepared value is walked on: it belongs to none yet, so its positions differ only by path. */
+private val PREPARED_ROOT = ResourceId(value = "prepared")
+
 fun ScalarKind.authoredDefault(): DataValue =
     when (this) {
         ScalarKind.UNIT -> DataValue.UNIT
@@ -895,6 +852,9 @@ fun ScalarKind.authoredDefault(): DataValue =
         ScalarKind.TIMESTAMP, ScalarKind.TYPE -> DataValue.UNFILLED
         else -> unknownVariant(this)
     }
+
+/** This type without the nullable around it. */
+private val TypeUse.withoutNull: TypeUse get() = if (this is TypeUse.NullableWrapper) value.value else this
 
 private fun PreparedContent.portableValue(): DataValue =
     when (this) {

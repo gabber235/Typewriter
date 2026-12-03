@@ -1,26 +1,30 @@
 package com.typewritermc.expression.operations
 
 import com.typewritermc.authoring.CompletenessResult
+import com.typewritermc.authoring.Opened
+import com.typewritermc.authoring.Position
+import com.typewritermc.authoring.Standing
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.open
 import com.typewritermc.types.actualType
 import com.typewritermc.types.bigInteger
 import com.typewritermc.types.bits
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.endpoint
 import com.typewritermc.types.enumCases
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
 import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.signed
-import com.typewritermc.types.storedUse
 import com.typewritermc.types.use
-import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FloatWidth
-import skirout.editor.v1.type_catalog.ListItem
-import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 
 /**
@@ -58,102 +62,65 @@ class CatalogPortableTypes(
         value: DataValue,
         type: TypeUse,
         validatePayloads: Boolean,
+    ): Boolean = fits(Position(type, value, ValueLocation.of(EVALUATED)), validatePayloads)
+
+    /**
+     * Whether the value at [position] is an instance of its declared type. A named value answers by its own type, a
+     * structural one by the shape its position declares; a bare value is no misfit here, since operations compute
+     * values without nominal wrappers.
+     */
+    private fun fits(
+        position: Position,
+        validatePayloads: Boolean,
     ): Boolean {
+        val value = position.value
         if (value == DataValue.UNFILLED) return false
-        if (type is TypeUse.NullableWrapper) return value == DataValue.NULL || fits(value, type.value.value, validatePayloads)
-        if (value == DataValue.NULL) return false
-        return when (type) {
-            is TypeUse.ScalarWrapper -> {
-                fitsScalar(value, type.value)
-            }
-
-            is TypeUse.NamedWrapper -> {
-                if (value is DataValue.NamedWrapper) {
-                    fitsNamed(
-                        value,
-                        type,
-                        validatePayloads,
-                    )
-                } else {
-                    fitsShape(value, type, validatePayloads)
-                }
-            }
-
-            is TypeUse.FunctionWrapper -> {
-                fits(value, type.storedUse, validatePayloads)
-            }
-
-            else -> {
-                false
-            }
+        val opened = catalog.open(position)
+        return when {
+            opened is Opened.Null -> opened.standing == Standing.Fits
+            value is DataValue.NamedWrapper -> opened.standing == Standing.Fits && (!validatePayloads || completes(value))
+            else -> fitsShape(opened, validatePayloads)
         }
     }
 
-    private fun fitsNamed(
-        value: DataValue.NamedWrapper,
-        type: TypeUse.NamedWrapper,
-        validatePayloads: Boolean,
-    ): Boolean {
-        val actual = value.actualType.use
-        if (actual != type && !catalog.isReadableAs(actual, type)) return false
-        if (!validatePayloads) return true
-        val resolved = catalog.resolve(actual) as? Resolution.Ready ?: return false
+    /** Whether the named [value] is complete under its own type, as content arriving from outside the evaluation must be. */
+    private fun completes(value: DataValue.NamedWrapper): Boolean {
+        val resolved = catalog.resolve(value.actualType.use) as? Resolution.Ready ?: return false
         return resolved.value.complete(value) is CompletenessResult.Complete
     }
 
-    /** A structural value against the resolved representation of a named type. */
+    /** A structural value against the shape its position declares, item by item. */
     private fun fitsShape(
-        value: DataValue,
-        type: TypeUse.NamedWrapper,
+        opened: Opened,
         validatePayloads: Boolean,
-    ): Boolean {
-        val resolved = catalog.resolve(type) as? Resolution.Ready ?: return false
-        return when (val representation = resolved.value.schema.representation) {
-            is ResolvedRepresentation.ScalarWrapper -> {
-                fitsScalar(value, representation.value.kind)
+    ): Boolean =
+        when (opened) {
+            is Opened.Scalar -> {
+                fitsScalar(opened.value, opened.kind)
             }
 
-            is ResolvedRepresentation.SequenceWrapper -> {
-                val items =
-                    when (representation.value.kind) {
-                        CollectionKind.LIST -> (value as? DataValue.ListValueWrapper)?.value?.items
-                        CollectionKind.SET -> (value as? DataValue.SetValueWrapper)?.value?.items
-                        else -> null
-                    }
-                items != null && items.allFit(representation.value.item, validatePayloads)
+            is Opened.Items -> {
+                opened.stored == opened.representation.kind && opened.children.all { fits(it, validatePayloads) }
             }
 
-            is ResolvedRepresentation.MappingWrapper -> {
-                val rows = (value as? DataValue.MapValueWrapper)?.value?.rows
-                rows != null &&
-                    rows.all {
-                        fits(it.key, representation.value.key, validatePayloads) &&
-                            fits(it.value, representation.value.value, validatePayloads)
-                    }
+            is Opened.Mapping -> {
+                opened.children.all { fits(it, validatePayloads) }
             }
 
-            is ResolvedRepresentation.RecordWrapper -> {
-                val record = value as? DataValue.RecordWrapper
-                val fields = resolved.value.schema.fields
-                record != null && representation.isInstantiable() &&
-                    record.fields.size == fields.size &&
-                    fields.all { field -> record.field(field.key)?.let { fits(it, field.type, validatePayloads) } == true }
+            is Opened.Record -> {
+                opened.shape?.isInstantiable() == true &&
+                    opened.record.fields.size == opened.fields.size &&
+                    opened.fields.all { field -> opened.record.field(field.key) != null && fits(opened.field(field), validatePayloads) }
             }
 
-            is ResolvedRepresentation.LinkWrapper -> {
-                (value as? DataValue.LinkWrapper)?.value?.endpoint == representation.value.endpoint
+            is Opened.Link -> {
+                opened.link.endpoint == opened.slot.endpoint
             }
 
             else -> {
                 false
             }
         }
-    }
-
-    private fun List<ListItem>.allFit(
-        type: TypeUse,
-        validatePayloads: Boolean,
-    ): Boolean = all { fits(it.value, type, validatePayloads) }
 }
 
 /** Whether a bare scalar has [kind], integers and floats within the kind's width. */
@@ -216,3 +183,6 @@ private fun integerRange(kind: ScalarKind.IntegerWrapper): ClosedRange<BigIntege
         BigInteger.ZERO..BigInteger.ONE.shiftLeft(width.bits) - BigInteger.ONE
     }
 }
+
+/** The resource an evaluated value is judged on: it belongs to none, so its positions differ only by path. */
+private val EVALUATED = ResourceId(value = "evaluated")
