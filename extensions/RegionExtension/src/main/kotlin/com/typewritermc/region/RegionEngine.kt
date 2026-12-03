@@ -26,6 +26,7 @@ import com.typewritermc.region.handler.LazyInsideQueryHandler
 import com.typewritermc.region.handler.RegionHandler
 import com.typewritermc.region.tracker.PlayerBody
 import com.typewritermc.region.tracker.RegionTracker
+import com.typewritermc.region.tracker.Subjects
 import com.typewritermc.region.tracker.Tier
 import com.typewritermc.region.tracker.TrackerKey
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap
@@ -886,10 +887,12 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         reindex(tracker)
         if (!tracker.wantsDispatch()) return null
 
-        // A per viewer tracker only carries handlers for that one viewer, so classifying anyone
-        // else is work whose result is thrown away by the handler's own filter.
-        val viewer = tracker.viewer
-        val candidates = if (viewer == null) bodies.values else listOfNotNull(bodies[viewer.uniqueId])
+        val viewerId = tracker.viewer?.uniqueId
+        val candidates = when (tracker.subjects) {
+            Subjects.EVERYONE -> bodies.values
+            Subjects.ONLY_VIEWER -> listOfNotNull(viewerId?.let(bodies::get))
+            Subjects.EVERYONE_BUT_VIEWER -> bodies.values.filter { it.player.uniqueId != viewerId }
+        }
         val classifications = ArrayList<Classification>(candidates.size)
         for (body in candidates) {
             if (!withinInfluence(tracker, body) && !tracker.hasMember(body.player)) continue

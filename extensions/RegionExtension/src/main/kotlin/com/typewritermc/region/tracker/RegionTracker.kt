@@ -18,15 +18,18 @@ import com.typewritermc.region.shape.Shape
 import com.typewritermc.region.shape.hitboxSampleOffsets
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerMoveEvent
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**
- * Tracks one region definition. When the definition's placement is fully constant, one
- * tracker is shared by every subscriber and [viewer] is `null`. Otherwise each viewer gets
- * their own tracker and [viewer] is that player.
+ * Tracks one region definition. When the definition's placement is fully constant and it has no
+ * carriers, one tracker is shared by every subscriber and [viewer] is `null`. Otherwise each viewer
+ * gets their own tracker and [viewer] is that player. [subjects] says which players the tracker
+ * classifies, which is the viewer alone unless the definition is carried.
  *
  * Enter and exit handlers are given the distance of the player's bounding box, so partial
  * overlap counts as inside; proximity handlers are given the distance of their position.
@@ -34,23 +37,31 @@ import kotlin.math.sqrt
  * The handler lists are copy on write. Dispatch, the hot path, reads a snapshot without
  * locking and the rare attach or detach pays for the copy. A suspending mutex cannot be
  * used because dispatch runs inside non suspending Bukkit event handlers.
+ *
+ * Handlers that react to every player live in the typed lists. A handler bound to one player is
+ * stored under that player's id, so dispatching for a player reads the shared handlers and that
+ * player's own, never everyone else's.
  */
 class RegionTracker internal constructor(
     val viewer: Player?,
-    private val definition: RegionDefinition,
+    internal val definition: RegionDefinition,
+    val subjects: Subjects = Subjects.of(definition, viewer),
+    val shape: Shape = definition.buildShape(),
 ) {
     private val handlerGeneration = AtomicLong()
     private val enterExitHandlers = CopyOnWriteArrayList<EnterExitHandler>()
     private val proximityHandlers = CopyOnWriteArrayList<ProximityHandler>()
     private val lazyQueryHandlers = CopyOnWriteArrayList<LazyInsideQueryHandler>()
+    private val playerHandlers = ConcurrentHashMap<UUID, CopyOnWriteArrayList<RegionHandler>>()
 
-    val shape: Shape = definition.buildShape()
+    /** The player this tracker's region follows, or `null` when the definition has no carriers. */
+    val carrier: Player? = viewer.takeIf { definition.isCarried }
 
     /** Names this region in diagnostics. An inline definition has no entry to name. */
     internal val definitionName: String
         get() = (definition as? RegionDefinitionEntry)?.name ?: "inline region"
 
-    val tier: Tier = if (definition.hasConstPlacement) Tier.Static else Tier.Dynamic
+    val tier: Tier = if (definition.isShared) Tier.Static else Tier.Dynamic
 
     val refreshRateTicks: Int get() = definition.refreshRateTicks
 
@@ -83,30 +94,47 @@ class RegionTracker internal constructor(
     internal var isRegistered: Boolean = false
 
     internal fun attach(handler: RegionHandler) {
-        when (handler) {
-            is EnterExitHandler -> enterExitHandlers.add(handler)
-            is ProximityHandler -> proximityHandlers.add(handler)
-            is LazyInsideQueryHandler -> lazyQueryHandlers.add(handler)
+        val tracked = handler.tracked
+        if (tracked != null) {
+            playerHandlers.compute(tracked) { _, handlers ->
+                (handlers ?: CopyOnWriteArrayList()).also { it.add(handler) }
+            }
+        } else {
+            when (handler) {
+                is EnterExitHandler -> enterExitHandlers.add(handler)
+                is ProximityHandler -> proximityHandlers.add(handler)
+                is LazyInsideQueryHandler -> lazyQueryHandlers.add(handler)
+            }
         }
         handlerGeneration.incrementAndGet()
         refreshAabb()
     }
 
     internal fun detach(handler: RegionHandler) {
-        when (handler) {
-            is EnterExitHandler -> enterExitHandlers.remove(handler)
-            is ProximityHandler -> proximityHandlers.remove(handler)
-            is LazyInsideQueryHandler -> lazyQueryHandlers.remove(handler)
+        val tracked = handler.tracked
+        if (tracked != null) {
+            playerHandlers.computeIfPresent(tracked) { _, handlers ->
+                handlers.remove(handler)
+                handlers.takeIf { it.isNotEmpty() }
+            }
+        } else {
+            when (handler) {
+                is EnterExitHandler -> enterExitHandlers.remove(handler)
+                is ProximityHandler -> proximityHandlers.remove(handler)
+                is LazyInsideQueryHandler -> lazyQueryHandlers.remove(handler)
+            }
         }
         handlerGeneration.incrementAndGet()
         refreshAabb()
     }
 
     internal fun isEmpty(): Boolean =
-        enterExitHandlers.isEmpty() && proximityHandlers.isEmpty() && lazyQueryHandlers.isEmpty()
+        enterExitHandlers.isEmpty() && proximityHandlers.isEmpty() && lazyQueryHandlers.isEmpty() &&
+                playerHandlers.isEmpty()
 
     internal fun wantsDispatch(): Boolean =
-        enterExitHandlers.isNotEmpty() || proximityHandlers.isNotEmpty()
+        enterExitHandlers.isNotEmpty() || proximityHandlers.isNotEmpty() ||
+                playerHandlers.values.any { handlers -> handlers.any { it !is LazyInsideQueryHandler } }
 
     /**
      * Resolves the current world space transform and rebuilds the cached AABB. Called once
@@ -161,19 +189,23 @@ class RegionTracker internal constructor(
 
         var margin = 0.0
         var unbounded = false
-        for (handler in proximityHandlers) {
-            if (handler.distanceMode == DistanceMode.HORIZONTAL) {
-                unbounded = true
-                continue
-            }
-            val distance = handler.distance
-            if (distance is ConstVar) {
-                margin = maxOf(margin, distance.value)
-            } else {
-                unbounded = true
+        forEachAttachedHandler { handler ->
+            when (handler) {
+                is ProximityHandler -> {
+                    val distance = handler.distance
+                    if (handler.distanceMode == DistanceMode.HORIZONTAL) {
+                        unbounded = true
+                    } else if (distance is ConstVar) {
+                        margin = maxOf(margin, distance.value)
+                    } else {
+                        unbounded = true
+                    }
+                }
+
+                is EnterExitHandler -> margin = maxOf(margin, HITBOX_MARGIN)
+                is LazyInsideQueryHandler -> Unit
             }
         }
-        if (enterExitHandlers.isNotEmpty()) margin = maxOf(margin, HITBOX_MARGIN)
 
         marginUnbounded = unbounded
         val rotated = shape.localBounds.rotated(
@@ -197,6 +229,7 @@ class RegionTracker internal constructor(
      * is the same membership check enter and exit classification uses.
      */
     fun isInside(player: Player): Boolean {
+        if (!classifies(player)) return false
         val signed = classifyHitbox(PlayerBody.of(player)) ?: return false
         return signed <= 0.0
     }
@@ -245,7 +278,17 @@ class RegionTracker internal constructor(
      * This is the metric enter and exit classification observes; expose it so diagnostics
      * can report exactly what the handlers see.
      */
-    fun hitboxDistance(player: Player): Double? = classifyHitbox(PlayerBody.of(player))
+    fun hitboxDistance(player: Player): Double? {
+        if (!classifies(player)) return null
+        return classifyHitbox(PlayerBody.of(player))
+    }
+
+    /** `true` when [player] is one of the players this tracker classifies, per its [subjects]. */
+    fun classifies(player: Player): Boolean = when (subjects) {
+        Subjects.EVERYONE -> true
+        Subjects.ONLY_VIEWER -> player.uniqueId == viewer?.uniqueId
+        Subjects.EVERYONE_BUT_VIEWER -> player.uniqueId != viewer?.uniqueId
+    }
 
     /**
      * Unit direction in the world XZ plane along which the signed distance to the region
@@ -290,16 +333,20 @@ class RegionTracker internal constructor(
      * Diagnostics report it next to the geometric membership, so a gap between
      * "geometrically inside" and "enter fired" is directly visible.
      */
-    fun countsAsEntered(player: Player): Boolean = enterExitHandlers.any { it.tracks(player) }
+    fun countsAsEntered(player: Player): Boolean {
+        var entered = false
+        forEachDispatchHandler(player) { if (it is EnterExitHandler && it.tracks(player)) entered = true }
+        return entered
+    }
 
     /**
      * Snapshot of the tracker's state for the `/typewriter region debug` command.
      */
     fun debugSnapshot(): DebugSnapshot = DebugSnapshot(
         registered = isRegistered,
-        enterExitHandlers = enterExitHandlers.size,
-        proximityHandlers = proximityHandlers.size,
-        lazyQueryHandlers = lazyQueryHandlers.size,
+        enterExitHandlers = countAttached<EnterExitHandler>(),
+        proximityHandlers = countAttached<ProximityHandler>(),
+        lazyQueryHandlers = countAttached<LazyInsideQueryHandler>(),
         transform = lastTransform,
     )
 
@@ -334,6 +381,7 @@ class RegionTracker internal constructor(
     internal fun measure(body: PlayerBody): Metrics? {
         // The check comes before the metrics: classifying a player's whole hitbox is forty five signed
         // distance evaluations, and every handler here would throw the result away.
+        if (!classifies(body.player)) return null
         if (!wantsPlayer(body.player)) return null
         return metricsAt(body)
     }
@@ -350,7 +398,7 @@ class RegionTracker internal constructor(
         moveEvent: PlayerMoveEvent?,
     ): Boolean {
         var cancel = false
-        forEachDispatchHandler { handler ->
+        forEachDispatchHandler(player) { handler ->
             val reading = metrics.readingFor(handler) ?: return@forEachDispatchHandler
             if (handler.onClassification(player, reading.distance, cause, moveEvent)) cancel = true
         }
@@ -369,15 +417,15 @@ class RegionTracker internal constructor(
         // for, and the resync needs that: the player is left standing where their body still
         // overlaps the region, so deriving membership from the geometry alone would put them
         // back on the side they were just refused from.
-        forEachDispatchHandler { it.refuse(player) }
-        forEachDispatchHandler { handler ->
+        forEachDispatchHandler(player) { it.refuse(player) }
+        forEachDispatchHandler(player) { handler ->
             metrics.readingFor(handler)?.let { handler.resync(player, it.distance) }
         }
     }
 
     /** Forgets the refusals [resyncAt] recorded, once [player] completes a move. */
     internal fun clearRefusals(player: Player) {
-        forEachDispatchHandler { it.clearRefusal(player) }
+        forEachDispatchHandler(player) { it.clearRefusal(player) }
     }
 
     /**
@@ -399,7 +447,7 @@ class RegionTracker internal constructor(
 
     /** Aligns every attached handler's membership with [players], firing nothing. */
     internal fun seedHandlers(players: Collection<Player>) {
-        for (player in players) forEachDispatchHandler { seedHandler(player, it) }
+        for (player in players) forEachDispatchHandler(player) { seedHandler(player, it) }
     }
 
     /**
@@ -407,7 +455,7 @@ class RegionTracker internal constructor(
      * classification, fires a leave for current members, and drops their state.
      */
     internal fun evict(player: Player, cause: CrossingCause) {
-        forEachDispatchHandler { it.onClassification(player, null, cause, null) }
+        forEachDispatchHandler(player) { it.onClassification(player, null, cause, null) }
     }
 
     /**
@@ -416,17 +464,33 @@ class RegionTracker internal constructor(
      * the exit would never be dispatched.
      */
     internal fun hasMember(player: Player): Boolean =
-        enterExitHandlers.any { it.tracks(player) } || proximityHandlers.any { it.tracks(player) }
+        enterExitHandlers.any { it.tracks(player) } || proximityHandlers.any { it.tracks(player) } ||
+                playerHandlers[player.uniqueId]?.any { it.tracks(player) } == true
 
-    private fun wantsPlayer(player: Player): Boolean {
-        val uuid = player.uniqueId
-        return enterExitHandlers.any { it.tracked == null || it.tracked == uuid } ||
-                proximityHandlers.any { it.tracked == null || it.tracked == uuid }
+    internal fun wantsPlayer(player: Player): Boolean {
+        if (!classifies(player)) return false
+        if (enterExitHandlers.isNotEmpty() || proximityHandlers.isNotEmpty()) return true
+        return playerHandlers[player.uniqueId]?.any { it !is LazyInsideQueryHandler } == true
     }
 
-    private inline fun forEachDispatchHandler(action: (RegionHandler) -> Unit) {
+    private inline fun forEachDispatchHandler(player: Player, action: (RegionHandler) -> Unit) {
         for (handler in enterExitHandlers) action(handler)
         for (handler in proximityHandlers) action(handler)
+        val own = playerHandlers[player.uniqueId] ?: return
+        for (handler in own) if (handler !is LazyInsideQueryHandler) action(handler)
+    }
+
+    private inline fun forEachAttachedHandler(action: (RegionHandler) -> Unit) {
+        for (handler in enterExitHandlers) action(handler)
+        for (handler in proximityHandlers) action(handler)
+        for (handler in lazyQueryHandlers) action(handler)
+        for (handlers in playerHandlers.values) for (handler in handlers) action(handler)
+    }
+
+    private inline fun <reified T : RegionHandler> countAttached(): Int {
+        var count = 0
+        forEachAttachedHandler { if (it is T) count++ }
+        return count
     }
 
     private fun classify(position: Position): Double? {
@@ -468,17 +532,23 @@ class RegionTracker internal constructor(
     }
 
     private fun metricsAt(body: PlayerBody): Metrics {
+        var needHitbox = false
         var needFull = false
         var needHorizontal = false
-        for (handler in proximityHandlers) {
-            when (handler.distanceMode) {
-                DistanceMode.FULL -> needFull = true
-                DistanceMode.HORIZONTAL -> needHorizontal = true
+        forEachDispatchHandler(body.player) { handler ->
+            when (handler) {
+                is EnterExitHandler -> needHitbox = true
+                is ProximityHandler -> when (handler.distanceMode) {
+                    DistanceMode.FULL -> needFull = true
+                    DistanceMode.HORIZONTAL -> needHorizontal = true
+                }
+
+                is LazyInsideQueryHandler -> Unit
             }
         }
         val position = body.position
         return Metrics(
-            hitbox = if (enterExitHandlers.isNotEmpty()) Reading(classifyHitbox(body)) else null,
+            hitbox = if (needHitbox) Reading(classifyHitbox(body)) else null,
             full = if (needFull) Reading(classify(position)) else null,
             horizontal = if (needHorizontal) Reading(classifyHorizontal(position)) else null,
         )
