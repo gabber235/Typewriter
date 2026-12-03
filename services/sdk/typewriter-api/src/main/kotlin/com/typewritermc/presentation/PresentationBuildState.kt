@@ -11,6 +11,7 @@ import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.apply
 import com.typewritermc.types.definition
+import com.typewritermc.types.requireDisjointPresets
 import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
@@ -260,14 +261,15 @@ internal class PresentationBuildState(
     /**
      * Lowers a create action: [owner] must be an owning link field of the subject that accepts [created] resources,
      * and every preset must be a field of the created type receiving a value of that field's type, under no field whose
-     * type is an abstract record, since preparation cannot choose that field's type. A preset that evaluates to missing
-     * leaves the field at its creation default.
+     * type is an abstract record, since preparation cannot choose that field's type. No two presets may write one place,
+     * by the rule preparation applies. A preset that evaluates to missing leaves the field at its creation default.
      */
     fun createResource(
         created: skirout.editor.v1.type_catalog.TypeDefinitionId,
         owner: BindingRef?,
-        presets: Map<ValuePath, Expr<*, *>>,
+        presets: List<Pair<ValuePath, Expr<*, *>>>,
     ): skirout.editor.v1.action.EditorAction {
+        presets.map { it.first }.requireDisjointPresets()
         owner?.let {
             val field = type.at(it.path)
             val link =

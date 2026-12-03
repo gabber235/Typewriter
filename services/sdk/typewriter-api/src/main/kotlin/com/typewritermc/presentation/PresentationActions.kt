@@ -212,13 +212,14 @@ private fun PresentationBuildState.itemOf(binding: BindingRef): TypeTemplate =
 /** Preset fields of a resource that a create action makes. */
 @TypewriterDsl
 class CreateResourceScope internal constructor() {
-    internal val fields = linkedMapOf<ValuePath, Expr<*, *>>()
+    internal val fields = mutableListOf<Pair<ValuePath, Expr<*, *>>>()
 
-    /** Presets the field at this path of the created resource to [value]; a missing value keeps the creation default. */
+    /**
+     * Presets the field at this path of the created resource to [value]; a missing value keeps the creation default.
+     * Building rejects presets that write one place twice.
+     */
     operator fun <V> TypedPath<*, V>.invoke(value: Expr<V, com.typewritermc.expression.MissingPolicy>) {
-        val wirePath = path
-        require(wirePath !in fields) { "A create action presets each field once." }
-        fields[wirePath] = value
+        fields += path to value
     }
 }
 
@@ -226,7 +227,8 @@ class CreateResourceScope internal constructor() {
  * Creates a resource of [type] and links it into [owner], a link field of the presentation subject on the owner side
  * of an ownership relation, such as `BookFields.pages` in a Book presentation. Without an owner the host chooses one,
  * for example the single instance of a realm section. [presets] fill fields of the created resource; building rejects
- * an owner that is not an owning link field of the subject and presets that are not fields of [type].
+ * an owner that is not an owning link field of the subject, presets that are not fields of [type], and presets that
+ * write one place twice.
  */
 fun createResource(
     type: TypeDefinitionId,
@@ -238,7 +240,7 @@ fun createResource(
         state.createResource(
             created = type,
             owner = owner?.let { BindingRef(path = it.path, bindingId = CONFIGURED_VALUE) },
-            presets = scope.fields.toMap(),
+            presets = scope.fields.toList(),
         )
     }
 }

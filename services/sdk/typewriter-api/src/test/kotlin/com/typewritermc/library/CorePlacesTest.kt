@@ -2,6 +2,8 @@
 
 package com.typewritermc.library
 
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.HierarchyGroupDefinition
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.field
@@ -27,6 +29,10 @@ import com.typewritermc.testkit.ready
 import com.typewritermc.testkit.resourcesElement
 import com.typewritermc.types.RESOURCE_OWNERSHIP_FAMILY_ID
 import com.typewritermc.types.fields
+import com.typewritermc.types.integer
+import com.typewritermc.types.integerScalar
+import com.typewritermc.types.named
+import com.typewritermc.types.record
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -48,10 +54,12 @@ import skirout.editor.v1.presentation.ResourcesLayout
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ExpressionBindingId
+import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
+import java.math.BigInteger
 import skirout.editor.v1.catalog.PresentationTarget as WirePresentationTarget
 
 val CorePlacesTest by testSuite {
@@ -249,6 +257,46 @@ val CorePlacesTest by testSuite {
                 button(literal("Create"), createResource(type = BookDefinition.id, owner = null) { iconValue(literal("mdi:book")) })
             }
         }.message shouldContain "lies under the abstract field"
+    }
+
+    test("a create action that presets a field and a path below it is refused, because the result would hang on their order") {
+        val placement =
+            com.typewritermc.authoring.typedPath<Tag, GraphPlacement>(
+                TagDefinition.id,
+                ValuePath.root.field("placement"),
+                GraphPlacementDefinition.use.use,
+            )
+        val placementX =
+            com.typewritermc.authoring.typedPath<Tag, Int>(
+                TagDefinition.id,
+                ValuePath.root.field("placement").field("x"),
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+            )
+        val wholePlacement =
+            com.typewritermc.expression.portableLiteral<GraphPlacement>(
+                DataValue.named(
+                    GraphPlacementDefinition.use,
+                    DataValue.record(
+                        mapOf(
+                            "x" to DataValue.integer(BigInteger.ONE),
+                            "y" to DataValue.integer(BigInteger.ONE),
+                            "width" to DataValue.integer(BigInteger.ONE),
+                            "height" to DataValue.integer(BigInteger.ONE),
+                        ),
+                    ),
+                ),
+            )
+        shouldThrow<IllegalArgumentException> {
+            assembly.buildBook {
+                button(
+                    literal("Create"),
+                    createResource(type = TagDefinition.id, owner = null) {
+                        placement(wholePlacement)
+                        placementX(literal(2))
+                    },
+                )
+            }
+        }.message shouldContain "The preset path placement.x lies below the preset path placement."
     }
 
     test("a create action preset whose value does not match its field is refused") {

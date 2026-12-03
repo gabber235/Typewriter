@@ -101,7 +101,7 @@ val TypeValidationTest by testSuite {
                     ).requireValid()
                 },
             "a preparation request that presets one path twice" to
-                Rejection("A preset path is duplicated.") {
+                Rejection("The preset path placement.x is given twice.") {
                     ValuePreparationRequest(
                         catalog = CatalogGeneration(value = "presets"),
                         target = PreparationTarget.ValueWrapper(ownerType.use()),
@@ -114,7 +114,7 @@ val TypeValidationTest by testSuite {
                     ).requireValid()
                 },
             "a preparation request that presets a field and a path below it, whose result would hang on their order" to
-                Rejection("A preset path lies below another preset path.") {
+                Rejection("The preset path placement.x lies below the preset path placement.") {
                     ValuePreparationRequest(
                         catalog = CatalogGeneration(value = "presets"),
                         target = PreparationTarget.ValueWrapper(ownerType.use()),
