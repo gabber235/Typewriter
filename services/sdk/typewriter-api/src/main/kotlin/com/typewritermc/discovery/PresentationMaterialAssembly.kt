@@ -499,7 +499,11 @@ private fun TypeTemplate.presentationTemplate(
                 }
 
             override fun isAbstractRecord(parent: TypeTemplate): Boolean =
-                parent.unwrapNullable().representation(definitions)?.first?.isInstantiable() == false
+                parent
+                    .unwrapNullable()
+                    .representation(definitions)
+                    ?.first
+                    ?.isInstantiable() == false
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,
