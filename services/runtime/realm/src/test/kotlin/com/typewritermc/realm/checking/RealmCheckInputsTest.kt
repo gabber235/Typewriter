@@ -185,7 +185,10 @@ val RealmCheckInputsTest by testSuite {
                 id = TEST_TYPE,
                 representation =
                     RepresentationTemplate.createRecord(
-                        fields = listOf(FieldDeclaration.partial(owner = FieldOwner(definition = TEST_TYPE, name = "rule"), type = levelToInt)),
+                        fields =
+                            listOf(
+                                FieldDeclaration.partial(owner = FieldOwner(definition = TEST_TYPE, name = "rule"), type = levelToInt),
+                            ),
                         form = RecordForm.CONCRETE,
                     ),
             )
@@ -217,10 +220,14 @@ val RealmCheckInputsTest by testSuite {
                     .filter { it.id != TEST_TYPE }
                     .distinctBy(TypeDefinition::id) + root
 
-        val (result) = evaluate(recipe, AuthoringRecord.of(TypeSelection.of(TEST_TYPE.namedUse()), mapOf("rule" to formula)), definitions = definitions)
+        val (result) =
+            evaluate(
+                recipe,
+                AuthoringRecord.of(TypeSelection.of(TEST_TYPE.namedUse()), mapOf("rule" to formula)),
+                definitions = definitions,
+            )
 
         result.outcome shouldBe CheckOutcome.FINISHED
         read shouldBe listOf(formula)
     }
 }
-
