@@ -67,7 +67,11 @@ decided:
   - id: preparation-agrees-with-fit
     what: >-
       admissibleInput moves onto open; at a formula typed position preparation accepts what fit accepts (a named formula),
-      fixing today's disagreement
+      fixing today's disagreement; this holds for constructor inputs too (completeSample)
+  - id: checks-read-formula-fields
+    what: >-
+      a check input on a formula typed field reads the stored formula through the shared readability rule, where it
+      failed with unreadable_value before; checks, preparation and save agree on formula fields
 
   - id: binds-own-pr
     what: >-
@@ -87,7 +91,10 @@ slices:
     tests: [PositionTest (path read cost), LinkSlotTest]
     status: done
   - id: four-more-walks
-    tests: [FunctionTypeTest (preparation takes for a function input exactly the formula fit admits there)]
+    tests:
+      - FunctionTypeTest (preparation takes for a function input exactly the formula fit admits there)
+      - FunctionTypeTest (a constructor input typed as a function takes a named formula and its omitted defaults are sampled with it)
+      - RealmCheckInputsTest (a check input typed as a function reads the stored formula there)
     status: done
 
-next: review round 2 by a fresh delegate on the round 1 fixes; CI services run decides the check the loaded machine could not finish
+next: review round 3 (the last before asking the maintainer) on the round 2 fix
