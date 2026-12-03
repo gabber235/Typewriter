@@ -11,6 +11,7 @@ import com.typewritermc.core.extension.annotations.Min
 import com.typewritermc.core.extension.annotations.WithAlpha
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
 import com.typewritermc.engine.paper.entry.entries.Var
 import com.typewritermc.engine.paper.utils.Color
 import com.typewritermc.region.content.InlineRegionContentMode
@@ -59,6 +60,10 @@ data class RegionDefinitionData(
     @WithAlpha
     @Default(RegionDefaults.COLOR_DEFAULT)
     override val color: Color = RegionDefaults.COLOR,
+    @Help(RegionDefaults.CARRIERS_HELP)
+    override val carriers: Ref<out AudienceEntry> = emptyRef(),
+    @Help(RegionDefaults.INCLUDE_CARRIER_HELP)
+    override val includeCarrier: Boolean = false,
 ) : RegionData, RegionDefinition {
     /** The shape the panel stored, checked the way constructing it would have checked it. */
     override fun buildShape(): Shape = shape.also(Shape::requireValid)

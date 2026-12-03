@@ -1,9 +1,11 @@
 package com.typewritermc.region.flag
 
 import com.typewritermc.core.entries.Ref
+import com.typewritermc.core.entries.emptyRef
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
 import com.typewritermc.core.utils.point.World
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
 import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.entry.entries.Var
 import com.typewritermc.engine.paper.utils.Color
@@ -39,6 +41,8 @@ class RegionFlagManagerSpec : FunSpec({
         override val rotateWithOrigin: Boolean = false,
         override val color: Color = RegionDefaults.COLOR,
         override val refreshRateTicks: Int = RegionDefaults.REFRESH_RATE_TICKS,
+        override val carriers: Ref<out AudienceEntry> = emptyRef(),
+        override val includeCarrier: Boolean = false,
     ) : RegionDefinitionEntry {
         override fun buildShape(): Shape = CuboidShape(5.0, 5.0, 5.0)
     }

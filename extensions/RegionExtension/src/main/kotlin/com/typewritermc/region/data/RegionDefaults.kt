@@ -41,6 +41,13 @@ object RegionDefaults {
         "How often a region that follows a variable re-checks where it is. " +
                 "Higher values cost less and lag further behind."
 
+    const val CARRIERS_HELP: String =
+        "Every player in this audience carries their own copy of the region, placed from their point of view. " +
+                "Use a criteria audience to pick players by permission or fact. " +
+                "Each carrier costs one moving region that is checked against the players near it."
+
+    const val INCLUDE_CARRIER_HELP: String = "Whether a carrier counts as inside their own copy of the region."
+
     /**
      * The panel picks the first case of an algebraic field unless the field declares a
      * default, and the cases are ordered by name, so every field pointing at a region has to

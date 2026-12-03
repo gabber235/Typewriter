@@ -7,7 +7,7 @@ import com.typewritermc.engine.paper.logger
 import com.typewritermc.engine.paper.plugin
 import com.typewritermc.engine.paper.utils.Sync
 import com.typewritermc.engine.paper.utils.server
-import com.typewritermc.region.data.hasConstPlacement
+import com.typewritermc.region.data.isShared
 import com.typewritermc.region.entries.event.*
 import com.typewritermc.region.handler.EnterExitHandler
 import com.typewritermc.region.handler.ProximityHandler
@@ -139,7 +139,7 @@ class RegionEventBinder : Initializable, Listener, KoinComponent {
     }
 
     private fun RegionEventEntry.isShared(): Boolean =
-        region.resolveDefinition()?.hasConstPlacement == true
+        region.resolveDefinition()?.isShared == true
 
     private fun enterHandler(entry: RegionEnterEventEntry, tracked: UUID?) = EnterExitHandler(
         owner = entry,
