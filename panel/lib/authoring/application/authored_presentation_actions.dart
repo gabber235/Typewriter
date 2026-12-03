@@ -337,6 +337,7 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
       catalog: authored.generation,
       target: skir.PreparationTarget.wrapRecord(selectionOfUse(named)),
       suppliedValue: skir.DataValue.createRecord(fields: const []),
+      presets: const [],
     );
     final binding = edit!;
     final result = await binding.prepare(

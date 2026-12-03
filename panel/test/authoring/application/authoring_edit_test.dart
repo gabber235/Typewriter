@@ -482,6 +482,7 @@ void main() {
       catalog: fixture.draft.generation,
       target: skir.PreparationTarget.wrapRecord(selection),
       suppliedValue: skir.DataValue.createRecord(fields: const []),
+      presets: const [],
     );
     final prepared = skir.PreparedValue(
       content: skir.PreparedContent.wrapRecord(

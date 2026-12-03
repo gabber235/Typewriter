@@ -617,6 +617,21 @@ AuthoringDocument _withCapabilities(
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
+extension _RealmAnswers on skir.AuthoringRecord {
+  /// This record with each answer or preset written at its path. The double
+  /// makes no records on the way, so a path must reach an existing field.
+  skir.AuthoringRecord answered(Iterable<skir.InputAnswer> answers) {
+    var record = this;
+    for (final answer in answers) {
+      record = switch (record.replaceAt(answer.path, answer.value)) {
+        PortablePathValue(:final value) => value,
+        PortablePathUnavailable(:final message) => throw StateError(message),
+      };
+    }
+    return record;
+  }
+}
+
 /// How the Realm double prepares values: from the catalog defaults of the
 /// saved document.
 extension RealmPreparation on AuthoringDocument {
@@ -669,7 +684,7 @@ extension RealmPreparation on AuthoringDocument {
                     defaults.defaultValue(field.type),
               ),
           ],
-        ),
+        ).answered(request.presets),
       ),
       findings: const [],
     );
@@ -704,7 +719,7 @@ extension RealmPreparation on AuthoringDocument {
                     document.defaultValue(field.type),
               ),
           ],
-        );
+        ).answered(value.presets);
       case skir.PreparationOperation_resumeWrapper(:final value):
         if (value.draft.catalog != document.generation) {
           throw StateError("The Realm's catalog changed");
@@ -716,14 +731,7 @@ extension RealmPreparation on AuthoringDocument {
             "The Realm double prepares record content only",
           ),
         };
-        for (final answer in value.answers) {
-          record = switch (record.replaceAt(answer.path, answer.value)) {
-            PortablePathValue(:final value) => value,
-            PortablePathUnavailable(:final message) => throw StateError(
-              message,
-            ),
-          };
-        }
+        record = record.answered(value.answers);
       case skir.PreparationOperation_unknown():
         throw StateError("Unknown preparation operation");
     }

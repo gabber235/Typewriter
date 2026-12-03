@@ -321,6 +321,7 @@ internal fun recordRequest(
     catalog = generation,
     target = PreparationTarget.RecordWrapper(selection),
     suppliedValue = DataValue.record(supplied),
+    presets = emptyList(),
 )
 
 internal data class ResumeFixture(
@@ -455,6 +456,7 @@ internal fun request(id: TypeDefinitionId) =
         catalog = GENERATION,
         target = PreparationTarget.RecordWrapper(TypeSelection.of(id.namedUse(emptyList()))),
         suppliedValue = DataValue.record(emptyMap()),
+        presets = emptyList(),
     )
 
 internal fun path(vararg fields: String) = ValuePath(segments = fields.map { PathSegment.createField(name = it) })

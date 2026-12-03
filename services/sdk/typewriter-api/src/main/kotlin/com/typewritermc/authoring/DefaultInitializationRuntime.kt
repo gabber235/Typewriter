@@ -91,7 +91,7 @@ class DefaultInitializationRuntime(
                 for (answer in operation.value.answers) {
                     value = (value.writeField(answer.path, answer.value) as ValueReplacement.Replaced).value
                 }
-                request = ValuePreparationRequest(catalog = draft.catalog, target = draft.target, suppliedValue = value)
+                request = ValuePreparationRequest(catalog = draft.catalog, target = draft.target, suppliedValue = value, presets = emptyList())
                 context = DefaultInitializationContext(draft.pendingDefaults.toSet(), resuming = true)
             }
 
@@ -383,12 +383,127 @@ class DefaultInitializationRuntime(
             context.unavailable = true
             return unavailable(request, "catalog_generation_mismatch", "The initialization request uses a different catalog generation.")
         }
-        return when (val target = request.target) {
-            is PreparationTarget.ValueWrapper -> prepareValue(request, target.value, context)
-            is PreparationTarget.RecordWrapper -> prepareRecord(request, target.value, context)
+        val supplied =
+            when (val presetting = writePresets(request)) {
+                is Presetting.Refused -> {
+                    context.unavailable = true
+                    return unavailable(request, presetting.finding)
+                }
+
+                is Presetting.Written -> {
+                    context.presetRecords = presetting.records
+                    request.copy(suppliedValue = presetting.supplied, presets = emptyList())
+                }
+            }
+        return when (val target = supplied.target) {
+            is PreparationTarget.ValueWrapper -> prepareValue(supplied, target.value, context)
+            is PreparationTarget.RecordWrapper -> prepareRecord(supplied, target.value, context)
             else -> unknownVariant(target)
         }
     }
+
+    /**
+     * The supplied value of [request] with each preset written at its path the way a resume answer is, and the paths of
+     * the records the presets were written into, which preparation then makes whole by their types. A record a path
+     * passes through that holds nothing yet is made empty by the type its position declares. The first preset that
+     * passes through a field whose declared type is a record no value can be made of without choosing a type, whose
+     * path no schema reaches, or whose value its position does not admit is refused with a finding.
+     */
+    private fun writePresets(request: ValuePreparationRequest): Presetting {
+        if (request.presets.isEmpty()) return Presetting.Written(request.suppliedValue, emptySet())
+        val at = ValueLocation.of(PREPARED_ROOT)
+        var root =
+            when (val target = request.target) {
+                is PreparationTarget.ValueWrapper -> {
+                    Position(target.value, request.suppliedValue ?: DataValue.UNFILLED, at)
+                }
+
+                is PreparationTarget.RecordWrapper -> {
+                    // A partial selection has no type below its root yet, so no preset reaches into it.
+                    val use = completeUse(target.value)
+                    val fields = suppliedRecord(request) ?: return Presetting.Written(request.suppliedValue, emptySet())
+                    use?.let { Position(it.use, DataValue.named(it, DataValue.record(fields)), at) }
+                }
+
+                else -> {
+                    unknownVariant(target)
+                }
+            }
+        val records = linkedSetOf<ValuePath>()
+        for (preset in request.presets) {
+            val path = preset.path
+            fun refused(
+                code: String,
+                message: String,
+                where: ValuePath = path,
+            ) = Presetting.Refused(InitializationDiagnostic(field = null, code = code, message = message, relativePath = where))
+
+            val unreachable = refused("preset_unreachable", "The preset addresses no field of the prepared type.")
+            if (root == null || path.segments.isEmpty() || path.segments.any { it !is PathSegment.FieldWrapper }) return unreachable
+            var position: Position = root
+            while (position.at.path.segments.size < path.segments.size) {
+                val holder = position.at.path
+                if (abstractRecord(position.declared)) {
+                    return refused(
+                        "preset_under_abstract_field",
+                        "The preset lies under a field whose type is not chosen yet.",
+                        holder,
+                    )
+                }
+                val empty = position.value == DataValue.UNFILLED || position.value == DataValue.NULL
+                if (empty) {
+                    val made = emptyRecord(position.declared) ?: return unreachable
+                    root = root!!.written(holder, made)
+                    position = position.copy(value = made)
+                }
+                records += holder
+                position = catalog.open(position).toward(path) ?: return unreachable
+            }
+            if (!admissible(position.copy(value = preset.value))) {
+                return refused("preset_type_mismatch", "The preset value does not match the type of its field.")
+            }
+            root = root!!.written(path, preset.value)
+        }
+        val value = checkNotNull(root).value
+        return when (request.target) {
+            is PreparationTarget.RecordWrapper -> {
+                // The record's own fields are prepared as the target, so its root is no record to make whole.
+                Presetting.Written((value as DataValue.NamedWrapper).payload, records - ValuePath.root)
+            }
+
+            else -> {
+                Presetting.Written(value, records)
+            }
+        }
+    }
+
+    /** Whether [declared] is a record no value can be made of without choosing a type, such as a sealed interface. */
+    private fun abstractRecord(declared: TypeUse): Boolean {
+        val representation = (catalog.resolve(declared.expected) as? Resolution.Ready)?.value?.schema?.representation
+        return representation is ResolvedRepresentation.RecordWrapper && !representation.isInstantiable()
+    }
+
+    /** An empty record of [declared] when it is a record a value can be made of, its fields left to preparation. */
+    private fun emptyRecord(declared: TypeUse): DataValue? {
+        val use = (declared.expected as? TypeUse.NamedWrapper)?.value ?: return null
+        val representation = (catalog.resolve(use.use) as? Resolution.Ready)?.value?.schema?.representation
+        if (representation !is ResolvedRepresentation.RecordWrapper || !representation.isInstantiable()) return null
+        return DataValue.named(use, DataValue.record(emptyMap()))
+    }
+
+    /** This position with [value] written at [path] below it the way a resume answer is written. */
+    private fun Position.written(
+        path: ValuePath,
+        value: DataValue,
+    ): Position =
+        copy(
+            value =
+                if (path == at.path) {
+                    value
+                } else {
+                    (this.value.writeField(path, value) as ValueReplacement.Replaced).value
+                },
+        )
 
     private fun prepareValue(
         request: ValuePreparationRequest,
@@ -398,7 +513,7 @@ class DefaultInitializationRuntime(
         val findings = mutableListOf<InitializationDiagnostic>()
         val value =
             request.suppliedValue?.let {
-                if (context.resuming) resumeValue(type, it, context, findings, ValuePath.root) else it
+                if (context.rebuilds(ValuePath.root)) resumeValue(type, it, context, findings, ValuePath.root) else it
             } ?: ordinaryDefault(type, context, findings, ValuePath.root)
         return PreparedValue(content = PreparedContent.ValueWrapper(value), findings = findings)
     }
@@ -464,7 +579,11 @@ class DefaultInitializationRuntime(
             val value =
                 (
                     suppliedFields[field.key]?.let { supplied ->
-                        if (context.resuming) resumeValue(field.type, supplied, context, fieldFindings, path.field(field.key)) else supplied
+                        if (context.rebuilds(path.field(field.key))) {
+                            resumeValue(field.type, supplied, context, fieldFindings, path.field(field.key))
+                        } else {
+                            supplied
+                        }
                     } ?: ordinaryDefault(field.type, context, fieldFindings, path.field(field.key))
                 ).also {
                     fields[field.key] = it
@@ -797,6 +916,17 @@ class DefaultInitializationRuntime(
     }
 }
 
+private sealed interface Presetting {
+    data class Written(
+        val supplied: DataValue?,
+        val records: Set<ValuePath>,
+    ) : Presetting
+
+    data class Refused(
+        val finding: InitializationDiagnostic,
+    ) : Presetting
+}
+
 private data class RecordPreparation(
     val fields: Map<String, DataValue>,
     val findings: List<InitializationDiagnostic>,
@@ -814,6 +944,12 @@ private class DefaultInitializationContext(
 ) {
     val deferred = linkedSetOf<ValuePath>()
     var unavailable = false
+
+    /** The records presets were written into; each is prepared again by its own type, as a resumed value is. */
+    var presetRecords: Set<ValuePath> = emptySet()
+
+    /** Whether the supplied value at [path] is prepared again by its type instead of kept as supplied. */
+    fun rebuilds(path: ValuePath): Boolean = resuming || path in presetRecords
     private val stack = mutableListOf<TypeUse>()
 
     fun enter(use: TypeUse): DefaultEntry {

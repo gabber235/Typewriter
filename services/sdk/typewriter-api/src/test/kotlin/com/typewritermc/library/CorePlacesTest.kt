@@ -4,6 +4,8 @@ package com.typewritermc.library
 
 import com.typewritermc.authoring.HierarchyGroupDefinition
 import com.typewritermc.authoring.RealmRootDefinition
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.root
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.assemble
@@ -47,7 +49,9 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.catalog.PresentationTarget as WirePresentationTarget
 
 val CorePlacesTest by testSuite {
@@ -231,6 +235,20 @@ val CorePlacesTest by testSuite {
                 )
             }
         }.message shouldContain "is not a field of"
+    }
+
+    test("a create action preset under an abstract field is refused, because no type for that field is chosen") {
+        val iconValue =
+            com.typewritermc.authoring.typedPath<Book, String>(
+                BookDefinition.id,
+                ValuePath.root.field("icon").field("value"),
+                ScalarKind.TEXT.use,
+            )
+        shouldThrow<IllegalArgumentException> {
+            assembly.buildBook {
+                button(literal("Create"), createResource(type = BookDefinition.id, owner = null) { iconValue(literal("mdi:book")) })
+            }
+        }.message shouldContain "lies under the abstract field"
     }
 
     test("a create action preset whose value does not match its field is refused") {

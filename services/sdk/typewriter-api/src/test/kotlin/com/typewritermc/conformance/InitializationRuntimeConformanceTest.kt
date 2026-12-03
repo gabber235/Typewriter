@@ -110,6 +110,7 @@ val InitializationRuntimeConformanceTest by testSuite {
                     catalog = generation,
                     target = PreparationTarget.ValueWrapper(ScalarKind.TEXT.use),
                     suppliedValue = supplied,
+                    presets = emptyList(),
                 ),
             )
 

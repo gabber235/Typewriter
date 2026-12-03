@@ -1021,6 +1021,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
               catalog: generation,
               target: skir.PreparationTarget.wrapRecord(selection),
               suppliedValue: skir.DataValue.createRecord(fields: supplied),
+              presets: const [],
             ),
             childRequest: skir.ValuePreparationRequest(
               catalog: generation,
@@ -1028,6 +1029,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
                 selectionOfUse(expected),
               ),
               suppliedValue: skir.DataValue.createRecord(fields: const []),
+              presets: const [],
             ),
           );
         }

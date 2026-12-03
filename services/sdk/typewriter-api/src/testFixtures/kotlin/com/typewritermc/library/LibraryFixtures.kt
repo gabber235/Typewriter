@@ -98,6 +98,7 @@ import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.PresentationTarget
 import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.presentation.GraphDirection
 import skirout.editor.v1.presentation.PresentationElement
@@ -183,8 +184,8 @@ internal class FrameworkFixture {
                 native to definition.id.namedTemplate(definition.parameters.map { it.key.template })
             }.toMap()
 
-    /** Books and tags are always created into their section, so creation supplies the owner link. */
-    fun prepareBook(): PreparedValue =
+    /** Books and tags are always created into their section, so creation supplies the owner link, with [presets] in. */
+    fun prepareBook(presets: List<InputAnswer> = emptyList()): PreparedValue =
         initializer.prepareNow(
             request(
                 BookDefinition.use,
@@ -196,10 +197,11 @@ internal class FrameworkFixture {
                             "library",
                         ),
                 ),
+                presets,
             ),
         )
 
-    fun prepareTag(): PreparedValue =
+    fun prepareTag(presets: List<InputAnswer> = emptyList()): PreparedValue =
         initializer.prepareNow(
             request(
                 TagDefinition.use,
@@ -211,6 +213,7 @@ internal class FrameworkFixture {
                             "taxonomy",
                         ),
                 ),
+                presets,
             ),
         )
 
@@ -245,10 +248,12 @@ internal class FrameworkFixture {
     private fun request(
         use: NamedTypeUse,
         supplied: Map<String, DataValue>,
+        presets: List<InputAnswer>,
     ) = ValuePreparationRequest(
         catalog = generation,
         target = PreparationTarget.RecordWrapper(TypeSelection.of(use)),
         suppliedValue = DataValue.record(supplied),
+        presets = presets,
     )
 }
 

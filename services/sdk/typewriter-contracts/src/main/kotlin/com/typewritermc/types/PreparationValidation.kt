@@ -31,7 +31,13 @@ fun ValuePreparationRequest.requireValid(): ValuePreparationRequest {
     catalog.requireValid()
     target.requireValid()
     val supplied = suppliedValue?.requirePortable()
-    return if (supplied === suppliedValue) this else copy(suppliedValue = supplied)
+    val checkedPresets = presets.map { it.requireValid() }
+    require(checkedPresets.map { it.path }.toSet().size == checkedPresets.size) { "A preset path is duplicated." }
+    return if (supplied === suppliedValue && checkedPresets.indices.all { checkedPresets[it] === presets[it] }) {
+        this
+    } else {
+        copy(suppliedValue = supplied, presets = checkedPresets)
+    }
 }
 
 fun PreparedContent.requireValid(): PreparedContent =

@@ -259,8 +259,9 @@ internal class PresentationBuildState(
 
     /**
      * Lowers a create action: [owner] must be an owning link field of the subject that accepts [created] resources,
-     * and every preset must be a field of the created type receiving a value of that field's type. A preset that
-     * evaluates to missing leaves the field at its creation default.
+     * and every preset must be a field of the created type receiving a value of that field's type, under no field whose
+     * type is an abstract record, since preparation cannot choose that field's type. A preset that evaluates to missing
+     * leaves the field at its creation default.
      */
     fun createResource(
         created: skirout.editor.v1.type_catalog.TypeDefinitionId,
@@ -284,7 +285,7 @@ internal class PresentationBuildState(
         val subject = type.rebind(created.template(emptyList()))
         val fields =
             presets.map { (path, value) ->
-                val field = requireNotNull(subject.at(path)) { "A create action preset ${path.segments} is not a field of $created." }
+                val field = subject.presetAt(path, created)
                 skirout.editor.v1.action
                     .CreateFieldValue(path = path, value = lower(value, field.type, mayBeMissing = true))
             }
@@ -297,6 +298,23 @@ internal class PresentationBuildState(
     private fun CheckedPresentationTemplate.at(path: ValuePath): CheckedPresentationTemplate? =
         path.segments.fold(this as CheckedPresentationTemplate?) { current, segment ->
             (segment as? PathSegment.FieldWrapper)?.let { current?.fieldOrNull(it.name) }
+        }
+
+    /**
+     * The field at [path] below this type of [created] resources, which a create action presets. Rejects a segment that is
+     * not a field, and a field below one whose type is an abstract record.
+     */
+    private fun CheckedPresentationTemplate.presetAt(
+        path: ValuePath,
+        created: skirout.editor.v1.type_catalog.TypeDefinitionId,
+    ): CheckedPresentationTemplate =
+        path.segments.foldIndexed(this) { index, current, segment ->
+            require(index == 0 || !current.isAbstractRecord()) {
+                "A create action preset ${path.segments} lies under the abstract field ${path.segments.take(index)}."
+            }
+            requireNotNull((segment as? PathSegment.FieldWrapper)?.let { current.fieldOrNull(it.name) }) {
+                "A create action preset ${path.segments} is not a field of $created."
+            }
         }
 
     /** The presented resource's evaluated display, a canonical read model the editor supplies. */
