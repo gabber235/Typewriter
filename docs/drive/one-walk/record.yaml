@@ -74,6 +74,12 @@ decided:
       the two bind evaluators get their own topic PR right after this one and before #580: a reader outside the graph
       takes an answer from its view's graph with the facts it read, and ViewBinds goes
 
+  - id: nested-presets-own-pr
+    what: >-
+      nested creation presets (the panel sent a bare partial record) are fixed in a parallel PR on top of this one:
+      ValuePreparationRequest carries presets as a path and a leaf value, services builds, names and defaults the
+      structure, and the panel drops presetFields
+
 open: []
 
 slices:
@@ -84,4 +90,4 @@ slices:
     tests: [FunctionTypeTest (preparation takes for a function input exactly the formula fit admits there)]
     status: done
 
-next: review round 1 by a fresh delegate
+next: review round 2 by a fresh delegate on the round 1 fixes; CI services run decides the check the loaded machine could not finish
