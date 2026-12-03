@@ -488,9 +488,9 @@ class DefaultInitializationRuntime(
     }
 
     /**
-     * Walks from [root] down to the field at [path], making each record on the way that holds nothing yet empty by the
-     * type its position declares and adding it to [records]. Refuses a record whose type is not chosen yet and a path
-     * no schema reaches.
+     * Walks from [root] down to the field at [path], making each record on the way that holds nothing yet empty by its
+     * type and adding it to [records]. Refuses an empty record whose declared type is not chosen
+     * yet and a path no schema reaches.
      */
     private fun walkPreset(
         root: Position,
@@ -501,36 +501,38 @@ class DefaultInitializationRuntime(
         var position = root
         while (position.at.path.segments.size < path.segments.size) {
             val holder = position.at.path
-            if (abstractRecord(position.declared)) {
-                return presetRefused(
-                    "preset_under_abstract_field",
-                    "The preset lies under a field whose type is not chosen yet.",
-                    holder,
-                )
-            }
-            if (position.value == DataValue.UNFILLED || position.value == DataValue.NULL) {
-                val made = emptyRecord(position.declared) ?: return presetUnreachable(path)
-                written = written.written(holder, made)
-                position = position.copy(value = made)
-            }
+            val opened =
+                when (val stored = catalog.open(position)) {
+                    is Opened.Unfilled, is Opened.Null -> {
+                        if (stored.shape?.isInstantiable() == false) {
+                            return presetRefused(
+                                "preset_under_abstract_field",
+                                "The preset lies under a field whose type is not chosen yet.",
+                                holder,
+                            )
+                        }
+                        val made = emptyRecord(position.actual, stored.shape) ?: return presetUnreachable(path)
+                        written = written.written(holder, made)
+                        catalog.open(position.copy(value = made))
+                    }
+
+                    else -> {
+                        stored
+                    }
+                }
             records += holder
-            position = catalog.open(position).toward(path) ?: return presetUnreachable(path)
+            position = opened.toward(path) ?: return presetUnreachable(path)
         }
         return PresetWalk.Reached(root = written, leaf = position)
     }
 
-    /** Whether [declared] is a record no value can be made of without choosing a type, such as a sealed interface. */
-    private fun abstractRecord(declared: TypeUse): Boolean {
-        val representation = (catalog.resolve(declared.expected) as? Resolution.Ready)?.value?.schema?.representation
-        return representation is ResolvedRepresentation.RecordWrapper && !representation.isInstantiable()
-    }
-
-    /** An empty record of [declared] when it is a record a value can be made of, its fields left to preparation. */
-    private fun emptyRecord(declared: TypeUse): DataValue? {
-        val use = (declared.expected as? TypeUse.NamedWrapper)?.value ?: return null
-        val representation = (catalog.resolve(use.use) as? Resolution.Ready)?.value?.schema?.representation
-        if (representation !is ResolvedRepresentation.RecordWrapper || !representation.isInstantiable()) return null
-        return DataValue.named(use, DataValue.record(emptyMap()))
+    /** An empty record of [type], whose representation is [shape], when it is a record; its fields are left to preparation. */
+    private fun emptyRecord(
+        type: TypeUse,
+        shape: ResolvedRepresentation?,
+    ): DataValue? {
+        val use = (type.expected as? TypeUse.NamedWrapper)?.value ?: return null
+        return if (shape is ResolvedRepresentation.RecordWrapper) DataValue.named(use, DataValue.record(emptyMap())) else null
     }
 
     /** This position with [value] written at [path] below it the way a resume answer is written. */

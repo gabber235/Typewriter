@@ -1,13 +1,20 @@
 package com.typewritermc.types
 
 import build.skir.JsonFlavor
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.testkit.Rejection
 import com.typewritermc.testkit.rejectionOf
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.catalog.InputAnswer
+import skirout.editor.v1.catalog.PreparationTarget
+import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.ChosenArgument
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.DeclaredTypeId
 import skirout.editor.v1.type_catalog.EndpointId
@@ -22,6 +29,7 @@ import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValuePath
 
 val TypeValidationTest by testSuite {
     val ownerType = TypeDefinitionId.qualified("test", "owner")
@@ -90,6 +98,32 @@ val TypeValidationTest by testSuite {
                     TypeSelection(
                         definition = ownerType,
                         arguments = listOf(ChosenArgument(parameter = -1, type = ScalarKind.TEXT.use)),
+                    ).requireValid()
+                },
+            "a preparation request that presets one path twice" to
+                Rejection("A preset path is duplicated.") {
+                    ValuePreparationRequest(
+                        catalog = CatalogGeneration(value = "presets"),
+                        target = PreparationTarget.ValueWrapper(ownerType.use()),
+                        suppliedValue = null,
+                        presets =
+                            listOf(
+                                InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.BooleanWrapper(true)),
+                                InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.BooleanWrapper(false)),
+                            ),
+                    ).requireValid()
+                },
+            "a preparation request that presets a field and a path below it, whose result would hang on their order" to
+                Rejection("A preset path lies below another preset path.") {
+                    ValuePreparationRequest(
+                        catalog = CatalogGeneration(value = "presets"),
+                        target = PreparationTarget.ValueWrapper(ownerType.use()),
+                        suppliedValue = null,
+                        presets =
+                            listOf(
+                                InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.BooleanWrapper(true)),
+                                InputAnswer(path = ValuePath.root.field("placement"), value = DataValue.UNFILLED),
+                            ),
                     ).requireValid()
                 },
         )

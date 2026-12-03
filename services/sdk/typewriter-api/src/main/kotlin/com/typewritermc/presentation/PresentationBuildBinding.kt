@@ -210,10 +210,7 @@ fun CheckedType.presentationTemplate(): CheckedPresentationTemplate {
                     PresentationLinkTemplate(link.value.endpoint, link.value.target.toTemplate())
                 }
 
-            override fun isAbstractRecord(parent: TypeTemplate): Boolean {
-                val representation = resolve(parent).schema.representation
-                return representation is ResolvedRepresentation.RecordWrapper && !representation.isInstantiable()
-            }
+            override fun isAbstractRecord(parent: TypeTemplate): Boolean = !resolve(parent).schema.representation.isInstantiable()
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,

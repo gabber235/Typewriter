@@ -317,11 +317,12 @@ internal fun recordRequest(
     generation: CatalogGeneration,
     selection: TypeSelection,
     supplied: Map<String, DataValue>,
+    presets: List<InputAnswer> = emptyList(),
 ) = ValuePreparationRequest(
     catalog = generation,
     target = PreparationTarget.RecordWrapper(selection),
     suppliedValue = DataValue.record(supplied),
-    presets = emptyList(),
+    presets = presets,
 )
 
 internal data class ResumeFixture(

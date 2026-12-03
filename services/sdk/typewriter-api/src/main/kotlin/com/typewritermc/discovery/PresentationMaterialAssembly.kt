@@ -31,6 +31,7 @@ import com.typewritermc.types.fields
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.isEnum
+import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.isValid
 import com.typewritermc.types.mapTemplate
 import com.typewritermc.types.match
@@ -59,7 +60,6 @@ import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PathSegment
-import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -498,10 +498,8 @@ private fun TypeTemplate.presentationTemplate(
                     }
                 }
 
-            override fun isAbstractRecord(parent: TypeTemplate): Boolean {
-                val representation = parent.unwrapNullable().representation(definitions)?.first
-                return representation is RepresentationTemplate.RecordWrapper && representation.value.form != RecordForm.CONCRETE
-            }
+            override fun isAbstractRecord(parent: TypeTemplate): Boolean =
+                parent.unwrapNullable().representation(definitions)?.first?.isInstantiable() == false
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,

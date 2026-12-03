@@ -204,6 +204,41 @@ val FrameworkCatalogCreationTest by testSuite {
             listOf("preset_unreachable" to ValuePath.root.field("placement").field("depth"))
     }
 
+    test("two presets in one placement both land in it, and its remaining fields keep their defaults") {
+        val tag =
+            framework.prepareTag(
+                listOf(
+                    InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.integer(BigInteger.TWO)),
+                    InputAnswer(path = ValuePath.root.field("placement").field("y"), value = DataValue.integer(BigInteger.TEN)),
+                ),
+            )
+
+        tag.findings shouldBe emptyList()
+        tag.record.fieldMap.getValue("placement") shouldBe
+            DataValue.named(
+                GraphPlacementDefinition.use,
+                DataValue.record(
+                    mapOf(
+                        "x" to DataValue.integer(BigInteger.TWO),
+                        "y" to DataValue.integer(BigInteger.TEN),
+                        "width" to DataValue.integer(BigInteger.ONE),
+                        "height" to DataValue.integer(BigInteger.ONE),
+                    ),
+                ),
+            )
+    }
+
+    test("a preset whose value its field does not admit is refused, and no placement is written") {
+        val tag =
+            framework.prepareTag(
+                listOf(InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.StringValueWrapper("left"))),
+            )
+
+        tag.findings.map { it.code to it.relativePath } shouldBe
+            listOf("preset_type_mismatch" to ValuePath.root.field("placement").field("x"))
+        tag.record.fieldMap["placement"] shouldBe null
+    }
+
     test("every iconify search source shows its results with one presentation") {
         val layout =
             framework.build(

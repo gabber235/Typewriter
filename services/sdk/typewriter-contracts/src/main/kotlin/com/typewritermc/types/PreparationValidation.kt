@@ -27,12 +27,20 @@ fun PreparationTarget.requireValid(): PreparationTarget =
         }
     }
 
+/**
+ * Also rejects a preset path that appears twice or lies below another preset path, since the result of writing both
+ * would depend on their order.
+ */
 fun ValuePreparationRequest.requireValid(): ValuePreparationRequest {
     catalog.requireValid()
     target.requireValid()
     val supplied = suppliedValue?.requirePortable()
     val checkedPresets = presets.map { it.requireValid() }
-    require(checkedPresets.map { it.path }.toSet().size == checkedPresets.size) { "A preset path is duplicated." }
+    val paths = checkedPresets.map { it.path.segments }
+    require(paths.toSet().size == paths.size) { "A preset path is duplicated." }
+    require(paths.none { path -> paths.any { it.size < path.size && path.take(it.size) == it } }) {
+        "A preset path lies below another preset path."
+    }
     return if (supplied === suppliedValue && checkedPresets.indices.all { checkedPresets[it] === presets[it] }) {
         this
     } else {
