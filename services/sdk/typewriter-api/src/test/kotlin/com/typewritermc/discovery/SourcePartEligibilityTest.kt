@@ -36,7 +36,7 @@ val SourcePartEligibilityTest by testSuite {
             version = ArtifactVersion("1.0.0"),
             sourceParts =
                 listOf(
-                    CommonExtensionSourcePart,
+                    CommonExtensionSourcePart(),
                     EngineExtensionSourcePart("paper", requirement(paper), paper),
                     EngineExtensionSourcePart("folia", requirement(folia), folia),
                     CapabilityExtensionSourcePart("combat", listOf(requirement(combat)), listOf(combat)),

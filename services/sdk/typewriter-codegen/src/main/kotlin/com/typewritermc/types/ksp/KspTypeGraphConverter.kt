@@ -354,11 +354,16 @@ class KspTypeGraphConverter(
                     if (scope.classKind != ClassKind.INTERFACE) {
                         return failure(path + "context", "The context of a Var must be an interface.", property)
                     }
+                    // Read each slot as a member of the applied scope, so `EventContext<E>` gives the owner's `E`,
+                    // not the scope's own parameter.
                     val context =
                         scope.getAllProperties().toList().map { slot ->
                             val name = slot.simpleName.asString()
                             name to
-                                (template(slot.type.resolve(), owner, path + "context" + name, slot.type.explicitNullable) ?: return null)
+                                (
+                                    template(slot.asMemberOf(scopeType), owner, path + "context" + name, slot.type.explicitNullable)
+                                        ?: return null
+                                )
                         }
                     functionTemplate(context = context, result = value)
                 }
@@ -457,14 +462,13 @@ class KspTypeGraphConverter(
                     derived = false,
                 )
             }
+        // A platform supertype (`Any`, `Enum`, `Comparable`, `Serializable`) gives Kotlin behaviour only; it is never a
+        // Typewriter type, so it is no parent in the type graph.
         val parents =
             declaration.superTypes
                 .mapNotNull { reference ->
                     val parent = reference.resolve()
-                    val qualified = parent.declaration.qualifiedName?.asString()
-                    if (qualified == "kotlin.Any" || (declaration.classKind == ClassKind.ENUM_CLASS && qualified == "kotlin.Enum")) {
-                        return@mapNotNull null
-                    }
+                    if (parent.declaration.isPlatform()) return@mapNotNull null
                     template(parent, declaration, path + "parent")?.named
                 }.toList()
         val fields =
@@ -728,3 +732,11 @@ private val KSType.displayName: String
 
 private val KSTypeReference.explicitNullable: Boolean
     get() = resolve().isMarkedNullable
+
+/** Whether this declaration belongs to the Kotlin or Java platform rather than to any Typewriter compilation. */
+private fun KSDeclaration.isPlatform(): Boolean {
+    val name = packageName.asString()
+    return PLATFORM_PACKAGES.any { name == it || name.startsWith("$it.") }
+}
+
+private val PLATFORM_PACKAGES = listOf("kotlin", "java", "javax")

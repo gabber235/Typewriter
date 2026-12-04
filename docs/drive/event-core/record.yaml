@@ -240,7 +240,17 @@ slices:
       subscribed sources and Demand, engine parts, core session events, handler plan, engine part provider, event
       type and scope codegen, handled entries and plugin requirements in the imprint model, on features/v1 terms.
     tests: [580's accepted and rejected codegen fixtures, seen failing first on features/v1]
-    status: todo
+    status: done
+    built: >
+      Ported on features/v1 terms with these changes from 580: Demand<S> is a plain value (the subscriptions at one
+      moment) and an open subscribed source is told each changed demand through Demanded<S>.changed instead of
+      watching a Demand; the emit context element is Emitter (580's ChainQueueing and Chains), so the engine's Chains
+      part keeps its name; the session event docs follow arrived-at-claim and session-presence-as-demand; platform
+      supertypes (kotlin, java) are no parents in the type graph, since features/v1's EngineId is Comparable and
+      580 made it a Typewriter type; the plugin eligibility check, EnginePlugins, EnabledPlugin and typed
+      IneligibleReason stay for coverage-and-plugins beside HostPlugins, their producer, and Eligibility stays where
+      features/v1 has it. Book.condition and Book as its own compilation unit came along from 580's SDK.
+    evidence: [services/sdk/typewriter-codegen/src/test/fixtures, services/sdk/typewriter-api/src/test/kotlin/com/typewritermc/events/CoreEventsTest.kt]
   - id: coverage-and-plugins
     area: services/runtime/loader, services/runtime/realm (checking, edit admission)
     what: >
