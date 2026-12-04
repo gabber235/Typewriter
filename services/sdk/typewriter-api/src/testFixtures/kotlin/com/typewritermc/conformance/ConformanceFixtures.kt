@@ -169,6 +169,7 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -312,6 +313,90 @@ internal val DEFAULTED_OWNER = FieldOwner(definition = INITIALIZED_ID, name = "d
 internal val ABSTRACT_DEFAULT_OWNER = FieldOwner(definition = TypeDefinitionId.qualified("test", "AbstractOwner"), name = "defaulted")
 
 internal val CHILD_DEFAULT_OWNER = FieldOwner(definition = TypeDefinitionId.qualified("test", "Child"), name = "defaulted")
+
+internal val SHAPE_ID = TypeDefinitionId.qualified("test", "Shape")
+
+internal val CIRCLE_ID = TypeDefinitionId.qualified("test", "Circle")
+
+internal val HOLDER_ID = TypeDefinitionId.qualified("test", "Holder")
+
+internal val HOLDER_SHAPE_OWNER = FieldOwner(definition = HOLDER_ID, name = "shape")
+
+/**
+ * An abstract shape with one concrete case, a circle with a radius, and a holder whose constructor defaults its
+ * abstract shape, as `shape: Shape = Circle(1)`.
+ */
+internal val SHAPE_DEFINITIONS =
+    listOf(
+        TypeDefinition.partial(
+            id = SHAPE_ID,
+            representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+        ),
+        TypeDefinition.partial(
+            id = CIRCLE_ID,
+            representation =
+                RepresentationTemplate.createRecord(
+                    fields =
+                        listOf(
+                            FieldDeclaration.partial(
+                                owner = FieldOwner(definition = CIRCLE_ID, name = "radius"),
+                                type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
+                            ),
+                        ),
+                    form = RecordForm.CONCRETE,
+                ),
+            parents = listOf(SHAPE_ID.namedTemplate()),
+        ),
+        TypeDefinition.partial(
+            id = HOLDER_ID,
+            representation =
+                RepresentationTemplate.createRecord(
+                    fields =
+                        listOf(
+                            FieldDeclaration.partial(owner = HOLDER_SHAPE_OWNER, type = SHAPE_ID.template(), hasConstructorDefault = true),
+                        ),
+                    form = RecordForm.CONCRETE,
+                ),
+        ),
+    )
+
+/** A circle of [radius], a concrete [SHAPE_ID]. */
+internal fun circle(radius: Long) =
+    DataValue.named(CIRCLE_ID.namedUse(), DataValue.record(mapOf("radius" to DataValue.integer(java.math.BigInteger.valueOf(radius)))))
+
+/** A holder whose shape is a circle of [radius]. */
+internal fun circleHolder(radius: Long) = DataValue.named(HOLDER_ID.namedUse(), DataValue.record(mapOf("shape" to circle(radius))))
+
+/**
+ * A root record whose constructor defaults its field [name] of [type]; when [waitsOn] names an abstract record, an
+ * unfinished input field of that type comes first, so that default cannot run.
+ */
+internal fun defaultingRoot(
+    rootId: TypeDefinitionId,
+    name: String,
+    type: TypeTemplate,
+    waitsOn: TypeDefinitionId?,
+) = TypeDefinition.partial(
+    id = rootId,
+    representation =
+        RepresentationTemplate.createRecord(
+            fields =
+                listOfNotNull(
+                    waitsOn?.let {
+                        FieldDeclaration.partial(
+                            owner = FieldOwner(definition = rootId, name = "input"),
+                            type = it.template(),
+                        )
+                    },
+                    FieldDeclaration.partial(
+                        owner = FieldOwner(definition = rootId, name = name),
+                        type = type,
+                        hasConstructorDefault = true,
+                    ),
+                ),
+            form = RecordForm.CONCRETE,
+        ),
+)
 
 internal fun recordRequest(
     generation: CatalogGeneration,
