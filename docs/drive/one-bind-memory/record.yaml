@@ -75,5 +75,14 @@ later:
   - the whole realm scan when a view off the staged chain forks
   - outside readers that use a view catalog without recording what it read (StoredFormulas.kt:211, FormulaBinder.kt:160,
     TypeArgumentOperations.kt:113, ResourceOperationRuntime.kt:305); all run outside queries, so none can hang
+  - each outside answer walks readsOf again instead of keeping the inputs (ObservationRecorder.kt:252); part of the view read gate
+  - FixtureBoardBindRuns is one counter per test run keyed by board name (RouteFixtureTypes.kt:219)
+  - the check holder test runs a fixture query (HolderFits, BindFixtures.kt:285), not a real check pass
 
-next: review round 1 by a fresh delegate that publishes its verdict
+reviews:
+  - round: 1
+    verdict: approve
+    head: 35e7120433
+    findings: four, all later; nothing broken or unsafe
+
+next: ask the maintainer to approve a squash merge once CI is green
