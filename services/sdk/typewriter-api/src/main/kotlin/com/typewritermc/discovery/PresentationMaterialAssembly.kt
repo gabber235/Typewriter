@@ -505,6 +505,17 @@ private fun TypeTemplate.presentationTemplate(
                     ?.first
                     ?.isInstantiable() == false
 
+            override fun hasConstructorDefault(
+                parent: TypeTemplate,
+                name: String,
+            ): Boolean =
+                (parent.unwrapNullable() as? TypeTemplate.NamedWrapper)
+                    ?.let { definitions[it.value.definition] }
+                    ?.templateFields(definitions)
+                    ?.fields
+                    ?.singleOrNull { it.owner.name == name }
+                    ?.hasConstructorDefault == true
+
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,
                 expected: TypeDefinitionId,

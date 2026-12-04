@@ -72,6 +72,12 @@ internal interface PresentationTemplateCatalog {
     /** Whether [parent] is a record no value can be made of without choosing a type, such as a sealed interface. */
     fun isAbstractRecord(parent: TypeTemplate): Boolean
 
+    /** Whether the constructor of [parent] gives its field [name] a default value. */
+    fun hasConstructorDefault(
+        parent: TypeTemplate,
+        name: String,
+    ): Boolean
+
     fun isNominalSubtype(
         actual: TypeDefinitionId,
         expected: TypeDefinitionId,
@@ -106,6 +112,9 @@ class CheckedPresentationTemplate internal constructor(
 
     /** Whether this type is a record no value can be made of without choosing a type, such as a sealed interface. */
     internal fun isAbstractRecord(): Boolean = catalog.isAbstractRecord(type)
+
+    /** Whether this type's constructor gives its field [name] a default value. */
+    internal fun hasConstructorDefault(name: String): Boolean = catalog.hasConstructorDefault(type, name)
 
     internal fun isSubtype(
         actual: TypeDefinitionId,
@@ -211,6 +220,15 @@ fun CheckedType.presentationTemplate(): CheckedPresentationTemplate {
                 }
 
             override fun isAbstractRecord(parent: TypeTemplate): Boolean = !resolve(parent).schema.representation.isInstantiable()
+
+            override fun hasConstructorDefault(
+                parent: TypeTemplate,
+                name: String,
+            ): Boolean =
+                resolve(parent)
+                    .schema.fields
+                    .singleOrNull { it.key == name }
+                    ?.hasConstructorDefault == true
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,

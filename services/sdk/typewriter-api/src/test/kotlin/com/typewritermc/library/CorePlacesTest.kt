@@ -245,18 +245,16 @@ val CorePlacesTest by testSuite {
         }.message shouldContain "is not a field of"
     }
 
-    test("a create action preset under an abstract field is refused, because no type for that field is chosen") {
+    test("a create action may preset below an abstract field whose constructor default gives it a concrete value") {
         val iconValue =
             com.typewritermc.authoring.typedPath<Book, String>(
                 BookDefinition.id,
                 ValuePath.root.field("icon").field("value"),
                 ScalarKind.TEXT.use,
             )
-        shouldThrow<IllegalArgumentException> {
-            assembly.buildBook {
-                button(literal("Create"), createResource(type = BookDefinition.id, owner = null) { iconValue(literal("mdi:book")) })
-            }
-        }.message shouldContain "lies under the abstract field"
+        assembly.buildBook {
+            button(literal("Create"), createResource(type = BookDefinition.id, owner = null) { iconValue(literal("mdi:book")) })
+        }
     }
 
     test("a create action that presets a field and a path below it is refused, because the result would hang on their order") {

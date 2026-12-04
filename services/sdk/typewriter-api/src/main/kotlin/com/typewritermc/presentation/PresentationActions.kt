@@ -19,6 +19,7 @@ import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
 /** Owns completion for one configured scope before its parent captures child nodes. */
@@ -209,17 +210,24 @@ private fun local(action: () -> LocalEditorAction): PresentationAction = Present
 private fun PresentationBuildState.itemOf(binding: BindingRef): TypeTemplate =
     requireNotNull(itemType(typeOf(binding))) { "List actions target a list." }
 
+/** One preset of a create action: [value] for the field at [path], whose typed path declares it [expected]. */
+internal data class CreatePreset(
+    val path: ValuePath,
+    val expected: TypeUse,
+    val value: Expr<*, *>,
+)
+
 /** Preset fields of a resource that a create action makes. */
 @TypewriterDsl
 class CreateResourceScope internal constructor() {
-    internal val fields = mutableListOf<Pair<ValuePath, Expr<*, *>>>()
+    internal val fields = mutableListOf<CreatePreset>()
 
     /**
      * Presets the field at this path of the created resource to [value]; a missing value keeps the creation default.
      * Building rejects presets that write one place twice.
      */
     operator fun <V> TypedPath<*, V>.invoke(value: Expr<V, com.typewritermc.expression.MissingPolicy>) {
-        fields += path to value
+        fields += CreatePreset(path, expected, value)
     }
 }
 
