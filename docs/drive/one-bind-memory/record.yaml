@@ -9,7 +9,7 @@ context: >-
 
 pieces:
   - id: outside-reader-answer
-    status: figuring-out
+    status: done
     open: >-
       the shape of "a reader outside the graph takes an answer from its view's graph, with the facts it read", so
       graphLinks and derivedTypes are two uses of it and ViewBinds (BindRuns.kt:95) is deleted; settle the codeCatalog
@@ -62,12 +62,18 @@ slices:
       - an operation that stages an unrelated write and asks a bind again runs no bind
       - a check that traverses to a holder whose chosen argument is a bound type reruns when the bind's reads change
       - a bind that traverses to a holder of its own bound type answers a loop and returns
-    status: building
+    status: done
+    evidence: >-
+      889a7b6adf; BoundTypesTest: the staged test failed first (12 runs, not 10), the check holder test failed first
+      (kept its stale fit); the settled and loop tests passed before and stay as guards; the loop test selects instead of
+      traversing, since extension code cannot traverse; checks services, realm-scale and quality pass
 
 later:
   - remove the unused ViewAnswers.NONE default
   - guard against a view read while a query runs
   - a gate on view read work
   - the whole realm scan when a view off the staged chain forks
+  - outside readers that use a view catalog without recording what it read (StoredFormulas.kt:211, FormulaBinder.kt:160,
+    TypeArgumentOperations.kt:113, ResourceOperationRuntime.kt:305); all run outside queries, so none can hang
 
-next: a build delegate in its own worktree builds slice one-answer test first
+next: review round 1 by a fresh delegate that publishes its verdict
