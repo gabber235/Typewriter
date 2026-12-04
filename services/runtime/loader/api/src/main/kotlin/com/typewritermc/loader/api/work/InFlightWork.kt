@@ -35,19 +35,24 @@ class InFlightWork : WorkSource {
     /** The items that run now, in every runtime and in the host itself, in no particular order. */
     val items: List<WorkItem> get() = running.toList()
 
-    /** Item [name] of the host's own work for [subjects] (null: for every subject) begins now and runs until [WorkItem.end]. */
+    /**
+     * Item [name] of the host's own work for [subjects] (null: for every subject), of [kind], begins now and stays in
+     * flight until [WorkItem.end].
+     */
     override fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
-    ): WorkItem = begin(name, subjects, null)
+        kind: WorkKind,
+    ): WorkItem = begin(name, subjects, kind, null)
 
     internal fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
+        kind: WorkKind,
         runtime: WorkRuntime?,
     ): WorkItem {
         val heard = if (observers.isEmpty()) emptyList() else observers.toList()
-        val item = WorkItem(this, name, subjects, runtime, heard)
+        val item = WorkItem(this, name, subjects, kind, runtime, heard)
         running += item
         heard.forEach { it.began(item) }
         return item
@@ -78,11 +83,31 @@ class InFlightWork : WorkSource {
  * ([RuntimeWork]). Whatever counts work, a dispatcher or an outbound operation, begins its items here.
  */
 interface WorkSource {
-    /** Item [name] for [subjects] (null: for every subject) begins now and runs until [WorkItem.end]. */
+    /**
+     * Item [name] for [subjects] (null: for every subject), of [kind], begins now and stays in flight until
+     * [WorkItem.end]. Work runs unless it says it is [WorkKind.Parked].
+     */
     fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
+        kind: WorkKind = WorkKind.Running,
     ): WorkItem
+}
+
+/**
+ * Whether an item of [InFlightWork] runs now or waits for its engine kind's next pickup. Both are in flight: a drain
+ * waits for both and the gauge counts both, so a count of zero means every reaction is done.
+ */
+enum class WorkKind {
+    /** The item runs or will run without waiting on anything the host steps: it holds back a stepped game tick. */
+    Running,
+
+    /**
+     * The item waits for its engine kind's pickup, such as a chain parked until its tick ends: it holds no tick, since
+     * the tick is what it waits for, and it never hangs, yet its subjects are not quiet until it ends. Whatever runs it
+     * begins its running work before the parked item ends, so its subjects are never quiet in between.
+     */
+    Parked,
 }
 
 /**
@@ -93,21 +118,23 @@ class RuntimeWork internal constructor(
     private val host: InFlightWork,
     val runtime: WorkRuntime,
 ) : WorkSource {
-    /** Item [name] for [subjects] (null: for every subject) begins now in [runtime] and runs until [WorkItem.end]. */
+    /** Item [name] for [subjects] (null: for every subject), of [kind], begins now in [runtime] and stays in flight until [WorkItem.end]. */
     override fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
-    ): WorkItem = host.begin(name, subjects, runtime)
+        kind: WorkKind,
+    ): WorkItem = host.begin(name, subjects, kind, runtime)
 }
 
 /**
- * One item of [InFlightWork]: [name] says what runs, [subjects] for whom (null for every subject), and [runtime] in
- * which runtime (null for the host's own work).
+ * One item of [InFlightWork]: [name] says what runs, [subjects] for whom (null for every subject), [kind] whether it
+ * runs or waits for a pickup, and [runtime] in which runtime (null for the host's own work).
  */
 class WorkItem internal constructor(
     private val work: InFlightWork,
     val name: String,
     val subjects: Set<WorkSubject>?,
+    val kind: WorkKind,
     val runtime: WorkRuntime?,
     internal val heard: List<WorkObserver>,
 ) {
@@ -123,7 +150,8 @@ class WorkItem internal constructor(
         if (done.compareAndSet(false, true)) work.ended(this, failure)
     }
 
-    override fun toString(): String = "$name for ${subjects ?: "every subject"}" + (runtime?.let { " in $it" } ?: "")
+    override fun toString(): String =
+        "$name for ${subjects ?: "every subject"}" + (if (kind == WorkKind.Parked) " (parked)" else "") + (runtime?.let { " in $it" } ?: "")
 }
 
 /**

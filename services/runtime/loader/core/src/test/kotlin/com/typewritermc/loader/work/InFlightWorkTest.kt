@@ -3,6 +3,7 @@ package com.typewritermc.loader.work
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkObserver
 import com.typewritermc.loader.api.work.WorkRuntime
 import de.infix.testBalloon.framework.core.testSuite
@@ -62,5 +63,30 @@ val InFlightWorkTest by testSuite {
 
         work.items.map { it.name to it.runtime }.toSet() shouldBe setOf("engine task join" to engine, "kv get sessions alex" to null)
         work.count shouldBe 2
+    }
+
+    test("parked work stays in flight until it ends, and its observers know it waits rather than runs") {
+        val work = InFlightWork()
+        val heard = mutableListOf<Pair<String, WorkKind>>()
+        work.observe(
+            object : WorkObserver {
+                override fun began(item: WorkItem) {
+                    heard += item.name to item.kind
+                }
+
+                override fun ended(
+                    item: WorkItem,
+                    failure: Throwable?,
+                ) = Unit
+            },
+        )
+
+        val parked = work.begin("chain greet", null, WorkKind.Parked)
+        work.begin("engine task chain greet", null)
+
+        heard shouldBe listOf("chain greet" to WorkKind.Parked, "engine task chain greet" to WorkKind.Running)
+        work.count shouldBe 2
+        parked.end()
+        work.count shouldBe 1
     }
 }
