@@ -1,9 +1,14 @@
 package com.typewritermc.loader.rollout
 
+import com.typewritermc.imprint.EntryTypeId
+import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.api.RuntimeHealth
 import com.typewritermc.loader.api.RuntimePlacement
+import com.typewritermc.loader.api.SourcePartDisposition
+import com.typewritermc.loader.rollout.testing.FixturePart
 import com.typewritermc.loader.rollout.testing.RealmRolloutFixture
 import com.typewritermc.loader.rollout.testing.deploymentContent
+import com.typewritermc.loader.rollout.testing.integrations
 import com.typewritermc.loader.rollout.testing.projectionFor
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -25,6 +30,54 @@ val RealmRolloutTest by testSuite {
     val realmAndPanel = setOf(RuntimePlacement.REALM, RuntimePlacement.PANEL_ENGINE)
     val engine = setOf(RuntimePlacement.PRIMARY_ENGINE)
     val engineStopped = RuntimeHealth.Unhealthy("engine stopped")
+    val giveMoney = "fixture:give_money"
+    val vaultIntegration = integrations(FixturePart("vault", plugins = listOf("Vault"), handles = listOf(giveMoney)))
+    val vault = listOf(EnabledPlugin("Vault", "1.7.3-b131"))
+
+    test("a source part that uses a plugin loads only on the engine host that reports it, and names the plugin elsewhere") {
+        runTest {
+            val fixture = RealmRolloutFixture(this, extensions = listOf(vaultIntegration))
+            fixture.host("realm-service", realmAndPanel)
+            val withVault = fixture.host("with-vault", engine).apply { plugins = vault }
+            val withoutVault = fixture.host("without-vault", engine)
+            fixture.start()
+
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            fixture.partOn(withVault, "vault") shouldBe SourcePartDisposition.Eligible(engine)
+            fixture.partOn(withoutVault, "vault") shouldBe SourcePartDisposition.Ineligible(listOf("needs the Vault plugin"))
+        }
+    }
+
+    test("an engine host that enables the plugin later is staged again and loads the part") {
+        runTest {
+            val fixture = RealmRolloutFixture(this, extensions = listOf(vaultIntegration))
+            fixture.host("realm-service", realmAndPanel)
+            val later = fixture.host("later", engine)
+            fixture.start()
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            later.plugins = vault
+
+            fixture.until(2.minutes) { fixture.partOn(later, "vault") == SourcePartDisposition.Eligible(engine) }.shouldNotBeNull()
+        }
+    }
+
+    test("the Realm learns that no engine runs an entry type and what it needs, until an engine host with the plugin joins") {
+        runTest {
+            val fixture = RealmRolloutFixture(this, extensions = listOf(vaultIntegration))
+            fixture.host("realm-service", realmAndPanel)
+            fixture.host("without-vault", engine)
+            fixture.start()
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            fixture.coverage.value.unrun shouldBe mapOf(EntryTypeId(giveMoney) to listOf("needs the Vault plugin"))
+
+            fixture.host("with-vault", engine).plugins = vault
+
+            fixture.until(1.minutes) { fixture.coverage.value.unrun.isEmpty() }.shouldNotBeNull()
+        }
+    }
 
     test("a combined host is staged and committed once, as one participant") {
         runTest {

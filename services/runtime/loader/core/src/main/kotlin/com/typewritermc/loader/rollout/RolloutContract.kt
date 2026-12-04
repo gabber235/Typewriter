@@ -1,6 +1,7 @@
 package com.typewritermc.loader.rollout
 
 import com.typewritermc.imprint.ArtifactVersion
+import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.api.RuntimeHealth
 import com.typewritermc.loader.api.RuntimePlacement
 import skirout.service.v1.rollout.ApplyRolloutCommandRequest
@@ -8,6 +9,7 @@ import skirout.service.v1.rollout.ApplyRolloutCommandResponse
 import skirout.service.v1.rollout.ProjectionHealth
 import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RealmHostPresence
+import skirout.service.v1.rollout.EnabledPlugin as SkirEnabledPlugin
 import skirout.service.v1.rollout.RollbackTarget
 import skirout.service.v1.rollout.RolloutAttempt
 import skirout.service.v1.rollout.RolloutCommand
@@ -89,9 +91,16 @@ internal val ApplyRolloutCommandResponse.serviceId: String?
 internal fun ProjectionReference.runtimeVersion(placement: RuntimePlacement): String? =
     runtimeVersions.findByKey(placement.toSkir().kind)?.version
 
-/** What a projection for this host is made for: its announced host API and the roles this loader knows. */
+/** What a projection for this host is made for: its announced host API, the roles this loader knows and its plugins. */
 internal val RealmHostPresence.basis: ProjectionBasis
-    get() = ProjectionBasis(ArtifactVersion(hostApi), assignedRoles.mapNotNullTo(mutableSetOf()) { it.toApi() })
+    get() =
+        ProjectionBasis(
+            ArtifactVersion(hostApi),
+            assignedRoles.mapNotNullTo(mutableSetOf()) { it.toApi() },
+            plugins.mapTo(mutableSetOf()) { EnabledPlugin(it.name, it.version) },
+        )
+
+internal fun EnabledPlugin.toSkir(): SkirEnabledPlugin = SkirEnabledPlugin(name = name, version = version)
 
 internal fun RuntimePlacement.toSkir(): RolloutPlacement =
     when (this) {

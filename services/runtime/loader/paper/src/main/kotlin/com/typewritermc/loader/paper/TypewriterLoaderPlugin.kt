@@ -38,7 +38,15 @@ class TypewriterLoaderPlugin : JavaPlugin() {
         scope.launch {
             val createdApplication = loaderApplication(PaperLogOutput(logger))
             application = createdApplication
-            host = createdApplication.bootstrap.start(HostEntrypoint.PAPER, dataFolder.toPath(), work, rollouts, scope)
+            host =
+                createdApplication.bootstrap.start(
+                    HostEntrypoint.PAPER,
+                    dataFolder.toPath(),
+                    work,
+                    rollouts,
+                    PaperHostPlugins(server.pluginManager),
+                    scope,
+                )
         }
     }
 

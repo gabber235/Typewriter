@@ -2,18 +2,29 @@ package com.typewritermc.loader.rollout.testing
 
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactKind
+import com.typewritermc.imprint.ArtifactRequirement
+import com.typewritermc.imprint.CommonExtensionSourcePart
+import com.typewritermc.imprint.EngineExtensionSourcePart
+import com.typewritermc.imprint.EntryTypeId
+import com.typewritermc.imprint.ExtensionManifest
 import com.typewritermc.imprint.IMPRINT_MANIFEST_PATH
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.imprint.ImprintManifestCodec
+import com.typewritermc.imprint.PluginRequirement
 import com.typewritermc.imprint.RealmManifest
+import com.typewritermc.imprint.ResolvedArtifact
 import com.typewritermc.imprint.VersionConstraint
+import com.typewritermc.loader.EnabledPlugin
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.RuntimeHealth
 import com.typewritermc.loader.api.RuntimePlacement
+import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.StagedHostedRuntime
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.artifact.DeploymentArtifact
 import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.deployment.DeploymentContent
 import com.typewritermc.loader.deployment.DeploymentContentCodec
@@ -21,6 +32,7 @@ import com.typewritermc.loader.deployment.DeploymentGeneration
 import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.ResolutionResult
+import com.typewritermc.loader.deployment.engineCoverage
 import com.typewritermc.loader.rollout.ArtifactHostAssignment
 import com.typewritermc.loader.rollout.AssignmentPlace
 import com.typewritermc.loader.rollout.BlobProjectionRepository
@@ -107,6 +119,9 @@ class RealmHost internal constructor(
     /** The host API the host announces in its presence. */
     var hostApi: String = FIXTURE_VERSION.value
 
+    /** The Paper plugins the host reports enabled in its presence. */
+    var plugins: List<EnabledPlugin> = emptyList()
+
     /** Every command that reached the host, in order. */
     val commands = mutableListOf<ApplyRolloutCommandRequest>()
 
@@ -173,7 +188,7 @@ class RealmHost internal constructor(
         participant = start()
     }
 
-    internal fun presence(): RealmHostPresence? = if (responding && answersProbe()) presence(id, roles, hostApi) else null
+    internal fun presence(): RealmHostPresence? = if (responding && answersProbe()) presence(id, roles, hostApi, plugins) else null
 
     internal suspend fun status(attempt: RolloutAttempt): ParticipantStatus? =
         if (responding) participant.status(attempt).takeIf(answersStatus) else null
@@ -304,6 +319,7 @@ private class FixtureRealm(
  */
 class FixtureDeploymentContents(
     content: DeploymentContent = deploymentContent(),
+    private val extensions: List<FixtureExtension> = emptyList(),
 ) : DeploymentContents {
     /** Every content this resolved to, so the artifact store can serve all of their artifacts. */
     internal val served = mutableListOf(content)
@@ -321,9 +337,12 @@ class FixtureDeploymentContents(
     }
 
     override suspend fun newest(selection: RealmDeploymentSelection) =
-        content.takeUnless { it in withdrawn }?.let { ResolutionResult.Resolved(it, deploymentManifests()) }
+        content.takeUnless { it in withdrawn }?.let { ResolutionResult.Resolved(it, manifests) }
 
-    override suspend fun manifests(content: DeploymentContent) = deploymentManifests().takeUnless { content in withdrawn }
+    override suspend fun manifests(content: DeploymentContent) = manifests.takeUnless { content in withdrawn }
+
+    /** The manifest of every artifact this resolves to. */
+    internal val manifests: Map<ArtifactId, ImprintManifest> get() = deploymentManifests(extensions)
 }
 
 /** Serves an archive holding the manifest of every artifact [contents] resolved to. */
@@ -341,7 +360,7 @@ private class FixtureArtifacts(
         Files.createDirectories(root)
         ZipOutputStream(Files.newOutputStream(path)).use { archive ->
             archive.putNextEntry(ZipEntry(IMPRINT_MANIFEST_PATH))
-            archive.write(ImprintManifestCodec.encode(deploymentManifests().getValue(artifact.coordinate.id)))
+            archive.write(ImprintManifestCodec.encode(contents.manifests.getValue(artifact.coordinate.id)))
             archive.closeEntry()
         }
         return path
@@ -356,6 +375,7 @@ class RealmRolloutFixture(
     private val test: TestScope,
     private val timings: RolloutTimings = RolloutTimings(),
     private val presenceGrace: Duration = ProbedRealmMembership.DEFAULT_GRACE,
+    extensions: List<FixtureExtension> = emptyList(),
 ) {
     private val root = Files.createTempDirectory("typewriter-rollout")
     private val clock = test.testScheduler.timeSource
@@ -366,7 +386,10 @@ class RealmRolloutFixture(
     private val telemetry = TelemetryTestHarness.create()
     val state = FileRolloutStateRepository(REALM, root)
     val projections = BlobProjectionRepository(InMemoryBlobEndpoint())
-    val contents = FixtureDeploymentContents()
+    val contents = FixtureDeploymentContents(deploymentContent(extensions = extensions), extensions)
+
+    /** What the rollout last reported the Realm's engines run, as the Realm's host hands it to the Realm. */
+    val coverage = MutableStateFlow(EngineCoverage.UNKNOWN)
     private val artifacts = FixtureArtifacts(root.resolve("artifacts"), contents)
 
     /** How long the test has run on the virtual clock. */
@@ -390,6 +413,7 @@ class RealmRolloutFixture(
                 timings,
                 telemetry.telemetry,
                 clock,
+                coverage,
             )
         running = test.backgroundScope.launch { rollout.run() }
     }
@@ -457,6 +481,22 @@ class RealmRolloutFixture(
         }
     }
 
+    /**
+     * What the projection [host] runs decided for source part [part] of the deployment's extension, or null while the
+     * host runs nothing.
+     */
+    suspend fun partOn(
+        host: RealmHost,
+        part: String,
+    ): SourcePartDisposition? =
+        host.runningProjection
+            ?.let { projections.fetch(it) }
+            ?.extensions
+            ?.single()
+            ?.sourceParts
+            ?.single { it.name == part }
+            ?.disposition
+
     /** Advances the virtual clock by [duration]. */
     fun wait(duration: Duration) {
         test.advanceTimeBy(duration)
@@ -467,25 +507,28 @@ class RealmRolloutFixture(
 private val realmArtifact = deploymentArtifact("typewritermc:realm", ArtifactKind.REALM, "realm")
 private val panelArtifact = deploymentArtifact("typewritermc:panel", ArtifactKind.ENGINE, "panel")
 
-/** Deployment content with a Realm, a panel engine and a primary engine built from [primary], and no extensions. */
-fun deploymentContent(primary: String = "paper"): DeploymentContent =
+/** Deployment content with a Realm, a panel engine, a primary engine built from [primary], and [extensions]. */
+fun deploymentContent(
+    primary: String = "paper",
+    extensions: List<FixtureExtension> = emptyList(),
+): DeploymentContent =
     DeploymentContent(
         realm = realmArtifact,
         primaryEngine = deploymentArtifact("typewritermc:paper", ArtifactKind.ENGINE, primary),
         panelEngine = panelArtifact,
-        extensions = emptyList(),
+        extensions = extensions.map(FixtureExtension::artifact),
     )
 
-/** Generation one of [deploymentContent]. */
-fun deploymentSnapshot(): DeploymentSnapshot {
-    val content = deploymentContent()
+/** Generation one of [deploymentContent] with [extensions]. */
+fun deploymentSnapshot(extensions: List<FixtureExtension> = emptyList()): DeploymentSnapshot {
+    val content = deploymentContent(extensions = extensions)
     return DeploymentSnapshot(DeploymentGeneration(1), DeploymentContentCodec.digest(content), content)
 }
 
-/** The manifests of every [deploymentContent]: its artifacts share identities and versions. */
-fun deploymentManifests(): Map<ArtifactId, ImprintManifest> {
+/** The manifests of every [deploymentContent] with [extensions]: its artifacts share identities and versions. */
+fun deploymentManifests(extensions: List<FixtureExtension> = emptyList()): Map<ArtifactId, ImprintManifest> {
     val primary = deploymentContent().primaryEngine
-    return mapOf(
+    return extensions.associate { it.artifact.coordinate.id to it.manifest } + mapOf(
         realmArtifact.coordinate.id to
             RealmManifest(
                 id = realmArtifact.coordinate.id,
@@ -503,10 +546,76 @@ fun presence(
     host: ServiceId,
     roles: Set<RuntimePlacement>,
     hostApi: String = FIXTURE_VERSION.value,
+    plugins: List<EnabledPlugin> = emptyList(),
 ) = RealmHostPresence(
     serviceId = host.value,
     hostApi = hostApi,
     assignedRoles = roles.map { it.toSkir() },
+    plugins = plugins.map { it.toSkir() },
 )
 
+/** One extension of a fixture deployment: its artifact and its manifest. */
+class FixtureExtension(
+    val artifact: DeploymentArtifact,
+    val manifest: ExtensionManifest,
+)
+
+/**
+ * One source part of extension [integrations] for the engine [engine]: the Paper plugins it uses and the entry types
+ * its handlers run, by canonical text.
+ */
+data class FixturePart(
+    val name: String,
+    val plugins: List<String> = emptyList(),
+    val handles: List<String> = emptyList(),
+    val engine: String = "typewritermc:paper",
+)
+
+/** Extension `fixture:integrations` with a common part and one engine part for each of [parts]. */
+fun integrations(vararg parts: FixturePart): FixtureExtension {
+    val id = ArtifactId("fixture:integrations")
+    return FixtureExtension(
+        deploymentArtifact(id.value, ArtifactKind.EXTENSION, "integrations"),
+        ExtensionManifest(
+            id = id,
+            version = FIXTURE_VERSION,
+            sourceParts =
+                listOf(CommonExtensionSourcePart()) +
+                    parts.map { part ->
+                        val engine = ResolvedArtifact(ArtifactId(part.engine), FIXTURE_VERSION, ArtifactKind.ENGINE)
+                        EngineExtensionSourcePart(
+                            name = part.name,
+                            requirement = ArtifactRequirement(engine.id, VersionConstraint("^1")),
+                            resolved = engine,
+                            plugins = part.plugins.map(::PluginRequirement),
+                            handledEntries = part.handles.map(::EntryTypeId),
+                        )
+                    },
+            buildProvenance = emptyList(),
+            contributions = emptyList(),
+        ),
+    )
+}
+
 fun ApplyRolloutCommandRequest.projectionFor(host: ServiceId): ProjectionReference = requireNotNull(command.projectionOf(host.value))
+
+/**
+ * Which entry types no engine runs in a deployment of extension [integrations] made of [parts], on a Realm of the
+ * Realm's host and one primary engine host that reports [plugins].
+ */
+fun coverageOf(
+    vararg parts: FixturePart,
+    plugins: List<EnabledPlugin> = emptyList(),
+): Map<EntryTypeId, List<String>> {
+    val realm = ServiceId("realm-service")
+    val paper = ServiceId("paper")
+    val extension = integrations(*parts)
+    val selection =
+        RealmDeploymentSelection(
+            realmService = realm,
+            primaryEngineServices = setOf(paper),
+            serviceApis = mapOf(realm to FIXTURE_VERSION, paper to FIXTURE_VERSION),
+            pluginsByService = mapOf(paper to plugins),
+        )
+    return deploymentSnapshot(listOf(extension)).engineCoverage(selection, deploymentManifests(listOf(extension))).unrun
+}

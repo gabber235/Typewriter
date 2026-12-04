@@ -4,6 +4,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.CapabilityManifest
 import com.typewritermc.imprint.EngineManifest
+import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.imprint.ExtensionManifest
 import com.typewritermc.imprint.HostedArtifactManifest
 import com.typewritermc.imprint.ImprintManifest
@@ -12,7 +13,9 @@ import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -242,6 +245,13 @@ interface HostedRuntimeHost {
     val publicationRetention: com.typewritermc.loader.api.artifact.PublicationBlobRetention?
         get() = null
 
+    /**
+     * Which entry types the engines of this host's Realm run, current with each pass of the Realm's rollout. Only the
+     * Realm's host learns it; on every other host it stays unknown.
+     */
+    val engineCoverage: StateFlow<EngineCoverage>
+        get() = EngineCoverage.unknown
+
     val messaging: StateFlow<HostedMessagingSession?>
     val openTelemetry: OpenTelemetry
     val sharedArtifacts: SharedArtifactAccess
@@ -317,4 +327,22 @@ sealed interface RuntimeHealth {
     data class Unhealthy(
         val reason: String,
     ) : RuntimeHealth
+}
+
+/**
+ * Which entry types the engines of one Realm run: its panel engine and every present primary engine. [unrun] names each
+ * entry type no engine runs with every distinct thing its handling source parts need, each phrased to follow "it", such
+ * as "needs the Vault plugin". An entry type it does not name runs on some engine, is pure data no part handles, or is
+ * not known yet, as every type is before the Realm's host first resolves its deployment.
+ */
+data class EngineCoverage(
+    val unrun: Map<EntryTypeId, List<String>>,
+) {
+    companion object {
+        /** Nothing known yet: what a Realm holds before its host reports. */
+        val UNKNOWN = EngineCoverage(emptyMap())
+
+        /** The coverage of a host that never learns it: every host but the Realm's. */
+        val unknown: StateFlow<EngineCoverage> = MutableStateFlow(UNKNOWN).asStateFlow()
+    }
 }
