@@ -1,6 +1,9 @@
 package com.typewritermc.engine.session
 
+import com.typewritermc.engine.events.Holding
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -62,14 +66,38 @@ class SessionKeeper(
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
 ) : Sessions,
+    Holding,
     AutoCloseable {
+    /** Every session the keeper was asked to keep, by its key, so a claimed key names its session. */
+    private val known = ConcurrentHashMap<String, Session>()
+
     private val keeping: Job =
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
             leases.keep(
                 online.sessions.map { current ->
-                    current.entries.associate { (session, connected) -> session.key to session.wanted(connected) }
+                    current.entries.associate { (session, connected) ->
+                        known[session.key] = session
+                        session.key to session.wanted(connected)
+                    }
                 },
             )
+        }
+
+    /**
+     * The sessions this engine claims now, from the lease's holder half, known without the broker: a session is held
+     * from its claim until its release or its loss to a newer claim of another engine.
+     */
+    val held: Set<Session> get() = leases.claims.value.keys.mapNotNullTo(linkedSetOf()) { known[it] }
+
+    /**
+     * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or this engine
+     * itself, which every engine holds.
+     */
+    override fun holds(subject: Identity): Boolean =
+        when (subject) {
+            is Session -> subject.key in leases.claims.value
+            is Protagonist -> held.any { it.protagonist == subject }
+            is Engine -> true
         }
 
     /**
