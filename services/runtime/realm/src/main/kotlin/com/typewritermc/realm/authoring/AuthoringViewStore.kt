@@ -69,9 +69,6 @@ class AuthoringView internal constructor(
 
     internal fun linkSlice(resource: ResourceId): LinkSlice = linkSlices[resource] ?: LinkSlice.EMPTY
 
-    /** What binds compute over this view. */
-    internal val binds by lazy { ViewBinds(this) }
-
     /**
      * This view's facts: what edit expectations compare, which never ask what a name means. Its links are the graph's
      * judgements at one node ([linksAtEnd]), read through [read], so reading one node's links judges only that node.
@@ -635,8 +632,9 @@ internal fun AuthoringView.derived(
 }
 
 /**
- * The view [build] makes from a catalog over [resources] whose binds are that same view's. A view needs its catalog to
- * exist, and its binds need the view, so the catalog asks for the view only when a bind first runs.
+ * The view [build] makes from a catalog over [resources] whose binds are that same view's, answered by the view's graph.
+ * A view needs its catalog to exist, and its binds need the view, so the catalog asks for the view only when a bind first
+ * runs.
  */
 private fun viewOver(
     catalog: AuthoringCatalogLease,
@@ -644,7 +642,7 @@ private fun viewOver(
     build: (ViewCatalogLease) -> AuthoringView,
 ): AuthoringView {
     lateinit var view: AuthoringView
-    view = build(catalog.over(resources) { owner, key -> view.binds.origin.derived(owner, key) })
+    view = build(catalog.over(resources) { owner, key -> view.read { it.read(DerivedTypeOf(owner, key)) } })
     return view
 }
 

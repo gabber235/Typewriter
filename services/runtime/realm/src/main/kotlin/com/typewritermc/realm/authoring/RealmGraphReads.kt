@@ -277,7 +277,7 @@ private class CapturedGraph(
     ): BoundMatch<D> {
         val record = view.resources[resource] ?: return BoundMatch.No
         val location = ValueLocation.of(resource)
-        when (root.catalog.checked.fits(record.configuration, type.match, owner = null)) {
+        when (reads.typeCatalog.fits(record.configuration, type.match, owner = null)) {
             Fit.NO -> {
                 return BoundMatch.No
             }

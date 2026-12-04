@@ -1,21 +1,33 @@
 package com.typewritermc.realm.testing
 
+import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.ReachabilityQuery
+import com.typewritermc.authoring.ResourceDraft
+import com.typewritermc.authoring.ResourceDrafts
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.reverse
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.with
+import com.typewritermc.checking.DraftType
 import com.typewritermc.engine.pages.StaticPage
 import com.typewritermc.engine.pages.StaticPageDefinition
+import com.typewritermc.formula.ContentReferences
 import com.typewritermc.library.PageElements
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.DerivedTypeOf
+import com.typewritermc.realm.authoring.RealmGraphReads
+import com.typewritermc.realm.authoring.RealmQuery
+import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.realm.formula.FitOf
 import com.typewritermc.testing.routes.FixtureBoard
 import com.typewritermc.testing.routes.FixtureBoardAlias
 import com.typewritermc.testing.routes.FixtureBoardAliasDefinition
+import com.typewritermc.testing.routes.FixtureBoardBindRuns
 import com.typewritermc.testing.routes.FixtureBoardDefinition
 import com.typewritermc.testing.routes.FixtureBoardPin
 import com.typewritermc.testing.routes.FixtureBoardPinDefinition
@@ -23,6 +35,8 @@ import com.typewritermc.testing.routes.FixtureColumn
 import com.typewritermc.testing.routes.FixtureColumnDefinition
 import com.typewritermc.testing.routes.FixtureEcho
 import com.typewritermc.testing.routes.FixtureEchoDefinition
+import com.typewritermc.testing.routes.FixtureSeeker
+import com.typewritermc.testing.routes.FixtureSeekerDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.derived
@@ -38,6 +52,8 @@ import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
@@ -91,6 +107,23 @@ suspend fun RealmFixture.commitAlias(
     commitBound(FixtureBoardAliasDefinition.id, rows = rows) { page ->
         FixtureBoardAlias<Nothing>(page, GraphPlacement(), name, Ref(board.toResourceId()))
     }
+
+/** Points the alias [alias] at [board] instead, so its bind answers that board's row type. */
+fun RealmFixture.pointAlias(
+    alias: ResourceId,
+    board: ResourceId,
+): EditIntent {
+    val page = resources.typesOf(StaticPageDefinition.id).single()
+    val pointed =
+        encoder.record(
+            TypeSelection(definition = FixtureBoardAliasDefinition.id, arguments = emptyList()),
+            FixtureBoardAlias<Nothing>(Ref(page.toResourceId()), GraphPlacement(), "alias", Ref(board.toResourceId())),
+        )
+    return EditIntent.createSetValue(
+        at = ValueLocation.of(alias, ValuePath.root.field("board")),
+        value = checkNotNull(pointed.fieldMap["board"]),
+    )
+}
 
 /**
  * Creates two echoes on the realm's static page in one commit, each naming the other, and returns their ids. The first is
@@ -176,11 +209,14 @@ data class ScoredRow(
 )
 
 /**
- * Commits a board "scores" with one number column "gold", then a definition "best" whose value is a row of the board's
+ * Commits a board named [name] with one number column "gold", then a definition "best" whose value is a row of the board's
  * row type with [gold] in that column.
  */
-suspend fun RealmFixture.commitScoredRow(gold: Long = 1): ScoredRow {
-    val board = commitBoard("scores", column("gold", number = true)).created()
+suspend fun RealmFixture.commitScoredRow(
+    gold: Long = 1,
+    name: String = "scores",
+): ScoredRow {
+    val board = commitBoard(name, column("gold", number = true)).created()
     val row = rowsOf(board)
     val holder = commitDefinition("best", plainType(row)) { plainVar(row, recordValue(row, "gold" to DataValue.integer(gold))) }.created()
     return ScoredRow(board, row, holder)
@@ -208,6 +244,63 @@ fun RealmFixture.writtenFor(board: ResourceId): List<Any> = record(board).let { 
 
 /** How often the graph ran the bind of [owner]'s row type `V` so far. */
 internal fun RealmFixture.bindRuns(owner: ResourceId): Long = graphRuns.runsOf(DerivedTypeOf(owner, "V"))
+
+/** How often the bind of the board named [name] ran so far, in the graph or anywhere else. */
+fun boardBindRuns(name: String): Int = FixtureBoardBindRuns.of(name)
+
+/** Creates a seeker named [name] on the realm's static page, whose bind selects the holders of its own row type, and commits it. */
+suspend fun RealmFixture.commitSeeker(name: String): Creation =
+    commitBound(FixtureSeekerDefinition.id) { page -> FixtureSeeker<Nothing>(page, GraphPlacement(), name) }
+
+/** Reads what [holder]'s value means as a reader outside the graph does: an edit's guard, a search, a plan. */
+internal fun RealmFixture.readTypeOutside(holder: ResourceId) {
+    views.capture().use { lease -> CapturedAuthoringReads(lease.root).resourceBinding(holder) }
+}
+
+/**
+ * An operation that reads what [holder]'s value means, stages a rename of [unrelated] to [name], and reads what [holder]'s
+ * value means again on the staged state, without committing.
+ */
+internal suspend fun RealmFixture.readTypeAroundStagedRename(
+    holder: ResourceId,
+    unrelated: ResourceId,
+    name: String,
+) {
+    views.capture().use { lease ->
+        WorkingViewEditContext(lease.root, "read-type-staged").run {
+            capturedReads.resourceBinding(holder)
+            checkedSet(ValueLocation.of(unrelated, ValuePath.root.field("name")), DataValue.StringValueWrapper(name))
+            capturedReads.resourceBinding(holder)
+        }
+    }
+}
+
+/** Whether a check that traverses to [holder] finds it of the type [expected], read through the graph as a check pass reads it. */
+internal fun RealmFixture.holderFits(
+    holder: ResourceId,
+    expected: NamedTypeUse,
+): Boolean = pinListed { it.reads.read(HolderFits(holder, expected)) }
+
+/** A check that traverses to [holder] alone and keeps it when it is of the type [expected]. */
+internal data class HolderFits(
+    val holder: ResourceId,
+    val expected: NamedTypeUse,
+) : RealmQuery<Boolean> {
+    context(reads: RealmReads)
+    override fun compute(): Boolean =
+        with(tracked()) {
+            val ofType =
+                object : DraftType<ResourceDraft> {
+                    override val match = ResourceMatch.TypeWrapper(expected)
+
+                    override fun bind(binding: DraftBinding): ResourceDraft = ResourceDrafts.bind(binding)
+                }
+            RealmGraphReads
+                .reachable(ReachabilityQuery(setOf(holder.toResourceId()), ContentReferences.id.reverse(), ofType, maxDepth = 0))
+                .resources
+                .isNotEmpty()
+        }
+}
 
 /** How often [resource]'s fit was judged so far. */
 internal fun RealmFixture.fitRuns(resource: ResourceId): Long = graphRuns.runsOf(FitOf(resource))

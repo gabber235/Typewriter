@@ -35,13 +35,19 @@ import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterTypeImports
+import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.integerScalar
+import com.typewritermc.types.namedUse
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.capability.NotificationSeverity
 import skirout.editor.v1.capability.PanelInstruction
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /*
  * Pages and entries for Realm route tests that the core catalog lacks, because core declares no concrete page. They
@@ -197,6 +203,7 @@ object FixtureBoardRows : DynamicProvider {
     override fun Dynamics.register() {
         each(FixtureBoardDefinition.id) { exports { value(FixtureBoardFields.columns) } }
         bind(FixtureBoardBind.V) { board ->
+            board.name.orNull()?.let(FixtureBoardBindRuns::ran)
             val columns = board.columns.orNull() ?: return@bind
             columns.items().orNull().orEmpty().forEach { item ->
                 val column = columns.item(item).orNull() ?: return@forEach
@@ -204,6 +211,39 @@ object FixtureBoardRows : DynamicProvider {
                 check(name != FAILING_COLUMN) { "The fixture bind fails on this column." }
                 field(name, if (column.number.orNull() == true) integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use else ScalarKind.TEXT.use)
             }
+        }
+    }
+}
+
+/** How often the bind of each board ran, by the board's name, wherever it ran. */
+object FixtureBoardBindRuns {
+    private val runs = ConcurrentHashMap<String, AtomicInteger>()
+
+    /** How often the bind of the board named [name] ran so far. */
+    fun of(name: String): Int = runs[name]?.get() ?: 0
+
+    internal fun ran(name: String) {
+        runs.computeIfAbsent(name) { AtomicInteger() }.incrementAndGet()
+    }
+}
+
+/** An entry whose bind selects every resource of its own computed type, so computing that type needs it. */
+@TypewriterType(id = "8c1f5e3a9d2b4c6e8f0a1b3c5d7e9f20")
+data class FixtureSeeker<V>(
+    override val page: Ref<PageElements.Element, StaticPage>,
+    override val placement: GraphPlacement,
+    override val name: String = "",
+    val rows: List<V> = emptyList(),
+) : StaticEntry
+
+/** A seeker's row type: one count field, computed after selecting every resource that holds the seeker's own row type. */
+@TypewriterDynamicProvider
+object FixtureSeekerRows : DynamicProvider {
+    override fun Dynamics.register() {
+        bind(FixtureSeekerBind.V) { seeker ->
+            val own = TypeDefinitionId.derived(seeker.id.toSkir(), "V").namedUse()
+            val holders = select(TypedSelection(BareDraft(ResourceMatch.TypeWrapper(own)))).knownMatches
+            field("holders", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, hasDefault = holders.isNotEmpty())
         }
     }
 }

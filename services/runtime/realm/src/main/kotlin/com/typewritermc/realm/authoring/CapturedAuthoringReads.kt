@@ -144,7 +144,7 @@ class CapturedAuthoringReads internal constructor(
     internal val typeCatalog: CheckedCatalog get() = viewCatalog.checked
 
     /** What the binds of this reader's catalog compute, as its recorder answers them. */
-    internal val derivedTypes: DerivedOrigin get() = recorder.derivedTypes(this)
+    internal val derivedTypes: DerivedOrigin get() = DerivedOrigin { owner, key -> recorder.answer(this, DerivedTypeOf(owner, key)) }
 
     private var reads = 0L
     private var checkTuples = 0L
@@ -544,7 +544,7 @@ class CapturedAuthoringReads internal constructor(
         checkNotNull(recorder as? DefaultObservationRecorder) { "A tracked reader keeps no observations." }.inputs
 
     /** Where graph reads of this reader read a node. */
-    internal val graphLinks: GraphLinks by lazy { recorder.graphLinks(this) }
+    internal val graphLinks = GraphLinks { resource, selection -> recorder.answer(this, LinksAt(resource, selection)) }
 
     internal fun observeInput(identity: InputIdentity) {
         observe(identity)
