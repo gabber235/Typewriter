@@ -561,6 +561,51 @@ val InitializationRuntimeConformanceTest by testSuite {
             ?.segments shouldBe listOf(PathSegment.createField(name = "input"))
     }
 
+    test("a preset below an abstract field that no stored value or constructor default fills is refused") {
+        val generation = CatalogGeneration(value = "preset under an unfilled abstract field")
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                listOf(
+                    TypeDefinition.partial(
+                        id = abstractId,
+                        representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+                    ),
+                    TypeDefinition.partial(
+                        id = concreteId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields = listOf(FieldDeclaration.partial(owner = concreteValueOwner, type = ScalarKind.TEXT.template)),
+                                form = RecordForm.CONCRETE,
+                            ),
+                        parents = listOf(abstractId.namedTemplate()),
+                    ),
+                    TypeDefinition.partial(
+                        id = abstractOwnerId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields = listOf(FieldDeclaration.partial(owner = abstractInputOwner, type = abstractId.template())),
+                                form = RecordForm.CONCRETE,
+                            ),
+                    ),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, emptyList())).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(abstractOwnerId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(path = ValuePath.root.field("input").field("value"), value = DataValue.StringValueWrapper("preset")),
+                    ),
+                ),
+            )
+
+        prepared.findings.map { it.code to it.relativePath } shouldBe listOf("preset_under_abstract_field" to ValuePath.root.field("input"))
+    }
+
     test("nested records include captured Kotlin defaults") {
         val generation = CatalogGeneration(value = "nested default catalog")
         val catalog = DefaultCheckedCatalog(generation, listOf(childDefinition, parentDefinition))

@@ -185,13 +185,26 @@ val FrameworkCatalogCreationTest by testSuite {
         tag.record.validateStructure(SkirResourceId(value = "tag"), framework.catalog) shouldBe StructuralResult.VALID
     }
 
-    test("a preset under an abstract field is refused, because no type for that field is chosen") {
+    test("a preset below the abstract book icon lands in the iconify icon the book's constructor default gives") {
         val book =
             framework.prepareBook(
                 listOf(InputAnswer(path = ValuePath.root.field("icon").field("value"), value = DataValue.StringValueWrapper("mdi:book"))),
             )
 
-        book.findings.map { it.code to it.relativePath } shouldBe listOf("preset_under_abstract_field" to ValuePath.root.field("icon"))
+        book.findings shouldBe emptyList()
+        book.record.fieldMap.getValue("icon") shouldBe
+            DataValue.named(IconIconifyDefinition.use, DataValue.record(mapOf("value" to DataValue.StringValueWrapper("mdi:book"))))
+        book.record.validateStructure(SkirResourceId(value = "book"), framework.catalog) shouldBe StructuralResult.VALID
+    }
+
+    test("a preset below the abstract book icon that its default iconify icon does not reach is refused") {
+        val book =
+            framework.prepareBook(
+                listOf(InputAnswer(path = ValuePath.root.field("icon").field("source"), value = DataValue.StringValueWrapper("<svg/>"))),
+            )
+
+        book.findings.map { it.code to it.relativePath } shouldBe
+            listOf("preset_unreachable" to ValuePath.root.field("icon").field("source"))
     }
 
     test("a preset whose path the created type does not reach is refused") {
