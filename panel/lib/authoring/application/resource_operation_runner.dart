@@ -160,6 +160,7 @@ final class ResourceOperationRunner {
             catalog: invocation.catalog,
             target: skir.PreparationTarget.wrapValue(inputDefinition.type),
             suppliedValue: initialInput,
+            presets: const [],
           ),
         );
         if (!mutationAllowed) return;

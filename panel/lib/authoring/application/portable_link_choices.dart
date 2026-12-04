@@ -363,6 +363,7 @@ extension ReferencePlanning on PortableAuthoringView {
         catalog: generation,
         target: skir.PreparationTarget.wrapRecord(selection),
         suppliedValue: skir.DataValue.createRecord(fields: const []),
+        presets: const [],
       );
       var embedded = value.containing;
       final current = switch (read(value.containing)) {
@@ -695,6 +696,7 @@ Future<skir.CounterpartChoice?> preparePortableLinkCounterpart({
             catalog: generation,
             target: skir.PreparationTarget.wrapRecord(slot.selection),
             suppliedValue: skir.DataValue.createRecord(fields: const []),
+            presets: const [],
           ),
         ),
   ),

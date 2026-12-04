@@ -7,9 +7,12 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.PlacementSdkProvider
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.name
 import com.typewritermc.authoring.payload
+import com.typewritermc.authoring.root
+import com.typewritermc.authoring.validateStructure
 import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
@@ -65,6 +68,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import skirout.editor.v1.catalog.EditorCatalog
+import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.PreparedValue
@@ -72,6 +76,7 @@ import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationRole
 import skirout.editor.v1.catalog.PresentationTarget
 import skirout.editor.v1.catalog.ValuePreparationRequest
+import skirout.editor.v1.diagnostic.StructuralResult
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.PresentationHeaderTitle
 import skirout.editor.v1.presentation.PresentationNode
@@ -89,12 +94,14 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.ValuePath
 import java.lang.reflect.Modifier
 import java.math.BigInteger
 import java.util.Collections
 import kotlin.reflect.KClass
 import skirout.editor.v1.expression.ExpressionNode as WireExpressionNode
 import skirout.editor.v1.type_catalog.PathSegment as WirePathSegment
+import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 
 val FrameworkCatalogCreationTest by testSuite {
     test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {
@@ -154,6 +161,95 @@ val FrameworkCatalogCreationTest by testSuite {
                     ),
                 ),
             )
+    }
+
+    test("a nested preset lands in a placement whose other fields keep their defaults, and the tag fits its type") {
+        val tag =
+            framework.prepareTag(
+                listOf(InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.integer(BigInteger.TWO))),
+            )
+
+        tag.findings shouldBe emptyList()
+        tag.record.fieldMap.getValue("placement") shouldBe
+            DataValue.named(
+                GraphPlacementDefinition.use,
+                DataValue.record(
+                    mapOf(
+                        "x" to DataValue.integer(BigInteger.TWO),
+                        "y" to DataValue.integer(BigInteger.ZERO),
+                        "width" to DataValue.integer(BigInteger.ONE),
+                        "height" to DataValue.integer(BigInteger.ONE),
+                    ),
+                ),
+            )
+        tag.record.validateStructure(SkirResourceId(value = "tag"), framework.catalog) shouldBe StructuralResult.VALID
+    }
+
+    test("a preset below the abstract book icon lands in the iconify icon the book's constructor default gives") {
+        val book =
+            framework.prepareBook(
+                listOf(InputAnswer(path = ValuePath.root.field("icon").field("value"), value = DataValue.StringValueWrapper("mdi:book"))),
+            )
+
+        book.findings shouldBe emptyList()
+        book.record.fieldMap.getValue("icon") shouldBe
+            DataValue.named(IconIconifyDefinition.use, DataValue.record(mapOf("value" to DataValue.StringValueWrapper("mdi:book"))))
+        book.record.validateStructure(SkirResourceId(value = "book"), framework.catalog) shouldBe StructuralResult.VALID
+    }
+
+    test("a preset below the abstract book icon that its default iconify icon does not reach is refused") {
+        val book =
+            framework.prepareBook(
+                listOf(InputAnswer(path = ValuePath.root.field("icon").field("source"), value = DataValue.StringValueWrapper("<svg/>"))),
+            )
+
+        book.findings.map { it.code to it.relativePath } shouldBe
+            listOf("preset_unreachable" to ValuePath.root.field("icon").field("source"))
+    }
+
+    test("a preset whose path the created type does not reach is refused") {
+        val tag =
+            framework.prepareTag(
+                listOf(InputAnswer(path = ValuePath.root.field("placement").field("depth"), value = DataValue.integer(BigInteger.ONE))),
+            )
+
+        tag.findings.map { it.code to it.relativePath } shouldBe
+            listOf("preset_unreachable" to ValuePath.root.field("placement").field("depth"))
+    }
+
+    test("two presets in one placement both land in it, and its remaining fields keep their defaults") {
+        val tag =
+            framework.prepareTag(
+                listOf(
+                    InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.integer(BigInteger.TWO)),
+                    InputAnswer(path = ValuePath.root.field("placement").field("y"), value = DataValue.integer(BigInteger.TEN)),
+                ),
+            )
+
+        tag.findings shouldBe emptyList()
+        tag.record.fieldMap.getValue("placement") shouldBe
+            DataValue.named(
+                GraphPlacementDefinition.use,
+                DataValue.record(
+                    mapOf(
+                        "x" to DataValue.integer(BigInteger.TWO),
+                        "y" to DataValue.integer(BigInteger.TEN),
+                        "width" to DataValue.integer(BigInteger.ONE),
+                        "height" to DataValue.integer(BigInteger.ONE),
+                    ),
+                ),
+            )
+    }
+
+    test("a preset whose value its field does not admit is refused, and no placement is written") {
+        val tag =
+            framework.prepareTag(
+                listOf(InputAnswer(path = ValuePath.root.field("placement").field("x"), value = DataValue.StringValueWrapper("left"))),
+            )
+
+        tag.findings.map { it.code to it.relativePath } shouldBe
+            listOf("preset_type_mismatch" to ValuePath.root.field("placement").field("x"))
+        tag.record.fieldMap["placement"] shouldBe null
     }
 
     test("every iconify search source shows its results with one presentation") {

@@ -1,5 +1,6 @@
 package com.typewritermc.types
 
+import com.typewritermc.authoring.text
 import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.PreparationDraft
 import skirout.editor.v1.catalog.PreparationOperation
@@ -9,6 +10,7 @@ import skirout.editor.v1.catalog.PreparedValue
 import skirout.editor.v1.catalog.RequiredInput
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.ValuePath
 
 /*
  * Checks the value preparation requests, continuations and prepared values the editor sends where they enter the
@@ -27,11 +29,31 @@ fun PreparationTarget.requireValid(): PreparationTarget =
         }
     }
 
+/** Also rejects presets that write one place twice, as [requireDisjointPresets] does. */
 fun ValuePreparationRequest.requireValid(): ValuePreparationRequest {
     catalog.requireValid()
     target.requireValid()
     val supplied = suppliedValue?.requirePortable()
-    return if (supplied === suppliedValue) this else copy(suppliedValue = supplied)
+    val checkedPresets = presets.map { it.requireValid() }
+    checkedPresets.map { it.path }.requireDisjointPresets()
+    return if (supplied === suppliedValue && checkedPresets.indices.all { checkedPresets[it] === presets[it] }) {
+        this
+    } else {
+        copy(suppliedValue = supplied, presets = checkedPresets)
+    }
+}
+
+/**
+ * Rejects preset paths that write one place twice: a path given twice, or a path below another, since the result of
+ * writing both would depend on their order. Every producer of presets checks them with this one rule.
+ */
+fun List<ValuePath>.requireDisjointPresets() {
+    forEachIndexed { index, path ->
+        require(path !in take(index)) { "The preset path ${path.text} is given twice." }
+        firstOrNull { it.segments.size < path.segments.size && path.segments.take(it.segments.size) == it.segments }?.let { above ->
+            throw IllegalArgumentException("The preset path ${path.text} lies below the preset path ${above.text}.")
+        }
+    }
 }
 
 fun PreparedContent.requireValid(): PreparedContent =

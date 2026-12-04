@@ -50,7 +50,7 @@ void main() {
       final group = skir.ExpressionBindingId(value: "group");
       final created =
           <
-            (skir.TypeDefinitionId, skir.ValueLocation?, List<skir.FieldValue>)
+            (skir.TypeDefinitionId, skir.ValueLocation?, List<skir.InputAnswer>)
           >[];
       final dispatcher = ResourceActionDispatcher(
         catalog: document.catalog,
@@ -81,8 +81,8 @@ void main() {
         isCurrent: () => true,
         navigate: (_, _) async {},
         prepare: (_, _, _) async {},
-        create: (type, owner, supplied) async =>
-            created.add((type, owner, supplied)),
+        create: (type, owner, presets) async =>
+            created.add((type, owner, presets)),
       );
 
       await dispatcher.dispatch(
@@ -112,7 +112,7 @@ void main() {
         ),
       );
 
-      final (type, owner, supplied) = created.single;
+      final (type, owner, presets) = created.single;
       expect(type, libraryType("page"));
       expect(
         owner,
@@ -121,43 +121,55 @@ void main() {
           path: editorRootPath.field("pages"),
         ),
       );
-      expect(supplied, [
-        skir.FieldValue(
-          name: "chapter",
+      expect(presets, [
+        skir.InputAnswer(
+          path: editorRootPath.field("chapter"),
           value: skir.DataValue.wrapStringValue("act1.intro"),
         ),
       ]);
     },
   );
 
-  test("nested preset paths build partial records", () {
-    expect(
-      presetFields([
-        (
-          editorRootPath.field("placement").field("x"),
-          skir.DataValue.wrapInteger("2"),
+  test(
+    "a nested create preset reaches creation as its path and evaluated value",
+    () async {
+      final document = realmDocument();
+      final created = <List<skir.InputAnswer>>[];
+      final placementX = editorRootPath.field("placement").field("x");
+
+      await ResourceActionDispatcher(
+        catalog: document.catalog,
+        context: PortableInvocationContext(
+          bindings: const {},
+          catalogGeneration: document.generation,
         ),
-        (editorRootPath.field("name"), skir.DataValue.wrapStringValue("Intro")),
-      ]),
-      [
-        skir.FieldValue(
-          name: "placement",
-          value: skir.DataValue.createRecord(
-            fields: [
-              skir.FieldValue(
-                name: "x",
-                value: skir.DataValue.wrapInteger("2"),
+        isCurrent: () => true,
+        navigate: (_, _) async {},
+        prepare: (_, _, _) async {},
+        create: (_, _, presets) async => created.add(presets),
+      ).dispatch(
+        skir.EditorAction.createCreate(
+          type: libraryType("tag"),
+          owner: null,
+          fields: [
+            skir.CreateFieldValue(
+              path: placementX,
+              value: skir.ExpressionNode.wrapLiteral(
+                skir.DataValue.wrapInteger("2"),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        skir.FieldValue(
-          name: "name",
-          value: skir.DataValue.wrapStringValue("Intro"),
+      );
+
+      expect(created.single, [
+        skir.InputAnswer(
+          path: placementX,
+          value: skir.DataValue.wrapInteger("2"),
         ),
-      ],
-    );
-  });
+      ]);
+    },
+  );
 
   testWidgets("a new Book joins the single Library without asking", (
     tester,
@@ -173,10 +185,10 @@ void main() {
         type: type,
         configuration: panel.workingDocument.catalog.beginSelection(type),
         // The Realm double prepares no nested records, so the icon is
-        // supplied.
-        supplied: [
-          skir.FieldValue(
-            name: "icon",
+        // preset whole.
+        presets: [
+          skir.InputAnswer(
+            path: editorRootPath.field("icon"),
             value: skir.DataValue.createNamed(
               actualType: skir.NamedTypeUse(
                 definition: libraryType("icon"),
@@ -225,9 +237,9 @@ void main() {
         ResourceCreationRequest(
           type: type,
           configuration: panel.workingDocument.catalog.beginSelection(type),
-          supplied: [
-            skir.FieldValue(
-              name: "chapter",
+          presets: [
+            skir.InputAnswer(
+              path: editorRootPath.field("chapter"),
               value: skir.DataValue.wrapStringValue("act1"),
             ),
           ],

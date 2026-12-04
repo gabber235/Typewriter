@@ -400,9 +400,21 @@ fun AuthoringRecord.typedAt(
     path: ValuePath,
     catalog: CheckedCatalog,
 ): Position? {
-    var position = rootPosition(owner, path, catalog) ?: return null
+    val root = rootPosition(owner, path, catalog) ?: return null
+    return catalog.reach(root, path)
+}
+
+/**
+ * The position at [path], which lies at or below [from], following [Opened.toward] one step at a time. Null when no
+ * schema reaches it or the path stops at a map row.
+ */
+fun CheckedCatalog.reach(
+    from: Position,
+    path: ValuePath,
+): Position? {
+    var position = from
     while (position.at.path.segments.size < path.segments.size) {
-        position = catalog.open(position).toward(path) ?: return null
+        position = open(position).toward(path) ?: return null
     }
     return position
 }

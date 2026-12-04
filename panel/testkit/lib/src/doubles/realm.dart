@@ -617,6 +617,50 @@ AuthoringDocument _withCapabilities(
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
+extension _RealmAnswers on skir.AuthoringRecord {
+  /// This record with each preset written at its path, as the Realm writes
+  /// presets: a field on the way that holds nothing yet first takes the
+  /// default [document] gives its type, and existing values are kept.
+  skir.AuthoringRecord preset(
+    Iterable<skir.InputAnswer> presets,
+    AuthoringDocument document,
+  ) {
+    var record = this;
+    for (final preset in presets) {
+      final segments = preset.path.segments;
+      for (var length = 1; length < segments.length; length++) {
+        final place = skir.ValuePath(segments: segments.take(length));
+        final current = record.readAt(place);
+        if (current case PortablePathValue(:final value)
+            when value != skir.DataValue.unfilled &&
+                value != skir.DataValue.null_) {
+          continue;
+        }
+        final type = document.catalog.valueTypeAt(record.configuration, place);
+        if (record.replaceAt(place, document.defaultValue(type))
+            case PortablePathValue(:final value)) {
+          record = value;
+        }
+      }
+      record = record.answered([preset]);
+    }
+    return record;
+  }
+
+  /// This record with each answer written at its path. The double makes no
+  /// records on the way, so a path must reach an existing field.
+  skir.AuthoringRecord answered(Iterable<skir.InputAnswer> answers) {
+    var record = this;
+    for (final answer in answers) {
+      record = switch (record.replaceAt(answer.path, answer.value)) {
+        PortablePathValue(:final value) => value,
+        PortablePathUnavailable(:final message) => throw StateError(message),
+      };
+    }
+    return record;
+  }
+}
+
 /// How the Realm double prepares values: from the catalog defaults of the
 /// saved document.
 extension RealmPreparation on AuthoringDocument {
@@ -669,7 +713,7 @@ extension RealmPreparation on AuthoringDocument {
                     defaults.defaultValue(field.type),
               ),
           ],
-        ),
+        ).preset(request.presets, defaults),
       ),
       findings: const [],
     );
@@ -704,7 +748,7 @@ extension RealmPreparation on AuthoringDocument {
                     document.defaultValue(field.type),
               ),
           ],
-        );
+        ).preset(value.presets, document);
       case skir.PreparationOperation_resumeWrapper(:final value):
         if (value.draft.catalog != document.generation) {
           throw StateError("The Realm's catalog changed");
@@ -716,14 +760,7 @@ extension RealmPreparation on AuthoringDocument {
             "The Realm double prepares record content only",
           ),
         };
-        for (final answer in value.answers) {
-          record = switch (record.replaceAt(answer.path, answer.value)) {
-            PortablePathValue(:final value) => value,
-            PortablePathUnavailable(:final message) => throw StateError(
-              message,
-            ),
-          };
-        }
+        record = record.answered(value.answers);
       case skir.PreparationOperation_unknown():
         throw StateError("Unknown preparation operation");
     }

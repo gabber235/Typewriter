@@ -87,10 +87,6 @@ interface NativeBindingRegistry {
         value: Any,
     ): Map<String, DataValue>
 
-    fun defaultedFields(actual: CheckedType): Set<FieldOwner>
-
-    fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner>
-
     fun decode(
         value: CompleteValue,
         expected: TypeTemplate,
@@ -185,25 +181,6 @@ class FactoryNativeBindingRegistry(
                 field.key to binding.encode(read.getValue(field.key))
             }
         return known + type.schema.dependentFields.associate { it.owner.name to DataValue.UNFILLED }
-    }
-
-    override fun defaultedFields(actual: CheckedType): Set<FieldOwner> {
-        requireCurrentCatalog(actual)
-        val use = actual.use as? TypeUse.NamedWrapper ?: return emptySet()
-        return defaultedFields(use.value.definition)
-    }
-
-    override fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner> {
-        val candidates = factoriesByDefinition[definition].orEmpty()
-        if (candidates.isEmpty()) return emptySet()
-        require(candidates.size == 1) {
-            "Expected one native binding factory for $definition, found ${candidates.size}."
-        }
-        return candidates
-            .single()
-            .constructionPlan
-            ?.defaultedFields
-            .orEmpty()
     }
 
     override fun decode(
