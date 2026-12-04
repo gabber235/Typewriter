@@ -946,8 +946,9 @@ void main() {
     );
   });
 
-  test("a nested write below an empty field reaches the Realm as one "
-      "preset, so the Realm builds the field around it", () async {
+  test("a nested write below an empty field reaches the Realm as the whole "
+      "resource with one preset at the write's full path, so the Realm finds "
+      "the empty field and builds it around the write", () async {
     final fixture = ParentFieldFixture();
     final requests = <skir.ValuePreparationRequest>[];
 
@@ -956,15 +957,16 @@ void main() {
       skir.DataValue.wrapInteger("3"),
       (request) async {
         requests.add(request);
-        return ParentFieldFixture.preparedStyle(
-          request,
-          bold: true,
-          repetitions: skir.DataValue.wrapInteger("3"),
-        );
+        return ParentFieldFixture.preparedStyle(request, bold: true);
       },
     );
 
     expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
+    final resource = fixture.draft.resource(fixture.repetitions.resource)!;
+    expect(requests.single.recordSelection, resource.configuration);
+    expect(requests.single.recordSuppliedFields, [
+      skir.FieldValue(name: "style", value: skir.DataValue.unfilled),
+    ]);
     expect(requests.single.presets, [
       skir.InputAnswer(
         path: fixture.repetitions.path,
@@ -1013,6 +1015,34 @@ void main() {
     );
   });
 
+  test("a nested write whose prepared answer does not hold the write stages "
+      "nothing", () async {
+    final fixture = ParentFieldFixture();
+
+    final result = await fixture.draft.setWithInitialization(
+      fixture.repetitions,
+      skir.DataValue.wrapInteger("3"),
+      (request) async => ParentFieldFixture.preparedStyle(
+        skir.ValuePreparationRequest(
+          catalog: request.catalog,
+          target: request.target,
+          suppliedValue: request.suppliedValue,
+          presets: const [],
+        ),
+        bold: true,
+      ),
+    );
+
+    expect(result, isA<PortablePathUnavailable<skir.AuthoringRecord>>());
+    expect(fixture.draft.intents, isEmpty);
+    expect(
+      fixture.draft
+          .resource(fixture.repetitions.resource)!
+          .authoredField("style"),
+      skir.DataValue.unfilled,
+    );
+  });
+
   test("nested parent uses the containing field prepared default", () async {
     final fixture = ParentFieldFixture(nullableStyle: true);
     final styleUse = skir.NamedTypeUse(
@@ -1039,7 +1069,7 @@ void main() {
                   ),
                   skir.FieldValue(
                     name: "repetitions",
-                    value: skir.DataValue.unfilled,
+                    value: skir.DataValue.wrapInteger("3"),
                   ),
                 ],
               ),
@@ -1051,7 +1081,9 @@ void main() {
 
     expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
     expect(requests, hasLength(1), reason: "No child fallback is prepared");
-    expect(requests.single.recordSuppliedFields, isEmpty);
+    expect(requests.single.recordSuppliedFields, [
+      skir.FieldValue(name: "style", value: skir.DataValue.unfilled),
+    ]);
     expect(
       fixture.draft.catalog!
           .completeUse(requests.single.recordSelection)!
@@ -1245,11 +1277,7 @@ void main() {
       fixture.repetitions,
       skir.DataValue.wrapInteger("3"),
       (request) async => skir.PreparedValue(
-        content: ParentFieldFixture.preparedStyle(
-          request,
-          bold: false,
-          repetitions: skir.DataValue.wrapInteger("3"),
-        ).content,
+        content: ParentFieldFixture.preparedStyle(request, bold: false).content,
         findings: [
           skir.InitializationDiagnostic(
             field: skir.FieldOwner(

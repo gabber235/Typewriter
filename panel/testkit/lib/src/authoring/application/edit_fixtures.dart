@@ -78,17 +78,17 @@ final class ParentFieldFixture {
   final skir.AuthoringState snapshot;
 
   /// The value the Realm prepares for [request]: a Style holding [bold],
-  /// [repetitions] (unfilled unless a preset wrote it) and, when
-  /// [includeItems], an empty item list.
+  /// an unfilled repetitions count and, when [includeItems], an empty item
+  /// list, with each preset of [request] the Style can hold written in, as
+  /// the Realm writes presets.
   static skir.PreparedValue preparedStyle(
     skir.ValuePreparationRequest request, {
     required bool bold,
-    skir.DataValue repetitions = skir.DataValue.unfilled,
     bool includeItems = false,
   }) {
     final fields = <skir.FieldValue>[
       skir.FieldValue(name: "bold", value: skir.DataValue.wrapBoolean(bold)),
-      skir.FieldValue(name: "repetitions", value: repetitions),
+      skir.FieldValue(name: "repetitions", value: skir.DataValue.unfilled),
       if (includeItems)
         skir.FieldValue(
           name: "items",
@@ -101,25 +101,31 @@ final class ParentFieldFixture {
           ),
         ),
     ];
-    return skir.PreparedValue(
-      content: skir.PreparedContent.wrapRecord(
-        skir.AuthoringRecord(
-          types: const [],
-          configuration: request.recordSelection,
-          fields: [
-            skir.FieldValue(
-              name: "style",
-              value: skir.DataValue.createNamed(
-                actualType: skir.NamedTypeUse(
-                  definition: testTypeId("Style"),
-                  arguments: const [],
-                ),
-                payload: skir.DataValue.createRecord(fields: fields),
-              ),
+    var record = skir.AuthoringRecord(
+      types: const [],
+      configuration: request.recordSelection,
+      fields: [
+        skir.FieldValue(
+          name: "style",
+          value: skir.DataValue.createNamed(
+            actualType: skir.NamedTypeUse(
+              definition: testTypeId("Style"),
+              arguments: const [],
             ),
-          ],
+            payload: skir.DataValue.createRecord(fields: fields),
+          ),
         ),
-      ),
+      ],
+    );
+    for (final preset in request.presets) {
+      if (record.replaceAt(preset.path, preset.value) case PortablePathValue(
+        :final value,
+      )) {
+        record = value;
+      }
+    }
+    return skir.PreparedValue(
+      content: skir.PreparedContent.wrapRecord(record),
       findings: const [],
     );
   }
