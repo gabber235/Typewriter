@@ -62,13 +62,14 @@ class RealmEnvironment internal constructor(
 /**
  * Built once with the view store. A check in a pass and a reader in a commit's fork read through the same ones. The
  * realm passes the check runtime's predicate evaluator and the formula scopes' name lookup; without them, a selection
- * predicate cannot be evaluated and a scope entry of a check's evidence cannot be judged.
+ * predicate cannot be evaluated and a scope entry of a check's evidence cannot be judged. [values] has no default: the
+ * formula layer gives it, and a realm without it could not read a single value.
  */
 class RealmServices(
     val predicates: SelectionPredicateEvaluator = MissingSelectionPredicateEvaluator,
     val limits: ViewReadLimits = ViewReadLimits(),
     val names: NameLookup = MissingNameLookup,
-    val values: RealmValues = MissingRealmValues,
+    val values: RealmValues,
 )
 
 /** The query that says what [name] means where the formula at [at] looks it up. */
@@ -86,9 +87,6 @@ fun interface NameLookup {
 fun interface RealmValues {
     fun of(reads: RealmReads): ValueReads
 }
-
-private val MissingRealmValues =
-    RealmValues { _ -> throw IllegalStateException("A realm without the formula scopes cannot read values for formulas.") }
 
 private val MissingNameLookup =
     NameLookup { _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
