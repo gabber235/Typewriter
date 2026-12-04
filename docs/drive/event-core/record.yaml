@@ -188,6 +188,13 @@ decided:
     why: >
       maintainer's watch-by-demand answer, 2026-12-04; for the build graph owner: engine observers and demand move
       from rows 6 to 8 into 4 (build-graph.md:118, formula-language.md:831)
+  - id: natskt-fork-watch
+    what: >
+      Fix the natskt fork rather than keep Typewriter's own push consumer: its key value watch exposes the end of
+      the initial replay (caught up) and its push consumers run the idle heartbeat check so a dropped watch never
+      stalls silently. A delegate opens the fork PR; the maintainer reviews, pushes and tags; then this branch bumps
+      nats and deletes the push consumer in NatsKeyValueBuckets.watch.
+    why: maintainer, 2026-12-04; same route as the sessions PR's natskt decision
   - id: lease-names-last-holder
     what: >
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
@@ -275,7 +282,7 @@ slices:
       Paper events and sources, the tick source anchored at activation, basic actions and the interval entry,
       the playtest bridge with only the wipe listener, the applied publication over the pool wire, the content
       fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
-    tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first]
+    tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first, GAME-S3 also checks the vacant entry names the Paper engine]
     status: todo
   - id: design-records
     area: docs/design
