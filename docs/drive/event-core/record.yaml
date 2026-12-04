@@ -65,7 +65,7 @@ pieces:
         evidence: [services/runtime/realm/src/main/kotlin/com/typewritermc/realm/edit/SurrealAuthoringRepository.kt:65]
 
   - id: session-events
-    status: figuring-out
+    status: done
     open: >
       The lease itself is built on features/v1 (Leases<H, V>, session-keeper-interleavings). Open: how session
       events (SessionArrived, ProtagonistJoined, ProtagonistLeft) and holding come from the keeper's Leases
@@ -88,7 +88,7 @@ pieces:
         evidence: [Fable thread "Fable: session events and holding"]
 
   - id: reading-model
-    status: figuring-out
+    status: done
     open: >
       580's entry reading model (RecordScope accessors, EntryReaders, TrackedEntryReads, ValueLoader) is engine
       side tracked reading; the formula TrackedGraph (forks, one walk, one bind memory) is the tracked graph on
@@ -112,7 +112,7 @@ pieces:
         evidence: [Fable thread "Fable: engine reading model"]
 
   - id: work-and-ticks
-    status: figuring-out
+    status: done
     open: >
       Chains, the tick source and the playtest bridge must hold ticks through features/v1's InFlightWork and
       WorkSubjects; the end to end proof that engine work holds a game Paper's ticks lands here
@@ -153,6 +153,41 @@ decided:
       Lead decisions within share-value-queries: inline reads keep nothing (live-data.md:234), so the graph gets a
       read that does not store; the one load round for values not loaded stays, driven by the graph's missing rows;
       an entry location comes from the resource identity so a Running scope reads the next publication.
+  - id: parked-is-unfinished
+    what: >
+      A chain parked until its tick ends is unfinished work: an InFlightWork item that holds no tick but keeps its
+      subjects not quiet, so count zero means the whole reaction is done, drains name parked chains and the gauge
+      shows backlog. Amends events-and-handlers.md:373 ("is not busy"). One Chains part replaces 580's ChainQueue,
+      ChainWorker, ChainPickup, SubjectWork and NoSubjectWork.
+    why: maintainer, 2026-12-04; without it a chain started by a chain leaks into the player's next attempt
+  - id: interval-from-activation
+    what: >
+      An interval subscription counts its ticks from the tick its demand opened, not tickNumber % interval: the
+      first firing is exactly one interval after it goes live, and load spreads across ticks.
+    why: maintainer, 2026-12-04
+  - id: ticks-lead-decisions
+    what: >
+      Lead decisions from the records: features/v1's work counting module stays (engine-work-holds-ticks
+      record.yaml:72), 580's bridge work counting goes and a bridge extension keeps only the wipe listener; a chain
+      with a Protagonist or Session subject holds that principal, no subject or an Engine subject holds every
+      claimed player (game-verification/README.md:166); the engine reports each applied publication to its host
+      and the playtest plugin pushes it over the pool wire (record.yaml:78); the attempt compares it with the realm's
+      selected publication and reports the content fact itself (amends README.md:184, since the id is unknown
+      before the write); count before ack for work crossing engines (README.md:722).
+  - id: session-presence-as-demand
+    what: >
+      Lead design on the maintainer's watch-by-demand: a lease bucket seen from one engine is a graph input table
+      with two feeds, the holder half (Leases.claims, known at the claim without NATS) and the reader half
+      (LeaseStore.follow over the prefixes the graph finds necessary, closed after their grace). HoldersOf and
+      Online are queries over it; the emit gate reads claims only; session events observe Online(p); delivery (9a),
+      groups (11) and mirrors and demand buckets (8) reuse the same two adapters. Joined uses begin order and always
+      follows SessionArrived; a followed newer claim loses the lease at once; a key that expired while the player
+      stayed connected starts a new session when written back, so SessionArrived fires again (live-data.md:469).
+      The event core builds graph observe and demand with grace in runtime/formula now (records placed engine
+      observers in layers 6 to 8), because session presence, book conditions and subscribed sources need them.
+    why: >
+      maintainer's watch-by-demand answer, 2026-12-04; for the build graph owner: engine observers and demand move
+      from rows 6 to 8 into 4 (build-graph.md:118, formula-language.md:831)
   - id: lease-names-last-holder
     what: >
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
@@ -172,9 +207,72 @@ later:
       (stored-data.md:533), a purge of a book that follows containment (stored-data.md:94, :33), arrival of a
       stored change on the engine reported to the expected fact. Also: one suite fact or one fact per book.
 
-slices: []
+slices:
+  # Wave 1 touches disjoint modules and runs in parallel; later waves build on it.
+  - id: graph-values
+    area: services/runtime/formula, services/runtime/realm (formula, authoring value table)
+    what: >
+      Move the realm's value table and evaluation queries into runtime/formula over any source of records (keys
+      with in E variance where needed); add graph observe, demand with grace, an inline read that stores nothing,
+      and forgetting a result once its demand ended (engines only; the realm keeps no eviction).
+    tests:
+      - realm suites stay green with the moved queries (behaviour unchanged, realm scale gate unchanged)
+      - demand opens when an observer reaches a key and closes after its grace
+      - an inline read changes no graph state
+      - a result whose demand ended is forgotten after the grace in a graph built to forget, and recomputed on read
+    status: todo
+  - id: lease-feeds
+    area: services/platform/messaging
+    what: >
+      Leases.claims (holder half), Vacant naming its last holder, LeaseClaim.landed, Leases.keep(wanted) for any
+      bucket, KeyValueBucket.watch with LeaseChange (Put, Expired with last entry, Caught) and LeaseStore.follow over
+      a changing set of prefixes; on memory and real NATS through the existing contract kit.
+    tests:
+      - claims holds a key from the claim, without the broker, and drops it on release or loss
+      - a vacant entry names its last holder
+      - follow opens and closes prefixes as its demand changes and replays expiry markers after a reconnect
+      - a followed newer claim of another holder makes the local claim lose at once
+    status: todo
+  - id: events-sdk
+    area: services/sdk (typewriter-api, typewriter-codegen), services/imprint
+    what: >
+      Port 580's event and handler API, verdicts, scopes and accessors (RecordScope, EntryScope, EntryReader),
+      subscribed sources and Demand, engine parts, core session events, handler plan, engine part provider, event
+      type and scope codegen, handled entries and plugin requirements in the imprint model, on features/v1 terms.
+    tests: [580's accepted and rejected codegen fixtures, seen failing first on features/v1]
+    status: todo
+  - id: coverage-and-plugins
+    area: services/runtime/loader, services/runtime/realm (checking, edit admission)
+    what: >
+      Plugin integrations (HostPlugins, Paper presence, per extension class bridge), eligibility in one place,
+      engine coverage as a view input changed only through admission (AuthoringViewDelta like activateCatalog),
+      EntryHandlers and the no_engine_runs warning.
+    tests:
+      - a coverage change installs a new revision under admission; a save judged during it sees one coverage
+      - content no engine can run carries the no_engine_runs warning
+    status: todo
+  - id: engine-events
+    area: services/runtime/engine/core
+    what: >
+      Chains (parked items), the event runtime, the engine reader over the shared value queries, engine formulas,
+      book conditions, subscribed sources fed by graph demand, session presence as lease rows (HoldersOf, Online)
+      and the three session events, applied publication reported to the host.
+    tests: [580's engine tests that still state a requirement, rewritten on the new parts, plus the new guarantees]
+    status: todo
+  - id: paper-and-game
+    area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
+    what: >
+      Paper events and sources, the tick source anchored at activation, basic actions and the interval entry,
+      the playtest bridge with only the wipe listener, the applied publication over the pool wire, the content
+      fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
+    tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first]
+    status: todo
+  - id: design-records
+    area: docs/design
+    what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
+    tests: [cargo xtask check docs]
+    status: todo
 
 next: >
-  Three Fable design threads run (session events and holding, engine reading model, engine work holds ticks).
-  Check each answer against the code and records, then bring the maintainer only what records do not settle,
-  one topic per round.
+  Design topics are settled. Wave 1: graph-values, lease-feeds and events-sdk as three build agents in their own
+  worktrees, test first; then coverage-and-plugins, engine-events, paper-and-game, design-records.
