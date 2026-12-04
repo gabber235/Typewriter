@@ -1,0 +1,88 @@
+# docs/drive/one-bind-memory/record.yaml: the working state of the one bind memory topic.
+goal: >-
+  one bind memory: readers outside the graph ask the graph, ViewBinds goes
+
+context: >-
+  small topic PR onto features/v1 in the split of #580 (event core), right before #580; after #594 (one walk, merged)
+  and beside #595 (nested creation presets, parked). The one walk record (docs/drive/one-walk/record.yaml, decision
+  binds-own-pr) names this direction; the maintainer approved it
+
+pieces:
+  - id: outside-reader-answer
+    status: done
+    open: >-
+      the shape of "a reader outside the graph takes an answer from its view's graph, with the facts it read", so
+      graphLinks and derivedTypes are two uses of it and ViewBinds (BindRuns.kt:95) is deleted; settle the codeCatalog
+      re-entry (view.catalog asks binds and queries read view.catalog), the 0 computed staging gates, and views with
+      ViewAnswers.NONE (only built in tests: RealmCheckRuntimeTest)
+    tries:
+      - id: captured-reads-answer
+        what: >-
+          fun <T> CapturedAuthoringReads.answer(query: RealmQuery<T>): T reads the query on the view's graph and records
+          the Fact reads under it as its own, as ObservationRecorder.graphLinks does today
+        taught: >-
+          works only if queries stop reading binds through the untracked view catalog: a view.read inside a running query
+          starts a new stack, so a bind loop reached that way waits on its own claim instead of answering
+          (TrackedGraph.kt:1229, takeOff); two such paths exist, CapturedGraph.bind fitting through root.catalog
+          (RealmGraphReads.kt:280) and codeCatalog handing the view catalog (AuthoringGraph.kt:399); no view with
+          ViewAnswers.NONE is built (only AuthoringViewStore.kt:551, :626 and a test passing store answers); the staging
+          gates sum PREPARATION, capture.evaluation and commit operations, not VIEW_READ
+        state: picked
+        why: fresh design session (read only) confirmed the direction and found the re-entry fix; checked against the code
+        evidence: [RealmGraphReads.kt:280, AuthoringGraph.kt:399, TrackedGraph.kt:1229]
+
+decided:
+  - id: direction
+    what: >-
+      add the missing concept, a reader outside the graph takes an answer from its view's graph with the facts it read;
+      derivedTypes becomes a second use of it and ViewBinds is deleted
+    why: the maintainer approved it (one walk record, binds-own-pr)
+  - id: keep-small
+    what: one concept, one PR; anything outside the concept goes on the PR's later list
+  - id: one-answer-seam
+    what: >-
+      ObservationRecorder gets one answer(reads, query) seam in place of graphLinks and derivedTypes: outside a query it
+      reads the view's graph and records the Fact reads under the answer; TrackedRecorder reads the query directly; the
+      view catalog asks DerivedTypeOf through view.read; ViewBinds, BoundAnswer, BindLoop and AuthoringView.binds go
+  - id: queries-read-tracked-catalogs
+    what: >-
+      CapturedGraph.bind fits through the reader's tracked typeCatalog, and codeCatalog returns the code catalog its doc
+      promises, so no query reaches a bind outside its own stack
+  - id: outside-bind-work-uncounted
+    what: >-
+      bind work an outside reader asks for counts as a view read, as graph links already do; a gate on view read work is
+      later
+
+open: []
+
+slices:
+  - id: one-answer
+    tests:
+      - an outside reader and the view catalog asking a settled bind run it no more times
+      - an operation that stages an unrelated write and asks a bind again runs no bind
+      - a check that traverses to a holder whose chosen argument is a bound type reruns when the bind's reads change
+      - a bind that traverses to a holder of its own bound type answers a loop and returns
+    status: done
+    evidence: >-
+      889a7b6adf; BoundTypesTest: the staged test failed first (12 runs, not 10), the check holder test failed first
+      (kept its stale fit); the settled and loop tests passed before and stay as guards; the loop test selects instead of
+      traversing, since extension code cannot traverse; checks services, realm-scale and quality pass
+
+later:
+  - remove the unused ViewAnswers.NONE default
+  - guard against a view read while a query runs
+  - a gate on view read work
+  - the whole realm scan when a view off the staged chain forks
+  - outside readers that use a view catalog without recording what it read (StoredFormulas.kt:211, FormulaBinder.kt:160,
+    TypeArgumentOperations.kt:113, ResourceOperationRuntime.kt:305); all run outside queries, so none can hang
+  - each outside answer walks readsOf again instead of keeping the inputs (ObservationRecorder.kt:252); part of the view read gate
+  - FixtureBoardBindRuns is one counter per test run keyed by board name (RouteFixtureTypes.kt:219)
+  - the check holder test runs a fixture query (HolderFits, BindFixtures.kt:285), not a real check pass
+
+reviews:
+  - round: 1
+    verdict: approve
+    head: 35e7120433
+    findings: four, all later; nothing broken or unsafe
+
+next: ask the maintainer to approve a squash merge once CI is green

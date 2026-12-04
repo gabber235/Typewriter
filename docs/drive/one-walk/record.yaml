@@ -97,4 +97,8 @@ slices:
       - RealmCheckInputsTest (a check input typed as a function reads the stored formula there)
     status: done
 
-next: review round 3 (the last before asking the maintainer) on the round 2 fix
+merged: >-
+  #594 merged into features/v1 (0c62684ff3); #595 (nested creation presets) is parked: it stays open and unmerged, and
+  nobody works on it
+
+next: none; the bind evaluators continue in docs/drive/one-bind-memory/record.yaml

@@ -21,7 +21,6 @@ import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
-import com.typewritermc.types.catalog.DerivedOrigin
 import com.typewritermc.types.ownsResources
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
@@ -396,7 +395,7 @@ internal val relations: List<RelationContract> get() = reads.environment.view.ca
 /** The view's code catalog, without what its resources declare: only a new generation changes it. */
 @OptIn(UntrackedEnvironment::class)
 context(reads: RealmReads)
-internal val codeCatalog: AuthoringCatalogLease get() = reads.environment.view.catalog
+internal val codeCatalog: AuthoringCatalogLease get() = reads.environment.view.catalog.code
 
 /** The relations of the view's catalog that own resources. */
 @OptIn(UntrackedEnvironment::class)
@@ -434,7 +433,7 @@ internal fun RealmQuery<*>.evidence(stopAt: (GraphKey<*>) -> Boolean): List<Chec
             }
         }.distinct()
 
-/** Records each read as a fact of the running query, and reads graph links through the graph. */
+/** Records each read as a fact of the running query, and reads each answer as the running query's own read. */
 internal class TrackedRecorder(
     private val reads: RealmReads,
 ) : ObservationRecorder {
@@ -442,11 +441,10 @@ internal class TrackedRecorder(
         reads.read(Fact(identity))
     }
 
-    override fun graphLinks(reads: CapturedAuthoringReads): GraphLinks =
-        GraphLinks { resource, selection -> this.reads.read(LinksAt(resource, selection)) }
-
-    override fun derivedTypes(reads: CapturedAuthoringReads): DerivedOrigin =
-        DerivedOrigin { owner, key -> this.reads.read(DerivedTypeOf(owner, key)) }
+    override fun <T> answer(
+        reads: CapturedAuthoringReads,
+        query: RealmQuery<T>,
+    ): T = this.reads.read(query)
 }
 
 /** A lease on one view and reads pinned to it, taken together. The view's catalog stays open with the lease. */

@@ -8,26 +8,33 @@ import com.typewritermc.authoring.root
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.board
+import com.typewritermc.realm.testing.boardBindRuns
 import com.typewritermc.realm.testing.column
 import com.typewritermc.realm.testing.commit
+import com.typewritermc.realm.testing.commitAlias
 import com.typewritermc.realm.testing.commitBoard
 import com.typewritermc.realm.testing.commitBoardChoosing
 import com.typewritermc.realm.testing.commitBound
 import com.typewritermc.realm.testing.commitDefinition
 import com.typewritermc.realm.testing.commitPin
 import com.typewritermc.realm.testing.commitScoredRow
+import com.typewritermc.realm.testing.commitSeeker
 import com.typewritermc.realm.testing.computedVar
 import com.typewritermc.realm.testing.conflictingFacts
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.fitRuns
 import com.typewritermc.realm.testing.formulas
+import com.typewritermc.realm.testing.holderFits
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.linkAt
 import com.typewritermc.realm.testing.plainType
 import com.typewritermc.realm.testing.plainVar
+import com.typewritermc.realm.testing.pointAlias
 import com.typewritermc.realm.testing.publicationBlockersByResource
 import com.typewritermc.realm.testing.publishToEngine
+import com.typewritermc.realm.testing.readTypeAroundStagedRename
+import com.typewritermc.realm.testing.readTypeOutside
 import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.recordValue
 import com.typewritermc.realm.testing.rename
@@ -55,7 +62,10 @@ import com.typewritermc.testing.routes.FixtureMirror
 import com.typewritermc.testing.routes.FixtureMirrorDefinition
 import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.integer
+import com.typewritermc.types.namedUse
 import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -70,6 +80,7 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import kotlin.time.Duration.Companion.seconds
 
 val BoundTypesTest by testSuite {
     test("a board's row type is computed from its own columns, and the board stores no choice for it") {
@@ -375,6 +386,61 @@ val BoundTypesTest by testSuite {
             commit(setColumns(board, column("gold"))).shouldBeCommitted()
 
             commit(stale).conflictingFacts().mapNotNull { (it as? EditExpectation.ValueWrapper)?.value?.at?.resource } shouldContain board
+        }
+    }
+
+    test("after the checks settled, an outside reader and the view's catalog take a board's row type without running its bind") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val (board, _, holder) = commitScoredRow(name = "settled")
+            settle()
+            val runs = boardBindRuns("settled")
+
+            readTypeOutside(holder)
+            rowFields(board) shouldBe listOf("gold" to intUse)
+
+            boardBindRuns("settled") shouldBe runs
+        }
+    }
+
+    test("an operation that stages a write to an unrelated resource takes a board's row type again without running its bind") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val (_, _, holder) = commitScoredRow(name = "staged")
+            val other = commitDefinition("other", plainType(textUse)).created()
+            settle()
+            val runs = boardBindRuns("staged")
+
+            readTypeAroundStagedRename(holder, other, "renamed")
+
+            boardBindRuns("staged") shouldBe runs
+        }
+    }
+
+    test("a check that traverses to a holder of an alias's row type follows the alias as it is pointed at another board") {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val scores = commitBoard("scores", column("gold", number = true)).created()
+            val notes = commitBoard("notes", column("note")).created()
+            val alias = commitAlias("alias", notes).created()
+            val holder = commitDefinition("held", plainType(rowsOf(alias))).created()
+            val ofScores = record(holder).configuration.definition.namedUse(listOf(rowsOf(scores)))
+            holderFits(holder, ofScores) shouldBe false
+
+            commit(pointAlias(alias, scores)).shouldBeCommitted()
+            holderFits(holder, ofScores) shouldBe true
+
+            commit(pointAlias(alias, notes)).shouldBeCommitted()
+            holderFits(holder, ofScores) shouldBe false
+        }
+    }
+
+    test(
+        "a bind that selects the holders of its own computed type is saved with a loop finding",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 60.seconds),
+    ) {
+        withSetup(staticPage, catalog = routeFixtureCatalog) {
+            val seeker = commitSeeker("seeker").created()
+
+            errorCodesOn(seeker) shouldBe listOf("derived_type_loop")
+            commitDefinition("late", plainType(rowsOf(seeker))).reply.shouldBeRejected("derived_type_loop")
         }
     }
 
