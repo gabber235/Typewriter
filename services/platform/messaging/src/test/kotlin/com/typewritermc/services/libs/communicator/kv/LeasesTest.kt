@@ -17,6 +17,8 @@ import io.kotest.property.checkAll
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,7 +53,7 @@ val LeasesTest by testSuite {
         leases.entry("k").shouldNotBeNull().holder shouldBe "engine-a"
     }
 
-    test("LEASE-3 a released key stays alive held by nobody, and ends once the vacancy passed") {
+    test("LEASE-3 a released key stays alive held by nobody, naming the holder that left it, and ends once the vacancy passed") {
         val leases = VirtualLeases(testScope).apply { createBucket() }
         val a = leases.holder("engine-a")
         a.claim("k")
@@ -59,7 +61,7 @@ val LeasesTest by testSuite {
 
         a.release("k")
         leases.store.advance(vacancy - 1.milliseconds)
-        leases.entry("k") shouldBe LeaseEntry(LeaseState.Vacant, "first")
+        leases.entry("k") shouldBe LeaseEntry(LeaseState.Vacant("engine-a"), "first")
         leases.store.advance(1.milliseconds)
 
         leases.entry("k").shouldBeNull()
@@ -347,7 +349,7 @@ val LeasesTest by testSuite {
 
         a.release("k")
         leases.store.advance(refresh)
-        leases.entry("k") shouldBe LeaseEntry(LeaseState.Vacant, "first")
+        leases.entry("k") shouldBe LeaseEntry(LeaseState.Vacant("engine-a"), "first")
         leases.store.advance(vacancy)
 
         leases.entry("k").shouldBeNull()
@@ -378,5 +380,147 @@ val LeasesTest by testSuite {
         leases.store.settle()
 
         a.writes shouldBe emptyList()
+    }
+
+    test("LEASE-25 claims holds a key from the moment it is claimed, without the store, and drops it at its release") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        a.buckets.unreachable = true
+
+        a.claim("k")
+        val claimed = a.leases.claims.value
+        a.release("k")
+
+        claimed shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, landed = null))
+        a.leases.claims.value shouldBe emptyMap()
+    }
+
+    test("LEASE-26 claims tells what the first landed write of each claim found under its key") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val b = leases.holder("engine-b")
+        b.claim("left", value = "kept")
+        leases.store.settle()
+        b.release("left")
+        leases.store.settle()
+
+        a.claim("left")
+        a.claim("fresh")
+        leases.store.advance(refresh * 2)
+
+        a.leases.claims.value shouldBe
+            mapOf(
+                "left" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Kept("kept")),
+                "fresh" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.None),
+            )
+    }
+
+    test("LEASE-27 claims drops a key once a newer claim took it") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val b = leases.holder("engine-b")
+        a.claim("k")
+        leases.store.advance(1.milliseconds)
+
+        b.claim("k")
+        leases.store.advance(refresh)
+
+        a.leases.claims.value shouldBe emptyMap()
+        b.leases.claims.value.keys shouldBe setOf("k")
+    }
+
+    test("LEASE-28 a key written back after it expired under its claim tells that its write found it expired") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        a.claim("k")
+        leases.store.settle()
+
+        a.buckets.unreachable = true
+        leases.store.advance(ttl * 2)
+        a.buckets.unreachable = false
+        leases.store.advance(refresh)
+
+        a.leases.claims.value shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Expired))
+    }
+
+    test("LEASE-29 a followed newer claim of another holder makes the claim lose at once, and its holder never writes the key again") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val b = leases.holder("engine-b")
+        a.claim("k")
+        leases.store.settle()
+        a.follow("k")
+        leases.store.advance(1.milliseconds)
+
+        b.claim("k")
+        leases.store.settle()
+        val writesBefore = a.writes.size
+
+        a.leases.claims.value shouldBe emptyMap()
+        leases.store.advance(ttl * 3)
+        a.writes.size shouldBe writesBefore
+        leases.entry("k").shouldNotBeNull().holder shouldBe "engine-b"
+    }
+
+    test("LEASE-30 a vacancy a follow replays after a reconnect, written after the claim's own write, makes the claim lose at once") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val b = leases.holder("engine-b")
+        a.claim("k")
+        leases.store.settle()
+        a.follow("k")
+        leases.store.advance(1.milliseconds)
+        a.buckets.unreachable = true
+        a.buckets.dropWatches()
+
+        b.claim("k")
+        leases.store.settle()
+        b.release("k")
+        leases.store.settle()
+        a.buckets.unreachable = false
+        leases.store.advance(retry)
+
+        a.leases.claims.value shouldBe emptyMap()
+        leases.store.advance(vacancy)
+        leases.entry("k").shouldBeNull()
+    }
+
+    test("LEASE-31 a followed older claim of another holder leaves a newer claim to take the key over") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val b = leases.holder("engine-b")
+        b.claim("k")
+        leases.store.advance(1.milliseconds)
+        val write = a.buckets.holdNext(RequestKind.WRITE)
+        a.claim("k")
+        a.follow("k")
+        leases.store.settle()
+
+        a.leases.claims.value.keys shouldBe setOf("k")
+        write.land()
+        leases.store.advance(ttl * 3)
+        leases.entry("k").shouldNotBeNull().holder shouldBe "engine-a"
+    }
+
+    test("LEASE-32 keep claims each wanted key, leaves a key no longer wanted vacant, and claims again a key whose instant changed") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        val later = KeyValueStore.Memory.START.plusSeconds(5)
+        val wanted =
+            MutableStateFlow(
+                mapOf(
+                    "stays" to Wanted<String>(KeyValueStore.Memory.START) { "value" },
+                    "leaves" to Wanted<String>(KeyValueStore.Memory.START) { "value" },
+                ),
+            )
+        leases.store.scope.launch { a.leases.keep(wanted) }
+        leases.store.settle()
+
+        wanted.value = mapOf("stays" to Wanted(later) { "value" })
+        leases.store.advance(refresh)
+
+        leases.entry("stays") shouldBe LeaseEntry(LeaseState.Held("engine-a", later), "value")
+        leases.entry("leaves") shouldBe LeaseEntry(LeaseState.Vacant("engine-a"), "value")
+        a.leases.claims.value.keys shouldBe setOf("stays")
     }
 }

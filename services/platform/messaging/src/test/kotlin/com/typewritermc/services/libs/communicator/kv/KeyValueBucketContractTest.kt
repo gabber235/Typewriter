@@ -1,6 +1,8 @@
 package com.typewritermc.services.libs.communicator.kv
 
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.services.libs.communicator.testing.Seen
+import com.typewritermc.services.libs.communicator.testing.record
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -112,6 +114,65 @@ val KeyValueBucketContractTest by testSuite(testConfig = TestConfig.testScope(is
                 bucket.update("a.b", byteArrayOf(1), 1.seconds, first.revision).shouldBeInstanceOf<KeyValueWrite.Written>()
 
                 store().outlive(1.seconds) { bucket.get("a.b") == KeyValueRead.Absent }
+            }
+
+            test("a watch reports each matching key's latest entry, then that it caught up, then each later write in order") {
+                val bucket = store().freshBucket()
+                val first = bucket.create("a.b", byteArrayOf(1), long).shouldBeInstanceOf<KeyValueWrite.Written>()
+                bucket.update("a.b", byteArrayOf(2), long, first.revision)
+                bucket.create("a.c", byteArrayOf(3), long)
+                bucket.create("other.b", byteArrayOf(4), long)
+
+                val watch = store().record(bucket, "a.*")
+                store().eventually { watch.seen.contains(Seen.Caught) }
+                val later = bucket.create("a.d", byteArrayOf(5), long).shouldBeInstanceOf<KeyValueWrite.Written>()
+                bucket.update("a.d", byteArrayOf(6), long, later.revision)
+                store().eventually { watch.seen.size >= 5 }
+
+                watch.seen shouldContainExactly
+                    listOf(
+                        Seen.Put("a.b", listOf(2)),
+                        Seen.Put("a.c", listOf(3)),
+                        Seen.Caught,
+                        Seen.Put("a.d", listOf(5)),
+                        Seen.Put("a.d", listOf(6)),
+                    )
+                watch.stop()
+            }
+
+            test("a watch of keys nothing matches reports at once that it caught up") {
+                val bucket = store().freshBucket()
+
+                val watch = store().record(bucket, "a.*")
+
+                store().eventually { watch.seen == listOf(Seen.Caught) }
+                watch.stop()
+            }
+
+            test("a key whose time to live ran out reaches a watch as an expiry, and a key still rewritten does not") {
+                val bucket = store().freshBucket()
+                bucket.create("a.short", byteArrayOf(1), 1.seconds)
+                bucket.create("a.long", byteArrayOf(2), long)
+                val watch = store().record(bucket, "a.*")
+
+                store().outlive(1.seconds) { Seen.Expired("a.short") in watch.seen }
+
+                watch.seen.filterIsInstance<Seen.Expired>() shouldContainExactly listOf(Seen.Expired("a.short"))
+                watch.stop()
+            }
+
+            test("a watch started after a key expired reports its kept marker as an expiry before it caught up") {
+                val bucket = store().freshBucket(markerTtl = long)
+                bucket.create("a.gone", byteArrayOf(1), 1.seconds)
+                bucket.create("a.live", byteArrayOf(2), long)
+                store().outlive(1.seconds) { bucket.get("a.gone") == KeyValueRead.Absent }
+
+                val watch = store().record(bucket, "a.*")
+                store().eventually { watch.seen.contains(Seen.Caught) }
+
+                watch.seen.toSet() shouldBe setOf(Seen.Expired("a.gone"), Seen.Put("a.live", listOf(2)), Seen.Caught)
+                watch.seen.last() shouldBe Seen.Caught
+                watch.stop()
             }
         }
     }

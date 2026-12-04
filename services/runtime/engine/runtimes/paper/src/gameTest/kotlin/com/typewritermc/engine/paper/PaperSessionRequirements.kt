@@ -63,7 +63,7 @@ val PaperSessionRequirements by testSuite(compartment = { GameCompartment }) {
 
             leaver.quit()
             within(20.ticks) {
-                state("the session is alive and held by no engine") { observer.session(leaver.uuid)?.state == LeaseState.Vacant }
+                state("the session is alive and held by no engine") { observer.session(leaver.uuid)?.state is LeaseState.Vacant }
             }
         }
     }

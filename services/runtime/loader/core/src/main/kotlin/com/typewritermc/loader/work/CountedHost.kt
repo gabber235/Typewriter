@@ -19,6 +19,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.KeyValueKeys
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
+import com.typewritermc.services.libs.communicator.kv.KeyValueWatch
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.transfer.TransportLimits
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
@@ -249,6 +250,10 @@ private class CountedBucket(
 
     override suspend fun keys(filter: String) =
         work.awaiting("kv keys $name $filter", { (it as? KeyValueKeys.Failed)?.cause }) { bucket.keys(filter) }
+
+    /** Counts starting the watch, as a subscribe is counted; the changes it follows afterwards are no request. */
+    override suspend fun watch(filter: String) =
+        work.awaiting("kv watch $name $filter", { (it as? KeyValueWatch.Failed)?.cause }) { bucket.watch(filter) }
 
     private fun KeyValueWrite.failure() = (this as? KeyValueWrite.Failed)?.cause
 }

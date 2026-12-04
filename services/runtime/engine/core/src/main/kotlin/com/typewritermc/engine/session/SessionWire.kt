@@ -27,7 +27,8 @@ import skirout.service.v1.session.SessionState as WireSessionState
 /**
  * One session's entry in the Realm's sessions bucket, a lease of engines: held by an engine since its connection began
  * on that engine's clock, or vacant. A vacant session is alive, so a server move or a rejoin takes it over and nothing
- * it owns ends, but nobody holds it: its engine released it when the protagonist left, and nothing is sent there.
+ * it owns ends, but nobody holds it: its engine, which it still names, released it when the protagonist left, and
+ * nothing is sent there.
  */
 typealias SessionEntry = LeaseEntry<EngineId, SessionValue>
 
@@ -83,8 +84,8 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
                                 )
                             }
 
-                            LeaseState.Vacant -> {
-                                WireSessionState.VACANT
+                            is LeaseState.Vacant -> {
+                                WireSessionState.VacantWrapper(WireEngineId(value = state.last.value))
                             }
                         },
                 ),
@@ -96,7 +97,7 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
             val state =
                 when (val state = wire.state) {
                     is WireSessionState.HeldWrapper -> LeaseState.Held(EngineId(state.value.holder.value), state.value.connected)
-                    WireSessionState.VACANT -> LeaseState.Vacant
+                    is WireSessionState.VacantWrapper -> LeaseState.Vacant(EngineId(state.value.value))
                     else -> return unreadable("a session state no engine knows: $state")
                 }
             LeaseEntry(

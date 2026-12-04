@@ -179,7 +179,7 @@ val SessionKeeperTest by testSuite {
 
         engine.keeper.holders(session.protagonist) shouldBe emptySet()
         sessions.entry(session.protagonist, session.id) shouldBe
-            SessionEntry(LeaseState.Vacant, SessionValue(session.protagonist, KeyValueStore.Memory.START))
+            SessionEntry(LeaseState.Vacant(EngineId("engine-a")), SessionValue(session.protagonist, KeyValueStore.Memory.START))
     }
 
     test("SESSION-10 a quit keeps refreshing the sessions still in the set") {
@@ -205,7 +205,7 @@ val SessionKeeperTest by testSuite {
 
         engine.online.quit(session)
         sessions.store.settle()
-        sessions.entry(session.protagonist, session.id).shouldNotBeNull().state shouldBe LeaseState.Vacant
+        sessions.entry(session.protagonist, session.id).shouldNotBeNull().state shouldBe LeaseState.Vacant(EngineId("engine-a"))
 
         sessions.store.advance(sessions.timings.lease.vacancy)
         sessions.entry(session.protagonist, session.id).shouldBeNull()

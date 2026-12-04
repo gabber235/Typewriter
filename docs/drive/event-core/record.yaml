@@ -228,11 +228,21 @@ slices:
       bucket, KeyValueBucket.watch with LeaseChange (Put, Expired with last entry, Caught) and LeaseStore.follow over
       a changing set of prefixes; on memory and real NATS through the existing contract kit.
     tests:
-      - claims holds a key from the claim, without the broker, and drops it on release or loss
-      - a vacant entry names its last holder
-      - follow opens and closes prefixes as its demand changes and replays expiry markers after a reconnect
-      - a followed newer claim of another holder makes the local claim lose at once
-    status: todo
+      - claims holds a key from the claim, without the broker, and drops it on release or loss (LEASE-25 to LEASE-28)
+      - a vacant entry names its last holder (LEASE-3, LEASE-22, SESSION-9, SESSION-11, PANEL-S2, PANEL-S4)
+      - follow opens and closes filters as its demand changes and replays expiry markers after a reconnect (FOLLOW-1 to FOLLOW-5)
+      - a followed newer claim of another holder makes the local claim lose at once (LEASE-29 to LEASE-31)
+      - keep claims, re-claims and releases what is wanted (LEASE-32); SessionKeeper on keep passes its suites
+      - the bucket watch contract on memory and nats-server (KeyValueBucketContractTest, NatsKeyValueBucketTest)
+    built: >
+      Lead decisions within the slice: follow takes key filters (a prefix is the filter `<prefix>.*`, the whole bucket
+      `>`), each watch ends with Caught; a key a replay after a reconnect leaves out is reported expired with its last
+      entry even when the marker is gone; LeaseChange.Put carries the revision so a followed entry applies the claim
+      rule exactly as a write conflict would (refresh rule only for entries written after the holder's own write);
+      LeaseClaim.landed also changes when a refresh writes back a key that expired under the claim (finds Expired), so
+      the engine sees a session's new life; the NATS watch runs on a push consumer of the bucket's stream, since
+      natskt's key value watch drops its end of replay marker.
+    status: green
   - id: events-sdk
     area: services/sdk (typewriter-api, typewriter-codegen), services/imprint
     what: >

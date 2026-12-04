@@ -10,9 +10,11 @@ import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
+import com.typewritermc.services.libs.communicator.kv.Wanted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -63,27 +65,29 @@ class SessionKeeper(
     AutoCloseable {
     private val keeping: Job =
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
-            var kept = emptyMap<Session, Instant>()
-            online.sessions.collect { current ->
-                (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
-                current.forEach { (session, connected) ->
-                    if (kept[session] != connected) {
-                        leases.claim(session.key, connected, session.protagonist.work) { previous ->
-                            val since =
-                                when (previous) {
-                                    is LeasePrevious.Kept -> previous.value.since
+            leases.keep(
+                online.sessions.map { current ->
+                    current.entries.associate { (session, connected) -> session.key to session.wanted(connected) }
+                },
+            )
+        }
 
-                                    // The key's expiry ended the session it kept, so the session begins again now.
-                                    LeasePrevious.Expired -> clock.instant()
+    /**
+     * The lease [this] session wants as of [connected], written as work for its protagonist: a new session begins at
+     * [connected], an existing entry keeps when it began, and a key that expired under the claim begins again now.
+     */
+    private fun Session.wanted(connected: Instant): Wanted<SessionValue> =
+        Wanted(connected, protagonist.work) { previous ->
+            val since =
+                when (previous) {
+                    is LeasePrevious.Kept -> previous.value.since
 
-                                    LeasePrevious.None -> connected
-                                }
-                            SessionValue(session.protagonist, since)
-                        }
-                    }
+                    // The key's expiry ended the session it kept, so the session begins again now.
+                    LeasePrevious.Expired -> clock.instant()
+
+                    LeasePrevious.None -> connected
                 }
-                kept = current
-            }
+            SessionValue(protagonist, since)
         }
 
     override suspend fun holders(protagonist: Protagonist): Set<EngineId> =

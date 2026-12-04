@@ -7,12 +7,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,13 +65,13 @@ data class LeaseEntry<H : Comparable<H>, V>(
         get() =
             when (val state = state) {
                 is LeaseState.Held -> state.holder
-                LeaseState.Vacant -> null
+                is LeaseState.Vacant -> null
             }
 }
 
 /**
  * Who holds a leased key. A held key names its holder and when its claim began; a vacant key is alive but held by
- * nobody: its holder released it, and it waits for a takeover until its vacancy ends.
+ * nobody: its [last][Vacant.last] holder released it, and it waits for a takeover until its vacancy ends.
  */
 sealed interface LeaseState<out H : Comparable<@UnsafeVariance H>> {
     data class Held<H : Comparable<H>>(
@@ -72,7 +82,9 @@ sealed interface LeaseState<out H : Comparable<@UnsafeVariance H>> {
         fun newerThan(other: Held<H>): Boolean = claimed > other.claimed || (claimed == other.claimed && holder > other.holder)
     }
 
-    data object Vacant : LeaseState<Nothing>
+    data class Vacant<H : Comparable<H>>(
+        val last: H,
+    ) : LeaseState<H>
 }
 
 /**
@@ -91,6 +103,195 @@ sealed interface LeasePrevious<out V> {
 
     /** This claim never wrote the key, and the key keeps no entry. */
     data object None : LeasePrevious<Nothing>
+}
+
+/**
+ * A key this holder claims, from the moment of the claim until its release or its loss to a newer claim: the instant
+ * it was [claimed] at, and what the write that began the key's current life found under it ([landed]): the claim's
+ * first landed write, or a write after the key expired under the claim, which finds [LeasePrevious.Expired]. Null
+ * until the claim's first write landed.
+ */
+data class LeaseClaim<out V>(
+    val claimed: Instant,
+    val landed: LeasePrevious<V>?,
+)
+
+/**
+ * A key a holder wants to keep claimed, as of [claimed]; [value] derives each write's value from what the write finds,
+ * and [context] describes the work as a claim's context does.
+ */
+class Wanted<V>(
+    val claimed: Instant,
+    val context: CoroutineContext = EmptyCoroutineContext,
+    val value: (previous: LeasePrevious<V>) -> V,
+)
+
+/** One change a follow of a lease bucket reports. */
+sealed interface LeaseChange<out H : Comparable<@UnsafeVariance H>, out V> {
+    /** [key] holds [entry] as of [revision]. */
+    data class Put<H : Comparable<H>, V>(
+        val key: String,
+        val entry: LeaseEntry<H, V>,
+        val revision: Long,
+    ) : LeaseChange<H, V>
+
+    /** [key]'s entry is gone; [last] is the last entry the follow saw under it. */
+    data class Expired<H : Comparable<H>, V>(
+        val key: String,
+        val last: LeaseEntry<H, V>,
+    ) : LeaseChange<H, V>
+
+    /** Every key under [filter] was reported as it stood when its watch began; what follows happened later. */
+    data class Caught(
+        val filter: String,
+    ) : LeaseChange<Nothing, Nothing>
+}
+
+/**
+ * Follows this store's keys under the key filters [filters] names at each moment, such as a protagonist's sessions
+ * `minecraft.<uuid>.*`: a filter added opens a watch, which reports each live entry under it and then
+ * [LeaseChange.Caught]; a filter removed closes its watch and reports nothing more. Each entry is reported once per
+ * revision, also where filters overlap or a watch replays it, and a value no holder can read changes nothing. A key that
+ * ends is reported with the last entry the follow saw under it, so a vacant entry tells who left it. A watch ends when
+ * its connection breaks or the bucket is gone; the follow watches again after [retry], and a key the new watch does not
+ * replay ended meanwhile, whether or not the bucket still kept its marker.
+ */
+fun <H : Comparable<H>, V> LeaseStore<H, V>.follow(
+    filters: Flow<Set<String>>,
+    retry: Duration = 1.seconds,
+): Flow<LeaseChange<H, V>> =
+    channelFlow {
+        val events = Channel<Followed>(Channel.UNLIMITED)
+        launch {
+            val watchers = HashMap<String, Job>()
+            filters.collect { wanted ->
+                (watchers.keys - wanted).forEach { filter ->
+                    watchers.remove(filter)?.cancelAndJoin()
+                    events.send(Followed.Closed(filter))
+                }
+                (wanted - watchers.keys).forEach { filter ->
+                    events.send(Followed.Opened(filter))
+                    watchers[filter] = launch { watch(filter, retry, events) }
+                }
+            }
+        }
+        val follower = Follower(codec)
+        for (event in events) follower.apply(event).forEach { send(it) }
+    }
+
+/** Watches [filter] while a connection is there, again after each break and after [retry] once a watch failed. */
+private suspend fun LeaseStore<*, *>.watch(
+    filter: String,
+    retry: Duration,
+    events: SendChannel<Followed>,
+) {
+    buckets.collectLatest { buckets ->
+        if (buckets == null) return@collectLatest
+        while (true) {
+            val opened = buckets.open(name) as? KeyValueOpen.Opened
+            val watching = opened?.bucket?.watch(filter) as? KeyValueWatch.Watching
+            if (watching != null) {
+                events.send(Followed.Started(filter))
+                watching.changes.collect { events.send(Followed.Change(filter, it)) }
+            }
+            delay(retry)
+        }
+    }
+}
+
+/** What a follow's watches report to the one loop that keeps its state. */
+private sealed interface Followed {
+    data class Opened(
+        val filter: String,
+    ) : Followed
+
+    data class Closed(
+        val filter: String,
+    ) : Followed
+
+    /** A watch of [filter] began, so the keys it replays until it caught up are all the keys under it. */
+    data class Started(
+        val filter: String,
+    ) : Followed
+
+    data class Change(
+        val filter: String,
+        val change: KeyValueChange,
+    ) : Followed
+}
+
+/**
+ * The state of one follow: the last entry and revision of every key under an open filter, and the keys each watch
+ * replayed since it began, until it caught up. A key a replay leaves out ended while no watch ran, marker kept or not.
+ */
+private class Follower<H : Comparable<H>, V>(
+    private val codec: LeaseCodec<H, V>,
+) {
+    private val known = HashMap<String, Known<H, V>>()
+    private val open = HashSet<String>()
+    private val replayed = HashMap<String, MutableSet<String>>()
+
+    fun apply(event: Followed): List<LeaseChange<H, V>> =
+        when (event) {
+            is Followed.Opened -> {
+                open += event.filter
+                emptyList()
+            }
+
+            is Followed.Closed -> {
+                open -= event.filter
+                replayed -= event.filter
+                known.keys.removeAll { key -> open.none { keyMatches(it, key) } }
+                emptyList()
+            }
+
+            is Followed.Started -> {
+                replayed[event.filter] = HashSet()
+                emptyList()
+            }
+
+            is Followed.Change -> {
+                change(event.filter, event.change)
+            }
+        }
+
+    private fun change(
+        filter: String,
+        change: KeyValueChange,
+    ): List<LeaseChange<H, V>> =
+        when (change) {
+            is KeyValueChange.Put -> {
+                replayed[filter]?.add(change.entry.key)
+                put(change.entry)
+            }
+
+            is KeyValueChange.Expired -> {
+                replayed[filter]?.add(change.key)
+                listOfNotNull(expire(change.key))
+            }
+
+            KeyValueChange.Caught -> {
+                val seen = replayed.remove(filter).orEmpty()
+                val ended = known.keys.filter { keyMatches(filter, it) && it !in seen }
+                ended.mapNotNull(::expire) + LeaseChange.Caught(filter)
+            }
+        }
+
+    /** A value no holder can read counts as no entry: it changes nothing a follower knows. */
+    private fun put(entry: KeyValueEntry): List<LeaseChange<H, V>> {
+        val decoded = codec.decode(entry.value) ?: return emptyList()
+        val last = known[entry.key]
+        if (last != null && last.revision >= entry.revision) return emptyList()
+        known[entry.key] = Known(decoded, entry.revision)
+        return listOf(LeaseChange.Put(entry.key, decoded, entry.revision))
+    }
+
+    private fun expire(key: String): LeaseChange<H, V>? = known.remove(key)?.let { LeaseChange.Expired(key, it.entry) }
+
+    private class Known<H : Comparable<H>, V>(
+        val entry: LeaseEntry<H, V>,
+        val revision: Long,
+    )
 }
 
 /** Writes a lease's entry and reads it back; [decode] returns null for a value it cannot read, which counts as no entry. */
@@ -151,6 +352,40 @@ class Leases<H : Comparable<H>, V>(
             .build()
     private val bucketAttributes = Attributes.of(AttributeKey.stringKey("lease.bucket"), store.name)
 
+    private val claimsNow = MutableStateFlow<Map<String, LeaseClaim<V>>>(emptyMap())
+
+    /**
+     * The keys this holder claims now, known without the broker: a key is here from its [claim] until its [release] or
+     * its loss to a newer claim, with what the write that began the key's current life found under it once that write
+     * landed: the claim's first write, or a write after the key expired under the claim.
+     */
+    val claims: StateFlow<Map<String, LeaseClaim<V>>> = claimsNow.asStateFlow()
+
+    /**
+     * Keeps exactly the keys [wanted] names claimed: a key added is claimed as of its instant, a key whose instant
+     * changed is claimed again, and a key removed is released, each call in its key's context. Returns only when
+     * cancelled; cancelling it leaves the keys as they are, as [close] does.
+     */
+    suspend fun keep(wanted: Flow<Map<String, Wanted<V>>>): Nothing {
+        var kept = emptyMap<String, Wanted<V>>()
+        wanted.collect { current ->
+            (kept - current.keys).forEach { (key, previous) -> release(key, previous.context) }
+            current.forEach { (key, wants) ->
+                if (kept[key]?.claimed != wants.claimed) claim(key, wants.claimed, wants.context, wants.value)
+            }
+            kept = current
+        }
+        awaitCancellation()
+    }
+
+    /**
+     * Follows the keys under [filters], as [LeaseStore.follow] does, and applies what it sees to this holder's claims:
+     * an entry a claimed key could not be written over by the claim rule, because a newer claim of another holder took
+     * it, or a vacancy came after this holder's own write, makes the claim lose at once, before its next write.
+     */
+    fun follow(filters: Flow<Set<String>>): Flow<LeaseChange<H, V>> =
+        store.follow(filters, timings.retry).onEach { if (it is LeaseChange.Put) observed(it) }
+
     /**
      * Claims [key] for this holder as of [claimed], the instant the claim happened on this holder's clock. [value]
      * derives each write's value from what the write finds under the key. Every write of the claim, its refreshes
@@ -164,15 +399,23 @@ class Leases<H : Comparable<H>, V>(
         value: (previous: LeasePrevious<V>) -> V,
     ) {
         requireDescribing(context)
-        val (slot, call) = call(key)
+        val claim = Claim(LeaseState.Held(holder, claimed), value)
+        val (slot, call) =
+            call(key) { slot ->
+                slot.claim = claim
+                claimsNow.update { it + (key to LeaseClaim(claimed, landed = null)) }
+            }
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
                 slot.refresher = null
-                when (val taken = take(key, Claim(LeaseState.Held(holder, claimed), value), slot, call)) {
+                when (val taken = take(key, claim, slot, call)) {
                     is Taken.Held -> {
                         slot.held = taken.held
-                        if (slot.calls == call) slot.refresher = scope.launch(context) { keep(key, slot, taken.held) }
+                        landed(key, slot, claim, taken.found)
+                        if (slot.calls == call && slot.lost !== claim) {
+                            slot.refresher = scope.launch(context) { refresh(key, slot, taken.held) }
+                        }
                     }
 
                     // A newer call came: it leaves the key the way it finds it, so a release still vacates the last held key.
@@ -181,7 +424,7 @@ class Leases<H : Comparable<H>, V>(
                     }
 
                     Taken.Lost -> {
-                        slot.lose()
+                        lose(key, slot, claim)
                     }
                 }
             }
@@ -197,7 +440,11 @@ class Leases<H : Comparable<H>, V>(
         context: CoroutineContext = EmptyCoroutineContext,
     ) {
         requireDescribing(context)
-        val (slot, call) = call(key)
+        val (slot, call) =
+            call(key) { slot ->
+                slot.claim = null
+                claimsNow.update { it - key }
+            }
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
@@ -232,11 +479,73 @@ class Leases<H : Comparable<H>, V>(
         scope.cancel()
     }
 
-    /** Counts a call on [key]'s slot, made atomically with the slot's creation and removal. */
-    private fun call(key: String): Pair<Slot<H, V>, Long> {
+    /** Counts a call on [key]'s slot and [records] it, atomically with the slot's creation and removal. */
+    private fun call(
+        key: String,
+        records: (Slot<H, V>) -> Unit,
+    ): Pair<Slot<H, V>, Long> {
         var call = 0L
-        val slot = slots.compute(key) { _, current -> (current ?: Slot()).also { call = ++it.calls } }!!
+        val slot =
+            slots.compute(key) { _, current ->
+                (current ?: Slot()).also {
+                    call = ++it.calls
+                    records(it)
+                }
+            }!!
         return slot to call
+    }
+
+    /** Applies a followed entry of a key this holder claims: the claim loses when the claim rule forbids writing over it. */
+    private fun observed(change: LeaseChange.Put<H, V>) {
+        val slot = slots[change.key] ?: return
+        val claim = slot.claim ?: return
+        if (slot.lost === claim) return
+        val held = slot.held?.takeIf { it.claim === claim }
+        val forbids =
+            when {
+                // Not landed yet: the claim's own write would read this entry and follow the claim rule.
+                held == null -> loses(change.entry, claim, takesVacant = true)
+
+                // Written after this holder's write, so this holder's next refresh would conflict and read it.
+                change.revision > held.revision -> loses(change.entry, claim, takesVacant = false)
+
+                else -> false
+            }
+        if (forbids) lose(change.key, slot, claim)
+    }
+
+    /**
+     * The claim rule: a claim never writes over a newer claim of another holder, and a write that is no first write
+     * ([takesVacant] false) never writes over a vacancy, which a newer claim left after taking the key.
+     */
+    private fun loses(
+        found: LeaseEntry<H, V>?,
+        claim: Claim<H, V>,
+        takesVacant: Boolean,
+    ): Boolean {
+        val other =
+            when (val state = found?.state) {
+                is LeaseState.Held -> state.takeIf { it.holder != holder }
+                is LeaseState.Vacant, null -> null
+            }
+        return (other != null && other.newerThan(claim.state)) || (found?.state is LeaseState.Vacant && !takesVacant)
+    }
+
+    /** Notes in [claims] what [claim]'s write found, when it is the claim's first landed write or the key had expired. */
+    private fun landed(
+        key: String,
+        slot: Slot<H, V>,
+        claim: Claim<H, V>,
+        found: LeasePrevious<V>,
+    ) {
+        claimsNow.update { claims ->
+            val current = claims[key]
+            if (current == null || slot.claim !== claim || (current.landed != null && found != LeasePrevious.Expired)) {
+                claims
+            } else {
+                claims + (key to current.copy(landed = found))
+            }
+        }
     }
 
     /** Writes [claim] under [key] until it holds the key, a newer claim holds it, or a newer call on the key came. */
@@ -247,10 +556,12 @@ class Leases<H : Comparable<H>, V>(
         call: Long,
     ): Taken<H, V> {
         while (slot.calls == call) {
+            if (slot.lost === claim) return Taken.Lost
             val bucket = bucket()
-            val outcome = bucket?.let { write(it, key, claim, takesVacant = true) { slot.calls == call } } ?: Write.Failed
+            val outcome =
+                bucket?.let { write(it, key, claim, takesVacant = true) { slot.calls == call && slot.lost !== claim } } ?: Write.Failed
             when (outcome) {
-                is Write.Held -> return Taken.Held(outcome.held)
+                is Write.Held -> return Taken.Held(outcome.held, outcome.found)
                 Write.Lost -> return Taken.Lost
                 Write.Conflict -> continue
                 Write.Failed -> delay(timings.retry)
@@ -278,23 +589,19 @@ class Leases<H : Comparable<H>, V>(
 
             KeyValueRead.Absent -> {
                 if (!current()) return Write.Conflict
-                val entry = LeaseEntry(claim.state, claim.value(previous(null, wrote)))
-                bucket.create(key, codec.encode(entry), timings.ttl).outcome(entry, claim)
+                val previous = previous(null, wrote)
+                val entry = LeaseEntry(claim.state, claim.value(previous))
+                bucket.create(key, codec.encode(entry), timings.ttl).outcome(entry, claim, previous)
             }
 
             is KeyValueRead.Found -> {
                 val found = codec.decode(read.entry.value)
-                val other =
-                    when (val state = found?.state) {
-                        is LeaseState.Held -> state.takeIf { it.holder != holder }
-                        LeaseState.Vacant, null -> null
-                    }
-                other?.let(::report)
-                if (other != null && other.newerThan(claim.state)) return Write.Lost
-                if (found?.state == LeaseState.Vacant && !takesVacant) return Write.Lost
+                (found?.state as? LeaseState.Held)?.takeIf { it.holder != holder }?.let(::report)
+                if (loses(found, claim, takesVacant)) return Write.Lost
                 if (!current()) return Write.Conflict
-                val entry = LeaseEntry(claim.state, claim.value(previous(found?.value, wrote)))
-                bucket.update(key, codec.encode(entry), timings.ttl, read.entry.revision).outcome(entry, claim)
+                val previous = previous(found?.value, wrote)
+                val entry = LeaseEntry(claim.state, claim.value(previous))
+                bucket.update(key, codec.encode(entry), timings.ttl, read.entry.revision).outcome(entry, claim, previous)
             }
         }
 
@@ -302,13 +609,13 @@ class Leases<H : Comparable<H>, V>(
      * Rewrites the held key every refresh. A conflict means another write came after this holder's: it reads the key
      * again and writes it by the claim rule, but a vacant key was taken and let go by a newer claim, so it is lost.
      */
-    private suspend fun keep(
+    private suspend fun refresh(
         key: String,
         slot: Slot<H, V>,
         initial: Held<H, V>,
     ) {
         var held = initial
-        while (true) {
+        while (slot.lost !== held.claim) {
             delay(timings.refresh)
             val bucket = bucket() ?: continue
             when (val written = bucket.update(key, codec.encode(held.entry), timings.ttl, held.revision)) {
@@ -318,12 +625,19 @@ class Leases<H : Comparable<H>, V>(
 
                 KeyValueWrite.Conflict -> {
                     when (val again = write(bucket, key, held.claim, takesVacant = false, wrote = true)) {
-                        is Write.Held -> held = again.held
+                        is Write.Held -> {
+                            held = again.held
+                            landed(key, slot, held.claim, again.found)
+                        }
 
-                        Write.Lost -> return slot.lose()
+                        Write.Lost -> {
+                            return lose(key, slot, held.claim)
+                        }
 
                         // Tried again at the next refresh.
-                        Write.Conflict, Write.Failed -> Unit
+                        Write.Conflict, Write.Failed -> {
+                            Unit
+                        }
                     }
                 }
 
@@ -331,7 +645,7 @@ class Leases<H : Comparable<H>, V>(
                     Unit
                 }
             }
-            slot.held = held
+            if (slot.lost !== held.claim) slot.held = held
         }
     }
 
@@ -360,7 +674,7 @@ class Leases<H : Comparable<H>, V>(
         held: Held<H, V>,
         revision: Long,
     ): Vacate =
-        when (bucket.update(key, codec.encode(held.entry.copy(state = LeaseState.Vacant)), timings.vacancy, revision)) {
+        when (bucket.update(key, codec.encode(held.entry.copy(state = LeaseState.Vacant(holder))), timings.vacancy, revision)) {
             is KeyValueWrite.Written -> {
                 Vacate.Done
             }
@@ -421,17 +735,31 @@ class Leases<H : Comparable<H>, V>(
     private fun KeyValueWrite.outcome(
         entry: LeaseEntry<H, V>,
         claim: Claim<H, V>,
+        found: LeasePrevious<V>,
     ): Write<H, V> =
         when (this) {
-            is KeyValueWrite.Written -> Write.Held(Held(entry, revision, claim))
+            is KeyValueWrite.Written -> Write.Held(Held(entry, revision, claim), found)
             KeyValueWrite.Conflict -> Write.Conflict
             is KeyValueWrite.Failed -> Write.Failed
         }
 
-    /** Lets the key go after a newer claim took it. */
-    private fun Slot<H, V>.lose() {
-        held = null
-        refresher = null
+    /**
+     * Lets [key] go after a newer claim took it from [claim]: the claim stops before its next write, wherever it is, and
+     * leaves [claims] unless a newer call on the key came since.
+     */
+    private fun lose(
+        key: String,
+        slot: Slot<H, V>,
+        claim: Claim<H, V>,
+    ) {
+        slot.lost = claim
+        slot.held = null
+        slot.refresher?.cancel()
+        slot.refresher = null
+        slots.computeIfPresent(key) { _, current ->
+            if (current.claim === claim) claimsNow.update { it - key }
+            current
+        }
     }
 
     private class Slot<H : Comparable<H>, V> {
@@ -440,7 +768,19 @@ class Leases<H : Comparable<H>, V>(
         /** Counts the calls on the key, so an older claim stops before its next write once a newer call came. */
         @Volatile
         var calls = 0L
+
+        /** The claim the latest call made, or null after a release. */
+        @Volatile
+        var claim: Claim<H, V>? = null
+
+        /** The claim a newer claim of another holder took the key from; it writes the key never again. */
+        @Volatile
+        var lost: Claim<H, V>? = null
+
+        @Volatile
         var held: Held<H, V>? = null
+
+        @Volatile
         var refresher: Job? = null
     }
 
@@ -458,8 +798,10 @@ class Leases<H : Comparable<H>, V>(
     )
 
     private sealed interface Write<out H : Comparable<@UnsafeVariance H>, out V> {
+        /** The write landed; [found] is what it found under the key. */
         data class Held<H : Comparable<H>, V>(
             val held: Leases.Held<H, V>,
+            val found: LeasePrevious<V>,
         ) : Write<H, V>
 
         data object Conflict : Write<Nothing, Nothing>
@@ -482,6 +824,7 @@ class Leases<H : Comparable<H>, V>(
     private sealed interface Taken<out H : Comparable<@UnsafeVariance H>, out V> {
         data class Held<H : Comparable<H>, V>(
             val held: Leases.Held<H, V>,
+            val found: LeasePrevious<V>,
         ) : Taken<H, V>
 
         data object Superseded : Taken<Nothing, Nothing>

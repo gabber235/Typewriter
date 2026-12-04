@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -81,6 +83,19 @@ class NatsConnection internal constructor(
     /** Current lifecycle state. */
     val state: StateFlow<NatsConnectionState> = mutableState.asStateFlow()
 
+    private val mutableBreaks = MutableStateFlow(0L)
+
+    /**
+     * Counts the times this connection stopped being connected. It only grows, so a watcher that compares it with the
+     * count it started at sees every break, also one healed before the watcher looked at [state].
+     */
+    internal val breaks: StateFlow<Long> = mutableBreaks.asStateFlow()
+
+    private fun moveTo(next: NatsConnectionState) {
+        val previous = mutableState.getAndUpdate { next }
+        if (previous == NatsConnectionState.Connected && next != NatsConnectionState.Connected) mutableBreaks.update { it + 1 }
+    }
+
     /** Connects a newly configured client and begins monitoring its native connectivity. */
     suspend fun connect(): NatsLifecycleResult =
         lifecycle.withLock {
@@ -92,7 +107,7 @@ class NatsConnection internal constructor(
     suspend fun reconnect(): NatsLifecycleResult =
         lifecycle.withLock {
             val old = activeClient ?: return@withLock connectNew(NatsConnectionState.Reconnecting)
-            mutableState.value = NatsConnectionState.Reconnecting
+            moveTo(NatsConnectionState.Reconnecting)
             cancelMonitor()
             try {
                 old.disconnect()
@@ -116,7 +131,7 @@ class NatsConnection internal constructor(
         lifecycle.withLock {
             val client = activeClient ?: return@withLock NatsLifecycleResult.Success
             val timeout = checkNotNull(activeConfiguration).shutdownTimeout
-            mutableState.value = NatsConnectionState.ShuttingDown
+            moveTo(NatsConnectionState.ShuttingDown)
             cancelMonitor()
             var primary: Throwable? = null
             try {
@@ -150,7 +165,7 @@ class NatsConnection internal constructor(
             ?.takeIf { connectedClient() != null }
 
     private suspend fun connectNew(connectingState: NatsConnectionState): NatsLifecycleResult {
-        mutableState.value = connectingState
+        moveTo(connectingState)
         val configuration =
             try {
                 configurationProvider.configuration()
@@ -180,7 +195,7 @@ class NatsConnection internal constructor(
             client.connect().getOrThrow()
             activeClient = client
             activeConfiguration = configuration
-            mutableState.value = NatsConnectionState.Connected
+            moveTo(NatsConnectionState.Connected)
             startMonitor(client)
             NatsLifecycleResult.Success
         } catch (failure: Throwable) {
@@ -202,12 +217,13 @@ class NatsConnection internal constructor(
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 client.connectivity.collectLatest { connectivity ->
                     if (activeClient !== client) return@collectLatest
-                    mutableState.value =
+                    moveTo(
                         when (connectivity) {
                             NatsClientConnectivity.Connected -> NatsConnectionState.Connected
                             NatsClientConnectivity.Connecting -> NatsConnectionState.Reconnecting
                             NatsClientConnectivity.Disconnected -> NatsConnectionState.Disconnected
-                        }
+                        },
+                    )
                 }
             }
     }
@@ -223,7 +239,7 @@ class NatsConnection internal constructor(
         cancelMonitor()
         activeClient = null
         activeConfiguration = null
-        mutableState.value = NatsConnectionState.Disconnected
+        moveTo(NatsConnectionState.Disconnected)
     }
 
     private suspend fun cleanup(client: NatsClientAdapter) {

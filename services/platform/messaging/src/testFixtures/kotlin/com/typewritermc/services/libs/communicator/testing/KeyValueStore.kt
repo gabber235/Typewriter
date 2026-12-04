@@ -3,16 +3,20 @@ package com.typewritermc.services.libs.communicator.testing
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
+import com.typewritermc.services.libs.communicator.kv.KeyValueChange
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
+import com.typewritermc.services.libs.communicator.kv.KeyValueWatch
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.kv.NatsKeyValueBuckets
 import com.typewritermc.services.libs.communicator.nats.NatsClientMessage
+import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -94,10 +98,10 @@ sealed interface KeyValueStore : AutoCloseable {
         check(opened is KeyValueOpen.Opened) { "Bucket ${declaration.name} did not open: $opened" }
     }
 
-    /** Creates a bucket no other case of this store touches. */
-    suspend fun freshBucket(): KeyValueBucket {
+    /** Creates a bucket no other case of this store touches, whose expired keys leave a marker for [markerTtl]. */
+    suspend fun freshBucket(markerTtl: Duration = 1.seconds): KeyValueBucket {
         val name = "contract-${bucketNumbers.incrementAndGet()}"
-        val opened = buckets.ensure(KeyValueBucketDeclaration(name, markerTtl = 1.seconds))
+        val opened = buckets.ensure(KeyValueBucketDeclaration(name, markerTtl))
         return checkNotNull(opened as? KeyValueOpen.Opened) { "Bucket $name did not open: $opened" }.bucket
     }
 
@@ -209,6 +213,9 @@ sealed interface KeyValueStore : AutoCloseable {
 
         override suspend fun transport(): MessageTransport = clients.transport()
 
+        /** A new connection to the broker, which the test may break and reconnect. */
+        suspend fun connection(): NatsConnection = clients.connection()
+
         override suspend fun advance(time: Duration) = delay(time)
 
         override suspend fun settle() = yield()
@@ -289,4 +296,57 @@ sealed interface KeyValueStore : AutoCloseable {
             }
         }
     }
+}
+
+/** What a [RecordedWatch] saw, in a form a test compares. */
+sealed interface Seen {
+    data class Put(
+        val key: String,
+        val value: List<Byte>,
+    ) : Seen
+
+    data class Expired(
+        val key: String,
+    ) : Seen
+
+    data object Caught : Seen
+
+    /** The watch's changes ended, as when its connection broke. */
+    data object Ended : Seen
+}
+
+/** A watch a test started on a store, collected in the store's scope: what it [seen] so far. */
+class RecordedWatch internal constructor(
+    private val recorded: MutableList<Seen>,
+    private val job: Job,
+) {
+    /** Every change the watch reported so far, in order, and [Seen.Ended] once its changes ended. */
+    val seen: List<Seen> get() = synchronized(recorded) { recorded.toList() }
+
+    /** Stops collecting the watch. */
+    fun stop() = job.cancel()
+}
+
+/** Starts a watch of [filter] on [bucket], which must start, and records its changes in the store's scope. */
+suspend fun KeyValueStore.record(
+    bucket: KeyValueBucket,
+    filter: String,
+): RecordedWatch {
+    val started = bucket.watch(filter)
+    check(started is KeyValueWatch.Watching) { "The watch of $filter did not start: $started" }
+    val recorded = mutableListOf<Seen>()
+    val job =
+        scope.launch {
+            started.changes.collect { change ->
+                val seen =
+                    when (change) {
+                        is KeyValueChange.Put -> Seen.Put(change.entry.key, change.entry.value.toList())
+                        is KeyValueChange.Expired -> Seen.Expired(change.key)
+                        KeyValueChange.Caught -> Seen.Caught
+                    }
+                synchronized(recorded) { recorded += seen }
+            }
+            synchronized(recorded) { recorded += Seen.Ended }
+        }
+    return RecordedWatch(recorded, job)
 }
