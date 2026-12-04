@@ -69,8 +69,23 @@ pieces:
     open: >
       The lease itself is built on features/v1 (Leases<H, V>, session-keeper-interleavings). Open: how session
       events (SessionArrived, ProtagonistJoined, ProtagonistLeft) and holding come from the keeper's Leases
-      and OnlineSessions instead of 580's raw bucket keeper, HeldSessions and SubjectHolding.
-    tries: []
+      and OnlineSessions instead of 580's raw bucket keeper, HeldSessions and SubjectHolding. Now: how session
+      presence becomes a demanded input of the engine's tracked graph (see decided watch-by-demand), together with
+      the reading model answer.
+    tries:
+      - id: lease-halves
+        what: >
+          Fable: a lease has a holder half (Leases.claims, what this engine holds, known without NATS) and a reader
+          half (580's KV watch as LeaseStore.follow). SessionArrived from the held set, ProtagonistJoined from the
+          first landed write finding none, ProtagonistLeft from a followed key expiring whose last entry names this
+          engine. One Held set replaces HeldSessions and SubjectHolding; Vacant names its last holder.
+        taught: >
+          Leases.claim returns nothing and a key's fate stays private (Leases.kt:160, :437); Vacant names nobody
+          (Leases.kt:75) though live-data.md:376 says Left comes from "the engine named as holder in the last key".
+          Its fixed follower scope (per held protagonist or whole bucket) was the wrong question: what the reader
+          half follows is demand.
+        state: working
+        evidence: [Fable thread "Fable: session events and holding"]
 
   - id: reading-model
     status: figuring-out
@@ -95,6 +110,21 @@ decided:
       sessions use "newest connect wins" with an engine clock stamp on a general Lease<V>; tick windows
       are exact only when all in flight work holds ticks, never loosen a window, the pacing check
       detects this.
+  - id: arrived-at-claim
+    what: SessionArrived fires at the claim, not when the write lands; during an outage it may precede ProtagonistJoined.
+    why: maintainer, 2026-12-04; handlers keep working while NATS is down (events-and-handlers.md:23)
+  - id: watch-by-demand
+    what: >
+      "Isn't the idea supposed to be that this is automatic, that it figures out what do I need, and that's what I
+      watch for. It depends on who is online, which things are enabled; it needs to go in and out." What an engine
+      watches of the sessions bucket is not a fixed scope (own players or whole bucket) but follows demand,
+      necessity in the tracked graph (live-data.md:135), like mirrors and lazy sources.
+    why: maintainer, 2026-12-04, rejecting the fixed scope question; check the roadmap (build-graph rows 8, 9a)
+  - id: lease-names-last-holder
+    what: >
+      Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
+      from "the engine named as holder in the last key" (live-data.md:376); one held set from the lease replaces
+      580's HeldSessions and SubjectHolding.
 
 open: []
 
