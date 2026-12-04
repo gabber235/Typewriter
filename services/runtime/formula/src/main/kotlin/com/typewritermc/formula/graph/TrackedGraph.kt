@@ -6,7 +6,9 @@ import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentHashMapOf
 import kotlinx.collections.immutable.persistentHashSetOf
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 /**
  * A key the graph answers: an [InputKey] it reads from the environment, a [Query] it computes and memoizes, or a
@@ -18,7 +20,7 @@ import kotlin.coroutines.cancellation.CancellationException
 sealed interface GraphKey<out T>
 
 /** A fact of the environment. The graph stores no copy of it, only the revision at which it last changed. */
-interface InputKey<E, out T> : GraphKey<T> {
+interface InputKey<in E, out T> : GraphKey<T> {
     fun read(environment: E): T
 }
 
@@ -26,7 +28,7 @@ interface InputKey<E, out T> : GraphKey<T> {
  * A computation over other keys. It must be pure over what it reads through [QueryReads]: a read that skips the graph
  * goes stale with no error.
  */
-interface Query<E, out T> : GraphKey<T> {
+interface Query<in E, out T> : GraphKey<T> {
     context(reads: QueryReads<E>)
     fun compute(): T
 
@@ -48,7 +50,7 @@ interface Query<E, out T> : GraphKey<T> {
 annotation class UntrackedEnvironment
 
 /** Reads pinned to one revision. Inside a query, every read records a dependency of that query, also when it throws. */
-interface QueryReads<E> {
+interface QueryReads<out E> {
     @UntrackedEnvironment
     val environment: E
 
@@ -152,11 +154,20 @@ class TrackedGraph<E> private constructor(
     /** Where this graph was forked from, for its base's log, its staleness and a merge; null for a root. */
     private val origin: Origin<E>?,
     book: Book<E>?,
+    demand: GraphDemand?,
 ) {
+    /**
+     * A graph at [environment]. With [demand], it reports the inputs its observers reach and, when the demand forgets,
+     * drops results nothing demands once their grace passed. Without, it keeps every result, as the realm does.
+     */
     constructor(
         environment: E,
         limits: GraphLimits = GraphLimits(),
-    ) : this(Snapshot(FIRST_REVISION, environment), limits, null, null)
+        demand: GraphDemand? = null,
+    ) : this(Snapshot(FIRST_REVISION, environment), limits, null, null, demand)
+
+    /** What this graph knows of its demand. A graph built without a demand still follows its observers, with no grace. */
+    private val demands = DemandState(demand ?: GraphDemand(Duration.ZERO))
 
     /** Every result and the edges it read, by key. */
     private var memos: PersistentMap<GraphKey<*>, Memo> = persistentHashMapOf()
@@ -239,6 +250,44 @@ class TrackedGraph<E> private constructor(
     val revision: Long get() = state.revision
 
     /**
+     * Makes [key] a root of this graph's demand, a reader that could run, until the returned handle closes: the key and
+     * everything its result reads, as far as the graph computed it, are demanded. A key that is not computed yet
+     * reaches nothing beyond itself; once a read computes it, what it read becomes demanded with it.
+     */
+    fun observe(key: GraphKey<*>): AutoCloseable {
+        synchronized(maps) {
+            demands.observers.merge(key, 1, Int::plus)
+            need(listOf(key))
+        }
+        demands.deliver()
+        val closed = AtomicBoolean()
+        return AutoCloseable {
+            if (closed.compareAndSet(false, true)) {
+                synchronized(maps) {
+                    val left = demands.observers.getValue(key) - 1
+                    if (left == 0) demands.observers.remove(key) else demands.observers[key] = left
+                    unneed(listOf(key))
+                }
+                demands.deliver()
+            }
+        }
+    }
+
+    /**
+     * Starts a revision at the same environment, which ends the grace of every key whose grace passed: an input closes,
+     * and in a graph that forgets, a result is dropped. Every [advance] does the same; this is for a graph whose inputs
+     * stay still.
+     */
+    fun expire() = advance(state.environment, emptySet())
+
+    /**
+     * Reads pinned to the current revision that store nothing and change no state of the graph: a current result is read
+     * as it is, anything else is computed for this read alone, and a table part the graph has not brought up to date is
+     * answered from its definition. They throw [StaleRevision] once a newer revision exists.
+     */
+    fun inline(work: GraphWork): QueryReads<E> = Inline(state, work)
+
+    /**
      * Starts a revision at [environment]. Of [candidates], only keys that read differently from before count as changed,
      * and the edges that reach them are marked on [work]. A fork advances on its own, whatever its base does.
      */
@@ -252,7 +301,9 @@ class TrackedGraph<E> private constructor(
             val changed = changedInputs(previous.environment, environment, candidates)
             written = null
             moveTo(Snapshot(previous.revision + 1, environment), changed, work)
+            endGraces(work)
         }
+        demands.deliver()
     }
 
     /** Makes [next] this graph's revision, of which [changed] read differently, marking what they reach on [work]. Called under the lock. */
@@ -271,6 +322,7 @@ class TrackedGraph<E> private constructor(
     /** Forgets every memo, for a change that makes all of them meaningless, such as a new catalog. */
     fun reset(environment: E) {
         synchronized(maps) {
+            val demanded = clearNeeds()
             take(Book())
             written = null
             logs.clear()
@@ -278,7 +330,9 @@ class TrackedGraph<E> private constructor(
             // The revision keeps rising, so a run that started before the reset can never store.
             state = Snapshot(state.revision + 1, environment)
             logFloor = state.revision
+            needAgain(demanded)
         }
+        demands.deliver()
     }
 
     /**
@@ -303,7 +357,7 @@ class TrackedGraph<E> private constructor(
             val current = state
             val changed = changedInputs(current.environment, environment, candidates)
             val position = (written ?: ArrayList<Write<E>>().also { written = it }).size
-            val forked = TrackedGraph(current, limits, Origin(this, current.revision, resets, position), book())
+            val forked = TrackedGraph(current, limits, Origin(this, current.revision, resets, position), book(), demand = null)
             synchronized(forked.maps) { forked.moveTo(Snapshot(current.revision + 1, environment), changed, work) }
             forked
         }
@@ -329,8 +383,11 @@ class TrackedGraph<E> private constructor(
         if (from.graph !== this) return false
         synchronized(maps) {
             if (!from.current) return false
+            val demanded = clearNeeds()
             synchronized(fork.maps) { adopt(fork, checkNotNull(fork.journal), from.position, work) }
+            needAgain(demanded)
         }
+        demands.deliver()
         return true
     }
 
@@ -1062,6 +1119,321 @@ class TrackedGraph<E> private constructor(
         }
 
     /**
+     * The value of [part] for an inline read on [frame]: from the rows the graph settled or resolved when they are current
+     * at its revision under the part's prefix, and otherwise from the part's definition, each row computed for this read
+     * alone. It settles, resolves and commits nothing.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> inlinePart(
+        part: DerivedPart<E, T>,
+        frame: Frame,
+    ): T {
+        val quiet = frame.withoutRecording()
+        return when (part) {
+            is DerivedRows<*, *, *, *> -> {
+                inlineRows(part.table.of(), part.prefix, quiet) as T
+            }
+
+            is DerivedKeys<*, *, *, *> -> {
+                inlineRows(part.table.of(), part.prefix, quiet).keys as T
+            }
+
+            is IndexRow<*, *, *, *> -> {
+                inlineFilings(part.table.ofIndex(), quiet)[part.key] as T
+            }
+
+            is IndexRows<*, *, *, *> -> {
+                val index = part.table.ofIndex<E>()
+                inlineFilings(index, quiet).filterKeys { index.pathOf(it).startsWith(part.prefix) } as T
+            }
+
+            is IndexKeys<*, *> -> {
+                val index = part.table.ofIndex<E>()
+                inlineFilings(index, quiet).keys.filterTo(HashSet()) { index.pathOf(it).startsWith(part.prefix) } as T
+            }
+
+            is IndexHealth<*> -> {
+                inlineFilings(part.table.ofIndex(), quiet).let { Unit as T }
+            }
+        }
+    }
+
+    /** The rows of [table] under [prefix] for an inline read: settled ones when current, else derived for this read. */
+    private fun inlineRows(
+        table: EachTable<E, *, *, *>,
+        prefix: List<Any>,
+        quiet: Frame,
+    ): Map<Any, Any> {
+        val current =
+            synchronized(maps) {
+                ensureCurrent(quiet.revision)
+                settled[table]?.takeIf { state ->
+                    resolvedAt == quiet.revision && !state.whole && state.pending.none { table.pathOf(it).startsWith(prefix) }
+                }
+            }
+        if (current != null) return current.rows.under(prefix) { table.pathOf(it) }
+        val rows = LinkedHashMap<Any, Any>()
+        for ((key, row) in fetch(table.any.source.rows(prefix), quiet)) {
+            if (!table.any.covers(key, row)) continue
+            fetch(RowOf(table.any, key), quiet)?.let { rows[key] = it }
+        }
+        return rows
+    }
+
+    /**
+     * The rows of [index] for an inline read: resolved ones when current, else filed for this read from every source row.
+     * It fails as the index would while a source row's entries fail.
+     */
+    private fun inlineFilings(
+        index: IndexTable<E, *, *, *, *>,
+        quiet: Frame,
+    ): Map<Any, Map<Any, Any>> {
+        val current =
+            synchronized(maps) {
+                ensureCurrent(quiet.revision)
+                indexed[index]?.takeIf { state -> resolvedAt == quiet.revision && !state.whole && state.pending.isEmpty() }
+            }
+        if (current != null) {
+            current.failed.values
+                .firstOrNull()
+                ?.let { throw it }
+            return current.rows
+        }
+        val rows = LinkedHashMap<Any, MutableMap<Any, Any>>()
+        for (key in fetch(index.anyIndex.source.rows(), quiet).keys) {
+            for ((filed, value) in fetch(EntriesOf(index.anyIndex, key), quiet)) rows.getOrPut(filed) { LinkedHashMap() }[key] = value
+        }
+        return rows
+    }
+
+    /**
+     * Makes each of [keys] demanded once more. A key that becomes demanded opens when it is an input and demands what it
+     * is answered from: a result what it read, a table part its source part and the row results under it. Called under
+     * the lock.
+     */
+    private fun need(keys: Collection<GraphKey<*>>) {
+        val pending = ArrayDeque(keys)
+        while (pending.isNotEmpty()) {
+            val key = pending.removeLast()
+            val count = (demands.needs[key] ?: 0) + 1
+            demands.needs[key] = count
+            if (count > 1) continue
+            demands.ended.remove(key)
+            when (key) {
+                is InputKey<*, *> -> demands.opened(key)
+                is Query<*, *> -> memos[key]?.let { pending += it.dependencies }
+                is DerivedPart<*, *> -> pending += joinPart(key)
+            }
+        }
+    }
+
+    /**
+     * Makes each of [keys] demanded once less. A key no longer demanded stops demanding what it is answered from, and
+     * starts its grace when it is an open input or, in a graph that forgets, a result. Called under the lock.
+     */
+    private fun unneed(keys: Collection<GraphKey<*>>) {
+        val pending = ArrayDeque(keys)
+        while (pending.isNotEmpty()) {
+            val key = pending.removeLast()
+            val count = demands.needs.getValue(key) - 1
+            if (count > 0) {
+                demands.needs[key] = count
+                continue
+            }
+            demands.needs.remove(key)
+            when (key) {
+                is InputKey<*, *> -> {
+                    if (key in demands.open) demands.end(key)
+                }
+
+                is Query<*, *> -> {
+                    val memo = memos[key] ?: continue
+                    if (demands.policy.forgets) demands.end(key)
+                    pending += memo.dependencies
+                }
+
+                is DerivedPart<*, *> -> {
+                    demands.partsOf[key.table]?.remove(key)
+                    demands.members.remove(key)?.let { pending += it }
+                }
+            }
+        }
+    }
+
+    /**
+     * Records [part] as demanded and gives what it is answered from: its source's part under the same prefix and every
+     * row result under it, the whole source and every filing result for an index, since any source row may file anywhere.
+     * Called under the lock.
+     */
+    private fun joinPart(part: DerivedPart<*, *>): Set<GraphKey<*>> {
+        val members = LinkedHashSet<GraphKey<*>>()
+        when (val table = part.table) {
+            is EachTable<*, *, *, *> -> {
+                val each = table.of<E>()
+                val prefix = part.prefix
+                members += if (part is DerivedKeys<*, *, *, *>) each.any.source.keys(prefix) else each.any.source.rows(prefix)
+                keysUnder(each.any.source, prefix).mapNotNullTo(members) { key -> RowOf(each.any, key).takeIf { it in memos } }
+            }
+
+            is IndexTable<*, *, *, *, *> -> {
+                val index = table.ofIndex<E>()
+                members += index.anyIndex.source.rows()
+                keysUnder(index.anyIndex.source, emptyList()).mapNotNullTo(members) { key ->
+                    EntriesOf(index.anyIndex, key).takeIf {
+                        it in
+                            memos
+                    }
+                }
+            }
+        }
+        demands.members[part] = members
+        demands.partsOf.getOrPut(part.table) { HashSet() } += part
+        return members
+    }
+
+    /** The keys of [table] under [prefix] as this graph holds them now, without reading through it. Called under the lock. */
+    private fun keysUnder(
+        table: Table<E, *, *>,
+        prefix: List<Any>,
+    ): Collection<Any> =
+        when (table) {
+            is InputTable<E, *, *> -> {
+                table.readUnder(state.environment, prefix).keys
+            }
+
+            is EachTable<E, *, *, *> -> {
+                settled[table]
+                    ?.rows
+                    ?.under(prefix) { table.pathOf(it) }
+                    ?.keys
+                    .orEmpty()
+            }
+
+            is IndexTable<E, *, *, *, *> -> {
+                indexed[table]
+                    ?.rows
+                    ?.keys
+                    ?.filter { table.pathOf(it).startsWith(prefix) }
+                    .orEmpty()
+            }
+
+            else -> {
+                emptyList()
+            }
+        }
+
+    /**
+     * Follows a result installed at [key] in place of [before] in the demand: a demanded result now demands what it reads
+     * now and no longer what only its last result read; a row or filing result that appears under a demanded table part
+     * joins it; a result nothing demands starts its grace in a graph that forgets. Called under the lock.
+     */
+    private fun demandInstalled(
+        key: GraphKey<*>,
+        before: Memo?,
+        memo: Memo,
+    ) {
+        if (key in demands.needs) {
+            if (before?.edges !== memo.edges) {
+                val earlier = before?.dependencies.orEmpty()
+                val later = memo.dependencies
+                need(later - earlier)
+                unneed(earlier - later)
+            }
+        } else if (demands.policy.forgets) {
+            demands.end(key)
+        }
+        if (before == null && demands.partsOf.isNotEmpty()) joinParts(key)
+    }
+
+    /** Adds [key], a row or filing result that just appeared, to every demanded part of its table it sits under. Called under the lock. */
+    private fun joinParts(key: GraphKey<*>) {
+        val (table, path) =
+            when (key) {
+                is RowOf<*, *, *, *> -> key.table to key.table.of<E>().pathOf(key.key)
+                is EntriesOf<*, *, *, *, *> -> key.index to null
+                else -> return
+            }
+        val parts = demands.partsOf[table] ?: return
+        for (part in parts) {
+            if (path != null && !path.startsWith(part.prefix)) continue
+            if (demands.members.getValue(part).add(key)) need(listOf(key))
+        }
+    }
+
+    /**
+     * Ends the grace of every key whose grace passed and that is still not demanded: an input closes, and in a graph that
+     * forgets a result is dropped, its readers marked as if it changed, so a kept reader reads it again. Runs as a revision
+     * starts, so no read of an older revision can store a result that read what is dropped. Called under the lock.
+     */
+    private fun endGraces(work: GraphWork) {
+        if (demands.ended.isEmpty()) return
+        val dropped = ArrayList<GraphKey<*>>()
+        val entries = demands.ended.entries.iterator()
+        while (entries.hasNext()) {
+            val (key, mark) = entries.next()
+            if (mark.elapsedNow() < demands.policy.grace) break
+            entries.remove()
+            if (key !in demands.needs && graceEnded(key)) dropped += key
+        }
+        if (dropped.isNotEmpty()) markReadersOf(dropped, work)
+    }
+
+    /** Closes [key] when it is an input, or drops it when it is a result this graph forgets; true when it was dropped. */
+    private fun graceEnded(key: GraphKey<*>): Boolean =
+        when (key) {
+            is InputKey<*, *> -> false.also { demands.closed(key) }
+            is Query<*, *> -> demands.policy.forgets && drop(key)
+            is DerivedPart<*, *> -> false
+        }
+
+    /** Drops the result of [key] and the edges it read, as if it was never computed. Called under the lock. */
+    private fun drop(key: GraphKey<*>): Boolean {
+        val memo = memos[key] ?: return false
+        memos = memos.remove(key)
+        readers = readers.replacing(memo.edges, emptyList())
+        if (key in dirty) {
+            marked = marked.removeAll(memo.edges)
+            dirty = dirty.remove(key)
+        }
+        volatiles = volatiles.remove(key)
+        return true
+    }
+
+    /**
+     * Forgets what each key is demanded through, for a change that replaces the results it was counted from, and gives
+     * the keys that were demanded. [needAgain] counts it again from the observers. Called under the lock.
+     */
+    private fun clearNeeds(): Set<GraphKey<*>> {
+        val demanded = demands.needs.keys.toSet()
+        demands.needs.clear()
+        demands.members.clear()
+        demands.partsOf.clear()
+        return demanded
+    }
+
+    /**
+     * Counts the demand again from the observers over the results this graph holds now, and starts the grace of each key
+     * of [before] that is no longer demanded. Called under the lock.
+     */
+    private fun needAgain(before: Set<GraphKey<*>>) {
+        need(demands.observers.flatMap { (key, count) -> List(count) { key } })
+        for (key in before) {
+            if (key in demands.needs) continue
+            when (key) {
+                is InputKey<*, *> -> {
+                    if (key in demands.open) demands.end(key)
+                }
+
+                is Query<*, *> -> {
+                    if (demands.policy.forgets && key in memos) demands.end(key)
+                }
+
+                is DerivedPart<*, *> -> {}
+            }
+        }
+    }
+
+    /**
      * The rows of [part]'s index at [frame]'s revision, after recording a read of its health: it fails with the failure of
      * a source row whose entries failed. An index read while an index resolves must be the source of the one resolving.
      */
@@ -1210,9 +1582,17 @@ class TrackedGraph<E> private constructor(
         try {
             @Suppress("UNCHECKED_CAST")
             return when (key) {
-                is InputKey<*, *> -> (key as InputKey<E, T>).read(frame.snapshot.environment)
-                is Query<*, *> -> fetchQuery(key as Query<E, T>, frame)
-                is DerivedPart<*, *> -> derivedPart(key as DerivedPart<E, T>, frame)
+                is InputKey<*, *> -> {
+                    (key as InputKey<E, T>).read(frame.snapshot.environment)
+                }
+
+                is Query<*, *> -> {
+                    fetchQuery(key as Query<E, T>, frame)
+                }
+
+                is DerivedPart<*, *> -> {
+                    if (frame.overlay != null) inlinePart(key as DerivedPart<E, T>, frame) else derivedPart(key as DerivedPart<E, T>, frame)
+                }
             }
         } finally {
             frame.saw(key)
@@ -1228,13 +1608,15 @@ class TrackedGraph<E> private constructor(
         // final values once its first member finishes.
         frame.stack.openVisit(query)?.let { visit -> return query.onCycle(frame.stack.loopTo(visit)) }
         while (true) {
-            val found = lookup(query, frame.revision)
+            val found = lookup(query, frame)
             if (found?.current == true) {
                 frame.joinCycle(found.memo.cycle)
                 readsNoOtherIndex(found.memo.indexes, query, frame)
                 @Suppress("UNCHECKED_CAST")
                 return found.memo.value as T
             }
+            // An inline read claims nothing: claims are state of the graph, and what it computes is its own.
+            if (frame.overlay != null) return cleanOrComputeOnStack(query, found, frame)
             // Null once this read waited for another that brought the query up to date, so it looks again.
             val flight = takeOff(query, frame) ?: continue
             try {
@@ -1396,7 +1778,7 @@ class TrackedGraph<E> private constructor(
     ): T {
         val recovered =
             runCatching { query.onCycle(members) }.getOrElse { failure ->
-                if (failure !is QueryControl) storeFailed(query, edges, frame.revision)
+                if (failure !is QueryControl) storeFailed(query, edges, frame)
                 throw failure
             }
         val changedAt = if (before != null && before.cycle != null && before.value == recovered) before.changedAt else frame.revision
@@ -1411,6 +1793,8 @@ class TrackedGraph<E> private constructor(
         running: Frame,
         visit: Visit,
     ): Ran {
+        // An inline read never cleans: finding a result unchanged clears its marks, which is state of the graph.
+        if (running.overlay != null) return compute(query, running)
         if (memo != null && !memo.isVolatile) cleaned(query, memo, running, visit)?.let { return it }
         return rerun(query, memo, running)
     }
@@ -1470,7 +1854,7 @@ class TrackedGraph<E> private constructor(
         body: context(QueryReads<E>) () -> T = { query.compute() },
     ): Ran {
         val before = memoOf(query)
-        running.work.computed(query, kept = origin == null)
+        running.work.computed(query, kept = origin == null && running.overlay == null)
         val value = failing(query, running) { body(running) }
         val changedAt = before?.takeIf { !it.isVolatile && it.value == value }?.changedAt ?: running.revision
         val edges = running.edges(query)
@@ -1536,7 +1920,7 @@ class TrackedGraph<E> private constructor(
             group.map { key ->
                 frame.work.walked(key)
                 @Suppress("UNCHECKED_CAST")
-                lookup(key as Query<E, *>, frame.revision)?.memo?.takeIf { it.cycle === group && !it.isVolatile } ?: return false
+                lookup(key as Query<E, *>, frame)?.memo?.takeIf { it.cycle === group && !it.isVolatile } ?: return false
             }
         val unchanged = members.all { member -> cleanEdges(member) { it.dependency !in group }.all { unchanged(it, frame) } }
         // Cleaning one member's reads can run another member anew, which then reads otherwise than the group did.
@@ -1664,9 +2048,9 @@ class TrackedGraph<E> private constructor(
         frame: Frame,
     ): List<GraphKey<*>> {
         frame.ensureCurrent()
-        lookup(query, frame.revision)?.takeIf { it.current }?.let { found -> return found.memo.edges.map { it.dependency } }
+        lookup(query, frame)?.takeIf { it.current }?.let { found -> return found.memo.edges.map { it.dependency } }
         attempt { fetch(query, frame.walking()) }
-        return memoOf(query)?.edges?.map { it.dependency }.orEmpty()
+        return (frame.overlay?.memos?.get(query) ?: memoOf(query))?.edges?.map { it.dependency }.orEmpty()
     }
 
     /**
@@ -1675,12 +2059,18 @@ class TrackedGraph<E> private constructor(
      */
     private fun lookup(
         key: Query<E, *>,
-        revision: Long,
-    ): Found? =
-        synchronized(maps) {
+        frame: Frame,
+    ): Found? {
+        frame.overlay?.memos?.get(key)?.let { memo ->
+            ensureCurrent(frame.revision)
+            return Found(memo, memo.value !== FAILED)
+        }
+        val revision = frame.revision
+        return synchronized(maps) {
             ensureCurrent(revision)
             memos[key]?.let { memo -> Found(memo, isCurrent(key, memo, revision)) }
         }
+    }
 
     /** Called under the lock. */
     private fun isCurrent(
@@ -1723,6 +2113,10 @@ class TrackedGraph<E> private constructor(
         memo: Memo,
         frame: Frame,
     ) {
+        frame.overlay?.let { overlay ->
+            overlay.memos[key] = memo
+            return
+        }
         synchronized(maps) {
             ensureCurrent(frame.revision)
             install(key, memo)
@@ -1744,6 +2138,7 @@ class TrackedGraph<E> private constructor(
         }
         if (before?.edges !== memo.edges) readers = readers.replacing(before?.edges.orEmpty(), memo.edges)
         volatiles = if (memo.isVolatile) volatiles.add(key) else volatiles.remove(key)
+        demandInstalled(key, before, memo)
     }
 
     /**
@@ -1758,7 +2153,7 @@ class TrackedGraph<E> private constructor(
     ): T =
         runCatching(body).getOrElse { failure ->
             if (failure !is QueryControl) {
-                storeFailed(query, running.edges(query), running.revision)
+                storeFailed(query, running.edges(query), running)
             }
             throw failure
         }
@@ -1767,8 +2162,13 @@ class TrackedGraph<E> private constructor(
     private fun storeFailed(
         query: Query<E, *>,
         edges: List<Edge>,
-        revision: Long,
+        frame: Frame,
     ) {
+        val revision = frame.revision
+        frame.overlay?.let { overlay ->
+            overlay.memos[query] = Memo(FAILED, edges, null, revision, revision)
+            return
+        }
         synchronized(maps) {
             if (state.revision == revision && origin?.stale != true) {
                 install(query, Memo(FAILED, edges, null, revision, revision, indexes = indexesOf(edges)))
@@ -1788,6 +2188,8 @@ class TrackedGraph<E> private constructor(
         frame: Frame,
     ): Map<K, V?>? {
         followRows(table, prefix, frame)
+        // An inline read keeps no derived rows to answer from, so it reads in full, as when the log forgot.
+        if (frame.overlay != null) return null
         val own =
             synchronized(maps) {
                 ensureCurrent(frame.revision)
@@ -1830,12 +2232,14 @@ class TrackedGraph<E> private constructor(
         prefix: List<Any>,
         frame: Frame,
     ) {
-        when (table) {
-            is EachTable<E, *, *, *> -> {
+        when {
+            frame.overlay != null -> {}
+
+            table is EachTable<E, *, *, *> -> {
                 settle(table, frame.withoutRecording())
             }
 
-            is IndexTable<E, *, *, *, *> -> {
+            table is IndexTable<E, *, *, *, *> -> {
                 readsNoOtherIndex(setOf(table), table.rows(prefix), frame)
                 resolvedState(table, frame)
             }
@@ -1933,7 +2337,11 @@ class TrackedGraph<E> private constructor(
 
         override fun <T> read(key: GraphKey<T>): T {
             work.read(key)
-            return fetch(key, frame())
+            try {
+                return fetch(key, frame())
+            } finally {
+                demands.deliver()
+            }
         }
 
         override fun ensureCurrent() = ensureCurrent(snapshot.revision)
@@ -1954,7 +2362,7 @@ class TrackedGraph<E> private constructor(
             table: Table<E, K, *>,
             prefix: List<Any>,
             since: Long,
-        ): Set<K>? = mayHaveChanged(table, prefix, since, frame().revision)
+        ): Set<K>? = frame().let { frame -> if (frame.overlay != null) null else mayHaveChanged(table, prefix, since, frame.revision) }
 
         override fun follow(
             table: Table<E, *, *>,
@@ -1972,6 +2380,19 @@ class TrackedGraph<E> private constructor(
     }
 
     /**
+     * What an inline [QueryReads] hands out: each read starts with an empty stack, resolves no index, and keeps what it
+     * computes in one overlay these reads share, never in the graph.
+     */
+    private inner class Inline(
+        snapshot: Snapshot<E>,
+        work: GraphWork,
+    ) : ReadsAt(snapshot, work) {
+        private val overlay = Overlay()
+
+        override fun frame(): Frame = Frame(snapshot, RunningQueries(overlay), null, work, null)
+    }
+
+    /**
      * One step of a read: the queries running above it, where the running query records its reads and what each one saw,
      * if it does, and the query whose direct read this is, if any.
      */
@@ -1985,6 +2406,9 @@ class TrackedGraph<E> private constructor(
         val resolving: IndexTable<E, *, *, *, *>? = null,
     ) : ReadsAt(snapshot, work) {
         override fun frame(): Frame = this
+
+        /** Where an inline read keeps what it computes; null for a read that stores in the graph. */
+        val overlay: Overlay? get() = stack.overlay
 
         val depth: Int get() = stack.size
 
@@ -2433,9 +2857,12 @@ private class Flight(
  * The queries running in one read, innermost last, and the open visits of its search for groups of queries that read
  * each other, after Tarjan: every query this read met that still runs, or finished as a member of a group whose first
  * member still runs, in the order met. A read of an open visit closes a loop. A read moves between threads only by
- * handing off and waiting, so it needs no lock.
+ * handing off and waiting, so it needs no lock. An inline read keeps what it computes in its [overlay], never in the
+ * graph.
  */
-private class RunningQueries {
+private class RunningQueries(
+    val overlay: Overlay? = null,
+) {
     private val calls = ArrayList<Visit>()
     private val open = ArrayList<Visit>()
     private val visits = HashMap<GraphKey<*>, Visit>()
@@ -2601,3 +3028,23 @@ private inline fun attempt(body: () -> Unit): Exception? {
     if (failure !is Exception || failure is CancellationException || failure is InterruptedException) throw failure
     return failure
 }
+
+/**
+ * What one inline read computed: results it answers itself, kept only while its reads run and never in the graph, so an
+ * inline read changes no state of the graph. Reads of one inline [QueryReads] share it, so each result runs once.
+ */
+private class Overlay {
+    val memos: MutableMap<GraphKey<*>, Memo> = java.util.concurrent.ConcurrentHashMap()
+}
+
+/** The keys this result read, each once. */
+private val Memo.dependencies: Set<GraphKey<*>> get() = edges.mapTo(LinkedHashSet()) { it.dependency }
+
+/** The prefix a part of a table covers: its own, or every row for a part of an index, which any source row may file into. */
+private val DerivedPart<*, *>.prefix: List<Any>
+    get() =
+        when (this) {
+            is DerivedRows<*, *, *, *> -> prefix
+            is DerivedKeys<*, *, *, *> -> prefix
+            else -> emptyList()
+        }
