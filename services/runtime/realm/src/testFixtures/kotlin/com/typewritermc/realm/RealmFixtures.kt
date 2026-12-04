@@ -1104,7 +1104,7 @@ internal fun extensionPackage(
             version = ArtifactVersion("1.0.0"),
             sourceParts =
                 listOf(
-                    CommonExtensionSourcePart,
+                    CommonExtensionSourcePart(),
                     EngineExtensionSourcePart(
                         "paper",
                         ArtifactRequirement(ArtifactId("fixture:paper"), VersionConstraint("^1")),
