@@ -8,7 +8,7 @@ import kotlin.reflect.KClass
  * the parts of the source parts it loaded, so a Paper part only reaches Paper.
  *
  * ```kotlin
- * class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak> by
+ * class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
  *     paper.source<BlockBreakEvent, BlockBreak> { BlockBreak(player.protagonist) }
  * ```
  *
