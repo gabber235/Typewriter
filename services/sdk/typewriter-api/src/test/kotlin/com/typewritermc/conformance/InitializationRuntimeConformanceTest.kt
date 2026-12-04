@@ -39,10 +39,13 @@ import skirout.editor.v1.diagnostic.InitializationDiagnostic
 import skirout.editor.v1.diagnostic.StructuralResult
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PathSegment
@@ -201,6 +204,57 @@ val InitializationRuntimeConformanceTest by testSuite {
                 ),
             )
         }
+
+    val shapeId = TypeDefinitionId.qualified("test", "Shape")
+
+    val circleId = TypeDefinitionId.qualified("test", "Circle")
+
+    val holderId = TypeDefinitionId.qualified("test", "Holder")
+
+    val holderShapeOwner = FieldOwner(definition = holderId, name = "shape")
+
+    /** A circle of [radius], a concrete [shapeId]. */
+    val circle = { radius: Long ->
+        DataValue.named(circleId.namedUse(), DataValue.record(mapOf("radius" to DataValue.integer(java.math.BigInteger.valueOf(radius)))))
+    }
+
+    /**
+     * An abstract shape with one concrete case, a circle with a radius, and a holder whose constructor defaults its
+     * abstract shape, as `shape: Shape = Circle(1)`.
+     */
+    val shapeDefinitions =
+        listOf(
+            TypeDefinition.partial(
+                id = shapeId,
+                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+            ),
+            TypeDefinition.partial(
+                id = circleId,
+                representation =
+                    RepresentationTemplate.createRecord(
+                        fields =
+                            listOf(
+                                FieldDeclaration.partial(
+                                    owner = FieldOwner(definition = circleId, name = "radius"),
+                                    type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
+                                ),
+                            ),
+                        form = RecordForm.CONCRETE,
+                    ),
+                parents = listOf(shapeId.namedTemplate()),
+            ),
+            TypeDefinition.partial(
+                id = holderId,
+                representation =
+                    RepresentationTemplate.createRecord(
+                        fields =
+                            listOf(
+                                FieldDeclaration.partial(owner = holderShapeOwner, type = shapeId.template(), hasConstructorDefault = true),
+                            ),
+                        form = RecordForm.CONCRETE,
+                    ),
+            ),
+        )
 
     test("complete supplied values pass through without record synthesis") {
         val generation = CatalogGeneration(value = "complete supplied value")
@@ -561,6 +615,333 @@ val InitializationRuntimeConformanceTest by testSuite {
             ?.segments shouldBe listOf(PathSegment.createField(name = "input"))
     }
 
+    test("a preset below an abstract field inside an empty record lands in the value the outer default gives that record") {
+        val generation = CatalogGeneration(value = "preset below an outer default")
+        val rootId = TypeDefinitionId.qualified("test", "HolderRoot")
+        val rootHolderOwner = FieldOwner(definition = rootId, name = "holder")
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                shapeDefinitions +
+                    TypeDefinition.partial(
+                        id = rootId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields =
+                                    listOf(
+                                        FieldDeclaration.partial(
+                                            owner = rootHolderOwner,
+                                            type = holderId.template(),
+                                            hasConstructorDefault = true,
+                                        ),
+                                    ),
+                                form = RecordForm.CONCRETE,
+                            ),
+                    ),
+            )
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(
+                    PlanFactory(
+                        SamplingPlan(
+                            rootHolderOwner,
+                            DataValue.named(
+                                holderId.namedUse(),
+                                DataValue.record(
+                                    mapOf("shape" to circle(9)),
+                                ),
+                            ),
+                        ),
+                        rootId,
+                    ),
+                    PlanFactory(SamplingPlan(holderShapeOwner, circle(1)), holderId),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(rootId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(
+                            path =
+                                ValuePath.root
+                                    .field("holder")
+                                    .field("shape")
+                                    .field("radius"),
+                            value = DataValue.integer(java.math.BigInteger.valueOf(5)),
+                        ),
+                    ),
+                ),
+            )
+
+        prepared.findings shouldBe emptyList()
+        prepared.record.fieldMap.getValue("holder") shouldBe
+            DataValue.named(holderId.namedUse(), DataValue.record(mapOf("shape" to circle(5))))
+    }
+
+    test("a preset below an abstract field inside an empty record whose outer default waits lands in the inner default") {
+        val generation = CatalogGeneration(value = "preset below a waiting outer default")
+        val rootId = TypeDefinitionId.qualified("test", "WaitingHolderRoot")
+        val rootHolderOwner = FieldOwner(definition = rootId, name = "holder")
+        val outerPlan = SamplingPlan(rootHolderOwner)
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                shapeDefinitions +
+                    listOf(
+                        TypeDefinition.partial(
+                            id = abstractId,
+                            representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+                        ),
+                        TypeDefinition.partial(
+                            id = rootId,
+                            representation =
+                                RepresentationTemplate.createRecord(
+                                    fields =
+                                        listOf(
+                                            FieldDeclaration.partial(
+                                                owner = FieldOwner(definition = rootId, name = "input"),
+                                                type = abstractId.template(),
+                                            ),
+                                            FieldDeclaration.partial(
+                                                owner = rootHolderOwner,
+                                                type = holderId.template(),
+                                                hasConstructorDefault = true,
+                                            ),
+                                        ),
+                                    form = RecordForm.CONCRETE,
+                                ),
+                        ),
+                    ),
+            )
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(PlanFactory(outerPlan, rootId), PlanFactory(SamplingPlan(holderShapeOwner, circle(1)), holderId)),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(rootId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(
+                            path =
+                                ValuePath.root
+                                    .field("holder")
+                                    .field("shape")
+                                    .field("radius"),
+                            value = DataValue.integer(java.math.BigInteger.valueOf(5)),
+                        ),
+                    ),
+                ),
+            )
+
+        outerPlan.calls shouldBe 0
+        prepared.record.fieldMap.getValue("holder") shouldBe
+            DataValue.named(holderId.namedUse(), DataValue.record(mapOf("shape" to circle(5))))
+    }
+
+    test("a preset below an abstract field whose constructor default waits for an unfinished input is refused") {
+        val generation = CatalogGeneration(value = "preset below a waiting abstract default")
+        val rootId = TypeDefinitionId.qualified("test", "WaitingShapeRoot")
+        val rootShapeOwner = FieldOwner(definition = rootId, name = "shape")
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                shapeDefinitions +
+                    listOf(
+                        TypeDefinition.partial(
+                            id = abstractId,
+                            representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+                        ),
+                        TypeDefinition.partial(
+                            id = rootId,
+                            representation =
+                                RepresentationTemplate.createRecord(
+                                    fields =
+                                        listOf(
+                                            FieldDeclaration.partial(
+                                                owner = FieldOwner(definition = rootId, name = "input"),
+                                                type = abstractId.template(),
+                                            ),
+                                            FieldDeclaration.partial(
+                                                owner = rootShapeOwner,
+                                                type = shapeId.template(),
+                                                hasConstructorDefault = true,
+                                            ),
+                                        ),
+                                    form = RecordForm.CONCRETE,
+                                ),
+                        ),
+                    ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(
+                catalog,
+                FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(SamplingPlan(rootShapeOwner, circle(1)), rootId))),
+            ).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(rootId.namedUse()),
+                    emptyMap(),
+                    listOf(
+                        InputAnswer(
+                            path = ValuePath.root.field("shape").field("radius"),
+                            value = DataValue.integer(java.math.BigInteger.valueOf(5)),
+                        ),
+                    ),
+                ),
+            )
+
+        prepared.findings
+            .filter { it.code == "preset_under_abstract_field" }
+            .map { it.message to it.relativePath } shouldBe
+            listOf("The preset lies under an abstract field that nothing gives a concrete value." to ValuePath.root.field("shape"))
+    }
+
+    test("a preset from the root through an existing list item builds only the empty record and keeps the rest") {
+        val generation = CatalogGeneration(value = "preset through an existing item")
+        val stageId = TypeDefinitionId.qualified("test", "Stage")
+        val stagesId = TypeDefinitionId.qualified("test", "Stages")
+        val questId = TypeDefinitionId.qualified("test", "Quest")
+        val catalog =
+            DefaultCheckedCatalog(
+                generation,
+                listOf(
+                    childDefinition,
+                    TypeDefinition.partial(
+                        id = stageId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields =
+                                    listOf(
+                                        FieldDeclaration.partial(
+                                            owner = FieldOwner(definition = stageId, name = "name"),
+                                            type = ScalarKind.TEXT.template,
+                                        ),
+                                        FieldDeclaration.partial(
+                                            owner = FieldOwner(definition = stageId, name = "reward"),
+                                            type = childId.template(),
+                                        ),
+                                    ),
+                                form = RecordForm.CONCRETE,
+                            ),
+                    ),
+                    TypeDefinition.partial(
+                        id = stagesId,
+                        representation = RepresentationTemplate.createSequence(item = stageId.template(), kind = CollectionKind.LIST),
+                    ),
+                    TypeDefinition.partial(
+                        id = questId,
+                        representation =
+                            RepresentationTemplate.createRecord(
+                                fields =
+                                    listOf(
+                                        FieldDeclaration.partial(
+                                            owner = FieldOwner(definition = questId, name = "stages"),
+                                            type = stagesId.template(),
+                                        ),
+                                    ),
+                                form = RecordForm.CONCRETE,
+                            ),
+                    ),
+                ),
+            )
+        val bindings =
+            FactoryNativeBindingRegistry(
+                catalog,
+                listOf(PlanFactory(SamplingPlan(CHILD_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(7))), childId)),
+            )
+        val first = ItemId(value = "first")
+        val second = ItemId(value = "second")
+        val stage = { name: String, reward: DataValue ->
+            DataValue.named(stageId.namedUse(), DataValue.record(mapOf("name" to DataValue.StringValueWrapper(name), "reward" to reward)))
+        }
+        val kept =
+            stage(
+                "second",
+                DataValue.named(
+                    childId.namedUse(),
+                    DataValue.record(
+                        mapOf(
+                            "required" to DataValue.StringValueWrapper("kept"),
+                            "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(3)),
+                        ),
+                    ),
+                ),
+            )
+
+        val prepared =
+            DefaultInitializationRuntime(catalog, bindings).prepareNow(
+                recordRequest(
+                    generation,
+                    TypeSelection.of(questId.namedUse()),
+                    mapOf(
+                        "stages" to
+                            DataValue.named(
+                                stagesId.namedUse(),
+                                DataValue.listValue(
+                                    listOf(
+                                        ListItem(id = first, value = stage("first", DataValue.UNFILLED)),
+                                        ListItem(id = second, value = kept),
+                                    ),
+                                ),
+                            ),
+                    ),
+                    listOf(
+                        InputAnswer(
+                            path =
+                                ValuePath(
+                                    segments =
+                                        listOf(
+                                            PathSegment.createField(name = "stages"),
+                                            PathSegment.createItem(id = first),
+                                            PathSegment.createField(name = "reward"),
+                                            PathSegment.createField(name = "required"),
+                                        ),
+                                ),
+                            value = DataValue.StringValueWrapper("preset"),
+                        ),
+                    ),
+                ),
+            )
+
+        prepared.findings shouldBe emptyList()
+        prepared.record.fieldMap.getValue("stages") shouldBe
+            DataValue.named(
+                stagesId.namedUse(),
+                DataValue.listValue(
+                    listOf(
+                        ListItem(
+                            id = first,
+                            value =
+                                stage(
+                                    "first",
+                                    DataValue.named(
+                                        childId.namedUse(),
+                                        DataValue.record(
+                                            mapOf(
+                                                "required" to DataValue.StringValueWrapper("preset"),
+                                                "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(7)),
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                        ),
+                        ListItem(id = second, value = kept),
+                    ),
+                ),
+            )
+    }
+
     test("a preset below an abstract field that no stored value or constructor default fills is refused") {
         val generation = CatalogGeneration(value = "preset under an unfilled abstract field")
         val catalog =
@@ -603,7 +984,14 @@ val InitializationRuntimeConformanceTest by testSuite {
                 ),
             )
 
-        prepared.findings.map { it.code to it.relativePath } shouldBe listOf("preset_under_abstract_field" to ValuePath.root.field("input"))
+        prepared.findings.map { Triple(it.code, it.message, it.relativePath) } shouldBe
+            listOf(
+                Triple(
+                    "preset_under_abstract_field",
+                    "The preset lies under an abstract field that nothing gives a concrete value.",
+                    ValuePath.root.field("input"),
+                ),
+            )
     }
 
     test("nested records include captured Kotlin defaults") {

@@ -165,8 +165,8 @@ class DefaultInitializationRuntime(
             }
         }
         val validDefaults = linkedSetOf<ValuePath>()
-        walkPrepared(draft.target, draft.content) { path, _, value, owner ->
-            if (owner != null && value == DataValue.UNFILLED && owner.second in bindings.defaultedFields(owner.first)) {
+        walkPrepared(draft.target, draft.content) { path, _, value, declaring ->
+            if (declaring?.hasConstructorDefault == true && value == DataValue.UNFILLED) {
                 validDefaults += path
             }
         }
@@ -268,25 +268,23 @@ class DefaultInitializationRuntime(
 
     /**
      * Visits every position of [content] in pre order with the type its position declares, the value stored there, and
-     * the record definition and field that declare it when it is a field. It goes below each value by its own type,
+     * the field that declares it when it is a field. It goes below each value by its own type,
      * whether or not that type fits its position, and never below an unfilled or null value.
      */
     private fun walkPrepared(
         target: PreparationTarget,
         content: PreparedContent,
-        visit: (ValuePath, TypeUse, DataValue, Pair<TypeDefinitionId, FieldOwner>?) -> Unit,
+        visit: (ValuePath, TypeUse, DataValue, ResolvedField?) -> Unit,
     ) {
         fun walk(
             position: Position,
-            owner: Pair<TypeDefinitionId, FieldOwner>? = null,
+            declaring: ResolvedField? = null,
         ) {
-            visit(position.at.path, position.declared, position.value, owner)
+            visit(position.at.path, position.declared, position.value, declaring)
             when (val opened = catalog.open(position)) {
                 is Opened.Record -> {
-                    val definition = (position.actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
-                    opened.fields.forEach { field ->
-                        walk(opened.field(field), definition to FieldOwner(definition = field.declarationOwner, name = field.key))
-                    }
+                    if (position.actual !is TypeUse.NamedWrapper) return
+                    opened.fields.forEach { field -> walk(opened.field(field), field) }
                 }
 
                 is Opened.Branch -> {
@@ -307,7 +305,8 @@ class DefaultInitializationRuntime(
 
     /**
      * [value] at [type] rebuilt for a resumed preparation: each record is prepared again by its own type, so omitted
-     * defaults and answers land, and every list, set and map is rebuilt item by item. A value of a type that does not
+     * defaults and answers land, and every list, set and map is rebuilt item by item. For presets only what lies on a
+     * preset's path is rebuilt, so existing records beside it are kept. A value of a type that does not
      * resolve, or not of its type's form, stays as it is; a record with an undeclared field stays too, with a finding.
      */
     private fun resumeValue(
@@ -331,14 +330,23 @@ class DefaultInitializationRuntime(
                 }
 
                 is Opened.Items -> {
-                    val items = opened.items.map { it.copy(value = resume(opened.item(it), context, findings)) }
+                    val items =
+                        opened.items.map { item ->
+                            val child = opened.item(item)
+                            if (context.rebuilds(child.at.path)) item.copy(value = resume(child, context, findings)) else item
+                        }
                     if (opened.stored == CollectionKind.SET) DataValue.setValue(items) else DataValue.listValue(items)
                 }
 
                 is Opened.Mapping -> {
                     DataValue.mapValue(
                         opened.rows.map { row ->
-                            row.copy(key = resume(opened.key(row), context, findings), value = resume(opened.value(row), context, findings))
+                            val key = opened.key(row)
+                            val value = opened.value(row)
+                            row.copy(
+                                key = if (context.rebuilds(key.at.path)) resume(key, context, findings) else row.key,
+                                value = if (context.rebuilds(value.at.path)) resume(value, context, findings) else row.value,
+                            )
                         },
                     )
                 }
@@ -396,11 +404,16 @@ class DefaultInitializationRuntime(
                     request.copy(suppliedValue = presetting.supplied, presets = emptyList())
                 }
             }
-        return when (val target = supplied.target) {
-            is PreparationTarget.ValueWrapper -> prepareValue(supplied, target.value, context)
-            is PreparationTarget.RecordWrapper -> prepareRecord(supplied, target.value, context)
-            else -> unknownVariant(target)
-        }
+        val prepared =
+            when (val target = supplied.target) {
+                is PreparationTarget.ValueWrapper -> prepareValue(supplied, target.value, context)
+                is PreparationTarget.RecordWrapper -> prepareRecord(supplied, target.value, context)
+                else -> unknownVariant(target)
+            }
+        // Every waiting preset lands when its field is prepared; one left over is refused, so none vanishes unreported.
+        if (context.presetsWaiting.isEmpty()) return prepared
+        context.unavailable = true
+        return prepared.copy(findings = prepared.findings + context.presetsWaiting.keys.map { presetUnderAbstract(it).finding })
     }
 
     /**
@@ -436,7 +449,7 @@ class DefaultInitializationRuntime(
                 when (val walk = writePreset(root ?: return presetUnreachable(preset.path), preset, records)) {
                     is Presetting.Refused -> return walk
                     is PresetWalk.Reached -> walk.root
-                    is PresetWalk.Waiting -> root
+                    is PresetWalk.Waiting -> walk.root
                 }
         }
         return presetsWritten(request.target, checkNotNull(root).value, records)
@@ -480,7 +493,7 @@ class DefaultInitializationRuntime(
         records: PresetRecords,
     ): PresetWalk {
         val path = preset.path
-        if (path.segments.isEmpty() || path.segments.any { it !is PathSegment.FieldWrapper }) return presetUnreachable(path)
+        if (path.segments.isEmpty()) return presetUnreachable(path)
         val reached =
             when (val walk = walkPreset(root, path, records)) {
                 is Presetting.Refused -> {
@@ -522,12 +535,8 @@ class DefaultInitializationRuntime(
                 when (val stored = catalog.open(position)) {
                     is Opened.Unfilled, is Opened.Null -> {
                         if (stored.shape?.isInstantiable() == false) {
-                            if (holding.defaults(holder)) return PresetWalk.Waiting(holder)
-                            return presetRefused(
-                                "preset_under_abstract_field",
-                                "The preset lies under a field whose type is not chosen yet.",
-                                holder,
-                            )
+                            if (holding.defaults(holder)) return PresetWalk.Waiting(holder, written)
+                            return presetUnderAbstract(holder)
                         }
                         val made = emptyRecord(position.actual, stored.shape) ?: return presetUnreachable(path)
                         written = written.written(holder, made)
@@ -550,9 +559,7 @@ class DefaultInitializationRuntime(
     private fun Opened?.defaults(field: ValuePath): Boolean {
         val record = this as? Opened.Record ?: return false
         val name = (field.segments.lastOrNull() as? PathSegment.FieldWrapper)?.value?.name ?: return false
-        val declared = record.fields.singleOrNull { it.key == name } ?: return false
-        val checked = (catalog.resolve(record.position.actual) as? Resolution.Ready)?.value ?: return false
-        return FieldOwner(definition = declared.declarationOwner, name = declared.key) in bindings.defaultedFields(checked)
+        return record.fields.singleOrNull { it.key == name }?.hasConstructorDefault == true
     }
 
     /**
@@ -583,7 +590,9 @@ class DefaultInitializationRuntime(
                     root = walk.root
                 }
 
-                is PresetWalk.Waiting -> {}
+                is PresetWalk.Waiting -> {
+                    root = walk.root
+                }
             }
         }
         context.adopt(records)
@@ -675,7 +684,10 @@ class DefaultInitializationRuntime(
         val inputs = linkedMapOf<FieldOwner, CompleteValue>()
         val findings = mutableListOf<InitializationDiagnostic>()
         val blockers = mutableListOf<InitializationDiagnostic>()
-        val defaulted = bindings.defaultedFields(checked)
+        val defaulted =
+            checked.schema.fields
+                .filter(ResolvedField::hasConstructorDefault)
+                .mapTo(hashSetOf()) { FieldOwner(definition = it.declarationOwner, name = it.key) }
         // A record presets were written into from nothing is omitted too, so its default is sampled to hold them, and so
         // is an empty field presets wait below for a concrete value.
         val omitted =
@@ -685,7 +697,7 @@ class DefaultInitializationRuntime(
                     field.key !in suppliedFields ||
                         fieldPath in context.pending ||
                         fieldPath in context.presetMade ||
-                        (fieldPath in context.presetsWaiting && suppliedFields[field.key] !is DataValue.NamedWrapper)
+                        (fieldPath in context.presetsWaiting && suppliedFields[field.key].holdsNothing(field.type, fieldPath))
                 ) &&
                     FieldOwner(definition = field.declarationOwner, name = field.key) in defaulted
             }
@@ -786,12 +798,7 @@ class DefaultInitializationRuntime(
                     if (default == null) {
                         context.unavailable = true
                         context.presetsWaiting -= fieldPath
-                        findings +=
-                            presetRefused(
-                                "preset_under_abstract_field",
-                                "The preset lies under a field whose type is not chosen yet.",
-                                ValuePath.root.field(field.key),
-                            ).finding
+                        findings += presetUnderAbstract(ValuePath.root.field(field.key)).finding
                         DataValue.UNFILLED
                     } else {
                         val fieldFindings = mutableListOf<InitializationDiagnostic>()
@@ -831,30 +838,44 @@ class DefaultInitializationRuntime(
         context: DefaultInitializationContext,
         findings: MutableList<InitializationDiagnostic>,
         path: ValuePath,
-    ): DataValue = resumeValue(type, default?.holding(made, path, context) ?: made, context, findings, path)
+    ): DataValue {
+        val written = default?.let { Position(type, it, ValueLocation.of(PREPARED_ROOT, path)).holding(made, context) } ?: made
+        return resumeValue(type, written, context, findings, path)
+    }
 
     /**
-     * This record, a constructor default, with the fields of [made] written into it, or [made] when this is no record.
-     * A field below that was made from nothing too lands in the record this default holds there, and every record made
-     * from nothing that now lands in this default leaves [DefaultInitializationContext.presetMade], so no inner default
-     * replaces what the outer one chose.
+     * The value of this position, a constructor default, with each field of [made] written into it, or [made] when
+     * either is no record. A field below that was made from nothing too lands in the record this default holds there,
+     * and every record made from nothing that now lands in this default leaves [DefaultInitializationContext.presetMade],
+     * so no inner default replaces what the outer one chose.
      */
-    private fun DataValue.holding(
+    private fun Position.holding(
         made: DataValue,
-        path: ValuePath,
         context: DefaultInitializationContext,
     ): DataValue {
-        val named = this as? DataValue.NamedWrapper ?: return made
-        val base = (named.payload as? DataValue.RecordWrapper)?.value?.fieldMap ?: return made
-        val written = ((made as? DataValue.NamedWrapper)?.payload as? DataValue.RecordWrapper)?.value?.fieldMap ?: return made
-        context.presetMade -= path
-        val fields = base.toMutableMap()
-        written.forEach { (name, value) ->
-            val below = path.field(name)
-            fields[name] = if (below in context.presetMade) base[name]?.holding(value, below, context) ?: value else value
+        val base = catalog.open(this) as? Opened.Record ?: return made
+        val written = catalog.open(copy(value = made)) as? Opened.Record ?: return made
+        context.presetMade -= at.path
+        var result = this
+        written.record.fields.forEach { field ->
+            val below = at.path.field(field.name)
+            val inner = base.fields.singleOrNull { it.key == field.name }?.let(base::field)
+            val value = if (below in context.presetMade && inner != null) inner.holding(field.value, context) else field.value
+            result = result.written(below, value)
         }
-        return DataValue.named(named.actualType, DataValue.record(fields))
+        return result.value
     }
+
+    /** Whether this stored value, at [path] of [type], holds nothing: absent, unfilled or null. */
+    private fun DataValue?.holdsNothing(
+        type: TypeUse,
+        path: ValuePath,
+    ): Boolean =
+        this == null ||
+            when (catalog.open(Position(type, this, ValueLocation.of(PREPARED_ROOT, path)))) {
+                is Opened.Unfilled, is Opened.Null -> true
+                else -> false
+            }
 
     private fun preparePartial(
         request: ValuePreparationRequest,
@@ -878,15 +899,13 @@ class DefaultInitializationRuntime(
                 ),
             )
         }
-        val defaulted = bindings.defaultedFields(selection.definition)
         val findings = mutableListOf<InitializationDiagnostic>()
         val fields = linkedMapOf<String, DataValue>()
         partial.knownFields.forEach { field ->
-            val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
             val fieldFindings = mutableListOf<InitializationDiagnostic>()
             fields[field.key] =
                 supplied[field.key]
-                    ?: if (owner in defaulted) {
+                    ?: if (field.hasConstructorDefault) {
                         DataValue.UNFILLED
                     } else {
                         ordinaryDefault(field.type, DefaultInitializationContext(), fieldFindings, ValuePath.root.field(field.key))
@@ -1138,9 +1157,13 @@ private sealed interface PresetWalk {
         val leaf: Position,
     ) : PresetWalk
 
-    /** The preset waits below the empty abstract [field] for the value its containing record's constructor default gives it. */
+    /**
+     * The preset waits below the empty abstract [field] for the value its containing record's constructor default gives
+     * it, with [root] holding every record made on the way there.
+     */
     data class Waiting(
         val field: ValuePath,
+        val root: Position,
     ) : PresetWalk
 }
 
@@ -1149,6 +1172,10 @@ private fun presetRefused(
     message: String,
     where: ValuePath,
 ) = Presetting.Refused(InitializationDiagnostic(field = null, code = code, message = message, relativePath = where))
+
+/** A preset below the abstract field at [field] that no stored value or constructor default gives a concrete value. */
+private fun presetUnderAbstract(field: ValuePath) =
+    presetRefused("preset_under_abstract_field", "The preset lies under an abstract field that nothing gives a concrete value.", field)
 
 private fun presetUnreachable(path: ValuePath) =
     presetRefused("preset_unreachable", "The preset addresses no field of the prepared type.", path)

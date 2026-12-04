@@ -1,5 +1,6 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.discovery.unwrapNullable
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.children
@@ -219,13 +220,14 @@ fun CheckedType.presentationTemplate(): CheckedPresentationTemplate {
                     PresentationLinkTemplate(link.value.endpoint, link.value.target.toTemplate())
                 }
 
-            override fun isAbstractRecord(parent: TypeTemplate): Boolean = !resolve(parent).schema.representation.isInstantiable()
+            override fun isAbstractRecord(parent: TypeTemplate): Boolean =
+                !resolve(parent.unwrapNullable()).schema.representation.isInstantiable()
 
             override fun hasConstructorDefault(
                 parent: TypeTemplate,
                 name: String,
             ): Boolean =
-                resolve(parent)
+                resolve(parent.unwrapNullable())
                     .schema.fields
                     .singleOrNull { it.key == name }
                     ?.hasConstructorDefault == true
