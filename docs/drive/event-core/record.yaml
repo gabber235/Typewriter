@@ -200,6 +200,24 @@ decided:
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
       from "the engine named as holder in the last key" (live-data.md:376); one held set from the lease replaces
       580's HeldSessions and SubjectHolding.
+  - id: one-keyed-source
+    what: >
+      One Source<E, K> replaces Source and SubscribedSource: its demand is the set of keys some handler could run
+      for, each key following the event's key shape (subject, subscription and any other identity fields, like a
+      mirror's @Key fields); the engine opens a source before its first wanted key, tells it each net change
+      (Serving.changed(opened, closed)) in graph order, and closes it after the last key's grace. A plain event is
+      the case with a unit subscription; a Paper source stays one line through PaperEvents. The same key is the row
+      of the cross engine demand bucket (node 8); the interval anchor is the tick its key opened. Amends
+      events-and-handlers.md:47, :71, :112, :120, live-data.md:171 to 176, stored-data.md:384 to 406.
+    why: maintainer, 2026-12-04 (Fable thread "Fable: one source concept"; demand per identity and key, live-data.md:133)
+  - id: codegen-platform-supertypes
+    what: >
+      Kotlin and Java platform supertypes (kotlin, java, javax) are never type graph parents; replaces the special
+      cases for Any and Enum (KspTypeGraphConverter.kt).
+    why: lead, accepting the SDK slice's cause fix (features/v1's EngineId is Comparable and 580 made it a Typewriter type)
+  - id: required-value-reader
+    what: RealmServices.values is required; the throwing MissingRealmValues default is deleted.
+    why: lead; a default that throws is a trap that spreads
 
 open: []
 
@@ -213,6 +231,14 @@ later:
       wipe (game-verification/README.md:477). Product gaps it exposes: an outside write of a stored value
       (stored-data.md:533), a purge of a book that follows containment (stored-data.md:94, :33), arrival of a
       stored change on the engine reported to the expected fact. Also: one suite fact or one fact per book.
+  - id: throwing-service-defaults
+    what: >
+      RealmServices.names still defaults to MissingNameLookup and predicates to MissingSelectionPredicateEvaluator,
+      both of which throw; make them required like values (found by the graph slice merge, predates this PR).
+  - id: natskt-unread-subscription
+    what: >
+      natskt still drops messages that arrive while a subscription has no reader beyond its replay buffer (by design
+      in the library); the watch avoids it by subscribing once its reader attaches (fork PR 2 hand back).
 
 slices:
   # Wave 1 touches disjoint modules and runs in parallel; later waves build on it.
@@ -227,7 +253,17 @@ slices:
       - demand opens when an observer reaches a key and closes after its grace
       - an inline read changes no graph state
       - a result whose demand ended is forgotten after the grace in a graph built to forget, and recomputed on read
-    status: todo
+    status: done
+    built: >
+      TrackedGraph.observe, demand with a grace (ends as a revision starts or on expire), a listener on input keys
+      only, inline reads that store nothing, forgetting for graphs built with forgets = true; graph keys declare in E
+      and out T. RecordValues (was AuthoredValues), FormulasOf, CheckFormula and Evaluate read any ValueSource
+      through ValueReads; Evaluate(at, context) is keyed by the context values its formula declares; the realm reads
+      through RealmValueReads, names and exports stay in the realm. Forks carry no demand. Realm scale 181 s against
+      282 s; seeded graph work identical; one long chain moved 1089 cleaned reads from pass to reply, same total.
+      Record changes due: query-graph.md (demand, grace, forgetting, inline, variance), formula-language.md:831
+      (keeps every result: realm only), live-data.md Demand implementation note.
+    evidence: [DemandTest (10), FormulaEvaluationTest context values case, merge cb950919dc, fix c78581cbf6]
   - id: lease-feeds
     area: services/platform/messaging
     what: >
@@ -301,5 +337,6 @@ slices:
     status: todo
 
 next: >
-  Design topics are settled. Wave 1: graph-values, lease-feeds and events-sdk as three build agents in their own
-  worktrees, test first; then coverage-and-plugins, engine-events, paper-and-game, design-records.
+  Wave 1 is merged (graph-values, lease-feeds, events-sdk). Wave 2: coverage-and-plugins and engine-events (which
+  also builds one-keyed-source in the SDK) as build agents in their own worktrees; the natskt fork PR 2 is in full
+  send, then bump nats to v0.9.2-typewriter.5 and delete the push consumer.
