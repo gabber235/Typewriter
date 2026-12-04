@@ -93,7 +93,23 @@ pieces:
       580's entry reading model (RecordScope accessors, EntryReaders, TrackedEntryReads, ValueLoader) is engine
       side tracked reading; the formula TrackedGraph (forks, one walk, one bind memory) is the tracked graph on
       the realm. Whether the engine's tracked reads should be the same primitive.
-    tries: []
+    tries:
+      - id: shared-value-queries
+        what: >
+          Fable option B: the realm's value table (AuthoredValues) and evaluation queries (FormulasOf, CheckFormula,
+          Evaluate, FormulaValueVisitor) move to runtime/formula over any source of records; one graph per engine
+          deployment; one EngineEntryReader over QueryReads serves handlers (inline) and derives (tracked); not
+          loaded is a row state the graph's failure rule reruns. 580 keeps Scopes.kt, ScopeEmitter.kt,
+          EngineFormulas.kt and context filling; deletes TrackedEntryReads, StoredValueAt, StoredPresenceAt,
+          PublishedValues, DataValue.at, itemIds, typeAt, sitesOf and its five caches.
+        taught: >
+          580's layer scans every derive's last reads per change (EntryReaders.kt:172), reads whole lists for
+          items() (:100), builds a new graph per publication (:78), and evaluates beside the realm's evaluator.
+          Records already settle one TrackedGraph on realm and engine (formula-language.md:831, live-data.md:223)
+          and content as a tracked input (live-data.md:488).
+        state: picked
+        why: maintainer chose share them, 2026-12-04
+        evidence: [Fable thread "Fable: engine reading model"]
 
   - id: work-and-ticks
     status: figuring-out
@@ -120,6 +136,23 @@ decided:
       watches of the sessions bucket is not a fixed scope (own players or whole bucket) but follows demand,
       necessity in the tracked graph (live-data.md:135), like mirrors and lazy sources.
     why: maintainer, 2026-12-04, rejecting the fixed scope question; check the roadmap (build-graph rows 8, 9a)
+  - id: share-value-queries
+    what: >
+      The engine and the realm share one set of value queries: the realm's value table and evaluation queries move
+      into runtime/formula; the engine reads entry values through them in one graph per deployment. 580's separate
+      engine reading layer is not ported; its accessors, scopes and codegen stay.
+    why: maintainer, 2026-12-04
+  - id: engine-forgets-on-demand-end
+    what: >
+      The engine may forget graph results once nothing demands them, after the demand grace (live-data.md:135).
+      Changes "the graph keeps every result, on the engine as on the realm" (formula-language.md:831,
+      query-graph.md:120) for engines; the realm keeps no eviction.
+    why: maintainer, 2026-12-04; engine results are keyed per player and would grow with everyone who ever joined
+  - id: reading-lead-decisions
+    what: >
+      Lead decisions within share-value-queries: inline reads keep nothing (live-data.md:234), so the graph gets a
+      read that does not store; the one load round for values not loaded stays, driven by the graph's missing rows;
+      an entry location comes from the resource identity so a Running scope reads the next publication.
   - id: lease-names-last-holder
     what: >
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
