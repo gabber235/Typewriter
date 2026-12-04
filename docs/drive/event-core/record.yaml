@@ -1,0 +1,84 @@
+# docs/drive/event-core/record.yaml: the working state of the event core topic PR.
+goal: >
+  The last topic PR in the split of PR 580 onto features/v1: the event core itself (events and handlers,
+  handler plans, chains, the entry reading model, engine formulas, book conditions, subscribed events,
+  session events, plugin integrations, basic actions, game proof), with 580 as the reference for what it
+  held, built with the best design for the next 30 years rather than copied.
+
+pieces:
+  - id: inventory
+    status: done
+    tries:
+      - id: three-readers
+        what: compare 580 with features/v1 per area (engine and SDK; realm, loader, playtest and the rest; records)
+        state: picked
+        taught: >
+          The event layer is a whole addition: features/v1 has no sdk events package, no engine events, reading or
+          formula packages, no book conditions, plugin bridge, coverage or session events. Where both sides changed
+          a file, the topic PRs rebuilt that part after 580 (rollout, work counting, memory budget, session leases,
+          tick holding), so the port builds on features/v1 there. Parts that need a design on features/v1 terms:
+          session events on Leases (580's keeper is gone), SubjectHolding against InFlightWork and WorkSubjects,
+          the playtest bridge against the work counting module, the tick source under the tick hold, the KV watch
+          beside Leases, eligibility and PluginRequirement relocation, coverage through admission (580's
+          EntryHandlers.follow calls AuthoringViewStore.cover under the view lock only, bypassing
+          RealmAuthoringOwner.admission), the engine's tracked entry reads beside the formula TrackedGraph.
+          Records: 8 design records copy from 580, 9 merge with features/v1 (events-and-handlers.md and
+          game-verification/README.md hardest), plugin-integrations.md is new.
+        evidence: [580 head 68dae17a5c, features/v1 aaa0095fdf, merge base 86561f1a8b]
+
+  - id: book-scoping
+    status: figuring-out
+    open: >
+      Per player book scoping (publish once, enroll per attempt) is an open product decision carried from
+      the split. 580's attempt content writes a copy per attempt (Content.kt "today each attempt writes a
+      copy of its own"); book conditions could scope one publication to each attempt's players instead.
+    tries: []
+
+  - id: coverage-through-admission
+    status: figuring-out
+    open: >
+      Engine coverage changes (`cover`, EntryHandlers) must go through the admission queue like commits.
+      How 580 updates coverage today and what the queue on features/v1 looks like.
+    tries: []
+
+  - id: session-events
+    status: figuring-out
+    open: >
+      The lease itself is built on features/v1 (Leases<H, V>, session-keeper-interleavings). Open: how session
+      events (SessionArrived, ProtagonistJoined, ProtagonistLeft) and holding come from the keeper's Leases
+      and OnlineSessions instead of 580's raw bucket keeper, HeldSessions and SubjectHolding.
+    tries: []
+
+  - id: reading-model
+    status: figuring-out
+    open: >
+      580's entry reading model (RecordScope accessors, EntryReaders, TrackedEntryReads, ValueLoader) is engine
+      side tracked reading; the formula TrackedGraph (forks, one walk, one bind memory) is the tracked graph on
+      the realm. Whether the engine's tracked reads should be the same primitive.
+    tries: []
+
+  - id: work-and-ticks
+    status: figuring-out
+    open: >
+      Chains, the tick source and the playtest bridge must hold ticks through features/v1's InFlightWork and
+      WorkSubjects; the end to end proof that engine work holds a game Paper's ticks lands here
+      (engine-work-holds-ticks record, decision A of 2026-11-29).
+    tries: []
+
+decided:
+  - id: split-carry-overs
+    what: >
+      Carried from the split: engine coverage changes go through the admission queue like commits;
+      sessions use "newest connect wins" with an engine clock stamp on a general Lease<V>; tick windows
+      are exact only when all in flight work holds ticks, never loosen a window, the pacing check
+      detects this.
+
+open:
+  - id: book-scoping
+    ask: Per player book scoping, publish once and enroll per attempt, or keep a copy per attempt?
+
+slices: []
+
+next: >
+  Fable answers book scoping (thread "Fable: per player book scoping"); then show the maintainer a page and ask.
+  Meanwhile design coverage through admission and session events on features/v1 terms.
