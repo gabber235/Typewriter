@@ -27,19 +27,42 @@ pieces:
         evidence: [580 head 68dae17a5c, features/v1 aaa0095fdf, merge base 86561f1a8b]
 
   - id: book-scoping
-    status: figuring-out
-    open: >
-      Per player book scoping (publish once, enroll per attempt) is an open product decision carried from
-      the split. 580's attempt content writes a copy per attempt (Content.kt "today each attempt writes a
-      copy of its own"); book conditions could scope one publication to each attempt's players instead.
-    tries: []
+    status: done
+    tries:
+      - id: fable-scoping
+        what: ask Fable whether to keep a copy per attempt or publish once and enroll per attempt
+        state: picked
+        taught: >
+          Settled by the records, not open: build-graph.md:116 gives node 6 (stored data) "shared game test books
+          through a per player fact (from node 4's plan: one read only book per key per run, the attempt sets only
+          the fact)". Enrolling is a stored write the book condition reads, which needs node 6; the product concept
+          is Book.condition over stored data (book-composition.md:17, :37), no new primitive. The event core keeps
+          580's copy per attempt behind AttemptContent so node 6 swaps only attemptBook and StackContent.write.
+          A leftover copy cannot reach a later run: the stack resets its state per run (xtask/src/stack/mod.rs:96,
+          game-verification/README.md:421), and each copy has a random key and is removed when its attempt ends.
+        evidence: [Fable thread "Fable: per player book scoping", docs/design/build-graph.md:116]
 
   - id: coverage-through-admission
     status: figuring-out
     open: >
       Engine coverage changes (`cover`, EntryHandlers) must go through the admission queue like commits.
       How 580 updates coverage today and what the queue on features/v1 looks like.
-    tries: []
+    tries:
+      - id: coverage-as-view-input
+        what: >
+          Coverage becomes a field of the authoring view, changed only through AuthoringViewDelta(coverage = ...)
+          under RealmAuthoringOwner.admission, exactly as activateCatalog installs a new catalog
+          (SurrealAuthoringRepository.kt:65 on features/v1). One rule for every input the realm observes rather
+          than authors: it enters as a view delta through admission and gets a revision, so a save is judged and
+          a fork merged against one ordered history (the replay merge journals it like any base write).
+        taught: >
+          580 advanced the live graph from EntryHandlers.follow straight into AuthoringViewStore.cover under the
+          view lock only (580 AuthoringViewStore.kt:450), outside admission and outside any revision, so a save
+          judged on a fork during a coverage change sees old coverage and the merge has no journal entry for it.
+          Unlike a catalog change, a coverage change refuses no save (coverage yields findings, never refusals),
+          so edits carry no coverage precondition.
+        state: trying
+        evidence: [services/runtime/realm/src/main/kotlin/com/typewritermc/realm/edit/SurrealAuthoringRepository.kt:65]
 
   - id: session-events
     status: figuring-out
@@ -73,12 +96,22 @@ decided:
       are exact only when all in flight work holds ticks, never loosen a window, the pacing check
       detects this.
 
-open:
-  - id: book-scoping
-    ask: Per player book scoping, publish once and enroll per attempt, or keep a copy per attempt?
+open: []
+
+later:
+  - id: node6-shared-books
+    what: >
+      For node 6's shared test books (Fable, 2026-12-04): a plain shared book loses two guarantees. State keyed
+      by an entry, a group or nothing is shared by attempts of one key, and content with a Session or Engine
+      subject runs for the whole suite (book-composition.md:159, :225); a body that changes or removes content
+      cannot share a book. Fable's answer: warm copies claimed by one attempt and wiped at claim, like the player
+      wipe (game-verification/README.md:477). Product gaps it exposes: an outside write of a stored value
+      (stored-data.md:533), a purge of a book that follows containment (stored-data.md:94, :33), arrival of a
+      stored change on the engine reported to the expected fact. Also: one suite fact or one fact per book.
 
 slices: []
 
 next: >
-  Fable answers book scoping (thread "Fable: per player book scoping"); then show the maintainer a page and ask.
-  Meanwhile design coverage through admission and session events on features/v1 terms.
+  Three Fable design threads run (session events and holding, engine reading model, engine work holds ticks).
+  Check each answer against the code and records, then bring the maintainer only what records do not settle,
+  one topic per round.
