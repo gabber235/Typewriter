@@ -93,6 +93,12 @@ interface HasChat {
 interface EventShape<E : Event> : EnginePart {
     val event: KClass<E>
 
+    /**
+     * The kind of identity the event is about, the type of its only identity field, or null for an event without a
+     * subject; a source of the event is served per subject of this kind.
+     */
+    val subjectType: KClass<out Identity>? get() = null
+
     /** The identity the event is about: its only identity field, or null for an event without a subject. */
     fun subject(event: E): Identity?
 

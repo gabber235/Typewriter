@@ -65,17 +65,20 @@ fun main(args: Array<String>) {
         val waved = shapes.getValue(Waved::class) as EventShape<Waved>
         check(waved.subject(Waved(steve, 3)) == steve) { "the protagonist is the subject" }
         check(waved.identities(Waved(steve, 3)) == listOf(steve)) { "one identity field" }
+        check(waved.subjectType == Protagonist::class) { "a source of waves is served per protagonist" }
 
         // Two identity fields of different kinds: both are identities, neither is the only one.
         @Suppress("UNCHECKED_CAST")
         val reconnected = shapes.getValue(Reconnected::class) as EventShape<Reconnected>
         check(reconnected.identities(Reconnected(steve, session)) == listOf(steve, session)) { "every identity field" }
         check(reconnected.subject(Reconnected(steve, session)) == null) { "no only identity field" }
+        check(reconnected.subjectType == null) { "no subject kind without an only identity field" }
 
         // An event without identity fields has no subject.
         @Suppress("UNCHECKED_CAST")
         val ticked = shapes.getValue(Ticked::class) as EventShape<Ticked>
         check(ticked.subject(Ticked(1)) == null) { "a tick has no subject" }
         check(ticked.identities(Ticked(1)).isEmpty()) { "a tick has no identities" }
+        check(ticked.subjectType == null) { "a tick is served without a subject" }
     }
 }
