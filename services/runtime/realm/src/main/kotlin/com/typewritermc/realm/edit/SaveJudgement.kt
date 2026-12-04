@@ -4,12 +4,12 @@ import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.values.changedValueRows
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.LinkJudgement
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.changedValueRows
 import com.typewritermc.realm.authoring.derived
 import com.typewritermc.realm.authoring.projectionKey
 import com.typewritermc.realm.authoring.sortedByKeyOnce
@@ -85,7 +85,7 @@ private fun AuthoringView.propose(
 }
 
 /**
- * The rows of [AuthoredValues][com.typewritermc.realm.authoring.AuthoredValues] a save wrote: each that differs between a
+ * The rows of [RecordValues][com.typewritermc.realm.authoring.RecordValues] a save wrote: each that differs between a
  * record's state before and the one the save gives it. A location is written when it lies at or under one of them. The
  * one definition of what a save wrote, for what refuses it and for what guards it.
  */
@@ -115,7 +115,7 @@ internal data class SaveJudgement(
  * realm.
  *
  * A save is refused only for a new problem in a row it wrote: a link problem or a value misfit at or under a value row of
- * [AuthoredValues][com.typewritermc.realm.authoring.AuthoredValues] that differs between the two records, whose code and
+ * [RecordValues][com.typewritermc.realm.authoring.RecordValues] that differs between the two records, whose code and
  * location no changed link had before. A link that stays broken the same way, a link broken elsewhere, and a verdict that
  * changed with no row of it written are content findings, which block publish but never refuse a save. A misfiled
  * declaration in a record it wrote refuses it too, used or not.

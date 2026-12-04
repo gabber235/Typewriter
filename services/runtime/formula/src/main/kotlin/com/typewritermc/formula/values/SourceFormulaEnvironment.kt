@@ -1,4 +1,4 @@
-package com.typewritermc.realm.formula
+package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.of
@@ -9,14 +9,8 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.readType
-import com.typewritermc.realm.authoring.RealmQuery
-import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ResourceKey
-import com.typewritermc.realm.authoring.extensions
-import com.typewritermc.realm.authoring.formulaExtensions
-import com.typewritermc.realm.authoring.formulaTypeNames
-import com.typewritermc.realm.authoring.tracked
-import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.formula.graph.Query
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
@@ -38,17 +32,16 @@ import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
- * What the checker asks the realm about the formula at [at]. Built per query run, so every read lands on that query:
- * types through the reader's own view catalog, names through [NameAt], and what a name gives through [NamedAs].
+ * What the checker asks a source about the formula at [at]. Built per query run on [reads], so every read lands on that
+ * query: types through the reader's own catalog, names through the source's lookup, and what a name gives through
+ * [NamedAs].
  */
-internal class RealmFormulaEnvironment(
+class SourceFormulaEnvironment(
     private val at: ValueLocation,
-    private val reads: RealmReads,
+    private val reads: QueryReads<ValueSource>,
+    private val values: ValueReads = valuesOf(reads),
 ) : FormulaEnvironment {
-    private val checked: CheckedCatalog = with(reads) { tracked().viewCatalog.checked }
-    private val functions: Map<String, List<FormulaFunction>> = with(reads) { extensions.functions }
-    private val typeNames: Map<String, List<CatalogType>> = with(reads) { formulaTypeNames }
-    private val typeExtensions: Set<ExtensionName> = with(reads) { formulaExtensions }
+    private val checked = values.catalog
 
     override fun resolve(use: TypeUse): Resolution<CheckedType> = checked.resolve(use)
 
@@ -57,44 +50,49 @@ internal class RealmFormulaEnvironment(
     override fun unappliedType(definition: TypeDefinitionId): Resolution<ResourceType> =
         checked.authoredTypeOf(TypeSelection.of(definition))
 
-    override fun inScope(name: String): List<AuthorResourceId> = reads.read(NameAt(at, name)).map { it.toResourceId() }
+    override fun inScope(name: String): List<AuthorResourceId> = values.names(at, name).map { it.toResourceId() }
 
-    override fun functions(name: String): List<FormulaFunction> = functions[name].orEmpty()
+    override fun functions(name: String): List<FormulaFunction> = values.functions[name].orEmpty()
 
     override fun reference(target: AuthorResourceId): TypeUse? = reads.read(NamedAs(target.toSkir()))
 
-    override fun catalogTypeNamed(name: String): List<CatalogType> = typeNames[name].orEmpty()
+    override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
 
-    override fun extensions(): Set<ExtensionName> = typeExtensions
+    override fun extensions(): Set<ExtensionName> = values.typeExtensions
 
     override fun typeValue(target: AuthorResourceId): TypeUse? = reads.read(TypeValueOf(target.toSkir()))
 
     override fun isMissing(id: TypeDefinitionId): Boolean = checked.definition(id) is DeclarationStatus.UnavailableWrapper
 }
 
+/** What [reads]' source gives the running query to read through. */
+@OptIn(com.typewritermc.formula.graph.UntrackedEnvironment::class)
+fun valuesOf(reads: QueryReads<ValueSource>): ValueReads = reads.environment.values(reads)
+
 /** What naming [resource] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
-internal data class NamedAs(
+data class NamedAs(
     override val resource: ResourceId,
 ) : ResourceKey(),
-    RealmQuery<TypeUse?> {
-    context(reads: RealmReads)
+    Query<ValueSource, TypeUse?> {
+    context(reads: QueryReads<ValueSource>)
     override fun compute(): TypeUse? {
-        val binding = (tracked().resourceBinding(resource) as? Availability.Available)?.value ?: return null
-        val checked = (binding.type as? ResourceType.Complete)?.checked ?: return null
-        val export = reads.read(DynamicOf(resource)).exports ?: return CONTENT_REFERENCE.use(listOf(checked.use))
+        val values = valuesOf(reads)
+        val checked = values.resourceType(resource) ?: return null
+        val export = values.export(resource) ?: return CONTENT_REFERENCE.use(listOf(checked.use))
         return checked.fieldType(export.path.segments)?.let(::readType)
     }
 }
 
 /** The type a resource's exported field holds plainly, or null when it holds a formula or no type. */
-internal data class TypeValueOf(
+data class TypeValueOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
-    RealmQuery<TypeUse?> {
-    context(reads: RealmReads)
+    Query<ValueSource, TypeUse?> {
+    context(reads: QueryReads<ValueSource>)
     override fun compute(): TypeUse? {
-        val export = reads.read(DynamicOf(resource)).exports ?: return null
-        val stored = (tracked().authoredValue(export) as? Availability.Available)?.value ?: return null
+        val values = valuesOf(reads)
+        val export = values.export(resource) ?: return null
+        val stored = (values.value(export) as? Availability.Available)?.value ?: return null
         val plain = (stored as? DataValue.NamedWrapper)?.takeIf { it.value.actualType.definition == VAR_VALUE }
         val value = plain?.let { (it.value.payload as? DataValue.RecordWrapper)?.field("value") } ?: stored
         return (value.unwrapNamed() as? DataValue.TypeUseWrapper)?.value

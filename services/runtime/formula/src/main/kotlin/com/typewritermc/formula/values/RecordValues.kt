@@ -1,9 +1,10 @@
-package com.typewritermc.realm.authoring
+package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.InputTable
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Row
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -18,11 +19,26 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * One node of an authored record without its children: what changes when the node itself changes. A record's fields, a
+ * Records and what reads them: the realm's view, an engine's applied publication. Value queries ([Evaluate],
+ * [FormulasOf], [CheckFormula]) run on any graph whose environment is one, so the realm and an engine share them.
+ */
+interface ValueSource {
+    /** Every record, by resource. [RecordValues] reads its rows from them. */
+    val records: Map<ResourceId, AuthoringRecord>
+
+    /**
+     * What a value query reads through, built per query run on [reads], so every read lands on the running query: the
+     * reader's catalog, its records and values, and how its formulas look names up.
+     */
+    fun values(reads: QueryReads<ValueSource>): ValueReads
+}
+
+/**
+ * One node of a stored record without its children: what changes when the node itself changes. A record's fields, a
  * collection's items and a map row's key and value are rows of their own, so an edit changes the rows along its path
  * and no other.
  */
-internal sealed interface ValueShape {
+sealed interface ValueShape {
     /** A resource's root: its configured type and the types it declares. */
     data class Root(
         val configuration: TypeSelection,
@@ -61,27 +77,27 @@ internal sealed interface ValueShape {
 }
 
 /**
- * Every authored value of a view, one row per node of each record, keyed by its location with item ids in its path. A
- * read of a value follows the rows under its location, so an edit reruns only the readers of what it touched. Reading
+ * Every value of a source's records, one row per node of each record, keyed by its location with item ids in its path.
+ * A read of a value follows the rows under its location, so an edit reruns only the readers of what it touched. Reading
  * the rows under a resource walks that resource's record only.
  */
-internal data object AuthoredValues : InputTable<RealmEnvironment, ValueLocation, ValueShape> {
+data object RecordValues : InputTable<ValueSource, ValueLocation, ValueShape> {
     override fun path(key: ValueLocation): List<Any> = listOf<Any>(key.resource) + key.path.segments
 
     override fun read(
-        environment: RealmEnvironment,
+        environment: ValueSource,
         key: ValueLocation,
     ): ValueShape? =
-        environment.view.resources[key.resource]
+        environment.records[key.resource]
             ?.let(Node::Root)
             ?.at(key.path.segments)
             ?.shape()
 
     override fun readUnder(
-        environment: RealmEnvironment,
+        environment: ValueSource,
         prefix: List<Any>,
     ): Map<ValueLocation, ValueShape> {
-        val resources = environment.view.resources
+        val resources = environment.records
         val rows = LinkedHashMap<ValueLocation, ValueShape>()
         if (prefix.isEmpty()) {
             resources.forEach { (id, record) -> Node.Root(record).collect(ValueLocation.of(id), rows) }
@@ -95,21 +111,21 @@ internal data object AuthoredValues : InputTable<RealmEnvironment, ValueLocation
     }
 }
 
-/** The part of [AuthoredValues] a read of [location] follows: the rows of its node and of everything below it. */
-internal val ValueLocation.valuePrefix: List<Any> get() = AuthoredValues.path(this)
+/** The part of [RecordValues] a read of this location follows: the rows of its node and of everything below it. */
+val ValueLocation.valuePrefix: List<Any> get() = RecordValues.path(this)
 
 /**
- * The rows of [AuthoredValues] that differ between [before] and [after] of [resource]. It descends only where a node
- * is not the same object on both sides, so an edit that kept the rest of the record costs the path it changed.
+ * The rows of [RecordValues] that differ between [before] and [after] of [resource]. It descends only where a node is
+ * not the same object on both sides, so an edit that kept the rest of the record costs the path it changed.
  */
-internal fun valueChanges(
+fun valueChanges(
     resource: ResourceId,
     before: AuthoringRecord?,
     after: AuthoringRecord?,
-): List<InputKey<RealmEnvironment, *>> = changedValueRows(resource, before, after).map { Row(AuthoredValues, it) }
+): List<InputKey<ValueSource, *>> = changedValueRows(resource, before, after).map { Row(RecordValues, it) }
 
-/** The locations of the rows of [AuthoredValues] that differ between [before] and [after] of [resource], as [valueChanges] finds them. */
-internal fun changedValueRows(
+/** The locations of the rows of [RecordValues] that differ between [before] and [after] of [resource], as [valueChanges] finds them. */
+fun changedValueRows(
     resource: ResourceId,
     before: AuthoringRecord?,
     after: AuthoringRecord?,

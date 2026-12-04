@@ -8,16 +8,16 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.root
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
-import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.StoredFormula
-import com.typewritermc.formula.check.StoredReference
+import com.typewritermc.formula.values.referenceTarget
+import com.typewritermc.formula.values.storedFormula
+import com.typewritermc.formula.values.storedReference
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.actualType
-import com.typewritermc.types.bigInteger
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
@@ -46,27 +46,6 @@ import skirout.kernel.v1.resource_id.ResourceId
  * unfilled, as the clear policy of a delete leaves it.
  */
 
-/** The formula a stored Formula value holds, or null when it is not one. */
-internal fun DataValue.storedFormula(): StoredFormula? {
-    val record = unwrapNamed() as? DataValue.RecordWrapper ?: return null
-    val source = (record.field("source") as? DataValue.StringValueWrapper)?.value ?: return null
-    return StoredFormula(source, referenceItems(record).mapNotNull { it.value.storedReference() })
-}
-
-private fun DataValue.storedReference(): StoredReference? {
-    val reference = unwrapNamed() as? DataValue.RecordWrapper ?: return null
-    val span = reference.field("at")?.unwrapNamed() as? DataValue.RecordWrapper ?: return null
-    val start = (span.field("start") as? DataValue.IntegerWrapper)?.bigInteger?.toInt() ?: return null
-    val end = (span.field("end") as? DataValue.IntegerWrapper)?.bigInteger?.toInt() ?: return null
-    return StoredReference(TextSpan(start, end), reference.target()?.toResourceId())
-}
-
-private fun DataValue.RecordWrapper.target(): ResourceId? =
-    (field("target")?.unwrapNamed() as? DataValue.LinkWrapper)?.value?.target?.resource
-
-private fun referenceItems(formula: DataValue.RecordWrapper): List<ListItem> =
-    (formula.field("references")?.unwrapNamed() as? DataValue.ListValueWrapper)?.items.orEmpty()
-
 /** Whether this value is a stored Formula. */
 private fun DataValue.isFormula(): Boolean = this is DataValue.NamedWrapper && actualType.definition == FORMULA_USE.definition
 
@@ -90,7 +69,7 @@ private fun ListItem.emptied(): ListItem {
     return ListItem(id = id, value = named?.let { DataValue.named(it.actualType, cleared) } ?: cleared)
 }
 
-private fun ListItem.target(): ResourceId? = (value.unwrapNamed() as? DataValue.RecordWrapper)?.target()
+private fun ListItem.target(): ResourceId? = (value.unwrapNamed() as? DataValue.RecordWrapper)?.referenceTarget()
 
 /**
  * This record with the references the realm owns, after an edit that [saved] was the stored form of, or a new record

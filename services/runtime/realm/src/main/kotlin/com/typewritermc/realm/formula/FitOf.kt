@@ -4,10 +4,10 @@ import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
+import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.FaultyLinksOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.fitInOrder
 import com.typewritermc.realm.authoring.problemsInOrder
 import com.typewritermc.realm.authoring.tracked

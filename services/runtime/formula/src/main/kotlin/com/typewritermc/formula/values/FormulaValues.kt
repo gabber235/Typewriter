@@ -1,4 +1,4 @@
-package com.typewritermc.realm.formula
+package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.ValueVisitor
@@ -13,7 +13,7 @@ import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.formulaForm
-import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.scalarValue
@@ -33,7 +33,7 @@ import java.math.BigDecimal
  * Dependency, since FitOf reports it at its source; an unfilled value stops it with Unfilled. A Var or function typed
  * position stays a [Deferred] until a formula uses it.
  */
-internal object FormulaValueVisitor : ValueVisitor<Any?> {
+object FormulaValueVisitor : ValueVisitor<Any?> {
     override fun problem(
         at: ValueLocation,
         code: String,
@@ -94,22 +94,43 @@ internal object FormulaValueVisitor : ValueVisitor<Any?> {
 }
 
 /** The evaluation value of a stored value at [at] of the declared [type], over [checked], the evaluation's one reader catalog. */
-internal fun DataValue.toFormulaValue(
+fun DataValue.toFormulaValue(
     type: TypeUse,
     at: ValueLocation,
     checked: CheckedCatalog,
 ): Any? = ValueWalk(checked, FormulaValueVisitor).walk(this, type, at)
 
-/** A deferred value on first use: Evaluate gives its problems, context and purity gate, for a Var and a function alike. */
-context(reads: RealmReads)
-internal fun Deferred.value(): Any? = reads.read(Evaluate(at)).orThrowDependency(at)
+/**
+ * A deferred value on first use: Evaluate gives its problems, context and purity gate, for a Var and a function alike.
+ * Of the [context] values an evaluation holds, its Evaluate is keyed by those the formula there declares, so readers
+ * that hold other context share one result.
+ */
+context(reads: QueryReads<ValueSource>)
+fun Deferred.value(context: Map<String, Any?> = emptyMap()): Any? = evaluated(at, context).orThrowDependency(at)
+
+/** What evaluating the value at [at] gives, with the [context] values the formula there declares. */
+context(reads: QueryReads<ValueSource>)
+fun evaluated(
+    at: ValueLocation,
+    context: Map<String, Any?>,
+): Evaluation<Any?> {
+    if (context.isEmpty()) return reads.read(Evaluate(at))
+    val declared =
+        reads
+            .read(FormulasOf(at.resource))
+            .firstOrNull { it.holder == at }
+            ?.expected
+            ?.context
+            .orEmpty()
+    return reads.read(Evaluate(at, declared.mapNotNull { slot -> slot.name.takeIf { it in context } }.associateWith { context[it] }))
+}
 
 /**
  * The value of an evaluation a formula reads. A failure or a value that was not evaluated has its own finding at its
  * source, so the reader fails with Dependency, which reports nothing. A reader that is a member of a cycle never sees
  * the cycle's value: the graph gives it its own recovery value.
  */
-internal fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
+fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
     when (this) {
         is Evaluation.Value -> {
             value
@@ -124,14 +145,14 @@ internal fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
         }
     }
 
-internal fun TypeUse.isVar(): Boolean = (this as? TypeUse.NamedWrapper)?.value?.definition == VarDefinition.id
+fun TypeUse.isVar(): Boolean = (this as? TypeUse.NamedWrapper)?.value?.definition == VarDefinition.id
 
 /**
  * The type the schema declares at [path] of this record and the value stored there, or null when no schema reaches
  * it or the record's type is still pending. On the way, each stored named value's own type decides its fields, as the
  * walk decides them, so a field of a union case is found under the case its value names.
  */
-internal fun AuthoringRecord.storedAt(
+fun AuthoringRecord.storedAt(
     owner: ResourceId,
     path: ValuePath,
     catalog: CheckedCatalog,

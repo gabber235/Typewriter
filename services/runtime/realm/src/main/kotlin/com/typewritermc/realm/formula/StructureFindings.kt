@@ -6,13 +6,13 @@ import com.typewritermc.authoring.id
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.graph.IndexTable
 import com.typewritermc.formula.graph.Table
-import com.typewritermc.realm.authoring.AuthoredValues
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ResourceKey
-import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.codeCatalog
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.authoring.ownershipRelations
@@ -125,7 +125,7 @@ internal data class StructureOf(
 
 /** Resources filed by the singleton they are: the realm root, or a concrete section type. */
 internal data object Singletons : IndexTable<RealmEnvironment, ValueLocation, ValueShape, TypeDefinitionId, ResourceId> {
-    override val source: Table<RealmEnvironment, ValueLocation, ValueShape> = AuthoredValues
+    override val source: Table<RealmEnvironment, ValueLocation, ValueShape> = RecordValues
 
     override fun path(key: TypeDefinitionId): List<Any> = listOf(key)
 

@@ -34,6 +34,7 @@ import com.typewritermc.configuration.kind
 import com.typewritermc.configuration.name
 import com.typewritermc.expression.operations.HostFailure
 import com.typewritermc.failures.rethrowExceptional
+import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.catalog.ViewCatalogLease
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.types.actualType
