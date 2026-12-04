@@ -1,5 +1,6 @@
 package com.typewritermc.formula.testing
 
+import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.GraphKey
@@ -651,4 +652,32 @@ fun mergesFirstOfMany(seed: Long) {
         base.change(*generated.changes(random).toTypedArray())
         generated.outcomes(base) shouldBe generated.outcomes(TrackedGraph(base.cells))
     }
+}
+
+/** Records what a graph's demand opened and closed, in order, so a test reads which inputs are demanded now. */
+class DemandLog : DemandListener {
+    private val now = LinkedHashSet<InputKey<*, *>>()
+    private val openings = ArrayList<InputKey<*, *>>()
+    private val closings = ArrayList<InputKey<*, *>>()
+
+    override fun changed(
+        opened: Set<InputKey<*, *>>,
+        closed: Set<InputKey<*, *>>,
+    ) {
+        synchronized(this) {
+            now += opened
+            now -= closed
+            openings += opened
+            closings += closed
+        }
+    }
+
+    /** The inputs demanded now. */
+    val open: Set<InputKey<*, *>> get() = synchronized(this) { now.toSet() }
+
+    /** Every input that opened, once per opening, in order. */
+    val opened: List<InputKey<*, *>> get() = synchronized(this) { openings.toList() }
+
+    /** Every input that closed, once per closing, in order. */
+    val closed: List<InputKey<*, *>> get() = synchronized(this) { closings.toList() }
 }

@@ -13,13 +13,13 @@ import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.library.PageDraftType
 import com.typewritermc.library.PageFields
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.formula.DynamicOf
 import com.typewritermc.realm.formula.NameAt
-import com.typewritermc.realm.formula.NamedAs
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.testing.routes.FixtureStaticEntryDraftType
 import com.typewritermc.types.FORMULA_USE

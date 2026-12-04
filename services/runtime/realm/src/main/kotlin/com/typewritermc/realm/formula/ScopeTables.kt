@@ -2,10 +2,10 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.IndexTable
-import com.typewritermc.realm.authoring.AuthoredValues
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.type_catalog.PathSegment
@@ -25,7 +25,7 @@ data class Said(
  * out. Each row reruns only when what it read changes, so renaming one element reruns its own item and no hook.
  */
 internal data object ScopeSaid : EachTable<RealmEnvironment, ValueLocation, ValueShape, Said> {
-    override val source = AuthoredValues
+    override val source = RecordValues
 
     /** Only a resource's root and the items of lists speak. */
     override fun covers(

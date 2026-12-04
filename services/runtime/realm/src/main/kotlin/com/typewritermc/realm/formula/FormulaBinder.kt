@@ -7,12 +7,16 @@ import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.realm.authoring.AuthoredValues
+import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulaSite
+import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ValueShape
+import com.typewritermc.formula.values.formulaSites
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.holds
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.EditIntent
@@ -58,7 +62,7 @@ internal data class Unbound(
  * On the live graph, so it stays warm, and a commit reads the rows of the resources it changed again, not every one.
  */
 internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation, ValueShape, Map<ValueLocation, Unbound>> {
-    override val source = AuthoredValues
+    override val source = RecordValues
 
     override fun covers(
         key: ValueLocation,
@@ -205,7 +209,7 @@ private fun ValueLocation.bound(
     // means (a bound `when` subject turns `is Open` into a case), so later answers are only trusted after it binds.
     var current = reason.startingFrom(site.formula, proposed)
     repeat(current.source.length + 1) {
-        val checked = with(RealmFormulaEnvironment(this, reads)) { current.check(site.expected) }
+        val checked = with(realmFormulaEnvironment(this, reads)) { current.check(site.expected) }
         val round = checked.names.sortedBy { it.span.start }.fold(BindingRound()) { round, answer -> round.after(answer, reason) }
         current = current.copy(references = round.references())
         if (round.next == null) return current

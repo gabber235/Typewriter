@@ -8,7 +8,7 @@ import kotlinx.collections.immutable.persistentHashMapOf
  * prefix of paths. A reader reads a table only through its three parts: one [row], the [rows] under a prefix, or the
  * [keys] under a prefix, and the graph knows which parts a change reaches without reading them.
  */
-interface Table<E, K : Any, V : Any> {
+interface Table<in E, K : Any, V : Any> {
     /** Where [key] sits: a reader of a prefix of this path reads its row. One segment, the key itself, by default. */
     fun path(key: K): List<Any> = listOf(key)
 
@@ -26,7 +26,7 @@ interface Table<E, K : Any, V : Any> {
  * A table the environment holds. The graph keeps no copy of a row, only the revision at which each part last changed
  * and a log of which keys changed when. An advance names the rows that may have changed as [Row] candidates.
  */
-interface InputTable<E, K : Any, V : Any> : Table<E, K, V> {
+interface InputTable<in E, K : Any, V : Any> : Table<E, K, V> {
     /** The row under [key] at [environment], or null when there is none. */
     fun read(
         environment: E,
@@ -54,7 +54,7 @@ interface InputTable<E, K : Any, V : Any> : Table<E, K, V> {
  *
  * Like every key, a derived table is the whole definition of what it answers, so equal tables are one table.
  */
-interface EachTable<E, K : Any, S : Any, V : Any> : Table<E, K, V> {
+interface EachTable<in E, K : Any, S : Any, V : Any> : Table<E, K, V> {
     val source: Table<E, K, S>
 
     /**
@@ -128,7 +128,7 @@ data class RowOf<E, K : Any, S : Any, V : Any>(
  * have changed, so its rows are known when anything reads them. [entries] therefore reads no index, except the rows of
  * its [source] when that is an index too: an index over an index resolves after it.
  */
-interface IndexTable<E, SK : Any, S : Any, K : Any, V : Any> : Table<E, K, Map<SK, V>> {
+interface IndexTable<in E, SK : Any, S : Any, K : Any, V : Any> : Table<E, K, Map<SK, V>> {
     val source: Table<E, SK, S>
 
     /** The keys the source row under [key] files under, each with what it files there. Reads no index but its source. */

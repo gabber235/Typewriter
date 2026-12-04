@@ -39,6 +39,11 @@ import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
+import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.Evaluate
+import com.typewritermc.formula.values.FormulaSite
+import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -47,12 +52,7 @@ import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.checking.RealmCheckRuntime
-import com.typewritermc.realm.formula.CheckFormula
 import com.typewritermc.realm.formula.DynamicOf
-import com.typewritermc.realm.formula.Evaluate
-import com.typewritermc.realm.formula.FormulaSite
-import com.typewritermc.realm.formula.FormulasOf
-import com.typewritermc.realm.formula.RealmEvaluationEnvironment
 import com.typewritermc.realm.operation.prepare
 import com.typewritermc.realm.operation.preview
 import com.typewritermc.realm.operation.shouldBePrepared
@@ -551,7 +551,7 @@ class FormulaReads internal constructor(
     ): Any? =
         realm.views.unobservedPin { pinned ->
             with(pinned.reads) {
-                val environment = RealmEvaluationEnvironment(this)
+                val environment = SourceEvaluationEnvironment(this)
                 val evaluated = read(Evaluate(siteOf(resource)))
                 val value = (evaluated as? Evaluation.Value)?.value
                 if (evaluated !is Evaluation.Value) throw AssertionError("${resource.value} gave $evaluated, not a value.")
@@ -559,8 +559,14 @@ class FormulaReads internal constructor(
             }
         }
 
-    /** What evaluating [resource] gave: its exported value, or the value its one formula computes. */
-    fun evaluation(resource: ResourceId): Evaluation<Any?> = realm.readNow(Evaluate(realm.evaluationSite(resource)))
+    /**
+     * What evaluating [resource] gave: its exported value, or the value its one formula computes, with the [context]
+     * values a reader that can fill its context gives, as an engine does; the realm itself gives none.
+     */
+    fun evaluation(
+        resource: ResourceId,
+        context: Map<String, Any?> = emptyMap(),
+    ): Evaluation<Any?> = realm.readNow(Evaluate(realm.evaluationSite(resource), context))
 
     /** Where the formula [source] stored on [resource] sits, and the value it computes. */
     fun site(

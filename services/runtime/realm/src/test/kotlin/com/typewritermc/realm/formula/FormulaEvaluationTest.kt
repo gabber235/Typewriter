@@ -195,6 +195,15 @@ val FormulaEvaluationTest by testSuite {
         }
     }
 
+    test("a formula whose context the realm cannot fill evaluates with the context values a reader gives, apart per value") {
+        val page = setup("evaluate-context") { formulaPage { contextual("chained", "chain + 1") } }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            formulas.evaluation(demo.named("chained"), context = mapOf("chain" to 4)) shouldBe Evaluation.Value(5)
+            formulas.evaluation(demo.named("chained"), context = mapOf("chain" to 9)) shouldBe Evaluation.Value(10)
+            formulas.evaluation(demo.named("chained")) shouldBe Evaluation.NotEvaluated
+        }
+    }
+
     test("a Definition of Type gives a name usable as a type and a constructor, and others read its fields") {
         val page =
             setup("evaluate-custom-type") {
