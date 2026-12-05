@@ -58,7 +58,7 @@ class ResourceGraphContentGateway(
         decoded.forEach { it.requireAccepted(published, relations) }
         val assembled = CompiledResourceGraph.assemble(decoded, relations, published, publishedBindings)
         graph = assembled
-        applied(AdmittedPublication(assembled, published, publishedBindings, declared))
+        applied(AdmittedPublication(content.descriptor.publication, assembled, published, publishedBindings, declared))
     }
 
     private fun LoadedCompiledArtifact.decodedFacts(): RuntimeCompilationFacts {
@@ -81,10 +81,11 @@ class ResourceGraphContentGateway(
 }
 
 /**
- * One publication the gateway admitted: its compiled [graph], the [catalog] with the [contentTypes] it declares, and the
- * [bindings] over that catalog.
+ * One publication the gateway admitted: its id ([publication]), its compiled [graph], the [catalog] with the
+ * [contentTypes] it declares, and the [bindings] over that catalog.
  */
 class AdmittedPublication(
+    val publication: PublicationId,
     val graph: CompiledResourceGraph,
     val catalog: CheckedCatalog,
     val bindings: NativeBindingRegistry,

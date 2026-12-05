@@ -3,6 +3,7 @@ package com.typewritermc.engine.runtime
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.events.Chains
 import com.typewritermc.engine.events.DemandGrace
+import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
@@ -27,6 +28,7 @@ import org.koin.dsl.binds
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import skirout.editor.v1.type_catalog.PublicationId
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,6 +54,15 @@ internal class EngineWiring(
 
     /** The event runtime of this deployment, which each applied publication is handed to. */
     val events: EventRuntime get() = application.koin.get()
+
+    /** Makes [content], compiled from [publication], what the event runtime runs, then reports it as applied. */
+    fun apply(
+        publication: PublicationId,
+        content: EngineContent,
+    ) {
+        events.publish(content)
+        application.koin.get<AppliedPublication>().applied(publication)
+    }
 
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
@@ -94,6 +105,7 @@ private fun engineCoreModule(
         )
     } onClose { it?.close() } binds arrayOf(Sessions::class, Holding::class)
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
+    single { AppliedPublication() }
     single { Chains(context.host.work, get(), getOrNull()) } onClose { it?.close() }
     single(createdAtStart = true) {
         EventRuntime(

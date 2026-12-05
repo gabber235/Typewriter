@@ -15,6 +15,8 @@ import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.testing.OnlineSet
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
@@ -40,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.koin.dsl.module
+import skirout.editor.v1.type_catalog.PublicationId
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
@@ -162,5 +165,31 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         } finally {
             scope.cancel()
         }
+    }
+
+    test("the publication the engine runs is heard by an observer that starts late, and each one applied after") {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        EngineWiring(
+            wiredDeploymentContext(),
+            scope,
+            module {
+                single<SessionTimings> { SessionHarness.SHORT }
+                single<OnlineSessions> { OnlineSet() }
+            },
+        ).use { engine ->
+            val first = PublicationId(value = "publication:1")
+            val second = PublicationId(value = "publication:2")
+            engine.apply(first, FormulaPublication(saidEntry("greeting")).content())
+
+            val applied =
+                engine.application.koin
+                    .get<AppliedPublication>()
+                    .publication
+            applied.value shouldBe first
+
+            engine.apply(second, FormulaPublication(saidEntry("farewell")).content())
+            applied.value shouldBe second
+        }
+        scope.cancel()
     }
 }

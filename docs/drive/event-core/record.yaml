@@ -396,8 +396,14 @@ slices:
       loaded rule is proven by outcome (a protagonist opened with another gets no rows until both caught up), not by run
       counts. Later item: LeaseClaim.landed stays Expired after a second expiry under one claim, so a second write back
       fires no new SessionArrived (needs a life counter in Leases).
-      Remaining: goal 7 (applied publication observable), goal 8 (exports follow bind).
-    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, commits 9778e4788a and 0db3ba35c9]
+      Goal 7 built. AppliedPublication, one per deployment in its Koin, holds the publication the event runtime runs as a
+      StateFlow (null before the first), so an engine part such as the playtest bridge hears the current one however late
+      it starts observing. EngineWiring.apply(publication, content) publishes into the event runtime and then reports it;
+      AdmittedPublication carries its publication id. Lead decision: the observable lives in the engine's Koin, not on the
+      loader's StagedHostedRuntime, because the host side consumer (580's AppliedPublication part with its Plugin) is an
+      engine part of the engine kind.
+      Remaining: goal 8 (exports follow bind).
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask

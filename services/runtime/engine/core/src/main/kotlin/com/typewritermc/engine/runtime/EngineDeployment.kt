@@ -94,7 +94,7 @@ class EngineDeployment(
                             assembly.bindings,
                             assembly.relations,
                         ) { admitted ->
-                            engine.events.publish(CompiledContent(admitted.graph, admitted.values(formulas)))
+                            engine.apply(admitted.publication, CompiledContent(admitted.graph, admitted.values(formulas)))
                         },
                     contentDelivery = MessagingEngineContentDelivery(context.host, context.identity.realmId, deploymentScope),
                 )
