@@ -1,0 +1,118 @@
+package com.typewritermc.engine.values
+
+import com.typewritermc.authoring.Availability
+import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.check.CatalogType
+import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.UntrackedEnvironment
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ValueReads
+import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.storedAt
+import com.typewritermc.formula.values.valuePrefix
+import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Session
+import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.catalog.CheckedType
+import com.typewritermc.types.catalog.completeTypeOf
+import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
+
+/**
+ * What the engine graph reads: the content this engine applied and the sessions it holds. As a [ValueSource] it gives
+ * the shared value queries the applied publication's records, so an entry value is read, and a formula evaluated, by
+ * the same queries the realm runs.
+ */
+data class EngineState(
+    val content: EngineContent,
+    val held: Set<Session>,
+) : ValueSource {
+    override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
+
+    override fun values(reads: QueryReads<ValueSource>): ValueReads = EngineValueReads(reads)
+}
+
+/** The applied content, which changes with each publication. */
+internal data object AppliedContent : InputKey<EngineState, EngineContent> {
+    override fun read(environment: EngineState): EngineContent = environment.content
+}
+
+/** The subjects this engine holds: each session it claims and each protagonist of one. */
+internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
+    override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
+}
+
+/** The whole stored record of [resource] in the applied publication, or null when it holds none. */
+internal data class PublishedRecord(
+    val resource: ResourceId,
+) : InputKey<EngineState, AuthoringRecord?> {
+    override fun read(environment: EngineState): AuthoringRecord? = environment.records[resource]
+}
+
+/** The content types the applied publication declares: the catalog every value is read in changes only with them. */
+internal data object ContentTypes : InputKey<EngineState, List<TypeDefinition>> {
+    override fun read(environment: EngineState): List<TypeDefinition> =
+        environment.content.values
+            ?.contentTypes
+            .orEmpty()
+}
+
+/**
+ * The engine's answers to the shared value queries, built per query run: records through [PublishedRecord], values
+ * through the rows of [RecordValues] under their location, and the catalog through [ContentTypes], so each answer is a
+ * tracked read of the applied publication. Every name a published formula holds is stored as a reference, so a name
+ * that has none names nothing.
+ */
+private class EngineValueReads(
+    private val reads: QueryReads<ValueSource>,
+) : ValueReads {
+    @OptIn(UntrackedEnvironment::class)
+    private val published: PublishedValues
+        get() = (reads.environment as EngineState).content.values ?: throw FormulaReadException("No publication is applied.")
+
+    override val catalog: CheckedCatalog
+        get() {
+            reads.read(ContentTypes)
+            return published.catalog
+        }
+
+    override val bindings: NativeBindingRegistry
+        get() {
+            reads.read(ContentTypes)
+            return published.bindings
+        }
+
+    override val functions: Map<String, List<FormulaFunction>> get() = published.formulas.functions
+
+    override val typeNames: Map<String, List<CatalogType>> get() = published.formulas.typeNames
+
+    override val typeExtensions: Set<ExtensionName> get() = published.formulas.typeExtensions
+
+    override fun record(resource: ResourceId): AuthoringRecord? = reads.read(PublishedRecord(resource))
+
+    override fun value(at: ValueLocation): Availability<DataValue> {
+        reads.follow(RecordValues, at.valuePrefix)
+        val stored =
+            published.records[at.resource]
+                ?.storedAt(at.resource, at.path, catalog)
+                ?.second
+        return if (stored == null || stored == DataValue.UNFILLED) Availability.Unavailable(listOf(at)) else Availability.Available(stored)
+    }
+
+    override fun resourceType(resource: ResourceId): CheckedType? =
+        record(resource)?.let { catalog.completeTypeOf(resource, it.configuration) }
+
+    override fun names(
+        at: ValueLocation,
+        name: String,
+    ): List<ResourceId> = emptyList()
+
+    override fun export(resource: ResourceId): ValueLocation? = null
+}

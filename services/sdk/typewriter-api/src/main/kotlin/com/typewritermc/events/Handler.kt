@@ -3,6 +3,7 @@ package com.typewritermc.events
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
@@ -148,6 +149,7 @@ interface AfterHandler<E : Event> : HandlerPlan<E> {
  * carries.
  */
 class Candidate<out E : Entry>(
+    override val resource: ResourceId,
     override val entry: E,
     val priority: Int,
     override val subject: Identity?,

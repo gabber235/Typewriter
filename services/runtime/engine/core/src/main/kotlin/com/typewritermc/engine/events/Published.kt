@@ -1,13 +1,10 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
+import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
-import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.reflect.KClass
 
 /**
@@ -24,13 +21,12 @@ class PublishedEntry<out E : Entry>(
 )
 
 /**
- * The content an engine runs, as its event runtime reads it: the published entries, whom each applies to, and the entry
- * reader every scope of them reads through. Every answer is an inline read of the publication it belongs to, so a
- * verdict decides on one publication however a hot publish races it.
+ * The content an engine runs, as its event runtime reads it: the published entries, whom each applies to, and the
+ * values the engine graph reads entry values from.
  */
 interface EngineContent {
-    /** The entry reader of this publication. */
-    val reader: EntryReader
+    /** The values of this publication, which the engine graph reads entry values and formulas from; null for none. */
+    val values: PublishedValues? get() = null
 
     /** The published entries of [type]; with [about], only those about that event. */
     fun <E : Entry> entries(
@@ -54,8 +50,6 @@ interface EngineContent {
         /** No content: what an engine runs before its first publication. */
         val EMPTY: EngineContent =
             object : EngineContent {
-                override val reader: EntryReader = Unpublished
-
                 override fun <E : Entry> entries(
                     type: KClass<E>,
                     about: KClass<out Event>?,
@@ -69,22 +63,4 @@ interface EngineContent {
                 ): Boolean = false
             }
     }
-}
-
-/** The entry reader before the first publication, which has no entries it could read. */
-private object Unpublished : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Any? = error("${scope.entry.name} is read before any publication.")
-
-    override fun has(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Boolean = error("${scope.entry.name} is read before any publication.")
-
-    override fun items(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): List<ItemId> = error("${scope.entry.name} is read before any publication.")
 }

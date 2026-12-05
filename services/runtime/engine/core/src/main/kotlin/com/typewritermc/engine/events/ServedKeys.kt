@@ -1,6 +1,9 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.values.AppliedContent
+import com.typewritermc.engine.values.EngineState
+import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
@@ -11,25 +14,8 @@ import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.Session
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
-
-/** What the engine graph reads: the content this engine applied and the sessions it holds. */
-data class EngineState(
-    val content: EngineContent,
-    val held: Set<Session>,
-)
-
-/** The applied content, which changes with each publication. */
-internal data object AppliedContent : InputKey<EngineState, EngineContent> {
-    override fun read(environment: EngineState): EngineContent = environment.content
-}
-
-/** The subjects this engine holds: each session it claims and each protagonist of one. */
-internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
-    override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
-}
 
 /**
  * That [source] is served [key]. Its value never changes: a read of it is what demands the key, so the source is told

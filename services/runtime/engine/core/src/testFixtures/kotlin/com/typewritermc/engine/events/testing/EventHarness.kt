@@ -9,8 +9,6 @@ import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EnginePart
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
@@ -34,8 +32,6 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.ValuePath
 import java.util.Collections
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
@@ -131,12 +127,10 @@ private class TestHolding(
     }
 }
 
-/** Published entries in memory, each applying where its predicate in [appliesTo] holds, read as written. */
+/** Published entries in memory, each applying where its predicate in [appliesTo] holds. */
 private class TestContent(
     private val published: List<PublishedEntry<*>>,
 ) : EngineContent {
-    override val reader: EntryReader = WrittenOnly
-
     @Suppress("UNCHECKED_CAST")
     override fun <E : Entry> entries(
         type: KClass<E>,
@@ -159,24 +153,6 @@ private class TestContent(
 
 /** Who each test entry applies to, by entry, set through [published]. */
 private val appliesTo = Collections.synchronizedMap(java.util.WeakHashMap<PublishedEntry<*>, (Protagonist) -> Boolean>())
-
-/** Reads nothing: the runtime tests read no entry values. */
-private object WrittenOnly : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Any? = error("The event runtime tests read no entry values.")
-
-    override fun has(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Boolean = error("The event runtime tests read no entry values.")
-
-    override fun items(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): List<ItemId> = error("The event runtime tests read no entry values.")
-}
 
 /** [entry] as published on a page of [priority], about [about], in a book that applies where [appliesTo] holds. */
 fun <E : Entry> published(

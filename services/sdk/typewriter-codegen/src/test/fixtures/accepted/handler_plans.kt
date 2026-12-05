@@ -194,7 +194,7 @@ private val written =
             }.first
     }
 
-private fun <E : Entry> candidate(entry: E) = Candidate(entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written)
+private fun <E : Entry> candidate(entry: E) = Candidate(ResourceId("entry"), entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written)
 
 private fun <T> runSuspending(block: suspend () -> T) {
     block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
@@ -261,7 +261,7 @@ fun main(args: Array<String>) {
             )
         check(candidate(vault).greeting == "welcome") { "a candidate reads its entry's field" }
         check(candidate(vault).spoken.minLines == 2) { "a candidate reads a field of a nested record" }
-        val event = TriggeredEvent(vault, steve, Context.EMPTY)
+        val event = TriggeredEvent(ResourceId("vault"), vault, steve, Context.EMPTY)
         val triggered = Triggered(event, written)
         val shouted = mutableListOf<String>()
         val shouts =

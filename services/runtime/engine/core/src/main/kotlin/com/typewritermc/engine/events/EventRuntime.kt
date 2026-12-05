@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -22,10 +23,7 @@ import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
 import com.typewritermc.formula.graph.DemandListener
-import com.typewritermc.formula.graph.GraphDemand
-import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
-import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.identity.Identity
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
@@ -83,15 +81,9 @@ class EventRuntime(
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = HashMap<Source<*, *>, Served>()
 
-    @Volatile
-    private var state = EngineState(EngineContent.EMPTY, holding.held)
-    private val content: EngineContent get() = state.content
-
-    private val graph =
-        TrackedGraph(
-            state,
-            demand = GraphDemand(grace.grace, DemandListener(::demandChanged), forgets = true, time = grace.time),
-        )
+    /** The engine graph this runtime reads entries, values and its sources' keys from. */
+    val graph = EngineGraph(holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
+    private val content: EngineContent get() = graph.state.content
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
@@ -101,7 +93,7 @@ class EventRuntime(
     private val observers = keys.map(graph::observe)
     private val following: Job =
         scope.launch {
-            holding.heldChanges.collect { held -> change(state.copy(held = held), HeldSubjects) }
+            holding.heldChanges.collect { held -> change { graph.hold(held) } }
         }
     private val expiring: Job =
         scope.launch {
@@ -113,21 +105,16 @@ class EventRuntime(
             }
         }
 
-    /** Makes [published] the content every following occurrence sees, and finds each source's keys again. */
-    fun publish(published: EngineContent) = change(state.copy(content = published), AppliedContent)
+    /**
+     * Makes [published] the content every following occurrence sees, in one advance of the engine graph, and finds each
+     * source's keys again.
+     */
+    fun publish(published: EngineContent) = change { graph.publish(published) }
 
     @Synchronized
-    private fun change(
-        next: EngineState,
-        changed: InputKey<EngineState, *>,
-    ) {
-        state = next
-        // The graph's step counts go to no recorder yet; the engine reports handler times, not graph steps.
-        GraphWork.counted(record = {}) { work ->
-            graph.advance(next, setOf(changed), work)
-            val reads = graph.pin(work)
-            keys.forEach { reads.read(it) }
-        }
+    private fun change(advance: () -> Unit) {
+        advance()
+        keys.forEach(graph::read)
     }
 
     /**
@@ -374,7 +361,7 @@ class EventRuntime(
         return published
             .entries(param.entry, about)
             .filter { (!param.ofSubscription || it.entry == subscription) && published.applies(it, subject) }
-            .map { Candidate(it.entry, it.priority, subject, context, published.reader) }
+            .map { Candidate(it.id, it.entry, it.priority, subject, context, graph.reader) }
     }
 
     /** Every combination of resolved parameters for [subject]: one run per candidate, none when a required one is missing. */
@@ -426,7 +413,7 @@ class EventRuntime(
             }
 
             is Param.Triggered -> {
-                (event as? TriggeredEvent<*>)?.let { Triggered(it, published.reader) }
+                (event as? TriggeredEvent<*>)?.let { Triggered(it, graph.reader) }
             }
 
             is Param.Origin -> {

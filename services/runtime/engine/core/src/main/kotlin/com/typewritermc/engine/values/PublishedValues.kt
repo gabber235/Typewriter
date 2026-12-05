@@ -1,0 +1,25 @@
+package com.typewritermc.engine.values
+
+import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.catalog.CheckedCatalog
+import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.kernel.v1.resource_id.ResourceId
+
+/**
+ * The values of one applied publication, as the engine graph reads them: each resource's stored [records], the [catalog]
+ * with the [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
+ */
+class PublishedValues(
+    val records: Map<ResourceId, AuthoringRecord>,
+    val catalog: CheckedCatalog,
+    val bindings: NativeBindingRegistry,
+    val formulas: EngineFormulas,
+    val contentTypes: List<TypeDefinition>,
+)
+
+/** A value of an entry could not be read: it is not published, its formula has problems, or its evaluation failed. */
+class FormulaReadException(
+    message: String,
+    cause: Throwable? = null,
+) : IllegalStateException(message, cause)

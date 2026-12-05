@@ -340,15 +340,28 @@ slices:
       listener tells the source opened keys at once and closed keys after the grace (DemandGrace, 10 s by default, lead
       decision matching the Minecraft vacancy; the runtime expires once per grace). EntriesOf and AppliesTo are graph
       queries, so goal 4 swaps their inside for value rows and book conditions without touching the runtime.
-      Lead decision for goal 4, not yet built: an entry scope carries its entry's resource identity (EntryScope.resource,
-      set on Candidate and TriggeredEvent), since a decoded entry has no id and a scope that outlives its publication
-      must read the next one; a resource compiled in several instance contexts is read at its root context, as 580 did.
-      Remaining: goal 4 (engine ValueSource over the applied records, one EntryReader over the graph, inline in
-      handlers and tracked in derives, not loaded rows with one load round, engine formulas through Evaluate, hot
-      publish as one advance over changed rows, and EngineState joined into the one engine graph), goal 5 (book
-      conditions per held protagonist, Triggerable and fire, SequenceTriggers into engine core), goal 6 (session
-      presence rows, HoldersOf, Online, the three session events), goal 7 (applied publication observable).
-    evidence: [EngineWiringTest, SourceKeysTest grace cases, commits 9778e4788a and 0db3ba35c9]
+      Goal 4 built. The engine graph is EngineGraph, one TrackedGraph<EngineState> per deployment (forgets = true)
+      that the event runtime's ServedKeys queries and the value queries share. EngineState is the engine ValueSource:
+      the applied records as RecordValues rows, the catalog behind a ContentTypes input, whole records behind
+      PublishedRecord. EntryValueReader is the one EntryReader: a value is read at the scope's resource and path
+      through StoredAt (a cutoff query) and, for a Var, through Evaluate(at, context) with the scope's subject as
+      protagonist and each other context parameter the record of its type from the scope's context. A publish is one
+      advance over AppliedContent, ContentTypes and the rows of each record that differ (valueChanges). Lead decisions:
+      an entry scope carries its entry's resource identity (EntryScope.resource on Candidate and TriggeredEvent), since
+      a decoded entry has no id and a scope that outlives its publication reads the one applied now; a resource
+      compiled in several instance contexts is read at its root context, as 580 did; engine core depends on :formula
+      (api) for the shared value queries; a handler reads values inline (nothing stored, retried at the newest
+      revision when overtaken) and facts (FormulasOf, CheckFormula) pinned, so a publication checks each formula once;
+      EngineContent drops its reader and carries PublishedValues (records, catalog, bindings, formulas, content
+      types), which the content gateway hands over as an AdmittedPublication; CompiledContent is the applied content
+      over a CompiledResourceGraph. Open questions for the maintainer: exports (the engine cannot run authoring hooks
+      such as DefinitionDynamic, so a formula naming a Definition has no export location until the compiled facts carry
+      one; EngineValueReads.names and export answer nothing until then), and the not loaded row state (published
+      content arrives whole, so nothing produces an unloaded row before stored data exists in node 6).
+      Remaining: goal 5 (book conditions per held protagonist, Triggerable and fire, SequenceTriggers into engine
+      core), goal 6 (session presence rows, HoldersOf, Online, the three session events), goal 7 (applied publication
+      observable).
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
