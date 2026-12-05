@@ -2,6 +2,7 @@ package com.typewritermc.extensions.basic.events
 
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.TypewriterType
 
@@ -33,6 +34,34 @@ data class BlockBreak(
     val player: Protagonist,
     val material: String,
 ) : CancelableEvent
+
+/**
+ * One server tick, emitted for [subscription] each time its interval comes round, counted from the tick the subscription
+ * went live ([TickSchedule]). A tick has no subject, so a handler asking
+ * for a protagonist runs once per player online on this server; it takes only after handlers.
+ *
+ * ```kotlin
+ * @Handler
+ * fun Tick<EveryTick>.animate(protagonist: Protagonist, chat: HasChat) = ...
+ * ```
+ */
+data class Tick<S : TickSubscription>(
+    override val subscription: S,
+) : SubscribedEvent<S>
+
+/**
+ * A subscription of [Tick]: a Kotlin object for a handler written in code, or an entry type for content (one
+ * subscription per published entry). The Paper source fires each once every [interval] ticks from the tick it went live.
+ */
+interface TickSubscription {
+    /** How many server ticks lie between two ticks of this subscription; below 1 counts as 1. */
+    val interval: Int
+}
+
+/** Every server tick. */
+data object EveryTick : TickSubscription {
+    override val interval: Int = 1
+}
 
 const val PLAYER_JOIN_TYPE_ID = "12c1bb17453f4be0a31bad22de504af0"
 const val PLAYER_QUIT_TYPE_ID = "92855432174a4bdeb03255ebd570210e"
