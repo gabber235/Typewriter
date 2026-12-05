@@ -29,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Logger
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
@@ -363,21 +364,50 @@ class Leases<H : Comparable<H>, V>(
      */
     val claims: StateFlow<Map<String, LeaseClaim<V>>> = claimsNow.asStateFlow()
 
+    private val claimObservers = CopyOnWriteArrayList<() -> Unit>()
+
+    /**
+     * Calls [changed] after each change of [claims], on the thread that made it and before that thread goes on: a
+     * [claim] or [release] on the caller's, a landed write or a loss on the write's. [changed] reads [claims] itself;
+     * it runs outside this holder's maps, so it may call back in. Until the returned handle closes.
+     */
+    fun observeClaims(changed: () -> Unit): AutoCloseable {
+        claimObservers += changed
+        return AutoCloseable { claimObservers -= changed }
+    }
+
+    private fun claimsChanged() = claimObservers.forEach { it() }
+
     /**
      * Keeps exactly the keys [wanted] names claimed: a key added is claimed as of its instant, a key whose instant
      * changed is claimed again, and a key removed is released, each call in its key's context. Returns only when
      * cancelled; cancelling it leaves the keys as they are, as [close] does.
      */
     suspend fun keep(wanted: Flow<Map<String, Wanted<V>>>): Nothing {
-        var kept = emptyMap<String, Wanted<V>>()
-        wanted.collect { current ->
+        val keeping = keeping()
+        wanted.collect(keeping::want)
+        awaitCancellation()
+    }
+
+    /**
+     * Keeps exactly the keys each [Keeping.want] names claimed, as [keep] does, on the caller's thread: a key it adds is
+     * in [claims] before it returns, so a caller that changes what it wants and then reads [claims] finds the change.
+     */
+    fun keeping(): Keeping = Keeping()
+
+    /** The keys a holder wants kept, changed one whole set at a time ([keeping]). */
+    inner class Keeping internal constructor() {
+        private var kept = emptyMap<String, Wanted<V>>()
+
+        /** Keeps exactly [current] claimed: a key added is claimed, one whose instant changed claimed again, one removed released. */
+        @Synchronized
+        fun want(current: Map<String, Wanted<V>>) {
             (kept - current.keys).forEach { (key, previous) -> release(key, previous.context) }
             current.forEach { (key, wants) ->
                 if (kept[key]?.claimed != wants.claimed) claim(key, wants.claimed, wants.context, wants.value)
             }
             kept = current
         }
-        awaitCancellation()
     }
 
     /**
@@ -407,6 +437,7 @@ class Leases<H : Comparable<H>, V>(
                 slot.claim = claim
                 claimsNow.update { it + (key to LeaseClaim(claimed, landed = null, lives = 0)) }
             }
+        claimsChanged()
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
@@ -447,6 +478,7 @@ class Leases<H : Comparable<H>, V>(
                 slot.claim = null
                 claimsNow.update { it - key }
             }
+        claimsChanged()
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
                 slot.refresher?.cancelAndJoin()
@@ -551,6 +583,7 @@ class Leases<H : Comparable<H>, V>(
                 claims + (key to current.copy(landed = found, lives = current.lives + 1))
             }
         }
+        claimsChanged()
     }
 
     /** Writes [claim] under [key] until it holds the key, a newer claim holds it, or a newer call on the key came. */
@@ -765,6 +798,7 @@ class Leases<H : Comparable<H>, V>(
             if (current.claim === claim) claimsNow.update { it - key }
             current
         }
+        claimsChanged()
     }
 
     private class Slot<H : Comparable<H>, V> {

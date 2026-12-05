@@ -101,7 +101,6 @@ private fun engineCoreModule(
                     openTelemetry = context.host.openTelemetry,
                 ),
             online = get(),
-            parent = scope,
         )
     } onClose { it?.close() } binds arrayOf(Sessions::class, Holding::class)
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.

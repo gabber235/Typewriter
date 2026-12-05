@@ -7,6 +7,7 @@ import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.session.sessionKey
 import com.typewritermc.engine.session.sessionLeaseStore
+import com.typewritermc.events.EnginePart
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
@@ -56,6 +57,7 @@ class SessionHarness(
     private val bucket = SessionsBucket.name(realm)
     private val keepers = mutableListOf<SessionKeeper>()
     private val logs = mutableListOf<SessionEventLog>()
+    private val ticked = mutableListOf<TickedEvents>()
 
     /** A Minecraft player's session, of a protagonist whose session id is its UUID. */
     fun player(): Session {
@@ -94,7 +96,7 @@ class SessionHarness(
                 parent = store.scope,
                 clock = store.clock(),
             )
-        return SessionKeeper(Engine(EngineId(id)), leases, online, store.scope, store.clock()).also(keepers::add)
+        return SessionKeeper(Engine(EngineId(id)), leases, online, store.clock()).also(keepers::add)
     }
 
     /**
@@ -105,6 +107,15 @@ class SessionHarness(
         engine: HarnessEngine,
         grace: Duration = DEMAND_GRACE,
     ): SessionEventLog = SessionEventLog(engine, store.scope, grace, store.time).also(logs::add)
+
+    /**
+     * Runs an event runtime with ticks over [engine]'s keeper with [parts], as a Paper deployment does: a chain parks
+     * until the test ends a tick.
+     */
+    fun ticked(
+        engine: HarnessEngine,
+        vararg parts: EnginePart,
+    ): TickedEvents = TickedEvents(engine, store.scope, DEMAND_GRACE, store.time, parts.toList()).also(ticked::add)
 
     /** Stops [engine] and its [log] as a reload does: every write stops and the keys stay. */
     fun stop(
@@ -164,6 +175,7 @@ class SessionHarness(
 
     override fun close() {
         logs.forEach { it.close() }
+        ticked.forEach { it.close() }
         keepers.forEach { it.close() }
         store.close()
     }

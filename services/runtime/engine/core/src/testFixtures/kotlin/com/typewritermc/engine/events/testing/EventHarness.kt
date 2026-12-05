@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -158,7 +159,13 @@ private class TestHolding(
     private val reports = Channel<PresenceChange>(Channel.UNLIMITED)
     private val applied = Channel<Unit>(Channel.UNLIMITED)
     override val claims: Map<Session, SessionClaim> get() = state.value
-    override val claimChanges: StateFlow<Map<Session, SessionClaim>> = state
+    private val observers = CopyOnWriteArrayList<() -> Unit>()
+
+    override fun observeClaims(changed: () -> Unit): AutoCloseable {
+        observers += changed
+        return AutoCloseable { observers -= changed }
+    }
+
     var following: StateFlow<Set<Protagonist>> = MutableStateFlow(emptySet())
         private set
 
@@ -180,6 +187,7 @@ private class TestHolding(
 
     fun change(by: (Set<Session>) -> Set<Session>) {
         state.value = by(state.value.keys).associateWith { state.value[it] ?: FIRST_WRITE }
+        observers.forEach { it() }
     }
 
     private companion object {

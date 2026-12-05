@@ -21,6 +21,7 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerEvent
 import org.bukkit.plugin.Plugin
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Logger
@@ -38,11 +39,14 @@ import org.bukkit.event.Event as BukkitEvent
  *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
  * ```
  *
- * Registration happens on the main thread, so it orders before any later Paper event.
+ * Registration happens on the main thread, so it orders before any later Paper event. Closing unregisters every
+ * listener this made that is still registered.
  */
 class PaperEvents(
     private val plugin: Plugin,
-) {
+) : AutoCloseable {
+    private val listeners = ConcurrentHashMap.newKeySet<Listener>()
+
     /**
      * Calls [handle] for every [type] event Paper raises at [priority], skipping one already cancelled when
      * [ignoreCancelled], until the returned handle closes.
@@ -54,6 +58,7 @@ class PaperEvents(
         handle: (B) -> Unit,
     ): AutoCloseable {
         val listener = object : Listener {}
+        listeners += listener
         onMain {
             plugin.server.pluginManager.registerEvent(
                 type.java,
@@ -64,15 +69,26 @@ class PaperEvents(
                 ignoreCancelled,
             )
         }
-        return AutoCloseable { onMain { HandlerList.unregisterAll(listener) } }
+        return AutoCloseable {
+            listeners -= listener
+            onMain { HandlerList.unregisterAll(listener) }
+        }
+    }
+
+    override fun close() {
+        val registered = listeners.toList()
+        listeners.clear()
+        onMain { registered.forEach(HandlerList::unregisterAll) }
     }
 
     /**
      * The source of [event] from Paper's [type]: each [type] event of a [player] whose protagonist the source serves is
      * converted by [convert], which returns null when it does not apply, and decided with the player's session as its
      * origin. A deny cancels a cancellable Paper event; [apply] applies anything else of the outcome, such as a change.
-     * A Paper event already cancelled before Typewriter's listener is skipped. The listener lives as long as the
-     * source is open; while it serves no protagonist it converts nothing.
+     * A Paper event already cancelled before Typewriter's listener is skipped. The listener registers when the source
+     * is made and lives until [close], because Paper fixes the listeners of an event when it raises it: a source the
+     * engine opens while Paper raises a join, for the session that join claimed, still converts that join. While the
+     * source is closed or serves no protagonist it converts nothing.
      */
     fun <B : BukkitEvent, E : TypewriterEvent> source(
         type: KClass<B>,
@@ -113,29 +129,34 @@ class PaperEvents(
     ) {
         private val warnedUncancellable = AtomicBoolean()
 
-        fun open(sink: Sink<E>): Serving<Unit> {
-            // Changed by the engine as demand changes and read on Paper's threads; each change replaces the whole set.
-            val served = AtomicReference<Set<Identity?>>(emptySet())
-            val listening =
-                listen(type, priority) { raised ->
-                    val cause = raised.player() ?: return@listen
-                    val subject = cause.protagonist
-                    if (subject !in served.get()) return@listen
-                    val occurrence = raised.convert() ?: return@listen
-                    sink.decide(occurrence, cause.eventOrigin) { outcome ->
-                        if (outcome is Outcome.Denied) raised.cancel()
-                        raised.apply(outcome)
-                    }
+        /** The sink of the open source and the protagonists it serves; changed by the engine, read on Paper's threads. */
+        private val serving = AtomicReference<OpenSource<E>?>(null)
+
+        init {
+            listen(type, priority) { raised ->
+                val open = serving.get() ?: return@listen
+                val cause = raised.player() ?: return@listen
+                if (cause.protagonist !in open.served) return@listen
+                val occurrence = raised.convert() ?: return@listen
+                open.sink.decide(occurrence, cause.eventOrigin) { outcome ->
+                    if (outcome is Outcome.Denied) raised.cancel()
+                    raised.apply(outcome)
                 }
+            }
+        }
+
+        fun open(sink: Sink<E>): Serving<Unit> {
+            serving.set(OpenSource(sink, emptySet()))
             return object : Serving<Unit> {
                 override fun changed(
                     opened: Set<EventKey<Unit>>,
                     closed: Set<EventKey<Unit>>,
                 ) {
-                    served.updateAndGet { it - closed.map(EventKey<Unit>::subject).toSet() + opened.map(EventKey<Unit>::subject) }
+                    val removed = closed.mapTo(hashSetOf<Identity?>(), EventKey<Unit>::subject)
+                    serving.updateAndGet { it?.copy(served = it.served - removed + opened.map(EventKey<Unit>::subject)) }
                 }
 
-                override fun close() = listening.close()
+                override fun close() = serving.set(null)
             }
         }
 
@@ -156,6 +177,12 @@ class PaperEvents(
         val logger: Logger = Logger.getLogger(PaperEvents::class.java.name)
     }
 }
+
+/** The sink of an open Paper event source with the protagonists it serves; each change replaces it whole. */
+private data class OpenSource<E : TypewriterEvent>(
+    val sink: Sink<E>,
+    val served: Set<Identity?>,
+)
 
 /** The live object of an online protagonist on this Paper: a player that can be messaged. */
 class PaperProtagonist(

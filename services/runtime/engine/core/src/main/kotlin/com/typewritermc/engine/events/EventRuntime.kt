@@ -105,19 +105,9 @@ class EventRuntime(
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
         }
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
-    private val following: Job =
-        scope.launch {
-            holding.claimChanges.collect { claims ->
-                change {
-                    val before = graph.state.claims
-                    // The claims the runtime started with come first; an unchanged set starts no revision.
-                    if (claims != before) {
-                        graph.hold(claims)
-                        sessions.claimed(before, claims)
-                    }
-                }
-            }
-        }
+
+    // A claim reaches the graph on the thread that made it, so the source events of the same platform event decide.
+    private val following: AutoCloseable = holding.observeClaims { change(::holdClaims) }
     private val reading: Job =
         scope.launch {
             holding.follow(presence.followed).collect { followed ->
@@ -134,6 +124,18 @@ class EventRuntime(
     init {
         // The sessions claimed before the runtime started arrive with it, as a reloaded engine takes its sessions over.
         change { sessions.claimed(emptyMap(), graph.state.claims) }
+        // A claim changed between the graph's start and the observing above arrives now.
+        change(::holdClaims)
+    }
+
+    /** Brings the graph to the claims the engine holds now; an unchanged set starts no revision. */
+    private fun holdClaims() {
+        val claims = holding.claims
+        val before = graph.state.claims
+        if (claims != before) {
+            graph.hold(claims)
+            sessions.claimed(before, claims)
+        }
     }
 
     private val expiring: Job =
@@ -189,7 +191,7 @@ class EventRuntime(
 
     @Synchronized
     override fun close() {
-        following.cancel()
+        following.close()
         reading.cancel()
         expiring.cancel()
         sessions.close()

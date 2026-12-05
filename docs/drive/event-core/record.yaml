@@ -488,10 +488,24 @@ slices:
       no tick and never hangs, since the tick is what it waits for. The bridge's WorkCounting maps a WorkKind.Parked
       item to parked work for its players (null subjects: every claimed player). Lead decision: parked entries live
       beside the counted ones, outside the watchdog's begin order, so the one watchdog keeps its oldest first rule.
-      Open for the maintainer: the build changes 580 made for Paper parts of extensions (the paper-api convention and
-      the playtest-bridge module with its game stack install), and how a Paper join event reaches handlers while the
-      session claim lands after PlayerJoinEvent (the hold gate drops it, so 580's GAME-E1 cannot pass as written).
-    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases]
+      Build changes (maintainer approved, 2026-12-05, as 580 made them, each its own commit): the paper-api convention
+      that engine-paper and every extension's Paper part compile against, and the playtest-bridge module that game
+      modules declare and the game stack alone installs into its Realm (GAME_REALM_HOST_BUILD beside the panel's).
+      Goal 2 (Paper sources). Lead decision: PaperEvents is the one helper a Paper source is written with (listen,
+      source, playerSource); a deny cancels a cancellable Paper event. Paper glue cannot be unit tested without Bukkit
+      and is proven by the game requirements.
+      Goal 3 (tick anchor). Lead decision: TickSchedule anchors a subscription at the last started tick (the tick
+      before the first one seen), so it fires one whole interval after the tick it went live, then every interval.
+      Decision claim-at-join (maintainer, 2026-12-05): a session is claimed at once at join, on the thread that changes
+      the online set, before any source of that platform event decides. OnlineSessions is a set whose changes the
+      keeper applies on the caller's thread (SessionSet, Leases.keeping); Paper's SessionListener reports the join at
+      LOWEST and the quit at MONITOR; the panel engine's presence and the conformance engine use the same set. The
+      graph lag was proven: with only the synchronous claim, the source had no key and the event was dropped, since
+      the runtime collected claims asynchronously. Holding.observeClaims (on Leases.observeClaims) now brings a claim
+      to the graph on the thread that made it. A Paper source registers its listener when it is made, since Paper
+      fixes an event's listeners when it raises it. To amend in the design records slice: live-data.md:349-358 and
+      engines.md:90.
+    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.

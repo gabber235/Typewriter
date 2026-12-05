@@ -15,15 +15,10 @@ import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.services.libs.communicator.kv.Wanted
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -59,9 +54,9 @@ data class SessionTimings(
  * this engine never refreshes it again. Closing stops every write and leaves the keys, so a reloaded engine takes over
  * the sessions it starts with and a crashed one lets them expire.
  *
- * The set may change on any thread; the keeper follows it on [parent], and the writes run on the dispatcher of the
- * [leases]' own scope, per session in the order the set changed.
- * A session added and removed again before the keeper saw the set is never written. Every write runs as work for the
+ * The set may change on any thread; the keeper claims and releases on the thread that changed it, before that thread
+ * goes on, so the session is held at once, and the writes run on the dispatcher of the [leases]' own scope, per session
+ * in the order the set changed. Every write runs as work for the
  * session's protagonist, so a write still in flight holds that player's ticks in a stepped game test and a failed one
  * is reported to it.
  */
@@ -69,7 +64,6 @@ class SessionKeeper(
     override val engine: Engine,
     private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
-    parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
 ) : Sessions,
     Holding,
@@ -77,14 +71,15 @@ class SessionKeeper(
     /** Every session the keeper was asked to keep, by its key, so a claimed key names its session. */
     private val known = ConcurrentHashMap<String, Session>()
 
-    private val keeping: Job =
-        parent.launch(start = CoroutineStart.UNDISPATCHED) {
-            leases.keep(
-                online.sessions.map { current ->
-                    current.entries.associate { (session, connected) ->
-                        known[session.key] = session
-                        session.key to session.wanted(connected)
-                    }
+    private val keeping = leases.keeping()
+
+    // Each change of the set is kept on the thread that made it, so a session is claimed before that thread goes on.
+    private val observing: AutoCloseable =
+        online.observe { current ->
+            keeping.want(
+                current.entries.associate { (session, connected) ->
+                    known[session.key] = session
+                    session.key to session.wanted(connected)
                 },
             )
         }
@@ -92,7 +87,7 @@ class SessionKeeper(
     /** The sessions this engine claims now, from the lease's holder half, as [Holding] reads them. */
     override val claims: Map<Session, SessionClaim> get() = sessionsOf(leases.claims.value)
 
-    override val claimChanges: Flow<Map<Session, SessionClaim>> = leases.claims.map(::sessionsOf).distinctUntilChanged()
+    override fun observeClaims(changed: () -> Unit): AutoCloseable = leases.observeClaims(changed)
 
     private fun sessionsOf(claims: Map<String, SessionClaim>): Map<Session, SessionClaim> =
         claims.entries.mapNotNull { (key, claim) -> known[key]?.let { it to claim } }.toMap(linkedMapOf())
@@ -140,7 +135,7 @@ class SessionKeeper(
 
     /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {
-        keeping.cancel()
+        observing.close()
         leases.close()
     }
 }

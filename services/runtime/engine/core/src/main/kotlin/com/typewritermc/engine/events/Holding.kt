@@ -23,8 +23,12 @@ interface Holding {
     /** The sessions this engine claims at this moment, each with what its claim's writes found. */
     val claims: Map<Session, SessionClaim>
 
-    /** [claims] now and after each change. */
-    val claimChanges: Flow<Map<Session, SessionClaim>>
+    /**
+     * Calls [changed] after each change of [claims], on the thread that made it and before that thread goes on, so a
+     * session claimed at a join is held before any source decides an event of the same platform event; [changed]
+     * reads [claims] itself, as a call may come for a change another call already saw. Until the returned handle closes.
+     */
+    fun observeClaims(changed: () -> Unit): AutoCloseable
 
     /**
      * Follows the sessions of each protagonist [protagonists] names at each moment: a protagonist added reports each of
