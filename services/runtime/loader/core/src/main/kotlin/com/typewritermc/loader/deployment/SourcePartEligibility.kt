@@ -180,7 +180,8 @@ object SourcePartEligibilityResolver {
             }
 
             is EngineExtensionSourcePart -> {
-                listOfNotNull(IneligibleReason.EngineMismatch(engine.id, sourcePart.resolved.id).takeIf { sourcePart.resolved.id != engine.id })
+                val required = sourcePart.resolved.id
+                listOfNotNull(IneligibleReason.EngineMismatch(engine.id, required).takeIf { required != engine.id })
             }
 
             is CapabilityExtensionSourcePart -> {

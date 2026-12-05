@@ -296,8 +296,11 @@ fun DeploymentSnapshot.engineCoverage(
         selection
             .selectedServices()
             .flatMap { service ->
-                eligibilityByPlacement(projectedRuntimes(selection, service), manifests, EnginePlugins.Reported(selection.pluginsOf(service)))
-                    .values
+                eligibilityByPlacement(
+                    projectedRuntimes(selection, service),
+                    manifests,
+                    EnginePlugins.Reported(selection.pluginsOf(service)),
+                ).values
                     .flatMap { it.values }
             }.filter { it.artifact in selected }
             .groupBy({ it.artifact to it.sourcePart }, { it.eligibility })
@@ -324,5 +327,9 @@ private fun List<Eligibility>.needs(): List<String>? {
     if (isEmpty() || any { it is Eligibility.Eligible }) return null
     val perEngine = map { (it as Eligibility.Ineligible).reasons }
     val ofItsKind = perEngine.any { reasons -> reasons.none { it is IneligibleReason.EngineMismatch } }
-    return perEngine.flatten().filterNot { ofItsKind && it is IneligibleReason.EngineMismatch }.map(IneligibleReason::need).distinct()
+    return perEngine
+        .flatten()
+        .filterNot { ofItsKind && it is IneligibleReason.EngineMismatch }
+        .map(IneligibleReason::need)
+        .distinct()
 }

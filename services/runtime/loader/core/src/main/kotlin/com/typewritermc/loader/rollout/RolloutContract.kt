@@ -9,11 +9,11 @@ import skirout.service.v1.rollout.ApplyRolloutCommandResponse
 import skirout.service.v1.rollout.ProjectionHealth
 import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RealmHostPresence
-import skirout.service.v1.rollout.EnabledPlugin as SkirEnabledPlugin
 import skirout.service.v1.rollout.RollbackTarget
 import skirout.service.v1.rollout.RolloutAttempt
 import skirout.service.v1.rollout.RolloutCommand
 import skirout.service.v1.rollout.RolloutCommandKind
+import skirout.service.v1.rollout.EnabledPlugin as SkirEnabledPlugin
 import skirout.service.v1.rollout.RuntimePlacement as RolloutPlacement
 
 /** Requires the positive ordinal that fences stale commands. */

@@ -75,7 +75,11 @@ val RealmRolloutTest by testSuite {
 
             fixture.host("with-vault", engine).plugins = vault
 
-            fixture.until(1.minutes) { fixture.coverage.value.unrun.isEmpty() }.shouldNotBeNull()
+            fixture
+                .until(1.minutes) {
+                    fixture.coverage.value.unrun
+                        .isEmpty()
+                }.shouldNotBeNull()
         }
     }
 

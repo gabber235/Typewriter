@@ -22,7 +22,10 @@ val PluginBridgeTest by testSuite {
     }
 
     test("runtime code does not reach a plugin no loaded part uses, even when the host enabled it") {
-        val bridge = EnabledHostPlugins(mapOf("Vault" to pluginClassLoader())).bridge(api, engine, listOf(integrationsExtension(setOf("paper"))))
+        val bridge =
+            EnabledHostPlugins(
+                mapOf("Vault" to pluginClassLoader()),
+            ).bridge(api, engine, listOf(integrationsExtension(setOf("paper"))))
 
         shouldThrow<ClassNotFoundException> { bridge.loadClass(pluginClass) }
     }
@@ -30,7 +33,9 @@ val PluginBridgeTest by testSuite {
     test("a class the host API has resolves from the host API before any plugin") {
         val testClasses = requireNotNull(PluginApiStandIn::class.java.classLoader)
         val bridge =
-            EnabledHostPlugins(mapOf("Vault" to pluginClassLoader())).bridge(testClasses, engine, listOf(integrationsExtension(setOf("vault"))))
+            EnabledHostPlugins(
+                mapOf("Vault" to pluginClassLoader()),
+            ).bridge(testClasses, engine, listOf(integrationsExtension(setOf("vault"))))
 
         bridge.loadClass(pluginClass).classLoader shouldBe testClasses
     }

@@ -7,8 +7,8 @@ import com.typewritermc.imprint.IMPRINT_MANIFEST_PATH
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.imprint.ImprintManifestCodec
 import com.typewritermc.imprint.VersionConstraint
-import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.HostPlugins
+import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkSource

@@ -528,18 +528,19 @@ fun deploymentSnapshot(extensions: List<FixtureExtension> = emptyList()): Deploy
 /** The manifests of every [deploymentContent] with [extensions]: its artifacts share identities and versions. */
 fun deploymentManifests(extensions: List<FixtureExtension> = emptyList()): Map<ArtifactId, ImprintManifest> {
     val primary = deploymentContent().primaryEngine
-    return extensions.associate { it.artifact.coordinate.id to it.manifest } + mapOf(
-        realmArtifact.coordinate.id to
-            RealmManifest(
-                id = realmArtifact.coordinate.id,
-                version = realmArtifact.coordinate.version,
-                hostApi = VersionConstraint("^1"),
-                runtimeEntrypointClass = "fixture.Runtime",
-                contributions = emptyList(),
-            ),
-        panelArtifact.coordinate.id to engineManifest(panelArtifact),
-        primary.coordinate.id to engineManifest(primary),
-    )
+    return extensions.associate { it.artifact.coordinate.id to it.manifest } +
+        mapOf(
+            realmArtifact.coordinate.id to
+                RealmManifest(
+                    id = realmArtifact.coordinate.id,
+                    version = realmArtifact.coordinate.version,
+                    hostApi = VersionConstraint("^1"),
+                    runtimeEntrypointClass = "fixture.Runtime",
+                    contributions = emptyList(),
+                ),
+            panelArtifact.coordinate.id to engineManifest(panelArtifact),
+            primary.coordinate.id to engineManifest(primary),
+        )
 }
 
 fun presence(

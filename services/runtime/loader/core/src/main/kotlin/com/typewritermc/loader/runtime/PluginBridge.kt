@@ -29,7 +29,9 @@ internal fun HostPlugins.bridge(
                 part.plugins.forEach { plugin ->
                     loaders.getOrPut(plugin.name) {
                         classLoader(plugin.name)
-                            ?: error("Source part ${part.name} of ${extension.id} needs the ${plugin.name} plugin, which this host has not enabled.")
+                            ?: error(
+                                "Source part ${part.name} of ${extension.id} needs the ${plugin.name} plugin, which this host has not enabled.",
+                            )
                     }
                 }
             }
@@ -63,5 +65,10 @@ private class PluginBridgeClassLoader(
 
     override fun findResource(name: String): URL? = plugins.firstNotNullOfOrNull { it.getResource(name) }
 
-    override fun findResources(name: String): Enumeration<URL> = Collections.enumeration(plugins.flatMap { Collections.list(it.getResources(name)) })
+    override fun findResources(name: String): Enumeration<URL> =
+        Collections.enumeration(
+            plugins.flatMap {
+                Collections.list(it.getResources(name))
+            },
+        )
 }
