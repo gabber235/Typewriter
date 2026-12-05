@@ -170,11 +170,14 @@ impl Service for Faults {
 
 /// The collector's spans file in `<state>/telemetry`.
 pub const TRACES: &str = "traces.jsonl";
+/// The collector's metrics file in `<state>/telemetry`.
+pub const METRICS: &str = "metrics.jsonl";
 
 /// An OpenTelemetry collector that writes every span of this stack run to
 /// `<state>/telemetry/traces.jsonl` (OTLP JSON, one export request per line), so the panel's,
 /// the backend's and the Realm's spans of one run sit in one file, joined by the trace context
-/// the panel propagates.
+/// the panel propagates. Every metric goes to `<state>/telemetry/metrics.jsonl` the same way, so
+/// a game run reads the engines' handler times from it.
 pub struct Collector;
 
 impl Service for Collector {
@@ -186,7 +189,7 @@ impl Service for Collector {
         fs::create_dir_all(&telemetry)
             .with_context(|| format!("cannot create {}", telemetry.display()))?;
         let config = ctx.state().join("collector.yaml");
-        fs::write(&config, collector_config(ctx, &telemetry.join(TRACES)))
+        fs::write(&config, collector_config(ctx, &telemetry))
             .with_context(|| format!("cannot write {}", config.display()))?;
         let mut command = Command::new("otelcol-contrib");
         command.arg("--config").arg(config);
@@ -198,13 +201,14 @@ impl Service for Collector {
 }
 
 /// The collector's configuration: OTLP over gRPC for the backend and the Realm, OTLP over HTTP
-/// for the panel (with CORS, so the web panel can export too), traces to `traces`, logs and
-/// metrics dropped. The collector's own metrics are off; their default port collides across
-/// worktree stacks.
-fn collector_config(ctx: &StackContext, traces: &Path) -> String {
+/// for the panel (with CORS, so the web panel can export too), traces and metrics to their files
+/// in `telemetry`, logs dropped. The collector's own metrics are off; their default port collides
+/// across worktree stacks.
+fn collector_config(ctx: &StackContext, telemetry: &Path) -> String {
     let address = |port: &str| format!("127.0.0.1:{}", ctx.port(port));
     // A JSON string is a YAML string, quoted however the path looks.
-    let traces = Value::String(traces.display().to_string());
+    let traces = Value::String(telemetry.join(TRACES).display().to_string());
+    let metrics = Value::String(telemetry.join(METRICS).display().to_string());
     format!(
         r#"receivers:
   otlp:
@@ -218,6 +222,8 @@ fn collector_config(ctx: &StackContext, traces: &Path) -> String {
 exporters:
   file/traces:
     path: {traces}
+  file/metrics:
+    path: {metrics}
   nop: {{}}
 extensions:
   health_check:
@@ -236,7 +242,7 @@ service:
       exporters: [nop]
     metrics:
       receivers: [otlp]
-      exporters: [nop]
+      exporters: [file/metrics]
 "#,
         grpc = address("collector-grpc"),
         http = address("collector-http"),
@@ -812,6 +818,23 @@ fn say_reused(name: &str, outcome: &Outcome) {
 mod tests {
     use super::*;
     use crate::test_support::{TempRoot, ci_cluster, ids, runs_build, stack_context};
+
+    #[test]
+    fn the_collector_keeps_every_metric_of_the_run_in_the_metrics_file() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let telemetry = ctx.state().join("telemetry");
+
+        let config = collector_config(&ctx, &telemetry);
+
+        let metrics = Value::String(telemetry.join(METRICS).display().to_string());
+        assert!(config.contains(&format!("  file/metrics:\n    path: {metrics}\n")));
+        assert!(
+            config.contains(
+                "    metrics:\n      receivers: [otlp]\n      exporters: [file/metrics]\n"
+            )
+        );
+    }
 
     #[test]
     fn the_realm_runs_with_a_heap_that_is_its_share_of_its_memory_limit() {

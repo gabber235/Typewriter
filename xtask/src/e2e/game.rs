@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-use super::{E2eArgs, take_turn};
+use super::{E2eArgs, handler_costs, take_turn};
 use crate::cgroup::{self, Gradle};
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
@@ -241,7 +241,7 @@ fn suite_run(
                 .root
                 .join(super::STACK_EVIDENCE)
                 .join(asked.suite.name());
-            let (ran, _) = stack::run_keeping_evidence(
+            let (ran, kept) = stack::run_keeping_evidence(
                 ctx,
                 &typewriter::game(),
                 GAME_BUDGET,
@@ -255,6 +255,8 @@ fn suite_run(
                     })
                 },
             )?;
+            // The engines' handler times, which the collector kept once every Paper flushed on stopping.
+            handler_costs::report(&handler_costs::read(&kept.metrics)?, &mut std::io::stderr())?;
             Ok(ran)
         }
         GameSuite::Playtest => {
