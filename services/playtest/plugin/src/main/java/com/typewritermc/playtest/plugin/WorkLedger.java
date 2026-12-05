@@ -28,6 +28,9 @@ import java.util.function.Consumer;
  * later. Open work is kept in begin order and every deadline is as far from its begin, so the oldest is
  * always due first; the watchdog reports every piece due, then sleeps until the next. The deadline alone
  * decides hung, and the end of hung work is reported only after its hang.
+ *
+ * <p>Parked work waits for something a tick steps, such as a chain waiting for its tick's end: it holds
+ * no tick and never hangs, yet keeps its players from being quiet until it ends.
  */
 final class WorkLedger {
     /** How long work may run before it is reported as hung. */
@@ -72,7 +75,7 @@ final class WorkLedger {
          */
         void end() {
             synchronized (WorkLedger.this) {
-                if (counted.remove(this)) return;
+                if (counted.remove(this) || parked.remove(this)) return;
                 endHung();
             }
         }
@@ -85,7 +88,7 @@ final class WorkLedger {
         void failed(String cause) {
             Failed report;
             synchronized (WorkLedger.this) {
-                if (!counted.remove(this)) {
+                if (!counted.remove(this) && !parked.remove(this)) {
                     endHung();
                     return;
                 }
@@ -149,6 +152,8 @@ final class WorkLedger {
     private volatile Set<UUID> claimed = Set.of();
     // Work that is neither ended nor hung, in begin order, so the oldest deadline comes first.
     private final Set<Entry> counted = new LinkedHashSet<>();
+    // Parked work, which holds no tick and never hangs, yet keeps its players from being quiet.
+    private final Set<Entry> parked = new LinkedHashSet<>();
     // Whether the watchdog is set to wake for the oldest open work.
     private boolean watching;
     // Hung work that still runs, and hung work that ended since the last report.
@@ -203,6 +208,18 @@ final class WorkLedger {
         return count(players, name, nextToStart() + 1);
     }
 
+    /**
+     * A plugin parked work [name] for [players] (null: for every claimed player) until something the tick
+     * steps picks it up, such as a chain waiting for its tick's end: it holds no tick, since a tick is what
+     * it waits for, and never hangs, yet its players are not quiet until it ends. Whatever picks it up
+     * begins its running work before the parked work ends. Any thread.
+     */
+    synchronized Entry park(Set<UUID> players, String name) {
+        var entry = new Entry(players == null ? null : Set.copyOf(players), name, lastEnded, Integer.MAX_VALUE, Long.MAX_VALUE);
+        parked.add(entry);
+        return entry;
+    }
+
     private int nextToStart() {
         return (running >= 0 ? running : lastEnded) + 1;
     }
@@ -228,19 +245,23 @@ final class WorkLedger {
         return false;
     }
 
-    /** Whether none of [players] has work that is neither ended nor hung. */
+    /** Whether none of [players] has work that is neither ended nor hung, parked work included. */
     synchronized boolean quiet(Collection<UUID> players) {
         for (Entry entry : counted) {
+            if (entry.of(players)) return false;
+        }
+        for (Entry entry : parked) {
             if (entry.of(players)) return false;
         }
         return true;
     }
 
-    /** The name of every work that still runs, hung work included, oldest first. */
+    /** The name of every work that still runs, hung and parked work included, oldest first. */
     synchronized List<String> open() {
         List<String> names = new ArrayList<>();
         for (Entry entry : hung) names.add(entry.name);
         for (Entry entry : counted) names.add(entry.name);
+        for (Entry entry : parked) names.add(entry.name);
         return names;
     }
 

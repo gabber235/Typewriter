@@ -269,4 +269,35 @@ val WorkLedgerTest by testSuite {
         failed shouldContainExactly listOf(WorkLedger.Failed(setOf(player, partner), "publish realm.events", 10, "no responders"))
         hung shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "content apply", 10))
     }
+
+    test("parked work holds no tick and never hangs, yet keeps its players from being quiet until it ends") {
+        val watch = ManualWatch()
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(watch)
+        work.reportHungTo(hung::add)
+        work.tickEnded(10)
+
+        val chain = work.park(setOf(player), "chain greet")
+
+        work.holds(listOf(player), 11) shouldBe false
+        work.quiet(listOf(player)) shouldBe false
+        work.open() shouldContainExactly listOf("chain greet")
+        watch.advance(WorkLedger.HUNG_NANOS * 3)
+        hung.shouldBeEmpty()
+        chain.end()
+        work.quiet(listOf(player)) shouldBe true
+        work.ended().shouldBeEmpty()
+    }
+
+    test("parked work for no player keeps every claimed player from being quiet") {
+        val work = WorkLedger(ManualWatch())
+        work.tickEnded(10)
+
+        val chain = work.park(null, "chain tick")
+
+        work.quiet(listOf(partner)) shouldBe false
+        work.holds(listOf(partner), 11) shouldBe false
+        chain.end()
+        work.quiet(listOf(partner)) shouldBe true
+    }
 }

@@ -7,9 +7,10 @@ import java.util.UUID;
 interface WorkCounter {
     /**
      * The work [name] of [players], or of no player in particular when [players] is null, begins now and
-     * counts until it ends.
+     * counts until it ends. [parked] work waits for its tick's end: it holds no tick, yet keeps its players
+     * from being quiet.
      */
-    Counted begin(Set<UUID> players, String name);
+    Counted begin(Set<UUID> players, String name, boolean parked);
 
     /** One piece of counted work. */
     interface Counted {

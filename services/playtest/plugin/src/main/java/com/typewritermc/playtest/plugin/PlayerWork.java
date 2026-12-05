@@ -59,6 +59,17 @@ public final class PlayerWork implements AutoCloseable {
         return new PlayerWork(LEDGER.begin(null, name));
     }
 
+    /**
+     * The work [name] of the players of [players] (null: of no player in particular, so of every claimed
+     * player), online or away, is parked from now until {@link #end}: it waits for something a tick steps,
+     * such as a chain waiting for its tick's end. It holds no tick, since a tick is what it waits for, and
+     * never hangs, yet an attempt of its players settles only once it ended. Whatever picks it up counts its
+     * running work before this ends.
+     */
+    public static PlayerWork parked(Collection<UUID> players, String name) {
+        return new PlayerWork(LEDGER.park(players == null ? null : Set.copyOf(players), name));
+    }
+
     /** [player]'s work [name] counts until [work] completes, either way; returns [work]. */
     public static <T, S extends CompletionStage<T>> S around(Player player, String name, S work) {
         PlayerWork counted = begin(player, name);

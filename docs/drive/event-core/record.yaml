@@ -481,7 +481,17 @@ slices:
       the playtest bridge with only the wipe listener, the applied publication over the pool wire, the content
       fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
     tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first, GAME-S3 also checks the vacant entry names the Paper engine]
-    status: todo
+    status: building
+    built: >
+      Goal 1 (parked work on the game Paper). The playtest WorkLedger has parked work (WorkLedger.park,
+      PlayerWork.parked): it keeps its players from being quiet, so an attempt settles only once it ended, but holds
+      no tick and never hangs, since the tick is what it waits for. The bridge's WorkCounting maps a WorkKind.Parked
+      item to parked work for its players (null subjects: every claimed player). Lead decision: parked entries live
+      beside the counted ones, outside the watchdog's begin order, so the one watchdog keeps its oldest first rule.
+      Open for the maintainer: the build changes 580 made for Paper parts of extensions (the paper-api convention and
+      the playtest-bridge module with its game stack install), and how a Paper join event reaches handlers while the
+      session claim lands after PlayerJoinEvent (the hold gate drops it, so 580's GAME-E1 cannot pass as written).
+    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases]
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
