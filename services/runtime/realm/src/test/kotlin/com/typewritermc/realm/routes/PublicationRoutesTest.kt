@@ -30,8 +30,6 @@ import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationCandidateId
 import skirout.editor.v1.publication.PublicationStatus
-import skirout.editor.v1.publication.PublicationView
-import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
@@ -223,14 +221,4 @@ val PublicationRoutesTest by testSuite {
             }
         }
     }
-}
-
-/** The review the query route serves now, following its identity once. */
-private suspend fun RouteFixture.served(): PublicationView {
-    val changed =
-        call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = PublicationViewId(value = "")))
-            .shouldBeInstanceOf<QueryPublicationViewResponse.ViewChangedErrorWrapper>()
-    return call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = changed.value.current))
-        .shouldBeInstanceOf<QueryPublicationViewResponse.ViewWrapper>()
-        .value
 }

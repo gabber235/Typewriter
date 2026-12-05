@@ -157,6 +157,8 @@ import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.operation.ResourceOperationId
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationCandidateId
+import skirout.editor.v1.publication.PublicationView
+import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
@@ -262,6 +264,16 @@ internal suspend fun FakeMessageTransport.awaitCount(count: Int) =
     withTimeout(2.seconds) {
         while (hints().size < count) yield()
     }
+
+/** The review the query route serves now, following its identity once. */
+internal suspend fun RouteFixture.served(): PublicationView {
+    val changed =
+        call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = PublicationViewId(value = "")))
+            .shouldBeInstanceOf<QueryPublicationViewResponse.ViewChangedErrorWrapper>()
+    return call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = changed.value.current))
+        .shouldBeInstanceOf<QueryPublicationViewResponse.ViewWrapper>()
+        .value
+}
 
 /** Runs [test] against the publication, compiled content and compiled status routes of one [PublicationFixture]. */
 internal suspend fun withPublicationRoutes(test: suspend (PublicationFixture, RouteFixture) -> Unit) {
