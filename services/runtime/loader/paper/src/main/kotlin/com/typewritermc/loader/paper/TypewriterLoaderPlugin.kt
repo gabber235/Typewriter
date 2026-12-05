@@ -35,6 +35,9 @@ class TypewriterLoaderPlugin : JavaPlugin() {
     override fun onEnable() {
         server.servicesManager.register(InFlightWork::class.java, work, this, ServicePriority.Normal)
         server.servicesManager.register(HostRollouts::class.java, rollouts, this, ServicePriority.Normal)
+        // Bukkit's plugin state is read here, on the server thread, and kept current by its enable and disable events.
+        val plugins = PaperHostPlugins.of(server.pluginManager)
+        server.pluginManager.registerEvents(plugins, this)
         scope.launch {
             val createdApplication = loaderApplication(PaperLogOutput(logger))
             application = createdApplication
@@ -44,7 +47,7 @@ class TypewriterLoaderPlugin : JavaPlugin() {
                     dataFolder.toPath(),
                     work,
                     rollouts,
-                    PaperHostPlugins(server.pluginManager),
+                    plugins,
                     scope,
                 )
         }
