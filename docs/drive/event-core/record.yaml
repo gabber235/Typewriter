@@ -227,7 +227,7 @@ decided:
       the case with a unit subscription; a Paper source stays one line through PaperEvents. The same key is the row
       of the cross engine demand bucket (node 8); the interval anchor is the tick its key opened. Amends
       events-and-handlers.md:47, :71, :112, :120, live-data.md:171 to 176, stored-data.md:384 to 406.
-    why: maintainer, 2026-12-04 (Fable thread "Fable: one source concept"; demand per identity and key, live-data.md:133)
+    why: 'maintainer, 2026-12-04 (Fable thread "Fable: one source concept"; demand per identity and key, live-data.md:133)'
   - id: codegen-platform-supertypes
     what: >
       Kotlin and Java platform supertypes (kotlin, java, javax) are never type graph parents; replaces the special
