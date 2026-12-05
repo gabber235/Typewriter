@@ -84,6 +84,8 @@ gamePaper {
         }
     }
     keptPerSlot.add("plugins/Typewriter/state")
+    // Drops a wiped player's chains and reports the publication the engine applies.
+    typewriterExtensions.from(project(":playtest-bridge"))
 }
 
 // The engine still waits on session writes no tick waits for, so a window that holds at another
