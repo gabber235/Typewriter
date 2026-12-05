@@ -21,10 +21,16 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
+import com.typewritermc.formula.graph.DemandListener
+import com.typewritermc.formula.graph.GraphDemand
+import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.identity.Identity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.logging.Level
@@ -52,8 +58,11 @@ class EventParts(
  *
  * Each source is served the keys some handler could run for ([Source]): a subject this engine holds whose kind the
  * event is about, or none for an event without a subject, with each subscription a runnable handler uses (every
- * published entry of an entry subscription type). The keys are computed at once and again on each [publish] and each
- * change of what this engine holds; a source opens before its first key, is told each net change, and closes once no key is left.
+ * published entry of an entry subscription type). The keys are the source's demand in the engine graph: they are
+ * found at once and again on each [publish] and each change of what this engine holds, a key opens as soon as it is
+ * found, and a key no longer found closes only once it stayed unfound for the [grace], so a player who leaves and
+ * returns within it costs the source nothing. A source opens before its first key, is told each net change, and
+ * closes once no key is left.
  *
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
  * into a query: the handler runs once per identity live on this engine, each as the run's subject.
@@ -65,40 +74,85 @@ class EventRuntime(
     private val costs: HandlerCosts,
     private val dropped: DroppedEvents,
     scope: CoroutineScope,
+    grace: DemandGrace,
 ) : AutoCloseable {
-    @Volatile
-    private var content: EngineContent = EngineContent.EMPTY
-    private val served = HashMap<Source<*, *>, Served>()
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
-    private val following: Job = scope.launch { holding.heldChanges.collect { serve() } }
+    private val served = HashMap<Source<*, *>, Served>()
 
-    /** Makes [published] the content every following occurrence sees, and tells each source its changed keys. */
-    fun publish(published: EngineContent) {
-        content = published
-        serve()
+    @Volatile
+    private var state = EngineState(EngineContent.EMPTY, holding.held)
+    private val content: EngineContent get() = state.content
+
+    private val graph =
+        TrackedGraph(
+            state,
+            demand = GraphDemand(grace.grace, DemandListener(::demandChanged), forgets = true, time = grace.time),
+        )
+
+    /** Each source's keys, observed so the keys it reads stay demanded. */
+    private val keys =
+        parts.sources.map { source ->
+            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
+        }
+    private val observers = keys.map(graph::observe)
+    private val following: Job =
+        scope.launch {
+            holding.heldChanges.collect { held -> change(state.copy(held = held), HeldSubjects) }
+        }
+    private val expiring: Job =
+        scope.launch {
+            while (true) {
+                delay(grace.grace)
+                expire()
+            }
+        }
+
+    /** Makes [published] the content every following occurrence sees, and finds each source's keys again. */
+    fun publish(published: EngineContent) = change(state.copy(content = published), AppliedContent)
+
+    @Synchronized
+    private fun change(
+        next: EngineState,
+        changed: InputKey<EngineState, *>,
+    ) {
+        state = next
+        // The graph's step counts go to no recorder yet; the engine reports handler times, not graph steps.
+        GraphWork.counted(record = {}) { work ->
+            graph.advance(next, setOf(changed), work)
+            val reads = graph.pin(work)
+            keys.forEach { reads.read(it) }
+        }
     }
 
-    /** Recomputes every source's keys and tells each its net change, opening and closing sources to match. */
+    /**
+     * Ends the grace of every key no longer demanded since longer than the grace: its source is told it closed. The
+     * runtime calls it on its own once per grace.
+     */
     @Synchronized
-    private fun serve() {
-        val current = content
-        parts.sources.forEach { source ->
-            val wanted = keysOf(source, current)
-            val open = served[source]
-            when {
-                open == null && wanted.isEmpty() -> Unit
-                open == null -> served[source] = source.serveWith(wanted)
-                else -> open.change(wanted)
-            }
-            if (wanted.isEmpty()) served.remove(source)?.serving?.close()
+    fun expire() = graph.expire()
+
+    /** Tells each source the keys that opened and closed in the graph, opening and closing sources to match. */
+    private fun demandChanged(
+        opened: Set<InputKey<*, *>>,
+        closed: Set<InputKey<*, *>>,
+    ) {
+        val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
+        sources.forEach { source ->
+            val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
+            val lost = closed.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
+            val open = served[source] ?: source.serveWith().also { served[source] = it }
+            open.change(gained, lost)
+            if (open.keys.isEmpty()) served.remove(source)?.serving?.close()
         }
     }
 
     @Synchronized
     override fun close() {
         following.cancel()
+        expiring.cancel()
+        observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
         served.clear()
     }
@@ -106,45 +160,22 @@ class EventRuntime(
     /** An open source and the keys it serves. */
     private class Served(
         val serving: Serving<Any>,
-        var keys: Set<EventKey<Any>>,
     ) {
-        fun change(wanted: Set<EventKey<Any>>) {
-            val opened = wanted - keys
-            val closed = keys - wanted
-            keys = wanted
+        val keys = linkedSetOf<EventKey<Any>>()
+
+        fun change(
+            opened: Set<EventKey<Any>>,
+            closed: Set<EventKey<Any>>,
+        ) {
+            keys += opened
+            keys -= closed
             if (opened.isNotEmpty() || closed.isNotEmpty()) serving.changed(opened, closed)
         }
     }
 
-    private fun <E : Event, S : Any> Source<E, S>.serveWith(keys: Set<EventKey<Any>>): Served {
+    private fun <E : Event, S : Any> Source<E, S>.serveWith(): Served {
         @Suppress("UNCHECKED_CAST")
-        val serving = open(sink()) as Serving<Any>
-        return Served(serving, emptySet()).also { it.change(keys) }
-    }
-
-    /**
-     * The keys some handler could run for on [source] under [published]: per handler on its event whose subscription the
-     * source carries, each subscription it uses with each subject it could run for.
-     */
-    private fun keysOf(
-        source: Source<*, *>,
-        published: EngineContent,
-    ): Set<EventKey<Any>> {
-        val subjectType = shapes[source.event]?.subjectType
-        val subjects: List<Identity?> = subjectType?.let { kind -> holding.subjects.filter { kind.isInstance(it) } } ?: listOf(null)
-        return parts.handlers
-            .filter { it.serves(source) }
-            .flatMapTo(linkedSetOf()) { plan ->
-                val subscriptions: List<Any> =
-                    when (val subscription = plan.subscription) {
-                        null -> listOf(Unit)
-                        is HandlerSubscription.Object -> listOf(subscription.instance)
-                        is HandlerSubscription.Entries -> published.entries(subscription.type).map { it.entry }
-                    }
-                subjects
-                    .filter { plan.couldRun(source.event, it, published) }
-                    .flatMap { subject -> subscriptions.map { EventKey(subject, it) } }
-            }
+        return Served(open(sink()) as Serving<Any>)
     }
 
     /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
@@ -153,19 +184,6 @@ class EventRuntime(
         val type = subscription?.type ?: Unit::class
         return source.subscription.java.isAssignableFrom(type.java)
     }
-
-    /**
-     * Whether this handler could run for an occurrence of [event] about [subject] under [published]: each required
-     * candidate has an entry that applies to [subject].
-     */
-    private fun HandlerPlan<*>.couldRun(
-        event: KClass<out Event>,
-        subject: Identity?,
-        published: EngineContent,
-    ): Boolean =
-        params.filterIsInstance<Param.Candidate>().filterNot { it.optional || it.ofSubscription }.all { param ->
-            published.entries(param.entry, if (param.ofEvent) event else null).any { published.applies(it, subject) }
-        }
 
     /**
      * Queues [event] as a chain: it is decided on the chain's worker, then its follow ups and after handlers run there.

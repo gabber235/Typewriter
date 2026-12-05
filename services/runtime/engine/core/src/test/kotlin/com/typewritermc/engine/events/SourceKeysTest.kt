@@ -32,7 +32,7 @@ val SourceKeysTest by testSuite {
     val alex = protagonist("alex")
     val sam = protagonist("sam")
 
-    test("a source sees only the subjects a handler could run for, and is told each one that joins or leaves") {
+    test("a source sees only the subjects a handler could run for, and is told those that left once their grace passed") {
         val pokes = plainSource(Poke::class)
         EventHarness(
             pokes,
@@ -47,13 +47,37 @@ val SourceKeysTest by testSuite {
             pokes.keys shouldBe setOf(EventKey(alex, Unit), EventKey(protagonist("kai"), Unit))
             events.leave(alex)
             events.leave(protagonist("kai"))
+            events.afterGrace()
 
             pokes.open shouldBe false
-            pokes.changes.takeLast(2) shouldBe
-                listOf(
-                    emptySet<EventKey<Unit>>() to setOf(EventKey(alex, Unit)),
-                    emptySet<EventKey<Unit>>() to setOf(EventKey(protagonist("kai"), Unit)),
-                )
+            pokes.changes.last() shouldBe (emptySet<EventKey<Unit>>() to setOf(EventKey(alex, Unit), EventKey(protagonist("kai"), Unit)))
+        }
+    }
+
+    test("a source is told a key it no longer serves only once the demand grace passed") {
+        val pokes = plainSource(Poke::class)
+        EventHarness(pokes, verdict(Poke::class) { _, _ -> deny(reason("guarded")) }).use { events ->
+            events.publish()
+            events.join(sam)
+            events.leave(sam)
+
+            pokes.keys shouldBe setOf(EventKey(alex, Unit), EventKey(sam, Unit))
+            events.afterGrace()
+            pokes.keys shouldBe setOf(EventKey(alex, Unit))
+        }
+    }
+
+    test("a subject that leaves and returns within the grace keeps its key, and the source hears nothing of it") {
+        val pokes = plainSource(Poke::class)
+        EventHarness(pokes, verdict(Poke::class) { _, _ -> deny(reason("guarded")) }).use { events ->
+            events.publish()
+            val heard = pokes.changes.size
+            events.leave(alex)
+            events.join(alex)
+            events.afterGrace()
+
+            pokes.keys shouldBe setOf(EventKey(alex, Unit))
+            pokes.changes.size shouldBe heard
         }
     }
 
@@ -65,6 +89,7 @@ val SourceKeysTest by testSuite {
         ).use { events ->
             events.publish(published(GuardEntry<Poke>(), about = Poke::class))
             events.publish()
+            events.afterGrace()
             pokes.open shouldBe false
             events.publish(published(GuardEntry<Poke>("renamed"), about = Poke::class))
 
@@ -88,6 +113,7 @@ val SourceKeysTest by testSuite {
             source.keys shouldBe setOf(EventKey(null, EveryBeat), EventKey(null, BeatEntry("slow")), EventKey(null, BeatEntry("fast")))
 
             events.publish(published(BeatEntry("fast")))
+            events.afterGrace()
             source.changes.last() shouldBe (emptySet<EventKey<Any>>() to setOf(EventKey(null, BeatEntry("slow"))))
         }
     }

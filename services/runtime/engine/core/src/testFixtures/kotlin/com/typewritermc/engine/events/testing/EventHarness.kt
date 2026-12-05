@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events.testing
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.DroppedEvents
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
@@ -39,11 +40,14 @@ import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.Collections
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /**
  * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
  * session of each protagonist in [held] (alex by default); [join] and [leave] change it, as claims and releases would.
- * Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran.
+ * Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand that
+ * ended closes only once the test lets its grace pass with [afterGrace].
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -54,6 +58,9 @@ class EventHarness(
 
     /** The telemetry the runtime records handler times and dropped occurrences into. */
     val telemetry = TelemetryTestHarness.create()
+
+    /** The clock demand grace is measured on, which moves only when the test says so. */
+    private val time = TestTimeSource()
     private val runtime =
         EventRuntime(
             EventParts(
@@ -67,6 +74,7 @@ class EventHarness(
             HandlerCosts(telemetry.openTelemetry),
             DroppedEvents(telemetry.openTelemetry),
             chains.scope,
+            DemandGrace(GRACE, time),
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
@@ -92,6 +100,12 @@ class EventHarness(
         chains.settled()
     }
 
+    /** Lets the demand grace pass: every key no longer demanded since before now is closed. */
+    fun afterGrace() {
+        time += GRACE
+        runtime.expire()
+    }
+
     /** Wipes [protagonist] as the test host does between requirements. */
     fun wipe(protagonist: Protagonist) = chains.chains.wipe(WorkSubject(protagonist.principal.kind, protagonist.principal.id))
 
@@ -101,6 +115,9 @@ class EventHarness(
         telemetry.close()
     }
 }
+
+/** The demand grace of a harness engine. */
+private val GRACE = 10.seconds
 
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))

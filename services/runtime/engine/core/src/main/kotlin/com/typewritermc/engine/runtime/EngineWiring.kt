@@ -2,6 +2,7 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.events.Chains
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.DroppedEvents
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
@@ -29,6 +30,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.onClose
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The Koin of one engine deployment: engine-core's parts, such as the engine's identity, its session keeping, its event
@@ -104,6 +106,7 @@ private fun engineCoreModule(
             costs = get(),
             dropped = get(),
             scope = get(),
+            grace = DemandGrace(10.seconds),
         )
     } onClose { it?.close() }
 }
