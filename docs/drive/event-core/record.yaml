@@ -418,6 +418,11 @@ slices:
       the compiled facts, the engine runs no hook) and :831.
     evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: building
+    later:
+      - id: failed-query-reruns
+        what: >
+          Failed queries rerun on every read within one revision, so 'reruns once' cannot be shown by counting runs
+          (outside this slice: the tracked graph). The not loaded rule is proven by outcome instead.
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
     what: >
