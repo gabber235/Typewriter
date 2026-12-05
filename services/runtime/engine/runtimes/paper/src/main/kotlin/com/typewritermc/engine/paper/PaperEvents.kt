@@ -1,0 +1,187 @@
+package com.typewritermc.engine.paper
+
+import com.destroystokyo.paper.event.server.ServerTickEndEvent
+import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.events.EventKey
+import com.typewritermc.events.HasChat
+import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.Outcome
+import com.typewritermc.events.Serving
+import com.typewritermc.events.Sink
+import com.typewritermc.events.Source
+import com.typewritermc.identity.Identity
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.identity.Protagonist
+import net.kyori.adventure.text.Component
+import org.bukkit.entity.Player
+import org.bukkit.event.Cancellable
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerEvent
+import org.bukkit.plugin.Plugin
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import java.util.logging.Logger
+import kotlin.reflect.KClass
+import com.typewritermc.events.Event as TypewriterEvent
+import org.bukkit.event.Event as BukkitEvent
+
+/**
+ * Turns Bukkit events into Typewriter events. [listen] registers one handler for one Bukkit event class and returns the
+ * handle that unregisters it; [source] makes a whole [Source] of a Paper event, so an extension writes only the
+ * conversion:
+ *
+ * ```kotlin
+ * class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
+ *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
+ * ```
+ *
+ * Registration happens on the main thread, so it orders before any later Paper event.
+ */
+class PaperEvents(
+    private val plugin: Plugin,
+) {
+    /**
+     * Calls [handle] for every [type] event Paper raises at [priority], skipping one already cancelled when
+     * [ignoreCancelled], until the returned handle closes.
+     */
+    fun <B : BukkitEvent> listen(
+        type: KClass<B>,
+        priority: EventPriority = EventPriority.NORMAL,
+        ignoreCancelled: Boolean = true,
+        handle: (B) -> Unit,
+    ): AutoCloseable {
+        val listener = object : Listener {}
+        onMain {
+            plugin.server.pluginManager.registerEvent(
+                type.java,
+                listener,
+                priority,
+                { _, event -> if (type.isInstance(event)) handle(type.java.cast(event)) },
+                plugin,
+                ignoreCancelled,
+            )
+        }
+        return AutoCloseable { onMain { HandlerList.unregisterAll(listener) } }
+    }
+
+    /**
+     * The source of [event] from Paper's [type]: each [type] event of a [player] whose protagonist the source serves is
+     * converted by [convert], which returns null when it does not apply, and decided with the player's session as its
+     * origin. A deny cancels a cancellable Paper event; [apply] applies anything else of the outcome, such as a change.
+     * A Paper event already cancelled before Typewriter's listener is skipped. The listener lives as long as the
+     * source is open; while it serves no protagonist it converts nothing.
+     */
+    fun <B : BukkitEvent, E : TypewriterEvent> source(
+        type: KClass<B>,
+        event: KClass<E>,
+        player: B.() -> Player?,
+        priority: EventPriority = EventPriority.NORMAL,
+        apply: B.(Outcome<E>) -> Unit = {},
+        convert: B.() -> E?,
+    ): Source<E, Unit> {
+        val paper = PaperSource(type, event, player, priority, apply, convert)
+        // An object rather than a class of its own: the engine finds its parts by class, and builds this one through
+        // the extension's source that delegates to it.
+        return object : Source<E, Unit> {
+            override val event: KClass<E> = event
+            override val subscription: KClass<Unit> = Unit::class
+
+            override fun open(sink: Sink<E>): Serving<Unit> = paper.open(sink)
+        }
+    }
+
+    /** [source] for a Paper player event, whose player is its subject. */
+    fun <B : PlayerEvent, E : TypewriterEvent> playerSource(
+        type: KClass<B>,
+        event: KClass<E>,
+        priority: EventPriority = EventPriority.NORMAL,
+        apply: B.(Outcome<E>) -> Unit = {},
+        convert: B.() -> E?,
+    ): Source<E, Unit> = source(type, event, { player }, priority, apply, convert)
+
+    /** The listening of a Paper event source, which [PaperEvents.source] serves as a [Source]. */
+    private inner class PaperSource<B : BukkitEvent, E : TypewriterEvent>(
+        private val type: KClass<B>,
+        private val event: KClass<E>,
+        private val player: B.() -> Player?,
+        private val priority: EventPriority,
+        private val apply: B.(Outcome<E>) -> Unit,
+        private val convert: B.() -> E?,
+    ) {
+        private val warnedUncancellable = AtomicBoolean()
+
+        fun open(sink: Sink<E>): Serving<Unit> {
+            // Changed by the engine as demand changes and read on Paper's threads; each change replaces the whole set.
+            val served = AtomicReference<Set<Identity?>>(emptySet())
+            val listening =
+                listen(type, priority) { raised ->
+                    val cause = raised.player() ?: return@listen
+                    val subject = cause.protagonist
+                    if (subject !in served.get()) return@listen
+                    val occurrence = raised.convert() ?: return@listen
+                    sink.decide(occurrence, cause.eventOrigin) { outcome ->
+                        if (outcome is Outcome.Denied) raised.cancel()
+                        raised.apply(outcome)
+                    }
+                }
+            return object : Serving<Unit> {
+                override fun changed(
+                    opened: Set<EventKey<Unit>>,
+                    closed: Set<EventKey<Unit>>,
+                ) {
+                    served.updateAndGet { it - closed.map(EventKey<Unit>::subject).toSet() + opened.map(EventKey<Unit>::subject) }
+                }
+
+                override fun close() = listening.close()
+            }
+        }
+
+        private fun B.cancel() {
+            if (this is Cancellable) {
+                isCancelled = true
+            } else if (warnedUncancellable.compareAndSet(false, true)) {
+                logger.warning("A handler denied ${event.simpleName}, whose Paper event ${type.simpleName} cannot be cancelled.")
+            }
+        }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (plugin.server.isPrimaryThread) block() else plugin.server.scheduler.runTask(plugin, Runnable(block))
+    }
+
+    private companion object {
+        val logger: Logger = Logger.getLogger(PaperEvents::class.java.name)
+    }
+}
+
+/** The live object of an online protagonist on this Paper: a player that can be messaged. */
+class PaperProtagonist(
+    val player: Player,
+) : HasChat {
+    override fun send(message: String) = player.sendMessage(Component.text(message))
+}
+
+/** Finds the online player of a Minecraft protagonist; any other protagonist has no live object here. */
+class PaperProtagonists(
+    private val plugin: Plugin,
+) : LiveResolver<Protagonist> {
+    override val identity = Protagonist::class
+
+    override fun live(identity: Protagonist): PaperProtagonist? {
+        if (identity.principal.kind != PrincipalId.MINECRAFT) return null
+        val uuid = runCatching { UUID.fromString(identity.principal.id) }.getOrNull() ?: return null
+        return plugin.server.getPlayer(uuid)?.let(::PaperProtagonist)
+    }
+
+    override fun present(): Collection<Protagonist> = plugin.server.onlinePlayers.map { it.protagonist }
+}
+
+/** Paper's server tick end, where the engine's parked chains start: a chain a tick parked starts right after it. */
+class PaperTickEnds(
+    private val events: PaperEvents,
+) : TickEnds {
+    override fun each(ended: () -> Unit): AutoCloseable = events.listen(ServerTickEndEvent::class, EventPriority.MONITOR) { ended() }
+}
