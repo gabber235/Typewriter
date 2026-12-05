@@ -37,7 +37,10 @@ description: Run Typewriter locally: builds, the agent stack, Paper, the panel, 
 - `cargo xtask e2e game` runs the product's `src/gameTest` requirements against real Minecraft
   clients on a stepped Paper, inside the stack's `game` spec (evidence in `.xtask/state/e2e/game`).
   `cargo xtask e2e playtest` runs the framework's own (`services/playtest`) the same way, without a
-  stack. It builds
+  stack. Locally both run in the e2e profile, which provides Xvfb, Mesa and the clients' GL and
+  X libraries: `devenv --profile e2e shell -- cargo xtask e2e game`. The profile names those
+  libraries in `TYPEWRITER_GL_LIBRARY_PATH`, never shell wide in `LD_LIBRARY_PATH`, since Xvfb
+  crashes loading libglvnd; the pool hands them to each client alone. It builds
   first, then boots its own pool, Papers and clients; never start them by hand. The pool lives exactly as long as the Gradle build. When a stuck pool still holds
   `pool.lock`, the next run fails with `GameUnavailable` naming `pool.log`; read that log.
 - `--only GROUP-1,WINDOW-1` runs those requirements; `--repeat <n>` runs exactly n attempts of each,
