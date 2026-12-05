@@ -7,6 +7,7 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ViewCatalogLease
 import com.typewritermc.realm.catalog.code
@@ -51,6 +52,11 @@ class AuthoringView internal constructor(
             .toString(),
     /** What names mean in this view and which resources sit on a cycle; only a view of the realm's store can say. */
     internal val answers: ViewAnswers = ViewAnswers.NONE,
+    /**
+     * Which entry types no engine of the realm runs, and why, as the realm's deployment last said. It changes only by an
+     * installed view, like the catalog, so a commit reply and the checks it judges read one coverage.
+     */
+    val coverage: EngineCoverage = EngineCoverage.UNKNOWN,
 ) {
     internal constructor(
         catalog: AuthoringCatalogLease,
@@ -58,7 +64,8 @@ class AuthoringView internal constructor(
         links: Map<LinkOccurrenceId, LinkOccurrence>,
         observationId: String = UUID.randomUUID().toString(),
         answers: ViewAnswers = ViewAnswers.NONE,
-    ) : this(catalog, resources, StoredLinkIndex.of(links), observationId, answers)
+        coverage: EngineCoverage = EngineCoverage.UNKNOWN,
+    ) : this(catalog, resources, StoredLinkIndex.of(links), observationId, answers, coverage)
 
     val links: Map<LinkOccurrenceId, LinkOccurrence> get() = linkIndex.made.links
 
@@ -239,6 +246,8 @@ data class AuthoringViewDelta(
     val upsertedResources: Map<ResourceId, AuthoringRecord> = emptyMap(),
     val removedResources: Set<ResourceId> = emptySet(),
     val catalog: AuthoringCatalogLease? = null,
+    /** The engine coverage the next view holds, or null to keep the current one. */
+    val coverage: EngineCoverage? = null,
 )
 
 data class AuthoringSeed(
@@ -473,9 +482,19 @@ class InMemoryAuthoringViewStore(
                         .intersect(delta.removedResources)
                         .isEmpty(),
                 )
-                createRoot(delta.catalog.retain(), before.resources + delta.upsertedResources - delta.removedResources).root
+                createRoot(
+                    delta.catalog.retain(),
+                    before.resources + delta.upsertedResources - delta.removedResources,
+                    delta.coverage ?: before.coverage,
+                ).root
             } else {
-                before.derived(delta.upsertedResources, delta.removedResources, before.catalog.retain())
+                before.derived(
+                    delta.upsertedResources,
+                    delta.removedResources,
+                    before.catalog.retain(),
+                    coverage =
+                        delta.coverage ?: before.coverage,
+                )
             }
         }
 
@@ -528,7 +547,7 @@ class InMemoryAuthoringViewStore(
     private fun ensureCurrent() {
         val loader = reload ?: return
         val seed = loader()
-        val replacement = createRoot(current.root.catalog.retain(), seed.resources)
+        val replacement = createRoot(current.root.catalog.retain(), seed.resources, current.root.coverage)
         install(replacement.root)
         reload = null
     }
@@ -540,12 +559,19 @@ class InMemoryAuthoringViewStore(
     private fun createRoot(
         catalog: AuthoringCatalogLease,
         resources: Map<ResourceId, AuthoringRecord>,
+        coverage: EngineCoverage = EngineCoverage.UNKNOWN,
     ): RootRetention {
         try {
             val immutable = immutableResources(resources)
             return RootRetention(
                 viewOver(catalog, immutable) { viewCatalog ->
-                    AuthoringView(viewCatalog, immutable, discoverLinks(immutable).toPersistentMap(), answers = answers)
+                    AuthoringView(
+                        viewCatalog,
+                        immutable,
+                        discoverLinks(immutable).toPersistentMap(),
+                        answers = answers,
+                        coverage = coverage,
+                    )
                 },
             )
         } catch (failure: Throwable) {
@@ -610,6 +636,7 @@ internal fun AuthoringView.derived(
     removed: Set<ResourceId>,
     catalog: AuthoringCatalogLease,
     observationId: String = UUID.randomUUID().toString(),
+    coverage: EngineCoverage = this.coverage,
 ): AuthoringView {
     try {
         require(upserts.keys.intersect(removed).isEmpty()) { "A view cannot replace and remove the same resource" }
@@ -620,7 +647,7 @@ internal fun AuthoringView.derived(
                 removed.forEach(resources::remove)
             }
         return viewOver(catalog, resources) { viewCatalog ->
-            AuthoringView(viewCatalog, resources, linkIndex.after(upserts.keys + removed, resources), observationId, answers)
+            AuthoringView(viewCatalog, resources, linkIndex.after(upserts.keys + removed, resources), observationId, answers, coverage)
         }
     } catch (
         // Any failure releases the catalog this view would have held, and the caller still sees it.

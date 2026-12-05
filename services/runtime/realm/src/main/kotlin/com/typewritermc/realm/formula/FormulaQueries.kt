@@ -268,7 +268,8 @@ internal fun skirout.editor.v1.type_catalog.ValuePath.rootField(): String? =
 
 /**
  * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, it
- * holds a broken link, or its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
+ * holds a broken link, its structure is broken, or no
+ * engine runs its entry type. Its own query, so discovery reruns per resource and stops on an equal answer.
  */
 internal data class HoldsContent(
     override val resource: ResourceId,
@@ -280,7 +281,8 @@ internal data class HoldsContent(
             reads.read(FitOf(resource)).isNotEmpty() ||
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
-            reads.read(StructureOf(resource)).isNotEmpty()
+            reads.read(StructureOf(resource)).isNotEmpty() ||
+            reads.read(NoEngineRuns(resource)) != null
 }
 
 /**

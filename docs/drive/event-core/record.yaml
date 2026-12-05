@@ -313,7 +313,32 @@ slices:
     tests:
       - a coverage change installs a new revision under admission; a save judged during it sees one coverage
       - content no engine can run carries the no_engine_runs warning
-    status: todo
+    status: done
+    built: >
+      Lead decisions within the slice. Eligibility has one home, loader core's deployment package
+      (SourcePartEligibility.kt): DeploymentSelection, EnginePlugins (Unchecked for the publication target, Reported
+      for a host), Eligibility, SourcePartCatalogEntry and the typed IneligibleReason, whose message and need read as
+      "needs the Vault plugin"; the typewriter-api copy and the contracts' Eligibility types are gone. EnabledPlugin
+      and HostPlugins (the host's enabled plugins and their class loaders, Paper's PaperHostPlugins, None elsewhere)
+      live beside it in loader core. A host's enabled plugins are part of its RealmHostPresence and its
+      ProjectionBasis, so an engine host that enables a plugin later is projected again by the existing basis rule.
+      The plugin class bridge is a parent of the hosted runtime's class loader in the loader (PluginBridge), so
+      engine core is untouched. Coverage is computed by the loader at entry type level (EngineCoverage: each entry
+      type no present engine runs, with what its handling parts need), from the target deployment's manifests and
+      their handledEntries on every rollout pass; the Realm needs no EntryHandlers or manifests, which replaces 580's
+      EntryHandlers, per part coverage and EntryCoverage. The Realm follows its host's coverage and installs it as
+      AuthoringView.coverage through AuthoringViewDelta(coverage) under RealmAuthoringOwner.admission
+      (RealmAuthoringOwner.cover), never through a store side path. Each entry type's coverage is a graph input
+      (EngineCoverageOf) that a check's evidence holds as its own entry, a new CheckEvidence.coverage variant, so a
+      commit reply judges a no_engine_runs finding against the coverage of its own revision; neither 580 nor the
+      record had this, and without it a reply could call a stale warning current. ContentFinding gained a severity,
+      so no_engine_runs is a warning that blocks no publication.
+    evidence:
+      - services/runtime/realm/src/test/kotlin/com/typewritermc/realm/checking/EngineCoverageTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/rollout/RealmRolloutTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/deployment/EngineCoverageTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/deployment/SourcePartEligibilityTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/runtime/PluginBridgeTest.kt
   - id: engine-events
     area: services/runtime/engine/core
     what: >

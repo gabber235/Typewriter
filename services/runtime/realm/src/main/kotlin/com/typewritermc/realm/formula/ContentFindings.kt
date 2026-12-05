@@ -3,24 +3,32 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.tracked
+import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Where a finding about the realm as a whole sits: the subject of every realm wide check and of realm structure. */
 internal val REALM_SUBJECT = ValueLocation.of(ResourceId(value = "typewriter.realm"))
 
-/** One problem a creator sees on a resource's content, at the field it is about. [related] points at other uses. */
+/**
+ * One problem a creator sees on a resource's content, at the field it is about. [related] points at other uses. An error
+ * blocks publication; a warning tells the creator without blocking it.
+ */
 data class ContentFinding(
     val code: String,
     val message: String,
     val at: ValueLocation,
     val related: List<ValueLocation> = emptyList(),
+    val severity: DiagnosticSeverity = DiagnosticSeverity.ERROR,
 )
 
 /**
@@ -45,6 +53,7 @@ internal data class ContentFindings(
                             .partial(),
                 )
             hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
+            reads.read(NoEngineRuns(resource))?.let(::add)
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(FitOf(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
@@ -62,6 +71,35 @@ internal data class ContentFindings(
                 failureOf(reads.read(Evaluate(site.holder)))?.let { add(ContentFinding("formula_failed", it, site.at)) }
             }
         }
+}
+
+/**
+ * The warning that no engine of the realm runs [resource]'s entry type, naming what the source parts that handle it
+ * need, or null when an engine runs it or nothing is known. It reads only the coverage of its own type, so a coverage
+ * change reruns the resources of the types it changed and no other.
+ */
+internal data class NoEngineRuns(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<ContentFinding?> {
+    @OptIn(UntrackedEnvironment::class)
+    context(reads: RealmReads)
+    override fun compute(): ContentFinding? {
+        val type = tracked().configuredType(resource) ?: return null
+        val needs = reads.read(EngineCoverageOf(type)).takeIf { it.isNotEmpty() } ?: return null
+        // Display names come with the catalog, and only a new generation changes the catalog, which resets the graph.
+        val name =
+            reads.environment.view.catalog.displays
+                .publishedType(type)
+                ?.display
+                ?.name ?: "this entry"
+        return ContentFinding(
+            code = "no_engine_runs",
+            message = "No engine runs $name: it ${needs.joinToString("; ")}.",
+            at = ValueLocation.of(resource),
+            severity = DiagnosticSeverity.WARNING,
+        )
+    }
 }
 
 /** What a creator reads about a failed evaluation, or null when it did not fail by itself. */
