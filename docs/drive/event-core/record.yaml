@@ -195,6 +195,16 @@ decided:
       stalls silently. A delegate opens the fork PR; the maintainer reviews, pushes and tags; then this branch bumps
       nats and deletes the push consumer in NatsKeyValueBuckets.watch.
     why: maintainer, 2026-12-04; same route as the sessions PR's natskt decision
+    built: >
+      Fork PR gabber235/nats.kt#2 squash merged into the fork's typewriter branch at head 3c81cc8 (full send,
+      2026-12-05) after three review rounds: watchEvents with CaughtUp, the push consumer heartbeat check, a full
+      subscription buffer ending with SlowConsumerException after every held message, a shared reply inbox that
+      retires and renews the moment it fails, failed eager SUBs leaving nothing behind. Tag v0.9.2-typewriter.5.
+  - id: natskt-resubscribe
+    what: >
+      A separate fork PR makes natskt re-send SUB for every active subscription on reconnect; today a plain
+      subscription stalls silently after any NATS reconnect (found by review round 3 of fork PR 2, predates it).
+    why: maintainer, 2026-12-05
   - id: lease-names-last-holder
     what: >
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
@@ -239,6 +249,14 @@ later:
     what: >
       natskt still drops messages that arrive while a subscription has no reader beyond its replay buffer (by design
       in the library); the watch avoids it by subscribing once its reader attaches (fork PR 2 hand back).
+  - id: natskt-request-across-reconnect
+    what: >
+      A natskt core request() in flight across a reconnect times out, since its per request inbox SUB is not resent;
+      nats.go avoids it with one shared response subscription that is resent (fork PR 3 review round 1).
+  - id: natskt-kv-ttl-test-flake
+    what: >
+      The fork's KvIntegrationTest "per-key TTL on create expires the entry" fails under a full run with "maximum
+      consumers limit reached" (it creates a consumer on every pass of a busy loop); passes alone.
 
 slices:
   # Wave 1 touches disjoint modules and runs in parallel; later waves build on it.
