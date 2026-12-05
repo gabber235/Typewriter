@@ -5,6 +5,7 @@ import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
 import com.typewritermc.protocol.transport.generated.authoringCompiledStatusQuery
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
+import com.typewritermc.protocol.transport.generated.authoringPublicationWatch
 import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
 import com.typewritermc.realm.publication.CompiledRootStatuses
@@ -34,6 +35,8 @@ import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
+import skirout.editor.v1.publication.WatchPublicationRequest
+import skirout.editor.v1.publication.WatchPublicationResponse
 import skirout.editor.v1.type_catalog.InputToken
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -73,6 +76,31 @@ val PublicationRoutesTest by testSuite {
                 wire.served().status.shouldBeInstanceOf<PublicationStatus.CheckingWrapper>()
                 publication.publisher.refresh()
                 wire.served().status.shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+            }
+        }
+    }
+
+    test("after a save the review has not judged yet, a refused publish and the watch name the view the query serves") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                publication.publisher.refresh()
+                val reviewed = publication.ready().candidate
+                publication.release()
+                publication.publisher.refresh()
+
+                publication.update("Later saved content")
+
+                val served = wire.served().id
+                for (candidate in listOf(PublicationCandidateId(value = ""), reviewed)) {
+                    wire
+                        .call(RealmRouteScope::authoringPublish, PublishAuthoringRequest(candidate = candidate))
+                        .shouldBeInstanceOf<PublishAuthoringResponse.CandidateChangedErrorWrapper>()
+                        .value.current shouldBe served
+                }
+                wire
+                    .watch(RealmRouteScope::authoringPublicationWatch, WatchPublicationRequest())
+                    .shouldBeInstanceOf<WatchPublicationResponse.ViewChangedWrapper>()
+                    .value.current shouldBe served
             }
         }
     }

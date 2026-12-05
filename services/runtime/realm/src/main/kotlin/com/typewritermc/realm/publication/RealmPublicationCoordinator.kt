@@ -375,9 +375,11 @@ internal class RealmPublicationCoordinator(
                             null
                         }
                     }
-                } ?: return when (mutableView.value.status) {
-                    is PublicationStatus.EmptyWrapper, is PublicationStatus.CurrentWrapper -> PublicationResult.NoChanges
-                    else -> PublicationResult.CandidateChanged(mutableView.value.id)
+                } ?: return served().let { view ->
+                    when (view.status) {
+                        is PublicationStatus.EmptyWrapper, is PublicationStatus.CurrentWrapper -> PublicationResult.NoChanges
+                        else -> PublicationResult.CandidateChanged(view.id)
+                    }
                 }
             release = frozen
             val inputs = frozen.candidate.engine
