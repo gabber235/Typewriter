@@ -64,8 +64,8 @@ class ChainKit(
     }
 }
 
-/** An engine kind's ticks that end only when the test says so. */
-private class ManualTicks : TickEnds {
+/** An engine kind's ticks that end only when the test calls [end], on the test's thread. */
+class ManualTicks : TickEnds {
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
     override fun each(ended: () -> Unit): AutoCloseable {

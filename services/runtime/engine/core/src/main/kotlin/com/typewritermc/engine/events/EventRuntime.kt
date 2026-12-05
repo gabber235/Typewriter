@@ -25,7 +25,6 @@ import com.typewritermc.identity.Identity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.logging.Level
@@ -53,8 +52,8 @@ class EventParts(
  *
  * Each source is served the keys some handler could run for ([Source]): a subject this engine holds whose kind the
  * event is about, or none for an event without a subject, with each subscription a runnable handler uses (every
- * published entry of an entry subscription type). The keys are recomputed on each [publish] and each change of what
- * this engine holds; a source opens before its first key, is told each net change, and closes once no key is left.
+ * published entry of an entry subscription type). The keys are computed at once and again on each [publish] and each
+ * change of what this engine holds; a source opens before its first key, is told each net change, and closes once no key is left.
  *
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
  * into a query: the handler runs once per identity live on this engine, each as the run's subject.
@@ -73,7 +72,7 @@ class EventRuntime(
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
-    private val following: Job = scope.launch { holding.heldChanges.drop(1).collect { serve() } }
+    private val following: Job = scope.launch { holding.heldChanges.collect { serve() } }
 
     /** Makes [published] the content every following occurrence sees, and tells each source its changed keys. */
     fun publish(published: EngineContent) {
