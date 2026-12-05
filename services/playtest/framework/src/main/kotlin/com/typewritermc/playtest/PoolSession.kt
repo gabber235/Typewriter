@@ -504,21 +504,6 @@ internal class PoolSession private constructor(
 
     private fun dispatch(message: Message) {
         when (message) {
-            is Message.LeaseWrapper -> {
-                val lease = message.value
-                leases[SubmissionId(lease.submission)]?.let { leasing -> leasing.attempt.complete(start(lease, leasing)) }
-            }
-
-            is Message.DeclinedWrapper -> {
-                val declined = message.value
-                leases[SubmissionId(declined.submission)]?.attempt?.completeExceptionally(RequirementDeclined(declined.reason))
-            }
-
-            is Message.LeaseFailedWrapper -> {
-                val failed = message.value
-                leases[SubmissionId(failed.submission)]?.attempt?.completeExceptionally(PaperLost(failed.loss))
-            }
-
             is Message.ReplyWrapper -> {
                 val reply = message.value
                 if (reply.answer is Answer.RestartedWrapper) restarts.remove(reply.request)?.restarted()
@@ -539,6 +524,35 @@ internal class PoolSession private constructor(
 
             Message.ENDED -> {
                 ended.complete(Unit)
+            }
+
+            else -> {
+                aboutAttempts(message)
+            }
+        }
+    }
+
+    /** What the pool says about a submission's attempt: its lease, why it has none, and what its Paper runs. */
+    private fun aboutAttempts(message: Message) {
+        when (message) {
+            is Message.LeaseWrapper -> {
+                val lease = message.value
+                leases[SubmissionId(lease.submission)]?.let { leasing -> leasing.attempt.complete(start(lease, leasing)) }
+            }
+
+            is Message.DeclinedWrapper -> {
+                val declined = message.value
+                leases[SubmissionId(declined.submission)]?.attempt?.completeExceptionally(RequirementDeclined(declined.reason))
+            }
+
+            is Message.LeaseFailedWrapper -> {
+                val failed = message.value
+                leases[SubmissionId(failed.submission)]?.attempt?.completeExceptionally(PaperLost(failed.loss))
+            }
+
+            is Message.PublicationAppliedWrapper -> {
+                val applied = message.value
+                attempts.values.firstOrNull { it.submission.value == applied.submission }?.applied(applied.publication)
             }
 
             else -> {
@@ -613,6 +627,7 @@ internal class PoolSession private constructor(
                     lease.players.map { GamePlayer(it.name, UUID.fromString(it.uuid)) },
                     lease.region,
                     lease.paper,
+                    lease.applied,
                 ),
                 leasing.requirementCode,
                 leasing.restartsPaper,

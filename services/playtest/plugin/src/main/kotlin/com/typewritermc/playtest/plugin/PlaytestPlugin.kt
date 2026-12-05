@@ -137,6 +137,7 @@ class PlaytestPlugin :
             // Hung work is reported from its deadline's thread, so the report never waits for a long tick.
             work.reportHungTo(::reportHung)
             work.reportFailedTo(::reportFailed)
+            AppliedPublications.PAPER.sendTo { publication -> pool.send(Message.createApplied(publication = publication)) }
             reportReady()
         } catch (unreachable: IOException) {
             poolLost(unreachable)

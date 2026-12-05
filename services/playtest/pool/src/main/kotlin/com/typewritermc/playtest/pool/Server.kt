@@ -17,4 +17,7 @@ internal class Server(
     var training: AotCache.Boot.Train? = null
     var killedAt = 0L
     var bootedAt = 0L
+
+    /** The publication the Typewriter engine on this Paper runs now, as it last reported; null before its first. */
+    var applied: String? = null
 }

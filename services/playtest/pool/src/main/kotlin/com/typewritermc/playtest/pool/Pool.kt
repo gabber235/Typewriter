@@ -453,6 +453,8 @@ internal class Pool(
             Role.PAPER -> {
                 val server = papers[peer.hello.name] ?: return peer.close()
                 server.peer = peer
+                // A Paper that connects booted again, so its engine has applied nothing yet.
+                server.applied = null
                 PoolLog.line("${server.name} connected after ${seconds(server.bootedAt)} of boot ${server.boots}")
                 act(server, server.rules.connected())
             }
@@ -812,6 +814,10 @@ internal class Pool(
                 paperReady(server, message.value.failure)
             }
 
+            is Message.AppliedWrapper -> {
+                applied(server, message.value.publication)
+            }
+
             else -> {
                 aboutPlayers(server, message)
             }
@@ -859,6 +865,20 @@ internal class Pool(
             is PlayerEvent.Happened.WorkHungWrapper -> workHung(event)
             is PlayerEvent.Happened.WorkFailedWrapper -> attemptHolding(event.player)?.session?.send(Message.PlayerEventWrapper(event))
             else -> PoolLog.line("${server.name} sent ${event.happened.kind}, which Paper never sends")
+        }
+    }
+
+    /**
+     * The Typewriter engine on [server] runs [publication] now: every attempt leased on it hears it, and a lease
+     * that begins later names it.
+     */
+    private fun applied(
+        server: Server,
+        publication: String,
+    ) {
+        server.applied = publication
+        attempts.all.filter { it.server === server && it.started }.forEach { attempt ->
+            attempt.session.send(Message.createPublicationApplied(submission = attempt.submit.submission, publication = publication))
         }
     }
 
@@ -1025,6 +1045,7 @@ internal class Pool(
                         players = attempt.players,
                         region = attempt.region,
                         paper = attempt.server.name,
+                        applied = attempt.server.applied,
                     ),
                 ),
             )

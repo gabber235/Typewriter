@@ -194,6 +194,18 @@ enum Message(85020001) {
   paper_ready: struct {
     failure: string?;
   };
+  // Paper to pool: the Typewriter engine on this Paper runs the publication `publication` now, sent once
+  // for each publication it applies.
+  applied: struct {
+    publication: string;
+  };
+  // Pool to session: the Typewriter engine on the Paper of the attempt of `submission` runs the
+  // publication `publication` now. The pool sends each publication the Paper reports to every attempt
+  // leased on it; the lease names the one it ran when the attempt began.
+  publication_applied: struct {
+    submission: int64;
+    publication: string;
+  };
   // Pool to Paper: from now on a tick runs only when the step policy grants it.
   stepping;
   // Pool to Paper: from now on the step policy grants a tick a window, input or delivery waits for no
@@ -280,12 +292,15 @@ enum AttemptKind(85020006) {
 }
 
 // The players of the submission's attempt, each wiped and standing in the attempt's `region` on the Paper
-// named `paper`: the shared Paper, or the attempt's own, named after the attempt.
+// named `paper`: the shared Paper, or the attempt's own, named after the attempt. `applied` is the
+// publication the Typewriter engine on that Paper ran when the lease began, null before its first or on a
+// Paper without one.
 struct Lease(85020007) {
   submission: int64;
   players: [Player];
   region: Region;
   paper: string;
+  applied: string?;
 }
 
 // One player a lease hands to an attempt.

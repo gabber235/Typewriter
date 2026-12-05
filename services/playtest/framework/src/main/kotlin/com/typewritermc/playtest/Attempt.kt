@@ -10,6 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.selects.select
 import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.ArtifactKind
@@ -84,12 +87,16 @@ internal interface AttemptPool {
     suspend fun stopClip(player: GamePlayer): Answer.ClipWritten
 }
 
-/** What the pool leased to the attempt of [submission]: its [players], its [region] and the Paper named [paper] it runs on. */
+/**
+ * What the pool leased to the attempt of [submission]: its [players], its [region] and the Paper named [paper] it runs
+ * on, whose Typewriter engine ran the publication [applied] when the lease began (null before its first).
+ */
 internal class AttemptLease(
     val submission: SubmissionId,
     val players: List<GamePlayer>,
     val region: Region,
     val paper: String,
+    val applied: String? = null,
 )
 
 /**
@@ -106,10 +113,19 @@ internal class Attempt(
     private val requirementCode: RequirementCode,
     private val restartsPaper: Boolean,
 ) {
-    private val submission get() = lease.submission
+    val submission: SubmissionId get() = lease.submission
     val players: List<GamePlayer> get() = lease.players
     val region: Region get() = lease.region
     val paper: String get() = lease.paper
+    private val appliedNow = MutableStateFlow(lease.applied)
+
+    /** The publication the Typewriter engine on this attempt's Paper runs now, as the pool last told; null before its first. */
+    val applied: StateFlow<String?> = appliedNow.asStateFlow()
+
+    /** The Typewriter engine on this attempt's Paper runs [publication] now. */
+    fun applied(publication: String) {
+        appliedNow.value = publication
+    }
 
     /** One event of a leased player's stream. */
     sealed interface Event {
