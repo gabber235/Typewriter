@@ -125,12 +125,13 @@ internal class PoolSession private constructor(
     override fun nextBarrier(): Int = barriers.incrementAndGet()
 
     /**
-     * What an attempt claims from the pool: [players], and with [restartsPaper] a Paper of its own that it
-     * may restart.
+     * What an attempt holds while it runs: [players] and, with [restartsPaper], a Paper of its own that it may
+     * restart, both claimed from the pool, and [content] written for those players in the system under test.
      */
     class Claim(
         val players: PlayerClaim,
         val restartsPaper: Boolean = false,
+        val content: List<AttemptContent> = emptyList(),
     )
 
     /**
@@ -254,7 +255,8 @@ internal class PoolSession private constructor(
                 attempt = lease(submission, leasing) { send(Message.createReclaim(submission = submission.value)) }
             }
             attempt.evidence = evidence
-            val ended = runBody(submission, attempt, body, if (planned.kind == AttemptKind.DEMO) clipSuffix(planned, index) else null)
+            val clip = if (planned.kind == AttemptKind.DEMO) clipSuffix(planned, index) else null
+            val ended = runBody(submission, attempt, planned.claim.content, body, clip)
             failure = ended.failure
             covered = ended.covered
             steps += attempt.steps
@@ -294,17 +296,18 @@ internal class PoolSession private constructor(
         )
 
     /**
-     * Runs [body] on [attempt] and settles it; with a [clip] suffix, every player's client records the
-     * body as a clip named with it. Returns how the body ended.
+     * Runs [body] on [attempt] with [content] written for it and settles it; with a [clip] suffix, every player's
+     * client records the body as a clip named with it. Returns how the body ended.
      */
     private suspend fun runBody(
         submission: SubmissionId,
         attempt: Attempt,
+        content: List<AttemptContent>,
         body: suspend RequirementScope.() -> Unit,
         clip: String?,
     ): AttemptEnd {
         val notStarted = clip?.let { attempt.startClips(it) }
-        val settled = settle(submission, attempt, notStarted ?: attempt.outcome(body))
+        val settled = settle(submission, attempt, notStarted ?: attempt.outcome(content, body))
         val notWritten = clip?.let { attempt.stopClips() }
         return AttemptEnd(settled.failure?.let(attempt::located) ?: notWritten, settled.covered)
     }
@@ -404,6 +407,15 @@ internal class PoolSession private constructor(
     ) {
         val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createExpect(players = players.map { it.uuid.toString() }, fact = fact)))
         if (answer != Answer.EXPECTING) throw GameUnavailable("the game answered an expected fact with ${answer.kind}")
+    }
+
+    /** The change the attempt of [players] expected as [fact] took effect on Paper, as the attempt saw it. */
+    override suspend fun report(
+        players: List<GamePlayer>,
+        fact: String,
+    ) {
+        val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createReport(players = players.map { it.uuid.toString() }, fact = fact)))
+        if (answer != Answer.REPORTED) throw GameUnavailable("the game answered a reported fact with ${answer.kind}")
     }
 
     /** Paper runs [action] for [players]; returns, once each of their clients holds its effect, the tick after which it ran. */

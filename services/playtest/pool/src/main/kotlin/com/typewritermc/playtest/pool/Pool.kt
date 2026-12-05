@@ -658,6 +658,7 @@ internal class Pool(
                     is PaperAsk.ProbeWrapper -> paper.value.players
                     is PaperAsk.QueryWrapper -> listOf(paper.value.player)
                     is PaperAsk.ExpectWrapper -> paper.value.players
+                    is PaperAsk.ReportWrapper -> paper.value.players
                     else -> null
                 }
             }

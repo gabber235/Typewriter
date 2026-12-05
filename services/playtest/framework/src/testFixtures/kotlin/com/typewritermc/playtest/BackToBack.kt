@@ -21,7 +21,7 @@ fun TestSuiteScope.backToBack(
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
     first: suspend RequirementScope.() -> Unit,
     then: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, players, demonstrates, listOf(first, then))
+) = attempts(id, sentence, PoolSession.Claim(players), demonstrates, listOf(first, then))
 
 /** [player] carries a mark of [kind], as an earlier attempt could leave it. */
 suspend fun RequirementScope.mark(

@@ -43,8 +43,11 @@ private var currentSession: Result<PoolSession>? = null
  * clients, up to 4 attempts in total; a pass after a failure is flaky and fails the test like a
  * failure. [demonstrates] says what the case shows, in the run file. With [restartsPaper] the attempt
  * runs on a Paper of its own, which the body may kill and boot again with
- * [RequirementScope.restartPaper]; the shared Paper and every other attempt never notice.
+ * [RequirementScope.restartPaper]; the shared Paper and every other attempt never notice. Each of [content] is
+ * written for the attempt's players and runs on its Paper before the body, and is removed once the body ended; the
+ * body reaches what it wrote as [RequirementScope.content].
  */
+@Suppress("LongParameterList") // Each parameter after the sentence is a named option with a default.
 @TestRegistering
 fun TestSuiteScope.requirement(
     @TestElementName id: String,
@@ -52,30 +55,30 @@ fun TestSuiteScope.requirement(
     players: PlayerClaim = Players.count(1),
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
     restartsPaper: Boolean = false,
+    content: List<AttemptContent> = emptyList(),
     body: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, players, demonstrates, listOf(body), restartsPaper)
+) = attempts(id, sentence, PoolSession.Claim(players, restartsPaper, content), demonstrates, listOf(body))
 
 /**
- * Registers one requirement whose attempt runs [bodies] in order; before each body after the first the
- * pool releases and claims the same players again, as the next attempt would get them. Only the
+ * Registers one requirement whose attempt runs [bodies] in order on what it [claim]s; before each body after the
+ * first the pool releases and claims the same players again, as the next attempt would get them. Only the
  * framework's own test kit runs more than one body, to prove the wipe.
  */
 @TestRegistering
 internal fun TestSuiteScope.attempts(
     @TestElementName id: String,
     sentence: String,
-    players: PlayerClaim,
+    claim: PoolSession.Claim,
     demonstrates: Demonstrates,
     bodies: List<suspend RequirementScope.() -> Unit>,
-    restartsPaper: Boolean = false,
 ) {
-    (players as? PlayerClaim.CountWrapper)?.let {
+    (claim.players as? PlayerClaim.CountWrapper)?.let {
         require(
             it.value >= 1,
         ) { "$id claims ${it.value} players; a requirement claims at least 1" }
     }
     register(id, sentence, RequirementCode.of(bodies.first())) { session, kind ->
-        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, PoolSession.Claim(players, restartsPaper), bodies, kind))
+        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, claim, bodies, kind))
     }
 }
 

@@ -522,7 +522,20 @@ slices:
       Paper; the framework's Attempt holds it as a StateFlow. Lead decision: a push per attempt, so the attempt that
       wrote content reads its own Paper's engine; the pool routing and the bridge part are proven by the fact
       requirement in game.
-    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
+      Goal 7 (the content fact from the attempt). A requirement names the content it owns
+      (requirement(..., content = listOf(...))); the attempt writes each for its claimed players before the body,
+      expects the fact "content <key> runs for <players>" on its Paper, waits up to a minute until the applied
+      publication equals the one the content's liveness selects now (asked again at each applied change), and reports
+      the fact over the pool wire (PaperAsk.report, which the plugin answers by releasing the expected fact). A body's
+      change() and remove() run the same way before the body goes on; removal always runs, also when the body fails,
+      and a failed removal fails a passing attempt. On the stack the content is a setup (StackContent), written,
+      changed and removed by StackAuthor over the Realm's authoring routes with RemoteSetupEditor, which plans with the
+      artifacts the Realm host committed; xtask's author service mints the owner's member grants of exactly those
+      routes. Lead decisions: the fact is expected only after the write, since its hold limit is one second and the
+      publication is unknown before; SetupApplier gains change and remove but no commit retry, since a change saved
+      meanwhile commits beside the setup (RemoteSetupEditorTest); the remote editor plans on a view store of the
+      reported state, because this Realm answers graph reads only from a store's view.
+    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.

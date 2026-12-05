@@ -35,6 +35,12 @@ internal class StandInGame(
 
     var marks: List<StateKind> = listOf()
 
+    /** What the attempt and its content did, in order: each fact it expected and reported, and what content records. */
+    val events = mutableListOf<String>()
+
+    /** Runs as the attempt expects a fact, as the Typewriter engine on Paper applies what content wrote meanwhile. */
+    var onExpect: () -> Unit = {}
+
     /** Whether a window asked Paper to step. */
     var stepped = false
         private set
@@ -70,7 +76,17 @@ internal class StandInGame(
     override suspend fun expect(
         players: List<GamePlayer>,
         fact: String,
-    ) = Unit
+    ) {
+        events += "expect $fact"
+        onExpect()
+    }
+
+    override suspend fun report(
+        players: List<GamePlayer>,
+        fact: String,
+    ) {
+        events += "report $fact"
+    }
 
     override suspend fun restart(
         attempt: Attempt,

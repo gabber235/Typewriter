@@ -27,6 +27,8 @@ enum class Button(
  */
 class RequirementScope internal constructor(
     internal val attempt: Attempt,
+    /** The content the attempt wrote before its body, in the order the requirement declared it. */
+    val content: List<WrittenContent>,
 ) {
     /** The players the attempt claimed, in a fixed order: `val (member, partner, outsider) = players`. */
     val players: List<GamePlayer> = attempt.players

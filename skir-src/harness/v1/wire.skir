@@ -366,6 +366,13 @@ enum PaperAsk(85020013) {
     players: [string];
     fact: string;
   };
+  // The change the attempt of `players` expected as the fact `fact` took effect on Paper, as the attempt
+  // itself saw it, such as content it wrote that the Typewriter engine here now runs: every attempt that
+  // expects the fact stops waiting for it. Paper answers with `reported` at once, without a tick.
+  report: struct {
+    players: [string];
+    fact: string;
+  };
 }
 
 // Run `action` between ticks. An action on a player runs for each of `players`; an action on the world
@@ -435,6 +442,8 @@ enum Answer(85020017) {
   };
   // Paper expects the fact; the ticks of its players wait for it from now on.
   expecting;
+  // Paper took the fact as reported; no attempt waits for it any more.
+  reported;
   // The input's steps ran. Its first event reached the client after `tick` ended, so the input shows from
   // the next tick. `failure` is null when every step ran, or says which step could not, for example an
   // aim that left something else under the crosshair.

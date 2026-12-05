@@ -69,6 +69,12 @@ dependencies {
     testFixturesImplementation(project(":protocol-transport"))
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
+    // The stack author plans setups with the Realm's own planner and declares the content a requirement owns.
+    testFixturesApi(testFixtures(project(":realm")))
+    // It reads the artifacts the stack's Realm host committed, so its planner loads exactly what that Realm loads.
+    testFixturesImplementation(project(":loader-core"))
+    testFixturesImplementation("com.typewritermc:imprint-archive")
+    testFixturesApi(project(":playtest"))
 }
 
 // Every game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game

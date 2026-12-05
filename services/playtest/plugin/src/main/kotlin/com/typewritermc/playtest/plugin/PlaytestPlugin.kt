@@ -217,7 +217,7 @@ class PlaytestPlugin :
         }
     }
 
-    /** Answers a session's request to Paper: a probe, a query or an expected fact. */
+    /** Answers a session's request to Paper: a probe, a query, an expected fact or a fact the attempt reports. */
     private fun request(request: Request) {
         val id = request.id
         when (val ask = (request.ask as? Ask.PaperWrapper)?.value) {
@@ -232,6 +232,11 @@ class PlaytestPlugin :
             is PaperAsk.ExpectWrapper -> {
                 PlayerWork.expect(uuids(ask.value.players), ask.value.fact)
                 pool.send(reply(id, Answer.EXPECTING))
+            }
+
+            is PaperAsk.ReportWrapper -> {
+                PlayerWork.factHappened(ask.value.fact)
+                pool.send(reply(id, Answer.REPORTED))
             }
 
             else -> {

@@ -7,13 +7,17 @@ import build.skir.reflection.StructField
 import build.skir.reflection.TypeDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.ArtifactKind
 import skirout.harness.v1.test_run.Step
@@ -28,6 +32,7 @@ import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.WorldAction
 import java.nio.file.Path
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * What an attempt asks of the pool it runs in. [PoolSession] answers over its connection to the pool;
@@ -49,6 +54,12 @@ internal interface AttemptPool {
 
     /** The ticks of [players] wait from now until a plugin on Paper reports [fact]; returns at once. */
     suspend fun expect(
+        players: List<GamePlayer>,
+        fact: String,
+    )
+
+    /** The change the attempt of [players] expected as [fact] took effect on Paper, as the attempt saw it. */
+    suspend fun report(
         players: List<GamePlayer>,
         fact: String,
     )
@@ -215,11 +226,81 @@ internal class Attempt(
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
 
-    /** Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. */
-    suspend fun outcome(body: suspend RequirementScope.() -> Unit): Throwable? =
+    /**
+     * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
+     * [content] is written for the players and runs on the attempt's Paper before the body, and is removed, with the
+     * removal running there, once the body ended, however it ended, so the players go back to the pool without it.
+     * The body's own failure comes first; a failed removal fails an attempt that passed.
+     */
+    suspend fun outcome(
+        content: List<AttemptContent> = emptyList(),
+        body: suspend RequirementScope.() -> Unit,
+    ): Throwable? {
+        val written = mutableListOf<RunningContent>()
+        val failure =
+            caught {
+                for (each in content) {
+                    val wrote = each.write(players)
+                    written += RunningContent(each, wrote)
+                    running(each)
+                }
+                RequirementScope(this, written).body()
+                bodyEnded(proved)
+            }
+        val removals =
+            withContext(NonCancellable) {
+                written.asReversed().mapNotNull { each -> caught { each.remove().let { null } } }
+            }
+        val first = failure ?: removals.firstOrNull() ?: return null
+        (removals - first).forEach(first::addSuppressed)
+        return first
+    }
+
+    /**
+     * Returns once [content], as last written, runs on the attempt's Paper. Its write already happened, so only the
+     * engine's apply remains: the players' ticks wait for the fact of it from now on, and the attempt reports the fact
+     * once the Typewriter engine on its Paper applies the publication the content's liveness selects now, asked
+     * again at each publication the engine applies, since a later one may carry the change meanwhile.
+     */
+    private suspend fun running(content: AttemptContent) {
+        val fact = "content ${content.key} runs for ${players.joinToString { it.name }}"
+        expect(fact)
+        var selected: String? = null
+        val ran =
+            withTimeoutOrNull(CONTENT_RUNS_WITHIN) {
+                applied.first {
+                    it != null &&
+                        it == content.liveness.selected().also { now -> selected = now }
+                }
+            }
+        checkNotNull(ran) { "$paper still runs publication ${applied.value}, not the selected $selected, after $CONTENT_RUNS_WITHIN" }
+        report(fact)
+    }
+
+    /** Content the attempt wrote, whose changes and removal a body makes run on the attempt's Paper before it goes on. */
+    private inner class RunningContent(
+        private val content: AttemptContent,
+        private val written: WrittenContent,
+    ) : WrittenContent {
+        private var removed = false
+
+        override suspend fun change() {
+            written.change()
+            running(content)
+        }
+
+        override suspend fun remove() {
+            if (removed) return
+            written.remove()
+            removed = true
+            running(content)
+        }
+    }
+
+    /** What [block] returned as its failure, or what it threw. */
+    private suspend fun caught(block: suspend () -> Throwable?): Throwable? =
         try {
-            RequirementScope(this).body()
-            bodyEnded(proved)
+            block()
         } catch (cancelled: CancellationException) {
             cancelled
         } catch (
@@ -319,6 +400,9 @@ internal class Attempt(
 
     /** The ticks of every player of the attempt wait from now until a plugin on Paper reports [fact]. */
     suspend fun expect(fact: String) = step("expect $fact") { unlessLost { session.expect(players, fact) } }
+
+    /** The change the attempt expected as [fact] took effect on its Paper, as the attempt saw it; no tick waits for it any more. */
+    suspend fun report(fact: String) = step("report $fact") { unlessLost { session.report(players, fact) } }
 
     /**
      * Kills the attempt's own Paper and boots it again; the mark is the new Paper's tick after which every
@@ -517,3 +601,6 @@ private fun said(
         "$name=${said(field.type, (field as StructField.Reflective<Any?, *, *>).get(value))}"
     }
 }
+
+/** How long content may take to run on an attempt's Paper after its write, publication and the engine's apply included. */
+private val CONTENT_RUNS_WITHIN = 1.minutes
