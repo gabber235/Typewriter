@@ -205,6 +205,14 @@ decided:
       A separate fork PR makes natskt re-send SUB for every active subscription on reconnect; today a plain
       subscription stalls silently after any NATS reconnect (found by review round 3 of fork PR 2, predates it).
     why: maintainer, 2026-12-05
+    built: >
+      Fork PR gabber235/nats.kt#3: SUBs and remaining limits re-sent after CONNECT and before the PING that marks the
+      connection connected (as nats.go), bounded sent sid set, UNSUB under the same lock, every subscription failing
+      with ConnectionClosedException once reconnecting ends or the client disconnects, the old connection closed on a
+      write failure so nothing is delivered twice. For the nats bump on this branch: after disconnect() watch and
+      consumer flows end with ConnectionClosedException, so Typewriter's collectors must treat it at shutdown as a
+      normal end. Squash merged at 89c398ec08 (2026-12-05); tag v0.9.2-typewriter.6 pushed by the maintainer. This
+      branch bumps nats to v0.9.2-typewriter.6 once wave 2 is merged.
   - id: lease-names-last-holder
     what: >
       Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
