@@ -64,6 +64,8 @@ dependencies {
     loaderPlugin(project(":loader-distribution"))
     playtestTypewriterPlugin(project(":playtest-typewriter", "playtestTypewriterPlugin"))
     "gameTestImplementation"(project(":playtest"))
+    // The back to back requirements, which run two bodies on the same players.
+    "gameTestImplementation"(testFixtures(project(":playtest")))
     // The stack observer the game requirements read the topology and the sessions bucket through.
     testFixturesImplementation(project(":messaging"))
     testFixturesImplementation(project(":protocol-transport"))
