@@ -130,9 +130,6 @@ class EventHarness(
         runtime.expire()
     }
 
-    /** Wipes [protagonist] as the test host does between requirements. */
-    fun wipe(protagonist: Protagonist) = chains.chains.wipe(protagonist)
-
     override fun close() {
         runtime.close()
         chains.close()

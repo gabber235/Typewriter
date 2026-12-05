@@ -102,16 +102,6 @@ class Chains(
         }
     }
 
-    /** Wipes [protagonist], as between game tests: the chains parked only for it are dropped. */
-    fun wipe(protagonist: Protagonist) {
-        val subjects = protagonist.workSubjects
-        val dropped =
-            synchronized(parked) {
-                parked.filter { it.subjects == subjects }.also { parked.removeAll(it) }
-            }
-        dropped.forEach { it.item.end() }
-    }
-
     /** Drops every parked chain and stops the running ones. */
     override fun close() {
         ticking?.close()

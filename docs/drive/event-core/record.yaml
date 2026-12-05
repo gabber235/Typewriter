@@ -168,7 +168,7 @@ decided:
   - id: ticks-lead-decisions
     what: >
       Lead decisions from the records: features/v1's work counting module stays (engine-work-holds-ticks
-      record.yaml:72), 580's bridge work counting goes and a bridge extension keeps only the wipe listener; a chain
+      record.yaml:72), 580's bridge work counting goes and the bridge keeps no wipe listener (no-wipe-listener); a chain
       with a Protagonist or Session subject holds that principal, no subject or an Engine subject holds every
       claimed player (game-verification/README.md:166); the engine reports each applied publication to its host
       and the playtest plugin pushes it over the pool wire (record.yaml:78); the attempt compares it with the realm's
@@ -378,8 +378,8 @@ slices:
       can narrow them. EventShape.subjectType (codegen, one identity field) tells which held identities can be a
       source's subject before any occurrence. InFlightWork has WorkKind Parked; Chains begins each started chain as a
       parked item, merges an equal parked key, starts each as its own coroutine on four workers at the engine kind's
-      tick end (TickEnds port; none means start at once) and ends the parked item after the counted start; a wipe
-      drops a subject's parked starts. The event runtime decides verdicts inline, starts a chain only when a follow up
+      tick end (TickEnds port; none means start at once) and ends the parked item after the counted start (the wipe
+      that dropped a subject's parked starts went with no-wipe-listener). The event runtime decides verdicts inline, starts a chain only when a follow up
       or after handler would run, gates emit and the source sink on Holding (the session keeper's claimed sessions)
       and drops unheld occurrences; content enters through EngineContent (entries, applies) so the graph reader and
       book conditions plug in without changing the runtime.
@@ -478,7 +478,7 @@ slices:
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
     what: >
       Paper events and sources, the tick source anchored at activation, basic actions and the interval entry,
-      the playtest bridge with only the wipe listener, the applied publication over the pool wire, the content
+      the playtest bridge with only the applied publication report, the applied publication over the pool wire, the content
       fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
     tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first, GAME-S3 also checks the vacant entry names the Paper engine]
     status: building
@@ -511,10 +511,11 @@ slices:
       step that starts on Said; the basic build gains the engine core test dependencies, as 580's had them. The
       interval entry has no unit test of its own: its handler needs the Paper tick source, so the game requirement
       that uses it proves it.
-      Goal 5 (the bridge's wipe listener). WipeDropsChains is the playtest bridge's one engine part: on PlayerWipeEvent
-      it drops the player's parked chains through Chains.wipe, which now takes the protagonist and maps it to its work
-      subjects as a chain's start does. It listens through the deployment's PaperEvents, which unregisters it when the
-      deployment closes. Paper glue: the tail requirement proves it in game.
+      Goal 5. Decision no-wipe-listener (maintainer, 2026-12-05), replacing the lead decision that gave the bridge a
+      wipe listener: the playtest bridge has no wipe listener and Chains has no wipe. Parked chains are unfinished
+      work (parked-is-unfinished), so an attempt settles only once its whole reaction ran and nothing is left to drop
+      at the next wipe. WipeDropsChains, Chains.wipe, EventHarness.wipe and their ChainsTest and EventRuntimeTest cases
+      are deleted. The design records slice updates any record naming the bridge's wipe listener.
       Goal 6 (the applied publication over the pool wire). The bridge's ReportsAppliedPublication reports each
       publication AppliedPublication runs to the Playtest plugin's AppliedPublications, which sends Message.applied to
       the pool, the latest one once the connection exists. The pool keeps each Paper's latest (reset when the Paper

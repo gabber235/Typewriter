@@ -90,7 +90,7 @@ gamePaper {
         }
     }
     keptPerSlot.add("plugins/Typewriter/state")
-    // Drops a wiped player's chains and reports the publication the engine applies.
+    // Reports the publication the engine applies.
     typewriterExtensions.from(project(":playtest-bridge"))
 }
 

@@ -72,21 +72,6 @@ val ChainsTest by testSuite {
         }
     }
 
-    test("a wipe drops the subject's parked starts and leaves other subjects' chains") {
-        ChainKit().use { kit ->
-            val ran = CopyOnWriteArrayList<String>()
-            kit.chains.start(alex, "alex") { ran += "alex" }
-            kit.chains.start(sam, "sam") { ran += "sam" }
-
-            kit.chains.wipe(alex)
-            kit.open(subjectOf(alex)).shouldBeEmpty()
-            kit.tickEnds()
-            kit.settled()
-
-            ran shouldContainExactly listOf("sam")
-        }
-    }
-
     test("a chain with no subject or an engine subject is work of every player") {
         ChainKit().use { kit ->
             kit.chains.start(null, "tick") {}

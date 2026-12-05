@@ -172,22 +172,4 @@ val EventRuntimeTest by testSuite {
                 .sumOf { it.value } shouldBe 1
         }
     }
-
-    test("a wipe drops a protagonist's chains still waiting for the tick") {
-        val pokes = plainSource(Poke::class)
-        val seen = CopyOnWriteArrayList<String>()
-        EventHarness(
-            after(Poke::class) { poke, _ -> seen += poke.protagonist.principal.id },
-            pokes,
-            held = setOf(alex, sam),
-        ).use { events ->
-            events.publish()
-            pokes.fire(Poke(alex))
-            pokes.fire(Poke(sam))
-            events.wipe(sam)
-            events.tick()
-
-            seen shouldContainExactly listOf("alex")
-        }
-    }
 }
