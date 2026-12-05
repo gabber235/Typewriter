@@ -7,6 +7,7 @@ import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.session.sessionKey
 import com.typewritermc.engine.session.sessionLeaseStore
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.PrincipalId
@@ -33,6 +34,7 @@ import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -53,6 +55,7 @@ class SessionHarness(
 
     private val bucket = SessionsBucket.name(realm)
     private val keepers = mutableListOf<SessionKeeper>()
+    private val logs = mutableListOf<SessionEventLog>()
 
     /** A Minecraft player's session, of a protagonist whose session id is its UUID. */
     fun player(): Session {
@@ -91,7 +94,25 @@ class SessionHarness(
                 parent = store.scope,
                 clock = store.clock(),
             )
-        return SessionKeeper(leases, online, store.scope, store.clock()).also(keepers::add)
+        return SessionKeeper(Engine(EngineId(id)), leases, online, store.scope, store.clock()).also(keepers::add)
+    }
+
+    /**
+     * Runs an event runtime over [engine]'s keeper that keeps every session event it ran; demand that ended closes after
+     * [grace] on the store's time.
+     */
+    fun events(
+        engine: HarnessEngine,
+        grace: Duration = DEMAND_GRACE,
+    ): SessionEventLog = SessionEventLog(engine, store.scope, grace, store.time).also(logs::add)
+
+    /** Stops [engine] and its [log] as a reload does: every write stops and the keys stay. */
+    fun stop(
+        engine: HarnessEngine,
+        log: SessionEventLog? = null,
+    ) {
+        log?.close()
+        engine.keeper.close()
     }
 
     /** The live entry of [protagonist]'s session [id], or null when there is none or no engine can read it. */
@@ -142,6 +163,7 @@ class SessionHarness(
         )
 
     override fun close() {
+        logs.forEach { it.close() }
         keepers.forEach { it.close() }
         store.close()
     }
@@ -149,6 +171,9 @@ class SessionHarness(
     companion object {
         /** The organization the harness's Realm belongs to. */
         const val ORGANIZATION: String = "organization"
+
+        /** How long a harness engine's demand outlives its last reader. */
+        val DEMAND_GRACE: Duration = 2.seconds
 
         /** The leases' short timings, for virtual time: refresh every 300 ms, live 2 s, a vacancy of 1 s. */
         val SHORT: SessionTimings = SessionTimings(VirtualLeases.SHORT)

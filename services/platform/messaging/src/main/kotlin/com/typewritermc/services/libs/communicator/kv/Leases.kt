@@ -107,13 +107,15 @@ sealed interface LeasePrevious<out V> {
 
 /**
  * A key this holder claims, from the moment of the claim until its release or its loss to a newer claim: the instant
- * it was [claimed] at, and what the write that began the key's current life found under it ([landed]): the claim's
- * first landed write, or a write after the key expired under the claim, which finds [LeasePrevious.Expired]. Null
- * until the claim's first write landed.
+ * it was [claimed] at, what the write that began the key's current life found under it ([landed]), and how many
+ * [lives] the key began under the claim. A life begins with the claim's first landed write and again with each write
+ * after the key expired under the claim, which finds [LeasePrevious.Expired], so a key that expires twice tells two new
+ * lives. [landed] is null and [lives] zero until the claim's first write landed.
  */
 data class LeaseClaim<out V>(
     val claimed: Instant,
     val landed: LeasePrevious<V>?,
+    val lives: Int,
 )
 
 /**
@@ -403,7 +405,7 @@ class Leases<H : Comparable<H>, V>(
         val (slot, call) =
             call(key) { slot ->
                 slot.claim = claim
-                claimsNow.update { it + (key to LeaseClaim(claimed, landed = null)) }
+                claimsNow.update { it + (key to LeaseClaim(claimed, landed = null, lives = 0)) }
             }
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
             slot.lock.withLock {
@@ -531,7 +533,10 @@ class Leases<H : Comparable<H>, V>(
         return (other != null && other.newerThan(claim.state)) || (found?.state is LeaseState.Vacant && !takesVacant)
     }
 
-    /** Notes in [claims] what [claim]'s write found, when it is the claim's first landed write or the key had expired. */
+    /**
+     * Notes in [claims] what [claim]'s write found and that a life began, when it is the claim's first landed write or
+     * the key had expired.
+     */
     private fun landed(
         key: String,
         slot: Slot<H, V>,
@@ -543,7 +548,7 @@ class Leases<H : Comparable<H>, V>(
             if (current == null || slot.claim !== claim || (current.landed != null && found != LeasePrevious.Expired)) {
                 claims
             } else {
-                claims + (key to current.copy(landed = found))
+                claims + (key to current.copy(landed = found, lives = current.lives + 1))
             }
         }
     }

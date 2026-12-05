@@ -382,11 +382,98 @@ slices:
       drops a subject's parked starts. The event runtime decides verdicts inline, starts a chain only when a follow up
       or after handler would run, gates emit and the source sink on Holding (the session keeper's claimed sessions)
       and drops unheld occurrences; content enters through EngineContent (entries, applies) so the graph reader and
-      book conditions plug in without changing the runtime. Interim: source keys are computed directly on publish and
-      on held changes, with no grace, until the engine graph owns them as observed rows. Remaining: engine wiring,
-      the engine reader and formulas over the graph with hot publish, book conditions per held protagonist,
-      Triggerable and fire, session presence rows and the three session events, the applied publication observable.
+      book conditions plug in without changing the runtime.
+      Part two. Wiring: each deployment builds every generated engine part in its Koin, bound to every role it is asked
+      for by (a missing constructor type fails the start naming both), and runs one EventRuntime and one Chains with the
+      session keeper as Holding; TickEnds is optional in the kind's module; a source is served from the start. Source
+      demand: one TrackedGraph<EngineState> per runtime (applied content and held sessions as inputs, forgets = true)
+      holds a ServedKeys query per source, observed; every key it finds is read as a Serves input, so the graph's demand
+      listener tells the source opened keys at once and closed keys after the grace (DemandGrace, 10 s by default, lead
+      decision matching the Minecraft vacancy; the runtime expires once per grace). EntriesOf and AppliesTo are graph
+      queries, so goal 4 swaps their inside for value rows and book conditions without touching the runtime.
+      Goal 4 built. The engine graph is EngineGraph, one TrackedGraph<EngineState> per deployment (forgets = true)
+      that the event runtime's ServedKeys queries and the value queries share. EngineState is the engine ValueSource:
+      the applied records as RecordValues rows, the catalog behind a ContentTypes input, whole records behind
+      PublishedRecord. EntryValueReader is the one EntryReader: a value is read at the scope's resource and path
+      through StoredAt (a cutoff query) and, for a Var, through Evaluate(at, context) with the scope's subject as
+      protagonist and each other context parameter the record of its type from the scope's context. A publish is one
+      advance over AppliedContent, ContentTypes and the rows of each record that differ (valueChanges). Lead decisions:
+      an entry scope carries its entry's resource identity (EntryScope.resource on Candidate and TriggeredEvent), since
+      a decoded entry has no id and a scope that outlives its publication reads the one applied now; a resource
+      compiled in several instance contexts is read at its root context, as 580 did; engine core depends on :formula
+      (api) for the shared value queries; a handler reads values inline (nothing stored, retried at the newest
+      revision when overtaken) and facts (FormulasOf, CheckFormula) pinned, so a publication checks each formula once;
+      EngineContent drops its reader and carries PublishedValues (records, catalog, bindings, formulas, content
+      types), which the content gateway hands over as an AdmittedPublication; CompiledContent is the applied content
+      over a CompiledResourceGraph. Open questions for the maintainer: exports (the engine cannot run authoring hooks
+      such as DefinitionDynamic, so a formula naming a Definition has no export location until the compiled facts carry
+      one; EngineValueReads.names and export answer nothing until then), and the not loaded row state (published
+      content arrives whole, so nothing produces an unloaded row before stored data exists in node 6).
+      Goal 5 built. A book's condition is the graph query BookApplies(book, protagonist), read through the same value
+      read as entry values with `protagonist` and the engine (ThisEngine) as its context; a book with no condition
+      applies to everyone, and one that fails to evaluate applies to nobody. HeldBookConditions is observed, so every
+      book's condition is demanded for every held protagonist from the moment its session is held. AppliesTo filters
+      candidates and fire skips a link into an entry that does not apply; a session or engine subject gets every entry,
+      as book-composition.md says. Triggerable, fire and complete, EventEntry and CancelableEventEntry with their start
+      and rule handlers live in engine core, and SequenceTriggers (relation 01a0b1fcd60f743faef85dce1c4ad201) moved
+      there from the basic extension. Lead decisions: Holding names the engine it holds for (Holding.engine), which a
+      book's condition reads; the in memory test content keeps a predicate per entry while compiled content reads
+      books. Decision on not loaded reads (design review, 2026-12-05): no loader seam and no value row loader in this
+      slice; a read with no answer yet throws NotLoaded, which is never folded into null, absent or false, so the query
+      fails as a recorded read and reruns when the input arrives; only a condition that evaluates and errors reads
+      false (BookConditionReadTest). Goal 6 proves the rule on session presence rows. Decision exports follow bind
+      (maintainer, 2026-12-05): the realm compiler publishes each compiled resource's export row and the engine runs
+      no dynamic() hook; built as goal 8 after goal 7; formula-language.md:646 and :831 are amended in the design
+      records slice.
+      Goal 6 built. Holding is the sessions bucket seen from one engine: claims (the holder half, each with its
+      LeaseClaim) and follow(protagonists), the reader half over the protagonists the graph demands, reported as
+      PresenceChange (Put, Ended with the last entry, Caught). EngineState carries the claims (ClaimedSessions) and the
+      followed rows of each protagonist whose follow caught up (FollowedSessions(protagonist), which throws NotLoaded
+      before that). HoldersOf(subject) and Online(subject) are graph queries: this engine's claims answer without the
+      broker, every other holder comes from the followed rows, a vacant session is online but has no holder. The demand
+      listener opens and closes each protagonist's follow (PresenceFollow); protagonists opened at one graph revision load
+      in one advance once all of them caught up, and a closed one loses its rows, so a later follow has no answer until it
+      catches up again. SessionEvents: SessionArrived at a claim, a reclaim with a new connection, and a write back after
+      the key expired under the claim; ProtagonistJoined once the claim's first write found no entry and the followed rows
+      hold no other session of the protagonist; ProtagonistLeft once a protagonist this engine no longer claims is offline
+      and the last rows this engine saw named it (holder or vacant last). Lead decisions: the reader half is followed only
+      where a handler could run (each claimed protagonist while some handler takes ProtagonistLeft, and each that left until
+      its leave is decided; each awaiting its join while some handler takes ProtagonistJoined); session events start as
+      chains without the hold gate, since a leave runs on the engine that held the protagonist last and no longer holds
+      it; a key that expired under a live claim makes no leave and no join, only a new SessionArrived; sessions claimed
+      before the runtime started arrive with it (a reload fires SessionArrived, never ProtagonistJoined, since its write
+      finds its own entry); an unchanged claims set starts no revision; EngineGraph.read retries when an advance overtakes
+      it. Observed while testing: the graph reruns a failed query at each read, also within one revision, so the not
+      loaded rule is proven by outcome (a protagonist opened with another gets no rows until both caught up), not by run
+      counts. Fixed after goal 7: LeaseClaim.landed stayed Expired after a second expiry under one claim, so a second write
+      back fired no new SessionArrived; LeaseClaim.lives counts the lives the key began under its claim (the first
+      landed write, then each write back after an expiry), and SessionArrived fires for each new life that found the key
+      expired (LEASE-28, SESSION-E8).
+      Goal 7 built. AppliedPublication, one per deployment in its Koin, holds the publication the event runtime runs as a
+      StateFlow (null before the first), so an engine part such as the playtest bridge hears the current one however late
+      it starts observing. EngineWiring.apply(publication, content) publishes into the event runtime and then reports it;
+      AdmittedPublication carries its publication id. Lead decision: the observable lives in the engine's Koin, not on the
+      loader's StagedHostedRuntime, because the host side consumer (580's AppliedPublication part with its Plugin) is an
+      engine part of the engine kind.
+      Goal 8 built (exports follow bind). CompiledResource carries export: CompiledExport? (84100019, one value case
+      holding a ValuePath inside the resource, extendable to stored() values and bound types); the capture evaluation asks
+      the view what each ready resource exports (through RealmServices.values, as names go through RealmServices.names, so
+      publication does not reach into the formula package, and the work counts as capture evaluation), ResourceReadiness.Ready
+      carries the path only, so each copy of a resource points at its own copy, and the realm compiler writes it and
+      includes it in the input fingerprint. CompiledResourceGraph takes the exports of the root records, PublishedValues
+      carries them, and the engine graph answers EngineValueReads.export through a PublishedExport(resource) input beside
+      PublishedRecord, so a hot publish that changes only an export reruns only the readers that name the resource. The
+      engine runs no dynamic() hook. Not built: a test that an embedded copy exposes its own copy's export, since nothing
+      produces copies yet (every instance path is empty) and the engine reads each resource at its root context only; it
+      belongs to the slice that publishes copies. Design records slice: amend formula-language.md:646 (exports come from
+      the compiled facts, the engine runs no hook) and :831.
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: building
+    later:
+      - id: failed-query-reruns
+        what: >
+          Failed queries rerun on every read within one revision, so 'reruns once' cannot be shown by counting runs
+          (outside this slice: the tracked graph). The not loaded rule is proven by outcome instead.
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
     what: >

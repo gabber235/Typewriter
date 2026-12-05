@@ -7,6 +7,9 @@ import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.assemble
+import com.typewritermc.engine.events.CompiledContent
+import com.typewritermc.engine.values.EngineFormulas
+import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.imprint.COMMON_SOURCE_PART
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedRuntimeEntrypoint
@@ -71,11 +74,12 @@ class EngineDeployment(
         val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
         var wiring: EngineWiring? = null
         return try {
-            val engine = EngineWiring(context, deploymentScope, kind).also { wiring = it }
+            val engine = EngineWiring(context, deploymentScope, kind, deployment.providers.engineParts).also { wiring = it }
             val assembly =
                 deployment.providers.contributions.assemble(
                     CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(artifacts))),
                 )
+            val formulas = EngineFormulas.of(assembly)
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
@@ -84,7 +88,14 @@ class EngineDeployment(
                     // Only a primary engine runs the compiled content of its own implementation.
                     requiredImplementation =
                         implementation.fingerprint().takeIf { context.identity.placement == RuntimePlacement.PRIMARY_ENGINE },
-                    contentGateway = ResourceGraphContentGateway(assembly.checked, assembly.bindings, assembly.relations),
+                    contentGateway =
+                        ResourceGraphContentGateway(
+                            assembly.checked,
+                            assembly.bindings,
+                            assembly.relations,
+                        ) { admitted ->
+                            engine.apply(admitted.publication, CompiledContent(admitted.graph, admitted.values(formulas)))
+                        },
                     contentDelivery = MessagingEngineContentDelivery(context.host, context.identity.realmId, deploymentScope),
                 )
             ScopedEngineRuntime(runtime, engine, deploymentScope)
@@ -126,4 +137,10 @@ private val EXECUTION_PROVIDER_KINDS =
         GeneratedProviderKind.Relation,
         GeneratedProviderKind.EndpointBindings,
         GeneratedProviderKind.Registrar,
+        GeneratedProviderKind.EnginePart,
+        GeneratedProviderKind.Formula,
     )
+
+/** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
+private fun AdmittedPublication.values(formulas: EngineFormulas): PublishedValues =
+    PublishedValues(graph.records, graph.exports, catalog, bindings, formulas, contentTypes)

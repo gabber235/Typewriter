@@ -1,13 +1,12 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
+import com.typewritermc.engine.values.EngineState
+import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
-import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.reflect.KClass
 
 /**
@@ -24,13 +23,12 @@ class PublishedEntry<out E : Entry>(
 )
 
 /**
- * The content an engine runs, as its event runtime reads it: the published entries, whom each applies to, and the entry
- * reader every scope of them reads through. Every answer is an inline read of the publication it belongs to, so a
- * verdict decides on one publication however a hot publish races it.
+ * The content an engine runs, as its event runtime reads it: the published entries, whom each applies to, and the
+ * values the engine graph reads entry values from.
  */
 interface EngineContent {
-    /** The entry reader of this publication. */
-    val reader: EntryReader
+    /** The values of this publication, which the engine graph reads entry values and formulas from; null for none. */
+    val values: PublishedValues? get() = null
 
     /** The published entries of [type]; with [about], only those about that event. */
     fun <E : Entry> entries(
@@ -38,13 +36,18 @@ interface EngineContent {
         about: KClass<out Event>? = null,
     ): List<PublishedEntry<E>>
 
+    /** Every book of this publication, whose conditions decide whom its entries apply to. */
+    val books: Set<ResourceId> get() = emptySet()
+
     /** The published entry [id], or null when this publication does not hold it. */
     fun entry(id: ResourceId): PublishedEntry<*>?
 
     /**
-     * Whether [entry] applies to [subject]: its book's condition holds for a protagonist, or for a session's protagonist.
-     * Any other subject, or none, gets every entry.
+     * Whether [entry] applies to [subject]: its book's condition holds for a protagonist. Any other subject, such as a
+     * session or an engine, or none, gets every entry. It reads the engine graph through [reads], so whoever asks reruns
+     * when the answer changes.
      */
+    context(reads: QueryReads<EngineState>)
     fun applies(
         entry: PublishedEntry<*>,
         subject: Identity?,
@@ -54,8 +57,6 @@ interface EngineContent {
         /** No content: what an engine runs before its first publication. */
         val EMPTY: EngineContent =
             object : EngineContent {
-                override val reader: EntryReader = Unpublished
-
                 override fun <E : Entry> entries(
                     type: KClass<E>,
                     about: KClass<out Event>?,
@@ -63,28 +64,11 @@ interface EngineContent {
 
                 override fun entry(id: ResourceId): PublishedEntry<*>? = null
 
+                context(reads: QueryReads<EngineState>)
                 override fun applies(
                     entry: PublishedEntry<*>,
                     subject: Identity?,
                 ): Boolean = false
             }
     }
-}
-
-/** The entry reader before the first publication, which has no entries it could read. */
-private object Unpublished : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Any? = error("${scope.entry.name} is read before any publication.")
-
-    override fun has(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Boolean = error("${scope.entry.name} is read before any publication.")
-
-    override fun items(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): List<ItemId> = error("${scope.entry.name} is read before any publication.")
 }

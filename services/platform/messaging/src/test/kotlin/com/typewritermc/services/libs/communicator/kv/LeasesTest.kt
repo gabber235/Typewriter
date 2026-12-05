@@ -391,7 +391,7 @@ val LeasesTest by testSuite {
         val claimed = a.leases.claims.value
         a.release("k")
 
-        claimed shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, landed = null))
+        claimed shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, landed = null, lives = 0))
         a.leases.claims.value shouldBe emptyMap()
     }
 
@@ -410,8 +410,8 @@ val LeasesTest by testSuite {
 
         a.leases.claims.value shouldBe
             mapOf(
-                "left" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Kept("kept")),
-                "fresh" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.None),
+                "left" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Kept("kept"), lives = 1),
+                "fresh" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.None, lives = 1),
             )
     }
 
@@ -429,18 +429,22 @@ val LeasesTest by testSuite {
         b.leases.claims.value.keys shouldBe setOf("k")
     }
 
-    test("LEASE-28 a key written back after it expired under its claim tells that its write found it expired") {
+    test(
+        "LEASE-28 a key written back after it expired under its claim tells that its write found it expired and began a new life, each time",
+    ) {
         val leases = VirtualLeases(testScope).apply { createBucket() }
         val a = leases.holder("engine-a")
         a.claim("k")
         leases.store.settle()
 
-        a.buckets.unreachable = true
-        leases.store.advance(ttl * 2)
-        a.buckets.unreachable = false
-        leases.store.advance(refresh)
+        (2..3).forEach { lives ->
+            a.buckets.unreachable = true
+            leases.store.advance(ttl * 2)
+            a.buckets.unreachable = false
+            leases.store.advance(refresh)
 
-        a.leases.claims.value shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Expired))
+            a.leases.claims.value shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Expired, lives))
+        }
     }
 
     test("LEASE-29 a followed newer claim of another holder makes the claim lose at once, and its holder never writes the key again") {

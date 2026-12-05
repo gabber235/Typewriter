@@ -9,6 +9,7 @@ import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.root
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ValuePath
 
@@ -27,12 +28,16 @@ interface RecordScope<out T> {
 }
 
 /**
- * What a handler or derive reads an entry through: the [entry], the [subject] it runs for and the chain's [context]. It
- * is the entry's own record scope, at the root. The engine builds every scope with its entry reader: a [Candidate] per
+ * What a handler or derive reads an entry through: the [entry], the [resource] it was published as, the [subject] it runs
+ * for and the chain's [context]. It is the entry's own record scope, at the root. Its values are read at [resource], so
+ * a scope that outlives the publication its entry came from reads the publication the engine runs now. The engine builds every scope with its entry reader: a [Candidate] per
  * published entry a handler runs for, a [Triggered] per triggered step, and later a running step for derives.
  */
 interface EntryScope<out E : Entry> : RecordScope<E> {
     val entry: E
+
+    /** The resource [entry] was published as, where the entry reader finds its values. */
+    val resource: ResourceId
     val subject: Identity?
     val context: Context
 
@@ -86,6 +91,7 @@ class Triggered<out E : Entry>(
     override val reader: EntryReader,
 ) : EntryScope<E> {
     override val entry: E get() = event.entry
+    override val resource: ResourceId get() = event.resource
     override val subject: Identity get() = event.subject
     override val context: Context get() = event.context
 

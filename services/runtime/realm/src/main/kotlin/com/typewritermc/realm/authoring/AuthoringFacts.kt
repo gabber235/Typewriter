@@ -77,6 +77,9 @@ internal class GraphAnswers(
 
     /** Why no engine runs entries of [type] in this view, or nothing when one does or nothing is known. */
     fun coverage(type: TypeDefinitionId): List<String> = view.coverage.unrun[EntryTypeId(type.canonicalText)].orEmpty()
+
+    /** Where the value naming [resource] gives sits, as its hooks export it, or null when naming it gives a reference. */
+    fun export(resource: ResourceId): ValueLocation? = view.answers.exportOf(view, resource, work)
 }
 
 /** Facts of one view. Links are read per node from [linksAt], so reading one node's links judges only that node. */

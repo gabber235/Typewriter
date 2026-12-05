@@ -888,7 +888,7 @@ val ContentTypesTest by testSuite {
                     gold,
                 ) { plainVar(it.use, recordValue(it.use, "gold" to DataValue.integer(70))) }.created()
             publicationBlockers().mapNotNull { it.primary?.resource } shouldNotContain reward
-            publishToEngine().getValue(reward).shouldBeInstanceOf<Definition<*>>()
+            publishToEngine().resources.getValue(reward).shouldBeInstanceOf<Definition<*>>()
         }
     }
 
@@ -908,7 +908,7 @@ val ContentTypesTest by testSuite {
                     "reward",
                     gold,
                 ) { plainVar(it.use, recordValue(it.use, "gold" to DataValue.integer(70))) }.created()
-            publishToEngine()
+            publishToEngine().resources
             val type = typeArgumentOf(reward)
             commit(
                 setTypes(reward, declares { record("k1") { field("silver", intUse) } }),
@@ -916,6 +916,7 @@ val ContentTypesTest by testSuite {
             ).shouldBeCommitted()
             publicationBlockers().mapNotNull { it.primary?.resource } shouldNotContain reward
             publishToEngine()
+                .resources
                 .getValue(reward)
                 .shouldBeInstanceOf<Definition<*>>()
                 .value
@@ -929,6 +930,7 @@ val ContentTypesTest by testSuite {
             val cost = commitDefinition("cost", plainType(fieldKey(amount))) { plainVar(it.use, DataValue.integer(3)) }.created()
             publicationBlockers().mapNotNull { it.primary?.resource } shouldNotContain cost
             publishToEngine()
+                .resources
                 .getValue(cost)
                 .shouldBeInstanceOf<Definition<*>>()
                 .value

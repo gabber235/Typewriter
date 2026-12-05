@@ -1,17 +1,17 @@
 package com.typewritermc.engine.events.testing
 
 import com.typewritermc.elements.Entry
-import com.typewritermc.engine.events.DroppedEvents
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
-import com.typewritermc.engine.events.HandlerCosts
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
+import com.typewritermc.engine.session.PresenceChange
+import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.values.EngineState
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EnginePart
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
@@ -26,24 +26,35 @@ import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
+import com.typewritermc.formula.graph.GraphKey
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.services.libs.communicator.kv.LeaseClaim
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.types.ResourceId
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.ValuePath
+import kotlinx.coroutines.flow.flow
+import java.time.Instant
 import java.util.Collections
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /**
  * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
  * session of each protagonist in [held] (alex by default); [join] and [leave] change it, as claims and releases would.
- * Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran.
+ * Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand that
+ * ended closes only once the test lets its grace pass with [afterGrace].
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -54,6 +65,9 @@ class EventHarness(
 
     /** The telemetry the runtime records handler times and dropped occurrences into. */
     val telemetry = TelemetryTestHarness.create()
+
+    /** The clock demand grace is measured on, which moves only when the test says so. */
+    private val time = TestTimeSource()
     private val runtime =
         EventRuntime(
             EventParts(
@@ -64,12 +78,15 @@ class EventHarness(
             ),
             chains.chains,
             holding,
-            HandlerCosts(telemetry.openTelemetry),
-            DroppedEvents(telemetry.openTelemetry),
+            telemetry.openTelemetry,
             chains.scope,
+            DemandGrace(GRACE, time),
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
+
+    /** Makes [content] the applied publication, such as a compiled one with books and stored values. */
+    fun publish(content: EngineContent) = runtime.publish(content)
 
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
@@ -86,10 +103,31 @@ class EventHarness(
         chains.settled()
     }
 
+    /** The protagonists whose sessions the runtime follows now, as its graph demands them. */
+    val followed: Set<Protagonist> get() = holding.following.value
+
+    /** The follow reports [changes] about followed sessions, in order; returns once the runtime applied each. */
+    suspend fun report(vararg changes: PresenceChange) = changes.forEach { holding.report(it) }
+
+    /** Reads [key] in the runtime's engine graph, as the engine's own queries do. */
+    fun <T> read(key: GraphKey<T>): T = runtime.graph.read(key)
+
+    /** Keeps [key] demanded in the runtime's engine graph until the handle closes, as a derive's reader does. */
+    fun observe(key: GraphKey<*>): AutoCloseable = runtime.graph.observe(key)
+
+    /** Whether the runtime's engine graph demands [key] now, as its observers reach it. */
+    fun demands(key: GraphKey<*>): Boolean = runtime.graph.demands(key)
+
     /** Ends a tick and waits until every chain it started, and the chains those started, ran or parked again. */
     suspend fun tick() {
         chains.tickEnds()
         chains.settled()
+    }
+
+    /** Lets the demand grace pass: every key no longer demanded since before now is closed. */
+    fun afterGrace() {
+        time += GRACE
+        runtime.expire()
     }
 
     /** Wipes [protagonist] as the test host does between requirements. */
@@ -102,27 +140,58 @@ class EventHarness(
     }
 }
 
+/** The demand grace of a harness engine. */
+private val GRACE = 10.seconds
+
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
 
+/**
+ * The sessions bucket of a harness engine without a broker. Each session it holds was claimed and its first write found
+ * no entry; what the runtime follows is kept in [following], and the follow reports only what a test [report]s.
+ */
 private class TestHolding(
     initial: Set<Session>,
 ) : Holding {
-    private val state = MutableStateFlow(initial)
-    override val held: Set<Session> get() = state.value
-    override val heldChanges: StateFlow<Set<Session>> = state
+    override val engine: Engine = Engine(EngineId("harness"))
+    private val state = MutableStateFlow(initial.associateWith { FIRST_WRITE })
+    private val reports = Channel<PresenceChange>(Channel.UNLIMITED)
+    private val applied = Channel<Unit>(Channel.UNLIMITED)
+    override val claims: Map<Session, SessionClaim> get() = state.value
+    override val claimChanges: StateFlow<Map<Session, SessionClaim>> = state
+    var following: StateFlow<Set<Protagonist>> = MutableStateFlow(emptySet())
+        private set
+
+    override fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange> {
+        following = protagonists
+        return flow {
+            for (change in reports) {
+                emit(change)
+                applied.send(Unit)
+            }
+        }
+    }
+
+    /** Reports [change] to the runtime's follow; returns once the runtime applied it. */
+    suspend fun report(change: PresenceChange) {
+        reports.send(change)
+        applied.receive()
+    }
 
     fun change(by: (Set<Session>) -> Set<Session>) {
-        state.value = by(state.value)
+        state.value = by(state.value.keys).associateWith { state.value[it] ?: FIRST_WRITE }
+    }
+
+    private companion object {
+        /** A claim whose first write landed and found no entry under its key. */
+        val FIRST_WRITE: SessionClaim = LeaseClaim(Instant.EPOCH, LeasePrevious.None, lives = 1)
     }
 }
 
-/** Published entries in memory, each applying where its predicate in [appliesTo] holds, read as written. */
+/** Published entries in memory, each applying where its predicate in [appliesTo] holds. */
 private class TestContent(
     private val published: List<PublishedEntry<*>>,
 ) : EngineContent {
-    override val reader: EntryReader = WrittenOnly
-
     @Suppress("UNCHECKED_CAST")
     override fun <E : Entry> entries(
         type: KClass<E>,
@@ -134,6 +203,7 @@ private class TestContent(
 
     override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 
+    context(reads: QueryReads<EngineState>)
     override fun applies(
         entry: PublishedEntry<*>,
         subject: Identity?,
@@ -145,24 +215,6 @@ private class TestContent(
 
 /** Who each test entry applies to, by entry, set through [published]. */
 private val appliesTo = Collections.synchronizedMap(java.util.WeakHashMap<PublishedEntry<*>, (Protagonist) -> Boolean>())
-
-/** Reads nothing: the runtime tests read no entry values. */
-private object WrittenOnly : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Any? = error("The event runtime tests read no entry values.")
-
-    override fun has(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): Boolean = error("The event runtime tests read no entry values.")
-
-    override fun items(
-        scope: EntryScope<*>,
-        path: ValuePath,
-    ): List<ItemId> = error("The event runtime tests read no entry values.")
-}
 
 /** [entry] as published on a page of [priority], about [about], in a book that applies where [appliesTo] holds. */
 fun <E : Entry> published(

@@ -52,6 +52,7 @@ import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 data class NativeBindingRequirement(
@@ -95,9 +96,14 @@ class StagedEngineImplementationSource(
 }
 
 internal sealed interface ResourceReadiness {
+    /**
+     * A resource the engine can run: its complete [value], the native [binding] that decodes it, and the path inside it
+     * a formula naming it reads ([export]), as its hooks export it; null gives a reference.
+     */
     data class Ready(
         val value: CompleteValue,
         val binding: NativeBindingRequirement,
+        val export: ValuePath?,
     ) : ResourceReadiness
 
     data class Blocked(
@@ -275,6 +281,7 @@ internal class AuthoringAcceptance(
                                 ResourceReadiness.Ready(
                                     complete.value,
                                     NativeBindingRequirement(actual, binding.provider, binding.signature),
+                                    export = null,
                                 )
                         } catch (failure: Exception) {
                             failure.rethrowExceptional()
@@ -289,6 +296,14 @@ internal class AuthoringAcceptance(
                     }
                 }
                 if (findings.size > firstFinding) blocked()
+            }
+            // What naming each ready resource reads, as its hooks export it: a path inside the resource, so a copy of it
+            // exports its own copy's value.
+            views.counting(GraphOperation.CAPTURE_EVALUATION) { work ->
+                val answers = snapshot.root.answering(work)
+                resources.replaceAll { id, readiness ->
+                    if (readiness is ResourceReadiness.Ready) readiness.copy(export = answers.export(id)?.path) else readiness
+                }
             }
             if (!report.complete) {
                 findings += publicationDiagnostic("check_coverage_incomplete", "Required captured checks did not complete.", null)

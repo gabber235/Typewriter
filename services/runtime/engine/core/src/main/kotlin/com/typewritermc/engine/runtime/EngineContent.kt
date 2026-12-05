@@ -16,6 +16,7 @@ import skirout.editor.v1.catalog.DeclarationStatus
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
 import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.type_catalog.TypeDefinition
 
 /**
  * Accepts loaded compiled content at the engine content boundary.
@@ -31,12 +32,14 @@ fun interface EngineContentGateway {
  *
  * Every artifact must be a resource graph shard whose payload matches its manifest and passes admission against the
  * execution catalog. [graph] changes only after the whole publication is admitted, so any decoding or admission
- * failure retains the previous graph. The delivery owner serializes [apply].
+ * failure retains the previous graph, and [applied] hears each new publication as the content an engine runs. The
+ * delivery owner serializes [apply].
  */
 class ResourceGraphContentGateway(
     private val catalog: CheckedCatalog,
     private val bindings: NativeBindingRegistry,
     private val relations: Collection<RelationContract>,
+    private val applied: (AdmittedPublication) -> Unit = {},
 ) : EngineContentGateway {
     @Volatile
     var graph: CompiledResourceGraph? = null
@@ -53,7 +56,9 @@ class ResourceGraphContentGateway(
         require(declared.all { published.definition(it.id) == DeclarationStatus.READY }) { "Compiled content declarations are invalid." }
         val publishedBindings = if (declared.isEmpty()) bindings else bindings.over(published)
         decoded.forEach { it.requireAccepted(published, relations) }
-        graph = CompiledResourceGraph.assemble(decoded, relations, published, publishedBindings)
+        val assembled = CompiledResourceGraph.assemble(decoded, relations, published, publishedBindings)
+        graph = assembled
+        applied(AdmittedPublication(content.descriptor.publication, assembled, published, publishedBindings, declared))
     }
 
     private fun LoadedCompiledArtifact.decodedFacts(): RuntimeCompilationFacts {
@@ -74,6 +79,18 @@ class ResourceGraphContentGateway(
         return facts
     }
 }
+
+/**
+ * One publication the gateway admitted: its id ([publication]), its compiled [graph], the [catalog] with the
+ * [contentTypes] it declares, and the [bindings] over that catalog.
+ */
+class AdmittedPublication(
+    val publication: PublicationId,
+    val graph: CompiledResourceGraph,
+    val catalog: CheckedCatalog,
+    val bindings: NativeBindingRegistry,
+    val contentTypes: List<TypeDefinition>,
+)
 
 /** Reports whether the complete publication was installed or was already current. */
 sealed interface ContentApplicationResult {
