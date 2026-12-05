@@ -1,6 +1,7 @@
 package com.typewritermc.loader
 
 import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
@@ -39,7 +40,8 @@ internal class HostServiceIo(
         override fun begin(
             name: String,
             subjects: Set<WorkSubject>?,
-        ): WorkItem = work.begin(name, setOf(REGISTRAR))
+            kind: WorkKind,
+        ): WorkItem = work.begin(name, setOf(REGISTRAR), kind)
     }
 }
 

@@ -13,6 +13,7 @@ import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.WildcardTypeName
 import com.squareup.kotlinpoet.asClassName
 import com.squareup.kotlinpoet.joinToCode
 import com.squareup.kotlinpoet.ksp.toClassName
@@ -77,7 +78,20 @@ internal class EventTypeEmitter(
                 .addSuperinterface(Api.EventShape.parameterizedBy(event))
                 .addProperty(
                     PropertySpec.builder("event", kClass.parameterizedBy(event), KModifier.OVERRIDE).initializer(eventKClass).build(),
-                ).addFunction(
+                ).apply {
+                    // The only identity field's type: a source of the event is served per subject of this kind.
+                    identities.singleOrNull()?.let { field ->
+                        addProperty(
+                            PropertySpec
+                                .builder(
+                                    "subjectType",
+                                    kClass.parameterizedBy(WildcardTypeName.producerOf(Api.Identity)).copy(nullable = true),
+                                    KModifier.OVERRIDE,
+                                ).initializer("%T::class", field.type.resolve().toClassName())
+                                .build(),
+                        )
+                    }
+                }.addFunction(
                     FunSpec
                         .builder("subject")
                         .addModifiers(KModifier.OVERRIDE)

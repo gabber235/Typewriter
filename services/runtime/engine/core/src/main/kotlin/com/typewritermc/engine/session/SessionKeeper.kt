@@ -1,5 +1,6 @@
 package com.typewritermc.engine.session
 
+import com.typewritermc.engine.events.Holding
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
@@ -14,10 +15,13 @@ import com.typewritermc.services.libs.communicator.kv.Wanted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -62,15 +66,29 @@ class SessionKeeper(
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
 ) : Sessions,
+    Holding,
     AutoCloseable {
+    /** Every session the keeper was asked to keep, by its key, so a claimed key names its session. */
+    private val known = ConcurrentHashMap<String, Session>()
+
     private val keeping: Job =
         parent.launch(start = CoroutineStart.UNDISPATCHED) {
             leases.keep(
                 online.sessions.map { current ->
-                    current.entries.associate { (session, connected) -> session.key to session.wanted(connected) }
+                    current.entries.associate { (session, connected) ->
+                        known[session.key] = session
+                        session.key to session.wanted(connected)
+                    }
                 },
             )
         }
+
+    /** The sessions this engine claims now, from the lease's holder half, as [Holding] reads them. */
+    override val held: Set<Session> get() = sessionsOf(leases.claims.value)
+
+    override val heldChanges: Flow<Set<Session>> = leases.claims.map(::sessionsOf).distinctUntilChanged()
+
+    private fun sessionsOf(claims: Map<String, *>): Set<Session> = claims.keys.mapNotNullTo(linkedSetOf()) { known[it] }
 
     /**
      * The lease [this] session wants as of [connected], written as work for its protagonist: a new session begins at

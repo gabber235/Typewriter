@@ -3,11 +3,14 @@ package com.typewritermc.loader.work
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkObserver
 import com.typewritermc.loader.api.work.WorkRuntime
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** A count of zero tells whoever drains the host's work that every item ended and every observer heard it. */
 val InFlightWorkTest by testSuite {
@@ -62,5 +65,43 @@ val InFlightWorkTest by testSuite {
 
         work.items.map { it.name to it.runtime }.toSet() shouldBe setOf("engine task join" to engine, "kv get sessions alex" to null)
         work.count shouldBe 2
+    }
+
+    test("parked work stays in flight until it ends, and its observers know it waits rather than runs") {
+        val work = InFlightWork()
+        val heard = mutableListOf<Pair<String, WorkKind>>()
+        work.observe(
+            object : WorkObserver {
+                override fun began(item: WorkItem) {
+                    heard += item.name to item.kind
+                }
+
+                override fun ended(
+                    item: WorkItem,
+                    failure: Throwable?,
+                ) = Unit
+            },
+        )
+
+        val parked = work.begin("chain greet", null, WorkKind.Parked)
+        work.begin("engine task chain greet", null)
+
+        heard shouldBe listOf("chain greet" to WorkKind.Parked, "engine task chain greet" to WorkKind.Running)
+        work.count shouldBe 2
+        parked.end()
+        work.count shouldBe 1
+    }
+
+    test("the items can be listed while other threads begin and end work") {
+        val work = InFlightWork()
+        val stop = AtomicBoolean(false)
+        val churn = thread { while (!stop.get()) work.begin("engine task churn", null).end() }
+        try {
+            repeat(200_000) { work.items }
+        } finally {
+            stop.set(true)
+            churn.join()
+        }
+        work.items shouldBe emptyList()
     }
 }
