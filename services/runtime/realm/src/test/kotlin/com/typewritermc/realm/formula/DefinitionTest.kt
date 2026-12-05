@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.engine.pages.Definition
+import com.typewritermc.engine.pages.DefinitionFields
 import com.typewritermc.formula.Formula
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.operation.prepare
@@ -120,9 +121,18 @@ val DefinitionTest by testSuite {
 
     test("publishing a page of Definitions still compiles, and the engine stores it unchanged") {
         withSetup(definitions, catalog = routeFixtureCatalog) { page ->
-            val engine = publishToEngine()
+            val engine = publishToEngine().resources
             engine.getValue(page.baseReward).shouldBeInstanceOf<Definition<*>>().value shouldBe plain(50)
             engine.getValue(page.total).shouldBeInstanceOf<Definition<*>>().value shouldBe varValue(page.total)
+        }
+    }
+
+    test("publishing a Definition tells the engine that naming it reads its value") {
+        withSetup(definitions, catalog = routeFixtureCatalog) { page ->
+            val exports = publishToEngine().exports
+
+            exports[page.baseReward] shouldBe DefinitionFields.value.path
+            exports[page.total] shouldBe DefinitionFields.value.path
         }
     }
 

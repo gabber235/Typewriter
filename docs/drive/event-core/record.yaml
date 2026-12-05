@@ -404,8 +404,19 @@ slices:
       AdmittedPublication carries its publication id. Lead decision: the observable lives in the engine's Koin, not on the
       loader's StagedHostedRuntime, because the host side consumer (580's AppliedPublication part with its Plugin) is an
       engine part of the engine kind.
-      Remaining: goal 8 (exports follow bind).
-    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
+      Goal 8 built (exports follow bind). CompiledResource carries export: CompiledExport? (84100019, one value case
+      holding a ValuePath inside the resource, extendable to stored() values and bound types); the capture evaluation asks
+      the view what each ready resource exports (through RealmServices.values, as names go through RealmServices.names, so
+      publication does not reach into the formula package, and the work counts as capture evaluation), ResourceReadiness.Ready
+      carries the path only, so each copy of a resource points at its own copy, and the realm compiler writes it and
+      includes it in the input fingerprint. CompiledResourceGraph takes the exports of the root records, PublishedValues
+      carries them, and the engine graph answers EngineValueReads.export through a PublishedExport(resource) input beside
+      PublishedRecord, so a hot publish that changes only an export reruns only the readers that name the resource. The
+      engine runs no dynamic() hook. Not built: a test that an embedded copy exposes its own copy's export, since nothing
+      produces copies yet (every instance path is empty) and the engine reads each resource at its root context only; it
+      belongs to the slice that publishes copies. Design records slice: amend formula-language.md:646 (exports come from
+      the compiled facts, the engine runs no hook) and :831.
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask

@@ -18,7 +18,8 @@ fun FormulaPublication.pending(vararg pending: String): EngineContent {
     val held = pending.mapTo(hashSetOf()) { ResourceId(it).toSkir() }
     val records = PendingRecords(values.records, held)
     return object : EngineContent by content {
-        override val values = PublishedValues(records, values.catalog, values.bindings, values.formulas, values.contentTypes)
+        override val values =
+            PublishedValues(records, values.exports, values.catalog, values.bindings, values.formulas, values.contentTypes)
     }
 }
 

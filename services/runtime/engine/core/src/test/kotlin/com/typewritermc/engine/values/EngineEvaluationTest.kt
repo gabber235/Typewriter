@@ -8,12 +8,15 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.TallyEntry
 import com.typewritermc.engine.values.testing.WithdrawableFormulas
 import com.typewritermc.engine.values.testing.count
+import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.openingPublication
 import com.typewritermc.engine.values.testing.opens
 import com.typewritermc.engine.values.testing.tallyEntry
 import com.typewritermc.engine.values.testing.total
 import com.typewritermc.events.Context
+import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -38,6 +41,17 @@ val EngineEvaluationTest by testSuite {
 
         values.candidate<DialogueEntry>("greeting", hello, subject = alex).opens shouldBe true
         values.candidate<DialogueEntry>("greeting", hello, subject = protagonist("sam")).opens shouldBe false
+    }
+
+    test("a formula reads the Definitions it names, and a Definition's formula the Definitions it names") {
+        val publication =
+            FormulaPublication(
+                definition("base", int, Var.Value(3)),
+                definition("bonus", int, Var.Computed<Int, DefinitionScope>(formula("base + 1", "base"))),
+                tallyEntry("tally", count = Var.Computed(formula("bonus * 2", "bonus")), total = Var.Value(0L)),
+            )
+
+        EngineValues().publish(publication).candidate<TallyEntry>("tally", hello).count shouldBe 8
     }
 
     test("two formula fields with the same text each read as their own field") {

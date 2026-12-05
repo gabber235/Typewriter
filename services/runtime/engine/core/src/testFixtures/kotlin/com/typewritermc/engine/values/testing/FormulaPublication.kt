@@ -22,6 +22,7 @@ import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
+import com.typewritermc.engine.pages.DefinitionFields
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
@@ -62,6 +63,7 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.compiled_content.CompilationContext
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
@@ -79,6 +81,7 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValuePath
 import java.nio.file.Path
 import kotlin.reflect.KClass
 
@@ -180,11 +183,15 @@ object SaidNativeBindingFactory : NativeBindingFactory {
 val int: TypeUse = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
 val text: TypeUse = ScalarKind.TEXT.use
 
-/** One resource of a publication: its id, its actual type, and its Kotlin value. */
+/**
+ * One resource of a publication: its id, its actual type, its Kotlin value, and the path inside it a formula naming it
+ * reads ([export]), as the realm compiles the resource's exports; none gives a reference.
+ */
 data class PublishedResource(
     val id: String,
     val type: TypeUse,
     val value: Any,
+    val export: ValuePath? = null,
 )
 
 /**
@@ -204,7 +211,7 @@ fun formula(
         },
     )
 
-/** A `Definition<T>` named [id] on a static page, holding [value]; [type] is `T`. */
+/** A `Definition<T>` named [id] on a static page, holding [value]; [type] is `T`. Naming it reads its value. */
 fun definition(
     id: String,
     type: TypeUse,
@@ -215,6 +222,7 @@ fun definition(
         DefinitionDefinition.id.use(listOf(type)),
         @Suppress("UNCHECKED_CAST")
         Definition(Ref(ResourceId("page")), GraphPlacement(), id, value as Var<Any?, DefinitionScope>),
+        export = DefinitionFields.value.path,
     )
 
 /** Links to the entries [ids], as a triggerable entry stores them. */
@@ -276,7 +284,10 @@ class FormulaPublication(
 
     /** This publication as the engine applies it, its formulas calling what [formulas] gives. */
     fun content(formulas: EngineFormulas = fixtureFormulas): CompiledContent =
-        CompiledContent(graph, PublishedValues(graph.records, fixtureAssembly.checked, fixtureAssembly.bindings, formulas, emptyList()))
+        CompiledContent(
+            graph,
+            PublishedValues(graph.records, graph.exports, fixtureAssembly.checked, fixtureAssembly.bindings, formulas, emptyList()),
+        )
 }
 
 /** The formula functions of [base], less those named in [withdrawn] at the time a formula is checked. */
@@ -326,6 +337,7 @@ private fun PublishedResource.compiled(): CompiledResource {
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
         value = encoded.value,
+        export = export?.let(CompiledExport::ValueWrapper),
     )
 }
 

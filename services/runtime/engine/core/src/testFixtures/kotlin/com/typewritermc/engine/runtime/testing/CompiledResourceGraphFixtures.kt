@@ -87,6 +87,7 @@ fun resource(
     bindingProvider = provider,
     bindingSignature = signature,
     value = NamedValue(actualType = type.namedUse(), payload = payload),
+    export = null,
 )
 
 /** A relation edge from [PAGE] to [OTHER] carrying [relation]. */

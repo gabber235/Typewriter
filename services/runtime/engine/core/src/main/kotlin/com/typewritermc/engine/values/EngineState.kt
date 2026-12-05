@@ -29,6 +29,7 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -84,6 +85,16 @@ internal data class PublishedRecord(
     override fun read(environment: EngineState): AuthoringRecord? = environment.records[resource]
 }
 
+/**
+ * Where in [resource] a formula naming it reads, as the applied publication compiled its exports, or null when naming it
+ * gives a reference.
+ */
+internal data class PublishedExport(
+    val resource: ResourceId,
+) : InputKey<EngineState, ValuePath?> {
+    override fun read(environment: EngineState): ValuePath? = environment.content.values?.exports[resource]
+}
+
 /** The content types the applied publication declares: the catalog every value is read in changes only with them. */
 internal data object ContentTypes : InputKey<EngineState, List<TypeDefinition>> {
     override fun read(environment: EngineState): List<TypeDefinition> =
@@ -94,8 +105,8 @@ internal data object ContentTypes : InputKey<EngineState, List<TypeDefinition>> 
 
 /**
  * The engine's answers to the shared value queries, built per query run: records through [PublishedRecord], values
- * through the rows of [RecordValues] under their location, and the catalog through [ContentTypes], so each answer is a
- * tracked read of the applied publication. Every name a published formula holds is stored as a reference, so a name
+ * through the rows of [RecordValues] under their location, exports through [PublishedExport], and the catalog through
+ * [ContentTypes], so each answer is a tracked read of the applied publication. Every name a published formula holds is stored as a reference, so a name
  * that has none names nothing.
  */
 private class EngineValueReads(
@@ -142,5 +153,6 @@ private class EngineValueReads(
         name: String,
     ): List<ResourceId> = emptyList()
 
-    override fun export(resource: ResourceId): ValueLocation? = null
+    override fun export(resource: ResourceId): ValueLocation? =
+        reads.read(PublishedExport(resource))?.let { ValueLocation(resource = resource, path = it) }
 }

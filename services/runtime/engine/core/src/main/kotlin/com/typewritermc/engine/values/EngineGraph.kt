@@ -82,6 +82,14 @@ class EngineGraph(
                 changed += valueChanges(resource, was, now)
             }
         }
+        val exportsBefore =
+            before.content.values
+                ?.exports
+                .orEmpty()
+        val exportsAfter = content.values?.exports.orEmpty()
+        (exportsBefore.keys + exportsAfter.keys).forEach { resource ->
+            if (exportsBefore[resource] != exportsAfter[resource]) changed += PublishedExport(resource)
+        }
         advance(next, changed)
     }
 

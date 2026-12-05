@@ -196,11 +196,17 @@ fun RealmFixture.previewTypeChange(
     to: TypeUse,
 ): PreviewTypeArgumentChangeResponse = preview(resource, TypeSelection.of(definitionOf(to)))
 
+/** What an engine holds of a publication: each resource it decoded and the path inside each a formula naming it reads. */
+class EnginePublication(
+    val resources: Map<ResourceId, Any>,
+    val exports: Map<ResourceId, ValuePath>,
+)
+
 /**
  * Publishes the realm's saved content into an engine: the Realm assesses and compiles it as a publication does, and an
- * engine content gateway admits the compiled artifacts. Returns the resources the engine holds, by id.
+ * engine content gateway admits the compiled artifacts. Returns what the engine holds, by resource id.
  */
-suspend fun RealmFixture.publishToEngine(): Map<ResourceId, Any> =
+suspend fun RealmFixture.publishToEngine(): EnginePublication =
     views.capture().use { captured ->
         val assessment =
             RealmCheckRuntime(views, telemetry.telemetry).use { checks ->
@@ -240,7 +246,8 @@ suspend fun RealmFixture.publishToEngine(): Map<ResourceId, Any> =
             )
         val gateway = ResourceGraphContentGateway(view.catalog.checked, view.catalog.nativeBindings, view.catalog.relations)
         gateway.apply(content)
-        checkNotNull(gateway.graph).resources.mapKeys { (key, _) -> key.source }
+        val graph = checkNotNull(gateway.graph)
+        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.exports)
     }
 
 /** A static page holding what [block] declares, returning its handles by name. */

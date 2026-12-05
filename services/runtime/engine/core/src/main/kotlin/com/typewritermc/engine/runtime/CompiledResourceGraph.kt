@@ -18,6 +18,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
@@ -26,19 +27,22 @@ import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.reflect.KClass
 
 /**
  * Hydrated resource roles and the compiled links between them. [records] holds each resource as it was stored, by its
  * resource at its root compilation, with the content types it declares, so the engine graph reads its values as the
- * realm's do; [typeArguments] holds each resource's type arguments as the Kotlin classes they bind to.
+ * realm's do; [exports] holds, by the same resource, the path inside it a formula naming it reads, as the realm compiled
+ * its exports; [typeArguments] holds each resource's type arguments as the Kotlin classes they bind to.
  */
 class CompiledResourceGraph private constructor(
     val resources: Map<CompiledResourceKey, Any>,
     val edges: List<CompiledEdge>,
     private val ownershipRelations: Set<RelationId>,
     val records: Map<ResourceId, AuthoringRecord>,
+    val exports: Map<ResourceId, ValuePath>,
     val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
 ) {
     val elements: Map<CompiledResourceKey, Element> =
@@ -132,9 +136,13 @@ class CompiledResourceGraph private constructor(
                     .filter { it.ownsResources }
                     .mapTo(linkedSetOf(), RelationContract::id)
             val declared = facts.flatMap { it.types }.distinct()
+            val roots = records.values.filter { it.key.context == CompilationContext.Root }
+            val exports =
+                roots
+                    .mapNotNull { record -> (record.export as? CompiledExport.ValueWrapper)?.let { record.key.source to it.value } }
+                    .toMap()
             val stored =
-                records.values
-                    .filter { it.key.context == CompilationContext.Root }
+                roots
                     .associate { record ->
                         record.key.source to
                             AuthoringRecord(
@@ -159,7 +167,7 @@ class CompiledResourceGraph private constructor(
                         (catalog.resolve(argument) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
                     }
                 }
-            return CompiledResourceGraph(decoded, edges.toList(), ownership, stored, typeArguments)
+            return CompiledResourceGraph(decoded, edges.toList(), ownership, stored, exports, typeArguments)
         }
     }
 }

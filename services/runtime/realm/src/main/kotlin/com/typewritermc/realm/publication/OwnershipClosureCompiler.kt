@@ -36,6 +36,7 @@ import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.ResourceGraphShard
@@ -50,16 +51,17 @@ import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * Compiles a compilation unit and its ownership closure from one assessed authoring view.
  *
  * The closure stops at nested compilation units: each is its own shard, reached from this one through an edge.
- * The shard includes scalar resource records, native binding evidence, incident relation edges, and the
- * runtime declaration closure. Edges may refer outside the shard so the engine can assemble the complete
- * publication graph. The input fingerprint identifies captured authoring inputs; the shard semantic digest
- * identifies canonical runtime facts and is separate from its serialized blob digest.
+ * The shard includes scalar resource records, each with the export its dynamic hooks declare, native binding
+ * evidence, incident relation edges, and the runtime declaration closure. Edges may refer outside the shard so the
+ * engine can assemble the complete publication graph. The input fingerprint identifies captured authoring inputs; the
+ * shard semantic digest identifies canonical runtime facts and is separate from its serialized blob digest.
  */
 internal class OwnershipClosureCompiler(
     private val ownershipRelations: Set<RelationId>,
@@ -115,6 +117,7 @@ internal class OwnershipClosureCompiler(
             }
         }
 
+        val exports = resources.associate { (id) -> id to (readiness[id] as? ResourceReadiness.Ready)?.export }
         val fingerprint =
             digest(
                 buildString {
@@ -123,6 +126,7 @@ internal class OwnershipClosureCompiler(
                     append("|root:").append(root.value)
                     resources.forEach { (id, record) ->
                         append("|resource:").append(id.value).append(':').append(AuthoringRecord.serializer.toJsonCode(record))
+                        exports[id]?.let { append("|export:").append(id.value).append(':').append(ValuePath.serializer.toJsonCode(it)) }
                     }
                     projectedEdges.sortedWith(compareBy({ it.source.source.value }, { it.target.source.value })).forEach { edge ->
                         append("|edge:").append(CompiledEdge.serializer.toJsonCode(edge))
@@ -231,6 +235,7 @@ private fun AuthoringRecord.compile(
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
         value = (readiness.value.value.mapTypeUses(checked::expand) as DataValue.NamedWrapper).value,
+        export = readiness.export?.let(CompiledExport::ValueWrapper),
     )
 }
 
