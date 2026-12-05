@@ -184,7 +184,7 @@ private class TestHolding(
 
     private companion object {
         /** A claim whose first write landed and found no entry under its key. */
-        val FIRST_WRITE: SessionClaim = LeaseClaim(Instant.EPOCH, LeasePrevious.None)
+        val FIRST_WRITE: SessionClaim = LeaseClaim(Instant.EPOCH, LeasePrevious.None, lives = 1)
     }
 }
 

@@ -394,8 +394,10 @@ slices:
       finds its own entry); an unchanged claims set starts no revision; EngineGraph.read retries when an advance overtakes
       it. Observed while testing: the graph reruns a failed query at each read, also within one revision, so the not
       loaded rule is proven by outcome (a protagonist opened with another gets no rows until both caught up), not by run
-      counts. Later item: LeaseClaim.landed stays Expired after a second expiry under one claim, so a second write back
-      fires no new SessionArrived (needs a life counter in Leases).
+      counts. Fixed after goal 7: LeaseClaim.landed stayed Expired after a second expiry under one claim, so a second write
+      back fired no new SessionArrived; LeaseClaim.lives counts the lives the key began under its claim (the first
+      landed write, then each write back after an expiry), and SessionArrived fires for each new life that found the key
+      expired (LEASE-28, SESSION-E8).
       Goal 7 built. AppliedPublication, one per deployment in its Koin, holds the publication the event runtime runs as a
       StateFlow (null before the first), so an engine part such as the playtest bridge hears the current one however late
       it starts observing. EngineWiring.apply(publication, content) publishes into the event runtime and then reports it;

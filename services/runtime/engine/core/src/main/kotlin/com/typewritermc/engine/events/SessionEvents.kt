@@ -48,7 +48,7 @@ internal class SessionEvents(
         after.forEach { (session, claim) ->
             val was = before[session]
             val renewed = was == null || was.claimed != claim.claimed
-            val beganAgain = claim.landed == LeasePrevious.Expired && was?.landed != LeasePrevious.Expired
+            val beganAgain = claim.landed == LeasePrevious.Expired && claim.lives > (was?.lives ?: 0)
             if (renewed || beganAgain) fire(SessionArrived(session))
             if (joins && claim.landed == LeasePrevious.None && (renewed || was.landed == null)) joining += session
         }

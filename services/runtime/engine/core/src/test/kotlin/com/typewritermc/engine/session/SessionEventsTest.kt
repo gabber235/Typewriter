@@ -38,7 +38,9 @@ val SessionEventsTest by testSuite {
         engine.buckets.watching shouldNotContain prefix
     }
 
-    test("SESSION-E8 a session whose key expired while its protagonist stayed connected arrives again once its key is written back") {
+    test(
+        "SESSION-E8 a session whose key expired while its protagonist stayed connected arrives again each time its key is written back",
+    ) {
         val sessions = SessionHarness(KeyValueStore.Memory(testScope)).apply { createBucket() }
         val engine = sessions.engine("engine-a")
         val events = sessions.events(engine)
@@ -46,12 +48,14 @@ val SessionEventsTest by testSuite {
         sessions.joined(engine, session)
         sessions.store.eventually { ProtagonistJoined(session.protagonist) in events.all }
 
-        engine.buckets.unreachable = true
-        sessions.store.advance(sessions.timings.lease.ttl + sessions.timings.lease.refresh)
-        sessions.entry(session.protagonist, session.id).shouldBeNull()
-        engine.buckets.unreachable = false
+        (2..3).forEach { arrivals ->
+            engine.buckets.unreachable = true
+            sessions.store.advance(sessions.timings.lease.ttl + sessions.timings.lease.refresh)
+            sessions.entry(session.protagonist, session.id).shouldBeNull()
+            engine.buckets.unreachable = false
 
-        sessions.store.eventually { events.all.count { it == SessionArrived(session) } == 2 }
+            sessions.store.eventually { events.all.count { it == SessionArrived(session) } == arrivals }
+        }
         events.all.count { it == ProtagonistJoined(session.protagonist) } shouldBe 1
         events.all shouldNotContain ProtagonistLeft(session.protagonist)
     }
