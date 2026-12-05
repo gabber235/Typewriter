@@ -25,8 +25,6 @@ dependencies {
     api(project(":telemetry"))
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
-    implementation(project(":telemetry"))
-    implementation(project(":telemetry"))
     implementation(project(":internal-utils"))
     implementation(project(":failures"))
     implementation(platform(libs.opentelemetry.bom))
