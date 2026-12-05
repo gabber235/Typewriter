@@ -1,8 +1,10 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
@@ -34,13 +36,18 @@ interface EngineContent {
         about: KClass<out Event>? = null,
     ): List<PublishedEntry<E>>
 
+    /** Every book of this publication, whose conditions decide whom its entries apply to. */
+    val books: Set<ResourceId> get() = emptySet()
+
     /** The published entry [id], or null when this publication does not hold it. */
     fun entry(id: ResourceId): PublishedEntry<*>?
 
     /**
-     * Whether [entry] applies to [subject]: its book's condition holds for a protagonist, or for a session's protagonist.
-     * Any other subject, or none, gets every entry.
+     * Whether [entry] applies to [subject]: its book's condition holds for a protagonist. Any other subject, such as a
+     * session or an engine, or none, gets every entry. It reads the engine graph through [reads], so whoever asks reruns
+     * when the answer changes.
      */
+    context(reads: QueryReads<EngineState>)
     fun applies(
         entry: PublishedEntry<*>,
         subject: Identity?,
@@ -57,6 +64,7 @@ interface EngineContent {
 
                 override fun entry(id: ResourceId): PublishedEntry<*>? = null
 
+                context(reads: QueryReads<EngineState>)
                 override fun applies(
                     entry: PublishedEntry<*>,
                     subject: Identity?,

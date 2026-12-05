@@ -23,3 +23,11 @@ class FormulaReadException(
     message: String,
     cause: Throwable? = null,
 ) : IllegalStateException(message, cause)
+
+/**
+ * A read that has no answer yet: the input it reads is demanded but not loaded. It is never folded into null, absent or
+ * false. The query that met it fails as a recorded read, and reruns once the input arrives in an advance of the graph.
+ */
+class NotLoaded(
+    what: String,
+) : IllegalStateException("$what is not loaded yet.")

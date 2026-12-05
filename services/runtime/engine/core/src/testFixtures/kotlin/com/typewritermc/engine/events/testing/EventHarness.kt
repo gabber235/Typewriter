@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
+import com.typewritermc.engine.values.EngineState
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
@@ -23,6 +24,9 @@ import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -72,6 +76,9 @@ class EventHarness(
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
 
+    /** Makes [content] the applied publication, such as a compiled one with books and stored values. */
+    fun publish(content: EngineContent) = runtime.publish(content)
+
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
 
@@ -118,6 +125,7 @@ fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionI
 private class TestHolding(
     initial: Set<Session>,
 ) : Holding {
+    override val engine: Engine = Engine(EngineId("harness"))
     private val state = MutableStateFlow(initial)
     override val held: Set<Session> get() = state.value
     override val heldChanges: StateFlow<Set<Session>> = state
@@ -142,6 +150,7 @@ private class TestContent(
 
     override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 
+    context(reads: QueryReads<EngineState>)
     override fun applies(
         entry: PublishedEntry<*>,
         subject: Identity?,

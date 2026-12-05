@@ -60,32 +60,12 @@ class EntryValueReader(
         path: ValuePath,
     ): Any? =
         reads.run { values, facts ->
-            val at = scope.locationOf(path)
-            val (declared, stored) = values.read(StoredAt(at)) ?: return@run null
-            if (stored.isEmpty()) return@run null
-            val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
-            val checked = site?.let { facts.read(CheckFormula(it.at)) }
-            val environment = SourceEvaluationEnvironment(values)
-            val context =
-                site
-                    ?.expected
-                    ?.context
-                    .orEmpty()
-                    .associate { it.name to with(values) { scope.contextValue(it, environment) } }
-            when (val result = values.read(Evaluate(at, context))) {
-                is Evaluation.Value -> {
-                    val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
-                    with(values) { bindingOf(held) }.fromValueAny(environment.force(result.value), environment)
-                }
-
-                is Evaluation.Failed -> {
-                    throw FormulaReadException("${scope.entry.name} failed to read ${at.path}: ${result.reason}.")
-                }
-
-                Evaluation.NotEvaluated -> {
-                    val problems = checked?.problems.orEmpty().joinToString { it.message }
-                    throw FormulaReadException("The formula of ${scope.entry.name} at ${at.path} has problems: $problems.")
-                }
+            with(values) {
+                valueAt(
+                    scope.locationOf(path),
+                    facts,
+                    scope.entry.name,
+                ) { parameter, environment -> scope.contextValue(parameter, environment) }
             }
         }
 
@@ -106,6 +86,46 @@ class EntryValueReader(
                 else -> emptyList()
             }
         }
+}
+
+/**
+ * The value at [at] in the applied publication, read through [facts] for what is kept: null when nothing is stored there,
+ * a plain value as stored, a `Var` as its value through [Evaluate], each context parameter its formula declares given by
+ * [contextOf]. A formula with problems or a failed evaluation throws [FormulaReadException], naming [owner].
+ */
+context(values: QueryReads<EngineState>)
+internal fun valueAt(
+    at: ValueLocation,
+    facts: QueryReads<EngineState>,
+    owner: String,
+    contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
+): Any? {
+    val (declared, stored) = values.read(StoredAt(at)) ?: return null
+    if (stored.isEmpty()) return null
+    val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
+    val checked = site?.let { facts.read(CheckFormula(it.at)) }
+    val environment = SourceEvaluationEnvironment(values)
+    val context =
+        site
+            ?.expected
+            ?.context
+            .orEmpty()
+            .associate { it.name to contextOf(it, environment) }
+    return when (val result = values.read(Evaluate(at, context))) {
+        is Evaluation.Value -> {
+            val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
+            bindingOf(held).fromValueAny(environment.force(result.value), environment)
+        }
+
+        is Evaluation.Failed -> {
+            throw FormulaReadException("$owner failed to read ${at.path}: ${result.reason}.")
+        }
+
+        Evaluation.NotEvaluated -> {
+            val problems = checked?.problems.orEmpty().joinToString { it.message }
+            throw FormulaReadException("The formula of $owner at ${at.path} has problems: $problems.")
+        }
+    }
 }
 
 /**
@@ -130,7 +150,7 @@ private tailrec fun DataValue.unwrapped(): DataValue = if (this is DataValue.Nam
 
 /** The binding of [type] in the applied publication's catalog. */
 context(reads: QueryReads<EngineState>)
-private fun bindingOf(type: TypeUse) =
+internal fun bindingOf(type: TypeUse) =
     valuesOf(reads).let { values ->
         val checked =
             when (val resolved = values.catalog.resolve(type)) {

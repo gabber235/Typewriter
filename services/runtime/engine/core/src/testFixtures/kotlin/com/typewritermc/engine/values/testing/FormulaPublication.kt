@@ -15,14 +15,23 @@ import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.Root
+import com.typewritermc.engine.events.CancelableEventEntry
+import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.CompiledContent
+import com.typewritermc.engine.events.EventEntry
+import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
+import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.pages.SequencePage
+import com.typewritermc.engine.pages.SequencePageDefinition
+import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
-import com.typewritermc.events.Event
-import com.typewritermc.events.EventDefinition
+import com.typewritermc.events.CancelableEvent
+import com.typewritermc.events.CancelableEventDefinition
+import com.typewritermc.events.EventContext
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
@@ -35,6 +44,8 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.Book
+import com.typewritermc.library.BookContext
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingFactory
@@ -75,11 +86,11 @@ import kotlin.reflect.KClass
 // bindings and formula functions, engine core's types, and the fixture event. Formulas are checked and run
 // against it as an engine runs them.
 
-/** A chat line [protagonist] sent: the chat-like event the formula fixtures' entries are about. */
+/** A chat line [protagonist] sent, which a rule may cancel: the chat-like event the formula fixtures' entries are about. */
 data class Said(
     val protagonist: Protagonist,
     val message: String,
-) : Event
+) : CancelableEvent
 
 /** The catalog declaration of [Said], an event record with a protagonist and a message, as codegen declares one. */
 object SaidDefinition {
@@ -90,7 +101,7 @@ object SaidDefinition {
             id,
             "protagonist" to TypeTemplate.createNamed(definition = ProtagonistDefinition.id, arguments = emptyList()),
             "message" to ScalarKind.TEXT.use.toTemplate(),
-            parents = listOf(NamedTypeTemplate(definition = EventDefinition.id, arguments = emptyList())),
+            parents = listOf(NamedTypeTemplate(definition = CancelableEventDefinition.id, arguments = emptyList())),
         )
 }
 
@@ -205,6 +216,54 @@ fun definition(
         @Suppress("UNCHECKED_CAST")
         Definition(Ref(ResourceId("page")), GraphPlacement(), id, value as Var<Any?, DefinitionScope>),
     )
+
+/** Links to the entries [ids], as a triggerable entry stores them. */
+fun links(ids: List<String>): Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = ids.mapTo(linkedSetOf()) { Ref(ResourceId(it)) }
+
+/** An event entry named [id] about [Said] on the page [page], whose chain starts while [condition] holds and links to [next]. */
+fun saidEntry(
+    id: String,
+    condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
+    page: String = "sequence",
+    next: List<String> = emptyList(),
+): PublishedResource =
+    PublishedResource(
+        id,
+        EventEntryDefinition.id.use(listOf(SaidDefinition.id.use())),
+        EventEntry(page = Ref(ResourceId(page)), name = id, placement = GraphPlacement(), triggers = links(next), condition = condition),
+    )
+
+/** A cancelable event entry named [id] about [Said], which denies it while [cancel] holds and links to [next]. */
+fun cancelableSaidEntry(
+    id: String,
+    condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
+    cancel: Var<Boolean, EventContext<Said>> = Var.Value(false),
+    next: List<String> = emptyList(),
+): PublishedResource =
+    PublishedResource(
+        id,
+        CancelableEventEntryDefinition.id.use(listOf(SaidDefinition.id.use())),
+        CancelableEventEntry(
+            page = Ref(ResourceId("sequence")),
+            name = id,
+            placement = GraphPlacement(),
+            triggers = links(next),
+            condition = condition,
+            cancel = cancel,
+        ),
+    )
+
+/** A book named [id] whose content applies to a protagonist while [condition] holds. */
+fun book(
+    id: String,
+    condition: Var<Boolean, BookContext>,
+): PublishedResource = PublishedResource(id, BookDefinition.id.use(), Book(library = Ref(ResourceId("library")), condition = condition))
+
+/** A sequence page named [id] in the book [book]. */
+fun sequencePage(
+    id: String,
+    book: String,
+): PublishedResource = PublishedResource(id, SequencePageDefinition.id.use(), SequencePage(book = Ref(ResourceId(book)), name = id))
 
 /** The formula functions and code type names of the fixture catalog, as an engine deployment collects them. */
 val fixtureFormulas: EngineFormulas by lazy { EngineFormulas.of(fixtureAssembly) }

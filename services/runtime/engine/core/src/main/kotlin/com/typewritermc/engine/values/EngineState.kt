@@ -13,6 +13,7 @@ import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuePrefix
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
 import com.typewritermc.types.NativeBindingRegistry
@@ -31,6 +32,7 @@ import skirout.kernel.v1.resource_id.ResourceId
  * the same queries the realm runs.
  */
 data class EngineState(
+    val engine: Engine,
     val content: EngineContent,
     val held: Set<Session>,
 ) : ValueSource {
@@ -75,7 +77,7 @@ private class EngineValueReads(
 ) : ValueReads {
     @OptIn(UntrackedEnvironment::class)
     private val published: PublishedValues
-        get() = (reads.environment as EngineState).content.values ?: throw FormulaReadException("No publication is applied.")
+        get() = (reads.environment as EngineState).content.values ?: throw NotLoaded("The applied publication")
 
     override val catalog: CheckedCatalog
         get() {

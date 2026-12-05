@@ -7,6 +7,7 @@ import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.session.sessionKey
 import com.typewritermc.engine.session.sessionLeaseStore
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.PrincipalId
@@ -91,7 +92,7 @@ class SessionHarness(
                 parent = store.scope,
                 clock = store.clock(),
             )
-        return SessionKeeper(leases, online, store.scope, store.clock()).also(keepers::add)
+        return SessionKeeper(Engine(EngineId(id)), leases, online, store.scope, store.clock()).also(keepers::add)
     }
 
     /** The live entry of [protagonist]'s session [id], or null when there is none or no engine can read it. */

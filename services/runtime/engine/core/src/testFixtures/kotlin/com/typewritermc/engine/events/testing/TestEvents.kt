@@ -2,6 +2,7 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
@@ -65,6 +66,7 @@ val testShapes: List<EventShape<*>> =
         shape<Shove>(Protagonist::class) { it.protagonist },
         shape<Knock>(Session::class) { it.session },
         shape<Beat<*>>(null) { null },
+        shape<Said>(Protagonist::class) { it.protagonist },
     )
 
 private inline fun <reified E : Event> shape(

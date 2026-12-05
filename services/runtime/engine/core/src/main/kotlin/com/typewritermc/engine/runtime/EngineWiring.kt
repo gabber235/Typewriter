@@ -71,6 +71,7 @@ private fun engineCoreModule(
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
     single(createdAtStart = true) {
         SessionKeeper(
+            engine = get(),
             leases =
                 Leases(
                     holder = get<Engine>().id,

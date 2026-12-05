@@ -1,6 +1,7 @@
 package com.typewritermc.engine.session
 
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
@@ -61,6 +62,7 @@ data class SessionTimings(
  * is reported to it.
  */
 class SessionKeeper(
+    override val engine: Engine,
     private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
     parent: CoroutineScope,

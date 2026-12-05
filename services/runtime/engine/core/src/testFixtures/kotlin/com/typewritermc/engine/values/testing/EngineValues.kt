@@ -1,7 +1,7 @@
 package com.typewritermc.engine.values.testing
 
 import com.typewritermc.elements.Entry
-import com.typewritermc.engine.events.CompiledContent
+import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.EngineGraph
@@ -14,6 +14,8 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.types.ResourceId
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,8 +28,8 @@ import kotlin.time.TestTimeSource
  */
 class EngineValues {
     private val time = TestTimeSource()
-    val graph = EngineGraph(emptySet(), 10.seconds, time = time)
-    private var content: CompiledContent? = null
+    val graph = EngineGraph(Engine(EngineId("lobby")), emptySet(), 10.seconds, time = time)
+    private var content: EngineContent? = null
 
     /** Applies [publication], its formulas calling what [formulas] gives. */
     fun publish(
@@ -36,6 +38,13 @@ class EngineValues {
     ): EngineValues =
         apply {
             val applied = publication.content(formulas)
+            content = applied
+            graph.publish(applied)
+        }
+
+    /** Applies [applied], such as a publication with records not loaded yet. */
+    fun publish(applied: EngineContent): EngineValues =
+        apply {
             content = applied
             graph.publish(applied)
         }

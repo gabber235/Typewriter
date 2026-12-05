@@ -358,10 +358,25 @@ slices:
       such as DefinitionDynamic, so a formula naming a Definition has no export location until the compiled facts carry
       one; EngineValueReads.names and export answer nothing until then), and the not loaded row state (published
       content arrives whole, so nothing produces an unloaded row before stored data exists in node 6).
-      Remaining: goal 5 (book conditions per held protagonist, Triggerable and fire, SequenceTriggers into engine
-      core), goal 6 (session presence rows, HoldersOf, Online, the three session events), goal 7 (applied publication
-      observable).
-    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, commits 9778e4788a and 0db3ba35c9]
+      Goal 5 built. A book's condition is the graph query BookApplies(book, protagonist), read through the same value
+      read as entry values with `protagonist` and the engine (ThisEngine) as its context; a book with no condition
+      applies to everyone, and one that fails to evaluate applies to nobody. HeldBookConditions is observed, so every
+      book's condition is demanded for every held protagonist from the moment its session is held. AppliesTo filters
+      candidates and fire skips a link into an entry that does not apply; a session or engine subject gets every entry,
+      as book-composition.md says. Triggerable, fire and complete, EventEntry and CancelableEventEntry with their start
+      and rule handlers live in engine core, and SequenceTriggers (relation 01a0b1fcd60f743faef85dce1c4ad201) moved
+      there from the basic extension. Lead decisions: Holding names the engine it holds for (Holding.engine), which a
+      book's condition reads; the in memory test content keeps a predicate per entry while compiled content reads
+      books. Decision on not loaded reads (design review, 2026-12-05): no loader seam and no value row loader in this
+      slice; a read with no answer yet throws NotLoaded, which is never folded into null, absent or false, so the query
+      fails as a recorded read and reruns when the input arrives; only a condition that evaluates and errors reads
+      false (BookConditionReadTest). Goal 6 proves the rule on session presence rows. Decision exports follow bind
+      (maintainer, 2026-12-05): the realm compiler publishes each compiled resource's export row and the engine runs
+      no dynamic() hook; built as goal 8 after goal 7; formula-language.md:646 and :831 are amended in the design
+      records slice.
+      Remaining: goal 6 (session presence rows, HoldersOf, Online, the three session events, the not loaded rule on
+      presence), goal 7 (applied publication observable), goal 8 (exports follow bind).
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask

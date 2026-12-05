@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -25,6 +26,7 @@ import com.typewritermc.events.pass
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.identity.Identity
+import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -82,7 +84,7 @@ class EventRuntime(
     private val served = HashMap<Source<*, *>, Served>()
 
     /** The engine graph this runtime reads entries, values and its sources' keys from. */
-    val graph = EngineGraph(holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
+    val graph = EngineGraph(holding.engine, holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
     private val content: EngineContent get() = graph.state.content
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
@@ -90,7 +92,7 @@ class EventRuntime(
         parts.sources.map { source ->
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
         }
-    private val observers = keys.map(graph::observe)
+    private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
     private val following: Job =
         scope.launch {
             holding.heldChanges.collect { held -> change { graph.hold(held) } }
@@ -115,6 +117,7 @@ class EventRuntime(
     private fun change(advance: () -> Unit) {
         advance()
         keys.forEach(graph::read)
+        graph.read(HeldBookConditions)
     }
 
     /**
@@ -292,11 +295,25 @@ class EventRuntime(
     ) : Emitter {
         override fun emit(event: Event) = start(event, repeat = 0)
 
-        /** Starts [event] as the [repeat]th equal start of one fire. */
-        fun start(
-            event: Event,
-            repeat: Int,
-        ) = this@EventRuntime.start(event, repeat)
+        /**
+         * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
+         * listed several times starts that many times.
+         */
+        fun fire(
+            targets: List<ResourceId>,
+            context: Context,
+            subject: Identity,
+        ) {
+            val repeats = HashMap<ResourceId, Int>()
+            targets
+                .mapNotNull(published::entry)
+                .filter { graph.read(AppliesTo(it.id, subject)) }
+                .forEach { linked ->
+                    val repeat = repeats.getOrDefault(linked.id, 0)
+                    repeats[linked.id] = repeat + 1
+                    this@EventRuntime.start(TriggeredEvent(linked.id, linked.entry, subject, context), repeat)
+                }
+        }
     }
 
     /** Runs [block] and records its time as one handler run on [event]. */
@@ -360,7 +377,7 @@ class EventRuntime(
         val subscription = if (param.ofSubscription) (event as? SubscribedEvent<*>)?.subscription else null
         return published
             .entries(param.entry, about)
-            .filter { (!param.ofSubscription || it.entry == subscription) && published.applies(it, subject) }
+            .filter { (!param.ofSubscription || it.entry == subscription) && graph.read(AppliesTo(it.id, subject)) }
             .map { Candidate(it.id, it.entry, it.priority, subject, context, graph.reader) }
     }
 

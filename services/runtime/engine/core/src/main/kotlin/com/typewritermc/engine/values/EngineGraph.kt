@@ -11,6 +11,7 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Session
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -25,13 +26,14 @@ import kotlin.time.TimeSource
  * value it read differs. A change of what the engine holds is one advance of the held sessions.
  */
 class EngineGraph(
+    engine: Engine,
     held: Set<Session>,
     grace: Duration,
     listener: DemandListener = DemandListener { _, _ -> },
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     @Volatile
-    var state: EngineState = EngineState(EngineContent.EMPTY, held)
+    var state: EngineState = EngineState(engine, EngineContent.EMPTY, held)
         private set
 
     private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
@@ -65,8 +67,9 @@ class EngineGraph(
         val earlier = before.records
         val later = next.records
         (earlier.keys + later.keys).forEach { resource ->
-            val was = earlier[resource]
-            val now = later[resource]
+            // Only a record a publication holds is read, so one demanded but not loaded yet is never asked here.
+            val was = if (resource in earlier) earlier[resource] else null
+            val now = if (resource in later) later[resource] else null
             if (was != now) {
                 changed += PublishedRecord(resource)
                 changed += valueChanges(resource, was, now)

@@ -3,9 +3,14 @@ package com.typewritermc.engine.events
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.Root
 import com.typewritermc.engine.runtime.CompiledResourceGraph
+import com.typewritermc.engine.values.BookApplies
+import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.library.Book
 import com.typewritermc.library.Page
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toResourceId
@@ -44,8 +49,19 @@ class CompiledContent(
 
     override fun entry(id: ResourceId): PublishedEntry<*>? = byId[id]
 
+    override val books: Set<ResourceId> =
+        graph.resources
+            .filter { (key, resource) -> resource is Book && key.context == CompilationContext.Root }
+            .mapTo(linkedSetOf()) { it.key.source.toResourceId() }
+
+    context(reads: QueryReads<EngineState>)
     override fun applies(
         entry: PublishedEntry<*>,
         subject: Identity?,
-    ): Boolean = true
+    ): Boolean {
+        val book = entry.book ?: return true
+        // A session or an engine has no protagonist to ask about, so content always runs for it.
+        val protagonist = subject as? Protagonist ?: return true
+        return reads.read(BookApplies(book, protagonist))
+    }
 }

@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.Flow
  * engine delivery forwards it to the engine that does.
  */
 interface Holding {
+    /** The engine that holds them, which a book's condition is asked by. */
+    val engine: Engine
+
     /** The sessions held at this moment. */
     val held: Set<Session>
 
