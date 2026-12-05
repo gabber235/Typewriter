@@ -11,7 +11,8 @@ import skirout.harness.v1.wire.StateKind
 /**
  * Registers a requirement of the framework's own test kit that runs [first] and then [then] on the same
  * [players]: between the two the pool releases and claims them again exactly as the next attempt would
- * get them, wiped and in a new region. What [first] leaves behind and [then] still finds is a leak.
+ * get them, wiped and in a new region. What [first] leaves behind and [then] still finds is a leak. Each body has
+ * [content] written for it before it begins and removed after it ends, as a requirement's single body has.
  */
 @TestRegistering
 fun TestSuiteScope.backToBack(
@@ -19,9 +20,10 @@ fun TestSuiteScope.backToBack(
     sentence: String,
     players: PlayerClaim = Players.count(1),
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
+    content: List<AttemptContent> = emptyList(),
     first: suspend RequirementScope.() -> Unit,
     then: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, PoolSession.Claim(players), demonstrates, listOf(first, then))
+) = attempts(id, sentence, PoolSession.Claim(players, content = content), demonstrates, listOf(first, then))
 
 /** [player] carries a mark of [kind], as an earlier attempt could leave it. */
 suspend fun RequirementScope.mark(
