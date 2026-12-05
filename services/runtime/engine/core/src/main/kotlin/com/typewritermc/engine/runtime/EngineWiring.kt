@@ -3,10 +3,8 @@ package com.typewritermc.engine.runtime
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.events.Chains
 import com.typewritermc.engine.events.DemandGrace
-import com.typewritermc.engine.events.DroppedEvents
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
-import com.typewritermc.engine.events.HandlerCosts
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
@@ -96,15 +94,12 @@ private fun engineCoreModule(
     } onClose { it?.close() } binds arrayOf(Sessions::class, Holding::class)
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
     single { Chains(context.host.work, get(), getOrNull()) } onClose { it?.close() }
-    single { HandlerCosts(context.host.openTelemetry) }
-    single { DroppedEvents(context.host.openTelemetry) }
     single(createdAtStart = true) {
         EventRuntime(
             EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), live = getAll()),
             chains = get(),
             holding = get(),
-            costs = get(),
-            dropped = get(),
+            openTelemetry = context.host.openTelemetry,
             scope = get(),
             grace = DemandGrace(10.seconds),
         )

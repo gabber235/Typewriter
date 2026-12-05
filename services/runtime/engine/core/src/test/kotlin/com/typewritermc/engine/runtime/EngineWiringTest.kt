@@ -1,5 +1,6 @@
 package com.typewritermc.engine.runtime
 
+import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.events.testing.ManualTicks
 import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.after
@@ -9,9 +10,11 @@ import com.typewritermc.engine.events.testing.reason
 import com.typewritermc.engine.events.testing.sessionOf
 import com.typewritermc.engine.events.testing.testShapes
 import com.typewritermc.engine.events.testing.verdict
-import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.runtime.testing.provided
 import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
+import com.typewritermc.engine.session.SessionTimings
+import com.typewritermc.engine.session.testing.OnlineSet
+import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
@@ -20,28 +23,25 @@ import com.typewritermc.events.Outcome
 import com.typewritermc.events.Source
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.deny
-import io.kotest.assertions.nondeterministic.eventually
-import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.shouldBe
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.time.Duration.Companion.seconds
-import com.typewritermc.engine.session.SessionTimings
-import com.typewritermc.engine.session.testing.OnlineSet
-import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.koin.dsl.module
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The Koin of one engine deployment: engine-core's session keeping and event runtime, wired with the parts its engine

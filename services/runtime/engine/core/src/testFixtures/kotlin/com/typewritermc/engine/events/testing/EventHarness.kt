@@ -2,11 +2,9 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.DemandGrace
-import com.typewritermc.engine.events.DroppedEvents
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
-import com.typewritermc.engine.events.HandlerCosts
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.events.AfterHandler
@@ -71,8 +69,7 @@ class EventHarness(
             ),
             chains.chains,
             holding,
-            HandlerCosts(telemetry.openTelemetry),
-            DroppedEvents(telemetry.openTelemetry),
+            telemetry.openTelemetry,
             chains.scope,
             DemandGrace(GRACE, time),
         )

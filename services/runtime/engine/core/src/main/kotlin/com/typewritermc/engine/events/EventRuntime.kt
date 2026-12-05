@@ -27,6 +27,7 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.identity.Identity
+import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -53,7 +54,7 @@ class EventParts(
  * an equal start still parked.
  *
  * An occurrence about a subject this engine does not hold ([holding]), from a source or emitted, runs no handler here
- * and is dropped until cross engine delivery forwards it; [dropped] logs and counts each. Occurrences without a
+ * and is dropped until cross engine delivery forwards it; [DroppedEvents] logs and counts each on the runtime's telemetry. Occurrences without a
  * subject, or about an engine, always run.
  *
  * Each source is served the keys some handler could run for ([Source]): a subject this engine holds whose kind the
@@ -71,11 +72,12 @@ class EventRuntime(
     private val parts: EventParts,
     private val chains: Chains,
     private val holding: Holding,
-    private val costs: HandlerCosts,
-    private val dropped: DroppedEvents,
+    openTelemetry: OpenTelemetry,
     scope: CoroutineScope,
     grace: DemandGrace,
 ) : AutoCloseable {
+    private val costs = HandlerCosts(openTelemetry)
+    private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
@@ -104,6 +106,8 @@ class EventRuntime(
     private val expiring: Job =
         scope.launch {
             while (true) {
+                // An idle timer: waiting out the grace does no work, so it holds no tick.
+                @Suppress("ForbiddenMethodCall/engineWaits")
                 delay(grace.grace)
                 expire()
             }
