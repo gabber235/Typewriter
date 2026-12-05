@@ -1,7 +1,10 @@
 package com.typewritermc.playtest.pool
 
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
 
 val LaunchesTest by testSuite {
@@ -21,5 +24,26 @@ val LaunchesTest by testSuite {
         Launches.sharedPaper(PartLaunch(settings, 4000), folder, server, "output=none") shouldContain "-Xmx2576m"
         Launches.ownPaper(PartLaunch(settings, 4000), folder, server, "output=none", listOf()) shouldContain "-Xmx1100m"
         Launches.client(PartLaunch(settings, 4000), "gv-1", InputPath.SDL, dir.resolve("client-gv-1")) shouldContain "-Xmx745m"
+    }
+
+    test("a client on a virtual display opens the GL and X libraries the profile names, before the ones the pool runs with") {
+        val run = mapOf(GL_LIBRARY_PATH to "/mesa/lib:/libglvnd/lib", "LD_LIBRARY_PATH" to "/epoxy/lib", "PATH" to "/bin")
+
+        Launches.clientEnvironment(InputPath.XTEST, ":7", run) shouldBe
+            mapOf("DISPLAY" to ":7", "LD_LIBRARY_PATH" to "/mesa/lib:/libglvnd/lib:/epoxy/lib")
+        Launches.clientEnvironment(InputPath.XTEST, ":7", run - "LD_LIBRARY_PATH") shouldBe
+            mapOf("DISPLAY" to ":7", "LD_LIBRARY_PATH" to "/mesa/lib:/libglvnd/lib")
+    }
+
+    test("a client on a virtual display outside the e2e profile fails naming the profile instead of crashing in its GL setup") {
+        shouldThrow<IllegalStateException> {
+            Launches.clientEnvironment(InputPath.XTEST, ":7", mapOf("PATH" to "/bin"))
+        }.message shouldContain "devenv --profile e2e shell"
+    }
+
+    test("a virtual display starts with no library path, so Xvfb loads only the libraries it was built against") {
+        val run = mapOf(GL_LIBRARY_PATH to "/libglvnd/lib", "LD_LIBRARY_PATH" to "/libglvnd/lib", "PATH" to "/bin")
+
+        Launches.displayEnvironment(run) shouldBe mapOf(GL_LIBRARY_PATH to "/libglvnd/lib", "PATH" to "/bin")
     }
 }

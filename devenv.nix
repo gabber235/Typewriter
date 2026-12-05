@@ -83,8 +83,11 @@ in
       # library in /run/opengl-driver, which only NixOS has; Mesa's libGLX_mesa is named here.
       __GLX_VENDOR_LIBRARY_NAME = "mesa";
       # The game clients' SDL and LWJGL open the X libraries, libGL through libglvnd and libvulkan
-      # by name, and their XTest input opens libX11 and libXtst, so all of them are on the path.
-      LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+      # by name, and their XTest input opens libX11 and libXtst; the panel's GTK window opens
+      # libglvnd and Mesa. The playtest pool and xtask put this list on `LD_LIBRARY_PATH` only for
+      # those windows: shell wide, every process would inherit it, and Xvfb crashes loading
+      # libglvnd's libraries.
+      TYPEWRITER_GL_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
         pkgs.mesa
         pkgs.libglvnd
         pkgs.vulkan-loader

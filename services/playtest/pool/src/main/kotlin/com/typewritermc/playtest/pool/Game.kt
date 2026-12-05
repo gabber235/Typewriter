@@ -261,7 +261,10 @@ internal class Game private constructor(
                     .directory(dir.toFile())
                     .redirectError(ProcessBuilder.Redirect.to(log.toFile()))
                     .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-                    .start()
+                    .apply {
+                        environment().clear()
+                        environment().putAll(Launches.displayEnvironment())
+                    }.start()
             val number =
                 process.inputStream
                     .bufferedReader()
@@ -339,13 +342,7 @@ internal class Game private constructor(
             val dir = freshDir(settings.poolDir.resolve("client-$player"))
             dir.resolve("options.txt").writeText(resource("options.txt"))
             val command = Launches.client(launch, player, input, dir)
-            val environment =
-                when (input) {
-                    // A background app on macOS: the window never takes focus from the developer.
-                    InputPath.SDL -> mapOf("SDL_MAC_BACKGROUND_APP" to "1")
-
-                    InputPath.XTEST -> mapOf("DISPLAY" to checkNotNull(display).name)
-                }
+            val environment = Launches.clientEnvironment(input, display?.name)
             return Part.launch("Client $player", PartCommand(command, dir, environment), logOf(settings, "client-$player"), player)
         }
 

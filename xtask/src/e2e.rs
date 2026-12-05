@@ -566,9 +566,21 @@ fn scenario_drive<T: Target>(launch: &Launch<'_, T>, ids: &[String]) -> Result<R
                     recorded.env(&format!("FLUTTER_XCODE_{setting}"), *value)
                 },
             );
-            Ok(NIX_TOOLCHAIN
+            let recorded = NIX_TOOLCHAIN
                 .iter()
-                .fold(recorded, |recorded, key| recorded.env_remove(key)))
+                .fold(recorded, |recorded, key| recorded.env_remove(key));
+            if cfg!(target_os = "linux") {
+                // The panel's GTK window makes its GL context through libglvnd, which finds Mesa
+                // only on the library path.
+                let env = |key| std::env::var(key).ok();
+                let path = gl_library_path(
+                    env(GL_LIBRARY_PATH).as_deref(),
+                    env("LD_LIBRARY_PATH").as_deref(),
+                )?;
+                Ok(recorded.env("LD_LIBRARY_PATH", path))
+            } else {
+                Ok(recorded)
+            }
         }
         Device::Chrome => in_chrome(command, launch),
     }
@@ -725,6 +737,27 @@ fn desktop_device() -> Result<&'static str> {
     }
 }
 
+/// The variable the devenv e2e profile names the GL and X libraries in that a window on the
+/// virtual display opens by name: libGL through libglvnd, Mesa, libvulkan and the X libraries.
+/// Never `LD_LIBRARY_PATH` itself, since every process of the shell would inherit it and Xvfb
+/// crashes loading libglvnd's libraries.
+const GL_LIBRARY_PATH: &str = "TYPEWRITER_GL_LIBRARY_PATH";
+
+/// The `LD_LIBRARY_PATH` of a window on the virtual display: the profile's `gl` libraries before
+/// the `inherited` ones xtask runs with.
+fn gl_library_path(gl: Option<&str>, inherited: Option<&str>) -> Result<String> {
+    let gl = gl.with_context(|| {
+        format!(
+            "{GL_LIBRARY_PATH} is not set: the panel's window on the virtual display runs under \
+             `devenv --profile e2e shell`"
+        )
+    })?;
+    Ok(match inherited {
+        Some(inherited) if !inherited.is_empty() => format!("{gl}:{inherited}"),
+        _ => gl.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use clap::ValueEnum as _;
@@ -744,6 +777,27 @@ mod tests {
                 suite.name()
             );
         }
+    }
+
+    #[test]
+    fn the_panel_window_opens_the_profile_s_gl_libraries_before_the_ones_xtask_runs_with() {
+        assert_eq!(
+            gl_library_path(Some("/mesa/lib:/libglvnd/lib"), Some("/epoxy/lib")).unwrap(),
+            "/mesa/lib:/libglvnd/lib:/epoxy/lib"
+        );
+        assert_eq!(
+            gl_library_path(Some("/mesa/lib"), None).unwrap(),
+            "/mesa/lib"
+        );
+    }
+
+    #[test]
+    fn the_panel_window_outside_the_e2e_profile_fails_naming_the_profile() {
+        let error = gl_library_path(None, Some("/epoxy/lib")).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("devenv --profile e2e shell"),
+            "{error:#}"
+        );
     }
 
     #[test]
