@@ -9,10 +9,12 @@ import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
 import com.typewritermc.realm.publication.CompiledRootStatuses
 import com.typewritermc.realm.publication.PublicationFixture
+import com.typewritermc.realm.publication.PublicationResult
 import com.typewritermc.realm.publication.ResourceGraphArtifactProducer
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.test.runTest
 import skirout.editor.v1.compilation_root.CompilationProjectionId
@@ -27,6 +29,9 @@ import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationCandidateId
+import skirout.editor.v1.publication.PublicationStatus
+import skirout.editor.v1.publication.PublicationView
+import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
@@ -54,6 +59,47 @@ val PublicationRoutesTest by testSuite {
                     .value.current shouldBe publication.publisher.views.value.id
                 publication.results.latestReport() shouldBe null
                 publication.blobRequests shouldBe 0
+            }
+        }
+    }
+
+    test("a query after a save the review has not judged yet answers checking, never the settled view before it") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                publication.release()
+                publication.publisher.refresh()
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.CurrentWrapper>()
+
+                publication.update("Later saved content")
+
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.CheckingWrapper>()
+                publication.publisher.refresh()
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+            }
+        }
+    }
+
+    test("another author's publication between an author's read and its save never reads as current for that save") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                val before = publication.results.selected()?.publication
+                publication.update("Another author's content")
+                val other = publication.release().publication
+                publication.publisher.refresh()
+
+                publication.update("This author's content")
+
+                val served = wire.served().status
+                served.shouldBeInstanceOf<PublicationStatus.CheckingWrapper>()
+                other shouldNotBe before
+                publication.publisher.refresh()
+                publication.publisher.publish(publication.ready().candidate).shouldBeInstanceOf<PublicationResult.Activated>()
+                publication.publisher.refresh()
+                wire
+                    .served()
+                    .status
+                    .shouldBeInstanceOf<PublicationStatus.CurrentWrapper>()
+                    .value.selected shouldNotBe other
             }
         }
     }
@@ -177,4 +223,14 @@ val PublicationRoutesTest by testSuite {
             }
         }
     }
+}
+
+/** The review the query route serves now, following its identity once. */
+private suspend fun RouteFixture.served(): PublicationView {
+    val changed =
+        call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = PublicationViewId(value = "")))
+            .shouldBeInstanceOf<QueryPublicationViewResponse.ViewChangedErrorWrapper>()
+    return call(RealmRouteScope::authoringPublicationQuery, QueryPublicationViewRequest(expected = changed.value.current))
+        .shouldBeInstanceOf<QueryPublicationViewResponse.ViewWrapper>()
+        .value
 }

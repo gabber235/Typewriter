@@ -63,16 +63,16 @@ class StackAuthor private constructor(
     ) = published { SetupApplier(editor).change(from, to) }
 
     /**
-     * Runs [edit], then publishes until the Realm's selected publication carries every saved change: the review reads
-     * current, on a publication other than the one selected before the edit. Several authors share the Realm's one
-     * publication gate, so another author's publication may carry this edit first: the Realm's review decides, never
-     * this author's publish reply.
+     * Runs [edit], then publishes until the Realm's selected publication carries every saved change: the review, read
+     * after the edit committed, is current or empty. The Realm serves a settled review only once it judged the current
+     * saved state, so it carries this edit. Several authors share the Realm's one publication gate, so another author's
+     * publication may carry this edit first, and an edit that changes no runtime content leaves the selected
+     * publication as it was: the Realm's review decides, never this author's publish reply.
      */
     private suspend fun published(edit: suspend () -> Unit) {
-        val before = selectedPublication()
         editing.withLock { edit() }
-        publishUntil("is still $before or does not carry the edit") { status ->
-            status is PublicationStatus.CurrentWrapper && status.value.selected.value != before
+        publishUntil("does not carry the edit") { status ->
+            status is PublicationStatus.CurrentWrapper || status is PublicationStatus.EmptyWrapper
         }
     }
 

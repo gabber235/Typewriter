@@ -44,7 +44,7 @@ internal class PublicationRoutes(
             }
             watch(address.authoringPublicationWatch) { WatchPublicationResponse.ViewChangedWrapper(publisher.views.value.changed()) }
             unary(address.authoringPublicationQuery) { call ->
-                val view = publisher.views.value
+                val view = publisher.served()
                 if (view.id.value != call.request.expected.value) {
                     QueryPublicationViewResponse.ViewChangedErrorWrapper(view.changed())
                 } else {
