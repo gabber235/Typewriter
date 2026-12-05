@@ -50,6 +50,12 @@ val verifyDistribution =
                 check("com/typewritermc/loader/standalone/StandaloneLoader.class" in entries)
                 check("com/typewritermc/loader/paper/TypewriterLoaderPlugin.class" in entries)
                 check("paper-plugin.yml" in entries)
+                // Both hosts serve kotlin.* to every runtime they load, parent first, so a runtime's own copy of Kotlin's
+                // reflection implementation is never consulted: the host must carry it, or generated construction plans
+                // fail with KotlinReflectionNotSupportedError.
+                check("kotlin/reflect/jvm/internal/ReflectionFactoryImpl.class" in entries) {
+                    "The loader distribution must carry kotlin-reflect for the runtimes it loads"
+                }
                 val manifest = archive.getInputStream(archive.getEntry("META-INF/MANIFEST.MF")).bufferedReader().readText()
                 check("Main-Class: com.typewritermc.loader.standalone.StandaloneLoader" in manifest)
             }
