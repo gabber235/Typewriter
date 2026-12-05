@@ -99,10 +99,9 @@ class StackAuthor private constructor(
         val started = TimeSource.Monotonic.markNow()
         var last: PublicationView? = null
         while (started.elapsedNow() < PUBLISH_LIMIT) {
-            // TODO(node 9): while the Realm re-checks after an edit, its publication review gets a new id on every query,
-            // so the author follows a moving review and waits for it here. Remove this retry once the Realm can say its
-            // review is settled, or once the test author waits on the engine's reported active publication, whichever
-            // comes first.
+            // The review declares its own status: while the Realm checks, compiles or releases, it is not settled, so
+            // the author reads it again after POLL. A blocked or unavailable review fails at once, so waiting hides no
+            // failure.
             val view = view()
             if (view == null) {
                 delay(POLL)
