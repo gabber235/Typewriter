@@ -8,7 +8,7 @@ import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.sessionOf
-import com.typewritermc.engine.values.HeldBookConditions
+import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.book
@@ -18,13 +18,11 @@ import com.typewritermc.engine.values.testing.sequencePage
 import com.typewritermc.events.SessionArrived
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.BookContext
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** BOOK-U: content of a book whose condition is false for a protagonist acts as if it does not exist for it. */
@@ -150,10 +148,11 @@ val BookConditionTest by testSuite {
     }
 
     test("a book's condition is demanded for a protagonist when its SessionArrived runs, and no longer once it left") {
-        val demanded = CopyOnWriteArrayList<Set<Pair<ResourceId, Protagonist>>>()
+        val condition = BookApplies(ResourceId("quests"), sam)
+        val demandedOnArrival = CopyOnWriteArrayList<Boolean>()
         lateinit var events: EventHarness
         events =
-            EventHarness(after(SessionArrived::class) { _, _ -> demanded += events.read(HeldBookConditions).keys })
+            EventHarness(after(SessionArrived::class) { _, _ -> demandedOnArrival += events.demands(condition) }, held = emptySet())
         events.use {
             events.publish(
                 FormulaPublication(book("quests", samOnly), sequencePage("sequence", book = "quests"), saidEntry("greeting")).content(),
@@ -162,9 +161,9 @@ val BookConditionTest by testSuite {
             events.join(sam)
             events.tick()
 
-            demanded.last() shouldContain (ResourceId("quests") to sam)
+            demandedOnArrival shouldBe listOf(true)
             events.leave(sam)
-            events.read(HeldBookConditions).keys shouldNotContain (ResourceId("quests") to sam)
+            events.demands(condition) shouldBe false
         }
     }
 }

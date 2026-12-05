@@ -115,6 +115,9 @@ class EventHarness(
     /** Keeps [key] demanded in the runtime's engine graph until the handle closes, as a derive's reader does. */
     fun observe(key: GraphKey<*>): AutoCloseable = runtime.graph.observe(key)
 
+    /** Whether the runtime's engine graph demands [key] now, as its observers reach it. */
+    fun demands(key: GraphKey<*>): Boolean = runtime.graph.demands(key)
+
     /** Ends a tick and waits until every chain it started, and the chains those started, ran or parked again. */
     suspend fun tick() {
         chains.tickEnds()

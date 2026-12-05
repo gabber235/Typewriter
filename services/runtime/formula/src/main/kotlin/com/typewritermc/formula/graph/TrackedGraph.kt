@@ -274,6 +274,12 @@ class TrackedGraph<E> private constructor(
     }
 
     /**
+     * Whether [key] is demanded now: an observer reaches it, itself or through what the results it reaches read. A key
+     * whose demand ended is not demanded, even while its grace keeps an input open or a result kept.
+     */
+    fun demands(key: GraphKey<*>): Boolean = synchronized(maps) { key in demands.needs }
+
+    /**
      * Starts a revision at the same environment, which ends the grace of every key whose grace passed: an input closes,
      * and in a graph that forgets, a result is dropped. Every [advance] does the same; this is for a graph whose inputs
      * stay still.

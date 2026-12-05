@@ -124,6 +124,9 @@ class EngineGraph(
     /** Keeps [key] and what it reads demanded until the handle closes. */
     fun observe(key: GraphKey<*>): AutoCloseable = graph.observe(key)
 
+    /** Whether some observer demands [key] now. */
+    fun demands(key: GraphKey<*>): Boolean = graph.demands(key)
+
     /** Ends the grace of every key undemanded for longer than the grace. */
     @Synchronized
     fun expire() = GraphWork.counted(record = {}) { work -> graph.advance(state, emptySet(), work) }
