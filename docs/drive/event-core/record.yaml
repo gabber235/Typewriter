@@ -331,10 +331,24 @@ slices:
       drops a subject's parked starts. The event runtime decides verdicts inline, starts a chain only when a follow up
       or after handler would run, gates emit and the source sink on Holding (the session keeper's claimed sessions)
       and drops unheld occurrences; content enters through EngineContent (entries, applies) so the graph reader and
-      book conditions plug in without changing the runtime. Interim: source keys are computed directly on publish and
-      on held changes, with no grace, until the engine graph owns them as observed rows. Remaining: engine wiring,
-      the engine reader and formulas over the graph with hot publish, book conditions per held protagonist,
-      Triggerable and fire, session presence rows and the three session events, the applied publication observable.
+      book conditions plug in without changing the runtime.
+      Part two. Wiring: each deployment builds every generated engine part in its Koin, bound to every role it is asked
+      for by (a missing constructor type fails the start naming both), and runs one EventRuntime and one Chains with the
+      session keeper as Holding; TickEnds is optional in the kind's module; a source is served from the start. Source
+      demand: one TrackedGraph<EngineState> per runtime (applied content and held sessions as inputs, forgets = true)
+      holds a ServedKeys query per source, observed; every key it finds is read as a Serves input, so the graph's demand
+      listener tells the source opened keys at once and closed keys after the grace (DemandGrace, 10 s by default, lead
+      decision matching the Minecraft vacancy; the runtime expires once per grace). EntriesOf and AppliesTo are graph
+      queries, so goal 4 swaps their inside for value rows and book conditions without touching the runtime.
+      Lead decision for goal 4, not yet built: an entry scope carries its entry's resource identity (EntryScope.resource,
+      set on Candidate and TriggeredEvent), since a decoded entry has no id and a scope that outlives its publication
+      must read the next one; a resource compiled in several instance contexts is read at its root context, as 580 did.
+      Remaining: goal 4 (engine ValueSource over the applied records, one EntryReader over the graph, inline in
+      handlers and tracked in derives, not loaded rows with one load round, engine formulas through Evaluate, hot
+      publish as one advance over changed rows, and EngineState joined into the one engine graph), goal 5 (book
+      conditions per held protagonist, Triggerable and fire, SequenceTriggers into engine core), goal 6 (session
+      presence rows, HoldersOf, Online, the three session events), goal 7 (applied publication observable).
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
