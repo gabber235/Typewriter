@@ -321,7 +321,21 @@ slices:
       book conditions, subscribed sources fed by graph demand, session presence as lease rows (HoldersOf, Online)
       and the three session events, applied publication reported to the host.
     tests: [580's engine tests that still state a requirement, rewritten on the new parts, plus the new guarantees]
-    status: todo
+    built: >
+      Part one (goals 1 to 3). One keyed source: Source<E, S> opens with a Sink and returns a Serving told
+      changed(opened, closed); a key is EventKey(subject, subscription), other identity fields join when a parameter
+      can narrow them. EventShape.subjectType (codegen, one identity field) tells which held identities can be a
+      source's subject before any occurrence. InFlightWork has WorkKind Parked; Chains begins each started chain as a
+      parked item, merges an equal parked key, starts each as its own coroutine on four workers at the engine kind's
+      tick end (TickEnds port; none means start at once) and ends the parked item after the counted start; a wipe
+      drops a subject's parked starts. The event runtime decides verdicts inline, starts a chain only when a follow up
+      or after handler would run, gates emit and the source sink on Holding (the session keeper's claimed sessions)
+      and drops unheld occurrences; content enters through EngineContent (entries, applies) so the graph reader and
+      book conditions plug in without changing the runtime. Interim: source keys are computed directly on publish and
+      on held changes, with no grace, until the engine graph owns them as observed rows. Remaining: engine wiring,
+      the engine reader and formulas over the graph with hot publish, book conditions per held protagonist,
+      Triggerable and fire, session presence rows and the three session events, the applied publication observable.
+    status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
     what: >
