@@ -27,3 +27,28 @@ internal fun stepPolicy(
     connected,
     { clock() },
 )
+
+/**
+ * A step policy over a fresh [work] ledger on a Paper whose every granted tick runs and ends at once, starting after
+ * tick [from]; [hung] holds every hang the ledger reports and [tick] is the tick that ended last.
+ */
+internal class InstantTicks(
+    from: Int,
+) {
+    val hung = mutableListOf<WorkLedger.Hung>()
+    val work = WorkLedger(ManualWatch()).apply { reportHungTo(hung::add) }
+    var tick = from
+        private set
+    val policy: StepPolicy
+
+    init {
+        policy =
+            stepPolicy({
+                tick++
+                policy.tickEnded(tick)
+                work.tickEnded(tick)
+            }, work = work)
+        policy.tickEnded(tick)
+        work.tickEnded(tick)
+    }
+}

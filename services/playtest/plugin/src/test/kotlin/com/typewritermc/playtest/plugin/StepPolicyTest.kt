@@ -188,61 +188,38 @@ val StepPolicyTest by testSuite {
     }
 
     test("a settle whose players are still not quiet 20 ticks in reports their open work hung and completes") {
-        val hung = mutableListOf<WorkLedger.Hung>()
-        val work = WorkLedger(ManualWatch()).apply { reportHungTo(hung::add) }
-        lateinit var policy: StepPolicy
-        var tick = 10
-        // Each granted tick runs and ends at once.
-        policy =
-            stepPolicy({
-                tick++
-                policy.tickEnded(tick)
-                work.tickEnded(tick)
-            }, work = work)
-        policy.claim(listOf(claimed))
-        policy.tickEnded(tick)
-        work.tickEnded(tick)
-        var hop = work.park(setOf(claimed), "chain loop")
+        val paper = InstantTicks(from = 10)
+        paper.policy.claim(listOf(claimed))
+        var hop = paper.work.park(setOf(claimed), "chain loop")
         var settled = false
 
-        policy.settle(listOf(claimed)) { settled = true }
-        while (!settled && tick < 100) {
-            val next = work.park(setOf(claimed), "chain loop")
+        paper.policy.settle(listOf(claimed)) { settled = true }
+        // A trigger cycle with no wait: each hop parks the next before it ends.
+        while (!settled && paper.tick < 100) {
+            val next = paper.work.park(setOf(claimed), "chain loop")
             hop.end()
             hop = next
-            policy.run()
+            paper.policy.run()
         }
 
-        tick shouldBe 30
+        paper.tick shouldBe 30
         // The hop still open when the settle ran out is the one parked after the 20th tick.
-        hung shouldBe listOf(WorkLedger.Hung(setOf(claimed), "chain loop", 30, WorkLedger.Limit.SETTLE))
+        paper.hung shouldBe listOf(WorkLedger.Hung(setOf(claimed), "chain loop", 30, WorkLedger.Limit.SETTLE))
     }
 
     test("a settle whose players turn quiet within 20 ticks completes with nothing hung") {
-        val hung = mutableListOf<WorkLedger.Hung>()
-        val work = WorkLedger(ManualWatch()).apply { reportHungTo(hung::add) }
-        lateinit var policy: StepPolicy
-        var tick = 10
-        // Each granted tick runs and ends at once.
-        policy =
-            stepPolicy({
-                tick++
-                policy.tickEnded(tick)
-                work.tickEnded(tick)
-            }, work = work)
-        policy.claim(listOf(claimed))
-        policy.tickEnded(tick)
-        work.tickEnded(tick)
-        val chain = work.park(setOf(claimed), "chain wait")
+        val paper = InstantTicks(from = 10)
+        paper.policy.claim(listOf(claimed))
+        val chain = paper.work.park(setOf(claimed), "chain wait")
         var settled = false
 
-        policy.settle(listOf(claimed)) { settled = true }
-        while (!settled && tick < 100) {
-            if (tick == 29) chain.end()
-            policy.run()
+        paper.policy.settle(listOf(claimed)) { settled = true }
+        while (!settled && paper.tick < 100) {
+            if (paper.tick == 29) chain.end()
+            paper.policy.run()
         }
 
-        tick shouldBe 29
-        hung shouldBe emptyList()
+        paper.tick shouldBe 29
+        paper.hung shouldBe emptyList()
     }
 }
