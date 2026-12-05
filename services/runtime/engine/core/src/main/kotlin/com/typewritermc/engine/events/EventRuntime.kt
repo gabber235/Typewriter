@@ -1,6 +1,8 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
@@ -15,6 +17,8 @@ import com.typewritermc.events.LiveResolver
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.ProtagonistJoined
+import com.typewritermc.events.ProtagonistLeft
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
@@ -84,8 +88,16 @@ class EventRuntime(
     private val served = HashMap<Source<*, *>, Served>()
 
     /** The engine graph this runtime reads entries, values and its sources' keys from. */
-    val graph = EngineGraph(holding.engine, holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
+    val graph = EngineGraph(holding.engine, holding.claims, grace.grace, DemandListener(::demandChanged), grace.time)
     private val content: EngineContent get() = graph.state.content
+    private val presence = PresenceFollow()
+    private val sessions =
+        SessionEvents(
+            graph,
+            joins = parts.handlers.any { it.takes(ProtagonistJoined::class) },
+            leaves = parts.handlers.any { it.takes(ProtagonistLeft::class) },
+            fire = { startHere(it) },
+        )
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
@@ -95,8 +107,35 @@ class EventRuntime(
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
     private val following: Job =
         scope.launch {
-            holding.heldChanges.collect { held -> change { graph.hold(held) } }
+            holding.claimChanges.collect { claims ->
+                change {
+                    val before = graph.state.claims
+                    // The claims the runtime started with come first; an unchanged set starts no revision.
+                    if (claims != before) {
+                        graph.hold(claims)
+                        sessions.claimed(before, claims)
+                    }
+                }
+            }
         }
+    private val reading: Job =
+        scope.launch {
+            holding.follow(presence.followed).collect { followed ->
+                change {
+                    val rows = presence.apply(followed, graph.state.followed)
+                    if (rows.isNotEmpty()) {
+                        graph.follow(rows)
+                        sessions.followed()
+                    }
+                }
+            }
+        }
+
+    init {
+        // The sessions claimed before the runtime started arrive with it, as a reloaded engine takes its sessions over.
+        change { sessions.claimed(emptyMap(), graph.state.claims) }
+    }
+
     private val expiring: Job =
         scope.launch {
             while (true) {
@@ -127,11 +166,17 @@ class EventRuntime(
     @Synchronized
     fun expire() = graph.expire()
 
-    /** Tells each source the keys that opened and closed in the graph, opening and closing sources to match. */
+    /**
+     * Tells each source the keys that opened and closed in the graph, opening and closing sources to match, and follows
+     * the sessions of each protagonist the graph demands.
+     */
     private fun demandChanged(
         opened: Set<InputKey<*, *>>,
         closed: Set<InputKey<*, *>>,
     ) {
+        presence.open(opened.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist }, graph.revision)
+        val gone = closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist }
+        if (gone.isNotEmpty()) graph.follow(presence.close(gone))
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
             val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
@@ -145,7 +190,9 @@ class EventRuntime(
     @Synchronized
     override fun close() {
         following.cancel()
+        reading.cancel()
         expiring.cancel()
+        sessions.close()
         observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
         served.clear()
@@ -172,6 +219,9 @@ class EventRuntime(
         return Served(open(sink()) as Serving<Any>)
     }
 
+    /** Whether this handler takes occurrences of [event]. */
+    private fun HandlerPlan<*>.takes(event: KClass<out Event>): Boolean = this.event.java.isAssignableFrom(event.java)
+
     /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
     private fun HandlerPlan<*>.serves(source: Source<*, *>): Boolean {
         if (!event.java.isAssignableFrom(source.event.java)) return false
@@ -184,6 +234,16 @@ class EventRuntime(
      * An event about a subject this engine does not hold is dropped.
      */
     fun emit(event: Event) = start(event, repeat = 0)
+
+    /**
+     * Queues [event] as a chain on this engine whatever it holds: a session event runs where its lease fact was seen, so
+     * a protagonist's leave runs on the engine that held it last, which no longer holds it.
+     */
+    private fun startHere(event: Event) =
+        chains.start(subjectOf(event), nameOf(event)) {
+            val published = content
+            after(event, null, decideOn(event, null, published), published)
+        }
 
     /**
      * Queues [event] as [emit] does. A start fired into an entry merges into an equal start still parked, except that

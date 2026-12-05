@@ -28,7 +28,7 @@ import kotlin.time.TestTimeSource
  */
 class EngineValues {
     private val time = TestTimeSource()
-    val graph = EngineGraph(Engine(EngineId("lobby")), emptySet(), 10.seconds, time = time)
+    val graph = EngineGraph(Engine(EngineId("lobby")), emptyMap(), 10.seconds, time = time)
     private var content: EngineContent? = null
 
     /** Applies [publication], its formulas calling what [formulas] gives. */

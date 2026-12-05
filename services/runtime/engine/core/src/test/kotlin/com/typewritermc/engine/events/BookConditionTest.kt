@@ -4,20 +4,28 @@ import com.typewritermc.engine.events.testing.CandidatesRan
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.Knock
 import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.sessionOf
+import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
+import com.typewritermc.events.SessionArrived
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.BookContext
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotContain
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** BOOK-U: content of a book whose condition is false for a protagonist acts as if it does not exist for it. */
 val BookConditionTest by testSuite {
@@ -138,6 +146,25 @@ val BookConditionTest by testSuite {
             said.fire(Said(sam, "hello"))
 
             ran.subjects shouldContainExactly listOf(sam)
+        }
+    }
+
+    test("a book's condition is demanded for a protagonist when its SessionArrived runs, and no longer once it left") {
+        val demanded = CopyOnWriteArrayList<Set<Pair<ResourceId, Protagonist>>>()
+        lateinit var events: EventHarness
+        events =
+            EventHarness(after(SessionArrived::class) { _, _ -> demanded += events.read(HeldBookConditions).keys })
+        events.use {
+            events.publish(
+                FormulaPublication(book("quests", samOnly), sequencePage("sequence", book = "quests"), saidEntry("greeting")).content(),
+            )
+
+            events.join(sam)
+            events.tick()
+
+            demanded.last() shouldContain (ResourceId("quests") to sam)
+            events.leave(sam)
+            events.read(HeldBookConditions).keys shouldNotContain (ResourceId("quests") to sam)
         }
     }
 }

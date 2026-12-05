@@ -2,6 +2,9 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.session.FollowedRows
+import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.session.SessionEntry
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -15,7 +18,9 @@ import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuePrefix
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
@@ -27,15 +32,20 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What the engine graph reads: the content this engine applied and the sessions it holds. As a [ValueSource] it gives
- * the shared value queries the applied publication's records, so an entry value is read, and a formula evaluated, by
- * the same queries the realm runs.
+ * What the engine graph reads: the content this engine applied and the sessions bucket as this engine sees it, the
+ * sessions it [claims] and the [followed] sessions of each protagonist whose follow caught up. As a [ValueSource] it
+ * gives the shared value queries the applied publication's records, so an entry value is read, and a formula evaluated,
+ * by the same queries the realm runs.
  */
 data class EngineState(
     val engine: Engine,
     val content: EngineContent,
-    val held: Set<Session>,
+    val claims: Map<Session, SessionClaim>,
+    val followed: Map<Protagonist, FollowedRows> = emptyMap(),
 ) : ValueSource {
+    /** The sessions this engine claims. */
+    val held: Set<Session> get() = claims.keys
+
     override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
 
     override fun values(reads: QueryReads<ValueSource>): ValueReads = EngineValueReads(reads)
@@ -49,6 +59,22 @@ internal data object AppliedContent : InputKey<EngineState, EngineContent> {
 /** The subjects this engine holds: each session it claims and each protagonist of one. */
 internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
     override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
+}
+
+/** The sessions this engine claims, each with what its claim's writes found: the holder half, known without the broker. */
+internal data object ClaimedSessions : InputKey<EngineState, Map<Session, SessionClaim>> {
+    override fun read(environment: EngineState): Map<Session, SessionClaim> = environment.claims
+}
+
+/**
+ * The live sessions of [protagonist] in the sessions bucket, held or vacant, by session id: the reader half. Until its
+ * follow caught up it has no answer ([NotLoaded]), never an empty answer; reading it is what makes the engine follow it.
+ */
+internal data class FollowedSessions(
+    val protagonist: Protagonist,
+) : InputKey<EngineState, Map<SessionId, SessionEntry>> {
+    override fun read(environment: EngineState): Map<SessionId, SessionEntry> =
+        environment.followed[protagonist] ?: throw NotLoaded("The sessions of ${protagonist.principal.kind} ${protagonist.principal.id}")
 }
 
 /** The whole stored record of [resource] in the applied publication, or null when it holds none. */

@@ -1,27 +1,40 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.session.PresenceChange
+import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The sessions this engine holds now, known without the broker: the session keeper answers from the lease's holder
- * half, the sessions it claims, from the claim until its release or its loss to a newer claim of another engine. An
- * emitted event about a subject this engine does not hold runs none of its handlers here; it is dropped until cross
- * engine delivery forwards it to the engine that does.
+ * The sessions bucket as this engine sees it, with its two halves. The holder half is the sessions this engine claims,
+ * known without the broker: from the claim until its release or its loss to a newer claim of another engine. The reader
+ * half follows the sessions of the protagonists the engine graph demands, whoever holds them. An emitted event about a
+ * subject this engine does not hold runs none of its handlers here; it is dropped until cross engine delivery forwards
+ * it to the engine that does.
  */
 interface Holding {
     /** The engine that holds them, which a book's condition is asked by. */
     val engine: Engine
 
-    /** The sessions held at this moment. */
-    val held: Set<Session>
+    /** The sessions this engine claims at this moment, each with what its claim's writes found. */
+    val claims: Map<Session, SessionClaim>
 
-    /** [held] now and after each change. */
-    val heldChanges: Flow<Set<Session>>
+    /** [claims] now and after each change. */
+    val claimChanges: Flow<Map<Session, SessionClaim>>
+
+    /**
+     * Follows the sessions of each protagonist [protagonists] names at each moment: a protagonist added reports each of
+     * its live sessions and then [PresenceChange.Caught]; one removed reports nothing more.
+     */
+    fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange>
 }
+
+/** The sessions this engine claims at this moment. */
+val Holding.held: Set<Session> get() = claims.keys
 
 /**
  * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or an engine, which

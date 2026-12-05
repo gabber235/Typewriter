@@ -1,6 +1,8 @@
 package com.typewritermc.engine.values
 
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.session.FollowedRows
+import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.events.EntryReader
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
@@ -12,6 +14,7 @@ import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -23,17 +26,18 @@ import kotlin.time.TimeSource
  * It forgets results nothing demands, so it grows with demand, not with everyone who ever played.
  *
  * A publication is one advance over what changed: the rows of each record that differ, so a derive reruns only when a
- * value it read differs. A change of what the engine holds is one advance of the held sessions.
+ * value it read differs. A change of what the engine claims is one advance of its claims, and the followed sessions of
+ * protagonists that loaded together are one advance.
  */
 class EngineGraph(
     engine: Engine,
-    held: Set<Session>,
+    claims: Map<Session, SessionClaim>,
     grace: Duration,
     listener: DemandListener = DemandListener { _, _ -> },
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     @Volatile
-    var state: EngineState = EngineState(engine, EngineContent.EMPTY, held)
+    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims)
         private set
 
     private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
@@ -55,6 +59,9 @@ class EngineGraph(
                 }
             },
         )
+
+    /** The graph's current revision. */
+    val revision: Long get() = graph.revision
 
     /** Makes [content] the applied publication, in one advance over the inputs it changed. */
     @Synchronized
@@ -78,9 +85,21 @@ class EngineGraph(
         advance(next, changed)
     }
 
-    /** Makes [held] the sessions the engine holds. */
+    /** Makes [claims] the sessions the engine claims. */
     @Synchronized
-    fun hold(held: Set<Session>) = advance(state.copy(held = held), setOf(HeldSubjects))
+    fun hold(claims: Map<Session, SessionClaim>) = advance(state.copy(claims = claims), setOf(ClaimedSessions, HeldSubjects))
+
+    /**
+     * Sets the followed sessions of each protagonist of [rows] in one advance: its rows once its follow caught up, or
+     * null once it is no longer followed, so it has no answer again.
+     */
+    @Synchronized
+    fun follow(rows: Map<Protagonist, FollowedRows?>) {
+        if (rows.isEmpty()) return
+        val followed = LinkedHashMap(state.followed)
+        rows.forEach { (protagonist, sessions) -> if (sessions == null) followed.remove(protagonist) else followed[protagonist] = sessions }
+        advance(state.copy(followed = followed), rows.keys.mapTo(linkedSetOf()) { FollowedSessions(it) })
+    }
 
     private fun advance(
         next: EngineState,
@@ -90,8 +109,17 @@ class EngineGraph(
         GraphWork.counted(record = {}) { work -> graph.advance(next, changed, work) }
     }
 
-    /** Reads [keys] at the current revision, stored, as the engine's own queries are. */
-    fun <T> read(key: GraphKey<T>): T = GraphWork.counted(record = {}) { work -> graph.pin(work).read(key) }
+    /** Reads [key] at the newest revision, stored, as the engine's own queries are. */
+    fun <T> read(key: GraphKey<T>): T {
+        while (true) {
+            try {
+                return GraphWork.counted(record = {}) { work -> graph.pin(work).read(key) }
+            } catch (_: StaleRevision) {
+                // An advance overtook the read: read the newest.
+                continue
+            }
+        }
+    }
 
     /** Keeps [key] and what it reads demanded until the handle closes. */
     fun observe(key: GraphKey<*>): AutoCloseable = graph.observe(key)

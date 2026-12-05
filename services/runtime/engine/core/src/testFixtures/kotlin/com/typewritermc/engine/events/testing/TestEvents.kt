@@ -7,6 +7,9 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.ProtagonistJoinedEventShape
+import com.typewritermc.events.ProtagonistLeftEventShape
+import com.typewritermc.events.SessionArrivedEventShape
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -67,6 +70,9 @@ val testShapes: List<EventShape<*>> =
         shape<Knock>(Session::class) { it.session },
         shape<Beat<*>>(null) { null },
         shape<Said>(Protagonist::class) { it.protagonist },
+        SessionArrivedEventShape(),
+        ProtagonistJoinedEventShape(),
+        ProtagonistLeftEventShape(),
     )
 
 private inline fun <reified E : Event> shape(

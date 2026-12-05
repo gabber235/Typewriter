@@ -6,9 +6,11 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
 import com.typewritermc.identity.Sessions
 import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
+import com.typewritermc.services.libs.communicator.kv.LeaseChange
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
@@ -17,8 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
@@ -86,11 +90,32 @@ class SessionKeeper(
         }
 
     /** The sessions this engine claims now, from the lease's holder half, as [Holding] reads them. */
-    override val held: Set<Session> get() = sessionsOf(leases.claims.value)
+    override val claims: Map<Session, SessionClaim> get() = sessionsOf(leases.claims.value)
 
-    override val heldChanges: Flow<Set<Session>> = leases.claims.map(::sessionsOf).distinctUntilChanged()
+    override val claimChanges: Flow<Map<Session, SessionClaim>> = leases.claims.map(::sessionsOf).distinctUntilChanged()
 
-    private fun sessionsOf(claims: Map<String, *>): Set<Session> = claims.keys.mapNotNullTo(linkedSetOf()) { known[it] }
+    private fun sessionsOf(claims: Map<String, SessionClaim>): Map<Session, SessionClaim> =
+        claims.entries.mapNotNull { (key, claim) -> known[key]?.let { it to claim } }.toMap(linkedMapOf())
+
+    /**
+     * The lease's reader half over the sessions of [protagonists], each followed under its key prefix: a followed newer
+     * claim of another engine makes this engine's claim lose at once.
+     */
+    override fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange> {
+        val byFilter = ConcurrentHashMap<String, Protagonist>()
+        val filters =
+            protagonists.map { wanted ->
+                wanted.associateByTo(byFilter, ::protagonistKeys)
+                wanted.mapTo(linkedSetOf(), ::protagonistKeys)
+            }
+        return leases.follow(filters).mapNotNull { change ->
+            when (change) {
+                is LeaseChange.Put -> PresenceChange.Put(sessionOf(change.key, change.entry), change.entry)
+                is LeaseChange.Expired -> PresenceChange.Ended(sessionOf(change.key, change.last), change.last)
+                is LeaseChange.Caught -> byFilter[change.filter]?.let(PresenceChange::Caught)
+            }
+        }
+    }
 
     /**
      * The lease [this] session wants as of [connected], written as work for its protagonist: a new session begins at
@@ -121,6 +146,12 @@ class SessionKeeper(
 }
 
 private val Session.key: String get() = sessionKey(protagonist, id)
+
+/** The session [key] names, of the protagonist its [entry] names. */
+private fun sessionOf(
+    key: String,
+    entry: SessionEntry,
+): Session = Session(entry.value.protagonist, SessionId(key.substringAfterLast('.')))
 
 /** Work for [this] protagonist, whose stall or failure is reported to it. */
 private val Protagonist.work: WorkSubjects get() = WorkSubjects(setOf(WorkSubject(principal.kind, principal.id)))

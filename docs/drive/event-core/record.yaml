@@ -374,9 +374,30 @@ slices:
       (maintainer, 2026-12-05): the realm compiler publishes each compiled resource's export row and the engine runs
       no dynamic() hook; built as goal 8 after goal 7; formula-language.md:646 and :831 are amended in the design
       records slice.
-      Remaining: goal 6 (session presence rows, HoldersOf, Online, the three session events, the not loaded rule on
-      presence), goal 7 (applied publication observable), goal 8 (exports follow bind).
-    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, commits 9778e4788a and 0db3ba35c9]
+      Goal 6 built. Holding is the sessions bucket seen from one engine: claims (the holder half, each with its
+      LeaseClaim) and follow(protagonists), the reader half over the protagonists the graph demands, reported as
+      PresenceChange (Put, Ended with the last entry, Caught). EngineState carries the claims (ClaimedSessions) and the
+      followed rows of each protagonist whose follow caught up (FollowedSessions(protagonist), which throws NotLoaded
+      before that). HoldersOf(subject) and Online(subject) are graph queries: this engine's claims answer without the
+      broker, every other holder comes from the followed rows, a vacant session is online but has no holder. The demand
+      listener opens and closes each protagonist's follow (PresenceFollow); protagonists opened at one graph revision load
+      in one advance once all of them caught up, and a closed one loses its rows, so a later follow has no answer until it
+      catches up again. SessionEvents: SessionArrived at a claim, a reclaim with a new connection, and a write back after
+      the key expired under the claim; ProtagonistJoined once the claim's first write found no entry and the followed rows
+      hold no other session of the protagonist; ProtagonistLeft once a protagonist this engine no longer claims is offline
+      and the last rows this engine saw named it (holder or vacant last). Lead decisions: the reader half is followed only
+      where a handler could run (each claimed protagonist while some handler takes ProtagonistLeft, and each that left until
+      its leave is decided; each awaiting its join while some handler takes ProtagonistJoined); session events start as
+      chains without the hold gate, since a leave runs on the engine that held the protagonist last and no longer holds
+      it; a key that expired under a live claim makes no leave and no join, only a new SessionArrived; sessions claimed
+      before the runtime started arrive with it (a reload fires SessionArrived, never ProtagonistJoined, since its write
+      finds its own entry); an unchanged claims set starts no revision; EngineGraph.read retries when an advance overtakes
+      it. Observed while testing: the graph reruns a failed query at each read, also within one revision, so the not
+      loaded rule is proven by outcome (a protagonist opened with another gets no rows until both caught up), not by run
+      counts. Later item: LeaseClaim.landed stays Expired after a second expiry under one claim, so a second write back
+      fires no new SessionArrived (needs a life counter in Leases).
+      Remaining: goal 7 (applied publication observable), goal 8 (exports follow bind).
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, commits 9778e4788a and 0db3ba35c9]
     status: building
   - id: paper-and-game
     area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
