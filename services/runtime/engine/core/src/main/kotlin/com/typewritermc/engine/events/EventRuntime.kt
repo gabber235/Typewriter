@@ -395,13 +395,34 @@ class EventRuntime(
         published: EngineContent,
     ): Any? =
         when (param) {
-            is Param.Identity -> subject?.takeIf { param.type.isInstance(it) } ?: identitiesOf(event).firstOrNull { param.type.isInstance(it) }
-            is Param.Trait -> subject?.let { liveOf(it) }?.takeIf { param.type.isInstance(it) }
-            is Param.Triggered -> (event as? TriggeredEvent<*>)?.let { Triggered(it, published.reader) }
-            is Param.Origin -> origin
-            is Param.Outcome -> outcome
-            is Param.Subscription -> (event as? SubscribedEvent<*>)?.subscription?.takeIf { param.type.isInstance(it) }
-            is Param.Candidate -> error("Candidates resolve as runs.")
+            is Param.Identity -> {
+                subject?.takeIf { param.type.isInstance(it) }
+                    ?: identitiesOf(event).firstOrNull { param.type.isInstance(it) }
+            }
+
+            is Param.Trait -> {
+                subject?.let { liveOf(it) }?.takeIf { param.type.isInstance(it) }
+            }
+
+            is Param.Triggered -> {
+                (event as? TriggeredEvent<*>)?.let { Triggered(it, published.reader) }
+            }
+
+            is Param.Origin -> {
+                origin
+            }
+
+            is Param.Outcome -> {
+                outcome
+            }
+
+            is Param.Subscription -> {
+                (event as? SubscribedEvent<*>)?.subscription?.takeIf { param.type.isInstance(it) }
+            }
+
+            is Param.Candidate -> {
+                error("Candidates resolve as runs.")
+            }
         }
 
     private fun HandlerPlan<*>.accepts(event: Event): Boolean {

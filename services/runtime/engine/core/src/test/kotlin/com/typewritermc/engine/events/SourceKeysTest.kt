@@ -50,7 +50,10 @@ val SourceKeysTest by testSuite {
 
             pokes.open shouldBe false
             pokes.changes.takeLast(2) shouldBe
-                listOf(emptySet<EventKey<Unit>>() to setOf(EventKey(alex, Unit)), emptySet<EventKey<Unit>>() to setOf(EventKey(protagonist("kai"), Unit)))
+                listOf(
+                    emptySet<EventKey<Unit>>() to setOf(EventKey(alex, Unit)),
+                    emptySet<EventKey<Unit>>() to setOf(EventKey(protagonist("kai"), Unit)),
+                )
         }
     }
 
@@ -75,7 +78,11 @@ val SourceKeysTest by testSuite {
         EventHarness(
             source,
             after(Beat::class, subscription = HandlerSubscription.Object(EveryBeat)) { _, _ -> },
-            after(Beat::class, Param.Candidate(BeatEntry::class, ofSubscription = true), subscription = HandlerSubscription.Entries(BeatEntry::class)) { _, _ -> },
+            after(
+                Beat::class,
+                Param.Candidate(BeatEntry::class, ofSubscription = true),
+                subscription = HandlerSubscription.Entries(BeatEntry::class),
+            ) { _, _ -> },
         ).use { events ->
             events.publish(published(BeatEntry("slow")), published(BeatEntry("fast")))
             source.keys shouldBe setOf(EventKey(null, EveryBeat), EventKey(null, BeatEntry("slow")), EventKey(null, BeatEntry("fast")))
@@ -91,7 +98,11 @@ val SourceKeysTest by testSuite {
         EventHarness(
             source,
             after(Beat::class, subscription = HandlerSubscription.Object(EveryBeat)) { _, _ -> seen += "every" },
-            after(Beat::class, Param.Candidate(BeatEntry::class, ofSubscription = true), subscription = HandlerSubscription.Entries(BeatEntry::class)) { _, values ->
+            after(
+                Beat::class,
+                Param.Candidate(BeatEntry::class, ofSubscription = true),
+                subscription = HandlerSubscription.Entries(BeatEntry::class),
+            ) { _, values ->
                 seen += "entry ${(values.single() as Candidate<*>).entry.name}"
             },
         ).use { events ->

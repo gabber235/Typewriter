@@ -127,7 +127,10 @@ private class TestContent(
     override fun <E : Entry> entries(
         type: KClass<E>,
         about: KClass<out Event>?,
-    ): List<PublishedEntry<E>> = published.filter { type.isInstance(it.entry) && (about == null || it.about == about) } as List<PublishedEntry<E>>
+    ): List<PublishedEntry<E>> =
+        published.filter {
+            type.isInstance(it.entry) && (about == null || it.about == about)
+        } as List<PublishedEntry<E>>
 
     override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 
@@ -167,7 +170,11 @@ fun <E : Entry> published(
     about: KClass<out Event>? = null,
     priority: Int = 0,
     appliesTo: (Protagonist) -> Boolean = { true },
-): PublishedEntry<E> = PublishedEntry(ResourceId(entry.name), entry, priority, about).also { com.typewritermc.engine.events.testing.appliesTo[it] = appliesTo }
+): PublishedEntry<E> =
+    PublishedEntry(ResourceId(entry.name), entry, priority, about).also {
+        com.typewritermc.engine.events.testing.appliesTo[it] =
+            appliesTo
+    }
 
 /** A verdict handler on [event] with [params]; for a subscribed event, [subscription] is the subscription type of its receiver. */
 fun <E : Event> verdict(

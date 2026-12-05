@@ -1,8 +1,7 @@
 package com.typewritermc.engine.events.testing
 
-import com.typewritermc.elements.Entry
 import com.typewritermc.authoring.GraphPlacement
-import com.typewritermc.library.PageElements
+import com.typewritermc.elements.Entry
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
@@ -13,6 +12,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.library.Page
+import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass

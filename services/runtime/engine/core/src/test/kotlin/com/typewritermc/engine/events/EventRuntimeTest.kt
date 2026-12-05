@@ -69,7 +69,13 @@ val EventRuntimeTest by testSuite {
         val seen = CopyOnWriteArrayList<String>()
         EventHarness(
             pokes,
-            verdict(Poke::class) { poke, _ -> if (poke.strength > 1) deny(reason("too hard")) { seen += "denied" } else pass { seen += "passed" } },
+            verdict(Poke::class) { poke, _ ->
+                if (poke.strength > 1) {
+                    deny(reason("too hard")) { seen += "denied" }
+                } else {
+                    pass { seen += "passed" }
+                }
+            },
         ).use { events ->
             events.publish()
             pokes.fire(Poke(strength = 1))
@@ -170,7 +176,11 @@ val EventRuntimeTest by testSuite {
     test("a wipe drops a protagonist's chains still waiting for the tick") {
         val pokes = plainSource(Poke::class)
         val seen = CopyOnWriteArrayList<String>()
-        EventHarness(after(Poke::class) { poke, _ -> seen += poke.protagonist.principal.id }, pokes, held = setOf(alex, sam)).use { events ->
+        EventHarness(
+            after(Poke::class) { poke, _ -> seen += poke.protagonist.principal.id },
+            pokes,
+            held = setOf(alex, sam),
+        ).use { events ->
             events.publish()
             pokes.fire(Poke(alex))
             pokes.fire(Poke(sam))
