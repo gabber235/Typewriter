@@ -102,11 +102,12 @@ class Chains(
         }
     }
 
-    /** Wipes [subject], as between game tests: the chains parked only for it are dropped. */
-    fun wipe(subject: WorkSubject) {
+    /** Wipes [protagonist], as between game tests: the chains parked only for it are dropped. */
+    fun wipe(protagonist: Protagonist) {
+        val subjects = protagonist.workSubjects
         val dropped =
             synchronized(parked) {
-                parked.filter { it.subjects == setOf(subject) }.also { parked.removeAll(it) }
+                parked.filter { it.subjects == subjects }.also { parked.removeAll(it) }
             }
         dropped.forEach { it.item.end() }
     }

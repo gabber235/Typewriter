@@ -78,7 +78,7 @@ val ChainsTest by testSuite {
             kit.chains.start(alex, "alex") { ran += "alex" }
             kit.chains.start(sam, "sam") { ran += "sam" }
 
-            kit.chains.wipe(subjectOf(alex))
+            kit.chains.wipe(alex)
             kit.open(subjectOf(alex)).shouldBeEmpty()
             kit.tickEnds()
             kit.settled()

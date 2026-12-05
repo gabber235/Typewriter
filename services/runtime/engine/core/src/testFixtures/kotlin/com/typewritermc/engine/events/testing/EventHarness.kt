@@ -34,7 +34,6 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
-import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -132,7 +131,7 @@ class EventHarness(
     }
 
     /** Wipes [protagonist] as the test host does between requirements. */
-    fun wipe(protagonist: Protagonist) = chains.chains.wipe(WorkSubject(protagonist.principal.kind, protagonist.principal.id))
+    fun wipe(protagonist: Protagonist) = chains.chains.wipe(protagonist)
 
     override fun close() {
         runtime.close()

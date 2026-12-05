@@ -511,6 +511,10 @@ slices:
       step that starts on Said; the basic build gains the engine core test dependencies, as 580's had them. The
       interval entry has no unit test of its own: its handler needs the Paper tick source, so the game requirement
       that uses it proves it.
+      Goal 5 (the bridge's wipe listener). WipeDropsChains is the playtest bridge's one engine part: on PlayerWipeEvent
+      it drops the player's parked chains through Chains.wipe, which now takes the protagonist and maps it to its work
+      subjects as a chain's start does. It listens through the deployment's PaperEvents, which unregisters it when the
+      deployment closes. Paper glue: the tail requirement proves it in game.
     evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
   - id: design-records
     area: docs/design
