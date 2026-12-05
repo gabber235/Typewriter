@@ -97,6 +97,9 @@ internal class PoolSession private constructor(
     private val leases = ConcurrentHashMap<SubmissionId, Leasing>()
     private val replies = ConcurrentHashMap<Long, CompletableDeferred<Answer>>()
     private val settles = ConcurrentHashMap<SubmissionId, CompletableDeferred<Message.Settled>>()
+
+    // Each submission whose Paper was lost: its settle never gets an answer, as a lost Paper sends none.
+    private val lostPapers = ConcurrentHashMap<SubmissionId, PaperLost>()
     private val restarts = ConcurrentHashMap<Long, Attempt>()
     private val attempts = ConcurrentHashMap<String, Attempt>()
     private val attemptsOf = ConcurrentHashMap<String, Int>()
@@ -347,11 +350,24 @@ internal class PoolSession private constructor(
     ): AttemptEnd {
         // A cancelled body still ends its attempt, so the pool hears the result and frees its players.
         val at = System.currentTimeMillis()
-        val settled = withContext(NonCancellable) { waitFor(settles, submission) { send(Message.createSettle(id = submission.value)) } }
+        // A Paper lost before or during the settle never answers it: the settle ends with the loss, which the attempt holds.
+        val covered =
+            withContext(NonCancellable) {
+                try {
+                    waitFor(settles, submission) {
+                        send(Message.createSettle(id = submission.value))
+                        lostPapers[submission]?.let { settles[submission]?.completeExceptionally(it) }
+                    }.covered
+                } catch (_: PaperLost) {
+                    emptyList()
+                } finally {
+                    lostPapers.remove(submission)
+                }
+            }
         attempt.took(at, "settle ${attempt.players.joinToString { it.name }}")
-        val untaken = attempt.untakenFailures().firstOrNull() ?: return AttemptEnd(failure, settled.covered)
+        val untaken = attempt.untakenFailures().firstOrNull() ?: return AttemptEnd(failure, covered)
         failure?.let(untaken::addSuppressed)
-        return AttemptEnd(untaken, settled.covered)
+        return AttemptEnd(untaken, covered)
     }
 
     /**
@@ -607,7 +623,7 @@ internal class PoolSession private constructor(
                 }
 
                 is PlayerEvent.Happened.PaperLostWrapper -> {
-                    Attempt.Event.Failed(player, PaperLost(happened.value))
+                    Attempt.Event.Failed(player, PaperLost(happened.value).also { lostPapers[attempt.submission] = it })
                 }
 
                 is PlayerEvent.Happened.LeaseExpiredWrapper -> {
@@ -619,6 +635,8 @@ internal class PoolSession private constructor(
                 }
             },
         )
+        // After the attempt holds the loss, so the settle it ends finds it among the attempt's failures.
+        lostPapers[attempt.submission]?.let { settles[attempt.submission]?.completeExceptionally(it) }
     }
 
     private fun fail(cause: GameUnavailable) {
