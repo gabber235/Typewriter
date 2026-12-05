@@ -186,4 +186,63 @@ val StepPolicyTest by testSuite {
         policy.run()
         granted shouldBe 1
     }
+
+    test("a settle whose players are still not quiet 20 ticks in reports their open work hung and completes") {
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(ManualWatch()).apply { reportHungTo(hung::add) }
+        lateinit var policy: StepPolicy
+        var tick = 10
+        // Each granted tick runs and ends at once.
+        policy =
+            stepPolicy({
+                tick++
+                policy.tickEnded(tick)
+                work.tickEnded(tick)
+            }, work = work)
+        policy.claim(listOf(claimed))
+        policy.tickEnded(tick)
+        work.tickEnded(tick)
+        var hop = work.park(setOf(claimed), "chain loop")
+        var settled = false
+
+        policy.settle(listOf(claimed)) { settled = true }
+        while (!settled && tick < 100) {
+            val next = work.park(setOf(claimed), "chain loop")
+            hop.end()
+            hop = next
+            policy.run()
+        }
+
+        tick shouldBe 30
+        // The hop still open when the settle ran out is the one parked after the 20th tick.
+        hung shouldBe listOf(WorkLedger.Hung(setOf(claimed), "chain loop", 30, WorkLedger.Limit.SETTLE))
+    }
+
+    test("a settle whose players turn quiet within 20 ticks completes with nothing hung") {
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(ManualWatch()).apply { reportHungTo(hung::add) }
+        lateinit var policy: StepPolicy
+        var tick = 10
+        // Each granted tick runs and ends at once.
+        policy =
+            stepPolicy({
+                tick++
+                policy.tickEnded(tick)
+                work.tickEnded(tick)
+            }, work = work)
+        policy.claim(listOf(claimed))
+        policy.tickEnded(tick)
+        work.tickEnded(tick)
+        val chain = work.park(setOf(claimed), "chain wait")
+        var settled = false
+
+        policy.settle(listOf(claimed)) { settled = true }
+        while (!settled && tick < 100) {
+            if (tick == 29) chain.end()
+            policy.run()
+        }
+
+        tick shouldBe 29
+        hung shouldBe emptyList()
+    }
 }

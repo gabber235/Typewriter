@@ -361,13 +361,22 @@ class PlaytestPlugin :
         for (player in Bukkit.getOnlinePlayers()) (player as CraftPlayer).handle.connection.send(ping)
     }
 
-    /** The attempt of each of the work's players fails with the hung work; Paper never cancels it. */
+    /** The attempt of each of the work's players fails with the hung work, naming the limit it outlasted; Paper never cancels it. */
     private fun reportHung(hung: WorkLedger.Hung) {
         for (player in named(hung.players())) {
-            logger.warning(
-                "$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and still runs after 1 s; it holds no more ticks.",
-            )
-            val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter())
+            val (limit, outlasted) =
+                when (hung.limit()) {
+                    WorkLedger.Limit.RUNNING -> {
+                        PlayerEvent.Happened.WorkHung.Limit.RUNNING to "still runs after 1 s; it holds no more ticks"
+                    }
+
+                    WorkLedger.Limit.SETTLE -> {
+                        PlayerEvent.Happened.WorkHung.Limit.SETTLE to
+                            "is still not quiet ${StepPolicy.SETTLE_TICKS} ticks into its attempt's settle"
+                    }
+                }
+            logger.warning("$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and $outlasted.")
+            val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter(), limit = limit)
             pool.send(Message.PlayerEventWrapper(PlayerEvent(player = player, happened = happened)))
         }
     }

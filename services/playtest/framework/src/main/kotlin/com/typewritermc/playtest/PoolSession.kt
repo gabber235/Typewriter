@@ -589,7 +589,10 @@ internal class PoolSession private constructor(
                 }
 
                 is PlayerEvent.Happened.WorkHungWrapper -> {
-                    Attempt.Event.Failed(player, WorkHung(player.name, happened.value.work, happened.value.beganAfter))
+                    Attempt.Event.Failed(
+                        player,
+                        WorkHung(player.name, happened.value.work, happened.value.beganAfter, happened.value.limit),
+                    )
                 }
 
                 is PlayerEvent.Happened.WorkFailedWrapper -> {

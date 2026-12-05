@@ -471,11 +471,18 @@ enum Answer(85020017) {
 struct PlayerEvent(85020018) {
   player: string;
   happened: enum {
-    // Paper to session: the player's work `work`, which began after tick `began_after`, still ran 1 s
-    // later. Paper never cancels it and lets it hold no more ticks; the attempt fails.
+    // Paper to session: the player's work `work`, which began after tick `began_after`, outlasted
+    // `limit`. Paper never cancels it and lets it hold no more ticks; the attempt fails.
     work_hung: struct {
       work: string;
       began_after: int32;
+      limit: enum {
+        // It still ran 1 s of wall clock after it began.
+        running;
+        // The player's work was still not quiet 20 ticks into the attempt's settle, as a trigger cycle
+        // with no wait never is; the player stays out of the pool until its work is quiet.
+        settle;
+      };
     };
     // Paper to session: the player's work `work`, which began after tick `began_after`, ended without its
     // effect because of `cause`, such as an outbound operation that failed. It holds no more ticks; the

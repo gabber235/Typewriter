@@ -2,6 +2,7 @@ package com.typewritermc.playtest.plugin;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +32,10 @@ import java.util.function.Consumer;
  *
  * <p>Parked work waits for something a tick steps, such as a chain waiting for its tick's end: it holds
  * no tick and never hangs, yet keeps its players from being quiet until it ends.
+ *
+ * <p>When an attempt's settle runs out of ticks while its players' work is still open, as a trigger cycle
+ * with no wait whose hops park the next one forever, {@link #hangUnquiet} reports each open work hung by
+ * name; that hang ends once the players are quiet.
  */
 final class WorkLedger {
     /** How long work may run before it is reported as hung. */
@@ -40,7 +45,18 @@ final class WorkLedger {
      * The work [name] of [players], which began after tick [beganAfter], still ran {@link #HUNG_NANOS}
      * later. Work for no player is the work of the players claimed at its deadline.
      */
-    record Hung(Set<UUID> players, String name, int beganAfter) {}
+    record Hung(Set<UUID> players, String name, int beganAfter, Limit limit) {}
+
+    /** What hung work outlasted. */
+    enum Limit {
+        /** It still ran {@link #HUNG_NANOS} after it began. */
+        RUNNING,
+        /** Its players' work was still not quiet when their attempt's settle ran out of ticks. */
+        SETTLE
+    }
+
+    /** Players whose settle ran out while their work was open, and the hangs they were told about. */
+    private record Unquiet(Set<UUID> players, List<Hung> reported) {}
 
     /**
      * The work [name] of [players], which began after tick [beganAfter], ended without its effect because
@@ -113,7 +129,7 @@ final class WorkLedger {
         }
 
         private Hung report() {
-            return new Hung(reportedTo, name, beganAfter);
+            return new Hung(reportedTo, name, beganAfter, Limit.RUNNING);
         }
     }
 
@@ -159,6 +175,8 @@ final class WorkLedger {
     // Hung work that still runs, and hung work that ended since the last report.
     private final List<Entry> hung = new ArrayList<>();
     private final List<Entry> ended = new ArrayList<>();
+    // Players whose settle ran out, until their work is quiet.
+    private final List<Unquiet> unquiet = new ArrayList<>();
     private int lastEnded = -1;
     private int running = -1;
 
@@ -265,10 +283,43 @@ final class WorkLedger {
         return names;
     }
 
-    /** The hung work that ended since the last call, each reported once. */
+    /**
+     * [players]' attempt ran out of settle ticks while their work was open, as a trigger cycle with no wait never
+     * ends: each open work of theirs is reported hung by name, oldest first, now, on this thread. Their work is
+     * never cancelled; its end is reported once they are quiet, since a cycle's parked hops end and begin again
+     * all the time. Main thread.
+     */
+    void hangUnquiet(Collection<UUID> players) {
+        Set<UUID> of = Set.copyOf(players);
+        List<Hung> reports = new ArrayList<>();
+        synchronized (this) {
+            Set<String> named = new LinkedHashSet<>();
+            for (Set<Entry> open : List.of(counted, parked)) {
+                for (Entry entry : open) {
+                    if (entry.of(of) && named.add(entry.name)) {
+                        reports.add(new Hung(of, entry.name, entry.beganAfter, Limit.SETTLE));
+                    }
+                }
+            }
+            reports.sort(Comparator.comparingInt(Hung::beganAfter));
+            unquiet.add(new Unquiet(of, List.copyOf(reports)));
+        }
+        reports.forEach(reportHung);
+    }
+
+    /**
+     * The hung work that ended since the last call, each reported once: work hung while it ran once it ended, and
+     * work hung by a settle once its players are quiet.
+     */
     synchronized List<Hung> ended() {
-        var reports = ended.stream().map(Entry::report).toList();
+        List<Hung> reports = new ArrayList<>(ended.stream().map(Entry::report).toList());
         ended.clear();
+        for (var open = unquiet.iterator(); open.hasNext(); ) {
+            Unquiet stuck = open.next();
+            if (!quiet(stuck.players())) continue;
+            open.remove();
+            reports.addAll(stuck.reported());
+        }
         return reports;
     }
 

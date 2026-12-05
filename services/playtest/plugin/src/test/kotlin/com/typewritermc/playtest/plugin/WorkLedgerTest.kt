@@ -100,7 +100,7 @@ val WorkLedgerTest by testSuite {
         reports.shouldBeEmpty()
         watch.advance(1)
 
-        reports shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10))
+        reports shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10, WorkLedger.Limit.RUNNING))
     }
 
     test("one watchdog watches all open work: a single alarm, at the deadline of the oldest") {
@@ -132,7 +132,7 @@ val WorkLedgerTest by testSuite {
         watch.pending shouldContainExactly listOf(WorkLedger.HUNG_NANOS + 400_000_000L)
         watch.advance(400_000_000L)
 
-        reports shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger save", 10))
+        reports shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger save", 10, WorkLedger.Limit.RUNNING))
         watch.pending.shouldBeEmpty()
     }
 
@@ -183,7 +183,7 @@ val WorkLedgerTest by testSuite {
 
         lookup.end()
 
-        work.ended() shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10))
+        work.ended() shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10, WorkLedger.Limit.RUNNING))
         work.ended().shouldBeEmpty()
     }
 
@@ -201,7 +201,7 @@ val WorkLedgerTest by testSuite {
         watch.advance(WorkLedger.HUNG_NANOS)
 
         endedWhileReporting shouldContainExactly listOf(emptyList())
-        work.ended() shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10))
+        work.ended() shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "Ledger lookup", 10, WorkLedger.Limit.RUNNING))
     }
 
     test("work for no player holds the next tick while any player is claimed, and no tick while none is") {
@@ -247,7 +247,8 @@ val WorkLedgerTest by testSuite {
         take.failed("timed out")
 
         failures.shouldBeEmpty()
-        work.ended() shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "kv create sessions minecraft.1", 10))
+        work.ended() shouldContainExactly
+            listOf(WorkLedger.Hung(setOf(player), "kv create sessions minecraft.1", 10, WorkLedger.Limit.RUNNING))
     }
 
     test("work for no player that hangs or fails is reported for the players claimed at that moment") {
@@ -267,7 +268,7 @@ val WorkLedgerTest by testSuite {
         watch.advance(WorkLedger.HUNG_NANOS)
 
         failed shouldContainExactly listOf(WorkLedger.Failed(setOf(player, partner), "publish realm.events", 10, "no responders"))
-        hung shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "content apply", 10))
+        hung shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "content apply", 10, WorkLedger.Limit.RUNNING))
     }
 
     test("parked work holds no tick and never hangs, yet keeps its players from being quiet until it ends") {
@@ -299,5 +300,38 @@ val WorkLedgerTest by testSuite {
         work.holds(listOf(partner), 11) shouldBe false
         chain.end()
         work.quiet(listOf(partner)) shouldBe true
+    }
+
+    test("work still not quiet when its settle runs out is reported hung once by name, and ended once its players are quiet") {
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(ManualWatch())
+        work.reportHungTo(hung::add)
+        work.tickEnded(10)
+        // A trigger cycle with no wait: each hop parks the next before it ends.
+        var hop = work.park(setOf(player), "chain loop")
+        work.tickEnded(11)
+        val save = work.begin(setOf(player), "Ledger save")
+
+        work.hangUnquiet(listOf(player))
+
+        hung shouldContainExactly
+            listOf(
+                WorkLedger.Hung(setOf(player), "chain loop", 10, WorkLedger.Limit.SETTLE),
+                WorkLedger.Hung(setOf(player), "Ledger save", 11, WorkLedger.Limit.SETTLE),
+            )
+        save.end()
+        repeat(3) {
+            val next = work.park(setOf(player), "chain loop")
+            hop.end()
+            hop = next
+            work.ended().shouldBeEmpty()
+        }
+        hop.end()
+        work.ended() shouldContainExactly
+            listOf(
+                WorkLedger.Hung(setOf(player), "chain loop", 10, WorkLedger.Limit.SETTLE),
+                WorkLedger.Hung(setOf(player), "Ledger save", 11, WorkLedger.Limit.SETTLE),
+            )
+        work.ended().shouldBeEmpty()
     }
 }

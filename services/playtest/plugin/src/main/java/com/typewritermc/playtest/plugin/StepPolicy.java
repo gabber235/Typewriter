@@ -33,7 +33,8 @@ import java.util.function.Predicate;
  * <p>No tick runs, not even the idle one, while the {@link WorkLedger} says a claimed player's counted
  * work holds it, so work takes no ticks from any attempt's windows; work that hangs is reported at its
  * deadline by the ledger and holds no tick from then on. An attempt is settled once its players' work is quiet, stepping on
- * meanwhile so work handed to Bukkit's async scheduler can start.
+ * meanwhile so work handed to Bukkit's async scheduler can start; work still not quiet after {@link #SETTLE_TICKS} ticks
+ * of the settle, as a trigger cycle with no wait, is hung, and the settle completes.
  *
  * <p>At a pace, such a tick is granted no sooner than the pace after the tick before it, as a server
  * that runs slower would run it; the ticks a window holds at must not change with the pace.
@@ -49,6 +50,9 @@ import java.util.function.Predicate;
 final class StepPolicy {
     /** Step pings carry the tick plus this, so they never collide with a barrier. */
     static final int STEP_BASE = 1 << 30;
+
+    /** How many ticks an attempt's settle runs before its players' open work is hung. */
+    static final int SETTLE_TICKS = 20;
 
     private static final long IDLE_TICK_NANOS = 1_000_000_000L;
     private static final int UNCONFIRMED = Integer.MAX_VALUE;
@@ -69,8 +73,8 @@ final class StepPolicy {
         }
     }
 
-    /** An attempt whose body ended, waiting until its [players]' counted work is quiet. */
-    private record Settling(Set<UUID> players, Runnable done) {}
+    /** An attempt whose body ended after tick [from], waiting until its [players]' counted work is quiet. */
+    private record Settling(Set<UUID> players, int from, Runnable done) {}
 
     private final BooleanSupplier tickPending;
     private final Runnable grantTick;
@@ -214,9 +218,12 @@ final class StepPolicy {
         deliveries.add(new Delivery(players, lastEnded, done));
     }
 
-    /** [players]' attempt ended its body; [done] runs once their counted work is quiet. */
+    /**
+     * [players]' attempt ended its body; [done] runs once their counted work is quiet, or once {@link #SETTLE_TICKS}
+     * ticks ran and it still is not, after the ledger reported each open work of theirs hung.
+     */
     void settle(Collection<UUID> players, Runnable done) {
-        settling.add(new Settling(Set.copyOf(players), done));
+        settling.add(new Settling(Set.copyOf(players), lastEnded, done));
     }
 
     /**
@@ -243,7 +250,10 @@ final class StepPolicy {
         }
         for (Iterator<Settling> open = settling.iterator(); open.hasNext(); ) {
             Settling settled = open.next();
-            if (!work.quiet(settled.players())) continue;
+            if (!work.quiet(settled.players())) {
+                if (lastEnded - settled.from() < SETTLE_TICKS) continue;
+                work.hangUnquiet(settled.players());
+            }
             open.remove();
             settled.done().run();
         }

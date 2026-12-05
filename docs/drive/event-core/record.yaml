@@ -547,11 +547,23 @@ slices:
       compatible engine inputs). StackAuthor accepts any settled current or empty view read after its commit, no
       longer a selected publication other than the one before its edit. The panel's watch reads through the query
       route, so it gets the fix too.
+      Decision hung-in-settle-ticks (maintainer, 2026-12-05): trigger cycles stay legal and count as unfinished work.
+      When a player's work is still not quiet after 20 settle ticks (StepPolicy.SETTLE_TICKS; ticks, never wall
+      clock), WorkLedger.hangUnquiet reports each open work of the attempt's players by name as hung (limit settle on
+      the wire's work_hung), the settle completes and the attempt fails as WorkHung through the existing failure path.
+      The players stay out of the pool until they are quiet: the ledger reports the hang's end only then, since a
+      cycle's parked hops end and begin again all the time, and the pool lets a player back once every hung work it
+      was told about ended. A hang names the hop open when the bound ran out. To amend in the design records slice:
+      events-and-handlers.md:372 and the game-verification README at 162 and 495. The cycle game requirement waits on
+      a lead decision: a requirement cannot yet expect a failure that arrives after its body, at settle.
     evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
     later:
       - id: author-watches-publication
         what: >
           StackAuthor should subscribe to the Realm's publication watch route instead of polling the publication view.
+      - id: trigger-cycle-warning
+        what: >
+          Publishing should warn about a trigger cycle with no waiting entry, which runs until its settle hangs it.
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
