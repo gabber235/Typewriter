@@ -148,6 +148,7 @@ internal class PoolSession private constructor(
         val claim: Claim,
         val bodies: List<suspend RequirementScope.() -> Unit>,
         val kind: AttemptKind = AttemptKind.VERDICT,
+        val fails: ExpectedFailure? = null,
     )
 
     /**
@@ -267,6 +268,8 @@ internal class PoolSession private constructor(
             if (failure != null) break
         }
         attempt.players.forEach { attempts.remove(it.name) }
+        // Judged after the last settle, so a failure that shows only there counts, in the run file as in the verdict.
+        failure = planned.fails.judged(failure)
         send(
             Message.ResultWrapper(
                 result(submission, attempt, failure, (System.nanoTime() - started) / 1_000_000, steps, windows),

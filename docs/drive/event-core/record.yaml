@@ -554,8 +554,12 @@ slices:
       The players stay out of the pool until they are quiet: the ledger reports the hang's end only then, since a
       cycle's parked hops end and begin again all the time, and the pool lets a player back once every hung work it
       was told about ended. A hang names the hop open when the bound ran out. To amend in the design records slice:
-      events-and-handlers.md:372 and the game-verification README at 162 and 495. The cycle game requirement waits on
-      a lead decision: a requirement cannot yet expect a failure that arrives after its body, at settle.
+      events-and-handlers.md:372 and the game-verification README at 162 and 495. Lead decision (2026-12-05): a
+      requirement may declare the failure its attempt ends with (requirement(..., fails = ExpectedFailure(...))),
+      judged once the attempt settled, in the run file as in the verdict: the declared failure passes, a clean settle
+      fails as ExpectedFailureMissing, any other failure stays the attempt's failure. It is only for a failure that
+      shows after the body, such as a settle hang; one the body meets is expected with shouldThrow. The cycle game
+      requirement declares the WorkHung of its chain this way.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead).
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
