@@ -19,7 +19,8 @@ enum class HostEntrypoint {
  * Implementations assemble entrypoint specific dependencies, register or restore the host, and return ownership through
  * [RunningHost]. The supplied [CoroutineScope] belongs to the process entrypoint and bounds background loader work.
  * The entrypoint owns [InFlightWork] and [HostRollouts] too, so it can hand them to observers before the host is up:
- * every hosted runtime counts its work there, and every projection the host activates is announced there.
+ * every hosted runtime counts its work there, and every projection the host activates is announced there. [HostPlugins]
+ * are the Paper plugins of the process, which the host reports and its runtimes load through.
  */
 interface LoaderBootstrap {
     suspend fun start(
@@ -27,6 +28,7 @@ interface LoaderBootstrap {
         workDirectory: Path,
         work: InFlightWork,
         rollouts: HostRollouts,
+        plugins: HostPlugins,
         scope: CoroutineScope,
     ): RunningHost
 }

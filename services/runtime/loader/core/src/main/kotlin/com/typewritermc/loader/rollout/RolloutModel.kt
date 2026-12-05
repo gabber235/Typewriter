@@ -1,6 +1,7 @@
 package com.typewritermc.loader.rollout
 
 import com.typewritermc.imprint.ArtifactVersion
+import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.services.libs.registrar.ServiceId
@@ -42,13 +43,15 @@ data class RecordedProjection(
 )
 
 /**
- * What a host's projection depends on besides the deployment: the host API and roles the host announced. A recorded
- * projection applies to a host only while it announces the same basis; otherwise the host is projected again.
+ * What a host's projection depends on besides the deployment: the host API, roles and enabled Paper plugins the host
+ * announced. A recorded projection applies to a host only while it announces the same basis; otherwise the host is
+ * projected again, so a plugin enabled or disabled at runtime reaches the source parts its engines load.
  */
 @Serializable
 data class ProjectionBasis(
     val hostApi: ArtifactVersion,
     val roles: Set<RuntimePlacement>,
+    val plugins: Set<EnabledPlugin>,
 )
 
 /** Stores a [ProjectionReference] as its Skir JSON form, so the stored reference keeps every field of the contract. */

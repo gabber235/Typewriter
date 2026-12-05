@@ -24,9 +24,11 @@ import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.formula.values.valuePrefix
+import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
+import com.typewritermc.types.canonicalText
 import com.typewritermc.types.ownsResources
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
@@ -39,6 +41,7 @@ import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -427,6 +430,32 @@ internal val ownershipRelations: List<RelationContract>
 context(reads: RealmReads)
 internal val generation get() = reads.environment.view.catalog.generation
 
+/**
+ * Why no engine of the realm runs entries of [type], each need phrased to follow "it": nothing when an engine runs them,
+ * nothing handles them, or nothing is known yet. A check's evidence holds it as one entry, so a commit reply judges it against the coverage its view holds.
+ */
+internal data class EngineCoverageOf(
+    val type: TypeDefinitionId,
+) : InputKey<RealmEnvironment, List<String>>,
+    EvidenceEntry {
+    override fun read(environment: RealmEnvironment): List<String> =
+        environment.view.coverage.unrun[EntryTypeId(type.canonicalText)]
+            .orEmpty()
+
+    context(reads: RealmReads)
+    override fun entry(): CheckEvidence = CheckEvidence.createCoverage(entryType = type, unrun = reads.read(this))
+}
+
+/** The coverage inputs of the entry types whose coverage differs between [before] and this view. */
+private fun AuthoringView.coverageChanges(before: AuthoringView): List<EngineCoverageOf> {
+    if (coverage == before.coverage) return emptyList()
+    val now = coverage.unrun
+    val then = before.coverage.unrun
+    return (now.keys + then.keys)
+        .filter { now[it].orEmpty() != then[it].orEmpty() }
+        .map { EngineCoverageOf(TypeDefinitionId.serializer.fromJsonCode(it.canonicalText)) }
+}
+
 /** A query a check's evidence holds as one entry of its own, without the facts it read to answer. */
 internal interface EvidenceEntry {
     context(reads: RealmReads)
@@ -485,6 +514,7 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
             .filter { resources[it] !== before.resources[it] }
             .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
+        addAll(coverageChanges(before))
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
             .forEach { resource ->
