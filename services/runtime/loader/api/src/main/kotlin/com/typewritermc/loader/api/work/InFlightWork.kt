@@ -32,8 +32,11 @@ class InFlightWork : WorkSource {
     /** How many items run now, in every runtime and in the host itself. */
     val count: Int get() = running.size
 
-    /** The items that run now, in every runtime and in the host itself, in no particular order. */
-    val items: List<WorkItem> get() = running.toList()
+    /**
+     * The items that run now, in every runtime and in the host itself, in no particular order. The copy goes through
+     * the set's own snapshot, since `toList` reads the size first and fails when an item ends in between.
+     */
+    val items: List<WorkItem> get() = ArrayList(running)
 
     /**
      * Item [name] of the host's own work for [subjects] (null: for every subject), of [kind], begins now and stays in

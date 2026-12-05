@@ -9,6 +9,8 @@ import com.typewritermc.loader.api.work.WorkRuntime
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** A count of zero tells whoever drains the host's work that every item ended and every observer heard it. */
 val InFlightWorkTest by testSuite {
@@ -88,5 +90,18 @@ val InFlightWorkTest by testSuite {
         work.count shouldBe 2
         parked.end()
         work.count shouldBe 1
+    }
+
+    test("the items can be listed while other threads begin and end work") {
+        val work = InFlightWork()
+        val stop = AtomicBoolean(false)
+        val churn = thread { while (!stop.get()) work.begin("engine task churn", null).end() }
+        try {
+            repeat(200_000) { work.items }
+        } finally {
+            stop.set(true)
+            churn.join()
+        }
+        work.items shouldBe emptyList()
     }
 }
