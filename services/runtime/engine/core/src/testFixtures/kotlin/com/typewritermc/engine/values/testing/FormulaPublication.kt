@@ -10,6 +10,7 @@ import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
+import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedNativeBinding
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
@@ -274,19 +275,40 @@ fun sequencePage(
 ): PublishedResource = PublishedResource(id, SequencePageDefinition.id.use(), SequencePage(book = Ref(ResourceId(book)), name = id))
 
 /** The formula functions and code type names of the fixture catalog, as an engine deployment collects them. */
-val fixtureFormulas: EngineFormulas by lazy { EngineFormulas.of(fixtureAssembly) }
+val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
 
-/** [resources] published together, as an engine admits them: one compiled graph over the fixture catalog. */
+/**
+ * The catalog a [FormulaPublication] compiles over: the core artifact and engine core as a deployment loads them, the
+ * fixture event, entries and records, and an extension's generated [types] with their [bindings], such as the entries
+ * a test of that extension publishes.
+ */
+class FixtureCatalog(
+    types: List<GeneratedTypeProvider> = emptyList(),
+    bindings: List<NativeBindingFactory> = emptyList(),
+) {
+    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings) }
+
+    /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
+    val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
+
+    companion object {
+        /** The catalog without extensions. */
+        val CORE: FixtureCatalog = FixtureCatalog()
+    }
+}
+
+/** [resources] published together, as an engine admits them: one compiled graph over [catalog]. */
 class FormulaPublication(
     vararg resources: PublishedResource,
+    private val catalog: FixtureCatalog = FixtureCatalog.CORE,
 ) {
-    val graph: CompiledResourceGraph = assemble(resources.toList())
+    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList())
 
     /** This publication as the engine applies it, its formulas calling what [formulas] gives. */
-    fun content(formulas: EngineFormulas = fixtureFormulas): CompiledContent =
+    fun content(formulas: EngineFormulas = catalog.formulas): CompiledContent =
         CompiledContent(
             graph,
-            PublishedValues(graph.records, graph.exports, fixtureAssembly.checked, fixtureAssembly.bindings, formulas, emptyList()),
+            PublishedValues(graph.records, graph.exports, catalog.assembly.checked, catalog.assembly.bindings, formulas, emptyList()),
         )
 }
 
@@ -306,8 +328,8 @@ class WithdrawableFormulas(
         )
 }
 
-private fun assemble(resources: List<PublishedResource>): CompiledResourceGraph {
-    val compiled = resources.map { it.compiled() }
+private fun CatalogAssembly.assemble(resources: List<PublishedResource>): CompiledResourceGraph {
+    val compiled = resources.map { it.compiled(this) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
@@ -317,16 +339,16 @@ private fun assemble(resources: List<PublishedResource>): CompiledResourceGraph 
             types = emptyList(),
             relations = emptyList(),
         )
-    return CompiledResourceGraph.assemble(listOf(facts), fixtureAssembly.relations, fixtureAssembly.checked, fixtureAssembly.bindings)
+    return CompiledResourceGraph.assemble(listOf(facts), relations, checked, bindings)
 }
 
-private fun PublishedResource.compiled(): CompiledResource {
+private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResource {
     val checked =
-        when (val resolved = fixtureAssembly.checked.resolve(type)) {
+        when (val resolved = assembly.checked.resolve(type)) {
             is Resolution.Ready -> resolved.value
             is Resolution.Invalid -> error("$id has a type that does not resolve: ${resolved.diagnostics}")
         }
-    val binding = fixtureAssembly.bindings.bind(checked)
+    val binding = assembly.bindings.bind(checked)
 
     @Suppress("UNCHECKED_CAST")
     val encoded = (binding as NativeBinding<Any>).encode(value) as DataValue.NamedWrapper
@@ -341,8 +363,14 @@ private fun PublishedResource.compiled(): CompiledResource {
     )
 }
 
-/** The core artifact and engine core as a deployment loads them, plus the fixture event, entries and records. */
-private val fixtureAssembly: CatalogAssembly by lazy {
+/**
+ * The core artifact and engine core as a deployment loads them, plus the fixture event, entries and records, and the
+ * extension [types] and [bindings] a test adds.
+ */
+private fun fixtureAssembly(
+    types: List<GeneratedTypeProvider>,
+    bindings: List<NativeBindingFactory>,
+): CatalogAssembly {
     val deployment =
         GeneratedProviderLoader().load(
             listOf(
@@ -362,7 +390,7 @@ private val fixtureAssembly: CatalogAssembly by lazy {
         )
     val loaded = deployment.providers.contributions
     val origin = loaded.declarations.first().origin
-    loaded
+    return loaded
         .copy(
             declarations =
                 loaded.declarations +
@@ -375,13 +403,15 @@ private val fixtureAssembly: CatalogAssembly by lazy {
                         DialogueEntryDefinition.definition,
                         nativeClass = DialogueEntry::class,
                         name = "DialogueEntry",
-                    ),
+                    ) +
+                    types.map { OwnedTypeDeclaration(origin, it.definition, it.display, it.nativeClass, it.searchKey, it.name) },
             nativeBindings =
                 loaded.nativeBindings + OwnedNativeBinding(origin, SaidNativeBindingFactory) +
                     OwnedNativeBinding(origin, TallyEntryNativeBindingFactory) +
                     OwnedNativeBinding(origin, SpokenNativeBindingFactory) +
                     OwnedNativeBinding(origin, ChoiceNativeBindingFactory) +
-                    OwnedNativeBinding(origin, DialogueEntryNativeBindingFactory),
+                    OwnedNativeBinding(origin, DialogueEntryNativeBindingFactory) +
+                    bindings.map { OwnedNativeBinding(origin, it) },
         ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "engine formula test")))
 }
 

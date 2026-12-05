@@ -505,7 +505,13 @@ slices:
       to the graph on the thread that made it. A Paper source registers its listener when it is made, since Paper
       fixes an event's listeners when it raises it. To amend in the design records slice: live-data.md:349-358 and
       engines.md:90.
-    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
+      Goal 4 (basic actions and the interval entry, as 580 wrote them; PlayerMessageContainsTextEventEntry deleted).
+      Lead decisions: the engine core FixtureCatalog takes an extension's generated type providers and bindings, so
+      an extension test publishes its own entries over the compiled values, and ChainRun reaches an action from a
+      step that starts on Said; the basic build gains the engine core test dependencies, as 580's had them. The
+      interval entry has no unit test of its own: its handler needs the Paper tick source, so the game requirement
+      that uses it proves it.
+    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
