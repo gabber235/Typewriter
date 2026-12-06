@@ -127,6 +127,27 @@ val StepPolicyTest by testSuite {
         granted shouldBe 2
     }
 
+    test("a resume counts from the last tick that ended before its first player joined, not from when the delivery ended") {
+        val back = mutableListOf<Int>()
+        val policy = stepPolicy({})
+        policy.claim(listOf(claimed, free))
+        policy.tickEnded(10)
+        policy.joined(claimed)
+        policy.tickEnded(11)
+        policy.joined(free)
+        policy.resume(listOf(claimed, free)) { tick -> back += tick }
+
+        for (tick in 12..13) {
+            policy.run()
+            policy.tickEnded(tick)
+            policy.acked(claimed, tick, false)
+            policy.acked(free, tick, false)
+        }
+        policy.run()
+
+        back shouldBe listOf(10)
+    }
+
     test("a window reading state between its ticks lets no tick run on its Paper, idle or for another window, until it stops") {
         var granted = 0
         val policy = stepPolicy({ granted++ })

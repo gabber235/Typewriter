@@ -79,6 +79,8 @@ final class StepPolicy {
     private final BooleanSupplier tickPending;
     private final Runnable grantTick;
     private final Set<UUID> claimed = new HashSet<>();
+    // The last tick that ended before each player's latest join, until a resume counts from it.
+    private final Map<UUID, Integer> joinedAfter = new HashMap<>();
     /** Players whose window runs, from its first tick until the requirement stops it. */
     private final Set<UUID> stepping = new HashSet<>();
     private final List<Settling> settling = new ArrayList<>();
@@ -216,6 +218,26 @@ final class StepPolicy {
      */
     void deliver(Collection<UUID> players, IntConsumer done) {
         deliveries.add(new Delivery(players, lastEnded, done));
+    }
+
+    /** [player] joined this Paper: what its join runs shows from the next tick on. */
+    void joined(UUID player) {
+        joinedAfter.put(player, lastEnded);
+    }
+
+    /**
+     * [players] joined again, after a quit or a restart; [done] runs once each of their clients holds all Paper sent
+     * it, with the last tick that ended before the first of them joined, as a probe counts from the tick before it ran,
+     * so what their joins ran counts however many ticks the delivery took.
+     */
+    void resume(Collection<UUID> players, IntConsumer done) {
+        int from = lastEnded;
+        for (UUID player : players) {
+            Integer joined = joinedAfter.remove(player);
+            if (joined != null) from = Math.min(from, joined);
+        }
+        int ranAfter = from;
+        deliver(players, back -> done.accept(ranAfter));
     }
 
     /**

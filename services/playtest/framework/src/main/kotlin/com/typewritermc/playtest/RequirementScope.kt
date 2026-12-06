@@ -128,8 +128,8 @@ class RequirementScope internal constructor(
      * Kills the attempt's Paper as a crash would, so it saves nothing, boots it again on the same world,
      * and returns once every player's client is back and holds what Paper sends it. Each player is where
      * Paper put it on its join, with what Paper loaded for it: what was saved survives, the rest is gone.
-     * The mark is the tick of the new Paper after which they are back; windows count from it, and nothing
-     * perceived before the kill counts for them. Fails with [PaperLost] when the Paper does not come back.
+     * The mark is the last tick of the new Paper that ended before the first of them joined it, so what their joins
+     * ran counts; windows count from it, and nothing perceived before the kill counts for them. Fails with [PaperLost] when the Paper does not come back.
      * Only a requirement declared with `restartsPaper = true` runs on a Paper it may kill.
      */
     suspend fun restartPaper(): Mark = attempt.restart().also { anchor = it }
@@ -146,8 +146,8 @@ class RequirementScope internal constructor(
     /**
      * The player, away since its [quit], joins the same Paper again and returns once its client steps
      * with Paper and holds what Paper sends it. Nothing wipes it: it is where Paper kept it, with what
-     * Paper kept for it, in the attempt's region. The mark is the tick after which it is back; windows
-     * count from it.
+     * Paper kept for it, in the attempt's region. The mark is the last tick that ended before Paper ran its
+     * join, as a probe's mark is the tick before it ran, so what its join ran counts; windows count from it.
      */
     suspend fun GamePlayer.rejoin(): Mark = attempt.rejoin(this).also { anchor = it }
 

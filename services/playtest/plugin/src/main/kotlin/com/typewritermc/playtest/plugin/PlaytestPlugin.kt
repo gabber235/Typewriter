@@ -19,7 +19,9 @@ import org.bukkit.World
 import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.util.Vector
@@ -307,7 +309,8 @@ class PlaytestPlugin :
     /**
      * Gives the attempt its players again after this Paper was killed and booted under it, or after an
      * away player of it joined again: as a claim does, but without the wipe or the move, so they keep what
-     * Paper loaded for them. Resumed once each of their clients holds all Paper sends them.
+     * Paper loaded for them. Resumed once each of their clients holds all Paper sends them, counting from the tick
+     * before the first of them joined.
      */
     private fun resume(resume: Message.Resume) {
         val attempt = resume.attempt
@@ -321,8 +324,8 @@ class PlaytestPlugin :
         attempts.claim(attempt, ids)
         players.online.forEach { names[it.uniqueId] = it.name }
         policy.claim(ids)
-        // Back means holding all Paper sent, so their windows count from the tick the delivery ended.
-        policy.deliver(ids) { back -> pool.send(Message.createResumed(attempt = attempt, tick = back, failure = null)) }
+        // Their windows count from the tick before they joined, so what their joins ran counts.
+        policy.resume(ids) { from -> pool.send(Message.createResumed(attempt = attempt, tick = from, failure = null)) }
     }
 
     /** Leaves a mark of [kind] on the player: Paper keeps some kinds, this plugin the others. */
@@ -340,6 +343,12 @@ class PlaytestPlugin :
                 ?: return Answer.createMarks(marked = listOf(), failure = "the player $queried is not online")
         val marked = StateKind.entries.filter { kind -> if (kind in Wipe.KINDS) wipe.marked(player, kind) else owned.marked(player, kind) }
         return Answer.createMarks(marked = marked, failure = null)
+    }
+
+    /** A player joined: a resume of it counts from the last tick that ended before its join ran. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onJoin(event: PlayerJoinEvent) {
+        policy.joined(event.player.uniqueId)
     }
 
     /**

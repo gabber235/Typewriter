@@ -574,6 +574,11 @@ slices:
       ExpectedFailure and the requirement's fails parameter are removed. Needs an amend in the design records slice:
       this note's "the attempt fails as WorkHung" above for a cycle, and the later item trigger-cycle-warning, which
       says a cycle runs until its settle hangs it.
+      Maintainer decision (2026-12-06): a rejoin's and a restart's window start at the last tick that ended before
+      Paper ran the join, as a probe's starts at the tick before it ran. Paper records that tick at each player's
+      join (StepPolicy.joined) and resume answers the earliest of its players' (StepPolicy.resume); Resumed.tick keeps
+      its field with this meaning, and a restart's answer carries the same tick. Needs an amend in the design records
+      slice: the game verification README at 121 to 124 and 304 to 305.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
