@@ -1,7 +1,8 @@
 # Query graph
 
 `TrackedGraph` (`services/runtime/formula`, package `formula.graph`) is the incremental core the realm runs checks,
-names and `dynamic()` on, and the engine will run watched formulas on ([live-data.md](live-data.md)). Its contract:
+names and `dynamic()` on, and each engine deployment runs its value reads, book conditions, session presence and
+source demand on ([live-data.md](live-data.md)). Its contract:
 whatever the graph reused, it answers what a graph that has seen nothing else would answer. This record describes the
 graph as built; [formula-language.md](formula-language.md#query-graph) describes what the realm computes on it.
 
@@ -14,6 +15,8 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
 - **Derived part.** A part of a table the graph derives (see Tables).
 - A key is the whole definition of what it answers, so a key holds nothing with a lifetime: no connection, realm or
   session.
+- **Variance.** A key declares `in E` and `out T`, so a key over any source of records serves a graph over a
+  narrower environment.
 
 ## Edges
 
@@ -38,6 +41,25 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
   (`reads.changes`) instead of computing in full; `Fold` is one. When the change log no longer reaches that far back, it
   computes in full.
 - **Reset** forgets every memo, for a change that makes all of them meaningless, such as a new catalog.
+- **Pinned and inline reads.** A pinned read answers at one revision. An inline read is pinned too and stores nothing:
+  a current result is read as it is, anything else is computed for that read alone, and the graph's state never
+  changes. A handler's read on the engine is inline; one that a newer revision overtakes throws `StaleRevision` and
+  runs again at the newest.
+
+## Demand
+
+- **Observe.** `observe(key)` makes a key a root of demand until its handle closes. A key is demanded while a path of
+  recorded reads leads to it from an observed root, through derived tables and indexes to the parts they are answered
+  from. Demand is necessity in the graph, not a registry ([live-data.md](live-data.md#demand)).
+- **Grace.** A key that stops being demanded waits out the graph's grace; demanded again within it, it never closes.
+  A grace ends as a revision starts, or on `expire()`, a revision at the same environment.
+- **Listener.** The graph tells its `DemandListener` which inputs opened and which closed, one call at a time, in the
+  order it decided them and never under its lock, so a source or a key value follow opens and closes what feeds them.
+  Only inputs are reported.
+- **Forgetting.** A graph built to forget (`forgets = true`, the engines') drops a result once its demand ended and
+  its grace passed, and one nothing demanded once its grace after it was stored passed, so its results stay as many as
+  its demand; a read computes it again. The realm's graph is built without, so it keeps every result.
+- A fork carries no demand.
 
 ## Cycle groups
 
@@ -57,7 +79,8 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
   row value under a prefix) and `keys(prefix)` (which rows exist under it, values ignored). A reader of `keys` does not
   rerun when a value under the prefix changes.
 - **Input table.** Rows come from the environment by key; an advance names the changed keys. Authored values are one
-  input table keyed by `ValueLocation` (`AuthoredValues`), so an element added to a shared page is one new row.
+  input table keyed by `ValueLocation` (`RecordValues`, read through `ValueReads` over any `ValueSource`), so an
+  element added to a shared page is one new row.
 - **Each table.** `EachTable(source)` derives row `k` from the source's row `k` through `RowOf(table, k)`, a plain query
   with its own edges. `covers` decides from a source row alone whether a derived row can exist, so an uncovered row
   costs no result. A table settles on the first read of one of its parts at a revision: it derives only the pending
@@ -119,7 +142,8 @@ the next read tries again, and counts as changed at its revision, so a reader th
 
 ## No eviction
 
-The graph keeps every result it computed (decided 2026-11-29). A count limit that forgot values saved 16 MB on a 20k
+The realm's graph keeps every result it computed (decided 2026-11-29; engines forget once demand ends, decided
+2026-12-04, see Demand). A count limit that forgot values saved 16 MB on a 20k
 resource chain, since edges, change revisions and the reverse index had to stay, and past it every read recomputed
 what it forgot. Memory is kept down by fewer results per resource; forgetting that frees memory sized by bytes comes
 only if a realm needs a memory bound.
@@ -152,4 +176,4 @@ publishes from the watch report (`watch.poll` in the check pass).
   is measured by `cargo xtask check realm-scale`.
 - A cycle candidate index, so a link that closes no cycle reruns no cycle check below it, for when a deep acyclic
   relation appears.
-- The engine's use: one recheck per tick as an advance plus its watches.
+- The engine's use for stored values and mirrors: one recheck per tick as an advance plus its watches.

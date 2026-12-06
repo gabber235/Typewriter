@@ -697,7 +697,8 @@ slices:
           StackAuthor should subscribe to the Realm's publication watch route instead of polling the publication view.
       - id: trigger-cycle-warning
         what: >
-          Publishing should warn about a trigger cycle with no waiting entry, which runs until its settle hangs it.
+          Publishing should warn about a trigger cycle with no waiting entry, which never goes quiet while its content
+          is live (a body sees the hang with awaitQuiet(); the end settle removes the content first).
       - id: loading-screen-counted-tick
         what: >
           The playtest client closes its loading screen with a join's loading packets, so a requirement cannot show a

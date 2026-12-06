@@ -108,20 +108,36 @@ case) and whether it restarts Paper. Then:
    plugin resets its own, and moves the player into the region. Each client resets its own state
    (blends, delays, chat). A claim waits until the client holds the chunks it draws.
 4. **Lease.** The attempt gets its players. Nothing it does runs ticks yet.
-5. **Stimulus.** A probe changes the world through Paper's API, or an input drives a client like a
-   person (type, press, click, look, walk). A probe returns once its effect reached the client. Each
-   stimulus marks the tick a window counts from.
+5. **Stimulus.** A probe changes the world through Paper's API, an input drives a client like a
+   person (type, press, click, look, walk), or content goes live. A probe returns once its effect
+   reached the client. Each stimulus marks the tick a window counts from: content written before the
+   body starts the first window, and a body's content step (`content[i].change()`, `remove()`)
+   answers the tick the content went live after, so the windows after it, an interval's beats
+   included, count from it.
 6. **Window.** `within(n.ticks)` asks Paper to step until the window's last tick. It passes the moment
    every check holds in a perception record, and fails when the window's barrier comes back with a
    check still open. Ticks run only while a window waits, so a pass costs no more ticks than the truth
    needs.
-7. **Settle.** After the body, Paper steps until the players' counted work is quiet, then the attempt
-   ends, coverage is read and the players go back to the pool.
+7. **Settle.** After the body, the attempt removes its content, then Paper steps until the players'
+   counted work is quiet, then the attempt ends, coverage is read and the players go back to the
+   pool. Work still not quiet 20 settle ticks in (ticks, never wall clock) is reported hung by name
+   (`work_hung` with limit `settle`) and fails the attempt as `WorkHung`; the players stay out of the
+   pool until their work is quiet. A body that needs its players quiet first, as one that proves a
+   trigger cycle hangs, calls `awaitQuiet()`: it waits as the end settle does while the attempt runs
+   on (its content stays live, coverage is not read), and fails with `WorkHung` naming each open
+   work, which the body expects with `shouldThrow`. Since content is removed before the end settle,
+   an end settle never hangs on a trigger cycle in declared content.
 
 A body may send a player away and back: `player.quit()` makes its client leave Paper the way a person
 quits, through the pause menu, and returns once Paper saw it leave; `player.rejoin()` joins the same
-Paper again, unwiped and where Paper kept the player, and returns once its client steps and holds what
-Paper sends it. Each marks the tick windows count from. The player stays on the attempt's lease
+Paper again, unwiped and where Paper kept the player. A rejoin holds every tick, idle ones and
+neighbours' windows too, until its client is in the world: the pool resumes it once the client
+reports it joined, and the resume grants the step ping that starts the client stepping and the ticks
+its chunks need, so `rejoin()` returns once the client holds them. Each marks the tick windows count
+from; a rejoin's mark is the last tick that ended before Paper ran the join (`Resumed.tick`), as a
+probe's is the tick before it ran. The client counts its level ready once the join's loading packets
+arrived, without waiting for the chunk it stands in, which Paper sends only inside a tick, so a
+requirement cannot show a gap between a join and a loaded world. The player stays on the attempt's lease
 meanwhile and is no lost client; the other players' windows decide as usual, and a window, input or
 frame of the away player is refused, as are a restart and a second quit. An attempt that ends with a
 player away brings its client back to the shared Paper before the player serves another claim. Both
@@ -158,9 +174,14 @@ its watchdog and keepalives stay calm. A requirement therefore takes the same ti
 never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.md),
 [lease-time.md](spikes/lease-time.md)).
 
-- **Counted work.** A plugin counts work it starts for a player through `PlayerWork`. The step waits
-  while it runs; work past 1 s fails its attempt as hung, is never cancelled, and keeps its player out
-  of the pool until it ends. Work that ends without its effect (an outbound operation that failed)
+- **Counted work.** A plugin counts work it starts for a player through `PlayerWork`: running work,
+  parked work (waiting for a tick, such as a chain parked until its tick ends, which holds no tick
+  and never hangs but keeps its players from being quiet) and stimulus work (a content apply from the
+  change notice's arrival until the engine runs it, and a rejoin until its client is in the world).
+  The step waits while running or stimulus work runs; work past its limit (1 s, or 10 s for a
+  stimulus) fails its attempt as hung, with the limit it outlasted, is never cancelled, and keeps its
+  player out of the pool until it ends. The watchdog wakes at the earliest due deadline across every
+  counted work, so one long limit never delays another's report. Work that ends without its effect (an outbound operation that failed)
   fails its attempt as `WorkFailed`, naming the work and its cause; a requirement that causes the fault
   on purpose expects that failure where it causes it. Paper's async chat and command suggestions count
   as their player's work. Work for no player in particular counts for every claimed player.
@@ -181,17 +202,39 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   first active projection, so an attempt never shares a tick with the engine's staging. A Paper not
   ready 60 s after it connected reports what it still waited for: an own Paper is lost
   (`never_ready`, its detail naming what it waited for), only its attempt fails; a shared Paper fails the game.
-- **Expected facts.** An attempt about to cause a change outside Paper (content it writes) calls
-  `expectFact` first; its players' ticks wait until a plugin on Paper reports the fact through
-  `PlayerWork.factHappened`. A fact no plugin reports within 1 s is hung work named after it.
+- **Expected facts.** An attempt about to cause a change outside Paper calls `expectFact`; its
+  players' ticks wait until a plugin on Paper reports the fact through `PlayerWork.factHappened`. A
+  fact no plugin reports within 1 s is hung work named after it.
+- **Content.** A requirement names the content it owns (`requirement(..., content = listOf(...))`).
+  The attempt writes each for its claimed players before the body, then expects the fact
+  "content <key> runs for <players>" on its Paper (only after the write, since the publication is
+  unknown before and the fact's limit is one second), waits until the publication its Paper's engine
+  applied equals the one the Realm selects for the content now, and reports the fact itself over the
+  pool wire (`PaperAsk.report`). The engine reports each publication it applies, with the last tick
+  that ended before, and the pool pushes it to every attempt leased on that Paper. A body's
+  `change()` and `remove()` run the same way before the body goes on. Removal always runs, before
+  the end settle and also when the body fails, and a failed removal fails a passing attempt. Content
+  runs on every Paper of the Realm, a Paper of its own too, so leftover content would corrupt every
+  later attempt: a failed removal ends the session's run. The attempt fails with `GameUnavailable`
+  naming the content and why removal failed, so it is not retried, and the session queues no later
+  attempt, each failing with the same report, while the pool and the attempts already running end as
+  usual.
 - **Input.** An input starts right after a tick; the client's ack waits until the game took every
   event it queued, so its packets reach Paper first. Typing sends one key per tick, as a person does.
 - **Lost clients.** A client that does not ack for 5 s is lost: its attempt fails and the pool boots a
   replacement under the same name. A client that crashes or drops while its player is away is lost
   the same way; the intended leave of a quit is not.
 - **Away players.** Nothing waits for the client of a player that quit, as for any player that left,
-  but it stays claimed until its attempt releases it: work counted for it while it is away, its
-  rejoin's included, still holds the ticks.
+  but it stays claimed until its attempt releases it: work counted for it while it is away still
+  holds the ticks. Its rejoin is stimulus work: a claimed player's join begins it, and it holds every
+  tick it does not grant itself until its resume.
+- **Arrival ticks.** The client dates what arrives by the tick Paper ran when it was sent. At every
+  join, first, rejoin or after a restart, Paper sends the joining client a ping in its own range
+  (below step pings, above barriers) naming the last tick that ended before the join, ahead of
+  anything a join handler sends on that connection; the client dates arrivals from it, takes each
+  step ping's tick whether or not it steps yet, and fails rather than date anything before it. What
+  Paper sends after step ping N never shows in the client's record of tick N: the client's packet
+  loop stops at a step ping until the client ran that ping's tick.
 - **Pace.** An attempt runs at a pace: the shortest wall clock between two ticks a window, input,
   delivery or settle waits for. The verdict's attempts run at 0, a tick as soon as nothing holds it
   back; the idle tick stays once a second. The shared Paper runs the attempts of one pace at a time:
@@ -255,8 +298,8 @@ A failed attempt runs again at the end of the queue, up to 4 attempts. The verdi
   alike, must hold every window at the same tick; a paced attempt that misses breaks it too. A
   window decided after the attempt met hung work or a lost part is left out, since neither holds back
   a tick. A module sets what breaking it does with `gameRequirements { pacing }`: `gates` by default,
-  `reports` lists the requirement without blocking (Typewriter's module, until the engine holds ticks
-  for its session writes).
+  `reports` lists the requirement without blocking. Every module gates, Typewriter's included: every
+  window must hold at the same tick at every pace.
 - **Paced attempts.** A requirement whose attempts passed and that the change touched runs once more
   at 5 ms and once at 50 ms between ticks (`cargo xtask e2e` passes the paces). They never count as
   attempts; the run file keeps them as the case's `paced` attempts.
@@ -302,7 +345,8 @@ every captured frame and clip beside its requirement, passing or failing, for a 
 `requirement(restartsPaper = true)` runs on a fresh Paper of its own, since a kill drops every client
 on it. `restartPaper()` kills it (nothing saved) and boots it again on the same folder; its players
 come back without a wipe once it is ready again, and windows count from the new Paper's tick after
-which every client holds what it sent, however many ticks that delivery took. The boot uses Java 25's AOT
+which every client holds what it sent, however many ticks that delivery took; the restart's mark is
+the last tick that ended before the new Paper ran its players' join, as for a rejoin. The boot uses Java 25's AOT
 cache trained on a restart boot in the same job, C1 only and SerialGC, with the clients quiet while
 Paper boots: about 5 s from kill to state ([p7-faster-boot.md](spikes/p7-faster-boot.md)). At most 2
 own Papers run at once.
@@ -454,13 +498,14 @@ lives in the design doc of the layer that owns it; this list only points there.
 | The realm purges every stored value of a subject in one operation | [stored-data.md](../stored-data.md#purging-a-subject) |
 | The realm's clock is given to it, and a test can advance it past a `Due` | [stored-data.md](../stored-data.md#due) |
 | Engine and realm report, per subject, whether chains or transactions are still busy (the done hook): the engine through its counted dispatcher and host transport, the realm by counting before it acknowledges | [events-and-handlers.md](../events-and-handlers.md#busy-per-subject), [stored-data.md](../stored-data.md#who-waits-for-a-commit) |
-| The Paper engine clears its live state and asks for the purge on `PlayerWipeEvent` | [live-data.md](../live-data.md#wiping-a-protagonist) |
+| The Paper engine clears its live state and asks for the purge on `PlayerWipeEvent`; no chain is left to clear, since an attempt settles only once its whole reaction ran | [live-data.md](../live-data.md#wiping-a-protagonist) |
 | Effects reach the player through the owner thread | [events-and-handlers.md](../events-and-handlers.md#busy-per-subject) (open against chat from the worker) |
 
 The test side hook the done signal needed is the expected fact: the attempt opens a hold before it
-causes a change outside Paper, and the engine's report of the fact closes it (2026-11-24). The
-harness side is in place; nothing in the engine reports a fact yet, and the event core PR adds that
-producer.
+causes a change outside Paper, and the report of the fact closes it (2026-11-24). For content the
+engine reports each publication it applies to its host, the playtest plugin sends it over the pool
+wire, and the attempt compares it with the publication the Realm selects and reports the fact
+itself, since the publication is unknown before the write ([Content](#ticks)).
 
 ## Decisions from the developer
 
@@ -493,7 +538,7 @@ Dated decisions, oldest first. The sections above describe what they add up to.
 - The done and fail signals use a **per subject view** (2026-11-07): engine and realm count queued
   and running chains and pending realm transactions per protagonist or group (group chains count for
   every member). A hung chain is reported by a wall clock limit on the test side, never cancelled by
-  Typewriter. A future `Due` timer is not busy; a requirement waiting on one advances the realm
+  Typewriter (since 2026-12-05 work still not quiet 20 settle ticks in is hung too, below). A future `Due` timer is not busy; a requirement waiting on one advances the realm
   clock. This replaces "counted dispatchers" from spikes I and D; the plan names the hook.
 - Video clips on a pull request go to **failing requirements plus requirements the pull request
   touches** (2026-11-06). "Touched" comes from ordinary coverage: the lines each requirement covers,
@@ -635,7 +680,7 @@ Dated decisions, oldest first. The sections above describe what they add up to.
 - Requirement code runs in a **test JVM** (2026-11-06). The client streams what its player perceived,
   loop by loop, with the window barrier inside that stream; Paper and the client hold no requirement
   code. P4 measured the stream: about 3 records of 61 bytes per requirement.
-- A window counts from the **last player action or probe call**, with an optional named start
+- A window counts from the **last player action, probe call or content step**, with an optional named start
   (`within(40.ticks after left)`) for the rare case (2026-11-06).
 - `never` checks are **broad** (`anyChat()`, `anyTitle()`), and the framework **refuses** a requirement
   whose checks are all `never` or all client state: it needs one positive check (2026-11-06). A body
@@ -717,10 +762,36 @@ Dated decisions, oldest first. The sections above describe what they add up to.
   logs what still runs when the bound runs out. It costs
   one insert into and one removal from a concurrent set per task and per outbound call; observers
   attach any time and hear item events only while attached. A stepped Paper reports hung work with
-  one watchdog that wakes at the deadline of the oldest open work. Failed outbound work fails the attempt as `WorkFailed`. An away
+  one watchdog that wakes at the earliest due deadline across every counted work (2026-12-06). Failed outbound work fails the attempt as `WorkFailed`. An away
   player stays claimed for its work. A test opens an expected fact hold for a change it causes
   outside Paper. Across processes the rule is count before ack: a receiver counts before it
   acknowledges and the sender until the ack, built with the realm's transactions.
+- **Parked chains are unfinished work** (2026-12-04): a chain parked until its tick ends holds no
+  tick but keeps its players from being quiet, so an attempt settles only once its whole reaction
+  ran. The playtest bridge has no wipe listener (2026-12-05): nothing is left to drop at the next wipe.
+- **Hung in settle ticks** (2026-12-05): trigger cycles stay legal and count as unfinished work. Work
+  still not quiet 20 settle ticks in is reported hung by name with the limit `settle` and fails the
+  attempt as `WorkHung`; the pool lets the player back once every hung work it was told about ended.
+  `work_hung` names the limit a hang outlasted: `running`, `settle` or `stimulus`.
+- **A body proves a cycle's hang** (2026-12-06, replacing a declared expected failure): a cycle hangs
+  only while its content is live, and an attempt removes its content before its end settle, so only
+  the body can see the hang. `awaitQuiet()` waits for its players' counted work as the end settle
+  does and fails with `WorkHung` naming each open work, which the body expects with `shouldThrow`;
+  the end settle never fails the attempt with it again. There is no declared expected failure.
+- **Stimulus work holds ticks** (2026-12-06): a stimulus is counted work of its players with its own
+  10 s limit, after which it is reported hung with the limit `stimulus` and still never cancelled. A
+  content apply counts from the change notice's arrival.
+- **Content marks a window start** (2026-12-06): each publication the engine applies reaches the pool
+  with the last tick that ended before it, and a content step answers the tick it went live after.
+- **A rejoin's and a restart's window start** (2026-12-06) at the last tick that ended before Paper
+  ran the join, as a probe's starts at the tick before it ran. A rejoin holds every tick it does not
+  grant itself until its client is in the world, then resumes from there; the client dates arrivals
+  after a join from Paper's join tick, and what Paper sends after step ping N never shows in its
+  record of tick N.
+- **A failed content removal ends the session's run** (2026-12-06): leftover content runs on every
+  Paper of the Realm and so corrupts every later attempt.
+- **Every module gates its pacing** (2026-12-06): Typewriter's engine Paper module dropped `reports`;
+  every window must hold at the same tick at every pace.
 
 ## The prototype search
 
