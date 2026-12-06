@@ -18,10 +18,12 @@ import com.typewritermc.engine.paper.utils.Sync
 import com.typewritermc.engine.paper.utils.position
 import com.typewritermc.engine.paper.utils.toBukkitVector
 import com.typewritermc.region.RegionEngine
+import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.shape.averageUnitDirection
+import com.typewritermc.region.tracker.nearestTo
 import kotlinx.coroutines.Dispatchers
 import org.koin.java.KoinJavaComponent
 import kotlin.math.abs
@@ -30,6 +32,9 @@ import kotlin.math.abs
 /**
  * Pushes the player away from the region's boundary. The action resolves the region's
  * shape, finds the nearest outward direction, and applies a velocity pulse along it.
+ *
+ * For a carried region the push is away from the nearest instance, and nothing happens when
+ * the player has none.
  *
  * This is useful for engulf crossings, where a moving region reaches a stationary player.
  * There is no `PlayerMoveEvent` to cancel, but the push moves the player out on the next
@@ -58,10 +63,10 @@ class RegionBoundaryPushActionEntry(
 ) : ActionEntry {
     override fun ActionTrigger.execute() {
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
-        val tracker = engine.query(region, player) ?: return
+        val position = player.position
+        val (tracker, _) = engine.instances(region, player).nearestTo(position, DistanceMode.FULL) ?: return
         val transform = tracker.lastTransform ?: return
 
-        val position = player.position
         if (position.world != transform.world) return
 
         val local = transform.toLocal(Vector(position.x, position.y, position.z))

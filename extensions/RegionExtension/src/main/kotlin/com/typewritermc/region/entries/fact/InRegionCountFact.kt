@@ -25,6 +25,9 @@ import org.koin.java.KoinJavaComponent
  * regions every reader sees the same value. For viewer anchored regions the value is the
  * number of players inside the reader's own region.
  *
+ * For a carried region the value is the number of distinct players inside at least one
+ * instance they do not carry themselves, and every reader sees the same number.
+ *
  * The value is counted in the world for the asking player, so a `Group` does not change it.
  * A group shares one stored value between its members, and this fact has nothing stored to
  * share: summing it over a group would count everyone inside once per member.
@@ -47,9 +50,6 @@ class InRegionCountFact(
 
     override fun readSinglePlayer(player: Player): FactData {
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
-        val tracker = engine.query(region, player) ?: return FactData(0)
-        // The engine's own list, not the server's: this runs wherever a fact is read, which is
-        // not always the main thread, and the server's is a live view over a list it mutates.
-        return FactData(tracker.countInside(engine.onlinePlayers()))
+        return FactData(engine.countInside(region, player))
     }
 }

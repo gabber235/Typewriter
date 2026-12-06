@@ -15,6 +15,7 @@ import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
+import com.typewritermc.region.tracker.nearestTo
 import kotlin.math.roundToInt
 import org.bukkit.entity.Player
 import org.koin.java.KoinJavaComponent
@@ -25,6 +26,10 @@ import org.koin.java.KoinJavaComponent
  * the block distance times 100, rounded to an int. The value is negative inside the
  * region, positive outside, and zero on the boundary. A single fact can therefore drive
  * both inside effects (negative values) and outside effects (positive values).
+ *
+ * For a carried region the value is the distance to the nearest instance, so it is negative
+ * when the player is inside one and otherwise the distance to the closest boundary. A player
+ * with no instance to measure against reads zero.
  *
  * The unit is centimeters because Typewriter facts store an Int. Use the
  * `BoundaryDistanceVariable` for full precision.
@@ -67,8 +72,8 @@ class BoundaryDistanceFact(
 
     override fun readSinglePlayer(player: Player): FactData {
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
-        val tracker = engine.query(region, player) ?: return FactData(0)
-        val distance = tracker.signedDistance(player.position, distanceMode) ?: return FactData(0)
+        val (_, distance) = engine.instances(region, player).nearestTo(player.position, distanceMode)
+            ?: return FactData(0)
         return FactData((distance * 100.0).roundToInt())
     }
 }
