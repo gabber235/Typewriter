@@ -109,6 +109,11 @@ internal class PoolSession private constructor(
     @Volatile
     private var broken: GameUnavailable? = null
 
+    // Set once an attempt could not remove its content: no later attempt is queued, as it would run on top of it. The
+    // pool and the attempts already running go on, so they end as usual.
+    @Volatile
+    private var leftLive: GameUnavailable? = null
+
     /**
      * A submission waiting for its lease. The reader thread starts its [Attempt] as the lease arrives,
      * so the records that follow the lease find it.
@@ -185,6 +190,7 @@ internal class PoolSession private constructor(
      * players at the same moment. Every attempt runs to its own end; returns how each ended.
      */
     suspend fun sideBySide(planned: List<Planned>): List<AttemptEnd> {
+        leftLive?.let { left -> return planned.map { AttemptEnd(left) } }
         val leasings =
             planned.map {
                 SubmissionId(submissions.incrementAndGet()) to
@@ -276,6 +282,19 @@ internal class PoolSession private constructor(
     }
 
     /**
+     * Content [left] is still live: the attempt that wrote it, which ended with [failure], fails with what this returns
+     * instead, and so does every attempt the session would queue after it, without the pool hearing of them.
+     */
+    private fun leftLive(
+        left: ContentLeftLive,
+        failure: Throwable?,
+    ): GameUnavailable =
+        GameUnavailable("${left.message}; no later attempt of this session runs, as each would run on top of it", left).also {
+            if (failure != null && failure !== left) it.addSuppressed(failure)
+            leftLive = leftLive ?: it
+        }
+
+    /**
      * What [submission]'s attempt reports to the pool once it ended with [failure] after [millis]: what its bodies did,
      * [steps] and [windows], and the evidence it kept.
      */
@@ -300,7 +319,8 @@ internal class PoolSession private constructor(
 
     /**
      * Runs [body] on [attempt] with [content] written for it and settles it; with a [clip] suffix, every player's
-     * client records the body as a clip named with it. Returns how the body ended.
+     * client records the body as a clip named with it. Returns how the body ended: as content it left live, when it
+     * could not remove some.
      */
     private suspend fun runBody(
         submission: SubmissionId,
@@ -312,7 +332,8 @@ internal class PoolSession private constructor(
         val notStarted = clip?.let { attempt.startClips(it) }
         val settled = settle(submission, attempt, notStarted ?: attempt.outcome(content, body))
         val notWritten = clip?.let { attempt.stopClips() }
-        return AttemptEnd(settled.failure?.let(attempt::located) ?: notWritten, settled.covered)
+        val failure = settled.failure?.let(attempt::located) ?: notWritten
+        return AttemptEnd(attempt.leftLive?.let { leftLive(it, failure) } ?: failure, settled.covered)
     }
 
     /** What sets the clips of [planned]'s body [index] apart: nothing for a single body. */

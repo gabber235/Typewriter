@@ -241,11 +241,15 @@ internal class Attempt(
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
 
+    /** The first content this attempt could not remove, which every later attempt would run on top of; null when none. */
+    var leftLive: ContentLeftLive? = null
+        private set
+
     /**
      * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
      * [content] is written for the players and runs on the attempt's Paper before the body, and is removed, with the
      * removal running there, once the body ended, however it ended, so the players go back to the pool without it.
-     * The body's own failure comes first; a failed removal fails an attempt that passed.
+     * The body's own failure comes first; a failed removal fails an attempt that passed, and [leftLive] holds it.
      */
     suspend fun outcome(
         content: List<AttemptContent> = emptyList(),
@@ -265,8 +269,11 @@ internal class Attempt(
             }
         val removals =
             withContext(NonCancellable) {
-                written.asReversed().mapNotNull { each -> caught { each.remove().let { null } } }
+                written.asReversed().mapNotNull { each ->
+                    caught { each.remove().let { null } }?.let { ContentLeftLive(each.key, it) }
+                }
             }
+        leftLive = removals.firstOrNull()
         val first = failure ?: removals.firstOrNull() ?: return null
         (removals - first).forEach(first::addSuppressed)
         return first
@@ -304,6 +311,9 @@ internal class Attempt(
         private val written: WrittenContent,
     ) : LiveContent {
         private var removed: Mark? = null
+
+        /** What the content is, as its declaration names it. */
+        val key: String get() = content.key
 
         override suspend fun change(): Mark {
             written.change()

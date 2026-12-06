@@ -488,7 +488,7 @@ slices:
       Paper events and sources, the tick source anchored at activation, basic actions and the interval entry,
       the playtest bridge with only the applied publication report, the applied publication over the pool wire, the content
       fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
-    tests: [GAME-E1 to GAME-E5, hold, tail and fact requirements, each seen red first, GAME-S3 also checks the vacant entry names the Paper engine]
+    tests: [GAME-E1 to GAME-E6, GAME-F1, GAME-H1 and GAME-C1, each seen red first (the tail requirement dropped, see built), GAME-S3 also checks the vacant entry names the Paper engine]
     status: building
     built: >
       Goal 1 (parked work on the game Paper). The playtest WorkLedger has parked work (WorkLedger.park,
@@ -653,7 +653,44 @@ slices:
       first, then the authoring store's. served(), refresh's install of a preparation and publish's freeze read the
       store inside the coordinator's lock, as refresh already judged findings there; the served view had taken them
       the other way round and deadlocked the Realm's editor routes in game. The rule stands as a comment at the lock.
-    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
+      Goal 9 (the event requirements). EventRequirements holds GAME-E1 to E6, F1, H1 and C1 against content of the
+      basic extension's entries and events (the gameTest source set takes the extension's JAR), each seen red first;
+      GAME-S3 also checks the vacant session names the shared Paper's engine as the one left. The engine Paper module
+      drops its pacing reports setting: every window must hold at the same tick at every pace. chat(text, times)
+      counts a line, so a window bounds an interval's beats from both sides (FactsTest).
+      E5 and F1 open their first window on the content's tick with no probe before it; E5's second window counts three
+      beats and never a fourth from that same start. E6 shows a source an apply opens sees the very next tick.
+      Lead decision (2026-12-06), E3: a requirement proves what the server decided as the player ends up perceiving
+      it, never the client's own guess. Block perception cannot tell a predicted state from a confirmed one, and the
+      server always cancelled the guarded break (traced), so E3's second window adds that the player never sees the
+      leaves come back as oak_leaves, which only a server resend after a predicted break shows; red with the switch
+      that lets the cancelable entry pass, green after.
+      Maintainer decision (2026-12-06): GAME-T1 (a removed reaction sends nothing to the next attempt) and GAME-T2 (the
+      end settle waits for work a body started) are dropped. No current content has work that outlives its removal by
+      more than the gap between two attempts (the client's reset and rejoin, one to two seconds), so neither could go
+      red: T2 stayed green with the end settle off, and T1 with both the drop rule and the end settle off, its one
+      leftover line arriving before the next attempt's join. The settle's bound stays proven by C1 (red with the
+      settle ending at once).
+      Lead decision (2026-12-06): a failed content removal ends the session's run. Leftover content runs on every
+      Paper of the Realm and so corrupts every later attempt. When Attempt.outcome cannot remove a copy it holds it as
+      ContentLeftLive; the attempt fails with GameUnavailable naming the content and why removal failed (so it is not
+      retried), and the session queues no later attempt, each failing with the same report, while the pool and the
+      attempts already running end as usual. Proven by ContentLeftLiveTest on ScriptedPool. A test JVM that dies mid
+      attempt leaves its content too; the next stack start clears it, and today the game suite runs one session, so
+      no later attempt of another session meets it.
+      Lead decision (2026-12-06), E6: every attempt's content runs on every Paper of the Realm, and each interval entry
+      opens a tick source wherever it runs, whoever its book applies to, so a Paper of its own alone did not keep a
+      neighbour's tick source off it (seen: E5's live entry opened one on E6's fresh Paper before E6's apply). E6
+      claims the whole pool, so it starts only once no other attempt runs and no other content is live, and checks
+      that premise at its start: no interval entry but its own is saved in the Realm, else it fails naming each entry
+      and the selected publication (StackAuthor.saved over the Realm's authoring state, which RemoteSetupEditor.state
+      now serves). attemptBook takes the protagonist its book applies to, the attempt's only player by default, so a
+      requirement of several players names the one its body acts with. E6 was red in 4 of 4 attempts with the
+      listener deferred to Bukkit's scheduler again, its premise holding each time; its premise check, made to count
+      E6's own entry, failed naming it and the selected publication.
+      Amend: game verification README, the content paragraph near 184: a failed removal ends the session's run, and
+      content applies to every Paper of the Realm, a Paper of its own too.
+    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, ContentLeftLiveTest, FactsTest chat count cases, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
     later:
       - id: author-watches-publication
         what: >
@@ -665,6 +702,14 @@ slices:
         what: >
           The playtest client closes its loading screen with a join's loading packets, so a requirement cannot show a
           gap between a join and a loaded world; a loading screen that closes on a counted tick would let one.
+      - id: end-settle-game-proof
+        what: >
+          An in game proof that the end settle waits lands with the first real action whose work outlives its content,
+          such as a delay or a cinematic; until then no content has work the gap between two attempts does not absorb.
+      - id: sources-follow-audience
+        what: >
+          Design question: should a source open only where a book's audience could match a present player? An interval
+          entry opens a tick source on every Paper whoever its book applies to.
       - id: hung-names-shared
         what: >
           The pool keeps a player's hung work as a set of names (Pool.kt hungEnded), so the end of work the 1 s

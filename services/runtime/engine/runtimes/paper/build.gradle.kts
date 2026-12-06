@@ -66,6 +66,11 @@ dependencies {
     "gameTestImplementation"(project(":playtest"))
     // The back to back requirements, which run two bodies on the same players.
     "gameTestImplementation"(testFixtures(project(":playtest")))
+    // The event requirements write content of the basic extension's entries and events: its JAR, since its classes live
+    // in its source parts rather than in main.
+    "gameTestImplementation"(project(":basic-extension")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
     // The stack observer the game requirements read the topology and the sessions bucket through.
     testFixturesImplementation(project(":messaging"))
     testFixturesImplementation(project(":protocol-transport"))
@@ -94,12 +99,6 @@ gamePaper {
     keptPerSlot.add("plugins/Typewriter/state")
     // Reports the publication the engine applies.
     typewriterExtensions.from(project(":playtest-bridge"))
-}
-
-// The engine still waits on session writes no tick waits for, so a window that holds at another
-// tick at another pace is reported, not blocking, until the engine holds ticks for that work.
-gameRequirements {
-    pacing.set("reports")
 }
 
 runPaper {

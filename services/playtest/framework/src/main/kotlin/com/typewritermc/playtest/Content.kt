@@ -2,8 +2,9 @@ package com.typewritermc.playtest
 
 /**
  * Content an attempt owns: written for its claimed players before its body runs, and removed again before they go back
- * to the pool. Attempts side by side share one Paper and reuse players, so content that outlives its attempt would
- * reach the next one. [key] names what is written; each attempt writes a copy of its own.
+ * to the pool. Content runs on every Paper of the system under test, a Paper of its own too, so content that outlives
+ * its attempt would reach every later one: a session whose attempt could not remove its content queues no further
+ * attempt ([ContentLeftLive]). [key] names what is written; each attempt writes a copy of its own.
  */
 interface AttemptContent {
     /** What this content is, the same for every attempt that writes it. */
@@ -15,6 +16,15 @@ interface AttemptContent {
     /** Writes the content for [players] and returns it as written, once the system under test published it. */
     suspend fun write(players: List<GamePlayer>): WrittenContent
 }
+
+/**
+ * Content an attempt wrote and could not remove, for [cause]: it is still live in the system under test, so every later
+ * attempt would run on top of it.
+ */
+class ContentLeftLive(
+    val key: String,
+    cause: Throwable,
+) : IllegalStateException("content $key is still live, as its removal failed: ${cause.message}", cause)
 
 /** Content one attempt wrote. */
 interface WrittenContent {

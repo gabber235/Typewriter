@@ -46,24 +46,26 @@ class AttemptCopy internal constructor(
 )
 
 /**
- * This attempt's book, applied only to its one player, as every requirement scopes its book: a Definition on a static
- * page of an audience book holds the player's Protagonist, and the book's condition `protagonist == player` names it.
- * The audience lives in a book of its own because a setup creates each part with its references, so a reference must
- * name a part created before it.
+ * This attempt's book, applied only to [protagonist], the one player of the attempt it is for, as every requirement
+ * scopes its book: a Definition on a static page of an audience book holds the player's Protagonist, and the book's
+ * condition `protagonist == player` names it. An attempt of one player needs not name it; one of several names the
+ * player its body acts with. The audience lives in a book of its own because a setup creates each part with its
+ * references, so a reference must name a part created before it.
  */
 fun SetupList<Book>.attemptBook(
     copy: AttemptCopy,
+    protagonist: GamePlayer = copy.players.single(),
     configure: BookSetup.() -> Unit,
 ) {
-    val uuid = copy.players.single().uuid
-    val protagonist = Protagonist(PrincipalId(PrincipalId.MINECRAFT, uuid.toString()))
+    require(protagonist in copy.players) { "${protagonist.name} is no player of the attempt the book ${copy.book} is for" }
+    val principal = Protagonist(PrincipalId(PrincipalId.MINECRAFT, protagonist.uuid.toString()))
     val player =
         book("${copy.book}-audience") {
             title = "${copy.book} audience"
             pages.staticPage("audience") {
                 elements.definition<Protagonist>("player", ProtagonistDefinition.id.use()) {
                     name = "player"
-                    value = Var.Value(protagonist)
+                    value = Var.Value(principal)
                 }
             }
         }

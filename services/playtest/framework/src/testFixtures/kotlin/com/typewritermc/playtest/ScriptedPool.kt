@@ -1,6 +1,9 @@
 package com.typewritermc.playtest
 
 import com.typewritermc.playtest.wire.Wire
+import skirout.harness.v1.wire.Answer
+import skirout.harness.v1.wire.AppliedPublication
+import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.Lease
 import skirout.harness.v1.wire.Message
 import skirout.harness.v1.wire.Player
@@ -43,12 +46,13 @@ class ScriptedPool(
     fun send(message: Message) = synchronized(output) { Wire.write(output, message) }
 
     /**
-     * Leases the next submission the session queues to [players], each named, on the Paper named [paper]; returns the
-     * submission's id.
+     * Leases the next submission the session queues to [players], each named, on the Paper named [paper], whose engine
+     * runs the publication [applied] names, if any; returns the submission's id.
      */
     fun lease(
         vararg players: String,
         paper: String = "paper-1",
+        applied: AppliedPublication? = null,
     ): Long {
         val submission =
             receive<Message.QueueWrapper>()
@@ -62,11 +66,18 @@ class ScriptedPool(
                     players = players.map { Player(name = it, uuid = UUID.nameUUIDFromBytes(it.toByteArray()).toString()) },
                     region = Region(x = 0, z = 0),
                     paper = paper,
-                    applied = null,
+                    applied = applied,
                 ),
             ),
         )
         return submission
+    }
+
+    /** Answers the session's next request with [answer]; returns what it asked. */
+    fun answer(answer: Answer): Ask {
+        val asked = receive<Message.RequestWrapper>().value
+        send(Message.createReply(request = asked.id, answer = answer))
+        return asked.ask
     }
 
     override fun close() {
