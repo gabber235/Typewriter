@@ -85,6 +85,7 @@ class BuildFlagHandlerSpec : FunSpec() {
                 modifiers = mapOf(BlockBreakModifierEntry::class to flag),
                 tracker = tracker,
                 aabb = tracker.cachedAabb,
+                carried = false,
             )
             return RegionFlagIndex(listOf(region), engine = null)
         }

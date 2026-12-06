@@ -82,8 +82,8 @@ class DamagePrecedenceSpec : FunSpec() {
             val arenaTracker = RegionTracker(null, arenaEntry).also { it.refresh() }
             return RegionFlagIndex(
                 listOf(
-                    FlaggedRegion(hubEntry, 0, 0, hubFlags, hubTracker, hubTracker.cachedAabb),
-                    FlaggedRegion(arenaEntry, 10, 1, arenaFlags, arenaTracker, arenaTracker.cachedAabb),
+                    FlaggedRegion(hubEntry, 0, 0, hubFlags, hubTracker, hubTracker.cachedAabb, false),
+                    FlaggedRegion(arenaEntry, 10, 1, arenaFlags, arenaTracker, arenaTracker.cachedAabb, false),
                 ),
                 engine = null,
             )
