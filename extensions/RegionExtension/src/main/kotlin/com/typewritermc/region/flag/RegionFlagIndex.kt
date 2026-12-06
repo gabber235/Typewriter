@@ -209,6 +209,7 @@ class RegionFlagIndex internal constructor(
         candidates(position, player)
             .filter { (_, tracker) -> tracker.isInside(position) }
             .map { (region, _) -> region }
+            .distinct()
             .sortedWith(compareByDescending<FlaggedRegion> { it.priority }.thenByDescending { it.order })
 
     private fun <M : RegionModifierEntry> bestRegion(

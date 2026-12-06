@@ -21,6 +21,7 @@ import com.typewritermc.region.shape.CuboidShape
 import com.typewritermc.region.shape.Shape
 import com.typewritermc.region.tracker.RegionTracker
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -241,6 +242,7 @@ class RegionFlagIndexSpec : FunSpec({
     lateinit var server: ServerMock
     lateinit var alice: PlayerMock
     lateinit var bob: PlayerMock
+    lateinit var bubble: TestRegion
     lateinit var engine: RegionEngine
     lateinit var index: RegionFlagIndex
 
@@ -264,7 +266,7 @@ class RegionFlagIndexSpec : FunSpec({
         alice.teleport(Location(carriedWorld, 0.0, 64.0, 0.0))
         bob.teleport(Location(carriedWorld, 1.0, 64.0, 0.0))
 
-        val bubble = TestRegion(
+        bubble = TestRegion(
             id = "bubble",
             origin = ComputeVar { viewer, _ -> viewer.location.toPosition() },
             half = 3.0,
@@ -301,5 +303,16 @@ class RegionFlagIndexSpec : FunSpec({
     test("a carrier's own instance does not decide for them") {
         index.resolve(PvpFlag::class, alice.location.toPosition(), alice) shouldBe null
         index.resolve(PvpFlag::class, bob.location.toPosition(), bob) shouldBe pvpFlag
+    }
+
+    test("a carried region with several instances at a position is listed once") {
+        vips += bob.uniqueId
+        engine.pollCarriers()
+
+        engine.instancesAt(bubble, alice.location.toPosition()) shouldHaveSize 2
+        index.regionsAt(alice.location.toPosition(), null).map { it.entry.name } shouldBe listOf("bubble")
+
+        vips -= bob.uniqueId
+        engine.pollCarriers()
     }
 })
