@@ -71,7 +71,8 @@ class EventParts(
  * closes once no key is left.
  *
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
- * into a query: the handler runs once per identity live on this engine, each as the run's subject.
+ * into a query: the handler runs once for every subject of that kind this engine holds, each as the run's subject; a
+ * handler that asks for no player runs once.
  */
 class EventRuntime(
     private val parts: EventParts,

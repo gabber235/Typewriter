@@ -38,8 +38,9 @@ data class IntervalEventEntry(
     TickSubscription
 
 /**
- * Starts the entry's chain for each online player once its interval comes round. A tick has no subject, so the
- * protagonist parameter makes this run once per online player, and the candidate is the entry the tick is for.
+ * Starts the entry's chain for every player this engine holds once its interval comes round. A tick has no subject,
+ * so the protagonist parameter makes this run once for every player this engine holds, and the candidate is the entry
+ * the tick is for.
  */
 @Handler
 suspend fun Tick<IntervalEventEntry>.start(
