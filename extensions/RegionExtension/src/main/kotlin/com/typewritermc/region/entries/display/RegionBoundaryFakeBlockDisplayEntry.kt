@@ -89,7 +89,7 @@ class RegionBoundaryFakeBlockDisplayEntry(
         RegionBoundaryFakeBlockDisplay(region, density, area, id, block)
 }
 
-private data class CachedBlocks(
+internal data class CachedBlocks(
     val transformHash: Int,
     val window: NearWindow?,
     val material: Material,
@@ -99,6 +99,13 @@ private data class CachedBlocks(
     val worldId: String?,
 )
 
+/**
+ * The material of a wall in [others] that still covers [pos] in [worldId], so the client keeps
+ * seeing a block there when the instance that leaves it stops drawing it.
+ */
+internal fun coveringMaterial(pos: Position, worldId: String?, others: Collection<CachedBlocks>): Material? =
+    others.firstOrNull { it.worldId == worldId && pos in it.sent }?.material
+
 class RegionBoundaryFakeBlockDisplay(
     region: RegionData,
     private val density: Var<Double>,
@@ -106,7 +113,7 @@ class RegionBoundaryFakeBlockDisplay(
     entryId: String?,
     private val block: Var<Material>,
 ) : RegionBoundaryDisplay(region, area, entryId) {
-    private val cached = ConcurrentHashMap<ViewerInstance, CachedBlocks>()
+    private val cached = ConcurrentHashMap<UUID, ConcurrentHashMap<RegionTracker, CachedBlocks>>()
     private val protections = ConcurrentHashMap<UUID, InterceptionBundle>()
     private val rebuilding = ConcurrentHashMap.newKeySet<ViewerInstance>()
 
@@ -115,12 +122,13 @@ class RegionBoundaryFakeBlockDisplay(
 
     override fun onDisplayPlayerRemoved(player: Player) {
         protections.remove(player.uniqueId)?.cancel()
-        for (state in cached.removeViewer(player.uniqueId)) Dispatchers.Sync.launch { restore(player, state) }
+        val states = cached.remove(player.uniqueId)?.values.orEmpty()
+        for (state in states) Dispatchers.Sync.launch { restore(player, state, emptyList()) }
     }
 
     override fun onInstanceRemoved(player: Player, tracker: RegionTracker) {
-        cached.remove(ViewerInstance(player.uniqueId, tracker))?.let { state ->
-            Dispatchers.Sync.launch { restore(player, state) }
+        cached[player.uniqueId]?.remove(tracker)?.let { state ->
+            Dispatchers.Sync.launch { restore(player, state, fakeBlockStates(player.uniqueId)) }
         }
         if (fakeBlockStates(player.uniqueId).isEmpty()) protections.remove(player.uniqueId)?.cancel()
     }
@@ -136,7 +144,7 @@ class RegionBoundaryFakeBlockDisplay(
         val window = nearWindow(player)
         val density = density.get(player)
         val instance = ViewerInstance(player.uniqueId, tracker)
-        val existing = cached[instance]
+        val existing = cached[player.uniqueId]?.get(tracker)
         if (existing != null &&
             existing.transformHash == transformHash &&
             existing.material == material &&
@@ -173,8 +181,7 @@ class RegionBoundaryFakeBlockDisplay(
         window: NearWindow?,
         density: Double,
     ) {
-        val instance = ViewerInstance(player.uniqueId, tracker)
-        val existing = cached[instance]
+        val existing = cached[player.uniqueId]?.get(tracker)
         val desired = ObjectOpenHashSet<Position>()
         val desiredKeys = LongOpenHashSet()
         for (local in tracker.shape.sampleBoundary(density)) {
@@ -191,10 +198,12 @@ class RegionBoundaryFakeBlockDisplay(
         for (pos in desired) {
             if (materialChanged || pos !in previous) sendBlockChange(player, pos, material)
         }
+        val others = fakeBlockStates(player.uniqueId).filter { it !== existing }
+        val worldId = transform.world.identifier
         for (pos in previous) {
-            if (pos !in desired) restoreBlock(player, pos)
+            if (pos !in desired) restoreOrCover(player, pos, worldId, others)
         }
-        cached[instance] =
+        cached.computeIfAbsent(player.uniqueId) { ConcurrentHashMap() }[tracker] =
             CachedBlocks(transformHash, window, material, density, desired, desiredKeys, transform.world.identifier)
         if (desired.isNotEmpty()) ensureClickProtection(player)
     }
@@ -255,8 +264,7 @@ class RegionBoundaryFakeBlockDisplay(
         }
     }
 
-    private fun fakeBlockStates(playerId: UUID): List<CachedBlocks> =
-        cached.entries.filter { it.key.viewerId == playerId }.map { it.value }
+    private fun fakeBlockStates(playerId: UUID): Collection<CachedBlocks> = cached[playerId]?.values.orEmpty()
 
     private fun fakeBlockState(playerId: UUID, player: Player, x: Int, y: Int, z: Int): CachedBlocks? =
         fakeBlockStates(playerId).firstOrNull { state ->
@@ -298,12 +306,17 @@ class RegionBoundaryFakeBlockDisplay(
         return location.isChunkLoaded && !location.block.type.isSolid
     }
 
-    private fun restore(player: Player, cached: CachedBlocks) {
+    private fun restore(player: Player, cached: CachedBlocks, others: Collection<CachedBlocks>) {
         // A player who left the region's world already lost the wall with the chunks it stood
         // in, and every block change below carries coordinates without a world: sending them
         // now would paint the region's blocks into the world the player moved to.
         if (cached.worldId != player.world.uid.toString()) return
-        for (pos in cached.sent) restoreBlock(player, pos)
+        for (pos in cached.sent) restoreOrCover(player, pos, cached.worldId, others)
+    }
+
+    private fun restoreOrCover(player: Player, pos: Position, worldId: String?, others: Collection<CachedBlocks>) {
+        val material = coveringMaterial(pos, worldId, others)
+        if (material == null) restoreBlock(player, pos) else sendBlockChange(player, pos, material)
     }
 
     private fun restoreBlock(player: Player, pos: Position) {
@@ -326,9 +339,9 @@ class RegionBoundaryFakeBlockDisplay(
         disposed = true
         protections.values.forEach(InterceptionBundle::cancel)
         protections.clear()
-        val pending = players.flatMap { p -> cached.removeViewer(p.uniqueId).map { p to it } }
+        val pending = players.flatMap { p -> cached.remove(p.uniqueId)?.values.orEmpty().map { p to it } }
         if (pending.isNotEmpty()) {
-            Dispatchers.Sync.launch { for ((p, state) in pending) restore(p, state) }
+            Dispatchers.Sync.launch { for ((p, state) in pending) restore(p, state, emptyList()) }
         }
         super.dispose()
     }
