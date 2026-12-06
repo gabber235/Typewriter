@@ -1311,6 +1311,11 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         return bodies
     }
 
+    /** Makes the carried [definition] known to the engine, as loading its entry would. */
+    internal fun nameCarriedForTest(definition: RegionDefinition) {
+        carriedSet(definition)
+    }
+
     /**
      * Measures and applies one tracker's reconcile in place. Internal so tests can drive the
      * reconcile deterministically; the tick loop splits the two across threads.
@@ -1321,10 +1326,6 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     }
 
     /** The measuring half of [refreshAndReconcile], for a test that moves players before the apply. */
-    internal fun nameCarriedForTest(definition: RegionDefinition) {
-        carriedSet(definition)
-    }
-
     internal fun measureForTest(tracker: RegionTracker): Reconcile? = measureReconcile(tracker, snapshotBodies())
 
     /** The applying half of [refreshAndReconcile]. */
