@@ -274,6 +274,11 @@ later:
     what: >
       The fork's KvIntegrationTest "per-key TTL on create expires the entry" fails under a full run with "maximum
       consumers limit reached" (it creates a consumer on every pass of a busy loop); passes alone.
+  - id: build-graph-rows-4-8-9b
+    what: >
+      The build graph owner amends rows 4, 8 and 9b of build-graph.md to match what the event core built: engine demand
+      moves into node 4; SubscribedSource and Demand<S> are replaced by the one keyed source (one-keyed-source); row 9b's
+      planned ContentDelivery overlaps the built AppliedPublication. This PR never edits build-graph.md.
 
 slices:
   # Wave 1 touches disjoint modules and runs in parallel; later waves build on it.
@@ -319,7 +324,7 @@ slices:
       rule exactly as a write conflict would (refresh rule only for entries written after the holder's own write);
       LeaseClaim.landed also changes when a refresh writes back a key that expired under the claim (finds Expired), so
       the engine sees a session's new life; the NATS watch runs on natskt's watchEvents (natskt-fork-watch).
-    status: green
+    status: done
   - id: events-sdk
     area: services/sdk (typewriter-api, typewriter-codegen), services/imprint
     what: >
@@ -475,6 +480,13 @@ slices:
       produces copies yet (every instance path is empty) and the engine reads each resource at its root context only; it
       belongs to the slice that publishes copies. Design records slice: amend formula-language.md:646 (exports come from
       the compiled facts, the engine runs no hook) and :831.
+      Maintainer decision (2026-12-06, review round 1): the fan out of a subjectless event follows the handler's own
+      subject. A handler whose query needs a player (a Protagonist, Session or other held identity parameter) runs once
+      for each held subject of that kind, the engine graph's HeldSubjects that sources, book conditions and the emit
+      gate use; a live trait only narrows that to subjects with a live object on this host; a handler that needs no
+      player runs once. LiveResolver.present() went: it named every online player on Paper and so ran handlers for
+      players whose lease another engine holds; a resolver now only gives an identity's live object (SourceKeysTest
+      subjectless cases; events-and-handlers.md, Events without a subject).
     evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: done
     later:
@@ -690,6 +702,10 @@ slices:
       E6's own entry, failed naming it and the selected publication.
       Amend: game verification README, the content paragraph near 184: a failed removal ends the session's run, and
       content applies to every Paper of the Realm, a Paper of its own too.
+      Maintainer decision (approved 2026-12-05, commit ff82d9989f): the e2e profile's GL library path is
+      TYPEWRITER_GL_LIBRARY_PATH (devenv.nix:90), which the playtest pool puts on LD_LIBRARY_PATH only for game clients
+      and xtask only for the panel desktop window, because the profile's shell wide LD_LIBRARY_PATH (libglvnd) crashed
+      Xvfb.
     evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, ContentLeftLiveTest, FactsTest chat count cases, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
     later:
       - id: author-watches-publication
