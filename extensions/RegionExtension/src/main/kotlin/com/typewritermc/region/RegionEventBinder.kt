@@ -7,6 +7,7 @@ import com.typewritermc.engine.paper.logger
 import com.typewritermc.engine.paper.plugin
 import com.typewritermc.engine.paper.utils.Sync
 import com.typewritermc.engine.paper.utils.server
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.data.isShared
 import com.typewritermc.region.entries.event.*
 import com.typewritermc.region.handler.EnterExitHandler
@@ -33,8 +34,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * A constant placement region gets one shared handler per entry, bound once at initialize.
  * The shared tracker classifies every crossing player against it, so a crossing fires the
- * entry once regardless of how many players are online. Viewer dependent regions are bound
- * per player on join, so only the viewer's own crossings of their own region fire.
+ * entry once regardless of how many players are online. A carried region is bound the same
+ * way, with one handler per carrier instance, and the carrier goes into the trigger context.
+ * Other viewer dependent regions are bound per player on join, so only the viewer's own crossings of their own region fire.
  *
  * No explicit rebinding is needed on publish. `TypewriterCore.load()` reruns every
  * `Initializable` together with the entry library, so [initialize] always sees fresh
@@ -48,7 +50,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Singleton
 class RegionEventBinder : Initializable, Listener, KoinComponent {
     private val engine: RegionEngine by inject()
-    private val sharedSubscriptions = CopyOnWriteArrayList<RegionEngine.Subscription>()
+    private val sharedSubscriptions = CopyOnWriteArrayList<RegionEngine.InstanceSubscription>()
     private val playerSubscriptions = ConcurrentHashMap<UUID, List<RegionEngine.Subscription>>()
 
     /**
@@ -92,7 +94,7 @@ class RegionEventBinder : Initializable, Listener, KoinComponent {
 
     override suspend fun shutdown() {
         HandlerList.unregisterAll(this)
-        sharedSubscriptions.forEach(RegionEngine.Subscription::cancel)
+        sharedSubscriptions.forEach(RegionEngine.InstanceSubscription::cancel)
         sharedSubscriptions.clear()
         playerSubscriptions.values.forEach { it.forEach(RegionEngine.Subscription::cancel) }
         playerSubscriptions.clear()
@@ -111,8 +113,9 @@ class RegionEventBinder : Initializable, Listener, KoinComponent {
     private fun bindShared() {
         for (entry in regionEventEntries()) {
             if (!entry.isShared()) continue
-            engine.observe(entry.region, null, handlerFor(entry, tracked = null))
-                ?.let(sharedSubscriptions::add)
+            engine.observeInstances(entry.region, null) { tracker ->
+                handlerFor(entry, tracked = null, carrier = tracker.carrier)
+            }?.let(sharedSubscriptions::add)
         }
     }
 
@@ -126,42 +129,46 @@ class RegionEventBinder : Initializable, Listener, KoinComponent {
         // update would deadlock on the bin it holds. A join racing a reload binds twice, and the
         // set that loses the put is cancelled by the one that wins.
         val fresh = perPlayerEntries.mapNotNull { entry ->
-            engine.observe(entry.region, player, handlerFor(entry, tracked = player.uniqueId))
+            engine.observe(entry.region, player, handlerFor(entry, tracked = player.uniqueId, carrier = null))
         }
         playerSubscriptions.put(player.uniqueId, fresh)?.forEach(RegionEngine.Subscription::cancel)
     }
 
-    private fun handlerFor(entry: RegionEventEntry, tracked: UUID?): RegionHandler = when (entry) {
-        is RegionEnterEventEntry -> enterHandler(entry, tracked)
-        is RegionExitEventEntry -> exitHandler(entry, tracked)
-        is RegionProximityEventEntry -> proximityHandler(entry, tracked)
+    private fun handlerFor(
+        entry: RegionEventEntry,
+        tracked: UUID?,
+        carrier: Player?,
+    ): RegionHandler = when (entry) {
+        is RegionEnterEventEntry -> enterHandler(entry, tracked, carrier)
+        is RegionExitEventEntry -> exitHandler(entry, tracked, carrier)
+        is RegionProximityEventEntry -> proximityHandler(entry, tracked, carrier)
         else -> error("Unknown region event entry ${entry::class.simpleName}")
     }
 
     private fun RegionEventEntry.isShared(): Boolean =
-        region.resolveDefinition()?.isShared == true
+        region.resolveDefinition()?.let { it.isShared || it.isCarried } == true
 
-    private fun enterHandler(entry: RegionEnterEventEntry, tracked: UUID?) = EnterExitHandler(
+    private fun enterHandler(entry: RegionEnterEventEntry, tracked: UUID?, carrier: Player?) = EnterExitHandler(
         owner = entry,
         tracked = tracked,
         boundaryInset = entry.boundaryInset,
-        onEnter = { player, cause, _ -> entry.dispatch(player, cause) },
+        onEnter = { player, cause, _ -> entry.dispatch(player, cause, carrier) },
     )
 
-    private fun exitHandler(entry: RegionExitEventEntry, tracked: UUID?) = EnterExitHandler(
+    private fun exitHandler(entry: RegionExitEventEntry, tracked: UUID?, carrier: Player?) = EnterExitHandler(
         owner = entry,
         tracked = tracked,
         boundaryInset = entry.boundaryInset,
-        onLeave = { player, cause, _ -> entry.dispatch(player, cause) },
+        onLeave = { player, cause, _ -> entry.dispatch(player, cause, carrier) },
     )
 
-    private fun proximityHandler(entry: RegionProximityEventEntry, tracked: UUID?) = ProximityHandler(
+    private fun proximityHandler(entry: RegionProximityEventEntry, tracked: UUID?, carrier: Player?) = ProximityHandler(
         owner = entry,
         tracked = tracked,
         distance = entry.distance,
         distanceMode = entry.distanceMode,
         boundaryInset = entry.boundaryInset,
-        onEnterBand = { player, cause, _ -> entry.dispatch(player, cause) },
-        onLeaveBand = { player, cause, _ -> entry.dispatch(player, cause) },
+        onEnterBand = { player, cause, _ -> entry.dispatch(player, cause, carrier) },
+        onLeaveBand = { player, cause, _ -> entry.dispatch(player, cause, carrier) },
     )
 }
