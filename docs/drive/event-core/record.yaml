@@ -585,6 +585,13 @@ slices:
       in its own range (StepPolicy.JOIN_BASE, below step pings, above barriers) naming the last tick that ended before
       the join, ahead of anything a join handler sends on that connection; the client's ArrivalClock dates arrivals
       from it, takes each step ping's tick whether or not it steps yet, and fails rather than date anything before it.
+      Lead decision (2026-12-06): every Paper of a game run records its counted work as JSON lines beside its log
+      (logs/<paper>-work.jsonl, from -Dplaytest.work.records): each work's begin (running, scheduled or parked), end,
+      failure and hang under one id, with the tick running then and the last tick that ended, each tick's start and
+      end, and notes for claims, releases, windows, acks, deliveries and applied publications. The Paper plugin has no
+      telemetry spans, so these are structured records from the work ledger, which every counted work, the engine's
+      chains and tasks included, already passes; they show which work spanned which ticks and which work no tick
+      waited for.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without

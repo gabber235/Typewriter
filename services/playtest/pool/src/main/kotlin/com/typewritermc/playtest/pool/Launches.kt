@@ -128,6 +128,7 @@ internal object Launches {
             add("-javaagent:${settings.launched.coverageAgentJar}=$coverage")
             add("-Dplaytest.pool.port=$poolPort")
             add("-Dplaytest.paper.name=${folder.name}")
+            add("-Dplaytest.work.records=${folder.workRecords}")
             add("-cp")
             add(server.classPath.joinToString(File.pathSeparator))
             add(server.mainClass)

@@ -71,6 +71,9 @@ internal class PaperFolder(
     /** The Paper's slot: 0 for the shared Paper, 1 and up for the own Papers that run at once. */
     val slot: Int,
 ) {
+    /** Where the Paper records each counted work's begin and end with its ticks, as JSON lines beside its log. */
+    val workRecords: Path get() = log.resolveSibling("$name-work.jsonl")
+
     /** Where the JaCoCo agent dumps each plugin class as Paper defined it, which its counts refer to. */
     val classes: Path get() = classesIn(dir)
 }

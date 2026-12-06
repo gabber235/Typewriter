@@ -38,6 +38,7 @@ import skirout.harness.v1.wire.Request
 import skirout.harness.v1.wire.Role
 import skirout.harness.v1.wire.StateKind
 import java.io.IOException
+import java.nio.file.Path
 import java.util.TreeSet
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -94,6 +95,8 @@ class PlaytestPlugin :
             Bukkit.shutdown()
             return
         }
+        // The pool names where this Paper's work records go, beside its log.
+        System.getProperty("playtest.work.records")?.let { work.recordTo(WorkRecordFile.open(Path.of(it))) }
         val absent: Throwable? =
             try {
                 RT.getAgent()

@@ -26,6 +26,16 @@ val LaunchesTest by testSuite {
         Launches.client(PartLaunch(settings, 4000), "gv-1", InputPath.SDL, dir.resolve("client-gv-1")) shouldContain "-Xmx745m"
     }
 
+    test("a Paper keeps the records of the work its ticks wait for beside its log, under its own name") {
+        val dir = Files.createTempDirectory("launches")
+        val settings = poolSettings(dir, clients = 1)
+        val server = PaperServer(listOf(dir.resolve("server.jar")), "io.papermc.paper.PaperBootstrap")
+        val folder = PaperFolder("paper-2", dir.resolve("paper-2"), 25565, dir.resolve("logs/paper-2.log"), slot = 1)
+
+        Launches.ownPaper(PartLaunch(settings, 4000), folder, server, "output=none", listOf()) shouldContain
+            "-Dplaytest.work.records=${dir.resolve("logs/paper-2-work.jsonl")}"
+    }
+
     test("a client on a virtual display opens the GL and X libraries the profile names, before the ones the pool runs with") {
         val run = mapOf(GL_LIBRARY_PATH to "/mesa/lib:/libglvnd/lib", "LD_LIBRARY_PATH" to "/epoxy/lib", "PATH" to "/bin")
 

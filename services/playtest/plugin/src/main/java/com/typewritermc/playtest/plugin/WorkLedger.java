@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -36,6 +37,10 @@ import java.util.function.Consumer;
  * <p>When an attempt's settle runs out of ticks while its players' work is still open, as a trigger cycle
  * with no wait whose hops park the next one forever, {@link #hangUnquiet} reports each open work hung by
  * name; that hang ends once the players are quiet.
+ *
+ * <p>Every begin, park, end, failure and hang, every tick's start and end, and each {@link #note} goes to the
+ * {@link #recordTo records} as it happens, with the tick running then and the last tick that ended, so a run can
+ * show which work spanned which ticks and which work no tick waited for.
  */
 final class WorkLedger {
     /** How long work may run before it is reported as hung. */
@@ -64,8 +69,34 @@ final class WorkLedger {
      */
     record Failed(Set<UUID> players, String name, int beganAfter, String cause) {}
 
+    /**
+     * What happened to work [id] [name] of [players] (null: of every claimed player), or to a tick or a {@link #note},
+     * whose id is 0: in tick [running], or between ticks while it is -1, after tick [lastEnded], at [nanos] of the
+     * watch's clock.
+     */
+    record Record(Kind kind, long id, String name, Set<UUID> players, int running, int lastEnded, long nanos) {
+        /** What a record tells. */
+        enum Kind {
+            TICK_START,
+            TICK_END,
+            /** Work that already runs began. */
+            BEGIN,
+            /** Work handed to Bukkit's async scheduler began. */
+            SCHEDULE,
+            /** Parked work began. */
+            PARK,
+            END,
+            FAIL,
+            /** Work outlasted its limit and holds no tick from then on. */
+            HANG,
+            /** A moment no work spans, such as a publication the engine applied. */
+            NOTE
+        }
+    }
+
     /** One piece of counted work, from its begin until {@link #end()}. */
     final class Entry {
+        private final long id = nextId.incrementAndGet();
         private final Set<UUID> players;
         private final String name;
         private final int beganAfter;
@@ -91,8 +122,10 @@ final class WorkLedger {
          */
         void end() {
             synchronized (WorkLedger.this) {
-                if (counted.remove(this) || parked.remove(this)) return;
-                endHung();
+                boolean open = counted.remove(this) || parked.remove(this);
+                if (!open && !hung.contains(this)) return;
+                record(Record.Kind.END, this);
+                if (!open) endHung();
             }
         }
 
@@ -105,9 +138,11 @@ final class WorkLedger {
             Failed report;
             synchronized (WorkLedger.this) {
                 if (!counted.remove(this) && !parked.remove(this)) {
+                    if (hung.contains(this)) record(Record.Kind.END, this);
                     endHung();
                     return;
                 }
+                record(Record.Kind.FAIL, this);
                 report = new Failed(players == null ? claimed : players, name, beganAfter, cause);
             }
             reportFailed.accept(report);
@@ -166,6 +201,8 @@ final class WorkLedger {
     private volatile Consumer<Hung> reportHung = hung -> {};
     private volatile Consumer<Failed> reportFailed = failed -> {};
     private volatile Set<UUID> claimed = Set.of();
+    private volatile Consumer<Record> records = record -> {};
+    private final AtomicLong nextId = new AtomicLong();
     // Work that is neither ended nor hung, in begin order, so the oldest deadline comes first.
     private final Set<Entry> counted = new LinkedHashSet<>();
     // Parked work, which holds no tick and never hangs, yet keeps its players from being quiet.
@@ -189,6 +226,11 @@ final class WorkLedger {
         reportHung = report;
     }
 
+    /** Every record goes to [to], on the thread that made it, in the order the ledger saw them. */
+    void recordTo(Consumer<Record> to) {
+        records = to;
+    }
+
     /** [players] are claimed now: work for no player is theirs when it hangs or fails. Main thread. */
     void claimed(Set<UUID> players) {
         claimed = Set.copyOf(players);
@@ -202,12 +244,19 @@ final class WorkLedger {
     /** Paper started [tick]. Main thread. */
     synchronized void tickStarted(int tick) {
         running = tick;
+        record(Record.Kind.TICK_START, 0, "", null);
     }
 
     /** Paper ended [tick]. Main thread. */
     synchronized void tickEnded(int tick) {
         lastEnded = tick;
         running = -1;
+        record(Record.Kind.TICK_END, 0, "", null);
+    }
+
+    /** Something happened that no work spans, such as a publication the engine applied, for [players] (null: for everyone). Any thread. */
+    synchronized void note(String name, Set<UUID> players) {
+        record(Record.Kind.NOTE, 0, name, players == null ? null : Set.copyOf(players));
     }
 
     /**
@@ -215,7 +264,7 @@ final class WorkLedger {
      * holds the next tick to start. Any thread.
      */
     synchronized Entry begin(Set<UUID> players, String name) {
-        return count(players, name, nextToStart());
+        return record(Record.Kind.BEGIN, count(players, name, nextToStart()));
     }
 
     /**
@@ -223,7 +272,7 @@ final class WorkLedger {
      * heartbeat starts it, and holds the one after. Any thread.
      */
     synchronized Entry schedule(Set<UUID> players, String name) {
-        return count(players, name, nextToStart() + 1);
+        return record(Record.Kind.SCHEDULE, count(players, name, nextToStart() + 1));
     }
 
     /**
@@ -235,7 +284,16 @@ final class WorkLedger {
     synchronized Entry park(Set<UUID> players, String name) {
         var entry = new Entry(players == null ? null : Set.copyOf(players), name, lastEnded, Integer.MAX_VALUE, Long.MAX_VALUE);
         parked.add(entry);
+        return record(Record.Kind.PARK, entry);
+    }
+
+    private Entry record(Record.Kind kind, Entry entry) {
+        record(kind, entry.id, entry.name, entry.players);
         return entry;
+    }
+
+    private void record(Record.Kind kind, long id, String name, Set<UUID> players) {
+        records.accept(new Record(kind, id, name, players, running, lastEnded, watch.nanoTime()));
     }
 
     private int nextToStart() {
@@ -339,6 +397,7 @@ final class WorkLedger {
                 open.remove();
                 hung.add(entry);
                 entry.reportedTo = entry.players == null ? claimed : entry.players;
+                record(Record.Kind.HANG, entry);
                 due.add(entry);
             }
             if (!counted.isEmpty()) watchFor(counted.iterator().next());

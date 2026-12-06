@@ -20,6 +20,7 @@ public final class AppliedPublications {
     /** The Typewriter engine on this Paper runs {@code publication} now. */
     public synchronized void applied(String publication) {
         latest = publication;
+        PlayerWork.LEDGER.note("applied publication " + publication, null);
         if (pool != null) pool.accept(publication);
     }
 

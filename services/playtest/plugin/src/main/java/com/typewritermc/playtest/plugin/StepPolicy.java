@@ -165,6 +165,7 @@ final class StepPolicy {
     /** The player's client ran and perceived [tick]; [busy] while an input waits to start or needs further ticks. */
     void acked(UUID player, int tick, boolean busy) {
         acks.acked(player, tick);
+        work.note("ack " + tick + (busy ? " busy" : ""), Set.of(player));
         if (busy) this.busy.add(player);
         else this.busy.remove(player);
     }
@@ -173,12 +174,14 @@ final class StepPolicy {
     void claim(Collection<UUID> players) {
         claimed.addAll(players);
         work.claimed(claimed);
+        work.note("claim", Set.copyOf(players));
     }
 
     /** [players]' attempt ended: their work holds back no tick and their windows close without a barrier. */
     void release(Collection<UUID> players) {
         claimed.removeAll(players);
         work.claimed(claimed);
+        work.note("release", Set.copyOf(players));
         players.forEach(windows::remove);
         players.forEach(stepping::remove);
     }
@@ -207,6 +210,7 @@ final class StepPolicy {
     void stepUntil(UUID player, int tick, int barrier) {
         windows.put(player, new Window(tick, barrier));
         stepping.add(player);
+        work.note("window until " + tick, Set.of(player));
     }
 
     void stop(UUID player) {
@@ -220,7 +224,12 @@ final class StepPolicy {
      * whatever counts ticks from the moment they hold it counts from that tick.
      */
     void deliver(Collection<UUID> players, IntConsumer done) {
-        deliveries.add(new Delivery(players, lastEnded, done));
+        Set<UUID> to = Set.copyOf(players);
+        work.note("delivery opened", to);
+        deliveries.add(new Delivery(players, lastEnded, ranAfter -> {
+            work.note("delivery done after " + ranAfter, to);
+            done.accept(ranAfter);
+        }));
     }
 
     /**
