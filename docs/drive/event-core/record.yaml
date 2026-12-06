@@ -579,6 +579,12 @@ slices:
       join (StepPolicy.joined) and resume answers the earliest of its players' (StepPolicy.resume); Resumed.tick keeps
       its field with this meaning, and a restart's answer carries the same tick. Needs an amend in the design records
       slice: the game verification README at 121 to 124 and 304 to 305.
+      Lead decision (2026-12-06): the client's arrival ticks after a join count from Paper's join tick. A client that
+      left its Paper stamped what arrived before its first step ping from a reset tick, so a join's own message never
+      fell inside its window. At every join, first, rejoin or after a restart, Paper sends the joining client a ping
+      in its own range (StepPolicy.JOIN_BASE, below step pings, above barriers) naming the last tick that ended before
+      the join, ahead of anything a join handler sends on that connection; the client's ArrivalClock dates arrivals
+      from it, takes each step ping's tick whether or not it steps yet, and fails rather than date anything before it.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without

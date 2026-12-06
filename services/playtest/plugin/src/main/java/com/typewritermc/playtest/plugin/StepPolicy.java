@@ -51,6 +51,9 @@ final class StepPolicy {
     /** Step pings carry the tick plus this, so they never collide with a barrier. */
     static final int STEP_BASE = 1 << 30;
 
+    /** A join tick ping carries the last tick that ended before the join, plus one, plus this; smaller ids are barriers. */
+    static final int JOIN_BASE = 1 << 29;
+
     /** How many ticks an attempt's settle runs before its players' open work is hung. */
     static final int SETTLE_TICKS = 20;
 
@@ -220,9 +223,13 @@ final class StepPolicy {
         deliveries.add(new Delivery(players, lastEnded, done));
     }
 
-    /** [player] joined this Paper: what its join runs shows from the next tick on. */
-    void joined(UUID player) {
+    /**
+     * [player] joined this Paper: what its join runs shows from the next tick on. Returns the ping that tells its
+     * client so, which dates what arrives until its first step ping.
+     */
+    int joined(UUID player) {
         joinedAfter.put(player, lastEnded);
+        return JOIN_BASE + lastEnded + 1;
     }
 
     /**

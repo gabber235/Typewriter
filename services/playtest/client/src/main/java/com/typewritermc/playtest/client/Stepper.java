@@ -21,8 +21,11 @@ import skirout.harness.v1.wire.StepAck;
  * Render thread only, except {@link #wake()}.
  */
 final class Stepper {
-    /** Step pings carry the server tick plus this; smaller ids are barriers. */
+    /** Step pings carry the server tick plus this; smaller ids are join ticks or barriers. */
     static final int STEP_BASE = 1 << 30;
+
+    /** A join tick ping carries the last tick that ended before Paper ran the join, plus one, plus this; smaller ids are barriers. */
+    static final int JOIN_BASE = 1 << 29;
 
     private static final long TICK_NANOS = 50_000_000L;
     private static final long PARK_NANOS = TimeUnit.MILLISECONDS.toNanos(2);
@@ -33,7 +36,7 @@ final class Stepper {
     private static volatile long virtualNanos;
     private static boolean stepping;
     private static Integer running;
-    private static int lastPinged = -1;
+    private static final ArrivalClock arrivals = new ArrivalClock();
     private static int lastRan = -1;
     private static boolean perceiveDue;
     private static boolean ackDue;
@@ -47,11 +50,11 @@ final class Stepper {
     }
 
     /**
-     * The server tick something arriving now belongs to: it arrived after the last step ping, so after
-     * that tick ended, and shows from the next tick on.
+     * The server tick something arriving now belongs to: it arrived after the last step ping, or after
+     * the join tick Paper sent before any step ping, so after that tick ended, and shows from the next tick on.
      */
     static int arrivalTick() {
-        return lastPinged + 1;
+        return arrivals.arrivalTick();
     }
 
     /**
@@ -76,6 +79,8 @@ final class Stepper {
      * frame of the loading screen.
      */
     static void onStepPing(int tick) {
+        // What arrives after it belongs to the next tick, though the client still loads the world on its own clock.
+        arrivals.pinged(tick);
         if (!Session.joined()) return;
         if (!stepping) {
             virtualNanos = Util.getNanos();
@@ -84,8 +89,12 @@ final class Stepper {
             // Packets handled after this one arrive after a step ping, so they belong to a tick.
             PlaytestClient.send(Message.READY.INSTANCE);
         }
-        lastPinged = tick;
         granted.add(tick);
+    }
+
+    /** Paper ran this client's join after tick {@code lastEnded} ended, and sent this before anything the join sends. */
+    static void onJoinTick(int lastEnded) {
+        arrivals.joined(lastEnded);
     }
 
     /** Another thread queued work for the render thread; it should not wait out its park. */
@@ -106,7 +115,7 @@ final class Stepper {
         stepping = false;
         granted.clear();
         running = null;
-        lastPinged = -1;
+        arrivals.left();
         lastRan = -1;
         perceiveDue = false;
         ackDue = false;

@@ -127,6 +127,19 @@ val StepPolicyTest by testSuite {
         granted shouldBe 2
     }
 
+    test("a join's tick ping names the last tick that ended before the join, apart from step pings and barriers") {
+        val policy = stepPolicy({})
+        policy.tickEnded(-1)
+        val first = policy.joined(claimed)
+        policy.tickEnded(519)
+
+        val ping = policy.joined(free)
+
+        first shouldBe StepPolicy.JOIN_BASE
+        ping shouldBe StepPolicy.JOIN_BASE + 520
+        (ping < StepPolicy.STEP_BASE) shouldBe true
+    }
+
     test("a resume counts from the last tick that ended before its first player joined, not from when the delivery ended") {
         val back = mutableListOf<Int>()
         val policy = stepPolicy({})

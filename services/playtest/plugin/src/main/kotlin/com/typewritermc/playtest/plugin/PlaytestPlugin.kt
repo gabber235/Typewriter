@@ -345,10 +345,15 @@ class PlaytestPlugin :
         return Answer.createMarks(marked = marked, failure = null)
     }
 
-    /** A player joined: a resume of it counts from the last tick that ended before its join ran. */
+    /**
+     * A player joined: a resume of it counts from the last tick that ended before its join ran, and its client hears
+     * that tick first, ahead of anything a join handler sends on the same connection, so it dates what the join sends.
+     * Every join tells it, the first one, a rejoin and one after a restart alike.
+     */
     @EventHandler(priority = EventPriority.LOWEST)
     fun onJoin(event: PlayerJoinEvent) {
-        policy.joined(event.player.uniqueId)
+        val ping = ClientboundPingPacket(policy.joined(event.player.uniqueId))
+        (event.player as CraftPlayer).handle.connection.send(ping)
     }
 
     /**
