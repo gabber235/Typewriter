@@ -13,9 +13,11 @@ import com.typewritermc.engine.paper.utils.toPosition
 import com.typewritermc.region.data.RegionDefinitionData
 import com.typewritermc.region.handler.EnterExitHandler
 import com.typewritermc.region.shape.SphereShape
+import com.typewritermc.region.tracker.TrackerKey
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import io.kotest.matchers.types.shouldNotBeSameInstanceAs
 import io.mockk.clearMocks
 import io.mockk.mockk
 import io.mockk.verify
@@ -160,12 +162,42 @@ class CarriedInstancesSpec : FunSpec() {
         test("an instance stays when its last handler detaches") {
             vips += alice.uniqueId
             val instance = engine.allInstances(bubble, bob).single()
-            val subscription = engine.observe(bubble, alice, EnterExitHandler(owner = "test"))!!
-            subscription.tracker shouldBeSameInstanceAs instance
-            subscription.cancel()
+            val handler = EnterExitHandler(owner = "test")
+            instance.attach(handler)
+            engine.detach(TrackerKey(bubble, alice.uniqueId), handler)
             engine.pollCarriers()
             engine.allInstances(bubble, bob).single() shouldBeSameInstanceAs instance
             engine.instancesAt(bubble, position(0.5, 64.0, 0.0)) shouldBe listOf(instance)
+        }
+
+        test("the single tracker forms create nothing for a carried region") {
+            vips += alice.uniqueId
+            vips += carol.uniqueId
+            engine.observe(bubble, alice, EnterExitHandler(owner = "test")) shouldBe null
+            engine.query(bubble, alice) shouldBe null
+            engine.registeredTracker(bubble, alice) shouldBe null
+
+            val instances = engine.allInstances(bubble, bob)
+            instances.map { it.viewer }.toSet() shouldBe setOf(alice, carol)
+            instances[0].shape shouldBeSameInstanceAs instances[1].shape
+
+            engine.observe(bubble, bob, EnterExitHandler(owner = "test")) shouldBe null
+            engine.query(bubble, bob) shouldBe null
+            engine.pollCarriers()
+            engine.allInstances(bubble, bob) shouldBe instances
+        }
+
+        test("dropping the carried sets starts a definition from a fresh set") {
+            vips += alice.uniqueId
+            val before = engine.allInstances(bubble, bob).single()
+            engine.dropCarriedSets()
+            before.isRegistered shouldBe false
+            engine.instancesAt(bubble, position(0.5, 64.0, 0.0)) shouldBe emptyList()
+
+            val after = engine.allInstances(bubble, bob).single()
+            after shouldNotBeSameInstanceAs before
+            after.viewer shouldBe alice
+            engine.instancesAt(bubble, position(0.5, 64.0, 0.0)) shouldBe listOf(after)
         }
 
         test("a joining carrier gets an instance at once") {
