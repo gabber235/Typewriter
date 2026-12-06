@@ -18,7 +18,7 @@ val WorkCountingTest by testSuite {
         val work = InFlightWork().also { it.observe(WorkCounting(counter)) }
 
         val item = work.begin("engine task join", setOf(minecraft))
-        counter.open shouldContainExactly listOf(Counted(setOf(player), "engine task join", parked = false))
+        counter.open shouldContainExactly listOf(Counted(setOf(player), "engine task join", kind = WorkCounter.Kind.RUNNING))
         item.end()
 
         counter.open.shouldBeEmpty()
@@ -41,7 +41,7 @@ val WorkCountingTest by testSuite {
 
         work.begin("loader task registrar", null)
 
-        counter.open shouldContainExactly listOf(Counted(null, "loader task registrar", parked = false))
+        counter.open shouldContainExactly listOf(Counted(null, "loader task registrar", kind = WorkCounter.Kind.RUNNING))
     }
 
     test("an item only for subjects that are no Minecraft player counts for nobody, and its end changes nothing") {
@@ -59,7 +59,7 @@ val WorkCountingTest by testSuite {
         val work = InFlightWork().also { it.observe(WorkCounting(counter)) }
 
         val chain = work.begin("chain greet", setOf(minecraft), WorkKind.Parked)
-        counter.open shouldContainExactly listOf(Counted(setOf(player), "chain greet", parked = true))
+        counter.open shouldContainExactly listOf(Counted(setOf(player), "chain greet", kind = WorkCounter.Kind.PARKED))
         chain.end()
 
         counter.open.shouldBeEmpty()
@@ -71,6 +71,15 @@ val WorkCountingTest by testSuite {
 
         work.begin("chain tick", null, WorkKind.Parked)
 
-        counter.open shouldContainExactly listOf(Counted(null, "chain tick", parked = true))
+        counter.open shouldContainExactly listOf(Counted(null, "chain tick", kind = WorkCounter.Kind.PARKED))
+    }
+
+    test("a stimulus item for no subject, such as a content notice, counts as a stimulus of every claimed player") {
+        val counter = RecordedCounter()
+        val work = InFlightWork().also { it.observe(WorkCounting(counter)) }
+
+        work.begin("content notice", null, WorkKind.Stimulus)
+
+        counter.open shouldContainExactly listOf(Counted(null, "content notice", kind = WorkCounter.Kind.STIMULUS))
     }
 }

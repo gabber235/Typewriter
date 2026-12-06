@@ -43,11 +43,13 @@ public final class PlaytestTypewriterPlugin extends JavaPlugin {
         }
     }
 
-    /** Counts each piece of work as the framework's {@link PlayerWork} of its players, parked work as parked. */
-    private static WorkCounter.Counted playerWork(Set<UUID> players, String name, boolean parked) {
-        PlayerWork work;
-        if (parked) work = PlayerWork.parked(players, name);
-        else work = players == null ? PlayerWork.server(name) : PlayerWork.begin(players, name);
+    /** Counts each piece of work as the framework's {@link PlayerWork} of its players, parked work as parked and a stimulus as a stimulus. */
+    private static WorkCounter.Counted playerWork(Set<UUID> players, String name, WorkCounter.Kind kind) {
+        PlayerWork work = switch (kind) {
+            case PARKED -> PlayerWork.parked(players, name);
+            case STIMULUS -> PlayerWork.stimulus(players, name);
+            case RUNNING -> players == null ? PlayerWork.server(name) : PlayerWork.begin(players, name);
+        };
         return new WorkCounter.Counted() {
             @Override
             public void end() {

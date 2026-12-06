@@ -399,6 +399,10 @@ class PlaytestPlugin :
                         PlayerEvent.Happened.WorkHung.Limit.SETTLE to
                             "is still not quiet ${StepPolicy.SETTLE_TICKS} ticks into a settle"
                     }
+
+                    WorkLedger.Limit.STIMULUS -> {
+                        PlayerEvent.Happened.WorkHung.Limit.STIMULUS to "still runs after 10 s; it holds no more ticks"
+                    }
                 }
             logger.warning("$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and $outlasted.")
             val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter(), limit = limit)

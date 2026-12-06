@@ -271,6 +271,25 @@ val WorkLedgerTest by testSuite {
         hung shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "content apply", 10, WorkLedger.Limit.RUNNING))
     }
 
+    test("a stimulus, such as a rejoin, holds the next tick past the 1 s deadline and hangs only at its own 10 s, as a stimulus") {
+        val watch = ManualWatch()
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(watch)
+        work.reportHungTo(hung::add)
+        work.tickEnded(10)
+
+        work.stimulus(setOf(player), "rejoin gv-1")
+        val chat = work.begin(setOf(partner), "chat")
+        watch.advance(WorkLedger.HUNG_NANOS)
+
+        work.holds(listOf(player), 11) shouldBe true
+        hung shouldContainExactly listOf(WorkLedger.Hung(setOf(partner), "chat", 10, WorkLedger.Limit.RUNNING))
+        chat.end()
+        watch.advance(WorkLedger.STIMULUS_HUNG_NANOS - WorkLedger.HUNG_NANOS)
+        hung.last() shouldBe WorkLedger.Hung(setOf(player), "rejoin gv-1", 10, WorkLedger.Limit.STIMULUS)
+        work.holds(listOf(player), 11) shouldBe false
+    }
+
     test("parked work holds no tick and never hangs, yet keeps its players from being quiet until it ends") {
         val watch = ManualWatch()
         val hung = mutableListOf<WorkLedger.Hung>()

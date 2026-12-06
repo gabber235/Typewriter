@@ -24,12 +24,12 @@ import java.util.function.Consumer;
  * {@link #HUNG_NANOS} after it began is hung: reported once, it holds no tick from then on, and it is
  * never cancelled; once it ends, that is reported once too, so its player can come back to the pool.
  *
- * <p>Each piece of work has a deadline, {@link #HUNG_NANOS} after it began. One watchdog, on a thread
- * of its own, wakes at the deadline of the oldest open work: the main thread may spend that moment in one
- * long tick, and the report must reach the pool while the work still runs, before anything the work does
- * later. Open work is kept in begin order and every deadline is as far from its begin, so the oldest is
- * always due first; the watchdog reports every piece due, then sleeps until the next. The deadline alone
- * decides hung, and the end of hung work is reported only after its hang.
+ * <p>Each piece of work has a deadline, {@link #HUNG_NANOS} after it began, or {@link #STIMULUS_HUNG_NANOS}
+ * for a {@link #stimulus}. One watchdog, on a thread of its own, wakes at the earliest deadline of open work:
+ * the main thread may spend that moment in one long tick, and the report must reach the pool while the work
+ * still runs, before anything the work does later. The watchdog reports every piece due, then sleeps until
+ * the next deadline. The deadline alone decides hung, and the end of hung work is reported only after its
+ * hang.
  *
  * <p>Parked work waits for something a tick steps, such as a chain waiting for its tick's end: it holds
  * no tick and never hangs, yet keeps its players from being quiet until it ends.
@@ -47,6 +47,12 @@ final class WorkLedger {
     static final long HUNG_NANOS = 1_000_000_000L;
 
     /**
+     * How long a stimulus may take before it is reported as hung: a rejoin's client loads a world and a content apply
+     * fetches and installs a publication, both far slower than work a tick waits for, yet each must end.
+     */
+    static final long STIMULUS_HUNG_NANOS = 10_000_000_000L;
+
+    /**
      * The work [name] of [players], which began after tick [beganAfter], still ran {@link #HUNG_NANOS}
      * later. Work for no player is the work of the players claimed at its deadline.
      */
@@ -57,7 +63,9 @@ final class WorkLedger {
         /** It still ran {@link #HUNG_NANOS} after it began. */
         RUNNING,
         /** Its players' work was still not quiet when their attempt's settle ran out of ticks. */
-        SETTLE
+        SETTLE,
+        /** A stimulus still ran {@link #STIMULUS_HUNG_NANOS} after it began. */
+        STIMULUS
     }
 
     /** Players whose settle ran out while their work was open, and the hangs they were told about. */
@@ -85,6 +93,8 @@ final class WorkLedger {
             SCHEDULE,
             /** Parked work began. */
             PARK,
+            /** A stimulus began. */
+            STIMULUS,
             END,
             FAIL,
             /** Work outlasted its limit and holds no tick from then on. */
@@ -102,18 +112,20 @@ final class WorkLedger {
         private final int beganAfter;
         private final int holdsFrom;
         private final long dueNanos;
+        private final Limit limit;
         // Whom the hang was reported to, which its end is reported to as well.
         private Set<UUID> reportedTo;
         // Set once the hang report went out; work that ends before then is reported ended by the deadline.
         private boolean reported;
         private boolean endedUnreported;
 
-        private Entry(Set<UUID> players, String name, int beganAfter, int holdsFrom, long dueNanos) {
+        private Entry(Set<UUID> players, String name, int beganAfter, int holdsFrom, long dueNanos, Limit limit) {
             this.players = players;
             this.name = name;
             this.beganAfter = beganAfter;
             this.holdsFrom = holdsFrom;
             this.dueNanos = dueNanos;
+            this.limit = limit;
         }
 
         /**
@@ -164,7 +176,7 @@ final class WorkLedger {
         }
 
         private Hung report() {
-            return new Hung(reportedTo, name, beganAfter, Limit.RUNNING);
+            return new Hung(reportedTo, name, beganAfter, limit);
         }
     }
 
@@ -203,12 +215,14 @@ final class WorkLedger {
     private volatile Set<UUID> claimed = Set.of();
     private volatile Consumer<Record> records = record -> {};
     private final AtomicLong nextId = new AtomicLong();
-    // Work that is neither ended nor hung, in begin order, so the oldest deadline comes first.
+    // Work that is neither ended nor hung, in begin order.
     private final Set<Entry> counted = new LinkedHashSet<>();
     // Parked work, which holds no tick and never hangs, yet keeps its players from being quiet.
     private final Set<Entry> parked = new LinkedHashSet<>();
     // Whether the watchdog is set to wake for the oldest open work.
     private boolean watching;
+    // When the watchdog's next alarm is due.
+    private long alarmNanos;
     // Hung work that still runs, and hung work that ended since the last report.
     private final List<Entry> hung = new ArrayList<>();
     private final List<Entry> ended = new ArrayList<>();
@@ -268,6 +282,15 @@ final class WorkLedger {
     }
 
     /**
+     * A stimulus [name] for [players] (null: for every claimed player) begins now: something the game delivers to
+     * them, such as a rejoin until its client steps again or a content apply until the engine runs it. It holds the
+     * next tick to start as running work does, but hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
+     */
+    synchronized Entry stimulus(Set<UUID> players, String name) {
+        return record(Record.Kind.STIMULUS, count(players, name, nextToStart(), STIMULUS_HUNG_NANOS, Limit.STIMULUS));
+    }
+
+    /**
      * [player]'s plugin handed work [name] to Bukkit's async scheduler; it lets the next tick start, whose
      * heartbeat starts it, and holds the one after. Any thread.
      */
@@ -282,7 +305,7 @@ final class WorkLedger {
      * begins its running work before the parked work ends. Any thread.
      */
     synchronized Entry park(Set<UUID> players, String name) {
-        var entry = new Entry(players == null ? null : Set.copyOf(players), name, lastEnded, Integer.MAX_VALUE, Long.MAX_VALUE);
+        var entry = new Entry(players == null ? null : Set.copyOf(players), name, lastEnded, Integer.MAX_VALUE, Long.MAX_VALUE, Limit.RUNNING);
         parked.add(entry);
         return record(Record.Kind.PARK, entry);
     }
@@ -301,16 +324,22 @@ final class WorkLedger {
     }
 
     private Entry count(Set<UUID> players, String name, int holdsFrom) {
-        var entry =
-                new Entry(players == null ? null : Set.copyOf(players), name, lastEnded, holdsFrom, watch.nanoTime() + HUNG_NANOS);
+        return count(players, name, holdsFrom, HUNG_NANOS, Limit.RUNNING);
+    }
+
+    private Entry count(Set<UUID> players, String name, int holdsFrom, long limitNanos, Limit limit) {
+        var entry = new Entry(
+                players == null ? null : Set.copyOf(players), name, lastEnded, holdsFrom, watch.nanoTime() + limitNanos, limit);
         counted.add(entry);
-        if (!watching) watchFor(entry);
+        if (!watching || entry.dueNanos < alarmNanos) watchFor(entry.dueNanos);
         return entry;
     }
 
-    private void watchFor(Entry oldest) {
+    // An alarm set for a later deadline still wakes; waking early or twice only finds nothing due.
+    private void watchFor(long dueNanos) {
         watching = true;
-        watch.after(Math.max(0, oldest.dueNanos - watch.nanoTime()), this::wake);
+        alarmNanos = dueNanos;
+        watch.after(Math.max(0, dueNanos - watch.nanoTime()), this::wake);
     }
 
     /** Whether work of any of [players] holds [tick] from starting. */
@@ -391,16 +420,20 @@ final class WorkLedger {
         synchronized (this) {
             watching = false;
             long now = watch.nanoTime();
+            long next = Long.MAX_VALUE;
             for (var open = counted.iterator(); open.hasNext(); ) {
                 Entry entry = open.next();
-                if (entry.dueNanos > now) break;
+                if (entry.dueNanos > now) {
+                    next = Math.min(next, entry.dueNanos);
+                    continue;
+                }
                 open.remove();
                 hung.add(entry);
                 entry.reportedTo = entry.players == null ? claimed : entry.players;
                 record(Record.Kind.HANG, entry);
                 due.add(entry);
             }
-            if (!counted.isEmpty()) watchFor(counted.iterator().next());
+            if (next != Long.MAX_VALUE) watchFor(next);
         }
         for (Entry entry : due) {
             reportHung.accept(entry.report());

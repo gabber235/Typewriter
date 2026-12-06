@@ -98,8 +98,8 @@ interface WorkSource {
 }
 
 /**
- * Whether an item of [InFlightWork] runs now or waits for its engine kind's next pickup. Both are in flight: a drain
- * waits for both and the gauge counts both, so a count of zero means every reaction is done.
+ * Whether an item of [InFlightWork] runs now, waits for its engine kind's next pickup, or delivers a stimulus. All are in
+ * flight: a drain waits for all and the gauge counts all, so a count of zero means every reaction is done.
  */
 enum class WorkKind {
     /** The item runs or will run without waiting on anything the host steps: it holds back a stepped game tick. */
@@ -111,6 +111,13 @@ enum class WorkKind {
      * begins its running work before the parked item ends, so its subjects are never quiet in between.
      */
     Parked,
+
+    /**
+     * The item delivers a stimulus to its subjects, such as a content apply from the change notice's arrival until the
+     * engine runs the content: it holds back a stepped game tick as running work does, with a longer limit before a host
+     * reports it hung, since a stimulus waits on the network and on whole publications.
+     */
+    Stimulus,
 }
 
 /**

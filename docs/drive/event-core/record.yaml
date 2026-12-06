@@ -601,7 +601,18 @@ slices:
       telemetry spans, so these are structured records from the work ledger, which every counted work, the engine's
       chains and tasks included, already passes; they show which work spanned which ticks and which work no tick
       waited for.
-      Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
+      Maintainer decision (2026-12-06): stimulus work holds ticks. A stimulus is counted work of its players
+      (WorkKind.Stimulus in the loader api, WorkCounter.Kind.STIMULUS in the bridge, PlayerWork.stimulus on the
+      Paper): it holds the next tick as running work does, past the 1 s watchdog, up to its own 10 s limit, after
+      which it is reported hung with work_hung's new limit value stimulus and still never cancelled. The ledger's
+      watchdog now wakes at the earliest due deadline across every counted work, so one long limit never delays
+      another's report. Not built: the rejoin as a stimulus (from joined until the client steps again). The client
+      starts stepping only on a step ping after it joined, and a step ping comes with a tick, so a rejoin that holds
+      every tick until the client steps never ends; it waits for a decision on what the rejoin holds.
+      Amend: game verification README 166 to 176 (a content apply and a rejoin are counted work of their players,
+      a stimulus has its own 10 s limit), 192 to 194 (the rejoin as stimulus work), and the hung limit text at 161
+      to 162 (past 1 s, or 10 s for a stimulus).
+      Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
       ticks, so the session completes the attempt's pending settle as failed with the loss (as a lost pool connection

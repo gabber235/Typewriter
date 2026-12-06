@@ -492,6 +492,9 @@ struct PlayerEvent(85020018) {
         // body asked for, as a trigger cycle with no wait never is; the player stays out of the pool
         // until its work is quiet.
         settle;
+        // A stimulus, such as a rejoin until its client steps again or a content apply until the engine
+        // runs it, still ran 10 s of wall clock after it began.
+        stimulus;
       };
     };
     // Paper to session: the player's work `work`, which began after tick `began_after`, ended without its
