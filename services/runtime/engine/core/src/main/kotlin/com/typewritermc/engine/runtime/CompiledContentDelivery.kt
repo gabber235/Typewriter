@@ -4,6 +4,8 @@ import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.requireValid
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
+import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
@@ -31,6 +33,7 @@ import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.type_catalog.PublicationId
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -107,6 +110,16 @@ class MessagingEngineContentDelivery(
             }
     }
 
+    private suspend fun fetchAndApply(
+        session: HostedMessagingSession,
+        address: RealmRouteScope,
+        apply: suspend (LoadedPublishedContent) -> Unit,
+    ) {
+        val content = fetchPublishedContent(session.communicator, address) ?: return
+        apply(source.load(content))
+        mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
+    }
+
     override suspend fun stop() {
         worker?.cancelAndJoin()
         worker = null
@@ -123,10 +136,16 @@ class MessagingEngineContentDelivery(
                 realmId = realmId,
             )
         val hints = Channel<Unit>(Channel.CONFLATED)
+        // Each change notice is a stimulus of every subject from its arrival until the fetch after it applied what it
+        // announced, so a stepped game runs no tick its windows count while the new content is on its way.
+        val notices = ConcurrentLinkedQueue<WorkItem>()
         val router =
             session.communicator.createRouter(
                 communicatorRoutes {
-                    eventAt(address.authoringCompiledChanged, address) { hints.trySend(Unit) }
+                    eventAt(address.authoringCompiledChanged, address) {
+                        notices += host.work.begin("content notice", null, WorkKind.Stimulus)
+                        hints.trySend(Unit)
+                    }
                 },
                 this,
             )
@@ -135,11 +154,8 @@ class MessagingEngineContentDelivery(
             router.start().requireDeliverySuccess("subscribe")
             while (currentCoroutineContext().isActive) {
                 mutableHealth.value = EngineContentDeliveryHealth.Watching
-                val content = fetchPublishedContent(session.communicator, address)
-                if (content != null) {
-                    apply(source.load(content))
-                    mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
-                }
+                // A notice that arrives during this fetch may announce content it missed, so it waits for the next one.
+                answering(generateSequence { notices.poll() }.toList()) { fetchAndApply(session, address, apply) }
                 // Waits for an inbound hint, with a wall clock fallback; no tick caused the wait.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
@@ -162,8 +178,21 @@ class MessagingEngineContentDelivery(
                 if (original !== cleanup) original.addSuppressed(cleanup)
             } finally {
                 hints.close()
+                generateSequence { notices.poll() }.forEach { it.end() }
             }
         }
+    }
+}
+
+/** Runs [block], then ends each of [notices], which it answers, however it ends. */
+private inline fun answering(
+    notices: List<WorkItem>,
+    block: () -> Unit,
+) {
+    try {
+        block()
+    } finally {
+        notices.forEach { it.end() }
     }
 }
 

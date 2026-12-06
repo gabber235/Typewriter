@@ -612,6 +612,10 @@ slices:
       Amend: game verification README 166 to 176 (a content apply and a rejoin are counted work of their players,
       a stimulus has its own 10 s limit), 192 to 194 (the rejoin as stimulus work), and the hung limit text at 161
       to 162 (past 1 s, or 10 s for a stimulus).
+      Lead decision (2026-12-06): a content apply counts from the change notice's arrival. The compiled content
+      delivery begins a named stimulus, content notice, for no subject (every claimed player) as each notice
+      arrives, and ends it once the fetch and apply it led to are done, so the apply is counted from receipt and
+      the work records show that moment.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without

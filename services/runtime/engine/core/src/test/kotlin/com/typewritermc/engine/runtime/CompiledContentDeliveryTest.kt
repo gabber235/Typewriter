@@ -4,10 +4,13 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.engine.runtime.EngineContentDeliveryHealth
 import com.typewritermc.engine.runtime.testing.absentContentReply
+import com.typewritermc.engine.runtime.testing.compiledChangedNotice
 import com.typewritermc.engine.runtime.testing.delivery
 import com.typewritermc.engine.runtime.testing.deliveryHost
 import com.typewritermc.engine.runtime.testing.queryDeadline
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transport.TransportError
@@ -16,6 +19,7 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -60,6 +64,42 @@ val CompiledContentDeliveryTest by testSuite {
                 delivery.health.value shouldBe EngineContentDeliveryHealth.Watching
                 host.messaging.value shouldBe session
 
+                delivery.stop()
+                transport.close()
+            }
+        }
+    }
+
+    test("a change notice is a stimulus of every subject from its arrival until the fetch it led to is done") {
+        runTest {
+            TelemetryTestHarness.create().use { telemetry ->
+                val transport = FakeMessageTransport()
+                val answer = CompletableDeferred<Unit>()
+                transport.respondWith { request, _ -> absentContentReply(request) }
+                transport.respondWith { request, _ ->
+                    answer.await()
+                    absentContentReply(request)
+                }
+                val session =
+                    HostedMessagingSession(
+                        1,
+                        "organization",
+                        Communicator(transport, telemetry.telemetry, ContextPropagators.noop()),
+                        com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
+                    )
+                val inFlight = InFlightWork()
+                val delivery = MessagingEngineContentDelivery(deliveryHost(session, telemetry, inFlight), REALM, backgroundScope)
+                delivery.start { error("No content was returned") }
+                runCurrent()
+
+                transport.deliver(compiledChangedNotice(telemetry))
+                runCurrent()
+                val noticed = inFlight.items.map { Triple(it.name, it.subjects, it.kind) }
+                answer.complete(Unit)
+                runCurrent()
+
+                noticed shouldBe listOf(Triple("content notice", null, WorkKind.Stimulus))
+                inFlight.items shouldBe listOf()
                 delivery.stop()
                 transport.close()
             }

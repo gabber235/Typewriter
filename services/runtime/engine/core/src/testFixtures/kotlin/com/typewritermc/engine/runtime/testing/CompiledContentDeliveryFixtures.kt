@@ -13,11 +13,13 @@ import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
 import com.typewritermc.services.libs.communicator.transport.OutboundMessage
+import com.typewritermc.services.libs.communicator.transport.TransportDelivery
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.BlobMetadata
@@ -25,7 +27,9 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import skirout.editor.v1.compiled_content.CompiledContentChanged
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
+import skirout.editor.v1.type_catalog.CatalogGeneration
 
 private const val REALM = "realm"
 private val queryAddress = RealmRouteScope(organizationId = "organization", realmId = REALM)
@@ -61,14 +65,29 @@ fun absentContentReply(request: OutboundMessage): TransportResult<InboundMessage
         ),
     )
 
+/** The Realm's notice that the selected publication changed, as the delivery's change subscription receives it. */
+suspend fun compiledChangedNotice(telemetry: TelemetryTestHarness): TransportDelivery {
+    val scratch = FakeMessageTransport()
+    Communicator(scratch, telemetry.telemetry, ContextPropagators.noop())
+        .publish(
+            queryAddress.authoringCompiledChanged,
+            queryAddress,
+            CompiledContentChanged(generation = CatalogGeneration(value = "next")),
+        )
+    val sent = scratch.publications.single()
+    scratch.close()
+    return TransportDelivery.Message(InboundMessage(sent.address, sent.payload, headers = sent.headers))
+}
+
 /** A runtime host with [session] as its messaging session; shared artifact calls fail, as no test uses them. */
 fun deliveryHost(
     session: HostedMessagingSession,
     telemetry: TelemetryTestHarness,
+    inFlight: InFlightWork = InFlightWork(),
 ) = object : HostedRuntimeHost {
     override val messaging = MutableStateFlow<HostedMessagingSession?>(session)
     override val openTelemetry = telemetry.openTelemetry
-    override val work = InFlightWork().of(WorkRuntime("engine"))
+    override val work = inFlight.of(WorkRuntime("engine"))
     override val sharedArtifacts = RefusingSharedArtifacts
 }
 
