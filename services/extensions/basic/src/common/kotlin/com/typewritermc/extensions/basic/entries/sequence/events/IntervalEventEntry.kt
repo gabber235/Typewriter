@@ -18,8 +18,8 @@ import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 
 /**
- * Starts its links for every online player its book applies to, once every [interval] server ticks. Each published
- * entry is one [Tick] subscription, so the Paper source only counts the intervals that content uses.
+ * Starts its links for every player this engine holds whom its book applies to, once every [interval] server ticks.
+ * Each published entry is one [Tick] subscription, so the Paper source only counts the intervals that content uses.
  */
 @TypewriterType(id = INTERVAL_EVENT_ENTRY_TYPE_ID)
 @TypewriterDisplay(
