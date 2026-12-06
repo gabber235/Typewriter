@@ -3,11 +3,15 @@ package com.typewritermc.region
 import com.google.common.cache.CacheBuilder
 import com.google.common.collect.Sets
 import com.typewritermc.core.entries.Query
+import com.typewritermc.core.entries.Ref
 import com.typewritermc.core.extension.Initializable
 import com.typewritermc.core.extension.annotations.Singleton
 import com.typewritermc.core.utils.UntickedAsync
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.World
+import com.typewritermc.engine.paper.entry.AudienceManager
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
+import com.typewritermc.engine.paper.entry.inAudience
 import com.typewritermc.engine.paper.logger
 import com.typewritermc.engine.paper.plugin
 import com.typewritermc.engine.paper.utils.Sync
@@ -21,9 +25,11 @@ import com.typewritermc.region.data.RegionDefinition
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.buildShapeOrNull
 import com.typewritermc.region.data.describeInLog
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.data.isShared
 import com.typewritermc.region.handler.LazyInsideQueryHandler
 import com.typewritermc.region.handler.RegionHandler
+import com.typewritermc.region.shape.Shape
 import com.typewritermc.region.tracker.PlayerBody
 import com.typewritermc.region.tracker.RegionTracker
 import com.typewritermc.region.tracker.Subjects
@@ -46,10 +52,12 @@ import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.event.vehicle.VehicleMoveEvent
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -127,6 +135,27 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     /** The definitions already named for having no usable shape, emptied on every publish. */
     private val reportedUnusable: MutableSet<RegionDefinition> = Sets.newConcurrentHashSet()
 
+    /**
+     * The live instances of every carried definition the engine knows, one tracker per carrier.
+     *
+     * The instances are registered in [trackers] like any dynamic tracker. They belong to the
+     * engine and not to their subscribers, because facts, variables and flags read them without
+     * subscribing, so an instance without handlers stays until its carrier stops being one.
+     */
+    private val carried = ConcurrentHashMap<RegionDefinition, CarriedSet>()
+
+    /** Whether a player carries a region whose carriers are the given audience. Replaced in tests. */
+    internal var isCarrier: (Ref<out AudienceEntry>, Player) -> Boolean = { ref, player -> player.inAudience(ref) }
+
+    /**
+     * Whether the audiences can be read yet. Replaced in tests.
+     *
+     * Nothing orders [initialize] against the audience manager's load, which empties every
+     * audience and adds the online players back afterwards. A poll in between would find no
+     * carriers and take every instance away, only to bring them all back a moment later.
+     */
+    internal var audiencesLoaded: () -> Boolean = { get<AudienceManager>().isLoaded }
+
     private var tickJob: Job? = null
     private var scope: CoroutineScope? = null
 
@@ -134,6 +163,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         reportedUnusable.clear()
         queryCache.clear()
         reportUnbuildableDefinitions()
+        registerCarriedEntries()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.UntickedAsync)
         // The listener is registered before the roster is read, because this runs off the main
         // thread on every publish: a player joining between the two would be in neither, and the
@@ -198,6 +228,17 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     }
 
     /**
+     * Makes every carried named definition known, so its instances exist before anything reads
+     * them. An inline definition has no entry to find, so it becomes known through [carriedSet]
+     * when something first names it.
+     */
+    private fun registerCarriedEntries() {
+        for (entry in Query.find<RegionDefinitionEntry>()) {
+            if (entry.isCarried) carriedSet(entry)
+        }
+    }
+
+    /**
      * Names [definition] in the console for having no usable shape, once per publish.
      *
      * The lookups that reach this run per fact read and per display tick, and an unusable shape
@@ -228,6 +269,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         scope = null
 
         trackers.clear()
+        carried.clear()
         chunkIndex.clear()
         indexedChunks.clear()
         unindexed.clear()
@@ -290,17 +332,24 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * definition's placement `Var`s, which is user code that may call back into the engine,
      * and a [ConcurrentHashMap] mapping function would hold a bin lock across that.
      */
-    private fun claim(key: TrackerKey, definition: RegionDefinition, viewer: Player?): RegionTracker? {
-        val shape = definition.buildShapeOrNull()
+    private fun claim(
+        key: TrackerKey,
+        definition: RegionDefinition,
+        viewer: Player?,
+        instanceOf: CarriedSet? = null,
+    ): RegionTracker? {
+        val shape = instanceOf?.shape ?: definition.buildShapeOrNull()
         if (shape?.usable != true) reportUnusableShape(definition)
         if (shape == null) return null
-        val fresh = RegionTracker(viewer, definition)
+        val fresh = RegionTracker(viewer, definition, shape = shape)
         fresh.isRegistered = true
         // The first read of the placement variables, and the one place they are read before the
         // tracker is registered anywhere. A throw here escaping would reach whichever subscriber
         // asked, and the event binder is mid way through replacing that player's subscriptions
         // when it does: they would lose every region event for the rest of the session.
         val resolved = runCatching { fresh.refresh() }.onFailure {
+            // A carried definition is claimed again on every poll for as long as it fails.
+            if (instanceOf?.placementFailureReported?.getAndSet(true) == true) return@onFailure
             logger.severe("${definition.describeInLog()} could not resolve its placement:")
             logger.severe(it.stackTraceToString())
         }
@@ -365,6 +414,74 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         return trackers[TrackerKey(definition, if (shared) null else viewer.uniqueId)]
     }
 
+    /**
+     * The trackers [reader] should be tested against for membership or distance. Facts,
+     * variables, actions and flags that decide about a player should use this.
+     *
+     * A normal region answers with the single tracker [query] returns. A carried region answers
+     * with every live instance, without the reader's own unless the definition includes its
+     * carrier. The instances are refreshed by the tick loop, so they can be one refresh
+     * interval old.
+     */
+    fun instances(data: RegionData, reader: Player): List<RegionTracker> {
+        val definition = data.resolveDefinition() ?: return emptyList()
+        if (!definition.isCarried) return listOfNotNull(query(data, reader))
+        return liveInstances(definition).filter { it.classifies(reader) }
+    }
+
+    /**
+     * Every tracker of the region [viewer] can see, including the instance they carry
+     * themselves. Use it to draw boundaries. Anything that decides about a player should use
+     * [instances].
+     */
+    fun allInstances(data: RegionData, viewer: Player): List<RegionTracker> {
+        val definition = data.resolveDefinition() ?: return emptyList()
+        if (!definition.isCarried) return listOfNotNull(query(data, viewer))
+        return liveInstances(definition).toList()
+    }
+
+    /**
+     * The registered trackers of [definition] that contain [position]. Use it for a carried
+     * region when a decision is about a place and no player, like a flag on a block event.
+     *
+     * The answer comes from the chunk index the tick loop maintains, so it can be one refresh
+     * interval old and it never creates a tracker.
+     */
+    fun instancesAt(definition: RegionDefinition, position: Position): List<RegionTracker> {
+        val chunk = ChunkKey(position.world, position.blockX shr 4, position.blockZ shr 4)
+        val containing = ArrayList<RegionTracker>()
+        for (tracker in chunkIndex[chunk].orEmpty()) {
+            if (tracker.definition == definition && tracker.isInside(position)) containing.add(tracker)
+        }
+        for (tracker in unindexed) {
+            if (tracker.definition == definition && tracker.isInside(position)) containing.add(tracker)
+        }
+        return containing
+    }
+
+    /**
+     * How many online players are inside the region. For a carried region that is the number of
+     * distinct players inside at least one instance they do not carry themselves, the same for
+     * every [reader] and answered once per server tick.
+     */
+    fun countInside(data: RegionData, reader: Player): Int {
+        val definition = data.resolveDefinition() ?: return 0
+        if (!definition.isCarried) return query(data, reader)?.countInside(onlinePlayers()) ?: 0
+        val set = carriedSet(definition) ?: return 0
+
+        val tick = server.currentTick
+        set.insideCount?.takeIf { it.tick == tick }?.let { return it.count }
+        val count = online.values.count { player ->
+            val body = PlayerBody.of(player)
+            set.instances.values.any { withinInfluence(it, body) && it.isInside(player) }
+        }
+        set.insideCount = InsideCount(tick, count)
+        return count
+    }
+
+    private fun liveInstances(definition: RegionDefinition): Collection<RegionTracker> =
+        carriedSet(definition)?.instances?.values.orEmpty()
+
     private fun register(key: TrackerKey, tracker: RegionTracker) {
         queryCache.remove(key)
         schedule(tracker)
@@ -399,7 +516,8 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         // about to leave the registry.
         val kept = trackers.computeIfPresent(key) { _, tracker ->
             tracker.detach(handler)
-            if (!tracker.isEmpty()) return@computeIfPresent tracker
+            // A carried tracker is the engine's, and leaves through [removeInstance] only.
+            if (!tracker.isEmpty() || tracker.definition.isCarried) return@computeIfPresent tracker
             emptied = tracker
             null
         }
@@ -420,6 +538,96 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         for (refusals in refusedTrackers.values) {
             refusals.remove(tracker)
         }
+    }
+
+    /**
+     * The instance set of a carried [definition], which becomes known to the engine here the
+     * first time it is named. `null` when its fields do not describe a valid shape.
+     *
+     * A definition that becomes known gets its carriers at once, without waiting for the poll,
+     * so the first read of a region already answers with its instances.
+     */
+    private fun carriedSet(definition: RegionDefinition): CarriedSet? {
+        carried[definition]?.let { return it }
+        val shape = definition.buildShapeOrNull()
+        if (shape?.usable != true) reportUnusableShape(definition)
+        if (shape == null) return null
+
+        val fresh = CarriedSet(definition, shape)
+        carried.putIfAbsent(definition, fresh)?.let { return it }
+        // Only creates. The first naming can come from any thread, and removing an instance
+        // belongs to the main thread, where the poll does it.
+        if (audiencesLoaded()) {
+            reconcileIsolated(fresh) {
+                for (player in online.values) {
+                    if (isCarrier(definition.carriers, player)) createInstance(fresh, player)
+                }
+            }
+        }
+        return fresh
+    }
+
+    /**
+     * Brings the instances of every known carried definition in line with who carries it now.
+     * With [dueAt] only the definitions whose refresh rate falls on that tick are read. Main
+     * thread only.
+     */
+    internal fun pollCarriers(dueAt: Long? = null) {
+        if (carried.isEmpty() || !audiencesLoaded()) return
+        for (set in carried.values) {
+            if (dueAt != null && dueAt % set.definition.refreshRateTicks.coerceAtLeast(1) != 0L) continue
+            reconcileIsolated(set) {
+                for (player in online.values) reconcileCarrier(set, player)
+            }
+        }
+    }
+
+    private fun reconcileCarrier(set: CarriedSet, player: Player) {
+        if (isCarrier(set.definition.carriers, player)) {
+            createInstance(set, player)
+        } else {
+            removeInstance(set, player.uniqueId)
+        }
+    }
+
+    /**
+     * Reconciles one definition, keeping its failures to itself. The poll runs in the tick
+     * loop's hop to the main thread, and a throw escaping there ends the loop for every region.
+     */
+    private inline fun reconcileIsolated(set: CarriedSet, reconcile: () -> Unit) {
+        runCatching(reconcile).onFailure {
+            if (set.reconcileFailureReported.getAndSet(true)) return
+            logger.severe("${set.definition.describeInLog()} could not update who carries it:")
+            logger.severe(it.stackTraceToString())
+        }
+    }
+
+    /**
+     * The instance [carrier] carries of the set's definition, created when there is none yet.
+     * `null` when the placement does not resolve for this carrier, or when they already left.
+     */
+    private fun createInstance(set: CarriedSet, carrier: Player): RegionTracker? {
+        val carrierId = carrier.uniqueId
+        set.instances[carrierId]?.let { return it }
+
+        val key = TrackerKey(set.definition, carrierId)
+        val instance = trackers[key] ?: claim(key, set.definition, carrier, instanceOf = set) ?: return null
+        set.instances[carrierId] = instance
+        reindex(instance)
+        // The flag is read after the insert, and a quit unregisters the tracker before it sweeps
+        // the set, so one of the two always sees the other. Without this an instance created
+        // while its carrier leaves would stay in the set, with their Player, until the publish.
+        if (!instance.isRegistered) {
+            set.instances.remove(carrierId, instance)
+            return null
+        }
+        return instance
+    }
+
+    private fun removeInstance(set: CarriedSet, carrierId: UUID) {
+        val instance = set.instances.remove(carrierId) ?: return
+        val key = TrackerKey(set.definition, carrierId)
+        if (trackers.remove(key, instance)) unregister(key, instance)
     }
 
     /**
@@ -562,7 +770,10 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     // already left: their trackers would be claimed and immediately thrown away again.
     @EventHandler(priority = EventPriority.LOWEST)
     fun onJoin(event: PlayerJoinEvent) {
-        online[event.player.uniqueId] = event.player
+        val player = event.player
+        online[player.uniqueId] = player
+        if (carried.isEmpty() || !audiencesLoaded()) return
+        for (set in carried.values) reconcileIsolated(set) { reconcileCarrier(set, player) }
     }
 
     // LOWEST so the final leave dispatch runs before other listeners, like the event
@@ -592,6 +803,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
                 logger.severe(it.stackTraceToString())
             }
         }
+        for (set in carried.values) reconcileIsolated(set) { removeInstance(set, uuid) }
         // The registry is swept, with no index of each viewer's keys. Such an index has to be
         // written outside the registry's own lock, and a subscription landing during the quit
         // then leaves a tracker nothing sweeps. A quit is rare enough to pay for a pass over the
@@ -801,6 +1013,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
             }
 
             bodies = withContext(Dispatchers.Sync) {
+                pollCarriers(dueAt = tick)
                 applyReconciles(measured)
                 snapshotBodies()
             }
@@ -970,6 +1183,17 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     ) {
         fun cancel() = engine.detach(key, handler)
     }
+
+    private class CarriedSet(val definition: RegionDefinition, val shape: Shape) {
+        val instances = ConcurrentHashMap<UUID, RegionTracker>()
+        val placementFailureReported = AtomicBoolean()
+        val reconcileFailureReported = AtomicBoolean()
+
+        @Volatile
+        var insideCount: InsideCount? = null
+    }
+
+    private class InsideCount(val tick: Int, val count: Int)
 
     private class ScheduledRefresh(val dueTick: Long, val tracker: RegionTracker)
 
