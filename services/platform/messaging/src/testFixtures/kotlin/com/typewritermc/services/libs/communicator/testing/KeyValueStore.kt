@@ -216,6 +216,12 @@ sealed interface KeyValueStore : AutoCloseable {
         /** A new connection to the broker, which the test may break and reconnect. */
         suspend fun connection(): NatsConnection = clients.connection()
 
+        /** Deletes every consumer of [bucket]'s stream, as a broker that lost the consumers of its watches does. */
+        suspend fun dropConsumers(bucket: String) {
+            val stream = checkNotNull(connection.jetStream()) { "The store's connection is not connected" }.stream("KV_$bucket")
+            stream.getConsumerNames().forEach { stream.deleteConsumer(it) }
+        }
+
         override suspend fun advance(time: Duration) = delay(time)
 
         override suspend fun settle() = yield()

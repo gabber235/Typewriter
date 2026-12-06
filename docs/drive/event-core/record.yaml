@@ -200,6 +200,15 @@ decided:
       2026-12-05) after three review rounds: watchEvents with CaughtUp, the push consumer heartbeat check, a full
       subscription buffer ending with SlowConsumerException after every held message, a shared reply inbox that
       retires and renews the moment it fails, failed eager SUBs leaving nothing behind. Tag v0.9.2-typewriter.5.
+      Branch feat/event-core-nats-watch bumps nats to v0.9.2-typewriter.6 and deletes Typewriter's push consumer:
+      NatsKeyValueBuckets.watch maps watchEvents (CaughtUp is Caught, a delete or purge marker an expiry). Lead
+      decisions: the watch still ends on every break of its connection, also when natskt subscribed it again after its
+      own reconnect, because a push consumer without acks loses what the broker sent meanwhile and the heartbeat check
+      cannot see that gap; the watcher's fresh replay (LeaseStore.follow) keeps updates neither lost nor repeated. A
+      delivery natskt ends (heartbeats stopped, slow consumer, connection closed) now ends the watch too; before, its
+      merge with the break wait kept it open. A subscription whose client Typewriter drains or disconnects (shutdown,
+      deliberate reconnect) completes instead of failing with ConnectionClosedException, and the subscription bridge
+      ends its messages with a failure instead of reporting it uncaught on the client scope.
   - id: natskt-resubscribe
     what: >
       A separate fork PR makes natskt re-send SUB for every active subscription on reconnect; today a plain
@@ -309,8 +318,7 @@ slices:
       entry even when the marker is gone; LeaseChange.Put carries the revision so a followed entry applies the claim
       rule exactly as a write conflict would (refresh rule only for entries written after the holder's own write);
       LeaseClaim.landed also changes when a refresh writes back a key that expired under the claim (finds Expired), so
-      the engine sees a session's new life; the NATS watch runs on a push consumer of the bucket's stream, since
-      natskt's key value watch drops its end of replay marker.
+      the engine sees a session's new life; the NATS watch runs on natskt's watchEvents (natskt-fork-watch).
     status: green
   - id: events-sdk
     area: services/sdk (typewriter-api, typewriter-codegen), services/imprint

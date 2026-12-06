@@ -60,5 +60,26 @@ val NatsKeyValueBucketTest by testSuite {
 
             store().eventually { watch.seen.last() == Seen.Ended }
         }
+
+        test("a watch whose consumer the broker lost ends once its heartbeats stop, so its watcher watches again") {
+            val opened = store().buckets.ensure(KeyValueBucketDeclaration("lost", markerTtl = 1.seconds))
+            val watch = store().record(opened.shouldBeInstanceOf<KeyValueOpen.Opened>().bucket, ">")
+            store().eventually { watch.seen.contains(Seen.Caught) }
+
+            store().dropConsumers("lost")
+
+            store().eventually(within = 1.minutes) { watch.seen.last() == Seen.Ended }
+        }
+
+        test("a watch ends once its connection shuts down") {
+            val connection = store().connection()
+            val opened = NatsKeyValueBuckets(connection).ensure(KeyValueBucketDeclaration("shutdown", markerTtl = 1.seconds))
+            val watch = store().record(opened.shouldBeInstanceOf<KeyValueOpen.Opened>().bucket, ">")
+            store().eventually { watch.seen.contains(Seen.Caught) }
+
+            connection.shutdown()
+
+            store().eventually { watch.seen.last() == Seen.Ended }
+        }
     }
 }

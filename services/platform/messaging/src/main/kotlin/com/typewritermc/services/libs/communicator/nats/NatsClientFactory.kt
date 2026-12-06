@@ -1,8 +1,10 @@
 package com.typewritermc.services.libs.communicator.nats
 
+import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.services.libs.communicator.transport.Payload
 import io.natskt.NatsClient
 import io.natskt.api.AuthPayload
+import io.natskt.api.ConnectionClosedException
 import io.natskt.api.ConnectionPhase
 import io.natskt.api.ConnectionState
 import io.natskt.api.Credentials
@@ -17,8 +19,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -143,7 +148,15 @@ internal class RealNatsClientAdapter(
         }
     }
 
+    /**
+     * Set once this client's owner drains or disconnects it; a subscription that natskt then ends with a
+     * [ConnectionClosedException] was closed on purpose, so it completes instead of failing.
+     */
+    @Volatile
+    private var closing = false
+
     override suspend fun disconnect() {
+        closing = true
         try {
             client.disconnect()
         } finally {
@@ -151,7 +164,10 @@ internal class RealNatsClientAdapter(
         }
     }
 
-    override suspend fun drain(timeout: kotlin.time.Duration) = client.drain(timeout)
+    override suspend fun drain(timeout: kotlin.time.Duration) {
+        closing = true
+        client.drain(timeout)
+    }
 
     private val roundTrips = Mutex()
 
@@ -183,7 +199,7 @@ internal class RealNatsClientAdapter(
             RealNatsClientSubscription(
                 client.subscribe(subject, queueGroup, eager = true, unsubscribeOnLastCollector = false),
                 clientScope,
-            )
+            ) { closing }
         subscription.isActive.first { it }
         return subscription
     }
@@ -199,18 +215,28 @@ private val ROUND_TRIP_TIMEOUT = 5.seconds
  * The vendor hands messages to a shared flow without replay, which drops every message that arrives while nothing
  * collects. A request answered before its caller starts collecting would be lost, so a collector starts here, before
  * the server can deliver anything, and buffers each message until [messages] is collected. It runs unconfined so it
- * is collecting when the constructor returns.
+ * is collecting when the constructor returns. A failure of the subscription ends [messages] and never the client's
+ * scope, which would report it as uncaught; the messages complete when the subscription ends because its client was
+ * [closing] on purpose, and fail with any other cause.
  */
 private class RealNatsClientSubscription(
     private val subscription: Subscription,
     scope: CoroutineScope,
+    private val closing: () -> Boolean,
 ) : NatsClientSubscription {
     private val buffered = Channel<NatsClientMessage>(Channel.UNLIMITED)
     private val bridge =
         scope
             .launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-                subscription.messages.collect { buffered.send(it.toAdapterMessage()) }
-            }.apply { invokeOnCompletion { cause -> buffered.close(cause.takeUnless { it is CancellationException }) } }
+                subscription.messages
+                    .onEach { buffered.send(it.toAdapterMessage()) }
+                    .catch { failure ->
+                        failure.rethrowExceptional()
+                        buffered.close(failure.takeUnless { it.closedOnPurpose() })
+                    }.collect()
+            }.apply { invokeOnCompletion { buffered.close() } }
+
+    private fun Throwable.closedOnPurpose() = this is CancellationException || (this is ConnectionClosedException && closing())
 
     override val messages: Flow<NatsClientMessage> = buffered.receiveAsFlow()
     override val isActive: StateFlow<Boolean> = subscription.isActive
