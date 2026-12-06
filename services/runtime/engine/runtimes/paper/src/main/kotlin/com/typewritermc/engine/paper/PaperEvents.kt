@@ -39,8 +39,10 @@ import org.bukkit.event.Event as BukkitEvent
  *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
  * ```
  *
- * Registration happens on the main thread, so it orders before any later Paper event. Closing unregisters every
- * listener this made that is still registered.
+ * Registration happens before [listen] returns, on the calling thread: a source the engine opens while it applies
+ * content, off the main thread, listens before that apply's counted work ends, so before the next tick starts, and its
+ * first due tick is never missed. Bukkit's handler lists are synchronized, so registering from any thread orders before
+ * any later Paper event. Closing unregisters every listener this made that is still registered.
  */
 class PaperEvents(
     private val plugin: Plugin,
@@ -59,16 +61,15 @@ class PaperEvents(
     ): AutoCloseable {
         val listener = object : Listener {}
         listeners += listener
-        onMain {
-            plugin.server.pluginManager.registerEvent(
-                type.java,
-                listener,
-                priority,
-                { _, event -> if (type.isInstance(event)) handle(type.java.cast(event)) },
-                plugin,
-                ignoreCancelled,
-            )
-        }
+        // Never deferred to Bukkit's scheduler: it runs a task only inside the next tick, after that tick's start.
+        plugin.server.pluginManager.registerEvent(
+            type.java,
+            listener,
+            priority,
+            { _, event -> if (type.isInstance(event)) handle(type.java.cast(event)) },
+            plugin,
+            ignoreCancelled,
+        )
         return AutoCloseable {
             listeners -= listener
             onMain { HandlerList.unregisterAll(listener) }

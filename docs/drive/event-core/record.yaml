@@ -625,6 +625,12 @@ slices:
       rejoin's mark among the window starts), 303 to 305 (the restart's mark among them), 638 to 639 (a window
       counts from the last player action, probe call or content step), and the content step docs in Content.kt's
       WrittenContent, which the attempt's LiveContent now fronts.
+      Lead decision (2026-12-06): a Paper source a content apply opens listens before that apply's counted work ends.
+      PaperEvents.listen registers its Bukkit listener on the calling thread, never through Bukkit's scheduler, which
+      ran it only inside the next tick, after that tick's start: an apply runs on the engine's dispatcher, so a tick
+      source it opened fresh missed its first due tick (the game records showed the first interval tick one tick
+      late whenever no tick source was open before). GAME-E6, on a Paper of its own, proves the next tick's event is
+      seen; it was red in 4 of 4 attempts before the change. It lands with the event requirements of goal 9.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
