@@ -56,10 +56,10 @@ class InRegionAudienceFilter(
     override fun createHandler(player: Player, tracker: RegionTracker): RegionHandler = EnterExitHandler(
         owner = this,
         tracked = player.uniqueId,
-        onEnter = { _, _, _ -> player.refresh(); false },
-        onLeave = { _, _, _ -> player.refresh(); false },
+        onEnter = { _, _, _ -> membershipChanged(player, tracker, true); false },
+        onLeave = { _, _, _ -> membershipChanged(player, tracker, false); false },
         // A crossing the engine rolls back has to reach the filter as well. Otherwise a player refused
         // at the boundary is left in the audience: the enter they were denied already switched them on.
-        onResync = { _, _ -> player.refresh() },
+        onResync = { _, member -> membershipChanged(player, tracker, member) },
     )
 }
