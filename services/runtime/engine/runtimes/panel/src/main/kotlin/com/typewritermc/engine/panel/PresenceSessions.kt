@@ -3,6 +3,7 @@ package com.typewritermc.engine.panel
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.session.SessionTimings
+import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -40,17 +41,29 @@ import kotlin.time.TimeSource
  * deadline passes is removed then, so its session ends after the vacancy. The protagonist is the user the broker bound
  * into the subject, never a value from the payload.
  *
+ * Only the heartbeat rule changes the set: the [SessionSet] behind it stays private, so nothing else can connect, leave
+ * or replace a tab's session.
+ *
  * Deadlines are kept here, not by the messaging session presence arrives through: one expiry loop in [deployment], the
  * engine's own lifetime, removes every tab past its deadline, so a messaging session the host replaces changes nothing
  * about when a tab leaves, and the loop ends with the deployment.
  */
-class PresenceSessions(
+class PresenceSessions private constructor(
     private val realmId: String,
     private val timings: SessionTimings,
     deployment: CoroutineScope,
-    private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-    private val clock: Clock = Clock.systemUTC(),
-) : SessionSet() {
+    private val time: TimeSource.WithComparableMarks,
+    private val clock: Clock,
+    private val set: SessionSet,
+) : OnlineSessions by set {
+    constructor(
+        realmId: String,
+        timings: SessionTimings,
+        deployment: CoroutineScope,
+        time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+        clock: Clock = Clock.systemUTC(),
+    ) : this(realmId, timings, deployment, time, clock, SessionSet())
+
     /** The open tabs, each with its deadline; changed only under its own lock, together with the set. */
     private val tabs = HashMap<SessionId, Tab>()
 
@@ -144,7 +157,7 @@ class PresenceSessions(
         }
     }
 
-    private fun publish() = replace(tabs.values.associate { it.session to it.connected })
+    private fun publish() = set.replace(tabs.values.associate { it.session to it.connected })
 
     private class Tab(
         val session: Session,
