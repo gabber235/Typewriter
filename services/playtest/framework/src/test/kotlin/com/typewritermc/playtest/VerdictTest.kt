@@ -11,7 +11,6 @@ import skirout.harness.v1.test_run.LossCause
 import skirout.harness.v1.test_run.Pacing
 import skirout.harness.v1.test_run.WindowEnd
 import skirout.harness.v1.wire.ClientLoss
-import skirout.harness.v1.wire.PlayerEvent.Happened.WorkHung.Limit
 
 val VerdictTest by testSuite {
     val retries = AttemptPolicy.RerunFailuresWrapper(4)
@@ -54,16 +53,6 @@ val VerdictTest by testSuite {
 
             withClue("row $row") { (verdict::class to ran) shouldBe expected }
         }
-    }
-
-    test("an attempt declared to fail as hung work passes when it does, and fails when it settles cleanly or fails another way") {
-        val cycle = WorkHung("gv-1", "chain loop", 30, Limit.SETTLE)
-        val declared = ExpectedFailure("hung work named \"chain loop\"") { it is WorkHung && "\"chain loop\"" in it.report }
-
-        declared.judged(cycle) shouldBe null
-        declared.judged(null)?.message shouldBe
-            "the attempt settled without the failure it declares: hung work named \"chain loop\""
-        declared.judged(missed) shouldBeSameInstanceAs missed
     }
 
     test("a flaky requirement fails its test, naming its failed and passed attempts, with the body's line first") {

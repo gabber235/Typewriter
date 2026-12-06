@@ -117,6 +117,14 @@ class RequirementScope internal constructor(
     suspend fun expectFact(fact: String) = attempt.expect(fact)
 
     /**
+     * Waits until the work plugins count for the attempt's players is quiet, measured as the attempt's settle measures
+     * it, while its content stays live: the only place a trigger cycle with no wait shows, since the attempt removes
+     * its content before its own settle. Work still not quiet 20 ticks in fails with [WorkHung] naming each open work;
+     * the attempt goes on, and its players stay out of the pool after it until their work is quiet.
+     */
+    suspend fun awaitQuiet() = attempt.awaitQuiet()
+
+    /**
      * Kills the attempt's Paper as a crash would, so it saves nothing, boots it again on the same world,
      * and returns once every player's client is back and holds what Paper sends it. Each player is where
      * Paper put it on its join, with what Paper loaded for it: what was saved survives, the rest is gone.

@@ -64,6 +64,12 @@ internal interface AttemptPool {
         fact: String,
     )
 
+    /**
+     * Returns once the work plugins count for [players] is quiet, measured as a settle measures it, while the attempt
+     * runs on; work still not quiet 20 ticks in arrives as hung work of its player before this returns.
+     */
+    suspend fun quiet(players: List<GamePlayer>)
+
     /** Kills and boots again the own Paper of [attempt], which runs [submission]; returns the new Paper's tick after which every player is back. */
     suspend fun restart(
         attempt: Attempt,
@@ -373,13 +379,15 @@ internal class Attempt(
 
     /**
      * Why the attempt fails that the body never met: failures that arrived but that no wait threw.
-     * Takes every event that arrived into the timeline; for after the body ended.
+     * Takes every event that arrived into the timeline, as [nextEvent] takes it.
      */
     fun untakenFailures(): List<AssertionError> =
         generateSequence { incoming.tryReceive().getOrNull() }
             .toList()
-            .also { received += it }
-            .filterIsInstance<Event.Failed>()
+            .onEach {
+                received += it
+                if (it is Event.Perceived) ran(it.perception.tick)
+            }.filterIsInstance<Event.Failed>()
             .map { it.failure }
             .filter { it !in thrown }
 
@@ -403,6 +411,19 @@ internal class Attempt(
 
     /** The change the attempt expected as [fact] took effect on its Paper, as the attempt saw it; no tick waits for it any more. */
     suspend fun report(fact: String) = step("report $fact") { unlessLost { session.report(players, fact) } }
+
+    /**
+     * Returns once the counted work of every player of the attempt is quiet, its content still live; throws the first
+     * failure that arrived meanwhile and no wait threw, such as work hung on the way, which then counts as taken.
+     */
+    suspend fun awaitQuiet() =
+        step("await quiet") {
+            unlessLost { session.quiet(players) }
+            untakenFailures().firstOrNull()?.let { failure ->
+                thrown += failure
+                throw observed(failure)
+            }
+        }
 
     /**
      * Kills the attempt's own Paper and boots it again; the mark is the new Paper's tick after which every

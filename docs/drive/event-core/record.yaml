@@ -562,14 +562,20 @@ slices:
       The players stay out of the pool until they are quiet: the ledger reports the hang's end only then, since a
       cycle's parked hops end and begin again all the time, and the pool lets a player back once every hung work it
       was told about ended. A hang names the hop open when the bound ran out. To amend in the design records slice:
-      events-and-handlers.md:372 and the game-verification README at 162 and 495. Lead decision (2026-12-05): a
-      requirement may declare the failure its attempt ends with (requirement(..., fails = ExpectedFailure(...))),
-      judged once the attempt settled, in the run file as in the verdict: the declared failure passes, a clean settle
-      fails as ExpectedFailureMissing, any other failure stays the attempt's failure. It is only for a failure that
-      shows after the body, such as a settle hang; one the body meets is expected with shouldThrow. The cycle game
-      requirement declares the WorkHung of its chain this way.
+      events-and-handlers.md:372 and the game-verification README at 162 and 495.
+      Lead decision (2026-12-06, after a design review, replacing the declared expected failure): a cycle hangs only
+      while its content is live, and an attempt removes its content before its end settle, so an end settle never
+      hangs on a cycle in declared content and only the body can see the hang. The body's step awaitQuiet() waits for
+      its players' counted work to go quiet, measured as the end settle measures it (the harness wire's general Paper
+      request quiet, answered through the same StepPolicy settle, without ending the attempt or reading coverage);
+      work still not quiet 20 ticks in fails it with WorkHung naming each open work, taken by the body, so the end
+      settle never fails the attempt with it again. The cycle game requirement expects it with shouldThrow; the hop
+      open at the bound is named chain <hop> while parked and engine task <hop> while it runs, so it accepts either.
+      ExpectedFailure and the requirement's fails parameter are removed. Needs an amend in the design records slice:
+      this note's "the attempt fails as WorkHung" above for a cycle, and the later item trigger-cycle-warning, which
+      says a cycle runs until its settle hangs it.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; }, so a hang names
-      the limit it outlasted (the build agent's call, kept by the lead).
+      the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
       ticks, so the session completes the attempt's pending settle as failed with the loss (as a lost pool connection
       fails every settle), also when the loss arrives before the settle is sent; the attempt ends as PaperLost.

@@ -373,6 +373,13 @@ enum PaperAsk(85020013) {
     players: [string];
     fact: string;
   };
+  // Wait until the work the plugins count for `players` is quiet, measured as an attempt's settle
+  // measures it, while the attempt runs on: its content stays live and its coverage is not read. Work
+  // still not quiet 20 ticks in is reported hung by name, as `work_hung` with limit `settle`, before
+  // Paper answers with `quiet`.
+  quiet: struct {
+    players: [string];
+  };
 }
 
 // Run `action` between ticks. An action on a player runs for each of `players`; an action on the world
@@ -444,6 +451,8 @@ enum Answer(85020017) {
   expecting;
   // Paper took the fact as reported; no attempt waits for it any more.
   reported;
+  // The players' counted work is quiet, or was reported hung 20 ticks into waiting for it.
+  quiet;
   // The input's steps ran. Its first event reached the client after `tick` ended, so the input shows from
   // the next tick. `failure` is null when every step ran, or says which step could not, for example an
   // aim that left something else under the crosshair.
@@ -479,8 +488,9 @@ struct PlayerEvent(85020018) {
       limit: enum {
         // It still ran 1 s of wall clock after it began.
         running;
-        // The player's work was still not quiet 20 ticks into the attempt's settle, as a trigger cycle
-        // with no wait never is; the player stays out of the pool until its work is quiet.
+        // The player's work was still not quiet 20 ticks into a settle, the attempt's own or one its
+        // body asked for, as a trigger cycle with no wait never is; the player stays out of the pool
+        // until its work is quiet.
         settle;
       };
     };

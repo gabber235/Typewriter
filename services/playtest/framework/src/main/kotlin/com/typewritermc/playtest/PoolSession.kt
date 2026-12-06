@@ -148,7 +148,6 @@ internal class PoolSession private constructor(
         val claim: Claim,
         val bodies: List<suspend RequirementScope.() -> Unit>,
         val kind: AttemptKind = AttemptKind.VERDICT,
-        val fails: ExpectedFailure? = null,
     )
 
     /**
@@ -268,8 +267,6 @@ internal class PoolSession private constructor(
             if (failure != null) break
         }
         attempt.players.forEach { attempts.remove(it.name) }
-        // Judged after the last settle, so a failure that shows only there counts, in the run file as in the verdict.
-        failure = planned.fails.judged(failure)
         send(
             Message.ResultWrapper(
                 result(submission, attempt, failure, (System.nanoTime() - started) / 1_000_000, steps, windows),
@@ -435,6 +432,12 @@ internal class PoolSession private constructor(
     ) {
         val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createReport(players = players.map { it.uuid.toString() }, fact = fact)))
         if (answer != Answer.REPORTED) throw GameUnavailable("the game answered a reported fact with ${answer.kind}")
+    }
+
+    /** Returns once the counted work of [players] is quiet; work hung on the way arrives before as their events. */
+    override suspend fun quiet(players: List<GamePlayer>) {
+        val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createQuiet(players = players.map { it.uuid.toString() })))
+        if (answer != Answer.QUIET) throw GameUnavailable("the game answered a wait for quiet with ${answer.kind}")
     }
 
     /** Paper runs [action] for [players]; returns, once each of their clients holds its effect, the tick after which it ran. */

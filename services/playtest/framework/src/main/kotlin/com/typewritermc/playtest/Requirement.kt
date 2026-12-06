@@ -45,10 +45,7 @@ private var currentSession: Result<PoolSession>? = null
  * runs on a Paper of its own, which the body may kill and boot again with
  * [RequirementScope.restartPaper]; the shared Paper and every other attempt never notice. Each of [content] is
  * written for the attempt's players and runs on its Paper before the body, and is removed once the body ended; the
- * body reaches what it wrote as [RequirementScope.content]. With [fails] the attempt is declared to end with that
- * failure, judged once it settled: it passes when the failure comes, and fails when it settles cleanly or fails
- * another way. A requirement uses it only for a failure that shows after the body, such as work its settle hangs;
- * one the body meets it expects with `shouldThrow`.
+ * body reaches what it wrote as [RequirementScope.content].
  */
 @Suppress("LongParameterList") // Each parameter after the sentence is a named option with a default.
 @TestRegistering
@@ -59,9 +56,8 @@ fun TestSuiteScope.requirement(
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
     restartsPaper: Boolean = false,
     content: List<AttemptContent> = emptyList(),
-    fails: ExpectedFailure? = null,
     body: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, PoolSession.Claim(players, restartsPaper, content), demonstrates, listOf(body), fails)
+) = attempts(id, sentence, PoolSession.Claim(players, restartsPaper, content), demonstrates, listOf(body))
 
 /**
  * Registers one requirement whose attempt runs [bodies] in order on what it [claim]s; before each body after the
@@ -75,7 +71,6 @@ internal fun TestSuiteScope.attempts(
     claim: PoolSession.Claim,
     demonstrates: Demonstrates,
     bodies: List<suspend RequirementScope.() -> Unit>,
-    fails: ExpectedFailure? = null,
 ) {
     (claim.players as? PlayerClaim.CountWrapper)?.let {
         require(
@@ -83,7 +78,7 @@ internal fun TestSuiteScope.attempts(
         ) { "$id claims ${it.value} players; a requirement claims at least 1" }
     }
     register(id, sentence, RequirementCode.of(bodies.first())) { session, kind ->
-        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, claim, bodies, kind, fails))
+        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, claim, bodies, kind))
     }
 }
 

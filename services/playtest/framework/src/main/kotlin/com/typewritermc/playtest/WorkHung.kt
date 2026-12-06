@@ -16,7 +16,7 @@ class WorkHung internal constructor(
             "$player's work \"$work\" began after tick $beganAfter and " +
                 when (limit) {
                     Limit.SETTLE -> {
-                        "was still not quiet 20 ticks into the attempt's settle; it was not cancelled, " +
+                        "was still not quiet 20 ticks into a settle; it was not cancelled, " +
                             "and $player stays out of the pool until its work is quiet."
                     }
 

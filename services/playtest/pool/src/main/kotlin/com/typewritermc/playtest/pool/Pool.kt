@@ -646,28 +646,6 @@ internal class Pool(
             else -> null
         }
 
-    /** The players [ask] acts on, or null for an ask this build does not know. */
-    private fun playersAskedOf(ask: Ask): List<String>? =
-        when (ask) {
-            is Ask.ClientWrapper -> {
-                listOf(ask.value.player)
-            }
-
-            is Ask.PaperWrapper -> {
-                when (val paper = ask.value) {
-                    is PaperAsk.ProbeWrapper -> paper.value.players
-                    is PaperAsk.QueryWrapper -> listOf(paper.value.player)
-                    is PaperAsk.ExpectWrapper -> paper.value.players
-                    is PaperAsk.ReportWrapper -> paper.value.players
-                    else -> null
-                }
-            }
-
-            else -> {
-                null
-            }
-        }
-
     private fun holds(
         session: Peer,
         player: String,
@@ -1819,3 +1797,26 @@ private data class Placed(
     val name: String,
     val leaf: PartLeaves.Leaf,
 )
+
+/** The players [ask] acts on, or null for an ask this build does not know. */
+internal fun playersAskedOf(ask: Ask): List<String>? =
+    when (ask) {
+        is Ask.ClientWrapper -> {
+            listOf(ask.value.player)
+        }
+
+        is Ask.PaperWrapper -> {
+            when (val paper = ask.value) {
+                is PaperAsk.ProbeWrapper -> paper.value.players
+                is PaperAsk.QueryWrapper -> listOf(paper.value.player)
+                is PaperAsk.ExpectWrapper -> paper.value.players
+                is PaperAsk.ReportWrapper -> paper.value.players
+                is PaperAsk.QuietWrapper -> paper.value.players
+                else -> null
+            }
+        }
+
+        else -> {
+            null
+        }
+    }

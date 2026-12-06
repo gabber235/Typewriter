@@ -217,7 +217,10 @@ class PlaytestPlugin :
         }
     }
 
-    /** Answers a session's request to Paper: a probe, a query, an expected fact or a fact the attempt reports. */
+    /**
+     * Answers a session's request to Paper: a probe, a query, an expected fact, a fact the attempt reports or a wait
+     * for its players' quiet.
+     */
     private fun request(request: Request) {
         val id = request.id
         when (val ask = (request.ask as? Ask.PaperWrapper)?.value) {
@@ -237,6 +240,11 @@ class PlaytestPlugin :
             is PaperAsk.ReportWrapper -> {
                 PlayerWork.factHappened(ask.value.fact)
                 pool.send(reply(id, Answer.REPORTED))
+            }
+
+            // The settle the attempt's end runs, without its coverage read: the attempt goes on.
+            is PaperAsk.QuietWrapper -> {
+                policy.settle(uuids(ask.value.players)) { pool.send(reply(id, Answer.QUIET)) }
             }
 
             else -> {
@@ -372,7 +380,7 @@ class PlaytestPlugin :
 
                     WorkLedger.Limit.SETTLE -> {
                         PlayerEvent.Happened.WorkHung.Limit.SETTLE to
-                            "is still not quiet ${StepPolicy.SETTLE_TICKS} ticks into its attempt's settle"
+                            "is still not quiet ${StepPolicy.SETTLE_TICKS} ticks into a settle"
                     }
                 }
             logger.warning("$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and $outlasted.")

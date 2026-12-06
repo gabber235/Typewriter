@@ -88,6 +88,10 @@ internal class StandInGame(
         events += "report $fact"
     }
 
+    override suspend fun quiet(players: List<GamePlayer>) {
+        events += "quiet"
+    }
+
     override suspend fun restart(
         attempt: Attempt,
         submission: SubmissionId,
