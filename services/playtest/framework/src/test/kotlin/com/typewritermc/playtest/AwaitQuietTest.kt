@@ -10,13 +10,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import skirout.harness.v1.test_run.Demonstrates
-import skirout.harness.v1.wire.Answer
-import skirout.harness.v1.wire.Ask
-import skirout.harness.v1.wire.Message
-import skirout.harness.v1.wire.PaperAsk
 import skirout.harness.v1.wire.PlayerEvent
 import java.nio.file.Files
-import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 val AwaitQuietTest by testSuite {
@@ -28,7 +23,17 @@ val AwaitQuietTest by testSuite {
                 val ended =
                     CoroutineScope(
                         Dispatchers.IO,
-                    ).async { session.attempt(planned { hung = shouldThrow<WorkHung> { awaitQuiet() } }) }
+                    ).async {
+                        session.attempt(
+                            PoolSession.Planned(
+                                testId = "QUIET-1",
+                                requirement = "QUIET-1 awaiting quiet",
+                                demonstrates = Demonstrates.FAILURE,
+                                claim = PoolSession.Claim(Players.count(1)),
+                                bodies = listOf { hung = shouldThrow<WorkHung> { awaitQuiet() } },
+                            ),
+                        )
+                    }
                 pool.lease("gv-1")
 
                 val busy =
@@ -37,8 +42,8 @@ val AwaitQuietTest by testSuite {
                         beganAfter = 30,
                         limit = PlayerEvent.Happened.WorkHung.Limit.SETTLE,
                     )
-                pool.answerQuiet(PlayerEvent(player = "gv-1", happened = PlayerEvent.Happened.WorkHungWrapper(busy)))
-                pool.settle()
+                pool.answerQuiet("gv-1", PlayerEvent(player = "gv-1", happened = PlayerEvent.Happened.WorkHungWrapper(busy)))
+                pool.settleQuiet()
 
                 withTimeout(10.seconds) { ended.await() }.failure shouldBe null
                 hung?.report.orEmpty() shouldContain "\"chain ping\""
@@ -54,44 +59,27 @@ val AwaitQuietTest by testSuite {
                 val ended =
                     CoroutineScope(Dispatchers.IO).async {
                         session.attempt(
-                            planned {
-                                awaitQuiet()
-                                returned = true
-                            },
+                            PoolSession.Planned(
+                                testId = "QUIET-2",
+                                requirement = "QUIET-2 awaiting quiet",
+                                demonstrates = Demonstrates.FAILURE,
+                                claim = PoolSession.Claim(Players.count(1)),
+                                bodies =
+                                    listOf {
+                                        awaitQuiet()
+                                        returned = true
+                                    },
+                            ),
                         )
                     }
                 pool.lease("gv-1")
 
-                pool.answerQuiet()
-                pool.settle()
+                pool.answerQuiet("gv-1")
+                pool.settleQuiet()
 
                 withTimeout(10.seconds) { ended.await() }
                 returned shouldBe true
             }
         }
     }
-}
-
-/** One attempt of one player running [body]. */
-private fun planned(body: suspend RequirementScope.() -> Unit) =
-    PoolSession.Planned(
-        testId = "QUIET-1",
-        requirement = "QUIET-1 awaiting quiet",
-        demonstrates = Demonstrates.FAILURE,
-        claim = PoolSession.Claim(Players.count(1)),
-        bodies = listOf(body),
-    )
-
-/** Answers the session's wait for gv-1's quiet, after first sending [happened] on the way. */
-private fun ScriptedPool.answerQuiet(vararg happened: PlayerEvent) {
-    val asked = receive<Message.RequestWrapper>().value
-    asked.ask shouldBe Ask.PaperWrapper(PaperAsk.createQuiet(players = listOf(UUID.nameUUIDFromBytes("gv-1".toByteArray()).toString())))
-    happened.forEach { send(Message.PlayerEventWrapper(it)) }
-    send(Message.createReply(request = asked.id, answer = Answer.QUIET))
-}
-
-/** Answers the attempt's end settle as quiet. */
-private fun ScriptedPool.settle() {
-    val settle = receive<Message.SettleWrapper>().value
-    send(Message.createSettled(id = settle.id, covered = listOf()))
 }
