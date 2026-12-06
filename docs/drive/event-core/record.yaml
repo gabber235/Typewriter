@@ -43,7 +43,7 @@ pieces:
         evidence: [Fable thread "Fable: per player book scoping", docs/design/build-graph.md:116]
 
   - id: coverage-through-admission
-    status: figuring-out
+    status: done
     open: >
       Engine coverage changes (`cover`, EntryHandlers) must go through the admission queue like commits.
       How 580 updates coverage today and what the queue on features/v1 looks like.
@@ -61,7 +61,7 @@ pieces:
           judged on a fork during a coverage change sees old coverage and the merge has no journal entry for it.
           Unlike a catalog change, a coverage change refuses no save (coverage yields findings, never refusals),
           so edits carry no coverage precondition.
-        state: trying
+        state: picked
         evidence: [services/runtime/realm/src/main/kotlin/com/typewritermc/realm/edit/SurrealAuthoringRepository.kt:65]
 
   - id: session-events
@@ -476,7 +476,7 @@ slices:
       belongs to the slice that publishes copies. Design records slice: amend formula-language.md:646 (exports come from
       the compiled facts, the engine runs no hook) and :831.
     evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
-    status: building
+    status: done
     later:
       - id: failed-query-reruns
         what: >
@@ -489,7 +489,7 @@ slices:
       the playtest bridge with only the applied publication report, the applied publication over the pool wire, the content
       fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
     tests: [GAME-E1 to GAME-E6, GAME-F1, GAME-H1 and GAME-C1, each seen red first (the tail requirement dropped, see built), GAME-S3 also checks the vacant entry names the Paper engine]
-    status: building
+    status: done
     built: >
       Goal 1 (parked work on the game Paper). The playtest WorkLedger has parked work (WorkLedger.park,
       PlayerWork.parked): it keeps its players from being quiet, so an attempt settles only once it ended, but holds
@@ -727,6 +727,6 @@ slices:
     status: done
 
 next: >
-  Wave 1 is merged (graph-values, lease-feeds, events-sdk). Wave 2: coverage-and-plugins and engine-events (which
-  also builds one-keyed-source in the SDK) as build agents in their own worktrees; the natskt fork PR 2 is in full
-  send, then bump nats to v0.9.2-typewriter.5 and delete the push consumer.
+  Every slice is built and merged into feat/event-core, the design records included. Open the topic PR onto
+  features/v1, run the review rounds (at most three fresh delegate rounds publishing with cargo xtask review
+  verdict), and merge only with the maintainer's explicit approval, as a squash merge.
