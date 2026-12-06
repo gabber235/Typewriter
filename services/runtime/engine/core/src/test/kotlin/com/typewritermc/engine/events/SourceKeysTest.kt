@@ -18,6 +18,7 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerSubscription
+import com.typewritermc.events.HasChat
 import com.typewritermc.events.Param
 import com.typewritermc.events.deny
 import com.typewritermc.identity.Protagonist
@@ -140,7 +141,25 @@ val SourceKeysTest by testSuite {
         }
     }
 
-    test("an event without a subject runs a handler once per live protagonist it asks for") {
+    test("an event without a subject runs a handler that asks for a protagonist once per held protagonist") {
+        val source = beats()
+        val seen = CopyOnWriteArrayList<Protagonist>()
+        EventHarness(
+            source,
+            after(Beat::class, Param.Identity(Protagonist::class), subscription = HandlerSubscription.Object(EveryBeat)) { _, values ->
+                seen += values.single() as Protagonist
+            },
+            held = setOf(alex, sam),
+        ).use { events ->
+            events.publish()
+            source.fire(Beat(EveryBeat))
+            events.tick()
+
+            seen.toSet() shouldBe setOf(alex, sam)
+        }
+    }
+
+    test("an event without a subject runs no handler for a protagonist live on this host whose session another engine holds") {
         val source = beats()
         val seen = CopyOnWriteArrayList<Protagonist>()
         EventHarness(
@@ -149,12 +168,54 @@ val SourceKeysTest by testSuite {
             after(Beat::class, Param.Identity(Protagonist::class), subscription = HandlerSubscription.Object(EveryBeat)) { _, values ->
                 seen += values.single() as Protagonist
             },
+            held = setOf(alex),
         ).use { events ->
             events.publish()
             source.fire(Beat(EveryBeat))
             events.tick()
 
-            seen.toSet() shouldBe setOf(alex, sam)
+            seen shouldContainExactly listOf(alex)
+        }
+    }
+
+    test("an event without a subject runs a handler that asks for a live trait only for held protagonists live on this host") {
+        val source = beats()
+        val seen = CopyOnWriteArrayList<Protagonist>()
+        EventHarness(
+            source,
+            LivePlayers(alex),
+            after(
+                Beat::class,
+                Param.Identity(Protagonist::class),
+                Param.Trait(HasChat::class),
+                subscription = HandlerSubscription.Object(EveryBeat),
+            ) { _, values ->
+                seen += values.first() as Protagonist
+            },
+            held = setOf(alex, sam),
+        ).use { events ->
+            events.publish()
+            source.fire(Beat(EveryBeat))
+            events.tick()
+
+            seen shouldContainExactly listOf(alex)
+        }
+    }
+
+    test("an event without a subject runs a handler that asks for no player exactly once, however many players are held") {
+        val source = beats()
+        var runs = 0
+        EventHarness(
+            source,
+            LivePlayers(alex, sam),
+            after(Beat::class, subscription = HandlerSubscription.Object(EveryBeat)) { _, _ -> runs++ },
+            held = setOf(alex, sam),
+        ).use { events ->
+            events.publish()
+            source.fire(Beat(EveryBeat))
+            events.tick()
+
+            runs shouldBe 1
         }
     }
 

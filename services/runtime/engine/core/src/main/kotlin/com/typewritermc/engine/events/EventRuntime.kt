@@ -4,6 +4,7 @@ import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
+import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -412,8 +413,9 @@ class EventRuntime(
     }
 
     /**
-     * The identities a handler on an event without a subject runs for: the live identities of its first required
-     * identity parameter that no event field fills; null when it asks for none.
+     * The identities a handler on an event without a subject runs for: the subjects this engine holds (the held set the
+     * sources and book conditions read) of its first required identity parameter that no event field fills; null when it
+     * asks for none, so it runs once. A live trait it also asks for narrows each run to a subject live on this host.
      */
     private fun queried(
         plan: HandlerPlan<*>,
@@ -424,7 +426,7 @@ class EventRuntime(
             plan.params.filterIsInstance<Param.Identity>().firstOrNull { param ->
                 !param.optional && fields.none { param.type.isInstance(it) }
             } ?: return null
-        return parts.live.flatMap { it.present() }.filter { param.type.isInstance(it) }
+        return graph.read(HeldSubjects).filter { param.type.isInstance(it) }
     }
 
     /** The published entries [param] offers for [subject]: of the event's class or subscription when it asks for one. */

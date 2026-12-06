@@ -203,8 +203,6 @@ class PaperProtagonists(
         val uuid = runCatching { UUID.fromString(identity.principal.id) }.getOrNull() ?: return null
         return plugin.server.getPlayer(uuid)?.let(::PaperProtagonist)
     }
-
-    override fun present(): Collection<Protagonist> = plugin.server.onlinePlayers.map { it.protagonist }
 }
 
 /** Paper's server tick end, where the engine's parked chains start: a chain a tick parked starts right after it. */

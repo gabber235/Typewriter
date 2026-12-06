@@ -67,17 +67,15 @@ interface SubscribedEvent<S : Any> : Event {
 /**
  * Gives handlers the live engine object of an identity, such as a Paper player for a protagonist. The runtime checks
  * the object against the trait a handler asks for; null or the wrong type means the handler does not apply.
+ *
+ * A resolver never decides who a handler runs for: the runtime runs for the subjects this engine holds, and a resolver
+ * only narrows a run that asks for a live trait to a subject with a live object on this host. A player online here whose
+ * session another engine holds gets no run, though [live] finds them.
  */
 interface LiveResolver<I : Identity> : EnginePart {
     val identity: KClass<I>
 
     fun live(identity: I): Any?
-
-    /**
-     * Every identity of this kind that has a live object on this engine now. An event without a subject runs a handler
-     * asking for this identity once per value, so a tick handler reaches each online player.
-     */
-    fun present(): Collection<I>
 }
 
 /** A live object that can show a chat line to its protagonist. */

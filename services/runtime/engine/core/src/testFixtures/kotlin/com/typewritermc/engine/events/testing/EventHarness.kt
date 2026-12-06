@@ -327,8 +327,6 @@ class LivePlayers(
     private val chats = protagonists.associateWith { TestChat() }
 
     override fun live(identity: Protagonist): TestChat? = chats[identity]
-
-    override fun present(): Collection<Protagonist> = chats.keys
 }
 
 /** A chat that keeps every line it was sent. */
