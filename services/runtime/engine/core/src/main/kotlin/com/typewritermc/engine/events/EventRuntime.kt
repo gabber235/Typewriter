@@ -492,7 +492,11 @@ class EventRuntime(
             }
 
             is Param.Triggered -> {
-                (event as? TriggeredEvent<*>)?.let { Triggered(it, graph.reader) }
+                // The entry as the publication applied now holds it: a start whose entry it no longer holds runs no
+                // handler, never one against the publication it fired in.
+                (event as? TriggeredEvent<*>)?.let { fired ->
+                    published.entry(fired.resource)?.let { now -> Triggered(fired.copy(entry = now.entry), graph.reader) }
+                }
             }
 
             is Param.Origin -> {

@@ -585,6 +585,11 @@ slices:
       in its own range (StepPolicy.JOIN_BASE, below step pings, above barriers) naming the last tick that ended before
       the join, ahead of anything a join handler sends on that connection; the client's ArrivalClock dates arrivals
       from it, takes each step ping's tick whether or not it steps yet, and fails rather than date anything before it.
+      A start resolves its entry from the publication applied when it runs, following the records (live-data 488 to
+      492, events-and-handlers 223, and this record's notes on applied content): Param.Triggered looks the fired
+      resource up in that publication, and a start whose entry it no longer holds runs no handler, never one against
+      the publication it fired in. The game runs had shown a chain started before its content was removed reading a
+      null message from the entry the event still carried.
       Lead decision (2026-12-06): every Paper of a game run records its counted work as JSON lines beside its log
       (logs/<paper>-work.jsonl, from -Dplaytest.work.records): each work's begin (running, scheduled or parked), end,
       failure and hang under one id, with the tick running then and the last tick that ended, each tick's start and

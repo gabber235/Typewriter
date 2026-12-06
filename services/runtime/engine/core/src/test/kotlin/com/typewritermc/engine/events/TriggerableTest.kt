@@ -120,4 +120,27 @@ val TriggerableTest by testSuite {
             reached.names shouldContainExactly listOf("new step", "end")
         }
     }
+
+    test("a start whose entry the publication applied when it runs no longer holds is dropped, never run against the old one") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached { step -> step.complete() }
+        EventHarness(
+            said,
+            Event_startHandler(),
+            reached.handler,
+        ).use { events ->
+            events.publish(
+                FormulaPublication(saidEntry("start", next = listOf("removed step")), saidEntry("removed step", never)).content(),
+            )
+
+            said.fire(Said(alex, "hello"))
+            // The start runs and fires its link; the linked start waits for the next tick end.
+            events.tick()
+            events.publish(FormulaPublication(saidEntry("start")).content())
+            events.tick()
+            events.tick()
+
+            reached.names shouldContainExactly listOf()
+        }
+    }
 }
