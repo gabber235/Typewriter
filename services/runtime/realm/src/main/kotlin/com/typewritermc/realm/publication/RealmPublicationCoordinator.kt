@@ -131,6 +131,10 @@ internal class RealmPublicationCoordinator(
 ) {
     private val gate = Mutex()
     private val evaluation = Mutex()
+
+    // Guards this coordinator's review state. Lock order: this lock first, then the authoring store's (any read of
+    // [acceptance]), never the other way round. A refresh judges findings on saved content while it holds this lock, so a
+    // path that held the store's lock and then waited for this one would deadlock against it.
     private val lock = Any()
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
     private var observer: Job? = null
@@ -157,11 +161,11 @@ internal class RealmPublicationCoordinator(
      * check a publish applies; until a refresh judges a newer save, the review reads as checking.
      */
     fun served(): PublicationView =
-        acceptance.withCurrent { current ->
-            synchronized(lock) {
+        synchronized(lock) {
+            acceptance.withCurrent { current ->
                 val view = mutableView.value
                 val prepared = prepared
-                if (!view.status.settled || prepared?.judgedOn(current) == true) return@synchronized view
+                if (!view.status.settled || prepared?.judgedOn(current) == true) return@withCurrent view
                 stale?.takeIf { it.first == view.id }?.second
                     ?: PublicationView(
                         id = nextViewId(),
@@ -313,8 +317,8 @@ internal class RealmPublicationCoordinator(
                         }
                     }
                 val next = Prepared(captured, inputs, baseline, successful, status, revision)
-                acceptance.withCurrent { current ->
-                    synchronized(lock) {
+                synchronized(lock) {
+                    acceptance.withCurrent { current ->
                         if (!closed && current === captured.root && engine.compatible(inputs) && invalidationRevision == revision) {
                             val old = prepared
                             prepared = next
@@ -355,8 +359,8 @@ internal class RealmPublicationCoordinator(
         try {
             val selected = results.selected()
             val frozen =
-                acceptance.withCurrent { current ->
-                    synchronized(lock) {
+                synchronized(lock) {
+                    acceptance.withCurrent { current ->
                         val prepared = prepared
                         val status = prepared?.status
                         if (!closed && mutableView.value.status is PublicationStatus.ReadyWrapper &&
