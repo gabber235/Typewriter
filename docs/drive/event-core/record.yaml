@@ -274,6 +274,16 @@ later:
     what: >
       The fork's KvIntegrationTest "per-key TTL on create expires the entry" fails under a full run with "maximum
       consumers limit reached" (it creates a consumer on every pass of a busy loop); passes alone.
+  - id: harness-content-follows-production
+    what: >
+      The event test harness's TestContent follows a different session rule from production CompiledContent and skips
+      the engine graph, and the defaults of EngineContent.values and EngineContent.books (Published.kt:31, :40) exist
+      only for it. Publish event tests through the FormulaPublication fixture, or give the fake the production rule,
+      then drop the defaults.
+  - id: leases-entries-unused
+    what: >
+      Leases.entries (Leases.kt:495) has no production caller since SessionKeeper.holders went; only LeasesTest reads
+      it. Delete it or give it a user.
   - id: build-graph-rows-4-8-9b
     what: >
       The build graph owner amends rows 4, 8 and 9b of build-graph.md to match what the event core built: engine demand
@@ -487,6 +497,12 @@ slices:
       player runs once. LiveResolver.present() went: it named every online player on Paper and so ran handlers for
       players whose lease another engine holds; a resolver now only gives an identity's live object (SourceKeysTest
       subjectless cases; events-and-handlers.md, Events without a subject).
+      Lead decisions (review round 2, 2026-12-07): the graph query HoldersOf is the one way to ask who holds a player;
+      the Sessions SDK interface, SessionKeeper.holders and its Koin binding went, since nothing outside tests read them,
+      and SessionKeeperTest and SessionsOnNatsTest read HoldersOf through an engine runtime over the keeper
+      (SessionHarness.holders), failing when HoldersOf drops other engines. Every doc of a subjectless handler says it
+      runs for every player this engine holds. PresenceSessions implements OnlineSessions by delegating to a private
+      SessionSet behind a private constructor, so only the tab heartbeat rule changes the panel's sessions.
     evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
     status: done
     later:
