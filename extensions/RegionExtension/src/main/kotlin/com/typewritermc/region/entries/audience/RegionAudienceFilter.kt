@@ -6,6 +6,7 @@ import com.typewritermc.engine.paper.entry.entries.AudienceFilterEntry
 import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.handler.RegionHandler
+import com.typewritermc.region.tracker.RegionTracker
 import org.bukkit.entity.Player
 import org.koin.java.KoinJavaComponent
 import java.util.*
@@ -24,19 +25,20 @@ abstract class RegionAudienceFilter(
     protected val engine: RegionEngine by lazy {
         KoinJavaComponent.get(RegionEngine::class.java)
     }
-    private val subs = ConcurrentHashMap<UUID, RegionEngine.Subscription>()
+    private val subs = ConcurrentHashMap<UUID, RegionEngine.InstanceSubscription>()
 
     /**
-     * The handler kind this filter attaches for [player]. Called once per player when
-     * they enter the filter's audience. Implementations typically build an [EnterExitHandler][com.typewritermc.region.handler.EnterExitHandler]
+     * The handler kind this filter attaches on one [tracker] for [player]. Called once per
+     * instance of the region while the player is in the filter's audience. Implementations typically build an [EnterExitHandler][com.typewritermc.region.handler.EnterExitHandler]
      * or a [ProximityHandler][com.typewritermc.region.handler.ProximityHandler] and have it
-     * call [player.refresh][AudienceFilter.refresh] on transition.
+     * call [player.refresh][AudienceFilter.refresh] on transition, since leaving one instance
+     * does not mean leaving all of them.
      */
-    protected abstract fun createHandler(player: Player): RegionHandler
+    protected abstract fun createHandler(player: Player, tracker: RegionTracker): RegionHandler
 
     override fun onPlayerAdd(player: Player) {
         super.onPlayerAdd(player)
-        engine.observe(region, player, createHandler(player))?.also { subs[player.uniqueId] = it }
+        engine.observeInstances(region, player) { tracker -> createHandler(player, tracker) }?.also { subs[player.uniqueId] = it }
     }
 
     override fun onPlayerRemove(player: Player) {
@@ -45,7 +47,7 @@ abstract class RegionAudienceFilter(
     }
 
     override fun dispose() {
-        subs.values.forEach(RegionEngine.Subscription::cancel)
+        subs.values.forEach(RegionEngine.InstanceSubscription::cancel)
         subs.clear()
         super.dispose()
     }

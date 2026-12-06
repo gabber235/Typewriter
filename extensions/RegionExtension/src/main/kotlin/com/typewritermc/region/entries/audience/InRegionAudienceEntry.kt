@@ -15,6 +15,7 @@ import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.handler.EnterExitHandler
 import com.typewritermc.region.handler.RegionHandler
+import com.typewritermc.region.tracker.RegionTracker
 import org.bukkit.entity.Player
 
 @Entry(
@@ -49,19 +50,16 @@ class InRegionAudienceFilter(
     region: RegionData,
 ) : RegionAudienceFilter(ref, region) {
     override fun filter(player: Player): Boolean {
-        val tracker = engine.query(region, player) ?: return false
-        return tracker.isInside(player)
+        return engine.instances(region, player).any { it.isInside(player) }
     }
 
-    override fun createHandler(player: Player): RegionHandler = EnterExitHandler(
+    override fun createHandler(player: Player, tracker: RegionTracker): RegionHandler = EnterExitHandler(
         owner = this,
         tracked = player.uniqueId,
-        onEnter = { _, _, _ -> player.updateFilter(true); false },
-        onLeave = { _, _, _ -> player.updateFilter(false); false },
-        // The filter holds what the callbacks pushed into it, so a crossing the engine rolls back
-        // has to reach it as well. Otherwise a player refused at the boundary is left in the
-        // audience: the enter they were denied already switched them on, and the crossing that
-        // would switch them off again never happens.
-        onResync = { _, member -> player.updateFilter(member) },
+        onEnter = { _, _, _ -> player.refresh(); false },
+        onLeave = { _, _, _ -> player.refresh(); false },
+        // A crossing the engine rolls back has to reach the filter as well. Otherwise a player refused
+        // at the boundary is left in the audience: the enter they were denied already switched them on.
+        onResync = { _, _ -> player.refresh() },
     )
 }
