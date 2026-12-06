@@ -7,7 +7,6 @@ import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
-import com.typewritermc.identity.Sessions
 import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.LeaseChange
@@ -65,8 +64,7 @@ class SessionKeeper(
     private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
     private val clock: Clock = Clock.systemUTC(),
-) : Sessions,
-    Holding,
+) : Holding,
     AutoCloseable {
     /** Every session the keeper was asked to keep, by its key, so a claimed key names its session. */
     private val known = ConcurrentHashMap<String, Session>()
@@ -129,9 +127,6 @@ class SessionKeeper(
                 }
             SessionValue(protagonist, since)
         }
-
-    override suspend fun holders(protagonist: Protagonist): Set<EngineId> =
-        leases.entries(protagonistKeys(protagonist)).mapNotNullTo(linkedSetOf()) { it.holder }
 
     /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {

@@ -14,7 +14,6 @@ import com.typewritermc.events.EnginePartDependencies
 import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
-import com.typewritermc.identity.Sessions
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.services.libs.communicator.kv.Leases
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +23,7 @@ import kotlinx.coroutines.flow.stateIn
 import org.koin.core.KoinApplication
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
+import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -102,7 +102,7 @@ private fun engineCoreModule(
                 ),
             online = get(),
         )
-    } onClose { it?.close() } binds arrayOf(Sessions::class, Holding::class)
+    } onClose { it?.close() } bind Holding::class
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
     single { AppliedPublication() }
     single { Chains(context.host.work, get(), getOrNull()) } onClose { it?.close() }

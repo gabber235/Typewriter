@@ -836,7 +836,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 
-**Vacant session**, **vacancy**: a session its engine released when the protagonist left. It stays alive for the vacancy set per engine kind (about 10 seconds for Minecraft), so a server move or a rejoin takes it over and nothing it owns ends, but nobody holds it: nothing is sent to the engine the protagonist left, and `Sessions.holders` skips it. See [live-data.md](live-data.md#session).
+**Vacant session**, **vacancy**: a session its engine released when the protagonist left. It stays alive for the vacancy set per engine kind (about 10 seconds for Minecraft), so a server move or a rejoin takes it over and nothing it owns ends, but nobody holds it: nothing is sent to the engine the protagonist left, and `HoldersOf` skips it. See [live-data.md](live-data.md#session).
 
 **Variants**: different behaviour (Java chat versus a Bedrock form) picked by the step at start through a different stored value. See [interactions.md](interactions.md#variants).
 

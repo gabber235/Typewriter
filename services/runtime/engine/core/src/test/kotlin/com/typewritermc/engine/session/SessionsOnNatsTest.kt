@@ -47,7 +47,7 @@ val SessionsOnNatsTest by testSuite(testConfig = TestConfig.testScope(isEnabled 
         val moved = harness().entry(protagonist, session.id).shouldNotBeNull()
         moved.holder shouldBe EngineId("engine-b")
         moved.value.since shouldBe began
-        new.keeper.holders(protagonist) shouldBe setOf(EngineId("engine-b"))
+        harness().holders(new, protagonist) shouldBe setOf(EngineId("engine-b"))
 
         new.online.quit(session)
         harness().store.eventually(

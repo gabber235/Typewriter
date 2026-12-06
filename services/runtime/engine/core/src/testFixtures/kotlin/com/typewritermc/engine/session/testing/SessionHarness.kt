@@ -1,5 +1,6 @@
 package com.typewritermc.engine.session.testing
 
+import com.typewritermc.engine.session.HoldersOf
 import com.typewritermc.engine.session.SessionEntry
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionLeaseCodec
@@ -7,6 +8,7 @@ import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.session.sessionKey
 import com.typewritermc.engine.session.sessionLeaseStore
+import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.events.EnginePart
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
@@ -107,6 +109,31 @@ class SessionHarness(
         engine: HarnessEngine,
         grace: Duration = DEMAND_GRACE,
     ): SessionEventLog = SessionEventLog(engine, store.scope, grace, store.time).also(logs::add)
+
+    /**
+     * The engines [engine] reads as holding [protagonist] now, through the engine graph's [HoldersOf] as its own queries
+     * read it: an event runtime over its keeper follows the protagonist's sessions until the follow caught up.
+     */
+    suspend fun holders(
+        engine: HarnessEngine,
+        protagonist: Protagonist,
+    ): Set<EngineId> =
+        SessionEventLog(engine, store.scope, DEMAND_GRACE, store.time).use { log ->
+            val graph = log.runtime.graph
+            graph.observe(HoldersOf(protagonist)).use {
+                var holders: Set<EngineId>? = null
+                store.eventually {
+                    holders =
+                        try {
+                            graph.read(HoldersOf(protagonist))
+                        } catch (_: NotLoaded) {
+                            null
+                        }
+                    holders != null
+                }
+                checkNotNull(holders)
+            }
+        }
 
     /**
      * Runs an event runtime with ticks over [engine]'s keeper with [parts], as a Paper deployment does: a chain parks
