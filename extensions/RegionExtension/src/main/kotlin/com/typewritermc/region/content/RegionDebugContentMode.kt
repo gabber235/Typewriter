@@ -15,7 +15,9 @@ import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.data.displayColor
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.tracker.RegionTracker
+import com.typewritermc.region.tracker.nearestTo
 import kotlinx.coroutines.Dispatchers
 import net.kyori.adventure.bossbar.BossBar
 import org.bukkit.Location
@@ -156,9 +158,10 @@ class RegionDebugContentMode(context: ContentContext, player: Player) : ContentM
 
     private fun sample(definition: RegionDefinitionEntry): DebugSample {
         val data = RegionReferenceData(definition.ref())
+        val color = definition.displayColor(definition.id)
+        if (definition.isCarried) return sampleInstances(definition, data, color)
         val registered = engine.registeredTracker(data, player)
         val tracker = registered ?: engine.query(data, player)
-        val color = definition.displayColor(definition.id)
         if (tracker == null) {
             return DebugSample(
                 name = definition.name,
@@ -173,6 +176,39 @@ class RegionDebugContentMode(context: ContentContext, player: Player) : ContentM
             )
         }
 
+        return sample(definition, tracker, color, registered != null, "")
+    }
+
+    private fun sampleInstances(
+        definition: RegionDefinitionEntry,
+        data: RegionReferenceData,
+        color: Color,
+    ): DebugSample {
+        val instances = engine.allInstances(data, player)
+        val nearest = instances.nearestTo(player.position, DistanceMode.FULL)?.first
+        if (nearest == null) {
+            return DebugSample(
+                name = definition.name,
+                color = color,
+                tracker = null,
+                transformResolved = true,
+                inside = false,
+                entered = false,
+                enterMissed = false,
+                membershipLine = "<gray>carriers: 0",
+                distanceLine = "<gray>This region has 0 carriers online.",
+            )
+        }
+        return sample(definition, nearest, color, true, "<gray>carriers: ${instances.size} · nearest: </gray>")
+    }
+
+    private fun sample(
+        definition: RegionDefinitionEntry,
+        tracker: RegionTracker,
+        color: Color,
+        registered: Boolean,
+        instancesPrefix: String,
+    ): DebugSample {
         val snapshot = tracker.debugSnapshot()
         val transform = snapshot.transform
         val hitbox = tracker.hitboxDistance(player)
@@ -180,7 +216,7 @@ class RegionDebugContentMode(context: ContentContext, player: Player) : ContentM
         val horizontal = tracker.signedDistance(player.position, DistanceMode.HORIZONTAL)
         val inside = hitbox != null && hitbox <= 0.0
         val entered = tracker.countsAsEntered(player)
-        val observed = registered != null && snapshot.enterExitHandlers > 0
+        val observed = registered && snapshot.enterExitHandlers > 0
         val enterMissed = observed && inside && !entered
 
         val membership = if (inside) "<green>inside</green>" else "<gray>outside</gray>"
@@ -199,7 +235,7 @@ class RegionDebugContentMode(context: ContentContext, player: Player) : ContentM
             inside = inside,
             entered = entered,
             enterMissed = enterMissed,
-            membershipLine = "$membership <gray>· $events",
+            membershipLine = "$instancesPrefix$membership <gray>· $events",
             distanceLine = "<gray>hitbox <white>${hitbox.formatted()}</white> <gray>· point <white>${point.formatted()}</white>" +
                     " <gray>· xz <white>${horizontal.formatted()}</white> <dark_gray>(negative = inside)",
         )

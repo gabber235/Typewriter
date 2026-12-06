@@ -19,13 +19,16 @@ import com.typewritermc.engine.paper.utils.msg
 import com.typewritermc.engine.paper.utils.sendMini
 import com.typewritermc.engine.paper.utils.toPosition
 import com.typewritermc.region.content.*
+import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.data.displayColor
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.flag.RegionFlagManager
 import com.typewritermc.region.flag.centerPosition
 import com.typewritermc.region.flag.flagReport
 import com.typewritermc.region.flag.standingReport
+import com.typewritermc.region.tracker.nearestTo
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import kotlinx.coroutines.*
 import org.bukkit.Location
@@ -226,7 +229,10 @@ private fun ExecutionContext<CommandSourceStack>.toggleVisualization(
         return
     }
     visualizer.show(target, definition, Duration.INFINITE, exclusive ?: exclusiveByDefault())
-    sender.msg("Showing the boundary of <blue>${definition.name}</blue>. Run the command again to stop.")
+    sender.msg(
+        "Showing the boundary of <blue>${definition.name}</blue>.${instanceNote(target, definition)} " +
+                "Run the command again to stop."
+    )
 }
 
 private fun ExecutionContext<CommandSourceStack>.startVisualization(
@@ -237,7 +243,19 @@ private fun ExecutionContext<CommandSourceStack>.startVisualization(
 ) {
     val visualizer = KoinJavaComponent.get<RegionVisualizer>(RegionVisualizer::class.java)
     visualizer.show(target, definition, duration, exclusive ?: exclusiveByDefault())
-    sender.msg("Showing the boundary of <blue>${definition.name}</blue> for ${duration.inWholeSeconds} seconds.")
+    sender.msg(
+        "Showing the boundary of <blue>${definition.name}</blue> for ${duration.inWholeSeconds} seconds." +
+                instanceNote(target, definition)
+    )
+}
+
+private fun instanceNote(target: Player, definition: RegionDefinitionEntry): String {
+    if (!definition.isCarried) return ""
+    val engine = KoinJavaComponent.get<RegionEngine>(RegionEngine::class.java)
+    val count = engine.allInstances(RegionReferenceData(definition.ref()), target).size
+    val carriers = if (count == 1) "1 player carries" else "$count players carry"
+    if (count == 0) return " $carriers it."
+    return " $carriers it, and the nearest copy is shown."
 }
 
 /**
@@ -284,10 +302,11 @@ class RegionVisualizer : Initializable, KoinComponent {
             val outline = RegionOutline(player)
             try {
                 while (deadline.hasNotPassedNow() && player.isOnline) {
-                    val tracker = if (editRegistry.isEditing(player.uniqueId, definition.id)) {
-                        null
-                    } else {
-                        engine.query(data, player)
+                    val tracker = when {
+                        editRegistry.isEditing(player.uniqueId, definition.id) -> null
+                        definition.isCarried ->
+                            engine.allInstances(data, player).nearestTo(player.location.toPosition(), DistanceMode.FULL)?.first
+                        else -> engine.query(data, player)
                     }
                     val transform = tracker?.lastTransform
                     Dispatchers.Sync.switchContext {
