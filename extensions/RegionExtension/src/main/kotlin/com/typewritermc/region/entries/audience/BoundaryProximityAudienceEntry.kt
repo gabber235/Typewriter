@@ -77,9 +77,9 @@ class BoundaryProximityAudienceFilter(
         tracked = player.uniqueId,
         distance = distance,
         distanceMode = distanceMode,
-        onEnterBand = { _, _, _ -> player.refresh(); false },
-        onLeaveBand = { _, _, _ -> player.refresh(); false },
+        onEnterBand = { _, _, _ -> membershipChanged(player, tracker, true); false },
+        onLeaveBand = { _, _, _ -> membershipChanged(player, tracker, false); false },
         // See InRegionAudienceFilter: a band the engine rolls back has to reach the filter too.
-        onResync = { _, _ -> player.refresh() },
+        onResync = { _, member -> membershipChanged(player, tracker, member) },
     )
 }
