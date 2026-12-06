@@ -140,6 +140,28 @@ val StepPolicyTest by testSuite {
         (ping < StepPolicy.STEP_BASE) shouldBe true
     }
 
+    test("a claimed player's join holds every tick, idle ones too, until its resume, whose delivery grants the ticks") {
+        var granted = 0
+        var now = 0L
+        val work = WorkLedger(ManualWatch())
+        val policy = stepPolicy({ granted++ }, clock = { now }, work = work)
+        policy.claim(listOf(claimed))
+        policy.tickEnded(10)
+        work.tickEnded(10)
+
+        policy.joined(claimed)
+        policy.joined(free)
+        now += 5_000_000_000L
+        policy.run()
+        val whileJoining = granted
+        policy.resume(listOf(claimed)) {}
+        policy.run()
+
+        whileJoining shouldBe 0
+        granted shouldBe 1
+        work.open() shouldBe listOf()
+    }
+
     test("a resume counts from the last tick that ended before its first player joined, not from when the delivery ended") {
         val back = mutableListOf<Int>()
         val policy = stepPolicy({})

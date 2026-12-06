@@ -84,6 +84,8 @@ final class StepPolicy {
     private final Set<UUID> claimed = new HashSet<>();
     // The last tick that ended before each player's latest join, until a resume counts from it.
     private final Map<UUID, Integer> joinedAfter = new HashMap<>();
+    // Each claimed player's rejoin, a stimulus counted from its join until its resume, once its client is in the world.
+    private final Map<UUID, WorkLedger.Entry> rejoining = new HashMap<>();
     /** Players whose window runs, from its first tick until the requirement stops it. */
     private final Set<UUID> stepping = new HashSet<>();
     private final List<Settling> settling = new ArrayList<>();
@@ -181,6 +183,10 @@ final class StepPolicy {
     void release(Collection<UUID> players) {
         claimed.removeAll(players);
         work.claimed(claimed);
+        for (UUID player : players) {
+            WorkLedger.Entry rejoin = rejoining.remove(player);
+            if (rejoin != null) rejoin.end();
+        }
         work.note("release", Set.copyOf(players));
         players.forEach(windows::remove);
         players.forEach(stepping::remove);
@@ -191,6 +197,8 @@ final class StepPolicy {
      * releases it, so work counted for it while it is away, a rejoin's included, still holds back ticks.
      */
     void lose(UUID player) {
+        WorkLedger.Entry rejoin = rejoining.remove(player);
+        if (rejoin != null) rejoin.end();
         windows.remove(player);
         stepping.remove(player);
         busy.remove(player);
@@ -233,22 +241,32 @@ final class StepPolicy {
     }
 
     /**
-     * [player] joined this Paper: what its join runs shows from the next tick on. Returns the ping that tells its
-     * client so, which dates what arrives until its first step ping.
+     * [player] joined this Paper: what its join runs shows from the next tick on. A claimed player's join, a rejoin,
+     * holds every tick until its resume. Returns the ping that tells its client so, which dates what arrives until its
+     * first step ping.
      */
     int joined(UUID player) {
         joinedAfter.put(player, lastEnded);
+        // A claimed player's rejoin is a stimulus: no tick runs, idle or for another attempt, until its client is in the
+        // world and its resume grants the ticks its own delivery needs.
+        if (claimed.contains(player)) {
+            WorkLedger.Entry previous = rejoining.put(player, work.stimulus(Set.of(player), "rejoin"));
+            if (previous != null) previous.end();
+        }
         return JOIN_BASE + lastEnded + 1;
     }
 
     /**
-     * [players] joined again, after a quit or a restart; [done] runs once each of their clients holds all Paper sent
-     * it, with the last tick that ended before the first of them joined, as a probe counts from the tick before it ran,
+     * [players] joined again, after a quit or a restart, and their clients are in the world: a rejoin's hold ends, and
+     * the delivery grants the ticks it needs, the step ping that starts each client stepping and its chunks. [done]
+     * runs once each of their clients holds all Paper sent it, with the last tick that ended before the first of them joined, as a probe counts from the tick before it ran,
      * so what their joins ran counts however many ticks the delivery took.
      */
     void resume(Collection<UUID> players, IntConsumer done) {
         int from = lastEnded;
         for (UUID player : players) {
+            WorkLedger.Entry rejoin = rejoining.remove(player);
+            if (rejoin != null) rejoin.end();
             Integer joined = joinedAfter.remove(player);
             if (joined != null) from = Math.min(from, joined);
         }

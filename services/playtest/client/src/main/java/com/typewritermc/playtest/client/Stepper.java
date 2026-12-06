@@ -77,7 +77,9 @@ final class Stepper {
      * frame in flight could read the real clock after the switch and lose part of the first step. Until
      * the player is in the world the client ignores step pings: a client that joins a Paper that steps
      * already, replacing a lost one, loads the world on its own clock, since a stepped client draws no
-     * frame of the loading screen.
+     * frame of the loading screen. The world counts as loaded once the join's loading packets arrived, before
+     * any chunk: a rejoin holds every tick until its client is in the world, and the first step ping after it,
+     * which its resume grants, starts the client stepping, so its chunks arrive on counted ticks.
      */
     static void onStepPing(int tick) {
         // What arrives after it belongs to the next tick, though the client still loads the world on its own clock.

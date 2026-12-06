@@ -963,6 +963,12 @@ internal class Pool(
     /** [client] is in the world of the Paper it is on. */
     private fun joined(client: Client) {
         act(client.on, client.on.rules.joined(client.player.name))
+        // A client that rejoined its attempt's Paper is in the world: Paper held every tick since the join, and the
+        // resume grants the ticks its delivery needs, the step ping that starts the client stepping and its chunks.
+        if (client.away is Away.Joining) {
+            val attempt = attemptHolding(client.player.name) ?: return
+            attempt.server.peer?.send(Message.createResume(attempt = attempt.id.value, players = listOf(client.player.uuid)))
+        }
     }
 
     /** [client] lost a Paper it was not told to leave; a drop off a Paper the pool already sent it away from is no news. */
@@ -1610,21 +1616,16 @@ internal class Pool(
         clientNamed(player)?.let { lost(it, cause, loss) }
     }
 
-    /** [client] steps with the Paper it is on; one that rejoined its attempt's Paper belongs to that attempt again there. */
+    /** [client] steps with the Paper it is on. */
     private fun ready(client: Client) {
         act(client.on, client.on.rules.ready(client.player.name))
         when (client.away) {
-            is Away.Joining -> {
-                val attempt = attemptHolding(client.player.name) ?: return
-                attempt.server.peer?.send(Message.createResume(attempt = attempt.id.value, players = listOf(client.player.uuid)))
-            }
-
             // Its attempt ended while it left an own Paper that stopped before it saw the leave.
             is Away.Leaving -> {
                 client.away = null
             }
 
-            Away.Gone, null -> {}
+            Away.Gone, is Away.Joining, null -> {}
         }
     }
 

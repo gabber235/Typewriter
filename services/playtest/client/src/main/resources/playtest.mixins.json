@@ -16,6 +16,7 @@
     "GuiTextRenderStateAccessor",
     "HudMixin",
     "LevelExtractorMixin",
+    "LevelLoadTrackerMixin",
     "LevelRendererInvoker",
     "LightmapRenderStateExtractorMixin",
     "MinecraftMixin",

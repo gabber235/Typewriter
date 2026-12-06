@@ -631,6 +631,15 @@ slices:
       source it opened fresh missed its first due tick (the game records showed the first interval tick one tick
       late whenever no tick source was open before). GAME-E6, on a Paper of its own, proves the next tick's event is
       seen; it was red in 4 of 4 attempts before the change. It lands with the event requirements of goal 9.
+      Lead decision (2026-12-06): a rejoin holds every tick it does not grant itself. A claimed player's join begins a
+      stimulus, rejoin, which holds every tick, idle ones and neighbours' windows too, until its resume; the pool sends
+      Resume once the client reports JOINED, in the world, instead of READY, and the resume delivery grants the step
+      ping that starts the client stepping and the ticks its chunks need, so the rejoin returns once the client holds
+      them. The client counts its level ready once the join's loading packets arrived (LevelLoadTrackerMixin), without
+      waiting for the chunk it stands in, which Paper sends only inside a tick. The client's loaded world signal so
+      moves to the join tick: a requirement cannot show a gap between a join and a loaded world.
+      Amend: game verification README 121 to 128 (the quit and rejoin paragraph: a rejoin holds every tick until its
+      client is in the world, and returns once it holds its chunks).
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
@@ -652,6 +661,10 @@ slices:
       - id: trigger-cycle-warning
         what: >
           Publishing should warn about a trigger cycle with no waiting entry, which runs until its settle hangs it.
+      - id: loading-screen-counted-tick
+        what: >
+          The playtest client closes its loading screen with a join's loading packets, so a requirement cannot show a
+          gap between a join and a loaded world; a loading screen that closes on a counted tick would let one.
       - id: hung-names-shared
         what: >
           The pool keeps a player's hung work as a set of names (Pool.kt hungEnded), so the end of work the 1 s
