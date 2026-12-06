@@ -98,20 +98,26 @@ class RegionBoundaryGroundParticleDisplay(
     private val animation: GroundLineAnimation,
     private val pattern: GroundLinePattern,
 ) : RegionBoundaryDisplay(region, area, entryId) {
-    private val nextEmissions = ConcurrentHashMap<UUID, Instant>()
+    private val nextEmissions = ConcurrentHashMap<ViewerInstance, Instant>()
     private val caches = GroundCachePool()
     private val startedAt: Instant = Instant.now()
 
     override fun onDisplayPlayerRemoved(player: Player) {
-        nextEmissions.remove(player.uniqueId)
+        nextEmissions.removeViewer(player.uniqueId)
         caches.forget(player.uniqueId)
+    }
+
+    override fun onInstanceRemoved(player: Player, tracker: RegionTracker) {
+        nextEmissions.remove(ViewerInstance(player.uniqueId, tracker))
+        caches.forget(player.uniqueId, tracker)
     }
 
     override fun renderForPlayer(player: Player, tracker: RegionTracker, transform: ResolvedTransform) {
         val now = Instant.now()
-        val next = nextEmissions[player.uniqueId]
+        val instance = ViewerInstance(player.uniqueId, tracker)
+        val next = nextEmissions[instance]
         if (next != null && now.isBefore(next)) return
-        nextEmissions[player.uniqueId] = now.plus(delay.get(player))
+        nextEmissions[instance] = now.plus(delay.get(player))
 
         val world = resolveBukkitWorld(transform.world.identifier) ?: return
         if (world.uid != player.world.uid) return

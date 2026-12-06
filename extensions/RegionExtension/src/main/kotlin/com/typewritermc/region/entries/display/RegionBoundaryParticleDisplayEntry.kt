@@ -86,17 +86,22 @@ class RegionBoundaryParticleDisplay(
     private val speed: Var<Double>,
     private val delay: Var<Duration>,
 ) : RegionBoundaryDisplay(region, area, entryId) {
-    private val nextEmissions = ConcurrentHashMap<UUID, Instant>()
+    private val nextEmissions = ConcurrentHashMap<ViewerInstance, Instant>()
 
     override fun onDisplayPlayerRemoved(player: Player) {
-        nextEmissions.remove(player.uniqueId)
+        nextEmissions.removeViewer(player.uniqueId)
+    }
+
+    override fun onInstanceRemoved(player: Player, tracker: RegionTracker) {
+        nextEmissions.remove(ViewerInstance(player.uniqueId, tracker))
     }
 
     override fun renderForPlayer(player: Player, tracker: RegionTracker, transform: ResolvedTransform) {
         val now = Instant.now()
-        val next = nextEmissions[player.uniqueId]
+        val instance = ViewerInstance(player.uniqueId, tracker)
+        val next = nextEmissions[instance]
         if (next != null && now.isBefore(next)) return
-        nextEmissions[player.uniqueId] = now.plus(delay.get(player))
+        nextEmissions[instance] = now.plus(delay.get(player))
 
         val window = nearWindow(player)
         val packetParticle = PacketParticle(SpigotConversionUtil.fromBukkitParticle(particle.get(player)))

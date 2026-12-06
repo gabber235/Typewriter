@@ -64,6 +64,9 @@ enum class BarrierMode {
  * ground and the nearest face is the floor or ceiling, the push is redirected toward the
  * nearest lateral exit, so they walk out through a wall instead of being pushed into the floor.
  *
+ * A carried region pushes from every instance that classifies the player. A carrier is not
+ * pushed by their own instance unless the region includes them.
+ *
  * Players inside a region content mode (editor, workspace or debugger) are left alone, so
  * the barrier cannot push the player editing it.
  *
@@ -159,8 +162,13 @@ class RegionBarrierDisplay(
         return velocity.add(push.mul(scale).toBukkitVector())
     }
 
-    private fun pushFor(player: Player): Vector? =
-        subscriptions[player.uniqueId]?.tracker?.let { pushFor(player, it) }
+    /**
+     * The pushes of every instance that classifies [player] added up, or `null` for none. A
+     * carrier gets none from their own instance unless the region includes them. Internal for the
+     * specs.
+     */
+    internal fun pushFor(player: Player): Vector? =
+        engine.instances(region, player).mapNotNull { pushFor(player, it) }.reduceOrNull { total, push -> total + push }
 
     /** The push [player] receives from [tracker], or `null` for no push. Internal for the specs. */
     internal fun pushFor(player: Player, tracker: RegionTracker): Vector? {

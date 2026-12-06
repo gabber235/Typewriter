@@ -69,13 +69,17 @@ class RegionBoundaryEntityDisplay(
     entryId: String?,
     private val entityDefinition: Ref<EntityDefinitionEntry>,
 ) : RegionBoundaryDisplay(region, area, entryId) {
-    private val boundaries = ConcurrentHashMap<UUID, PlayerBoundary>()
+    private val boundaries = ConcurrentHashMap<ViewerInstance, PlayerBoundary>()
 
     @Volatile
     private var disposed = false
 
     override fun onDisplayPlayerRemoved(player: Player) {
-        boundaries.remove(player.uniqueId)?.entities?.dispose()
+        boundaries.removeViewer(player.uniqueId).forEach { it.entities.dispose() }
+    }
+
+    override fun onInstanceRemoved(player: Player, tracker: RegionTracker) {
+        boundaries.remove(ViewerInstance(player.uniqueId, tracker))?.entities?.dispose()
     }
 
     override fun renderForPlayer(player: Player, tracker: RegionTracker, transform: ResolvedTransform) {
@@ -83,7 +87,7 @@ class RegionBoundaryEntityDisplay(
         // compute so a render in flight during teardown cannot install a boundary the sweep
         // has already walked past. Its entities would be fakes nobody owns and nobody can
         // despawn, since the display is out of the audience manager by then.
-        val state = boundaries.compute(player.uniqueId) { _, previous ->
+        val state = boundaries.compute(ViewerInstance(player.uniqueId, tracker)) { _, previous ->
             if (disposed) return@compute null
             if (previous != null && previous.entities.definition === definition) return@compute previous
             previous?.entities?.dispose()
