@@ -710,6 +710,10 @@ slices:
         what: >
           Design question: should a source open only where a book's audience could match a present player? An interval
           entry opens a tick source on every Paper whoever its book applies to.
+      - id: reports-pacing-unused
+        what: >
+          build-logic `reports` pacing option has no user: the engine Paper module dropped the only one, and deleting the
+          option touches build-logic, a build system change.
       - id: hung-names-shared
         what: >
           The pool keeps a player's hung work as a set of names (Pool.kt hungEnded), so the end of work the 1 s
