@@ -42,6 +42,7 @@ final class Stepper {
     private static boolean ackDue;
     private static int askedAfter = -1;
     private static final OncePerTick guiUpdate = new OncePerTick();
+    private static final PacketGate packets = new PacketGate();
 
     private Stepper() {}
 
@@ -90,6 +91,13 @@ final class Stepper {
             PlaytestClient.send(Message.READY.INSTANCE);
         }
         granted.add(tick);
+        // What Paper sent after this ping belongs to the next tick, whenever it arrives.
+        packets.stepPinged();
+    }
+
+    /** Whether the packets still queued wait for the tick of the step ping handled last ({@link PacketGate}). */
+    static boolean packetsHeld() {
+        return packets.holds();
     }
 
     /** Paper ran this client's join after tick {@code lastEnded} ended, and sent this before anything the join sends. */
@@ -116,6 +124,7 @@ final class Stepper {
         granted.clear();
         running = null;
         arrivals.left();
+        packets.left();
         lastRan = -1;
         perceiveDue = false;
         ackDue = false;
@@ -169,6 +178,7 @@ final class Stepper {
         if (running == null) return;
         lastRan = running;
         running = null;
+        packets.tickRan();
         perceiveDue = true;
         guiUpdate.ticked();
         Clips.ticked();

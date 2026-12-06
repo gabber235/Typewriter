@@ -23,6 +23,7 @@
     "MouseHandlerMixin",
     "MultiPlayerGameModeAccessor",
     "PacketProcessorMixin",
+    "PacketQueueMixin",
     "PingMixin",
     "SDLEventHandlerMixin",
     "SuggestionsListMixin",

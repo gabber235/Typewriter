@@ -590,6 +590,10 @@ slices:
       resource up in that publication, and a start whose entry it no longer holds runs no handler, never one against
       the publication it fired in. The game runs had shown a chain started before its content was removed reading a
       null message from the entry the event still carried.
+      Lead decision (2026-12-06): what Paper sends after step ping N never shows in the client's record of tick N.
+      The client's packet loop stops at a step ping until the client ran that ping's tick (PacketGate, through a
+      redirect of PacketProcessor's queue check); windows keep judging what a record perceived. A reply sent right
+      after a ping had shown a tick early whenever it arrived in the same packet pass as the ping.
       Lead decision (2026-12-06): every Paper of a game run records its counted work as JSON lines beside its log
       (logs/<paper>-work.jsonl, from -Dplaytest.work.records): each work's begin (running, scheduled or parked), end,
       failure and hang under one id, with the tick running then and the last tick that ended, each tick's start and
