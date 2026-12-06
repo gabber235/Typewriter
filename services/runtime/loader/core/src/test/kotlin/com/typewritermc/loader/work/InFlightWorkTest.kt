@@ -14,6 +14,14 @@ import kotlin.concurrent.thread
 
 /** A count of zero tells whoever drains the host's work that every item ended and every observer heard it. */
 val InFlightWorkTest by testSuite {
+    test("an item names its kind, so a report tells running, parked and stimulus work apart") {
+        val work = InFlightWork()
+
+        work.begin("chain join", null).toString() shouldBe "chain join for every subject (running)"
+        work.begin("chain join", null, WorkKind.Parked).toString() shouldBe "chain join for every subject (parked)"
+        work.begin("content apply", null, WorkKind.Stimulus).toString() shouldBe "content apply for every subject (stimulus)"
+    }
+
     test("an observer hears an item's end while the item still counts") {
         val work = InFlightWork()
         var countAtEnd = -1

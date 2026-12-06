@@ -161,7 +161,7 @@ class WorkItem internal constructor(
     }
 
     override fun toString(): String =
-        "$name for ${subjects ?: "every subject"}" + (if (kind == WorkKind.Parked) " (parked)" else "") + (runtime?.let { " in $it" } ?: "")
+        "$name for ${subjects ?: "every subject"} (${kind.name.lowercase()})" + (runtime?.let { " in $it" } ?: "")
 }
 
 /**

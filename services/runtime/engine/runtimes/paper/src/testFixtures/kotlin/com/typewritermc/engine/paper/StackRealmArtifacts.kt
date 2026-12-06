@@ -8,7 +8,7 @@ import com.typewritermc.loader.artifact.FileDigestBlobStore
 import com.typewritermc.loader.deployment.HostDeploymentProjectionCodec
 import com.typewritermc.loader.rollout.FileRolloutStateRepository
 import com.typewritermc.loader.rollout.RealmId
-import com.typewritermc.realm.realmProviderArtifacts
+import com.typewritermc.realm.testing.realmProviderArtifactsOf
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +41,7 @@ private suspend fun realmArtifacts(
             }.singleOrNull { projection -> projection.runtimes.any { it.placement == RuntimePlacement.REALM } }
             ?: error("the committed deployment of ${realm.value} at $root places its Realm on no single host")
     val digests = projection.runtimes.map { it.artifact.digest } + projection.extensions.map { it.artifact.digest }
-    return realmProviderArtifacts(
+    return realmProviderArtifactsOf(
         digests.map { digest -> blobs.pathFor(digest).let { path -> HostedArtifact(path, ImprintArchive.require(path)) } },
     )
 }

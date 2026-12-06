@@ -167,7 +167,7 @@ internal fun HostedArtifactPackage.realmProviderArtifacts(): List<GeneratedProvi
  * The generated provider artifacts a Realm loads from the physical [artifacts] of its deployment: each artifact once,
  * an extension restricted to its common part.
  */
-fun realmProviderArtifacts(artifacts: List<HostedArtifact<ImprintManifest>>): List<GeneratedProviderArtifact> {
+internal fun realmProviderArtifacts(artifacts: List<HostedArtifact<ImprintManifest>>): List<GeneratedProviderArtifact> {
     val physical = artifacts.distinctBy { it.path }
     val duplicateIdentities = physical.groupBy { it.manifest.id }.filterValues { entries -> entries.map { it.path }.distinct().size > 1 }
     require(duplicateIdentities.isEmpty()) {

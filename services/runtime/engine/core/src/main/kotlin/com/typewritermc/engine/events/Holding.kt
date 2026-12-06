@@ -50,7 +50,3 @@ fun Holding.holds(subject: Identity): Boolean =
         is Protagonist -> held.any { it.protagonist == subject }
         is Engine -> true
     }
-
-/** The subjects this engine holds now: each session it claims and each protagonist of one. */
-val Holding.subjects: Set<Identity>
-    get() = held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
