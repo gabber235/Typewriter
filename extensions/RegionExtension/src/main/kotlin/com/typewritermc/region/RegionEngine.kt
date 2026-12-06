@@ -24,9 +24,12 @@ import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefinition
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.buildShapeOrNull
+import com.typewritermc.region.data.carrierCycles
 import com.typewritermc.region.data.describeInLog
+import com.typewritermc.region.data.hasConstPlacement
 import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.data.isShared
+import com.typewritermc.region.data.regionReadBy
 import com.typewritermc.region.handler.LazyInsideQueryHandler
 import com.typewritermc.region.handler.RegionHandler
 import com.typewritermc.region.shape.Shape
@@ -136,6 +139,10 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     /** The definitions already named for having no usable shape, emptied on every publish. */
     private val reportedUnusable: MutableSet<RegionDefinition> = Sets.newConcurrentHashSet()
 
+    /** The ids of the carried definitions that are carried through each other, which get no instances. */
+    @Volatile
+    private var carrierCycleIds: Set<String> = emptySet()
+
     /**
      * The live instances of every carried definition the engine knows, one tracker per carrier.
      *
@@ -185,6 +192,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         reportedUnusable.clear()
         queryCache.clear()
         reportUnbuildableDefinitions()
+        reportCarriedDefinitions()
         firstPollPending = true
         dropCarriedSets()
         registerCarriedEntries()
@@ -248,6 +256,40 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     private fun reportUnbuildableDefinitions() {
         for (entry in Query.find<RegionDefinitionEntry>()) {
             if (entry.buildShapeOrNull()?.usable != true) reportUnusableShape(entry)
+        }
+    }
+
+    /**
+     * Names every carried named definition that cannot work as configured, and remembers the ones
+     * carried through each other, which get no instances.
+     */
+    private fun reportCarriedDefinitions() {
+        val entries = Query.find<RegionDefinitionEntry>().filter { it.isCarried }
+        val carriersOf = entries.associate { entry ->
+            val read = entry.carriers.get()?.let(::regionReadBy)
+            entry.id to read?.takeIf { it.isCarried }?.id
+        }
+        carrierCycleIds = carrierCycles(carriersOf)
+        for (entry in entries) {
+            if (entry.carriers.get() == null) {
+                logger.warning(
+                    "The Carriers field of region '${entry.name}' references a missing audience. " +
+                            "Select an existing audience."
+                )
+            }
+            if (entry.hasConstPlacement) {
+                logger.warning(
+                    "Region '${entry.name}' is carried and has a fixed origin, so each carrier's copy sits at " +
+                            "the same spot. Set its Origin field to a position variable."
+                )
+            }
+            if (entry.id in carrierCycleIds) {
+                logger.warning(
+                    "Region '${entry.name}' takes its carriers from the players inside a carried region whose " +
+                            "own carriers depend on '${entry.name}'. Set the Carriers field of one of them to " +
+                            "another audience."
+                )
+            }
         }
     }
 
@@ -636,13 +678,15 @@ class RegionEngine : Initializable, Listener, KoinComponent {
 
     /**
      * The instance set of a carried [definition], which becomes known to the engine here the
-     * first time it is named. `null` when its fields do not describe a valid shape.
+     * first time it is named. `null` when its fields do not describe a valid shape, or when it is
+     * carried through a cycle of carried regions.
      *
      * A definition that becomes known gets its carriers at once, without waiting for the poll,
      * so the first read of a region already answers with its instances.
      */
     private fun carriedSet(definition: RegionDefinition): CarriedSet? {
         carried[definition]?.let { return it }
+        if (definition is RegionDefinitionEntry && definition.id in carrierCycleIds) return null
         val shape = definition.buildShapeOrNull()
         if (shape?.usable != true) reportUnusableShape(definition)
         if (shape == null) return null
