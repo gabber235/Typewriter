@@ -195,16 +195,14 @@ enum Message(85020001) {
     failure: string?;
   };
   // Paper to pool: the Typewriter engine on this Paper runs the publication `publication` now, sent once
-  // for each publication it applies.
-  applied: struct {
-    publication: string;
-  };
+  // for each publication it applies. It applied it after tick `tick` ended, so it runs from the next tick on.
+  applied: AppliedPublication;
   // Pool to session: the Typewriter engine on the Paper of the attempt of `submission` runs the
-  // publication `publication` now. The pool sends each publication the Paper reports to every attempt
+  // publication `applied` now. The pool sends each publication the Paper reports to every attempt
   // leased on it; the lease names the one it ran when the attempt began.
   publication_applied: struct {
     submission: int64;
-    publication: string;
+    applied: AppliedPublication;
   };
   // Pool to Paper: from now on a tick runs only when the step policy grants it.
   stepping;
@@ -300,11 +298,18 @@ struct Lease(85020007) {
   players: [Player];
   region: Region;
   paper: string;
-  applied: string?;
+  applied: AppliedPublication?;
+}
+
+// The Typewriter engine on a Paper applied `publication` after that Paper's tick `tick` ended, so the
+// publication runs from the next tick on: a content step's mark.
+struct AppliedPublication(85020008) {
+  publication: string;
+  tick: int32;
 }
 
 // One player a lease hands to an attempt.
-struct Player(85020008) {
+struct Player(85020009) {
   name: string;
   uuid: string;
 }
@@ -312,7 +317,7 @@ struct Player(85020008) {
 // An attempt's own part of the world: the blocks within half the region spacing of `x`, `z` across the
 // ground, at every height. No other attempt of the pool ever uses it, and regions lie a spacing apart,
 // so nothing one attempt places, spawns or plays reaches another.
-struct Region(85020009) {
+struct Region(85020010) {
   x: int32;
   z: int32;
 }
@@ -322,7 +327,7 @@ struct Region(85020009) {
 // kind of thing it was: claim, wipe, probe, input, window or settle. `folder` holds the attempt's evidence,
 // relative to the run file's folder, or is empty when it left none; `artifacts` are the frames and clips
 // it wrote there, relative to `folder`.
-struct Result(85020010) {
+struct Result(85020011) {
   submission: int64;
   duration_millis: int64;
   failure: string?;
@@ -335,13 +340,13 @@ struct Result(85020010) {
 
 // A session's request to the game, which a `Reply` answers under the same id. The pool hands it on under
 // a pool wide id and hands the reply back under the session's own.
-struct Request(85020011) {
+struct Request(85020012) {
   id: int64;
   ask: Ask;
 }
 
 // What a request asks, by who answers it.
-enum Ask(85020012) {
+enum Ask(85020013) {
   paper: PaperAsk;
   // The client of `player` answers.
   client: struct {
@@ -351,7 +356,7 @@ enum Ask(85020012) {
 }
 
 // A request Paper answers.
-enum PaperAsk(85020013) {
+enum PaperAsk(85020014) {
   probe: Probe;
   // Which kinds of state `player` still carries a mark of. Paper answers with `marks`. Only the
   // framework's own test kit asks, for kinds no player can see.
@@ -385,13 +390,13 @@ enum PaperAsk(85020013) {
 // Run `action` between ticks. An action on a player runs for each of `players`; an action on the world
 // runs once, in the region of their attempt. Paper answers with `probe_done` once the client of each of
 // `players` holds what it caused.
-struct Probe(85020014) {
+struct Probe(85020015) {
   players: [string];
   action: ProbeAction;
 }
 
 // A request a player's client answers.
-enum ClientTask(85020015) {
+enum ClientTask(85020016) {
   // What a person does with the keyboard and mouse, as window input the client sends to its own window.
   // The steps run in order on the client's ticks; the client answers with `input_done` once the last one
   // ran.
@@ -414,12 +419,12 @@ enum ClientTask(85020015) {
 }
 
 // The answer to the session's request `request`.
-struct Reply(85020016) {
+struct Reply(85020017) {
   request: int64;
   answer: Answer;
 }
 
-enum Answer(85020017) {
+enum Answer(85020018) {
   // The attempt's Paper booted again after its kill and every player's client is back and holds what Paper
   // sends it, from after `tick` of the new Paper on.
   restarted: struct {
@@ -477,7 +482,7 @@ enum Answer(85020017) {
 }
 
 // What happened to the player of name `player`.
-struct PlayerEvent(85020018) {
+struct PlayerEvent(85020019) {
   player: string;
   happened: enum {
     // Paper to session: the player's work `work`, which began after tick `began_after`, outlasted
@@ -528,7 +533,7 @@ struct PlayerEvent(85020018) {
 
 // Why a player's client was lost: `cause` names it, `detail` says what happened, for a person to read,
 // and `log` is the lost client's log.
-struct ClientLoss(85020019) {
+struct ClientLoss(85020020) {
   cause: LossCause;
   detail: string;
   log: string;
@@ -536,7 +541,7 @@ struct ClientLoss(85020019) {
 
 // Why an attempt's own Paper was lost: `cause` names it, `detail` says what happened, for a person to
 // read, as whether it booted, and `log` is the Paper's log in the run's logs.
-struct PaperLoss(85020020) {
+struct PaperLoss(85020021) {
   cause: LossCause;
   detail: string;
   log: string;
@@ -545,7 +550,7 @@ struct PaperLoss(85020020) {
 // A kind of per player state an attempt can leave behind for the next attempt on the same player. Paper's
 // wipe clears the vanilla and Paper kinds; each plugin resets the kinds it owns when Paper wipes a player,
 // here the framework's own Paper plugin.
-enum StateKind(85020021) {
+enum StateKind(85020022) {
   // Teams on the main scoreboard the player belongs to, and its scores.
   scoreboard;
   // Items in the player's ender chest.
@@ -639,7 +644,7 @@ enum StateKind(85020021) {
 
 // What a probe does on Paper. Names of items, blocks and entity types are Minecraft ids such as
 // `minecraft:stick`.
-enum ProbeAction(85020022) {
+enum ProbeAction(85020023) {
   // It runs for each player of its probe.
   on_player: PlayerAction;
   // It runs once, in the world of its probe's players.
@@ -647,7 +652,7 @@ enum ProbeAction(85020022) {
 }
 
 // A probe action on a player.
-enum PlayerAction(85020023) {
+enum PlayerAction(85020024) {
   // Paper sends `text` to the player as a chat line.
   chat: struct {
     text: string;
@@ -725,7 +730,7 @@ enum PlayerAction(85020023) {
 }
 
 // A player's game mode, as Minecraft names it.
-enum GameMode(85020024) {
+enum GameMode(85020025) {
   survival;
   creative;
   adventure;
@@ -733,7 +738,7 @@ enum GameMode(85020024) {
 }
 
 // A probe action on the world.
-enum WorldAction(85020025) {
+enum WorldAction(85020026) {
   // Every block from `from` to `to`, both included, becomes `block`, a block state such as
   // `minecraft:oak_leaves[persistent=true]`.
   fill: struct {
@@ -769,7 +774,7 @@ enum WorldAction(85020025) {
 }
 
 // One step of an input.
-enum InputStep(85020026) {
+enum InputStep(85020027) {
   // Presses (`down`) or releases a key.
   key: struct {
     key: KeyboardKey;
@@ -817,7 +822,7 @@ enum InputStep(85020026) {
 }
 
 // The keys a requirement may press, as the default key bindings name them.
-enum KeyboardKey(85020027) {
+enum KeyboardKey(85020028) {
   w;
   a;
   s;
@@ -844,7 +849,7 @@ enum KeyboardKey(85020027) {
 }
 
 // A block position in the world.
-struct BlockPos(85020028) {
+struct BlockPos(85020029) {
   x: int32;
   y: int32;
   z: int32;
@@ -858,7 +863,7 @@ struct BlockPos(85020028) {
 // included. A frame draws `partial` of the way from the tick before to `tick`: 1 at the end of the tick, where
 // every record of a gated attempt is perceived, less for a frame a clip draws between two ticks, which
 // shows the clip and judges nothing. `frame` is that frame's number in the clip, or -1 outside one.
-struct Perception(85020029) {
+struct Perception(85020030) {
   tick: int32;
   partial: float32;
   frame: int32;
@@ -872,20 +877,20 @@ struct Perception(85020029) {
 }
 
 // One legible run of text and the game element that drew it, for example `chat`.
-struct Text(85020030) {
+struct Text(85020031) {
   element: string;
   text: string;
 }
 
 // A chat line and the tick in which it arrived.
-struct ChatLine(85020031) {
+struct ChatLine(85020032) {
   tick: int32;
   text: string;
 }
 
 // The view a frame was drawn from: the eye's position, yaw and pitch in degrees, the vertical field of
 // view in degrees, and whether the spyglass overlay covers it.
-struct Camera(85020032) {
+struct Camera(85020033) {
   x: float64;
   y: float64;
   z: float64;
@@ -898,7 +903,7 @@ struct Camera(85020032) {
 // An item the GUI draws: `element` is `hotbar` (slot 0 to 8, `selected` for the one the selection frame
 // marks), `offhand`, `carried` (on the pointer) or `screen` (a slot of the open screen, numbered by the
 // screen), or `other` with slot -1; `item` is its id.
-struct Item(85020033) {
+struct Item(85020034) {
   element: string;
   slot: int32;
   selected: bool;
@@ -909,7 +914,7 @@ struct Item(85020033) {
 // A watched block: its block id, whether the player perceives it as it is (its section is compiled since
 // the block last changed, visible and inside the view), and the tick it last changed since the attempt's
 // reset, or -1.
-struct Block(85020034) {
+struct Block(85020035) {
   at: BlockPos;
   block: string;
   seen: bool;
@@ -920,7 +925,7 @@ struct Block(85020034) {
 // above it, or null, and the share of the frame it owns, from 0 to 1: the pixels that differ when the
 // frame is drawn without it, over all of the frame's pixels. `share` is null in a frame the client drew
 // as any client does, before it steps.
-struct Entity(85020035) {
+struct Entity(85020036) {
   uuid: string;
   hurt: bool;
   name: string?;
@@ -931,14 +936,14 @@ struct Entity(85020035) {
 // with them: from now on every record also carries these blocks and entities, which a probe puts in front
 // of the player. Paper sends it ahead of the packets that show them, so the client handles it first. A
 // reset ends every watch.
-struct Watch(85020036) {
+struct Watch(85020037) {
   blocks: [BlockPos];
   entities: [string];
 }
 
 // Client to Paper, on the game connection itself: the client ran and perceived server tick `tick`; `busy`
 // while an input waits to start or runs and needs further ticks, so Paper keeps stepping.
-struct StepAck(85020037) {
+struct StepAck(85020038) {
   tick: int32;
   busy: bool;
 }

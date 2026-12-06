@@ -33,6 +33,18 @@ interface WrittenContent {
 }
 
 /**
+ * Content an attempt wrote, as its body sees it: each change or removal returns once it runs on the attempt's Paper, with
+ * the tick it went live after, which starts the windows after it as any stimulus does.
+ */
+interface LiveContent {
+    /** Writes the content's changed form; the mark is the tick after which the change runs. */
+    suspend fun change(): Mark
+
+    /** Removes the content; the mark is the tick after which the removal runs, the first removal's when removed again. */
+    suspend fun remove(): Mark
+}
+
+/**
  * Says which publication runs content as it was last written: the publication the system under test selects now,
  * which carries every change saved before it. Content runs on an attempt's Paper once the Typewriter engine there
  * applies it.

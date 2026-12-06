@@ -21,14 +21,15 @@ enum class Button(
 /**
  * What a requirement's body sees during one attempt: its leased [players], the Paper [probe], the
  * players' hands, and [within] for every check. Every window counts from the last stimulus: a probe
- * call, or an input from the tick it reached the client. Every position counts from the middle of the
+ * call, an input from the tick it reached the client, or content going live, written before the body
+ * ([live], the last written) or changed or removed in it, from the tick after which the engine applied it. Every position counts from the middle of the
  * attempt's region, where the players stand when the body starts: `BlockPos(0, 101, 2)` is two blocks
  * south of it, whichever part of the world the region lies in.
  */
 class RequirementScope internal constructor(
     internal val attempt: Attempt,
-    /** The content the attempt wrote before its body, in the order the requirement declared it. */
-    val content: List<WrittenContent>,
+    written: List<LiveContent>,
+    live: Mark? = null,
 ) {
     /** The players the attempt claimed, in a fixed order: `val (member, partner, outsider) = players`. */
     val players: List<GamePlayer> = attempt.players
@@ -36,7 +37,20 @@ class RequirementScope internal constructor(
     /** The attempt's only player, for requirements that lease one. */
     val player: GamePlayer get() = players.single()
 
-    private var anchor: Mark? = null
+    private var anchor: Mark? = live
+
+    /**
+     * The content the attempt wrote before its body, in the order the requirement declared it. Each change or removal
+     * is a stimulus: the windows after it count from the tick it went live after.
+     */
+    val content: List<LiveContent> =
+        written.map { each ->
+            object : LiveContent {
+                override suspend fun change(): Mark = each.change().also { anchor = it }
+
+                override suspend fun remove(): Mark = each.remove().also { anchor = it }
+            }
+        }
 
     /** Arrangements and stimuli that run inside Paper, between ticks. */
     val probe: Probe = Probe(attempt) { anchor = it }

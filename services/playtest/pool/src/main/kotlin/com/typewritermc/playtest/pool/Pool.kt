@@ -11,6 +11,7 @@ import skirout.harness.v1.test_run.MemoryKill
 import skirout.harness.v1.test_run.PartKind
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.wire.Answer
+import skirout.harness.v1.wire.AppliedPublication
 import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.ClientLoss
 import skirout.harness.v1.wire.Lease
@@ -794,7 +795,7 @@ internal class Pool(
             }
 
             is Message.AppliedWrapper -> {
-                applied(server, message.value.publication)
+                applied(server, message.value)
             }
 
             else -> {
@@ -848,16 +849,16 @@ internal class Pool(
     }
 
     /**
-     * The Typewriter engine on [server] runs [publication] now: every attempt leased on it hears it, and a lease
-     * that begins later names it.
+     * The Typewriter engine on [server] runs the publication [applied] names now, applied after the tick it names:
+     * every attempt leased on it hears it, and a lease that begins later names it.
      */
     private fun applied(
         server: Server,
-        publication: String,
+        applied: AppliedPublication,
     ) {
-        server.applied = publication
+        server.applied = applied
         attempts.all.filter { it.server === server && it.started }.forEach { attempt ->
-            attempt.session.send(Message.createPublicationApplied(submission = attempt.submit.submission, publication = publication))
+            attempt.session.send(Message.createPublicationApplied(submission = attempt.submit.submission, applied = applied))
         }
     }
 

@@ -113,7 +113,13 @@ internal class AttemptLease(
     val players: List<GamePlayer>,
     val region: Region,
     val paper: String,
-    val applied: String? = null,
+    val applied: AppliedPublication? = null,
+)
+
+/** The Typewriter engine on a Paper applied [publication] after its tick [tick] ended, so it runs from the next tick on. */
+internal data class AppliedPublication(
+    val publication: String,
+    val tick: Int,
 )
 
 /**
@@ -137,11 +143,14 @@ internal class Attempt(
     private val appliedNow = MutableStateFlow(lease.applied)
 
     /** The publication the Typewriter engine on this attempt's Paper runs now, as the pool last told; null before its first. */
-    val applied: StateFlow<String?> = appliedNow.asStateFlow()
+    val applied: StateFlow<AppliedPublication?> = appliedNow.asStateFlow()
 
-    /** The Typewriter engine on this attempt's Paper runs [publication] now. */
-    fun applied(publication: String) {
-        appliedNow.value = publication
+    /** The Typewriter engine on this attempt's Paper applied [publication] after its tick [tick] ended. */
+    fun applied(
+        publication: String,
+        tick: Int,
+    ) {
+        appliedNow.value = AppliedPublication(publication, tick)
     }
 
     /** One event of a leased player's stream. */
@@ -245,12 +254,13 @@ internal class Attempt(
         val written = mutableListOf<RunningContent>()
         val failure =
             caught {
+                var live: Mark? = null
                 for (each in content) {
                     val wrote = each.write(players)
                     written += RunningContent(each, wrote)
-                    running(each)
+                    live = running(each)
                 }
-                RequirementScope(this, written).body()
+                RequirementScope(this, written, live).body()
                 bodyEnded(proved)
             }
         val removals =
@@ -263,12 +273,13 @@ internal class Attempt(
     }
 
     /**
-     * Returns once [content], as last written, runs on the attempt's Paper. Its write already happened, so only the
-     * engine's apply remains: the players' ticks wait for the fact of it from now on, and the attempt reports the fact
-     * once the Typewriter engine on its Paper applies the publication the content's liveness selects now, asked
-     * again at each publication the engine applies, since a later one may carry the change meanwhile.
+     * Returns once [content], as last written, runs on the attempt's Paper, with the tick it went live after. Its
+     * write already happened, so only the engine's apply remains: the players' ticks wait for the fact of it from now
+     * on, and the attempt reports the fact once the Typewriter engine on its Paper applies the publication the
+     * content's liveness selects now, asked again at each publication the engine applies, since a later one may carry
+     * the change meanwhile.
      */
-    private suspend fun running(content: AttemptContent) {
+    private suspend fun running(content: AttemptContent): Mark {
         val fact = "content ${content.key} runs for ${players.joinToString { it.name }}"
         expect(fact)
         var selected: String? = null
@@ -276,30 +287,33 @@ internal class Attempt(
             withTimeoutOrNull(CONTENT_RUNS_WITHIN) {
                 applied.first {
                     it != null &&
-                        it == content.liveness.selected().also { now -> selected = now }
+                        it.publication == content.liveness.selected().also { now -> selected = now }
                 }
             }
-        checkNotNull(ran) { "$paper still runs publication ${applied.value}, not the selected $selected, after $CONTENT_RUNS_WITHIN" }
+        checkNotNull(ran) {
+            "$paper still runs publication ${applied.value?.publication}, not the selected $selected, after $CONTENT_RUNS_WITHIN"
+        }
         report(fact)
+        ran(ran.tick)
+        return Mark(ran.tick)
     }
 
     /** Content the attempt wrote, whose changes and removal a body makes run on the attempt's Paper before it goes on. */
     private inner class RunningContent(
         private val content: AttemptContent,
         private val written: WrittenContent,
-    ) : WrittenContent {
-        private var removed = false
+    ) : LiveContent {
+        private var removed: Mark? = null
 
-        override suspend fun change() {
+        override suspend fun change(): Mark {
             written.change()
-            running(content)
+            return running(content)
         }
 
-        override suspend fun remove() {
-            if (removed) return
+        override suspend fun remove(): Mark {
+            removed?.let { return it }
             written.remove()
-            removed = true
-            running(content)
+            return running(content).also { removed = it }
         }
     }
 

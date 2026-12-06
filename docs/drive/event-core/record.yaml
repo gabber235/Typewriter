@@ -616,6 +616,15 @@ slices:
       delivery begins a named stimulus, content notice, for no subject (every claimed player) as each notice
       arrives, and ends it once the fetch and apply it led to are done, so the apply is counted from receipt and
       the work records show that moment.
+      Maintainer decision (2026-12-06): content marks a window start. Each publication the engine applies reaches
+      the pool with the last tick that ended before (the wire's new AppliedPublication { publication; tick; }, on
+      applied, publication_applied and the lease), and content going live is a stimulus: content written before the
+      body starts the first window, and LiveContent.change() and remove() answer the tick the content went live
+      after, like Resumed.tick, so the windows after them, an interval's beats included, count from it.
+      Amend: game verification README 111 to 113 (a stimulus includes content going live), 121 to 124 (the
+      rejoin's mark among the window starts), 303 to 305 (the restart's mark among them), 638 to 639 (a window
+      counts from the last player action, probe call or content step), and the content step docs in Content.kt's
+      WrittenContent, which the attempt's LiveContent now fronts.
       Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
       the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
       A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without

@@ -586,7 +586,10 @@ internal class PoolSession private constructor(
 
             is Message.PublicationAppliedWrapper -> {
                 val applied = message.value
-                attempts.values.firstOrNull { it.submission.value == applied.submission }?.applied(applied.publication)
+                attempts.values.firstOrNull { it.submission.value == applied.submission }?.applied(
+                    applied.applied.publication,
+                    applied.applied.tick,
+                )
             }
 
             else -> {
@@ -666,7 +669,7 @@ internal class PoolSession private constructor(
                     lease.players.map { GamePlayer(it.name, UUID.fromString(it.uuid)) },
                     lease.region,
                     lease.paper,
-                    lease.applied,
+                    lease.applied?.let { AppliedPublication(it.publication, it.tick) },
                 ),
                 leasing.requirementCode,
                 leasing.restartsPaper,

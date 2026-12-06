@@ -286,6 +286,11 @@ final class WorkLedger {
      * them, such as a rejoin until its client steps again or a content apply until the engine runs it. It holds the
      * next tick to start as running work does, but hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
      */
+    /** The last tick that ended, or -1 before the first. */
+    synchronized int lastEnded() {
+        return lastEnded;
+    }
+
     synchronized Entry stimulus(Set<UUID> players, String name) {
         return record(Record.Kind.STIMULUS, count(players, name, nextToStart(), STIMULUS_HUNG_NANOS, Limit.STIMULUS));
     }
