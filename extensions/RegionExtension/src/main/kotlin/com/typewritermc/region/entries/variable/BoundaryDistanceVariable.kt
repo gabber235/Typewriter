@@ -17,6 +17,7 @@ import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
+import com.typewritermc.region.tracker.nearestTo
 import org.koin.java.KoinJavaComponent
 
 @Entry("region_boundary_distance_variable", "Signed distance from a region boundary (Double)", Colors.GREEN, "mdi:ruler")
@@ -26,6 +27,9 @@ import org.koin.java.KoinJavaComponent
  * Full precision counterpart of `BoundaryDistanceFact`. Returns a `Double`: negative
  * inside, positive outside, zero on the boundary. Use this in `Var<Double>` slots where
  * the centimeter scaled fact loses precision.
+ *
+ * For a carried region the value is the distance to the nearest instance, and zero when the
+ * player has no instance to measure against.
  *
  * A region that cannot be measured at all reads as zero, the same as standing exactly on the
  * boundary. That happens when the region entry is missing, when its placement variable does
@@ -45,8 +49,8 @@ class BoundaryDistanceVariable(
         val data = context.getData<BoundaryDistanceVariableData>()
             ?: throw ContextDataNotFoundException(context.klass, context.data)
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
-        val tracker = engine.query(data.region, player)
-        val distance: Double = tracker?.signedDistance(player.position, data.distanceMode) ?: 0.0
+        val nearest = engine.instances(data.region, player).nearestTo(player.position, data.distanceMode)
+        val distance: Double = nearest?.second ?: 0.0
         return context.safeCast(distance)
             ?: throw IllegalStateException("Could not cast Double to ${context.klass}")
     }

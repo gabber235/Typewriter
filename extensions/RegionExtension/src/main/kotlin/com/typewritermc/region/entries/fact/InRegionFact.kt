@@ -13,6 +13,7 @@ import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
+import com.typewritermc.region.tracker.insideAnyInstance
 import org.bukkit.entity.Player
 import org.koin.java.KoinJavaComponent
 
@@ -23,6 +24,9 @@ import org.koin.java.KoinJavaComponent
  * same rule the enter and leave events use. Region membership is a fact rather than a
  * custom criteria type because Typewriter's
  * [com.typewritermc.engine.paper.entry.Criteria] compares a fact against an Int.
+ *
+ * For a carried region the value is `1` when the player is inside any instance other than
+ * their own, so a carrier reads `0` inside their own region unless it includes its carrier.
  *
  * The value is read from the world for the asking player, so a `Group` does not change it.
  * A group shares one stored value between its members; there is nothing stored here to share,
@@ -47,8 +51,7 @@ class InRegionFact(
 
     override fun readSinglePlayer(player: Player): FactData {
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
-        val tracker = engine.query(region, player) ?: return FactData(0)
-        val value = if (tracker.isInside(player)) 1 else 0
+        val value = if (insideAnyInstance(engine, region, player)) 1 else 0
         return FactData(value)
     }
 }

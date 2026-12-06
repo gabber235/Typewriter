@@ -10,6 +10,7 @@ import com.typewritermc.engine.paper.entry.entries.GroupId
 import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.RegionReferenceData
+import com.typewritermc.region.tracker.insideAnyInstance
 import org.bukkit.entity.Player
 import org.koin.java.KoinJavaComponent
 
@@ -18,6 +19,8 @@ import org.koin.java.KoinJavaComponent
  * Groups players by the region they are currently inside, so facts using this group are
  * shared by everyone in the same region. A player counts as inside as soon as any part of
  * their body overlaps the region.
+ *
+ * For a carried region a player is in the group when inside any instance other than their own.
  *
  * Membership is answered from where the player stands at the moment the fact is read, with
  * none of the boundary inset the enter and leave events use. Somebody standing exactly on the
@@ -43,8 +46,7 @@ class RegionGroupEntry(
     override fun groupId(player: Player): GroupId? {
         val engine: RegionEngine = KoinJavaComponent.get(RegionEngine::class.java)
         for (definition in definitions) {
-            val tracker = engine.query(RegionReferenceData(definition), player) ?: continue
-            if (tracker.isInside(player)) return GroupId(definition.id)
+            if (insideAnyInstance(engine, RegionReferenceData(definition), player)) return GroupId(definition.id)
         }
         return null
     }
