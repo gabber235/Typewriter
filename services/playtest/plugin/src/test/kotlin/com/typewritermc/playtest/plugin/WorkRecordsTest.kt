@@ -9,9 +9,6 @@ import java.util.UUID
 val WorkRecordsTest by testSuite {
     val player = UUID.fromString("00000000-0000-0000-0000-000000000001")
 
-    /** What each record says of its work and its tick, without its id and its moment. */
-    fun WorkLedger.Record.said() = listOf(kind, name, players, running, lastEnded)
-
     test("work begun between ticks and ended in the next tick records both ticks, under one id") {
         val records = mutableListOf<WorkLedger.Record>()
         val work = WorkLedger(ManualWatch())
@@ -22,7 +19,7 @@ val WorkRecordsTest by testSuite {
         work.tickStarted(11)
         chat.end()
 
-        records.map { it.said() } shouldContainExactly
+        records.map { listOf(it.kind, it.name, it.players, it.running, it.lastEnded) } shouldContainExactly
             listOf(
                 listOf(Kind.TICK_END, "", null, -1, 10),
                 listOf(Kind.BEGIN, "chat", setOf(player), -1, 10),
@@ -66,6 +63,7 @@ val WorkRecordsTest by testSuite {
 
         work.note("applied publication p-2", null)
 
-        records.last().said() shouldBe listOf(Kind.NOTE, "applied publication p-2", null, 11, 10)
+        records.last().let { listOf(it.kind, it.name, it.players, it.running, it.lastEnded) } shouldBe
+            listOf(Kind.NOTE, "applied publication p-2", null, 11, 10)
     }
 }
