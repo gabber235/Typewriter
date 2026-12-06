@@ -724,7 +724,7 @@ slices:
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
     tests: [cargo xtask check docs]
-    status: todo
+    status: done
 
 next: >
   Wave 1 is merged (graph-values, lease-feeds, events-sdk). Wave 2: coverage-and-plugins and engine-events (which
