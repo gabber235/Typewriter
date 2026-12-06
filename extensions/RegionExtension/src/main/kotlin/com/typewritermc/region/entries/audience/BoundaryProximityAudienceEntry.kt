@@ -14,6 +14,7 @@ import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.handler.ProximityHandler
 import com.typewritermc.region.handler.RegionHandler
+import com.typewritermc.region.tracker.RegionTracker
 import kotlin.math.abs
 import org.bukkit.entity.Player
 
@@ -64,19 +65,21 @@ class BoundaryProximityAudienceFilter(
     private val distanceMode: DistanceMode,
 ) : RegionAudienceFilter(ref, region) {
     override fun filter(player: Player): Boolean {
-        val tracker = engine.query(region, player) ?: return false
-        val signed = tracker.signedDistance(player.position, distanceMode) ?: return false
-        return abs(signed) <= distance.get(player)
+        val band = distance.get(player)
+        return engine.instances(region, player).any { tracker ->
+            val signed = tracker.signedDistance(player.position, distanceMode) ?: return@any false
+            abs(signed) <= band
+        }
     }
 
-    override fun createHandler(player: Player): RegionHandler = ProximityHandler(
+    override fun createHandler(player: Player, tracker: RegionTracker): RegionHandler = ProximityHandler(
         owner = this,
         tracked = player.uniqueId,
         distance = distance,
         distanceMode = distanceMode,
-        onEnterBand = { _, _, _ -> player.updateFilter(true); false },
-        onLeaveBand = { _, _, _ -> player.updateFilter(false); false },
+        onEnterBand = { _, _, _ -> player.refresh(); false },
+        onLeaveBand = { _, _, _ -> player.refresh(); false },
         // See InRegionAudienceFilter: a band the engine rolls back has to reach the filter too.
-        onResync = { _, member -> player.updateFilter(member) },
+        onResync = { _, _ -> player.refresh() },
     )
 }
