@@ -22,7 +22,8 @@ const val MAX_INDEXED_CHUNKS = 1024L
  * One region that carries flags, resolved once at load.
  *
  * [tracker] and [aabb] are `null` for a variable placement region: it exists only per viewer and
- * moves, so it cannot be resolved or indexed ahead of time.
+ * moves, so it cannot be resolved or indexed ahead of time. A [carried] region has no tracker of
+ * its own either; its instances are looked up in the engine.
  *
  * [order] is the region's position once the definitions are sorted by entry id. It breaks ties
  * between equal priorities, and the region later in that order wins. Page files are read in an
@@ -35,6 +36,7 @@ internal class FlaggedRegion(
     val modifiers: Map<KClass<out RegionModifierEntry>, RegionModifierEntry>,
     val tracker: RegionTracker?,
     val aabb: WorldAabb?,
+    val carried: Boolean,
 )
 
 /** A flag, and the region whose priority won it the decision. */
@@ -56,6 +58,10 @@ data class FlagDecision<M : RegionModifierEntry>(
  * entries, so it goes into a bucket that is scanned instead. A handful of huge regions cost a
  * handful of AABB tests; the ten thousand normal ones stay a hash lookup.
  *
+ * Carried regions are not indexed either. Their instances move with their carriers, so each lookup
+ * asks the engine which instances contain the position. With a player, only the instances that
+ * classify that player count, and without one every instance at the position does.
+ *
  * Variable placement regions cannot be indexed and are resolved per player through the engine's
  * query cache. Without a player they are skipped, which is why a piston or a redstone tick never
  * sees them.
@@ -67,6 +73,7 @@ class RegionFlagIndex internal constructor(
     private val chunks = HashMap<World, Long2ObjectOpenHashMap<MutableList<FlaggedRegion>>>()
     private val oversized = mutableListOf<FlaggedRegion>()
     private val dynamic = mutableListOf<FlaggedRegion>()
+    private val carried = mutableListOf<FlaggedRegion>()
 
     /**
      * Regions examined by the last [resolve] call. Diagnostics only: a test asserts that an
@@ -105,6 +112,12 @@ class RegionFlagIndex internal constructor(
         }
     }
 
+    private fun carriedTrackers(region: FlaggedRegion, position: Position, player: Player?): List<RegionTracker> {
+        val instances = engine?.instancesAt(region.entry, position) ?: return emptyList()
+        if (player == null) return instances
+        return instances.filter { it.classifies(player) }
+    }
+
     private fun positionalCandidates(position: Position): List<Pair<FlaggedRegion, RegionTracker>> {
         val result = mutableListOf<Pair<FlaggedRegion, RegionTracker>>()
         forEachPositionalCandidate(position) { region, tracker -> result += region to tracker }
@@ -113,11 +126,14 @@ class RegionFlagIndex internal constructor(
 
     /**
      * Every candidate worth testing for [position]: the constant placement regions found through
-     * [positionalCandidates], plus every variable placement region resolved through the engine when
-     * a [player] is given.
+     * [positionalCandidates], the carried instances at [position], plus every variable placement
+     * region resolved through the engine when a [player] is given.
      */
     private fun candidates(position: Position, player: Player?): List<Pair<FlaggedRegion, RegionTracker>> {
         val result = positionalCandidates(position).toMutableList()
+        for (region in carried) {
+            carriedTrackers(region, position, player).mapTo(result) { region to it }
+        }
         if (player != null) {
             for (region in dynamic) {
                 val tracker = engine?.query(RegionReferenceData(region.entry.ref()), player) ?: continue
@@ -129,6 +145,11 @@ class RegionFlagIndex internal constructor(
 
     init {
         for (region in regions) {
+            if (region.carried) {
+                carried += region
+                continue
+            }
+
             val aabb = region.aabb
             if (aabb == null || region.tracker == null) {
                 dynamic += region
@@ -210,6 +231,15 @@ class RegionFlagIndex internal constructor(
             if (decidingFlag(region) && tracker.isInside(position)) {
                 val current = best
                 if (current == null || beats(region, current)) best = region
+            }
+        }
+
+        for (region in carried) {
+            if (!decidingFlag(region)) continue
+            for (tracker in carriedTrackers(region, position, player)) {
+                touched += 1
+                if (!tracker.isInside(position)) continue
+                if (best == null || beats(region, best)) best = region
             }
         }
 

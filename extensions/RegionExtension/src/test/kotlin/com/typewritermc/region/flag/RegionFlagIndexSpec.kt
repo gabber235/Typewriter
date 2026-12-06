@@ -5,10 +5,15 @@ import com.typewritermc.core.entries.emptyRef
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.Vector
 import com.typewritermc.core.utils.point.World
+import com.typewritermc.engine.paper.TypewriterPaperPlugin
 import com.typewritermc.engine.paper.entry.entries.AudienceEntry
+import com.typewritermc.engine.paper.entry.entries.ComputeVar
 import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.entry.entries.Var
+import com.typewritermc.engine.paper.interaction.PlayerSessionManager
 import com.typewritermc.engine.paper.utils.Color
+import com.typewritermc.engine.paper.utils.toPosition
+import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.entries.modifier.RegionModifierEntry
@@ -19,7 +24,17 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.mockk
+import org.bukkit.Location
+import org.bukkit.plugin.java.JavaPlugin
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
+import org.mockbukkit.mockbukkit.MockBukkit
+import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.entity.PlayerMock
 import java.util.Optional
+import java.util.UUID
 import kotlin.reflect.KClass
 
 class RegionFlagIndexSpec : FunSpec({
@@ -32,6 +47,11 @@ class RegionFlagIndexSpec : FunSpec({
     ) : RegionModifierEntry
 
     class PvpFlag(
+        override val id: String = "",
+        override val name: String = "",
+    ) : RegionModifierEntry
+
+    class PistonFlag(
         override val id: String = "",
         override val name: String = "",
     ) : RegionModifierEntry
@@ -67,7 +87,7 @@ class RegionFlagIndexSpec : FunSpec({
         val entry = TestRegion(id = id, origin = ConstVar(Position(world, x, 64.0, 0.0)), half = half)
         val tracker = RegionTracker(null, entry)
         tracker.refresh()
-        return FlaggedRegion(entry, priority, order, flags, tracker, tracker.cachedAabb)
+        return FlaggedRegion(entry, priority, order, flags, tracker, tracker.cachedAabb, false)
     }
 
     fun at(x: Double, y: Double = 64.0, z: Double = 0.0) = Position(world, x, y, z)
@@ -216,5 +236,70 @@ class RegionFlagIndexSpec : FunSpec({
         index.regionsAt(at(2.0), null).map { it.entry.name } shouldBe listOf("arena", "city")
         index.regionsAt(at(15.0), null).map { it.entry.name } shouldBe listOf("city")
         index.regionsAt(at(500.0), null).map { it.entry.name } shouldBe emptyList()
+    }
+
+    lateinit var server: ServerMock
+    lateinit var alice: PlayerMock
+    lateinit var bob: PlayerMock
+    lateinit var engine: RegionEngine
+    lateinit var index: RegionFlagIndex
+
+    val vips = mutableSetOf<UUID>()
+    val pistonFlag = PistonFlag(id = "piston")
+    val pvpFlag = PvpFlag(id = "pvp")
+
+    beforeSpec {
+        server = MockBukkit.mock()
+        val carriedWorld = server.addSimpleWorld("carried-flag-world")
+        startKoin {
+            modules(
+                module {
+                    single { mockk<PlayerSessionManager>(relaxed = true) }
+                    single<JavaPlugin> { mockk<TypewriterPaperPlugin>(relaxed = true) }
+                },
+            )
+        }
+        alice = server.addPlayer("alice")
+        bob = server.addPlayer("bob")
+        alice.teleport(Location(carriedWorld, 0.0, 64.0, 0.0))
+        bob.teleport(Location(carriedWorld, 1.0, 64.0, 0.0))
+
+        val bubble = TestRegion(
+            id = "bubble",
+            origin = ComputeVar { viewer, _ -> viewer.location.toPosition() },
+            half = 3.0,
+            carriers = Ref("vips", AudienceEntry::class),
+        )
+        engine = RegionEngine()
+        engine.isCarrier = { _, player -> player.uniqueId in vips }
+        engine.audiencesLoaded = { true }
+        engine.recordRoster(server.onlinePlayers)
+        engine.nameCarriedForTest(bubble)
+        vips += alice.uniqueId
+        engine.pollCarriers()
+        engine.pollCarriers()
+
+        val flags = mapOf(PistonFlag::class to pistonFlag, PvpFlag::class to pvpFlag)
+        index = RegionFlagIndex(
+            listOf(FlaggedRegion(bubble, 0, 0, flags, tracker = null, aabb = null, carried = true)),
+            engine,
+        )
+    }
+
+    afterSpec {
+        stopKoin()
+        MockBukkit.unmock()
+    }
+
+    fun inWorld(x: Double) = alice.location.toPosition().copy(x = x)
+
+    test("a flag on a carried region decides at a position inside an instance, without a player") {
+        index.resolve(PistonFlag::class, inWorld(1.0), null) shouldBe pistonFlag
+        index.resolve(PistonFlag::class, inWorld(30.0), null) shouldBe null
+    }
+
+    test("a carrier's own instance does not decide for them") {
+        index.resolve(PvpFlag::class, alice.location.toPosition(), alice) shouldBe null
+        index.resolve(PvpFlag::class, bob.location.toPosition(), bob) shouldBe pvpFlag
     }
 })

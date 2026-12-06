@@ -92,7 +92,7 @@ class ProtectionFlagHandlerSpec : FunSpec() {
             )
             val tracker = RegionTracker(null, entry)
             tracker.refresh()
-            val region = FlaggedRegion(entry, 0, 0, flags, tracker, tracker.cachedAabb)
+            val region = FlaggedRegion(entry, 0, 0, flags, tracker, tracker.cachedAabb, false)
             return RegionFlagIndex(listOf(region), engine = null)
         }
 

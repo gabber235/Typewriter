@@ -1321,6 +1321,10 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     }
 
     /** The measuring half of [refreshAndReconcile], for a test that moves players before the apply. */
+    internal fun nameCarriedForTest(definition: RegionDefinition) {
+        carriedSet(definition)
+    }
+
     internal fun measureForTest(tracker: RegionTracker): Reconcile? = measureReconcile(tracker, snapshotBodies())
 
     /** The applying half of [refreshAndReconcile]. */

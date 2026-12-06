@@ -82,7 +82,7 @@ class FlagReportSpec : FunSpec() {
             )
             val tracker = RegionTracker(null, entry)
             tracker.refresh()
-            return FlaggedRegion(entry, priority, order, flags, tracker, tracker.cachedAabb)
+            return FlaggedRegion(entry, priority, order, flags, tracker, tracker.cachedAabb, false)
         }
 
         fun at(x: Double) = Position(CoreWorld(world.uid.toString()), x, 64.0, 0.0)

@@ -94,6 +94,7 @@ class VariableAllowanceSpec : FunSpec() {
                 modifiers = mapOf(type to flag),
                 tracker = tracker,
                 aabb = tracker.cachedAabb,
+                carried = false,
             )
         }
 

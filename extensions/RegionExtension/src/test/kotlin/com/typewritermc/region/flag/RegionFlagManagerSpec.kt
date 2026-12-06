@@ -57,6 +57,7 @@ class RegionFlagManagerSpec : FunSpec({
             modifiers = mapOf(PistonFlag::class to PistonFlag()),
             tracker = null,
             aabb = null,
+            carried = false,
         )
 
         val warnings = viewerlessFlagsOnDynamicRegions(listOf(dynamic), setOf(PistonFlag::class))
@@ -64,6 +65,20 @@ class RegionFlagManagerSpec : FunSpec({
         warnings shouldHaveSize 1
         warnings.first().first shouldBe "cone"
         warnings.first().second shouldBe "No Pistons"
+    }
+
+    test("a viewerless flag on a carried region is not reported, because instances resolve without a player") {
+        val region = FlaggedRegion(
+            entry = staticRegion("bubble"),
+            priority = 0,
+            order = 0,
+            modifiers = mapOf(PistonFlag::class to PistonFlag()),
+            tracker = null,
+            aabb = null,
+            carried = true,
+        )
+
+        viewerlessFlagsOnDynamicRegions(listOf(region), setOf(PistonFlag::class)).shouldBeEmpty()
     }
 
     test("a player decided flag on a variable placed region is not reported") {
@@ -74,6 +89,7 @@ class RegionFlagManagerSpec : FunSpec({
             modifiers = mapOf(BreakFlag::class to BreakFlag()),
             tracker = null,
             aabb = null,
+            carried = false,
         )
 
         viewerlessFlagsOnDynamicRegions(listOf(dynamic), setOf(PistonFlag::class)).shouldBeEmpty()
@@ -90,6 +106,7 @@ class RegionFlagManagerSpec : FunSpec({
             modifiers = mapOf(PistonFlag::class to PistonFlag()),
             tracker = tracker,
             aabb = tracker.cachedAabb,
+            carried = false,
         )
 
         viewerlessFlagsOnDynamicRegions(listOf(region), setOf(PistonFlag::class)).shouldBeEmpty()
@@ -105,6 +122,7 @@ class RegionFlagManagerSpec : FunSpec({
             modifiers = mapOf(EntityDamageModifierEntry::class to entityDamageFlag),
             tracker = null,
             aabb = null,
+            carried = false,
         )
 
         val warnings = viewerlessFlagsOnDynamicRegions(listOf(dynamic), PARTLY_VIEWERLESS_FLAGS)
@@ -125,6 +143,7 @@ class RegionFlagManagerSpec : FunSpec({
             modifiers = mapOf(EntityDamageModifierEntry::class to entityDamageFlag),
             tracker = tracker,
             aabb = tracker.cachedAabb,
+            carried = false,
         )
 
         viewerlessFlagsOnDynamicRegions(listOf(region), PARTLY_VIEWERLESS_FLAGS).shouldBeEmpty()

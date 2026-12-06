@@ -12,6 +12,7 @@ import com.typewritermc.engine.paper.utils.server
 import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.data.RegionDefinitionEntry
 import com.typewritermc.region.data.buildShapeOrNull
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.data.isShared
 import com.typewritermc.region.entries.modifier.AllowanceModifierEntry
 import com.typewritermc.region.entries.modifier.BlockBreakModifierEntry
@@ -174,6 +175,7 @@ internal fun buildFlaggedRegions(entries: List<RegionDefinitionEntry>): List<Fla
             modifiers = modifiers,
             tracker = tracker,
             aabb = tracker?.cachedAabb,
+            carried = entry.isCarried,
         )
     }
 
@@ -186,7 +188,7 @@ internal fun viewerlessFlagsOnDynamicRegions(
     regions: List<FlaggedRegion>,
     viewerless: Set<KClass<out RegionModifierEntry>>,
 ): List<Pair<String, String>> = regions
-    .filter { it.tracker == null }
+    .filter { it.tracker == null && !it.carried }
     .flatMap { region ->
         region.modifiers
             .filterKeys { it in viewerless }
