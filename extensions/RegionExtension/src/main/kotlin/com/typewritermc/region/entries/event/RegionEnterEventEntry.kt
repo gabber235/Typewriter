@@ -2,6 +2,7 @@ package com.typewritermc.region.entries.event
 
 import com.typewritermc.core.books.pages.Colors
 import com.typewritermc.core.entries.Ref
+import com.typewritermc.core.extension.annotations.ContextKeys
 import com.typewritermc.core.extension.annotations.Default
 import com.typewritermc.core.extension.annotations.Entry
 import com.typewritermc.core.extension.annotations.Help
@@ -14,6 +15,7 @@ import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
 
 @Entry("region_enter_event", "When a player enters a region", Colors.YELLOW, "mdi:location-enter")
+@ContextKeys(RegionEventContextKeys::class)
 /**
  * Fires when a player becomes a member of the configured region. The cause is `Teleported`
  * when the player teleported across the boundary. When [cancel] evaluates true, the
@@ -38,5 +40,6 @@ class RegionEnterEventEntry(
     override val causes: List<CrossingCause> = emptyList(),
     @Help("How far clear of the region a player must move before this can fire again. The enter itself always fires the moment the boundary is crossed.")
     override val boundaryInset: Var<Double> = ConstVar(0.0),
+    @Help("Cancel the move or teleport that caused the crossing. On a carried region, a carrier walking into a standing player still goes through.")
     override val cancel: Var<Boolean> = ConstVar(false),
 ) : RegionEventEntry

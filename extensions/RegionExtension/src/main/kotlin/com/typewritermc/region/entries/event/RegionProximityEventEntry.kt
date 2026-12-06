@@ -2,6 +2,7 @@ package com.typewritermc.region.entries.event
 
 import com.typewritermc.core.books.pages.Colors
 import com.typewritermc.core.entries.Ref
+import com.typewritermc.core.extension.annotations.ContextKeys
 import com.typewritermc.core.extension.annotations.Default
 import com.typewritermc.core.extension.annotations.Entry
 import com.typewritermc.core.extension.annotations.Help
@@ -15,6 +16,7 @@ import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
 
 @Entry("region_proximity_event", "When a player crosses the proximity band", Colors.YELLOW, "mdi:radar")
+@ContextKeys(RegionEventContextKeys::class)
 /**
  * Fires when a player crosses into or out of the band around the configured region's
  * boundary. It fires once when the player enters the band and once when they leave it.
@@ -52,5 +54,6 @@ class RegionProximityEventEntry(
     override val causes: List<CrossingCause> = emptyList(),
     @Help("How far a player must move outside the band before the leave fires. Entering the band is never delayed.")
     override val boundaryInset: Var<Double> = ConstVar(0.0),
+    @Help("Cancel the move or teleport that caused the crossing. On a carried region, a carrier walking into a standing player still goes through.")
     override val cancel: Var<Boolean> = ConstVar(false),
 ) : RegionEventEntry
