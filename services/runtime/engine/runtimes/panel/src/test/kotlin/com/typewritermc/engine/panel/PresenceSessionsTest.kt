@@ -3,7 +3,6 @@ package com.typewritermc.engine.panel
 import com.typewritermc.engine.panel.testing.PanelEngineHarness
 import com.typewritermc.engine.panel.testing.PanelEngineHarness.Companion.realm
 import com.typewritermc.identity.EngineId
-import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.services.libs.communicator.kv.LeaseState
@@ -77,20 +76,13 @@ val PresenceSessionsTest by testSuite {
 
         panel.connect()
         panel.sessions.store.advance(ttl - 1.milliseconds)
-        panel.presence.now() shouldBe setOf(tab)
+        panel.online shouldBe setOf(tab)
 
         panel.sessions.store.advance(1.milliseconds)
-        panel.presence.now() shouldBe emptySet()
+        panel.online shouldBe emptySet()
         panel.sessions
             .entry(tab.protagonist, tab.id)
             .shouldNotBeNull()
             .state shouldBe LeaseState.Vacant(EngineId(PanelEngineHarness.ENGINE))
     }
-}
-
-/** The sessions [this] hands an observer now, as the engine's keeper sees them. */
-private fun OnlineSessions.now(): Set<Session> {
-    var now: Set<Session> = emptySet()
-    observe { now = it.keys }.close()
-    return now
 }

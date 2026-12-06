@@ -121,17 +121,13 @@ class SessionHarness(
         SessionEventLog(engine, store.scope, DEMAND_GRACE, store.time).use { log ->
             val graph = log.runtime.graph
             graph.observe(HoldersOf(protagonist)).use {
-                var holders: Set<EngineId>? = null
+                // Each read demands the protagonist's follow; one not caught up yet reads as not loaded, never empty.
                 store.eventually {
-                    holders =
-                        try {
-                            graph.read(HoldersOf(protagonist))
-                        } catch (_: NotLoaded) {
-                            null
-                        }
-                    holders != null
+                    val read = runCatching { graph.read(HoldersOf(protagonist)) }
+                    read.exceptionOrNull()?.takeUnless { it is NotLoaded }?.let { throw it }
+                    read.isSuccess
                 }
-                checkNotNull(holders)
+                graph.read(HoldersOf(protagonist))
             }
         }
 
