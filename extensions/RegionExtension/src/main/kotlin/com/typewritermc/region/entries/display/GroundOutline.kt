@@ -168,8 +168,8 @@ internal class GroundOutlineCache {
  * One [GroundOutlineCache] per sampling identity: every viewer of a statically placed
  * region shares one tracker and therefore one cache, so many players cost one terrain
  * sampling instead of one each. A viewer dependent region resolves per player and keeps a
- * cache per viewer, and so does every instance of a carried region. The boundary displays tick their players sequentially, so the shared
- * cache is never touched from two threads at once.
+ * cache per viewer, and so does every instance of a carried region. The boundary displays tick
+ * their players sequentially, so the shared cache is never touched from two threads at once.
  */
 internal class GroundCachePool {
     private val shared = GroundOutlineCache()
