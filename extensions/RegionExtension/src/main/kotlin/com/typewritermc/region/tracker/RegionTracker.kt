@@ -436,6 +436,7 @@ class RegionTracker internal constructor(
      * firing callbacks, using the same metric the handler observes during dispatch.
      */
     internal fun seedHandler(player: Player, handler: RegionHandler) {
+        if (!classifies(player)) return
         val metric = when (handler) {
             is EnterExitHandler -> classifyHitbox(PlayerBody.of(player))
             is ProximityHandler -> when (handler.distanceMode) {

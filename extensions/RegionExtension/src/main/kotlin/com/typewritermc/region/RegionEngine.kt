@@ -57,12 +57,13 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The entry point of the extension. Consumers obtain it via Koin and call [observe] or
- * [query], or [instances] for a region that may be carried.
+ * [query], or [observeInstances] and [instances] for a region that may be carried.
  *
  * The engine keeps a registry of trackers keyed by [TrackerKey]. Static trackers with a
  * bounded AABB live in a chunk index, so a move only consults the trackers around the
@@ -144,6 +145,27 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      */
     private val carried = ConcurrentHashMap<RegionDefinition, CarriedSet>()
 
+    /**
+     * The subscriptions to the instances of each carried definition.
+     *
+     * Kept apart from [carried] because a publish drops the sets while its consumers are
+     * subscribing again, in no fixed order. A subscription made before the drop would otherwise
+     * be lost with the set, and the instances built after it would have no handler.
+     */
+    private val instanceSubscriptions =
+        ConcurrentHashMap<RegionDefinition, CopyOnWriteArrayList<InstanceSubscription>>()
+
+    /**
+     * `true` until a poll has run with the audiences loaded, at construction and after every
+     * [initialize].
+     *
+     * A publish rebuilds every instance, and the players standing inside one did not cross
+     * anything. The instances that poll creates are therefore seeded like any new subscriber,
+     * where every later poll enters the players already inside.
+     */
+    @Volatile
+    private var firstPollPending = true
+
     /** Whether a player carries a region whose carriers are the given audience. Replaced in tests. */
     internal var isCarrier: (Ref<out AudienceEntry>, Player) -> Boolean = { ref, player -> player.inAudience(ref) }
 
@@ -163,6 +185,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         reportedUnusable.clear()
         queryCache.clear()
         reportUnbuildableDefinitions()
+        firstPollPending = true
         dropCarriedSets()
         registerCarriedEntries()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.UntickedAsync)
@@ -271,6 +294,8 @@ class RegionEngine : Initializable, Listener, KoinComponent {
 
         trackers.clear()
         carried.clear()
+        for (subscriptions in instanceSubscriptions.values) subscriptions.forEach { it.close() }
+        instanceSubscriptions.clear()
         chunkIndex.clear()
         indexedChunks.clear()
         unindexed.clear()
@@ -297,34 +322,91 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     fun observe(data: RegionData, viewer: Player?, handler: RegionHandler): Subscription? {
         val definition = data.resolveDefinition() ?: return null
         if (definition.isCarried) return null
+        return observeSingle(definition, viewer) { handler }
+    }
+
+    /**
+     * Subscribes to every tracker of a region, with one handler from [handlerFor] per tracker.
+     * Events, audiences and displays should use this, because it answers for normal and carried
+     * regions alike.
+     *
+     * A normal region has one tracker, as with [observe]. A carried region has one per carrier:
+     * [handlerFor] runs for every live instance now and for every instance that appears later,
+     * until the subscription is cancelled. Handlers hold membership per player, so [handlerFor]
+     * must return a new one on every call. It can run on any thread.
+     *
+     * Subscribing and cancelling fire nothing. A handler on an instance that exists already
+     * starts with the players inside it as members. A carrier appearing later enters the players
+     * already inside with [CrossingCause.ENGULFED], and a carrier going away makes them leave
+     * with it.
+     *
+     * Returns `null` in the cases [observe] does for a normal region. A carried region always
+     * gets a subscription, even while nobody carries it.
+     */
+    fun observeInstances(
+        data: RegionData,
+        viewer: Player?,
+        handlerFor: (RegionTracker) -> RegionHandler,
+    ): InstanceSubscription? {
+        val definition = data.resolveDefinition() ?: return null
+        val subscription = InstanceSubscription(this, definition, handlerFor)
+        if (!definition.isCarried) {
+            val single = observeSingle(definition, viewer, handlerFor) ?: return null
+            subscription.adopt(single)
+            return subscription
+        }
+
+        instanceSubscriptions.compute(definition) { _, subscriptions ->
+            (subscriptions ?: CopyOnWriteArrayList()).apply { add(subscription) }
+        }
+        // The instances are read after the subscription is listed, and [createInstance] reads
+        // the list after it put the instance in its set, so one of the two always sees the other.
+        for (instance in liveInstances(definition)) subscription.attachTo(instance, seeded = true)
+        return subscription
+    }
+
+    private fun observeSingle(
+        definition: RegionDefinition,
+        viewer: Player?,
+        handlerFor: (RegionTracker) -> RegionHandler,
+    ): Subscription? {
         val shared = definition.isShared
         if (!shared && viewer == null) return null
 
         val key = TrackerKey(definition, if (shared) null else viewer?.uniqueId)
         while (true) {
             val tracker = trackers[key] ?: claim(key, definition, viewer.takeUnless { shared }) ?: return null
-
-            // The handler is attached under the registry's own lock, so it cannot land between
-            // another thread finding this tracker empty and removing it. That handler would be subscribed to a
-            // tracker no dispatch reaches any more, and its entry would never fire again.
-            val attached = trackers.computeIfPresent(key) { _, current ->
-                if (current === tracker) current.attach(handler)
-                current
-            }
-            if (attached === tracker) {
-                reindex(tracker)
-                // The handler is attached by now, so a throwing seed must not escape: the caller
-                // would never receive the subscription that cancels it, and a handler nothing can
-                // detach keeps its tracker, and the player it captured, alive until the next
-                // publish. Seeding only aligns the starting membership; the handler works without it.
-                runCatching { seed(tracker, handler) }.onFailure {
-                    logger.severe("Region '${tracker.definitionName}' failed to align a new subscriber:")
-                    logger.severe(it.stackTraceToString())
-                }
-                return Subscription(this, key, handler, tracker)
-            }
+            val handler = handlerFor(tracker)
+            if (attach(key, tracker, handler, seeded = true)) return Subscription(this, key, handler, tracker)
             // A concurrent detach removed the tracker from the registry, or replaced it. Retry.
         }
+    }
+
+    /**
+     * Attaches [handler] to [tracker] when it is still the tracker registered under [key].
+     * With [seeded] the handler starts with the players inside as members, firing nothing.
+     */
+    private fun attach(key: TrackerKey, tracker: RegionTracker, handler: RegionHandler, seeded: Boolean): Boolean {
+        // The handler is attached under the registry's own lock, so it cannot land between
+        // another thread finding this tracker empty and removing it. That handler would be subscribed to a
+        // tracker no dispatch reaches any more, and its entry would never fire again.
+        val attached = trackers.computeIfPresent(key) { _, current ->
+            if (current === tracker) current.attach(handler)
+            current
+        }
+        if (attached !== tracker) return false
+
+        reindex(tracker)
+        if (!seeded) return true
+        // The handler is attached by now, so a throwing seed must not escape: the caller
+        // would never receive the subscription that cancels it, and a handler nothing can
+        // detach keeps its tracker, and the player it captured, alive until the next
+        // publish. Seeding only aligns the starting membership; the handler works without it.
+        runCatching { seed(tracker, handler) }.onFailure {
+            logger.severe("Region '${tracker.definitionName}' failed to align a new subscriber:")
+            logger.severe(it.stackTraceToString())
+        }
+        return true
     }
 
     /**
@@ -569,10 +651,12 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         carried.putIfAbsent(definition, fresh)?.let { return it }
         // Only creates. The first naming can come from any thread, and removing an instance
         // belongs to the main thread, where the poll does it.
+        // Silent, because whoever names the definition first is a reader or a subscriber
+        // arriving, and no carrier changed.
         if (audiencesLoaded()) {
             reconcileIsolated(fresh) {
                 for (player in online.values) {
-                    if (isCarrier(definition.carriers, player)) createInstance(fresh, player)
+                    if (isCarrier(definition.carriers, player)) createInstance(fresh, player, silent = true)
                 }
             }
         }
@@ -583,20 +667,26 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * Brings the instances of every known carried definition in line with who carries it now.
      * With [dueAt] only the definitions whose refresh rate falls on that tick are read. Main
      * thread only.
+     *
+     * The first poll that finds the audiences loaded reads every definition whatever its
+     * refresh rate, and the instances it creates fire nothing. See [firstPollPending].
      */
     internal fun pollCarriers(dueAt: Long? = null) {
-        if (carried.isEmpty() || !audiencesLoaded()) return
+        val first = firstPollPending
+        if (carried.isEmpty() && !first) return
+        if (!audiencesLoaded()) return
         for (set in carried.values) {
-            if (dueAt != null && dueAt % set.definition.refreshRateTicks.coerceAtLeast(1) != 0L) continue
+            if (!first && dueAt != null && dueAt % set.definition.refreshRateTicks.coerceAtLeast(1) != 0L) continue
             reconcileIsolated(set) {
-                for (player in online.values) reconcileCarrier(set, player)
+                for (player in online.values) reconcileCarrier(set, player, silent = first)
             }
         }
+        firstPollPending = false
     }
 
-    private fun reconcileCarrier(set: CarriedSet, player: Player) {
+    private fun reconcileCarrier(set: CarriedSet, player: Player, silent: Boolean) {
         if (isCarrier(set.definition.carriers, player)) {
-            createInstance(set, player)
+            createInstance(set, player, silent)
         } else {
             removeInstance(set, player.uniqueId)
         }
@@ -617,8 +707,13 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     /**
      * The instance [carrier] carries of the set's definition, created when there is none yet.
      * `null` when the placement does not resolve for this carrier, or when they already left.
+     *
+     * A new instance gets a handler from every subscription of its definition. With [silent]
+     * the handlers start with the players inside as members. Without it they start empty and
+     * the instance is reconciled here, which enters those players with
+     * [CrossingCause.ENGULFED], so that takes the main thread.
      */
-    private fun createInstance(set: CarriedSet, carrier: Player): RegionTracker? {
+    private fun createInstance(set: CarriedSet, carrier: Player, silent: Boolean): RegionTracker? {
         val carrierId = carrier.uniqueId
         set.instances[carrierId]?.let { return it }
 
@@ -635,17 +730,41 @@ class RegionEngine : Initializable, Listener, KoinComponent {
             if (set.instances.remove(carrierId, instance)) unregisterInstance(set, carrierId, instance)
             return null
         }
+        instanceSubscriptions[set.definition]?.forEach { it.attachTo(instance, seeded = silent) }
+        if (!silent) refreshAndReconcile(instance)
         return instance
     }
 
+    /**
+     * Takes away the instance of a carrier who stopped being one. Its members leave with
+     * [CrossingCause.ENGULFED] while the instance is still registered. Main thread only.
+     */
     private fun removeInstance(set: CarriedSet, carrierId: UUID) {
         val instance = set.instances.remove(carrierId) ?: return
+        evictMembers(instance)
         unregisterInstance(set, carrierId, instance)
+    }
+
+    private fun evictMembers(instance: RegionTracker) {
+        for (player in online.values) {
+            if (!instance.hasMember(player)) continue
+            // Each player is isolated, as on quit: a leave callback that throws would otherwise
+            // keep the instance of a player who no longer carries it registered.
+            runCatching { instance.evict(player, CrossingCause.ENGULFED) }.onFailure {
+                logger.severe(
+                    "Region '${instance.definitionName}' failed to release ${player.name} from a carrier's copy:"
+                )
+                logger.severe(it.stackTraceToString())
+            }
+        }
     }
 
     private fun unregisterInstance(set: CarriedSet, carrierId: UUID, instance: RegionTracker) {
         val key = TrackerKey(set.definition, carrierId)
         if (trackers.remove(key, instance)) unregister(key, instance)
+        // After the registry, so a handler that [attach] placed before the removal is found here
+        // and one arriving after it is refused there.
+        instanceSubscriptions[set.definition]?.forEach { it.forget(instance) }
     }
 
     /**
@@ -807,7 +926,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         val player = event.player
         online[player.uniqueId] = player
         if (carried.isEmpty() || !audiencesLoaded()) return
-        for (set in carried.values) reconcileIsolated(set) { reconcileCarrier(set, player) }
+        for (set in carried.values) reconcileIsolated(set) { reconcileCarrier(set, player, silent = false) }
     }
 
     // LOWEST so the final leave dispatch runs before other listeners, like the event
@@ -882,6 +1001,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         for (tracker in candidates) {
             if (!tracker.isRegistered) continue
             if (!tracker.wantsDispatch()) continue
+            if (!tracker.classifies(player)) continue
             if (!withinInfluence(tracker, body) && !tracker.hasMember(player)) continue
 
             touched.add(tracker)
@@ -1156,7 +1276,9 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * A player who moved since their body was read is skipped: their move already dispatched
      * against the region's newest transform, and the measurement describes a spot they left.
      * A rider is the exception. Their mount carries them without a move event of their own,
-     * so they are measured again where they are now.
+     * so they are measured again where they are now. So is everyone around a carried region:
+     * their move was tested against where the carrier stood at the last refresh, and the
+     * carrier has moved since.
      */
     private fun applyReconciles(reconciles: List<Reconcile>) {
         for (reconcile in reconciles) {
@@ -1173,7 +1295,8 @@ class RegionEngine : Initializable, Listener, KoinComponent {
             if (!online.containsKey(player.uniqueId)) continue
             val current = when {
                 body.isCurrent() -> metrics
-                player.isInsideVehicle -> tracker.measure(PlayerBody.of(player)) ?: continue
+                player.isInsideVehicle || tracker.definition.isCarried ->
+                    tracker.measure(PlayerBody.of(player)) ?: continue
                 else -> continue
             }
             tracker.apply(player, current, CrossingCause.ENGULFED, null)
@@ -1197,6 +1320,12 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         applyReconciles(listOf(reconcile))
     }
 
+    /** The measuring half of [refreshAndReconcile], for a test that moves players before the apply. */
+    internal fun measureForTest(tracker: RegionTracker): Reconcile? = measureReconcile(tracker, snapshotBodies())
+
+    /** The applying half of [refreshAndReconcile]. */
+    internal fun applyForTest(reconcile: Reconcile?) = applyReconciles(listOfNotNull(reconcile))
+
     /**
      * The online players, as a collection safe to walk off the main thread.
      *
@@ -1212,10 +1341,86 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     class Subscription internal constructor(
         private val engine: RegionEngine,
         private val key: TrackerKey,
-        private val handler: RegionHandler,
+        internal val handler: RegionHandler,
         val tracker: RegionTracker,
     ) {
         fun cancel() = engine.detach(key, handler)
+    }
+
+    /**
+     * Handle returned by [observeInstances], used to detach every handler it attached.
+     */
+    class InstanceSubscription internal constructor(
+        private val engine: RegionEngine,
+        private val definition: RegionDefinition,
+        private val handlerFor: (RegionTracker) -> RegionHandler,
+    ) {
+        private val handlers = ConcurrentHashMap<RegionTracker, RegionHandler>()
+
+        @Volatile
+        private var cancelled = false
+
+        /**
+         * The trackers this subscription has a handler on right now. For a carried region the
+         * list follows the carriers, so read it again instead of keeping it.
+         */
+        val trackers: List<RegionTracker> get() = handlers.keys.toList()
+
+        /** Detaches every handler and stops following new instances. Fires nothing. */
+        fun cancel() {
+            cancelled = true
+            engine.instanceSubscriptions.computeIfPresent(definition) { _, subscriptions ->
+                subscriptions.remove(this)
+                subscriptions.takeIf { it.isNotEmpty() }
+            }
+            for (tracker in handlers.keys) release(tracker)
+        }
+
+        internal fun adopt(single: Subscription) {
+            handlers[single.tracker] = single.handler
+        }
+
+        /**
+         * Gives [instance] a handler of this subscription, once. The engine calls this from
+         * the subscribing thread and from the thread creating the instance, whichever sees the
+         * other first.
+         */
+        internal fun attachTo(instance: RegionTracker, seeded: Boolean) {
+            if (cancelled || handlers.containsKey(instance)) return
+            // Isolated because this runs the subscriber's code while the engine creates an
+            // instance for everyone: a throw would leave the subscriptions behind this one
+            // without a handler on it for as long as the carrier keeps it.
+            val handler = runCatching { handlerFor(instance) }.getOrElse {
+                logger.severe(
+                    "${definition.describeInLog()} could not attach an event, audience or display to a " +
+                            "carrier's copy:"
+                )
+                logger.severe(it.stackTraceToString())
+                return
+            }
+            if (handlers.putIfAbsent(instance, handler) != null) return
+
+            val attached = engine.attach(keyOf(instance), instance, handler, seeded)
+            // A cancel that swept the handlers before this one was attached has not detached it.
+            if (!attached || cancelled) release(instance)
+        }
+
+        /** Drops the handler of an [instance] the engine took out of its registry. */
+        internal fun forget(instance: RegionTracker) {
+            handlers.remove(instance)?.let(instance::detach)
+        }
+
+        internal fun close() {
+            cancelled = true
+            handlers.clear()
+        }
+
+        private fun release(tracker: RegionTracker) {
+            val handler = handlers.remove(tracker) ?: return
+            engine.detach(keyOf(tracker), handler)
+        }
+
+        private fun keyOf(tracker: RegionTracker) = TrackerKey(definition, tracker.viewer?.uniqueId)
     }
 
     private class CarriedSet(val definition: RegionDefinition, val shape: Shape) {
@@ -1236,9 +1441,9 @@ class RegionEngine : Initializable, Listener, KoinComponent {
 
     private class ScheduledRefresh(val dueTick: Long, val tracker: RegionTracker)
 
-    private data class Classification(val body: PlayerBody, val metrics: RegionTracker.Metrics)
+    internal data class Classification(val body: PlayerBody, val metrics: RegionTracker.Metrics)
 
-    private class Reconcile(val tracker: RegionTracker, val classifications: List<Classification>)
+    internal class Reconcile(val tracker: RegionTracker, val classifications: List<Classification>)
 
     private data class ChunkKey(val world: World, val x: Int, val z: Int)
 
