@@ -106,16 +106,23 @@ class RegionBoundaryFakeBlockDisplay(
     entryId: String?,
     private val block: Var<Material>,
 ) : RegionBoundaryDisplay(region, area, entryId) {
-    private val cached = ConcurrentHashMap<UUID, CachedBlocks>()
+    private val cached = ConcurrentHashMap<ViewerInstance, CachedBlocks>()
     private val protections = ConcurrentHashMap<UUID, InterceptionBundle>()
-    private val rebuilding = ConcurrentHashMap.newKeySet<UUID>()
+    private val rebuilding = ConcurrentHashMap.newKeySet<ViewerInstance>()
 
     @Volatile
     private var disposed = false
 
     override fun onDisplayPlayerRemoved(player: Player) {
         protections.remove(player.uniqueId)?.cancel()
-        cached.remove(player.uniqueId)?.let { state -> Dispatchers.Sync.launch { restore(player, state) } }
+        for (state in cached.removeViewer(player.uniqueId)) Dispatchers.Sync.launch { restore(player, state) }
+    }
+
+    override fun onInstanceRemoved(player: Player, tracker: RegionTracker) {
+        cached.remove(ViewerInstance(player.uniqueId, tracker))?.let { state ->
+            Dispatchers.Sync.launch { restore(player, state) }
+        }
+        if (fakeBlockStates(player.uniqueId).isEmpty()) protections.remove(player.uniqueId)?.cancel()
     }
 
     /**
@@ -128,7 +135,8 @@ class RegionBoundaryFakeBlockDisplay(
         val material = block.get(player)
         val window = nearWindow(player)
         val density = density.get(player)
-        val existing = cached[player.uniqueId]
+        val instance = ViewerInstance(player.uniqueId, tracker)
+        val existing = cached[instance]
         if (existing != null &&
             existing.transformHash == transformHash &&
             existing.material == material &&
@@ -137,18 +145,20 @@ class RegionBoundaryFakeBlockDisplay(
         ) return
 
         if (disposed) return
-        if (!rebuilding.add(player.uniqueId)) return
+        if (!rebuilding.add(instance)) return
         Dispatchers.Sync.launch {
             try {
                 // The membership is checked again after the hop: the player can leave the audience, or the whole
                 // display can be torn down, while it is queued. A rebuild landing after that
                 // leaves a wall on their client that nothing restores, since teardown only
                 // walks the blocks it knew about at the time.
-                if (!disposed && player.isOnline && player in this@RegionBoundaryFakeBlockDisplay) {
+                if (!disposed && player.isOnline && player in this@RegionBoundaryFakeBlockDisplay &&
+                    isShown(player, tracker)
+                ) {
                     rebuild(player, tracker, transform, transformHash, material, window, density)
                 }
             } finally {
-                rebuilding.remove(player.uniqueId)
+                rebuilding.remove(instance)
             }
         }
     }
@@ -163,7 +173,8 @@ class RegionBoundaryFakeBlockDisplay(
         window: NearWindow?,
         density: Double,
     ) {
-        val existing = cached[player.uniqueId]
+        val instance = ViewerInstance(player.uniqueId, tracker)
+        val existing = cached[instance]
         val desired = ObjectOpenHashSet<Position>()
         val desiredKeys = LongOpenHashSet()
         for (local in tracker.shape.sampleBoundary(density)) {
@@ -183,7 +194,7 @@ class RegionBoundaryFakeBlockDisplay(
         for (pos in previous) {
             if (pos !in desired) restoreBlock(player, pos)
         }
-        cached[player.uniqueId] =
+        cached[instance] =
             CachedBlocks(transformHash, window, material, density, desired, desiredKeys, transform.world.identifier)
         if (desired.isNotEmpty()) ensureClickProtection(player)
     }
@@ -233,22 +244,24 @@ class RegionBoundaryFakeBlockDisplay(
      */
     @EventHandler
     private fun onChunkLoad(event: PlayerChunkLoadEvent) {
-        val state = cached[event.player.uniqueId] ?: return
-        if (state.worldId != event.world.uid.toString()) return
         val chunkX = event.chunk.x
         val chunkZ = event.chunk.z
-        for (pos in state.sent) {
-            if (pos.blockX shr 4 != chunkX || pos.blockZ shr 4 != chunkZ) continue
-            resendFakeBlock(event.player, pos.blockX, pos.blockY, pos.blockZ, state.material)
+        for (state in fakeBlockStates(event.player.uniqueId)) {
+            if (state.worldId != event.world.uid.toString()) continue
+            for (pos in state.sent) {
+                if (pos.blockX shr 4 != chunkX || pos.blockZ shr 4 != chunkZ) continue
+                resendFakeBlock(event.player, pos.blockX, pos.blockY, pos.blockZ, state.material)
+            }
         }
     }
 
-    private fun fakeBlockState(playerId: UUID, player: Player, x: Int, y: Int, z: Int): CachedBlocks? {
-        val state = cached[playerId] ?: return null
-        if (state.worldId != player.world.uid.toString()) return null
-        if (packBlockKey(x, y, z) !in state.sentKeys) return null
-        return state
-    }
+    private fun fakeBlockStates(playerId: UUID): List<CachedBlocks> =
+        cached.entries.filter { it.key.viewerId == playerId }.map { it.value }
+
+    private fun fakeBlockState(playerId: UUID, player: Player, x: Int, y: Int, z: Int): CachedBlocks? =
+        fakeBlockStates(playerId).firstOrNull { state ->
+            state.worldId == player.world.uid.toString() && packBlockKey(x, y, z) in state.sentKeys
+        }
 
     private fun resendFakeBlock(player: Player, x: Int, y: Int, z: Int, material: Material) {
         WrapperPlayServerBlockChange(
@@ -264,12 +277,12 @@ class RegionBoundaryFakeBlockDisplay(
      */
     private fun resyncNeighborhood(playerId: UUID, player: Player, x: Int, y: Int, z: Int, material: Material) {
         server.scheduler.runTask(plugin) { ->
-            val state = cached[playerId] ?: return@runTask
+            val states = fakeBlockStates(playerId)
             for ((dx, dy, dz) in NEIGHBOR_OFFSETS) {
                 val nx = x + dx
                 val ny = y + dy
                 val nz = z + dz
-                if (packBlockKey(nx, ny, nz) in state.sentKeys) {
+                if (states.any { packBlockKey(nx, ny, nz) in it.sentKeys }) {
                     resendFakeBlock(player, nx, ny, nz, material)
                     continue
                 }
@@ -313,7 +326,7 @@ class RegionBoundaryFakeBlockDisplay(
         disposed = true
         protections.values.forEach(InterceptionBundle::cancel)
         protections.clear()
-        val pending = players.mapNotNull { p -> cached.remove(p.uniqueId)?.let { p to it } }
+        val pending = players.flatMap { p -> cached.removeViewer(p.uniqueId).map { p to it } }
         if (pending.isNotEmpty()) {
             Dispatchers.Sync.launch { for ((p, state) in pending) restore(p, state) }
         }

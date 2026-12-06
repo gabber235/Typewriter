@@ -1,28 +1,40 @@
 package com.typewritermc.region.entries.audience
 
+import com.typewritermc.core.entries.Ref
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.World
+import com.typewritermc.engine.paper.TypewriterPaperPlugin
+import com.typewritermc.engine.paper.entry.entries.AudienceEntry
+import com.typewritermc.engine.paper.entry.entries.ComputeVar
 import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.interaction.PlayerSessionManager
+import com.typewritermc.engine.paper.plugin
+import com.typewritermc.engine.paper.utils.toPosition
+import com.typewritermc.region.RegionEngine
 import com.typewritermc.region.content.RegionEditRegistry
 import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionDefinitionData
 import com.typewritermc.region.data.RegionReferenceData
 import com.typewritermc.region.shape.CuboidShape
+import com.typewritermc.region.shape.SphereShape
 import com.typewritermc.region.tracker.RegionTracker
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.doubles.shouldBeGreaterThan
 import io.kotest.matchers.doubles.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.every
 import io.mockk.mockk
 import org.bukkit.Location
+import org.bukkit.plugin.java.JavaPlugin
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import org.mockbukkit.mockbukkit.MockBukkit
 import org.mockbukkit.mockbukkit.ServerMock
+import org.mockbukkit.mockbukkit.entity.PlayerMock
 import org.mockbukkit.mockbukkit.world.WorldMock
+import java.util.UUID
 
 /**
  * The barrier ramps its push across the last stretch on the side the player is allowed to be.
@@ -33,6 +45,7 @@ import org.mockbukkit.mockbukkit.world.WorldMock
 class RegionBarrierSpec : FunSpec() {
     private lateinit var server: ServerMock
     private lateinit var world: WorldMock
+    private lateinit var engine: RegionEngine
 
     init {
         beforeSpec {
@@ -43,9 +56,12 @@ class RegionBarrierSpec : FunSpec() {
                     module {
                         single { mockk<PlayerSessionManager>(relaxed = true) }
                         single { RegionEditRegistry() }
+                        single<JavaPlugin> { mockk<TypewriterPaperPlugin>(relaxed = true) }
+                        factory { engine }
                     },
                 )
             }
+            every { plugin.isEnabled } returns true
         }
 
         afterSpec {
@@ -163,6 +179,51 @@ class RegionBarrierSpec : FunSpec() {
 
             val push = barrier(BarrierMode.KEEP_OUT).pushFor(player, tracker).shouldNotBeNull()
             push.x shouldBeGreaterThan 0.0
+        }
+
+        context("a carried region") {
+            val vipsRef = Ref("vips", AudienceEntry::class)
+            val vips = mutableSetOf<UUID>()
+            val shiftedBubble = RegionDefinitionData(
+                origin = ComputeVar { viewer, _ -> viewer.location.toPosition().add(1.0, 0.0, 0.0) },
+                shape = SphereShape(3.0),
+                carriers = vipsRef,
+            )
+
+            fun carriedBarrier(includeCarrier: Boolean): RegionBarrierDisplay {
+                val bubble = shiftedBubble.copy(includeCarrier = includeCarrier)
+                return RegionBarrierDisplay(
+                    bubble, BarrierMode.KEEP_OUT, ConstVar(0.6), ConstVar(1.5), DistanceMode.FULL, null,
+                )
+            }
+
+            lateinit var alice: PlayerMock
+            lateinit var bob: PlayerMock
+
+            beforeTest {
+                vips.clear()
+                alice = server.addPlayer("alice")
+                bob = server.addPlayer("bob")
+                alice.teleport(Location(world, 0.0, 64.0, 0.0))
+                bob.teleport(Location(world, 2.0, 64.0, 0.0))
+                engine = RegionEngine()
+                engine.isCarrier = { _, player -> player.uniqueId in vips }
+                engine.audiencesLoaded = { true }
+                engine.recordRoster(server.onlinePlayers)
+                vips += alice.uniqueId
+                engine.pollCarriers()
+                engine.pollCarriers()
+            }
+
+            test("a bystander inside a carrier's region is pushed out and the carrier is not") {
+                val barrier = carriedBarrier(includeCarrier = false)
+                barrier.pushFor(bob).shouldNotBeNull().x shouldBeGreaterThan 0.0
+                barrier.pushFor(alice) shouldBe null
+            }
+
+            test("a carrier is pushed by their own region when it includes them") {
+                carriedBarrier(includeCarrier = true).pushFor(alice).shouldNotBeNull().x shouldBeLessThan 0.0
+            }
         }
     }
 }

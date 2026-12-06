@@ -168,18 +168,24 @@ internal class GroundOutlineCache {
  * One [GroundOutlineCache] per sampling identity: every viewer of a statically placed
  * region shares one tracker and therefore one cache, so many players cost one terrain
  * sampling instead of one each. A viewer dependent region resolves per player and keeps a
- * cache per viewer. The boundary displays tick their players sequentially, so the shared
+ * cache per viewer, and so does every instance of a carried region. The boundary displays tick their players sequentially, so the shared
  * cache is never touched from two threads at once.
  */
 internal class GroundCachePool {
     private val shared = GroundOutlineCache()
-    private val perViewer = ConcurrentHashMap<UUID, GroundOutlineCache>()
+    private val perViewer = ConcurrentHashMap<ViewerInstance, GroundOutlineCache>()
 
     fun cacheFor(tracker: RegionTracker, playerId: UUID): GroundOutlineCache =
-        if (tracker.viewer == null) shared else perViewer.computeIfAbsent(playerId) { GroundOutlineCache() }
+        if (tracker.viewer == null) shared else perViewer.computeIfAbsent(ViewerInstance(playerId, tracker)) {
+            GroundOutlineCache()
+        }
 
     fun forget(playerId: UUID) {
-        perViewer.remove(playerId)
+        perViewer.removeViewer(playerId)
+    }
+
+    fun forget(playerId: UUID, tracker: RegionTracker) {
+        perViewer.remove(ViewerInstance(playerId, tracker))
     }
 
     fun clear() {
