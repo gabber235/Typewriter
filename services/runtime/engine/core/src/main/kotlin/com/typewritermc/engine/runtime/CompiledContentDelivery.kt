@@ -138,7 +138,7 @@ class MessagingEngineContentDelivery(
                 realmId = realmId,
             )
         val hints = Channel<Unit>(Channel.CONFLATED)
-        // Each change notice is a stimulus of every subject from its arrival until the fetch after it applied what it
+        // Each change notice is a stimulus of every subject from its arrival until the pass after it applied what it
         // announced, so a stepped game runs no tick its windows count while the new content is on its way.
         val notices = ConcurrentLinkedQueue<WorkItem>()
         val router =
@@ -156,8 +156,10 @@ class MessagingEngineContentDelivery(
             router.start().requireDeliverySuccess("subscribe")
             while (currentCoroutineContext().isActive) {
                 mutableHealth.value = EngineContentDeliveryHealth.Watching
-                // A notice that arrives during this fetch may announce content it missed, so it waits for the next one.
-                delivering(generateSequence { notices.poll() }.toList()) { fetchAndApply(session, address, apply) }
+                // Every pass is a content apply, whatever woke it, and answers the notices that arrived before it began. A
+                // notice that arrives during this fetch may announce content it missed, so it waits for the next one.
+                val applying = host.work.begin("content apply", null, WorkKind.Stimulus)
+                delivering(listOf(applying) + generateSequence { notices.poll() }) { fetchAndApply(session, address, apply) }
                 // Waits for an inbound hint, with a wall clock fallback; no tick caused the wait.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
@@ -187,16 +189,15 @@ class MessagingEngineContentDelivery(
 }
 
 /**
- * Delivers the stimulus of [notices]: runs [block] as work of that stimulus, then ends each notice however it ends.
- * The block carries [DeliversStimulus], so every engine task and outbound operation of it and its children counts as
- * the stimulus, with the stimulus limit; work it launches on the engine's scope, such as the reactions to the content,
- * does not carry it. Without a notice the block delivers no stimulus and counts as running work.
+ * Delivers the stimulus of [items], a content apply and the notices it answers: runs [block] as work of that stimulus,
+ * then ends each item however it ends. The block carries [DeliversStimulus], so every engine task and outbound
+ * operation of it and its children counts as the stimulus, with the stimulus limit; work it launches on the engine's
+ * scope, such as the reactions to the content, does not carry it.
  */
 private suspend fun delivering(
-    notices: List<WorkItem>,
+    items: List<WorkItem>,
     block: suspend () -> Unit,
 ) {
-    if (notices.isEmpty()) return block()
     try {
         withContext(DeliversStimulus) {
             // Enters through a dispatch, so even the block's first task begins as a task of the stimulus.
@@ -204,7 +205,7 @@ private suspend fun delivering(
             block()
         }
     } finally {
-        notices.forEach { it.end() }
+        items.forEach { it.end() }
     }
 }
 

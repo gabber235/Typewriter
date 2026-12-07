@@ -3,7 +3,9 @@
 package com.typewritermc.engine.runtime.testing
 
 import com.typewritermc.engine.PUBLISHED_CONTENT_FORMAT_REVISION
+import com.typewritermc.engine.runtime.EngineContentDeliveryHealth
 import com.typewritermc.engine.runtime.MessagingEngineContentDelivery
+import com.typewritermc.engine.runtime.engineScope
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.artifact.PublishSharedArtifact
@@ -12,7 +14,11 @@ import com.typewritermc.loader.api.artifact.SharedArtifactId
 import com.typewritermc.loader.api.artifact.SharedArtifactProvenance
 import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.testing.RecordedWork
+import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
@@ -24,15 +30,27 @@ import com.typewritermc.services.libs.communicator.transport.TransportDelivery
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.BlobMetadata
+import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.compiled_content.CompiledContentChanged
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.PublicationId
+import java.util.concurrent.CountDownLatch
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private const val REALM = "realm"
 private val queryAddress = RealmRouteScope(organizationId = "organization", realmId = REALM)
@@ -135,3 +153,70 @@ object RefusingSharedArtifacts : SharedArtifactAccess {
         content: ByteArray,
     ): Nothing = error("No content was returned")
 }
+
+/**
+ * What the work of a delivery on a real engine scope showed while its content apply blocked its own task: the name and
+ * kind of every open item ([whileBlocked]) and the subjects of the open `content apply` items ([applySubjects]), the
+ * kind of the task the apply launched on the engine scope ([reaction]), and the kinds of the work that began after the
+ * apply ([afterwards]).
+ */
+class BlockedApply(
+    val whileBlocked: List<Pair<String, WorkKind>>,
+    val applySubjects: List<Set<WorkSubject>?>,
+    val reaction: List<WorkKind>,
+    val afterwards: List<WorkKind>,
+)
+
+/**
+ * Delivers content whose apply launches a task on the engine scope and then blocks its own task, as a slow install
+ * does, and records the work while it blocks and after. A [noticed] apply follows a change notice after a first query
+ * found no content; otherwise the first query's answer is applied with no notice at all.
+ */
+suspend fun blockedApply(noticed: Boolean): BlockedApply =
+    TelemetryTestHarness.create().use { telemetry ->
+        val recorded = RecordedWork()
+        val scope = engineScope(recorded.runtime, OpenTelemetry.noop().serviceTelemetry("engine test"))
+        val transport = FakeMessageTransport()
+        if (noticed) transport.respondWith { request, _ -> absentContentReply(request) }
+        transport.respondWith { request, _ -> emptyContentReply(request) }
+        val session =
+            HostedMessagingSession(
+                1,
+                "organization",
+                Communicator(transport, telemetry.telemetry, ContextPropagators.noop()),
+                com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
+            )
+        val delivery = MessagingEngineContentDelivery(deliveryHost(session, telemetry, recorded.work), REALM, scope)
+        val blocking = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        delivery.start {
+            scope.launch(CoroutineName("reaction")) {}
+            blocking.complete(Unit)
+            release.await()
+        }
+        if (noticed) {
+            withTimeout(10.seconds) { while (delivery.health.value != EngineContentDeliveryHealth.Watching) delay(1.milliseconds) }
+            transport.deliver(compiledChangedNotice(telemetry))
+        }
+        withTimeout(10.seconds) { blocking.await() }
+        // Work that is not the apply's, such as the reaction or the notice's receipt, ends soon after; the apply's stays.
+        withTimeoutOrNull(2.seconds) { while (recorded.work.items.any { it.kind != WorkKind.Stimulus }) delay(1.milliseconds) }
+        val open = recorded.work.items
+        release.countDown()
+        withTimeout(10.seconds) { while (delivery.health.value !is EngineContentDeliveryHealth.Active) delay(1.milliseconds) }
+        val applied = recorded.events.size
+        delivery.stop()
+        transport.close()
+        scope.cancel()
+        val began = recorded.events.filterIsInstance<WorkEvent.Began>()
+        BlockedApply(
+            whileBlocked = open.map { it.name to it.kind },
+            applySubjects = open.filter { it.name == "content apply" }.map { it.subjects },
+            reaction = began.filter { it.name == "engine task reaction" }.map { it.kind },
+            afterwards =
+                recorded.events
+                    .drop(applied)
+                    .filterIsInstance<WorkEvent.Began>()
+                    .map { it.kind },
+        )
+    }

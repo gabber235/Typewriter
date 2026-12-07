@@ -17,7 +17,7 @@ interface WorkCounter {
         RUNNING,
         /** Waits for its tick's end: it holds no tick, yet keeps its players from being quiet. */
         PARKED,
-        /** A stimulus, such as a content notice, applied by the engine later: it holds ticks up to its own 10 s. */
+        /** A stimulus, such as a content apply or a content notice, applied by the engine later: it holds ticks up to its own 10 s. */
         STIMULUS
     }
 

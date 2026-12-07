@@ -115,8 +115,8 @@ enum class WorkKind {
     Parked,
 
     /**
-     * The item delivers a stimulus to its subjects, such as a content apply from the change notice's arrival until the
-     * engine runs the content: it holds back a stepped game tick as running work does, with a longer limit before a host
+     * The item delivers a stimulus to its subjects, such as a content apply from the start of the delivery pass that
+     * fetches it, or the change notice's arrival when one woke it, until the engine runs the content: it holds back a stepped game tick as running work does, with a longer limit before a host
      * reports it hung, since a stimulus waits on the network and on whole publications.
      */
     Stimulus,

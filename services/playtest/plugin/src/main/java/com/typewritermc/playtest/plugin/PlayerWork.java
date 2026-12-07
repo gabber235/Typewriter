@@ -72,8 +72,8 @@ public final class PlayerWork implements AutoCloseable {
 
     /**
      * A stimulus [name] of the players of [players] (null: of no player in particular, so of every claimed
-     * player), such as a content notice, runs from its arrival until {@link #end}, once the engine ran what it
-     * led to. It holds the next tick until it ends, up to its own 10 s limit, after which it is reported hung.
+     * player), such as a content apply from its delivery pass's start or a content notice from its arrival, runs
+     * until {@link #end}, once the engine ran what it led to. It holds the next tick until it ends, up to its own 10 s limit, after which it is reported hung.
      */
     public static PlayerWork stimulus(Collection<UUID> players, String name) {
         return new PlayerWork(LEDGER.stimulus(players == null ? null : Set.copyOf(players), name));

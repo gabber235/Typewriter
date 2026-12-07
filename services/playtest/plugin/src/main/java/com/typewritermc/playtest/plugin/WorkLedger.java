@@ -283,8 +283,8 @@ final class WorkLedger {
 
     /**
      * A stimulus [name] for [players] (null: for every claimed player) begins now: something the game delivers to
-     * them, such as a rejoin until its client steps again or a content apply until the engine runs it. It holds the
-     * next tick to start as running work does, but hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
+     * them, such as a rejoin until its client steps again or a content apply, from its delivery pass's start or its
+     * change notice's arrival, until the engine runs it. It holds the next tick to start as running work does, but hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
      */
     /** The last tick that ended, or -1 before the first. */
     synchronized int lastEnded() {

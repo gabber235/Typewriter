@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * for no player in particular; work only for subjects that are no Minecraft player counts for none. An
  * item that fails fails its counted work with its cause. A parked item, such as a chain waiting for its
  * tick's end, is parked work: it holds no tick, yet its players are not quiet until it ends. A stimulus item,
- * such as a content notice, is stimulus work: it holds ticks until the engine ran what it led to.
+ * such as a content apply or a content notice, is stimulus work: it holds ticks until the engine ran what it led to.
  */
 final class WorkCounting implements WorkObserver {
     private final WorkCounter counter;

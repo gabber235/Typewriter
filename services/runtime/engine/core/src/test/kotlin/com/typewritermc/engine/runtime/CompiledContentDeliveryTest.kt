@@ -4,6 +4,7 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.engine.runtime.EngineContentDeliveryHealth
 import com.typewritermc.engine.runtime.testing.absentContentReply
+import com.typewritermc.engine.runtime.testing.blockedApply
 import com.typewritermc.engine.runtime.testing.compiledChangedNotice
 import com.typewritermc.engine.runtime.testing.delivery
 import com.typewritermc.engine.runtime.testing.deliveryHost
@@ -12,6 +13,7 @@ import com.typewritermc.engine.runtime.testing.queryDeadline
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkKind
+import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.services.libs.communicator.client.Communicator
@@ -24,6 +26,7 @@ import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.opentelemetry.api.OpenTelemetry
@@ -114,7 +117,8 @@ val CompiledContentDeliveryTest by testSuite {
                 answer.complete(Unit)
                 runCurrent()
 
-                noticed shouldBe listOf(Triple("content notice", null, WorkKind.Stimulus))
+                noticed shouldContainExactlyInAnyOrder
+                    listOf(Triple("content notice", null, WorkKind.Stimulus), Triple("content apply", null, WorkKind.Stimulus))
                 inFlight.items shouldBe listOf()
                 delivery.stop()
                 transport.close()
@@ -123,59 +127,30 @@ val CompiledContentDeliveryTest by testSuite {
     }
 
     test(
-        "the tasks of a content apply count as its stimulus while it blocks, and tasks it launches or that run after it as running",
+        "the tasks of a noticed content apply count as its stimulus while it blocks, and tasks it launches or that run after it as running",
         testConfig = TestConfig.testScope(isEnabled = false),
     ) {
-        TelemetryTestHarness.create().use { telemetry ->
-            val recorded = RecordedWork()
-            val scope = engineScope(recorded.runtime, OpenTelemetry.noop().serviceTelemetry("engine test"))
-            val transport = FakeMessageTransport()
-            transport.respondWith { request, _ -> absentContentReply(request) }
-            transport.respondWith { request, _ -> emptyContentReply(request) }
-            val session =
-                HostedMessagingSession(
-                    1,
-                    "organization",
-                    Communicator(transport, telemetry.telemetry, ContextPropagators.noop()),
-                    com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
-                )
-            val delivery = MessagingEngineContentDelivery(deliveryHost(session, telemetry, recorded.work), REALM, scope)
-            val blocking = CompletableDeferred<Unit>()
-            val release = CountDownLatch(1)
-            delivery.start {
-                scope.launch(CoroutineName("reaction")) {}
-                blocking.complete(Unit)
-                // Blocks the apply's own task, as a slow install does.
-                release.await()
-            }
-            withTimeout(10.seconds) { while (delivery.health.value != EngineContentDeliveryHealth.Watching) delay(1.milliseconds) }
+        val apply = blockedApply(noticed = true)
 
-            transport.deliver(compiledChangedNotice(telemetry))
-            withTimeout(10.seconds) { blocking.await() }
-            // Work that is not the apply's, such as the reaction or the notice's receipt, ends soon after; the apply's stays.
-            withTimeoutOrNull(2.seconds) { while (recorded.work.items.any { it.kind != WorkKind.Stimulus }) delay(1.milliseconds) }
-            val whileBlocked = recorded.work.items.map { it.name to it.kind }
-            release.countDown()
-            withTimeout(10.seconds) { while (delivery.health.value !is EngineContentDeliveryHealth.Active) delay(1.milliseconds) }
-            val applied = recorded.events.size
-            delivery.stop()
-            transport.close()
-            scope.cancel()
+        apply.whileBlocked.map { it.second }.distinct() shouldBe listOf(WorkKind.Stimulus)
+        apply.whileBlocked.map { it.first } shouldContain "content notice"
+        apply.reaction shouldBe listOf(WorkKind.Running)
+        apply.afterwards.shouldNotBeEmpty()
+        apply.afterwards.distinct() shouldBe listOf(WorkKind.Running)
+    }
 
-            whileBlocked.map { it.first } shouldContain "content notice"
-            whileBlocked.map { it.second }.distinct() shouldBe listOf(WorkKind.Stimulus)
-            recorded.events
-                .filterIsInstance<WorkEvent.Began>()
-                .filter { it.name == "engine task reaction" }
-                .map { it.kind } shouldBe listOf(WorkKind.Running)
-            val afterwards =
-                recorded.events
-                    .drop(applied)
-                    .filterIsInstance<WorkEvent.Began>()
-                    .map { it.kind }
-            afterwards.shouldNotBeEmpty()
-            afterwards.distinct() shouldBe listOf(WorkKind.Running)
-        }
+    test(
+        "a content apply no notice woke is a stimulus of every subject while it blocks, and tasks it launches or that run after it as running",
+        testConfig = TestConfig.testScope(isEnabled = false),
+    ) {
+        val apply = blockedApply(noticed = false)
+
+        apply.whileBlocked.map { it.second }.distinct() shouldBe listOf(WorkKind.Stimulus)
+        apply.whileBlocked.map { it.first } shouldContain "content apply"
+        apply.applySubjects shouldBe listOf(null)
+        apply.reaction shouldBe listOf(WorkKind.Running)
+        apply.afterwards.shouldNotBeEmpty()
+        apply.afterwards.distinct() shouldBe listOf(WorkKind.Running)
     }
 
     test("a failed change subscription is retried after the retry delay") {
