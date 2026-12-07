@@ -404,9 +404,11 @@ on the 16 GB CI runner (runs 45575711222 and 45595894285, page cache included) p
 | Pool | 706 MiB | 812 MiB | 40 % (324 MiB) |
 | Display (Linux) | 15 MiB | 64 MiB | none |
 
-Each stack service declares its own limit the same way (`Service::MEMORY_MIB`): the Realm host 1330 MiB
-(heap fixed at 800 MiB), the backend 354, the collector 229, every other service 64; together 2489 MiB
-for the game suite's stack.
+Each stack service declares its own limit the same way (`Service::MEMORY_MIB`): the Realm host 1709 MiB
+(heap fixed at 800 MiB), the backend 354, the collector 229, the broker 74, every other service 64;
+together 2878 MiB for the game suite's stack. The Realm host's and the broker's come from the full game
+suite with its event requirements (CI job 146387777368 and a 16 CPU machine); CI's run killed the broker
+at its former 64 MiB.
 
 - **3 clients.** A suite's pool runs 3 warm clients (`-Pplaytest.clients`). A requirement claims a
   count (`Players.count(n)`) or the whole pool (`Players.wholePool`), which the pool resolves to every
@@ -428,10 +430,10 @@ for the game suite's stack.
   |---|---|---|
   | Machine | 16053 MiB | 16053 MiB |
   | System, Gradle's test run | 2816 MiB | 2816 MiB |
-  | Stack | none | 2489 MiB |
-  | **Game budget** | **13237 MiB** | **10748 MiB** |
+  | Stack | none | 2878 MiB |
+  | **Game budget** | **13237 MiB** | **10359 MiB** |
   | Shared Paper, pool, 3 clients with displays | 10233 MiB | 10233 MiB |
-  | Left for own Papers | 3004 MiB: 1 | 515 MiB: none |
+  | Left for own Papers | 3004 MiB: 1 | 126 MiB: none |
 
 - **Admission by memory.** The pool, the shared Paper and each client with its display hold their
   limits for the whole run. A restart attempt's own Paper starts only when its limit fits in what they

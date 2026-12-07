@@ -256,8 +256,10 @@ pub struct Broker;
 
 impl Service for Broker {
     const ID: ServiceId = ServiceId("broker");
-    // Peaked at 47 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
+    // Peaked at 55 MiB in the full game suite on a 16 CPU machine and at 56 MiB in CI's demo run
+    // (job 146387777368); CI's full run killed it at its former 64 MiB, so 64 MiB is the least it
+    // took there.
+    const MEMORY_MIB: u64 = 74;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -516,8 +518,8 @@ impl RealmHost {
     };
 
     /// The share of its limit the Realm's heap may take, in percent; the rest is for what the JVM
-    /// keeps beside its heap. Its heap ran its 1156 MiB peak at 800 MiB.
-    const HEAP_PERCENT: u64 = 60;
+    /// keeps beside its heap. Its heap ran its 1486 MiB peak at 798 MiB.
+    const HEAP_PERCENT: u64 = 47;
 }
 
 /// The JVM flag that caps a heap at `percent` of a `limit_mib` limit, in whole MiB.
@@ -527,8 +529,9 @@ fn heap_flag(limit_mib: u64, percent: u64) -> String {
 
 impl Service for RealmHost {
     const ID: ServiceId = ServiceId("realm");
-    // Peaked at 1156 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 1_330;
+    // Peaked at 1486 MiB in the full game suite on a 16 CPU machine, with room to spare; CI's demo
+    // run (job 146387777368) took all of its former 1330 MiB.
+    const MEMORY_MIB: u64 = 1_709;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         if std::ptr::eq(self.build, &GAME_REALM_HOST_BUILD) {
             const { &[&GAME_REALM_HOST_BUILD] }
@@ -848,8 +851,8 @@ mod tests {
             .get_envs()
             .find(|(key, _)| *key == "JAVA_OPTS")
             .and_then(|(_, value)| value);
-        // 60% of 1330 MiB.
-        assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx798m")));
+        // 47% of 1709 MiB.
+        assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx803m")));
     }
 
     #[test]
