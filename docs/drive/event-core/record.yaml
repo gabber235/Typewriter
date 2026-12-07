@@ -718,7 +718,38 @@ slices:
       TYPEWRITER_GL_LIBRARY_PATH (devenv.nix:90), which the playtest pool puts on LD_LIBRARY_PATH only for game clients
       and xtask only for the panel desktop window, because the profile's shell wide LD_LIBRARY_PATH (libglvnd) crashed
       Xvfb.
-    evidence: [WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, ContentLeftLiveTest, FactsTest chat count cases, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
+      CI fixes (2026-12-07, completing the rejoin decision above). The join tick goes ahead of everything a join sends:
+      the plugin sends it from PlayerConnectionValidateLoginEvent at MONITOR, the earliest hook that knows the player
+      is allowed in and still runs before PrepareSpawnTask places it, so an advancement the placement grants while it
+      fills the inventory (sent before PlayerJoinEvent) no longer reaches the client ahead of its join tick and crashes
+      its strict ArrivalClock; joinedAfter is recorded there. RESTART-4 proves it (a saved diamond regrants Diamonds!
+      from the first tick after a restart); RESTART-1 and RESTART-4 were red in 4 of 4 attempts with the client lost on
+      "Something arrived before Paper sent this client its join tick", green 4 of 4 after.
+      A restart rejoin is a rejoin: the wire gained claim_ahead (attempt, players), which the pool sends a restarted
+      Paper before its players join, so each join is a rejoin that holds every tick until its resume; OwnPaper resumes
+      at JOINED and the step that only made the client ready is gone. The pool's held records (HeldRecords) keep every
+      record a player perceives from its join on the restarted Paper, in order, and send them after the restart's
+      answer; before a lease only each player's latest record waits. RESTART-2 was red (perceived nothing at tick 5,
+      the latest record only) and is green 4 of 4.
+      Lead decision (2026-12-07): a body can wait until no source of an event is open. PaperAsk gained sources_closed
+      (players, event), answered sources_closed (failure); the engine lists its open sources with their keys and its
+      close limit, its demand grace plus one expiry period (OpenSources, bound beside EventRuntime), the bridge's
+      ReportsOpenSources reports each change to the plugin's SourceWaits, which answers once no source of the event is
+      open, holds no tick, and at the limit fails naming each open source and its keys (SourceStillOpen). The grace is
+      never shortened or forced. GAME-E6 claims the whole pool on the shared Paper, waits for no Tick source, then its
+      content change adds the interval entry; its own Paper and its saved entry premise check are gone, the wait being
+      the direct check of what that premise stood for.
+      Lead decision (2026-12-07): a content change may add and remove parts, the way an author adds or deletes an
+      entry. SetupApplier.change deletes each part the changed form drops (the topmost, the realm deleting what it
+      owns), writes each differing field on the parts both keep, and creates each part the changed form adds, linked
+      into its owner's list after the siblings before it; content is still written before the body. E6's first form
+      holds only its message entry, so its interval goes live only with the change after the wait. SetupApplierTest's
+      adding and removing cases were red first ("must have the parts of"). E6 was red in 4 of 4 attempts with the
+      listener deferred to Bukkit's scheduler again (the beat missed its 3 tick window) and is green 4 of 4 after.
+      Amend: game verification README, the arrival ticks bullet (the join tick precedes the placement), the restarts
+      section (claim ahead and every record from the join), the settle step (awaitSourcesClosed), the content bullet
+      (a change creates and deletes parts), and three decision entries dated 2026-12-07.
+    evidence: [HeldRecordsTest, OwnPaperTest restart cases, SourceWaitsTest, OpenSourcesTest, SetupApplierTest adding and removing cases, RESTART-1 to RESTART-4, WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, ContentLeftLiveTest, FactsTest chat count cases, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
     later:
       - id: author-watches-publication
         what: >
@@ -748,6 +779,15 @@ slices:
           The pool keeps a player's hung work as a set of names (Pool.kt hungEnded), so the end of work the 1 s
           watchdog hung can let the player back while a settle hang of the same name, such as a trigger cycle, still
           runs.
+      - id: f1-early-beat-at-5ms
+        what: >
+          GAME-F1 was unsteady once in a full game run (2026-12-07): at 5 ms its window held at tick 1, at 0 and 50 ms
+          at tick 3, though a fresh tick source cannot show the beat before tick 3; the next full run held tick 3 at
+          every pace. Find whether the content's live mark can trail the apply at a slow pace.
+      - id: client-lost-while-readying
+        what: >
+          A client lost while OwnPaper is READYING should fail with the client's own cause instead of waiting 120 s for
+          "did not boot".
   - id: design-records
     area: docs/design
     what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.

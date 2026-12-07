@@ -126,7 +126,11 @@ case) and whether it restarts Paper. Then:
    trigger cycle hangs, calls `awaitQuiet()`: it waits as the end settle does while the attempt runs
    on (its content stays live, coverage is not read), and fails with `WorkHung` naming each open
    work, which the body expects with `shouldThrow`. Since content is removed before the end settle,
-   an end settle never hangs on a trigger cycle in declared content.
+   an end settle never hangs on a trigger cycle in declared content. A body that needs no source of
+   an event open before it acts, as one that proves a source its content opens sees the next tick,
+   calls `awaitSourcesClosed(Event::class)`: Paper answers once its engine has no source of that
+   event open, holding no tick, and the wait fails with `SourceStillOpen` naming each source still
+   open and its keys once the engine's close limit (its demand grace plus one expiry period) passed.
 
 A body may send a player away and back: `player.quit()` makes its client leave Paper the way a person
 quits, through the pause menu, and returns once Paper saw it leave; `player.rejoin()` joins the same
@@ -212,7 +216,10 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   applied equals the one the Realm selects for the content now, and reports the fact itself over the
   pool wire (`PaperAsk.report`). The engine reports each publication it applies, with the last tick
   that ended before, and the pool pushes it to every attempt leased on that Paper. A body's
-  `change()` and `remove()` run the same way before the body goes on. Removal always runs, before
+  `change()` and `remove()` run the same way before the body goes on. A change writes the changed
+  form as an author's edit would: it writes each field that differs, creates each part the changed
+  form adds under its owner, and deletes each part it drops, so content that must go live only after
+  a body's wait declares it in its changed form. Removal always runs, before
   the end settle and also when the body fails, and a failed removal fails a passing attempt. Content
   runs on every Paper of the Realm, a Paper of its own too, so leftover content would corrupt every
   later attempt: a failed removal ends the session's run. The attempt fails with `GameUnavailable`
@@ -231,7 +238,9 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
 - **Arrival ticks.** The client dates what arrives by the tick Paper ran when it was sent. At every
   join, first, rejoin or after a restart, Paper sends the joining client a ping in its own range
   (below step pings, above barriers) naming the last tick that ended before the join, ahead of
-  anything a join handler sends on that connection; the client dates arrivals from it, takes each
+  anything the join sends on that connection: Paper sends it once it validated the login, before it
+  places the player, so what the placement sends (an advancement granted while it fills the
+  inventory) arrives after it too, as does what a join handler sends; the client dates arrivals from it, takes each
   step ping's tick whether or not it steps yet, and fails rather than date anything before it. What
   Paper sends after step ping N never shows in the client's record of tick N: the client's packet
   loop stops at a step ping until the client ran that ping's tick.
@@ -346,7 +355,10 @@ every captured frame and clip beside its requirement, passing or failing, for a 
 on it. `restartPaper()` kills it (nothing saved) and boots it again on the same folder; its players
 come back without a wipe once it is ready again, and windows count from the new Paper's tick after
 which every client holds what it sent, however many ticks that delivery took; the restart's mark is
-the last tick that ended before the new Paper ran its players' join, as for a rejoin. The boot uses Java 25's AOT
+the last tick that ended before the new Paper ran its players' join, as for a rejoin. The pool tells
+the new Paper which attempt claims the players before they join it, so each join is a rejoin that
+holds every tick until its resume, and it hands the attempt every record its players perceived from
+their join on, in order, once the restart's answer came. The boot uses Java 25's AOT
 cache trained on a restart boot in the same job, C1 only and SerialGC, with the clients quiet while
 Paper boots: about 5 s from kill to state ([p7-faster-boot.md](spikes/p7-faster-boot.md)). At most 2
 own Papers run at once.
@@ -788,6 +800,18 @@ Dated decisions, oldest first. The sections above describe what they add up to.
   grant itself until its client is in the world, then resumes from there; the client dates arrivals
   after a join from Paper's join tick, and what Paper sends after step ping N never shows in its
   record of tick N.
+- **The join tick precedes everything a join sends** (2026-12-07): Paper sends it once the login is
+  validated (`PlayerConnectionValidateLoginEvent`), before the placement, whose own packets (an
+  advancement it grants while filling the inventory) arrived before a join event's ping and crashed
+  the client's strict arrival clock after a restart.
+- **A restart rejoin is a rejoin** (2026-12-07): the pool sends `claim_ahead` to the new Paper before
+  its players join, so it holds every tick from the join until the resume as for any rejoin, and no
+  step only makes the client ready. The pool keeps every record from a player's join on the
+  restarted Paper and hands them all to the attempt after the restart's answer; before a lease only
+  each player's latest record waits.
+- **A body waits for no open source** (2026-12-07): `awaitSourcesClosed` asks Paper, which answers
+  once no source of the event is open and fails at the engine's own close limit, never a fixed one;
+  the grace is never shortened or forced.
 - **A failed content removal ends the session's run** (2026-12-06): leftover content runs on every
   Paper of the Realm and so corrupts every later attempt.
 - **Every module gates its pacing** (2026-12-06): Typewriter's engine Paper module dropped `reports`;
