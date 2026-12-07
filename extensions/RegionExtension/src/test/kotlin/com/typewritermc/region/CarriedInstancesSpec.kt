@@ -203,7 +203,7 @@ class CarriedInstancesSpec : FunSpec() {
         test("a joining carrier gets an instance at once") {
             engine.allInstances(bubble, bob)
             vips += alice.uniqueId
-            engine.onJoin(PlayerJoinEvent(alice, Component.empty()))
+            engine.onJoined(PlayerJoinEvent(alice, Component.empty()))
             engine.allInstances(bubble, bob).map { it.viewer } shouldBe listOf(alice)
         }
 
