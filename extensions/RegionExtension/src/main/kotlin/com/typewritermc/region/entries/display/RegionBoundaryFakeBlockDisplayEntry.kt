@@ -194,17 +194,19 @@ class RegionBoundaryFakeBlockDisplay(
         }
 
         val materialChanged = existing == null || existing.material != material
-        val previous: Set<Position> = existing?.sent ?: emptySet()
+        val worldId = transform.world.identifier
+        // The client dropped the old world's blocks when it changed world, and restoring them
+        // would paint them at the same coordinates in this one.
+        val previous: Set<Position> = existing?.sent?.takeIf { existing.worldId == worldId } ?: emptySet()
         for (pos in desired) {
             if (materialChanged || pos !in previous) sendBlockChange(player, pos, material)
         }
         val others = fakeBlockStates(player.uniqueId).filter { it !== existing }
-        val worldId = transform.world.identifier
         for (pos in previous) {
             if (pos !in desired) restoreOrCover(player, pos, worldId, others)
         }
         cached.computeIfAbsent(player.uniqueId) { ConcurrentHashMap() }[tracker] =
-            CachedBlocks(transformHash, window, material, density, desired, desiredKeys, transform.world.identifier)
+            CachedBlocks(transformHash, window, material, density, desired, desiredKeys, worldId)
         if (desired.isNotEmpty()) ensureClickProtection(player)
     }
 
