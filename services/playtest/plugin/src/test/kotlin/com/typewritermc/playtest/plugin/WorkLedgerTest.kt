@@ -290,6 +290,22 @@ val WorkLedgerTest by testSuite {
         work.holds(listOf(player), 11) shouldBe false
     }
 
+    test("an expected fact, a change from outside Paper, holds the next tick past the 1 s deadline and hangs only at 10 s, as a stimulus") {
+        val watch = ManualWatch()
+        val hung = mutableListOf<WorkLedger.Hung>()
+        val work = WorkLedger(watch)
+        work.reportHungTo(hung::add)
+        work.tickEnded(10)
+
+        work.expect(setOf(player), "Ledger synced")
+        watch.advance(WorkLedger.HUNG_NANOS)
+
+        work.holds(listOf(player), 11) shouldBe true
+        hung.shouldBeEmpty()
+        watch.advance(WorkLedger.STIMULUS_HUNG_NANOS - WorkLedger.HUNG_NANOS)
+        hung shouldContainExactly listOf(WorkLedger.Hung(setOf(player), "expected fact Ledger synced", 10, WorkLedger.Limit.STIMULUS))
+    }
+
     test("parked work holds no tick and never hangs, yet keeps its players from being quiet until it ends") {
         val watch = ManualWatch()
         val hung = mutableListOf<WorkLedger.Hung>()

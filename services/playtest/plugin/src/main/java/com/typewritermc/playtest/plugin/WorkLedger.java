@@ -3,8 +3,10 @@ package com.typewritermc.playtest.plugin;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -228,6 +230,8 @@ final class WorkLedger {
     private final List<Entry> ended = new ArrayList<>();
     // Players whose settle ran out, until their work is quiet.
     private final List<Unquiet> unquiet = new ArrayList<>();
+    // The holds of the facts attempts expect, by fact, until a plugin reports it.
+    private final Map<String, List<Entry>> expected = new HashMap<>();
     private int lastEnded = -1;
     private int running = -1;
 
@@ -281,18 +285,38 @@ final class WorkLedger {
         return record(Record.Kind.BEGIN, count(players, name, nextToStart()));
     }
 
-    /**
-     * A stimulus [name] for [players] (null: for every claimed player) begins now: something the game delivers to
-     * them, such as a rejoin until its client steps again or a content apply, from its delivery pass's start or its
-     * change notice's arrival, until the engine runs it. It holds the next tick to start as running work does, but hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
-     */
     /** The last tick that ended, or -1 before the first. */
     synchronized int lastEnded() {
         return lastEnded;
     }
 
+    /**
+     * A stimulus [name] for [players] (null: for every claimed player) begins now: something the game delivers to
+     * them, such as a rejoin until its client steps again or a content apply, from its delivery pass's start or its
+     * change notice's arrival, until the engine runs it. It holds the next tick to start as running work does, but
+     * hangs only at {@link #STIMULUS_HUNG_NANOS}. Any thread.
+     */
     synchronized Entry stimulus(Set<UUID> players, String name) {
         return record(Record.Kind.STIMULUS, count(players, name, nextToStart(), STIMULUS_HUNG_NANOS, Limit.STIMULUS));
+    }
+
+    /**
+     * The attempt of [players] is about to cause a change outside Paper whose effect reaches Paper as [fact]: their
+     * ticks wait from now until {@link #factHappened} reports it. The fact stands in for a change from outside Paper,
+     * so it is a stimulus: one not reported within {@link #STIMULUS_HUNG_NANOS} is hung work named "expected fact"
+     * and the fact. Any thread.
+     */
+    synchronized void expect(Set<UUID> players, String fact) {
+        expected.computeIfAbsent(fact, key -> new ArrayList<>()).add(stimulus(players, "expected fact " + fact));
+    }
+
+    /**
+     * A change from outside Paper took effect here as [fact]: every attempt that expects it stops waiting for it. A
+     * fact no attempt expects changes nothing. Any thread.
+     */
+    synchronized void factHappened(String fact) {
+        List<Entry> waiting = expected.remove(fact);
+        if (waiting != null) waiting.forEach(Entry::end);
     }
 
     /**

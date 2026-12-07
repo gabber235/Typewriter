@@ -126,8 +126,8 @@ class RequirementScope internal constructor(
     /**
      * The attempt is about to cause a change outside Paper, such as content it writes, whose effect
      * reaches Paper as [fact]: from now on its players' ticks wait until a plugin on Paper reports that
-     * fact, so the change takes no ticks from any window. Call it before causing the change. A fact no
-     * plugin reports within 1 s of wall clock fails the attempt with [WorkHung] naming it.
+     * fact, so the change takes no ticks from any window. Call it before causing the change. The fact is
+     * a stimulus: one no plugin reports within 10 s of wall clock fails the attempt with [WorkHung] naming it.
      */
     suspend fun expectFact(fact: String) = attempt.expect(fact)
 

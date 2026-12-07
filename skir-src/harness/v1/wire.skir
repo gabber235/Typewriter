@@ -371,7 +371,7 @@ enum PaperAsk(85020014) {
   };
   // The attempt is about to cause a change outside Paper, such as content it writes, whose effect reaches
   // Paper as the fact `fact`. From now on the ticks of `players` wait until a plugin on Paper reports that
-  // fact; a fact no plugin reports 1 s later is hung work. Paper answers with `expecting` at once, without
+  // fact; the fact is stimulus work, so a fact no plugin reports 10 s later is hung work. Paper answers with `expecting` at once, without
   // a tick.
   expect: struct {
     players: [string];
