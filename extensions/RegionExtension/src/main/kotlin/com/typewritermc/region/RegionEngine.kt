@@ -193,9 +193,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         queryCache.clear()
         reportUnbuildableDefinitions()
         reportCarriedDefinitions()
-        firstPollPending = true
-        dropCarriedSets()
-        registerCarriedEntries()
+        resetCarriedSets()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.UntickedAsync)
         // The listener is registered before the roster is read, because this runs off the main
         // thread on every publish: a player joining between the two would be in neither, and the
@@ -302,6 +300,23 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         for (entry in Query.find<RegionDefinitionEntry>()) {
             if (entry.isCarried) carriedSet(entry)
         }
+    }
+
+    /**
+     * Starts every carried definition over, as a publish needs: the sets are dropped, the named
+     * entries are made known again, and the next poll is silent.
+     *
+     * Nothing orders the extension's [Initializable]s, so a consumer can have subscribed before
+     * this runs. Its subscription outlives the drop, but an inline definition has no entry that
+     * would make it known again, and the poll only reads known definitions. Every definition
+     * with a subscription is therefore named here too. Internal so a test can run this step
+     * without a whole [initialize].
+     */
+    internal fun resetCarriedSets() {
+        firstPollPending = true
+        dropCarriedSets()
+        registerCarriedEntries()
+        instanceSubscriptions.keys.forEach(::carriedSet)
     }
 
     /**
