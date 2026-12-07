@@ -8,6 +8,7 @@ import com.github.retrooper.packetevents.protocol.chat.message.ChatMessage_v1_19
 import com.github.retrooper.packetevents.protocol.nbt.NBTLimiter
 import com.github.retrooper.packetevents.protocol.nbt.codec.NBTCodec
 import com.github.retrooper.packetevents.protocol.packettype.PacketType
+import com.github.retrooper.packetevents.wrapper.PacketWrapper
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChatMessage
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDisguisedChat
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSystemChatMessage
@@ -18,7 +19,7 @@ import com.typewritermc.engine.paper.plugin
 import com.typewritermc.engine.paper.snippets.snippet
 import com.typewritermc.engine.paper.utils.plainText
 import com.typewritermc.engine.paper.utils.server
-import io.netty.buffer.ByteBuf
+import io.netty.buffer.Unpooled
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
@@ -45,7 +46,7 @@ private val darkenLimit by snippet(
 )
 private val spacing by snippet("chat.spacing", 3, "The amount of padding between the dialogue and the chat history")
 
-private const val NBT_SIZE_LIMIT = 870_400 // ~850KB (out of 1MB limit)
+private const val NBT_SIZE_LIMIT = 870_400 // ~850KB, below PacketEvents' NBTLimiter default (2 MiB, 1 MiB in older versions)
 
 /**
  * Token-based registry to prevent duplicate message processing during chat history resends.
@@ -122,8 +123,7 @@ class ChatHistoryHandler :
             }
 
             if (component.shouldSaveMessage()) {
-                val nbtSize = measurePacketNBTSize(event)
-                history.addMessage(message.withEstimatedSize(nbtSize))
+                history.addMessage(message)
             }
 
             if (history.shouldBlockMessage()) {
@@ -134,38 +134,6 @@ class ChatHistoryHandler :
         }
     }
 
-
-    // NBTLimiter is marked @NonExtendable, but we need an anonymous
-    // implementation to count bytes. Kotlin doesn't support anonymous
-    // classes without implementing the interface directly.
-    @Suppress("NonExtendableApiUsage")
-    private fun measurePacketNBTSize(event: PacketSendEvent): Int {
-        var totalBytes = 0
-        val measuringLimiter = object : NBTLimiter {
-            override fun increment(amount: Int) {
-                totalBytes += amount
-            }
-
-            override fun checkReadability(length: Int) {}
-            override fun enterDepth() {}
-            override fun exitDepth() {}
-        }
-
-        try {
-            val buffer = event.byteBuf as ByteBuf
-            buffer.markReaderIndex()
-            NBTCodec.readNBTFromBuffer(buffer, event.serverVersion, measuringLimiter)
-
-            return totalBytes
-        } catch (_: Exception) {
-            return 0
-        } finally {
-            try {
-                (event.byteBuf as ByteBuf).resetReaderIndex()
-            } catch (_: Exception) {
-            }
-        }
-    }
 
     private fun findMessage(event: PacketSendEvent): Message? {
         return when (event.packetType) {
@@ -254,10 +222,6 @@ class ChatHistory {
 
     fun shouldBlockMessage(): Boolean = blocking
 
-    // Because addMessage is internal and is called after findMessage,
-    // individual messages passed here will not exceed NBT_SIZE_LIMIT.
-    // However, when messages are merged into batches elsewhere, those batches might exceed the limit,
-    // which is why batching logic exists outside this function.
     internal fun addMessage(message: Message) {
         message.onAddedToHistory(blocking)
         if (blocking) {
@@ -303,11 +267,11 @@ class ChatHistory {
             Message.Empty
         }
 
-        var currentSize = currentBatch.estimatedNBTSize
+        var currentSize = currentBatch.nbtSize
 
         for (message in messages) {
             if (message.canMerge) {
-                val messageSize = message.estimatedNBTSize
+                val messageSize = message.nbtSize
 
                 if (currentSize + messageSize > NBT_SIZE_LIMIT) {
                     currentBatch.send(player)
@@ -379,24 +343,50 @@ sealed interface BlockingStatus {
 private fun Player.resend(message: Component) =
     WrapperPlayServerSystemChatMessage(false, message) sendPacketTo this
 
+/**
+ * Returns the size PacketEvents' [NBTLimiter] counts for [component] when it reads a chat packet.
+ * The component is serialized and read back on every call.
+ */
+// NBTLimiter is marked @NonExtendable, but we need an anonymous
+// implementation to count bytes. Kotlin doesn't support anonymous
+// classes without implementing the interface directly.
+@Suppress("NonExtendableApiUsage")
+private fun measureNBTSize(component: Component): Int {
+    val serverVersion = PacketEvents.getAPI().serverManager.version
+    var totalBytes = 0
+    val measuringLimiter = object : NBTLimiter {
+        override fun increment(amount: Int) {
+            totalBytes += amount
+        }
+
+        override fun checkReadability(length: Int) {}
+        override fun enterDepth() {}
+        override fun exitDepth() {}
+    }
+
+    val buffer = Unpooled.buffer()
+    try {
+        PacketWrapper.createUniversalPacketWrapper(buffer, serverVersion).writeComponent(component)
+        NBTCodec.readNBTFromBuffer(buffer, serverVersion, measuringLimiter)
+    } finally {
+        buffer.release()
+    }
+    return totalBytes
+}
+
 internal interface Message : KoinComponent {
     val message: Component
     val darkenMessage: Component
     val canMerge: Boolean
     val canDelete: Boolean
-    val estimatedNBTSize: Int
+    val nbtSize: Int
 
     fun send(player: Player)
-
-    fun withEstimatedSize(size: Int): Message
 
     fun merge(other: Message): Message {
         require(canMerge) { "Cannot merge messages that cannot be merged." }
         require(other.canMerge) { "Cannot merge with another message that cannot be merged." }
-        return TextMessage(
-            message.append(Component.text("\n")).append(other.message),
-            estimatedNBTSize + other.estimatedNBTSize
-        )
+        return TextMessage(message.append(Component.text("\n")).append(other.message))
     }
 
     fun onAddedToHistory(isBlocking: Boolean) {}
@@ -406,18 +396,13 @@ internal interface Message : KoinComponent {
         override val darkenMessage: Component = Component.empty()
         override val canMerge: Boolean = true
         override val canDelete: Boolean = true
-        override val estimatedNBTSize: Int = 0
+        override val nbtSize: Int = 0
 
         override fun send(player: Player) {
         }
-
-        override fun withEstimatedSize(size: Int): Message = this
     }
 
-    data class TextMessage(
-        override val message: Component,
-        override val estimatedNBTSize: Int = 0
-    ) : Message {
+    data class TextMessage(override val message: Component) : Message {
         private val resendTokenRegistry: ResendTokenRegistry by inject()
         override val canMerge: Boolean = true
         override val canDelete: Boolean = true
@@ -426,18 +411,17 @@ internal interface Message : KoinComponent {
             Component.text("${message.plainText()}\n").color(TextColor.color(0x7d8085))
         }
 
+        override val nbtSize: Int by lazy(LazyThreadSafetyMode.NONE) { measureNBTSize(message) }
+
         override fun send(player: Player) {
             resendTokenRegistry.issue(player.uniqueId, message)
             player.resend(message)
         }
-
-        override fun withEstimatedSize(size: Int): Message = copy(estimatedNBTSize = size)
     }
 
     data class PlayerMessage(
         override val message: Component,
-        var packet: WrapperPlayServerChatMessage?,
-        override val estimatedNBTSize: Int = 0
+        var packet: WrapperPlayServerChatMessage?
     ) : Message {
         private val resendTokenRegistry: ResendTokenRegistry by inject()
         override val canMerge: Boolean = packet == null
@@ -446,6 +430,8 @@ internal interface Message : KoinComponent {
         override val darkenMessage: Component by lazy(LazyThreadSafetyMode.NONE) {
             Component.text("${message.plainText()}\n").color(TextColor.color(0x7d8085))
         }
+
+        override val nbtSize: Int by lazy(LazyThreadSafetyMode.NONE) { measureNBTSize(message) }
 
         override fun onAddedToHistory(isBlocking: Boolean) {
             if (!isBlocking) {
@@ -462,7 +448,5 @@ internal interface Message : KoinComponent {
                 player.resend(message)
             }
         }
-
-        override fun withEstimatedSize(size: Int): Message = copy(estimatedNBTSize = size)
     }
 }
