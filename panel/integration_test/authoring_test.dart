@@ -61,7 +61,8 @@ void main() {
       await panel.press("New Element");
       await panel.press("Simple Message Action Entry");
       await panel.submit("name", "Greeting $run");
-      await panel.submit("message", "Welcome");
+      // The message is a formula; a plain text goes in its value.
+      await panel.submit("value", "Welcome");
       await panel.submit("X coordinate", "2");
       await panel.restart();
       await panel.open("Acme", "Realm");
