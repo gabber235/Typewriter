@@ -640,6 +640,13 @@ slices:
       delivery begins a named stimulus, content notice, for no subject (every claimed player) as each notice
       arrives, and ends it once the fetch and apply it led to are done, so the apply is counted from receipt and
       the work records show that moment.
+      Lead decision (2026-12-07): every expected fact is stimulus work. An expected fact stands in on Paper for a
+      change from outside Paper (PaperAsk.expect), which is a stimulus by the 10 s decision, so it holds its players'
+      ticks up to 10 s before it is reported hung with the limit stimulus. This supersedes the reason given for
+      expecting a content fact only after the write (its one second hold limit): the fact is still expected only after
+      the write, because the publication is unknown before and the hold holds every tick until it is reported. The
+      hold stays work of its own, since between the Realm write and the notice reaching Paper nothing else counts.
+      Found when CI's demo run failed GAME-E2: content that took 1.24 s to go live hung its expected fact.
       Lead decision (2026-12-07): work that delivers a stimulus counts as that stimulus, carried by coroutine context.
       A coroutine with DeliversStimulus in its context (loader api, a sibling of WorkSubjects: that one says for whom
       work counts, this one as what) begins its engine tasks and outbound operations as stimulus work, its children

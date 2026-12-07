@@ -182,7 +182,8 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   parked work (waiting for a tick, such as a chain parked until its tick ends, which holds no tick
   and never hangs but keeps its players from being quiet) and stimulus work (a content apply, from
   the start of the delivery pass that fetches and installs a publication, or from the change notice's
-  arrival when one woke it, until the engine runs it, and a rejoin until its client is in the world).
+  arrival when one woke it, until the engine runs it, a rejoin until its client is in the world, and
+  an expected fact, which stands in for a change from outside Paper, until a plugin reports it).
   The step waits while running or stimulus work runs; work past its limit (1 s, or 10 s for a
   stimulus) fails its attempt as hung, with the limit it outlasted, is never cancelled, and keeps its
   player out of the pool until it ends. The watchdog wakes at the earliest due deadline across every
@@ -213,12 +214,13 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   ready 60 s after it connected reports what it still waited for: an own Paper is lost
   (`never_ready`, its detail naming what it waited for), only its attempt fails; a shared Paper fails the game.
 - **Expected facts.** An attempt about to cause a change outside Paper calls `expectFact`; its
-  players' ticks wait until a plugin on Paper reports the fact through `PlayerWork.factHappened`. A
-  fact no plugin reports within 1 s is hung work named after it.
+  players' ticks wait until a plugin on Paper reports the fact through `PlayerWork.factHappened`. The
+  fact stands in for a change from outside Paper, so it is stimulus work: a fact no plugin reports
+  within 10 s is hung work named after it, with the limit `stimulus`.
 - **Content.** A requirement names the content it owns (`requirement(..., content = listOf(...))`).
   The attempt writes each for its claimed players before the body, then expects the fact
   "content <key> runs for <players>" on its Paper (only after the write, since the publication is
-  unknown before and the fact's limit is one second), waits until the publication its Paper's engine
+  unknown before and the fact holds every tick of its players until it is reported), waits until the publication its Paper's engine
   applied equals the one the Realm selects for the content now, and reports the fact itself over the
   pool wire (`PaperAsk.report`). The engine reports each publication it applies, with the last tick
   that ended before, and the pool pushes it to every attempt leased on that Paper. A body's
