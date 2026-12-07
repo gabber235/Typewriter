@@ -643,8 +643,12 @@ slices:
       Lead decision (2026-12-07): work that delivers a stimulus counts as that stimulus, carried by coroutine context.
       A coroutine with DeliversStimulus in its context (loader api, a sibling of WorkSubjects: that one says for whom
       work counts, this one as what) begins its engine tasks and outbound operations as stimulus work, its children
-      included. Only the owner of a stimulus item sets it, for exactly the block that item spans: the compiled content
-      delivery enters a notice's fetch and apply through a dispatch with it and ends the notices when the block ends.
+      included. Only the owner of a stimulus item sets it, for exactly the block that item spans. A content apply is a
+      stimulus because of what it does, not what woke it: every pass of the compiled content delivery worker (a
+      notice, the 30 s fallback, a replaced session, the fetch after a failed pass) begins a stimulus content apply for
+      no subject before its query, enters its fetch and apply through a dispatch with DeliversStimulus, and ends the
+      apply and the notices it polled when the pass ends. Later: a failed pass ends its notices as ended rather than
+      failed, and its 1 s retry delay is uncounted; the blobs are reloaded before the unchanged check.
       Work launched on the engine's scope, such as chains, builds its own context, so reactions keep the 1 s limit.
       The ledger never infers stimulus work from what else is open. Found when CI's GAME-E1, C1 and F1 reported the
       apply's engine task hung after 1 s.

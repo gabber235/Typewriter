@@ -180,8 +180,9 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
 
 - **Counted work.** A plugin counts work it starts for a player through `PlayerWork`: running work,
   parked work (waiting for a tick, such as a chain parked until its tick ends, which holds no tick
-  and never hangs but keeps its players from being quiet) and stimulus work (a content apply from the
-  change notice's arrival until the engine runs it, and a rejoin until its client is in the world).
+  and never hangs but keeps its players from being quiet) and stimulus work (a content apply, from
+  the start of the delivery pass that fetches and installs a publication, or from the change notice's
+  arrival when one woke it, until the engine runs it, and a rejoin until its client is in the world).
   The step waits while running or stimulus work runs; work past its limit (1 s, or 10 s for a
   stimulus) fails its attempt as hung, with the limit it outlasted, is never cancelled, and keeps its
   player out of the pool until it ends. The watchdog wakes at the earliest due deadline across every
@@ -195,7 +196,7 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   work, except in a coroutine that delivers a stimulus (`DeliversStimulus` in its context, which its
   children inherit): there they count as that stimulus, with its limit. Only the code that owns a
   stimulus item sets it, for exactly the block the item spans, as the compiled content delivery does
-  for a content notice's fetch and apply; work launched on the engine's scope, the reactions to new
+  for every pass that fetches and applies content, whatever woke it; work launched on the engine's scope, the reactions to new
   content included, does not inherit it and stays running work. The loader counts its
   own work the same way, as the host's work of no runtime: its tasks on the host's counted scope,
   its file operations on the host's counted io, its own messaging through counted sessions; a thread
@@ -799,7 +800,8 @@ Dated decisions, oldest first. The sections above describe what they add up to.
   the end settle never fails the attempt with it again. There is no declared expected failure.
 - **Stimulus work holds ticks** (2026-12-06): a stimulus is counted work of its players with its own
   10 s limit, after which it is reported hung with the limit `stimulus` and still never cancelled. A
-  content apply counts from the change notice's arrival.
+  content apply counts from the start of its delivery pass, or from the change notice's arrival when
+  one woke it.
 - **Content marks a window start** (2026-12-06): each publication the engine applies reaches the pool
   with the last tick that ended before it, and a content step answers the tick it went live after.
 - **A rejoin's and a restart's window start** (2026-12-06) at the last tick that ended before Paper
