@@ -4,6 +4,7 @@ import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.requireValid
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
+import com.typewritermc.loader.api.work.DeliversStimulus
 import com.typewritermc.loader.api.work.WorkItem
 import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -29,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
@@ -155,7 +157,7 @@ class MessagingEngineContentDelivery(
             while (currentCoroutineContext().isActive) {
                 mutableHealth.value = EngineContentDeliveryHealth.Watching
                 // A notice that arrives during this fetch may announce content it missed, so it waits for the next one.
-                answering(generateSequence { notices.poll() }.toList()) { fetchAndApply(session, address, apply) }
+                delivering(generateSequence { notices.poll() }.toList()) { fetchAndApply(session, address, apply) }
                 // Waits for an inbound hint, with a wall clock fallback; no tick caused the wait.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
@@ -184,13 +186,23 @@ class MessagingEngineContentDelivery(
     }
 }
 
-/** Runs [block], then ends each of [notices], which it answers, however it ends. */
-private inline fun answering(
+/**
+ * Delivers the stimulus of [notices]: runs [block] as work of that stimulus, then ends each notice however it ends.
+ * The block carries [DeliversStimulus], so every engine task and outbound operation of it and its children counts as
+ * the stimulus, with the stimulus limit; work it launches on the engine's scope, such as the reactions to the content,
+ * does not carry it. Without a notice the block delivers no stimulus and counts as running work.
+ */
+private suspend fun delivering(
     notices: List<WorkItem>,
-    block: () -> Unit,
+    block: suspend () -> Unit,
 ) {
+    if (notices.isEmpty()) return block()
     try {
-        block()
+        withContext(DeliversStimulus) {
+            // Enters through a dispatch, so even the block's first task begins as a task of the stimulus.
+            yield()
+            block()
+        }
     } finally {
         notices.forEach { it.end() }
     }

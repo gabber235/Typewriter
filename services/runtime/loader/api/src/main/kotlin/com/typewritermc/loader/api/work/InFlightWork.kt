@@ -83,7 +83,9 @@ class InFlightWork : WorkSource {
 
 /**
  * Where items of a host's [InFlightWork] begin: the host's own work ([InFlightWork] itself), or one runtime's
- * ([RuntimeWork]). Whatever counts work, a dispatcher or an outbound operation, begins its items here.
+ * ([RuntimeWork]). Whatever counts work, a dispatcher or an outbound operation, begins its items here, for the
+ * subjects ([WorkSubjects]) and of the kind ([workKind], a stimulus under [DeliversStimulus]) of the coroutine whose
+ * work it counts.
  */
 interface WorkSource {
     /**
@@ -202,3 +204,20 @@ class WorkSubjects(
 
     override fun toString(): String = "WorkSubjects($subjects)"
 }
+
+/**
+ * Marks a coroutine and its children as delivering a stimulus: whatever counts work by construction, the engine's
+ * dispatcher and the host's outbound operations, begins each item for it as [WorkKind.Stimulus] instead of
+ * [WorkKind.Running]. [WorkSubjects] says for whom work counts; this says as what. Only the code that owns a stimulus
+ * item sets it, for exactly the block that item spans; work launched elsewhere, such as on an engine's scope, does not
+ * carry it.
+ */
+object DeliversStimulus : AbstractCoroutineContextElement(DeliversStimulus.Key) {
+    /** The key [DeliversStimulus] is found under in a coroutine context. */
+    object Key : CoroutineContext.Key<DeliversStimulus>
+
+    override fun toString(): String = "DeliversStimulus"
+}
+
+/** The kind work begins as in a coroutine of this context: [WorkKind.Stimulus] under [DeliversStimulus], else running. */
+val CoroutineContext.workKind: WorkKind get() = if (this[DeliversStimulus.Key] != null) WorkKind.Stimulus else WorkKind.Running

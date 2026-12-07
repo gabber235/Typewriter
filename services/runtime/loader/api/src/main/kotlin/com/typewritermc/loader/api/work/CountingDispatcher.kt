@@ -7,7 +7,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * This dispatcher with every task it runs counted in [work] as item `"<task> <coroutine name>"`, for the subjects of
- * the coroutine it continues, from its dispatch until it ran. Whatever runs between two suspensions on it is then in
+ * the coroutine it continues and of its kind ([workKind]: a stimulus under [DeliversStimulus]), from its dispatch until
+ * it ran. Whatever runs between two suspensions on it is then in
  * flight work; a narrowed view of it counts as well.
  */
 fun CoroutineDispatcher.countedIn(
@@ -26,7 +27,7 @@ private class CountingDispatcher(
         context: CoroutineContext,
         block: Runnable,
     ) {
-        val item = work.begin(context[CoroutineName]?.let { "$task ${it.name}" } ?: task, context[WorkSubjects]?.subjects)
+        val item = work.begin(context[CoroutineName]?.let { "$task ${it.name}" } ?: task, context[WorkSubjects]?.subjects, context.workKind)
         try {
             dispatcher.dispatch(
                 context,

@@ -2,6 +2,7 @@
 
 package com.typewritermc.engine.runtime.testing
 
+import com.typewritermc.engine.PUBLISHED_CONTENT_FORMAT_REVISION
 import com.typewritermc.engine.runtime.MessagingEngineContentDelivery
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
@@ -28,8 +29,10 @@ import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.compiled_content.CompiledContentChanged
+import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.PublicationId
 
 private const val REALM = "realm"
 private val queryAddress = RealmRouteScope(organizationId = "organization", realmId = REALM)
@@ -62,6 +65,26 @@ fun absentContentReply(request: OutboundMessage): TransportResult<InboundMessage
             request.address,
             queryAddress.authoringCompiledQuery.replies.codec
                 .encode(QueryPublishedContentResponse.createAbsent()),
+        ),
+    )
+
+/** The reply of a realm whose selected publication has no outputs, so loading it fetches no blob. */
+fun emptyContentReply(request: OutboundMessage): TransportResult<InboundMessage> =
+    TransportResult.Success(
+        InboundMessage(
+            request.address,
+            queryAddress.authoringCompiledQuery.replies.codec
+                .encode(
+                    QueryPublishedContentResponse.ContentWrapper(
+                        PublishedContent(
+                            publication = PublicationId(value = "publication:empty"),
+                            formatRevision = PUBLISHED_CONTENT_FORMAT_REVISION,
+                            catalog = CatalogGeneration(value = "empty"),
+                            implementationToken = "implementation",
+                            outputs = emptyList(),
+                        ),
+                    ),
+                ),
         ),
     )
 

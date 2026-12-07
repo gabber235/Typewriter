@@ -10,6 +10,7 @@ import com.typewritermc.loader.api.artifact.SharedArtifactProvenance
 import com.typewritermc.loader.api.artifact.SharedArtifactRevision
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.loader.api.work.WorkSubjects
+import com.typewritermc.loader.api.work.workKind
 import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.services.libs.communicator.address.AddressPattern
 import com.typewritermc.services.libs.communicator.client.Communicator
@@ -120,7 +121,8 @@ internal class CountedHttpTransport(
 }
 
 /**
- * Counts [operation] as item [name] for the subjects of the calling coroutine. A result [failure] names a cause for, or
+ * Counts [operation] as item [name] for the subjects of the calling coroutine, as a stimulus when it delivers one
+ * ([workKind]). A result [failure] names a cause for, or
  * a thrown exception other than cancellation, fails the item; anything else ends it.
  */
 private suspend inline fun <T> WorkSource.awaiting(
@@ -128,7 +130,8 @@ private suspend inline fun <T> WorkSource.awaiting(
     failure: (T) -> Throwable? = { null },
     operation: () -> T,
 ): T {
-    val item = begin(name, currentCoroutineContext()[WorkSubjects]?.subjects)
+    val context = currentCoroutineContext()
+    val item = begin(name, context[WorkSubjects]?.subjects, context.workKind)
     try {
         val result = operation()
         val cause = failure(result)
@@ -157,7 +160,8 @@ private class CountedTransport(
     override val system get() = transport.system
 
     override suspend fun openReplyChannel(): TransportResult<ReplyChannel> {
-        val item = work.begin("reply channel", currentCoroutineContext()[WorkSubjects]?.subjects)
+        val context = currentCoroutineContext()
+        val item = work.begin("reply channel", context[WorkSubjects]?.subjects, context.workKind)
         val opened =
             try {
                 transport.openReplyChannel()
