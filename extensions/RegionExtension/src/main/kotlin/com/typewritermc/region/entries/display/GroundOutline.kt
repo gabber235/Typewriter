@@ -165,31 +165,46 @@ internal class GroundOutlineCache {
 }
 
 /**
- * One [GroundOutlineCache] per sampling identity: every viewer of a statically placed
- * region shares one tracker and therefore one cache, so many players cost one terrain
- * sampling instead of one each. A viewer dependent region resolves per player and keeps a
- * cache per viewer, and so does every instance of a carried region. The boundary displays tick
- * their players sequentially, so the shared cache is never touched from two threads at once.
+ * One [GroundOutlineCache] per sampling identity, which is the tracker. Every viewer of a
+ * statically placed region shares one tracker and therefore one cache, and so does every viewer
+ * of one instance of a carried region, so many players cost one terrain sampling instead of one
+ * each. A viewer dependent region resolves a tracker per player and so keeps a cache per viewer.
+ * The boundary displays tick their players sequentially, so a shared cache is never touched from
+ * two threads at once.
+ *
+ * A cache is dropped when the last viewer it was handed to is forgotten.
  */
 internal class GroundCachePool {
     private val shared = GroundOutlineCache()
-    private val perViewer = ConcurrentHashMap<ViewerInstance, GroundOutlineCache>()
+    private val perTracker = ConcurrentHashMap<RegionTracker, PooledCache>()
 
-    fun cacheFor(tracker: RegionTracker, playerId: UUID): GroundOutlineCache =
-        if (tracker.viewer == null) shared else perViewer.computeIfAbsent(ViewerInstance(playerId, tracker)) {
-            GroundOutlineCache()
+    fun cacheFor(tracker: RegionTracker, playerId: UUID): GroundOutlineCache {
+        if (tracker.viewer == null) return shared
+        val pooled = perTracker.compute(tracker) { _, existing ->
+            (existing ?: PooledCache()).also { it.viewers.add(playerId) }
         }
+        return checkNotNull(pooled).cache
+    }
 
     fun forget(playerId: UUID) {
-        perViewer.removeViewer(playerId)
+        for (tracker in perTracker.keys) forget(playerId, tracker)
     }
 
     fun forget(playerId: UUID, tracker: RegionTracker) {
-        perViewer.remove(ViewerInstance(playerId, tracker))
+        perTracker.computeIfPresent(tracker) { _, pooled ->
+            pooled.viewers.remove(playerId)
+            pooled.takeIf { it.viewers.isNotEmpty() }
+        }
     }
 
     fun clear() {
-        perViewer.clear()
+        perTracker.clear()
+    }
+
+    /** [viewers] is only touched inside the pool's map updates, which serialize it per tracker. */
+    private class PooledCache {
+        val cache = GroundOutlineCache()
+        val viewers = HashSet<UUID>()
     }
 }
 
