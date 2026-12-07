@@ -7,7 +7,6 @@ import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
-import com.typewritermc.extensions.basic.entries.sequence.events.IntervalEventEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
@@ -15,6 +14,7 @@ import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
+import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.library.library
@@ -321,13 +321,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
 
     requirement(
         "GAME-E6",
-        "a source the engine opens when it applies content sees the very next tick: on a Paper where no tick source was open, an interval entry of one tick beats at once",
-        // Every attempt's content runs on every Paper of the Realm, a Paper of its own too, and each interval entry opens a
-        // tick source wherever it runs. Claiming the whole pool starts this attempt only once no other attempt runs, so
-        // no other content is live: every attempt removes its content before it frees its players, and a session stops
-        // queueing once a removal failed.
+        "a source the engine opens when it applies content sees the very next tick: on a Paper where no tick source is open, an interval entry of one tick beats at once",
+        // Every attempt's content runs on every Paper of the Realm, and each interval entry opens a tick source wherever
+        // it runs. Claiming the whole pool starts this attempt only once no other attempt runs, and the body waits until
+        // the engine closed every tick source an earlier attempt's content opened before its own interval goes live.
         players = Players.wholePool,
-        restartsPaper = true,
         content =
             listOf(
                 content("e6-first-tick") { copy ->
@@ -340,10 +338,13 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                         triggers = emptySet()
                                         message = Var.Value("First tick beat")
                                     }
-                                elements.intervalEventEntry("every") {
-                                    name = E6_TICKS
-                                    triggers = setOf(beat)
-                                    interval = 1
+                                // The interval goes live only with the changed form, once no tick source is open.
+                                if (copy.changed) {
+                                    elements.intervalEventEntry("every") {
+                                        name = "every"
+                                        triggers = setOf(beat)
+                                        interval = 1
+                                    }
                                 }
                             }
                         }
@@ -352,14 +353,9 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
             ),
     ) {
         val acting = players.first()
-        // The premise, read where the content lives: no interval entry but this one is saved. Nothing changed the Realm
-        // since this content's apply, as no other attempt runs, so none was live before it either.
-        val author = StackAuthor.shared()
-        val others = author.saved(IntervalEventEntryDefinition.id).filter { it.name != E6_TICKS }
-        check(others.isEmpty()) {
-            "a tick source was open before this content applied: the interval entries ${others.joinToString { "${it.name} (${it.id})" }} " +
-                "are live in publication ${author.selectedPublication()}"
-        }
+        awaitSourcesClosed(Tick::class)
+
+        content.single().change()
 
         // The interval's first tick starts its chain, whose linked message the next tick's end sends, which the client
         // holds in the record of the tick after.
@@ -415,6 +411,3 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         hung.report shouldContain Regex("\"(chain|engine task) (ping|pong)\"")
     }
 }
-
-/** The name of the interval entry the first tick requirement writes, which no other requirement's entry carries. */
-private const val E6_TICKS = "e6 first tick"

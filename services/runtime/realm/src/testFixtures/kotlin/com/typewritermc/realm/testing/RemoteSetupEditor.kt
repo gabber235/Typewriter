@@ -46,7 +46,7 @@ class RemoteSetupEditor(
         name: String,
         block: suspend SetupEdit.() -> T,
     ): T {
-        val state = state()
+        val state = currentState()
         val resources = state.resources.associate { it.id to it.content }
         return viewStore(activated(state.generation).lease.retain(), resources).use { store ->
             store.capture().use { lease ->
@@ -77,7 +77,7 @@ class RemoteSetupEditor(
      * The Realm's saved authoring state under its installed catalog. A query names the generation it expects, and the
      * Realm answers a query for another one with its own, so the first query asks for none.
      */
-    suspend fun state(): AuthoringState {
+    private suspend fun currentState(): AuthoringState {
         var generation = CatalogGeneration(value = "")
         repeat(STATE_QUERIES) {
             when (val queried = wire.call(RealmRouteScope::authoringStateQuery, QueryAuthoringStateRequest(generation = generation))) {

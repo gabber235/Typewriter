@@ -32,6 +32,7 @@ import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.WorldAction
 import java.nio.file.Path
+import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -69,6 +70,15 @@ internal interface AttemptPool {
      * runs on; work still not quiet 20 ticks in arrives as hung work of its player before this returns.
      */
     suspend fun quiet(players: List<GamePlayer>)
+
+    /**
+     * Returns once the engine on the Paper of [players] has no source of the event class [event] open, without holding
+     * a tick; null then, or the engine's report naming each source still open and its keys once its close limit passed.
+     */
+    suspend fun sourcesClosed(
+        players: List<GamePlayer>,
+        event: String,
+    ): String?
 
     /** Kills and boots again the own Paper of [attempt], which runs [submission]; returns the new Paper's tick after which every player is back. */
     suspend fun restart(
@@ -447,6 +457,15 @@ internal class Attempt(
                 thrown += failure
                 throw observed(failure)
             }
+        }
+
+    /**
+     * Returns once the engine on the attempt's Paper has no source of [event] open; throws [SourceStillOpen] with the
+     * engine's report once its close limit passed with one still open.
+     */
+    suspend fun awaitSourcesClosed(event: KClass<*>) =
+        step("await no ${event.simpleName} source open") {
+            unlessLost { session.sourcesClosed(players, event.java.name) }?.let { report -> throw SourceStillOpen(report) }
         }
 
     /**

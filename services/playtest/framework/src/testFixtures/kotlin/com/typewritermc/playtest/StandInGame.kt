@@ -92,6 +92,14 @@ internal class StandInGame(
         events += "quiet"
     }
 
+    override suspend fun sourcesClosed(
+        players: List<GamePlayer>,
+        event: String,
+    ): String? {
+        events += "sources of $event closed"
+        return null
+    }
+
     override suspend fun restart(
         attempt: Attempt,
         submission: SubmissionId,

@@ -391,6 +391,14 @@ enum PaperAsk(85020014) {
   quiet: struct {
     players: [string];
   };
+  // Wait until the Typewriter engine on this Paper has no source of the event class `event` open, so content the
+  // attempt writes next opens one afresh. It holds no tick. Paper answers with `sources_closed` once none is open, or
+  // with its `failure` naming each source of the event still open and the keys it serves once the engine's close
+  // limit, its demand grace and one expiry period, passed.
+  sources_closed: struct {
+    players: [string];
+    event: string;
+  };
 }
 
 // Run `action` between ticks. An action on a player runs for each of `players`; an action on the world
@@ -464,6 +472,11 @@ enum Answer(85020018) {
   reported;
   // The players' counted work is quiet, or was reported hung 20 ticks into waiting for it.
   quiet;
+  // No source of the asked event is open on the engine of the attempt's Paper. `failure` is null then, or names each
+  // source still open and its keys once the engine's close limit passed.
+  sources_closed: struct {
+    failure: string?;
+  };
   // The input's steps ran. Its first event reached the client after `tick` ended, so the input shows from
   // the next tick. `failure` is null when every step ran, or says which step could not, for example an
   // aim that left something else under the crosshair.

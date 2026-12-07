@@ -37,11 +37,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.reflect.KClass
+import kotlin.time.Duration
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
 class EventParts(
@@ -81,13 +85,19 @@ class EventRuntime(
     openTelemetry: OpenTelemetry,
     scope: CoroutineScope,
     grace: DemandGrace,
-) : AutoCloseable {
+) : OpenSources,
+    AutoCloseable {
     private val costs = HandlerCosts(openTelemetry)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
-    private val served = HashMap<Source<*, *>, Served>()
+    private val served = LinkedHashMap<Source<*, *>, Served>()
+    private val openNow = MutableStateFlow<List<OpenSource>>(emptyList())
+
+    override val open: StateFlow<List<OpenSource>> = openNow.asStateFlow()
+
+    override val closeWithin: Duration = grace.grace + grace.grace
 
     /** The engine graph this runtime reads entries, values and its sources' keys from. */
     val graph = EngineGraph(holding.engine, holding.claims, grace.grace, DemandListener(::demandChanged), grace.time)
@@ -189,6 +199,7 @@ class EventRuntime(
             open.change(gained, lost)
             if (open.keys.isEmpty()) served.remove(source)?.serving?.close()
         }
+        if (sources.isNotEmpty()) openNow.value = openSources()
     }
 
     @Synchronized
@@ -200,7 +211,11 @@ class EventRuntime(
         observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
         served.clear()
+        openNow.value = emptyList()
     }
+
+    private fun openSources(): List<OpenSource> =
+        served.map { (source, open) -> OpenSource(source::class.java.name, source.event.java.name, open.keys.toList()) }
 
     /** An open source and the keys it serves. */
     private class Served(

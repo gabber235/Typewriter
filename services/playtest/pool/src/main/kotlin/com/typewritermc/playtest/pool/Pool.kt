@@ -1815,6 +1815,7 @@ internal fun playersAskedOf(ask: Ask): List<String>? =
                 is PaperAsk.ExpectWrapper -> paper.value.players
                 is PaperAsk.ReportWrapper -> paper.value.players
                 is PaperAsk.QuietWrapper -> paper.value.players
+                is PaperAsk.SourcesClosedWrapper -> paper.value.players
                 else -> null
             }
         }

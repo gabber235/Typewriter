@@ -461,6 +461,17 @@ internal class PoolSession private constructor(
         if (answer != Answer.QUIET) throw GameUnavailable("the game answered a wait for quiet with ${answer.kind}")
     }
 
+    /** Returns once the engine on the Paper of [players] has no source of [event] open, or with its report once its limit passed. */
+    override suspend fun sourcesClosed(
+        players: List<GamePlayer>,
+        event: String,
+    ): String? {
+        val answer =
+            request<Answer>(Ask.PaperWrapper(PaperAsk.createSourcesClosed(players = players.map { it.uuid.toString() }, event = event)))
+        if (answer !is Answer.SourcesClosedWrapper) throw GameUnavailable("the game answered a wait for closed sources with ${answer.kind}")
+        return answer.value.failure
+    }
+
     /** Paper runs [action] for [players]; returns, once each of their clients holds its effect, the tick after which it ran. */
     override suspend fun probe(
         players: List<GamePlayer>,

@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.OpenSources
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
@@ -115,7 +116,7 @@ private fun engineCoreModule(
             scope = get(),
             grace = DemandGrace(10.seconds),
         )
-    } onClose { it?.close() }
+    } onClose { it?.close() } bind OpenSources::class
 }
 
 /**

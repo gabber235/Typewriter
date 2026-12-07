@@ -23,8 +23,6 @@ import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
-import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.TypeDefinitionId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -77,16 +75,6 @@ class StackAuthor private constructor(
             status is PublicationStatus.CurrentWrapper || status is PublicationStatus.EmptyWrapper
         }
     }
-
-    /** Each resource saved in the stack's Realm whose type is [definition]'s, oldest first, as its id and authored name. */
-    suspend fun saved(definition: TypeDefinitionId): List<SavedResource> =
-        editor.state().resources.filter { it.content.configuration.definition.typeId == definition.typeId }.map { resource ->
-            val name =
-                resource.content.fields
-                    .firstOrNull { it.name == "name" }
-                    ?.value
-            SavedResource(resource.id.value, (name as? DataValue.StringValueWrapper)?.value)
-        }
 
     /** The id of the Realm's selected publication, or null before its first. */
     suspend fun selectedPublication(): String? = publishedContent()?.publication?.value
@@ -199,9 +187,3 @@ class StackAuthor private constructor(
         private const val VIEW_QUERIES = 3
     }
 }
-
-/** A resource saved in the Realm: its [id], and the [name] its author gave it, if it has one. */
-data class SavedResource(
-    val id: String,
-    val name: String?,
-)

@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.OpenSources
 import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
@@ -108,6 +109,9 @@ class EventHarness(
 
     /** The follow reports [changes] about followed sessions, in order; returns once the runtime applied each. */
     suspend fun report(vararg changes: PresenceChange) = changes.forEach { holding.report(it) }
+
+    /** What the runtime says of the sources it has open. */
+    val openSources: OpenSources get() = runtime
 
     /** Reads [key] in the runtime's engine graph, as the engine's own queries do. */
     fun <T> read(key: GraphKey<T>): T = runtime.graph.read(key)

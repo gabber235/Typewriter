@@ -93,17 +93,7 @@ class SetupApplier(
             // Keeps the siblings of one owner list in builder order.
             val lastItem = mutableMapOf<Pair<ResourceId, ValuePath>, ItemId>()
             for (part in setup.parts) {
-                val owner =
-                    when (val owner = part.owner) {
-                        is SetupOwner.Part -> {
-                            owner.id
-                        }
-
-                        is SetupOwner.Section -> {
-                            sectionId(owner.definition)
-                                ?: error("The realm has no ${owner.type.simpleName}; is its extension loaded?")
-                        }
-                    }
+                val owner = ownerOf(part)
                 create(part.id, record(part))
                 val slot = owner to part.list
                 lastItem[slot] = insert(boundCollectionPath(ValueLocation.of(owner, part.list)), lastItem[slot], ownerLink(part))
@@ -111,20 +101,37 @@ class SetupApplier(
         }
 
     /**
-     * Changes what [from] created into what [to] describes, the way an author edits fields: on each part, every field
-     * whose value differs is written, in one edit and one commit. Both setups must have the same parts.
+     * Changes what [from] created into what [to] describes, the way an author edits, in one edit and one commit: each
+     * part [to] drops is deleted with the parts it owns, on each part both keep every field whose value differs is
+     * written, and each part [to] adds is created and linked into its owner's list after the siblings [to] puts before
+     * it.
      */
     suspend fun change(
         from: Setup<*>,
         to: Setup<*>,
     ) {
-        require(from.parts.map { it.id } == to.parts.map { it.id }) { "${to.name.value} must have the parts of ${from.name.value}" }
+        val before = from.parts.associateBy { it.id }
+        val after = to.parts.associateBy { it.id }
         commit(to, "change") {
-            from.parts.zip(to.parts).forEach { (before, after) ->
-                val was = record(before).fields.associateBy { it.name }
-                record(after).fields.filter { it != was[it.name] }.forEach { field ->
-                    val written = checkedSet(ValueLocation.of(after.id, ValuePath.root.field(field.name)), field.value)
-                    if (written is CheckedWriteResult.Rejected) throw EditRefused(written.problems)
+            // Deleting a part deletes the parts it owns, so only the topmost dropped parts are deleted.
+            from.parts
+                .filter { it.id !in after }
+                .filter { (it.owner as? SetupOwner.Part)?.id?.let { owner -> owner in before && owner !in after } != true }
+                .forEach { delete(it.id) }
+            to.parts.forEach { part ->
+                val was = before[part.id]
+                if (was == null) {
+                    create(part.id, record(part))
+                    val owner = ownerOf(part)
+                    val siblings = to.parts.takeWhile { it !== part }.count { ownerOf(it) == owner && it.list == part.list }
+                    val list = boundCollectionPath(ValueLocation.of(owner, part.list))
+                    insert(list, members(list).getOrNull(siblings - 1), ownerLink(part))
+                } else {
+                    val fields = record(was).fields.associateBy { it.name }
+                    record(part).fields.filter { it != fields[it.name] }.forEach { field ->
+                        val written = checkedSet(ValueLocation.of(part.id, ValuePath.root.field(field.name)), field.value)
+                        if (written is CheckedWriteResult.Rejected) throw EditRefused(written.problems)
+                    }
                 }
             }
         }
@@ -158,6 +165,18 @@ class SetupApplier(
         if (response !is CommitPreparedEditResponse.CommittedWrapper) throw SetupRejected(setup.name, setup.describe(response))
     }
 }
+
+/** The resource whose list holds [part]: the part that owns it, or the realm's section of its kind. */
+private fun SetupEdit.ownerOf(part: SetupPart): ResourceId =
+    when (val owner = part.owner) {
+        is SetupOwner.Part -> {
+            owner.id
+        }
+
+        is SetupOwner.Section -> {
+            sectionId(owner.definition) ?: error("The realm has no ${owner.type.simpleName}; is its extension loaded?")
+        }
+    }
 
 /** The record an author's create would carry for [part], with its owner link left for the insert to fill. */
 private fun SetupEdit.record(part: SetupPart): AuthoringRecord {

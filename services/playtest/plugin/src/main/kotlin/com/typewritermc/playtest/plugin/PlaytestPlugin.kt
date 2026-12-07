@@ -271,6 +271,11 @@ class PlaytestPlugin :
                 policy.settle(uuids(ask.value.players)) { pool.send(reply(id, Answer.QUIET)) }
             }
 
+            // Answered off the main thread, once no source of the event is open or the engine's close limit passed.
+            is PaperAsk.SourcesClosedWrapper -> {
+                SourceWaits.PAPER.await(ask.value.event) { failure -> pool.send(reply(id, Answer.createSourcesClosed(failure = failure))) }
+            }
+
             else -> {
                 logger.severe("The game pool sent $request, which Paper never answers")
             }

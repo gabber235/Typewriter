@@ -5,6 +5,7 @@ import skirout.harness.v1.test_run.WindowEnd
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.KeyboardKey
 import skirout.harness.v1.wire.Message
+import kotlin.reflect.KClass
 
 /** A key as a step names it: `E`, `LEFT_SHIFT`. */
 private val KeyboardKey.said: String get() = variantName(KeyboardKey.typeDescriptor, this).uppercase()
@@ -137,6 +138,14 @@ class RequirementScope internal constructor(
      * the attempt goes on, and its players stay out of the pool after it until their work is quiet.
      */
     suspend fun awaitQuiet() = attempt.awaitQuiet()
+
+    /**
+     * Waits, holding no tick, until the Typewriter engine on the attempt's Paper has no source of [event] open, so the
+     * next content the body brings live opens one afresh. A source closes once its last key stayed undemanded for the
+     * engine's demand grace and its next expiry pass ran; one still open after that fails with [SourceStillOpen] naming
+     * each open source and its keys.
+     */
+    suspend fun awaitSourcesClosed(event: KClass<*>) = attempt.awaitSourcesClosed(event)
 
     /**
      * Kills the attempt's Paper as a crash would, so it saves nothing, boots it again on the same world,
