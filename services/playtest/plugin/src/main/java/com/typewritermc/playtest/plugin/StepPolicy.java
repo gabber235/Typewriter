@@ -241,9 +241,9 @@ final class StepPolicy {
     }
 
     /**
-     * [player] joined this Paper: what its join runs shows from the next tick on. A claimed player's join, a rejoin,
-     * holds every tick until its resume. Returns the ping that tells its client so, which dates what arrives until its
-     * first step ping.
+     * [player]'s join is about to run on this Paper, before Paper sends it anything: what its join runs shows from the
+     * next tick on. A claimed player's join, a rejoin, holds every tick until its resume. Returns the ping that tells
+     * its client so, which dates what arrives until its first step ping.
      */
     int joined(UUID player) {
         joinedAfter.put(player, lastEnded);

@@ -7,10 +7,13 @@ import com.typewritermc.playtest.wire.Link
 import com.typewritermc.playtest.wire.Payload
 import com.typewritermc.playtest.wire.WireException
 import com.typewritermc.playtest.wire.entries
+import io.papermc.paper.connection.PlayerConfigurationConnection
+import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent
 import net.minecraft.commands.Commands
 import net.minecraft.network.protocol.common.ClientboundPingPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkTrackingView
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl
 import okio.ByteString.Companion.toByteString
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
@@ -375,14 +378,25 @@ class PlaytestPlugin :
     }
 
     /**
-     * A player joined: a resume of it counts from the last tick that ended before its join ran, and its client hears
-     * that tick first, ahead of anything a join handler sends on the same connection, so it dates what the join sends.
-     * Every join tells it, the first one, a rejoin and one after a restart alike.
+     * A player's join is about to run: a resume of it counts from the last tick that ended before, and its client hears
+     * that tick first, so it dates everything the join sends. Paper validates a login on the main thread once its
+     * connection speaks the play protocol, and only then places the player, which sends the join's packets and runs
+     * part of the join before [PlayerJoinEvent], such as the chat of an advancement its inventory grants. Every join
+     * tells it, the first one, a rejoin and one after a restart alike; a login refused here never joins.
      */
-    @EventHandler(priority = EventPriority.LOWEST)
-    fun onJoin(event: PlayerJoinEvent) {
-        val ping = ClientboundPingPacket(policy.joined(event.player.uniqueId))
-        (event.player as CraftPlayer).handle.connection.send(ping)
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onLoginValidated(event: PlayerConnectionValidateLoginEvent) {
+        val joining = event.connection as? PlayerConfigurationConnection ?: return
+        if (!event.isAllowed) return
+        val id = joining.profile.id ?: return
+        val listener =
+            MinecraftServer
+                .getServer()
+                .connection.connections
+                .firstNotNullOfOrNull { connection ->
+                    (connection.packetListener as? ServerConfigurationPacketListenerImpl)?.takeIf { it.paperConnection === joining }
+                } ?: return
+        listener.connection.send(ClientboundPingPacket(policy.joined(id)))
     }
 
     /**
