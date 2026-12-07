@@ -230,7 +230,9 @@ class RegionTracker internal constructor(
      */
     fun isInside(player: Player): Boolean {
         if (isCarrierOfOwnInstance(player)) return false
-        val signed = classifyHitbox(PlayerBody.of(player)) ?: return false
+        val body = PlayerBody.of(player)
+        if (cachedAabb?.reachableBy(body) == false) return false
+        val signed = classifyHitbox(body) ?: return false
         return signed <= 0.0
     }
 

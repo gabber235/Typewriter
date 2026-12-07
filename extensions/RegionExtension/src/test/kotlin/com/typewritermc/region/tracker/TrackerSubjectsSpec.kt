@@ -12,8 +12,11 @@ import com.typewritermc.engine.paper.utils.toPosition
 import com.typewritermc.region.data.CrossingCause
 import com.typewritermc.region.data.RegionDefinitionData
 import com.typewritermc.region.handler.EnterExitHandler
+import com.typewritermc.region.shape.CuboidShape
 import com.typewritermc.region.shape.SphereShape
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.mockk.mockk
@@ -60,6 +63,30 @@ class TrackerSubjectsSpec : FunSpec() {
         afterSpec {
             stopKoin()
             MockBukkit.unmock()
+        }
+
+        test("a body read answers the same whether or not the bounding box rejects the player") {
+            val slab = RegionDefinitionData(
+                origin = ConstVar(position(0.0, 64.0, 0.0)),
+                yaw = ConstVar(35f),
+                pitch = ConstVar(20f),
+                roll = ConstVar(55f),
+                shape = CuboidShape(halfX = 3.0, halfY = 1.0, halfZ = 3.0),
+            )
+            val tracker = RegionTracker(null, slab).also { it.refresh() }
+            val aabb = tracker.cachedAabb.shouldNotBeNull()
+            var inside = 0
+            var rejected = 0
+            for (x in -16..16) for (y in -14..14) for (z in -16..16) {
+                bob.teleport(Location(world, x * 0.5, 64.0 + y * 0.5, z * 0.5))
+                val expected = tracker.hitboxDistance(bob).shouldNotBeNull() <= 0.0
+                tracker.isInside(bob) shouldBe expected
+                if (expected) inside++
+                if (!aabb.reachableBy(PlayerBody.of(bob))) rejected++
+            }
+            inside shouldBeGreaterThan 0
+            rejected shouldBeGreaterThan 0
+            bob.teleport(Location(world, 1.0, 64.0, 0.0))
         }
 
         test("a carried tracker classifies everyone but its carrier") {

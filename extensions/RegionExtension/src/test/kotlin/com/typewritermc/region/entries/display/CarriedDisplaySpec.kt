@@ -5,6 +5,7 @@ import com.typewritermc.engine.paper.TypewriterPaperPlugin
 import com.typewritermc.engine.paper.entry.AudienceManager
 import com.typewritermc.engine.paper.entry.entries.AudienceEntry
 import com.typewritermc.engine.paper.entry.entries.ComputeVar
+import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.interaction.PlayerSessionManager
 import com.typewritermc.engine.paper.plugin
 import com.typewritermc.engine.paper.utils.toPosition
@@ -57,7 +58,9 @@ class CarriedDisplaySpec : FunSpec() {
         engine.pollCarriers()
     }
 
-    private inner class RecordingDisplay : RegionBoundaryDisplay(bubble, FullBoundary(), null) {
+    private inner class RecordingDisplay(
+        area: BoundaryRenderArea = FullBoundary(),
+    ) : RegionBoundaryDisplay(bubble, area, null) {
         override fun renderForPlayer(player: Player, tracker: RegionTracker, transform: ResolvedTransform) {
             rendered += player.name to tracker.viewer?.name
         }
@@ -126,6 +129,24 @@ class CarriedDisplaySpec : FunSpec() {
             display.addPlayer(bob); display.addPlayer(alice); display.tick()
             vips -= carol.uniqueId; engine.pollCarriers(); display.tick()
             removed.toSet() shouldBe setOf(bob.name to carol.name, alice.name to carol.name)
+        }
+
+        test("a near render area draws only the instances its window reaches") {
+            display = RecordingDisplay(NearBoundary(ConstVar(6.0)))
+            carol.teleport(location(30.0, 64.0, 0.0))
+            vips += alice.uniqueId; vips += carol.uniqueId; settle()
+            display.addPlayer(bob); display.tick()
+            rendered shouldBe listOf(bob.name to alice.name)
+
+            carol.teleport(location(3.0, 64.0, 0.0))
+            engine.allInstances(bubble, bob).forEach { it.refresh() }
+            rendered.clear(); display.tick()
+            rendered.toSet() shouldBe setOf(bob.name to alice.name, bob.name to carol.name)
+
+            carol.teleport(location(30.0, 64.0, 0.0))
+            engine.allInstances(bubble, bob).forEach { it.refresh() }
+            display.tick()
+            removed shouldBe listOf(bob.name to carol.name)
         }
     }
 }

@@ -5,6 +5,7 @@ import com.typewritermc.core.extension.annotations.AlgebraicTypeInfo
 import com.typewritermc.core.extension.annotations.Default
 import com.typewritermc.engine.paper.entry.entries.ConstVar
 import com.typewritermc.engine.paper.entry.entries.Var
+import com.typewritermc.region.tracker.WorldAabb
 import org.bukkit.entity.Player
 
 /**
@@ -63,5 +64,21 @@ data class NearWindow(
         val dy = y - (anchorY + 0.5)
         val dz = z - (anchorZ + 0.5)
         return dx * dx + dy * dy + dz * dz <= radiusSquared
+    }
+
+    /**
+     * Whether a boundary inside [aabb] can have a sample this window contains.
+     *
+     * Only the horizontal distance counts, because the ground outlines draw on the terrain under
+     * a region, which can lie above or below its box. The extra block covers the fake blocks,
+     * which test the center of the block a sample falls in.
+     */
+    internal fun reaches(aabb: WorldAabb): Boolean {
+        val centerX = anchorX + 0.5
+        val centerZ = anchorZ + 0.5
+        val dx = centerX - centerX.coerceIn(aabb.minX, aabb.maxX)
+        val dz = centerZ - centerZ.coerceIn(aabb.minZ, aabb.maxZ)
+        val reach = radius + 1.0
+        return dx * dx + dz * dz <= reach * reach
     }
 }
