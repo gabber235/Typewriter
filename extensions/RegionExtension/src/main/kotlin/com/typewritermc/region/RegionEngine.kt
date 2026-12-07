@@ -984,7 +984,15 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     fun onJoin(event: PlayerJoinEvent) {
         val player = event.player
         online[player.uniqueId] = player
+    }
+
+    // MONITOR so the audience manager, which puts the joiner into their audiences at NORMAL, has
+    // run. Before that nobody who joins is a carrier yet, and their instance would wait for the
+    // next poll.
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onJoined(event: PlayerJoinEvent) {
         if (carried.isEmpty() || !audiencesLoaded()) return
+        val player = event.player
         for (set in carried.values) reconcileIsolated(set) { reconcileCarrier(set, player, silent = false) }
     }
 
