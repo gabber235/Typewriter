@@ -640,6 +640,14 @@ slices:
       delivery begins a named stimulus, content notice, for no subject (every claimed player) as each notice
       arrives, and ends it once the fetch and apply it led to are done, so the apply is counted from receipt and
       the work records show that moment.
+      Lead decision (2026-12-07): work that delivers a stimulus counts as that stimulus, carried by coroutine context.
+      A coroutine with DeliversStimulus in its context (loader api, a sibling of WorkSubjects: that one says for whom
+      work counts, this one as what) begins its engine tasks and outbound operations as stimulus work, its children
+      included. Only the owner of a stimulus item sets it, for exactly the block that item spans: the compiled content
+      delivery enters a notice's fetch and apply through a dispatch with it and ends the notices when the block ends.
+      Work launched on the engine's scope, such as chains, builds its own context, so reactions keep the 1 s limit.
+      The ledger never infers stimulus work from what else is open. Found when CI's GAME-E1, C1 and F1 reported the
+      apply's engine task hung after 1 s.
       Maintainer decision (2026-12-06): content marks a window start. Each publication the engine applies reaches
       the pool with the last tick that ended before (the wire's new AppliedPublication { publication; tick; }, on
       applied, publication_applied and the lease), and content going live is a stimulus: content written before the

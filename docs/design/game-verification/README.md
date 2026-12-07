@@ -191,7 +191,12 @@ never waits for wall clock timers ([n-stepped-ticks.md](spikes/n-stepped-ticks.m
   as their player's work. Work for no player in particular counts for every claimed player.
 - **Typewriter's work counts by construction.** Every engine task runs on its deployment's one
   dispatcher, which counts it from its dispatch until it ran, and every outbound operation goes
-  through the host, which counts it until its result is back with its caller. The loader counts its
+  through the host, which counts it until its result is back with its caller. Both count as running
+  work, except in a coroutine that delivers a stimulus (`DeliversStimulus` in its context, which its
+  children inherit): there they count as that stimulus, with its limit. Only the code that owns a
+  stimulus item sets it, for exactly the block the item spans, as the compiled content delivery does
+  for a content notice's fetch and apply; work launched on the engine's scope, the reactions to new
+  content included, does not inherit it and stays running work. The loader counts its
   own work the same way, as the host's work of no runtime: its tasks on the host's counted scope,
   its file operations on the host's counted io, its own messaging through counted sessions; a thread
   blocked on an outside event (a file watch) counts nothing. The host's `InFlightWork` is a Bukkit
