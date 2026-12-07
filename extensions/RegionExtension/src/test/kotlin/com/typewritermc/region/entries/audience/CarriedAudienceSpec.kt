@@ -59,11 +59,6 @@ class CarriedAudienceSpec : FunSpec() {
 
     private fun position(x: Double) = Position(World(world.uid.toString()), x, 64.0, 0.0, 0f, 0f)
 
-    private fun settle() {
-        engine.pollCarriers()
-        engine.pollCarriers()
-    }
-
     init {
         beforeSpec {
             server = MockBukkit.mock()
@@ -96,11 +91,10 @@ class CarriedAudienceSpec : FunSpec() {
             carol.teleport(location(3.0, 64.0, 0.0))
             engine = RegionEngine()
             engine.isCarrier = { _, player -> player.uniqueId in vips }
-            engine.audiencesLoaded = { true }
+            engine.carrierAudienceReady = { true }
             engine.recordRoster(server.onlinePlayers)
             vips += alice.uniqueId
             vips += carol.uniqueId
-            settle()
         }
 
         fun filterRef() = mockk<Ref<out AudienceFilterEntry>>(relaxed = true)

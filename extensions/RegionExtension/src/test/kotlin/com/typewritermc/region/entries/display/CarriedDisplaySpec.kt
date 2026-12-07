@@ -53,11 +53,6 @@ class CarriedDisplaySpec : FunSpec() {
 
     private fun location(x: Double, y: Double, z: Double) = Location(world, x, y, z)
 
-    private fun settle() {
-        engine.pollCarriers()
-        engine.pollCarriers()
-    }
-
     private inner class RecordingDisplay(
         area: BoundaryRenderArea = FullBoundary(),
     ) : RegionBoundaryDisplay(bubble, area, null) {
@@ -105,7 +100,7 @@ class CarriedDisplaySpec : FunSpec() {
             carol.teleport(location(3.0, 64.0, 0.0))
             engine = RegionEngine()
             engine.isCarrier = { _, player -> player.uniqueId in vips }
-            engine.audiencesLoaded = { true }
+            engine.carrierAudienceReady = { true }
             engine.recordRoster(server.onlinePlayers)
             display = RecordingDisplay()
         }
@@ -113,19 +108,19 @@ class CarriedDisplaySpec : FunSpec() {
         afterTest { display.dispose() }
 
         test("a viewer is shown every instance, their own included") {
-            vips += alice.uniqueId; vips += carol.uniqueId; settle()
+            vips += alice.uniqueId; vips += carol.uniqueId
             display.addPlayer(alice); display.tick()
             rendered.toSet() shouldBe setOf(alice.name to alice.name, alice.name to carol.name)
         }
 
         test("an instance that is gone is no longer drawn") {
-            vips += alice.uniqueId; settle(); display.addPlayer(bob); display.tick(); rendered.clear()
+            vips += alice.uniqueId; display.addPlayer(bob); display.tick(); rendered.clear()
             vips -= alice.uniqueId; engine.pollCarriers(); display.tick()
             rendered shouldBe emptyList()
         }
 
         test("an instance that is gone is cleaned up for every viewer on the next tick") {
-            vips += alice.uniqueId; vips += carol.uniqueId; settle()
+            vips += alice.uniqueId; vips += carol.uniqueId
             display.addPlayer(bob); display.addPlayer(alice); display.tick()
             vips -= carol.uniqueId; engine.pollCarriers(); display.tick()
             removed.toSet() shouldBe setOf(bob.name to carol.name, alice.name to carol.name)
@@ -134,7 +129,7 @@ class CarriedDisplaySpec : FunSpec() {
         test("a near render area draws only the instances its window reaches") {
             display = RecordingDisplay(NearBoundary(ConstVar(6.0)))
             carol.teleport(location(30.0, 64.0, 0.0))
-            vips += alice.uniqueId; vips += carol.uniqueId; settle()
+            vips += alice.uniqueId; vips += carol.uniqueId
             display.addPlayer(bob); display.tick()
             rendered shouldBe listOf(bob.name to alice.name)
 

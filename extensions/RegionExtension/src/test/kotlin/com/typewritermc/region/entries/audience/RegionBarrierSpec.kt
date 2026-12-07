@@ -208,11 +208,9 @@ class RegionBarrierSpec : FunSpec() {
                 bob.teleport(Location(world, 2.0, 64.0, 0.0))
                 engine = RegionEngine()
                 engine.isCarrier = { _, player -> player.uniqueId in vips }
-                engine.audiencesLoaded = { true }
+                engine.carrierAudienceReady = { true }
                 engine.recordRoster(server.onlinePlayers)
                 vips += alice.uniqueId
-                engine.pollCarriers()
-                engine.pollCarriers()
             }
 
             test("a bystander inside a carrier's region is pushed out and the carrier is not") {

@@ -84,7 +84,7 @@ class CarriedInstancesSpec : FunSpec() {
             vips.clear()
             engine = RegionEngine()
             engine.isCarrier = { _, player -> player.uniqueId in vips }
-            engine.audiencesLoaded = { true }
+            engine.carrierAudienceReady = { true }
             engine.recordRoster(server.onlinePlayers)
         }
 
@@ -114,12 +114,28 @@ class CarriedInstancesSpec : FunSpec() {
             engine.allInstances(bubble, bob).map { it.viewer } shouldBe listOf(alice)
         }
 
-        test("nothing is created before the audiences are loaded") {
-            engine.audiencesLoaded = { false }
+        test("nothing is created while the carrier audience is not ready") {
+            engine.carrierAudienceReady = { false }
             vips += alice.uniqueId
             engine.allInstances(bubble, bob)
             engine.pollCarriers()
+            engine.onJoined(PlayerJoinEvent(alice, Component.empty()))
             engine.allInstances(bubble, bob) shouldBe emptyList()
+        }
+
+        test("a poll removes nothing while the carrier audience is not ready") {
+            vips += alice.uniqueId
+            val left = mutableListOf<String>()
+            engine.observeInstances(bubble, null) {
+                EnterExitHandler(owner = "test", onLeave = { player, _, _ -> left += player.name; false })
+            }
+            val instance = engine.allInstances(bubble, bob).single()
+
+            engine.carrierAudienceReady = { false }
+            vips -= alice.uniqueId
+            engine.pollCarriers()
+            engine.allInstances(bubble, bob) shouldBe listOf(instance)
+            left shouldBe emptyList()
         }
 
         test("a carrier that flickers ends with one instance") {
