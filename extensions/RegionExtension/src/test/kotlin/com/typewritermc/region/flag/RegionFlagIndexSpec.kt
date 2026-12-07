@@ -274,11 +274,10 @@ class RegionFlagIndexSpec : FunSpec({
         )
         engine = RegionEngine()
         engine.isCarrier = { _, player -> player.uniqueId in vips }
-        engine.audiencesLoaded = { true }
+        engine.carrierAudienceReady = { true }
         engine.recordRoster(server.onlinePlayers)
         engine.nameCarriedForTest(bubble)
         vips += alice.uniqueId
-        engine.pollCarriers()
         engine.pollCarriers()
 
         val flags = mapOf(PistonFlag::class to pistonFlag, PvpFlag::class to pvpFlag)

@@ -163,27 +163,35 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         ConcurrentHashMap<RegionDefinition, CopyOnWriteArrayList<InstanceSubscription>>()
 
     /**
-     * `true` until a poll has run with the audiences loaded, at construction and after every
-     * [initialize].
+     * TODO: Workaround. The engine cannot ask whether the audience manager has finished loading the
+     * audiences after a publish, and nothing orders this extension's initialization against it. So a
+     * definition is skipped while its carrier audience has no display, and instances are created
+     * silently for [SILENT_AFTER_PUBLISH_TICKS] engine ticks after a carrier audience is first seen
+     * ready. That works because a publish builds a new engine, so those ticks are the ones in which
+     * the audience manager adds the online players back. Accepted limits: a player who becomes a
+     * carrier within those ticks gets a silent instance, so the players standing inside it get no
+     * enter. When the audience manager needs longer than that to add the online players back, the
+     * instances created afterwards enter the players standing inside them. A load order between
+     * initializables and the audience manager, or a signal from the audience manager that loading
+     * is done, would replace all of this.
      *
-     * A publish rebuilds every instance, and the players standing inside one did not cross
-     * anything. The instances that poll creates are therefore seeded like any new subscriber,
-     * where every later poll enters the players already inside.
+     * Main thread only, like the poll that counts it down.
      */
-    @Volatile
-    private var firstPollPending = true
+    private var silentTicksLeft = SILENT_AFTER_PUBLISH_TICKS
 
     /** Whether a player carries a region whose carriers are the given audience. Replaced in tests. */
     internal var isCarrier: (Ref<out AudienceEntry>, Player) -> Boolean = { ref, player -> player.inAudience(ref) }
 
     /**
-     * Whether the audiences can be read yet. Replaced in tests.
+     * Whether the given carrier audience has a display, without which nobody reads as being in it.
+     * Replaced in tests.
      *
-     * Nothing orders [initialize] against the audience manager's load, which empties every
-     * audience and adds the online players back afterwards. A poll in between would find no
-     * carriers and take every instance away, only to bring them all back a moment later.
+     * A publish empties the audience manager before it loads the audiences again. A poll in
+     * between would find no carriers and take every instance away, so the definitions carried by
+     * an audience that is not ready keep the instances they have. See [silentTicksLeft].
      */
-    internal var audiencesLoaded: () -> Boolean = { get<AudienceManager>().isLoaded }
+    internal var carrierAudienceReady: (Ref<out AudienceEntry>) -> Boolean =
+        { ref -> get<AudienceManager>()[ref] != null }
 
     private var tickJob: Job? = null
     private var scope: CoroutineScope? = null
@@ -303,8 +311,8 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     }
 
     /**
-     * Starts every carried definition over, as a publish needs: the sets are dropped, the named
-     * entries are made known again, and the next poll is silent.
+     * Starts every carried definition over once [initialize] knows the carrier cycles: the sets
+     * named before it are dropped and the named entries are made known again.
      *
      * Nothing orders the extension's [Initializable]s, so a consumer can have subscribed before
      * this runs. Its subscription outlives the drop, but an inline definition has no entry that
@@ -313,7 +321,6 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * without a whole [initialize].
      */
     internal fun resetCarriedSets() {
-        firstPollPending = true
         dropCarriedSets()
         registerCarriedEntries()
         instanceSubscriptions.keys.forEach(::carriedSet)
@@ -708,15 +715,14 @@ class RegionEngine : Initializable, Listener, KoinComponent {
 
         val fresh = CarriedSet(definition, shape)
         carried.putIfAbsent(definition, fresh)?.let { return it }
+        if (!carrierAudienceReady(definition.carriers)) return fresh
         // Only creates. The first naming can come from any thread, and removing an instance
         // belongs to the main thread, where the poll does it.
         // Silent, because whoever names the definition first is a reader or a subscriber
         // arriving, and no carrier changed.
-        if (audiencesLoaded()) {
-            reconcileIsolated(fresh) {
-                for (player in online.values) {
-                    if (isCarrier(definition.carriers, player)) createInstance(fresh, player, silent = true)
-                }
+        reconcileIsolated(fresh) {
+            for (player in online.values) {
+                if (isCarrier(definition.carriers, player)) createInstance(fresh, player, silent = true)
             }
         }
         return fresh
@@ -727,20 +733,23 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * With [dueAt] only the definitions whose refresh rate falls on that tick are read. Main
      * thread only.
      *
-     * The first poll that finds the audiences loaded reads every definition whatever its
-     * refresh rate, and the instances it creates fire nothing. See [firstPollPending].
+     * Until [silentTicksLeft] has run out, every ready definition is read on every tick whatever
+     * its refresh rate, so a slow one still gets its instances back while they are created
+     * silently. Each poll that finds a carrier audience ready counts as one of those ticks.
      */
     internal fun pollCarriers(dueAt: Long? = null) {
-        val first = firstPollPending
-        if (carried.isEmpty() && !first) return
-        if (!audiencesLoaded()) return
+        val silent = silentTicksLeft > 0
+        var anyReady = false
         for (set in carried.values) {
-            if (!first && dueAt != null && dueAt % set.definition.refreshRateTicks.coerceAtLeast(1) != 0L) continue
+            val definition = set.definition
+            if (!silent && dueAt != null && dueAt % definition.refreshRateTicks.coerceAtLeast(1) != 0L) continue
+            if (!carrierAudienceReady(definition.carriers)) continue
+            anyReady = true
             reconcileIsolated(set) {
-                for (player in online.values) reconcileCarrier(set, player, silent = first)
+                for (player in online.values) reconcileCarrier(set, player, silent)
             }
         }
-        firstPollPending = false
+        if (silent && anyReady) silentTicksLeft -= 1
     }
 
     private fun reconcileCarrier(set: CarriedSet, player: Player, silent: Boolean) {
@@ -829,9 +838,10 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     /**
      * Forgets every carried definition and unregisters its instances, firing nothing.
      *
-     * A publish replaces the definitions, and a set kept for one that was edited or deleted
-     * would be polled, and its instances refreshed, until the server stops. Internal so a test
-     * can run this step without a whole [initialize].
+     * A publish builds a new engine, so the only sets here are the ones a consumer or a reader
+     * named before [initialize] ran. Those were named before the carrier cycles were known, and a
+     * definition in a cycle must get no set. Internal so a test can run this step without a whole
+     * [initialize].
      */
     internal fun dropCarriedSets() {
         for (set in carried.values) {
@@ -991,9 +1001,12 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     // next poll.
     @EventHandler(priority = EventPriority.MONITOR)
     fun onJoined(event: PlayerJoinEvent) {
-        if (carried.isEmpty() || !audiencesLoaded()) return
         val player = event.player
-        for (set in carried.values) reconcileIsolated(set) { reconcileCarrier(set, player, silent = false) }
+        val silent = silentTicksLeft > 0
+        for (set in carried.values) {
+            if (!carrierAudienceReady(set.definition.carriers)) continue
+            reconcileIsolated(set) { reconcileCarrier(set, player, silent) }
+        }
     }
 
     // LOWEST so the final leave dispatch runs before other listeners, like the event
@@ -1516,5 +1529,8 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         private const val QUERY_CACHE_MAX = 2048L
         private const val MAX_INDEXED_CHUNK_SPAN = 1024L
         private const val FAILURE_LOG_INTERVAL_TICKS = 100L
+
+        /** How many engine ticks instances are created silently for, once a carrier audience is ready. */
+        internal const val SILENT_AFTER_PUBLISH_TICKS = 40
     }
 }

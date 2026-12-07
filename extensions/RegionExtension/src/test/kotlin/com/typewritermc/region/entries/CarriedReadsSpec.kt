@@ -49,11 +49,6 @@ class CarriedReadsSpec : FunSpec() {
 
     private fun location(x: Double, y: Double, z: Double) = Location(world, x, y, z)
 
-    private fun settle() {
-        engine.pollCarriers()
-        engine.pollCarriers()
-    }
-
     init {
         beforeSpec {
             server = MockBukkit.mock()
@@ -83,11 +78,10 @@ class CarriedReadsSpec : FunSpec() {
             carol.teleport(location(50.0, 64.0, 0.0))
             engine = RegionEngine()
             engine.isCarrier = { _, player -> player.uniqueId in vips }
-            engine.audiencesLoaded = { true }
+            engine.carrierAudienceReady = { true }
             engine.recordRoster(server.onlinePlayers)
             vips += alice.uniqueId
             vips += carol.uniqueId
-            settle()
             loadKoinModules(module { single { engine } })
         }
 

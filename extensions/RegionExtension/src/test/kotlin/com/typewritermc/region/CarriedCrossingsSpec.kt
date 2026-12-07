@@ -21,6 +21,7 @@ import io.mockk.mockk
 import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.java.JavaPlugin
@@ -44,6 +45,7 @@ class CarriedCrossingsSpec : FunSpec() {
     private val vips = mutableSetOf<UUID>()
     private val vipsRef = Ref("vips", AudienceEntry::class)
     private val events = mutableListOf<String>()
+    private var audienceReady = true
 
     private val bubble = RegionDefinitionData(
         origin = ComputeVar { viewer, _ -> viewer.location.toPosition() },
@@ -72,10 +74,12 @@ class CarriedCrossingsSpec : FunSpec() {
         )
     }!!
 
-    /** The first poll after construction is the silent one, so two polls leave the engine past it. */
-    private fun settle() {
-        engine.pollCarriers()
-        engine.pollCarriers()
+    /**
+     * Runs out the ticks in which new instances are silent. Only a poll that finds a known
+     * definition counts as one, so the definition has to be named before this.
+     */
+    private fun closeSilentWindow() {
+        repeat(RegionEngine.SILENT_AFTER_PUBLISH_TICKS) { engine.pollCarriers() }
     }
 
     init {
@@ -109,77 +113,116 @@ class CarriedCrossingsSpec : FunSpec() {
             carol.teleport(location(50.0, 64.0, 0.0))
             engine = RegionEngine()
             engine.isCarrier = { _, player -> player.uniqueId in vips }
-            engine.audiencesLoaded = { true }
+            audienceReady = true
+            engine.carrierAudienceReady = { audienceReady }
             engine.recordRoster(server.onlinePlayers)
         }
 
         test("a bystander walking into a carrier's region enters it") {
             bob.teleport(location(10.0, 64.0, 0.0))
-            vips += alice.uniqueId; settle(); subscribe()
+            vips += alice.uniqueId; subscribe()
             move(engine, bob, location(1.0, 64.0, 0.0))
             events shouldBe listOf("enter ${bob.name} in ${alice.name} PLAYER_MOVED")
         }
 
         test("a carrier walking into a bystander engulfs them") {
-            alice.teleport(location(10.0, 64.0, 0.0)); vips += alice.uniqueId; settle(); subscribe()
+            alice.teleport(location(10.0, 64.0, 0.0)); vips += alice.uniqueId; subscribe()
             alice.teleport(location(0.0, 64.0, 0.0))
             engine.allInstances(bubble, bob).forEach(engine::refreshAndReconcile)
             events shouldBe listOf("enter ${bob.name} in ${alice.name} ENGULFED")
         }
 
         test("becoming a carrier engulfs the players already inside") {
-            settle(); subscribe()
+            subscribe(); closeSilentWindow()
             vips += alice.uniqueId; engine.pollCarriers()
             events shouldBe listOf("enter ${bob.name} in ${alice.name} ENGULFED")
         }
 
-        test("the first poll after a publish fires nothing") {
-            val fresh = RegionEngine().also {
-                it.isCarrier = engine.isCarrier
-                it.audiencesLoaded = { true }
-                it.recordRoster(server.onlinePlayers)
-            }
-            vips += alice.uniqueId
-            fresh.observeInstances(bubble, null) {
-                EnterExitHandler("t", onEnter = { _, _, _ -> events += "enter"; false })
-            }
-            fresh.pollCarriers()
-            events shouldBe emptyList()
-            move(fresh, bob, location(10.0, 64.0, 0.0))
-            move(fresh, bob, location(1.0, 64.0, 0.0))
-            events shouldBe listOf("enter")
-        }
-
-        test("the first poll once the audiences are loaded fires nothing") {
-            var loaded = false
-            engine.audiencesLoaded = { loaded }
-            vips += alice.uniqueId
-            val subscription = subscribe()
-            engine.pollCarriers()
+        test("an instance built once the carrier audience is ready after a publish fires nothing") {
+            audienceReady = false
+            vips += alice.uniqueId; val subscription = subscribe()
             subscription.trackers shouldBe emptyList()
 
-            loaded = true
+            audienceReady = true
             engine.pollCarriers()
             subscription.trackers.map { it.viewer } shouldBe listOf(alice)
             events shouldBe emptyList()
             move(engine, bob, location(10.0, 64.0, 0.0))
-            events shouldBe listOf("leave ${bob.name} in ${alice.name} PLAYER_MOVED")
+            move(engine, bob, location(1.0, 64.0, 0.0))
+            events shouldBe listOf(
+                "leave ${bob.name} in ${alice.name} PLAYER_MOVED",
+                "enter ${bob.name} in ${alice.name} PLAYER_MOVED",
+            )
+        }
+
+        test("polls while no carrier audience is ready do not use up the silent ticks") {
+            audienceReady = false
+            vips += alice.uniqueId; val subscription = subscribe()
+            repeat(RegionEngine.SILENT_AFTER_PUBLISH_TICKS + 1) { engine.pollCarriers() }
+
+            audienceReady = true
+            engine.pollCarriers()
+            subscription.trackers.map { it.viewer } shouldBe listOf(alice)
+            events shouldBe emptyList()
+        }
+
+        test("the last silent tick is still silent and the one after it is not") {
+            subscribe()
+            repeat(RegionEngine.SILENT_AFTER_PUBLISH_TICKS - 1) { engine.pollCarriers() }
+
+            vips += alice.uniqueId; engine.pollCarriers()
+            events shouldBe emptyList()
+
+            vips -= alice.uniqueId; engine.pollCarriers()
+            vips += alice.uniqueId; engine.pollCarriers()
+            events shouldBe listOf(
+                "leave ${bob.name} in ${alice.name} ENGULFED",
+                "enter ${bob.name} in ${alice.name} ENGULFED",
+            )
+        }
+
+        test("a carrier joining during the silent ticks fires nothing") {
+            val subscription = subscribe()
+            vips += alice.uniqueId; engine.onJoined(PlayerJoinEvent(alice, Component.empty()))
+            subscription.trackers.map { it.viewer } shouldBe listOf(alice)
+            events shouldBe emptyList()
+        }
+
+        test("a carrier joining after the silent ticks engulfs the players already inside") {
+            subscribe(); closeSilentWindow()
+            vips += alice.uniqueId; engine.onJoined(PlayerJoinEvent(alice, Component.empty()))
+            events shouldBe listOf("enter ${bob.name} in ${alice.name} ENGULFED")
+        }
+
+        test("a slow definition gets its instances during the silent ticks, off its refresh rate") {
+            val slow = bubble.copy(refreshRateTicks = RegionEngine.SILENT_AFTER_PUBLISH_TICKS * 2)
+            audienceReady = false
+            vips += alice.uniqueId
+            val subscription = engine.observeInstances(slow, null) { EnterExitHandler(owner = "test") }!!
+
+            audienceReady = true
+            engine.pollCarriers(dueAt = 1)
+            subscription.trackers.map { it.viewer } shouldBe listOf(alice)
+
+            closeSilentWindow()
+            vips += carol.uniqueId; engine.pollCarriers(dueAt = 1)
+            subscription.trackers.map { it.viewer } shouldBe listOf(alice)
         }
 
         test("losing the carrier makes its members leave") {
-            vips += alice.uniqueId; settle(); subscribe(); events.clear()
+            vips += alice.uniqueId; subscribe(); events.clear()
             vips -= alice.uniqueId; engine.pollCarriers()
             events shouldBe listOf("leave ${bob.name} in ${alice.name} ENGULFED")
         }
 
         test("a quitting carrier's members leave before the instance is gone") {
-            vips += alice.uniqueId; settle(); subscribe(); events.clear()
+            vips += alice.uniqueId; subscribe(); events.clear()
             engine.onQuit(PlayerQuitEvent(alice, Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED))
             events shouldBe listOf("leave ${bob.name} in ${alice.name} ENGULFED")
         }
 
         test("two carriers standing together enter each other's region only") {
-            settle(); subscribe()
+            subscribe(); closeSilentWindow()
             vips += alice.uniqueId; vips += bob.uniqueId; engine.pollCarriers()
             events.toSet() shouldBe setOf(
                 "enter ${bob.name} in ${alice.name} ENGULFED",
@@ -189,13 +232,13 @@ class CarriedCrossingsSpec : FunSpec() {
 
         test("a carrier in another world does not reach a bystander at the same coordinates") {
             val nether = server.addSimpleWorld("other")
-            alice.teleport(Location(nether, 0.0, 64.0, 0.0)); vips += alice.uniqueId; settle(); subscribe()
+            alice.teleport(Location(nether, 0.0, 64.0, 0.0)); vips += alice.uniqueId; subscribe()
             move(engine, bob, location(0.5, 64.0, 0.0))
             events shouldBe emptyList()
         }
 
         test("a carrier changing world leaves the bystander behind") {
-            vips += alice.uniqueId; settle(); subscribe(); events.clear()
+            vips += alice.uniqueId; subscribe(); events.clear()
             alice.teleport(Location(server.addSimpleWorld("away"), 0.0, 64.0, 0.0))
             engine.allInstances(bubble, bob).forEach(engine::refreshAndReconcile)
             events shouldBe listOf("leave ${bob.name} in ${alice.name} ENGULFED")
@@ -203,7 +246,7 @@ class CarriedCrossingsSpec : FunSpec() {
 
         test("a bystander who moved since the snapshot is still reconciled against a moving instance") {
             alice.teleport(location(10.0, 64.0, 0.0)); bob.teleport(location(7.0, 64.0, 0.0))
-            vips += alice.uniqueId; settle(); subscribe()
+            vips += alice.uniqueId; subscribe()
             val bodies = server.onlinePlayers.associate { it.uniqueId to PlayerBody.of(it) }
             val reconcile = engine.measureReconcile(engine.allInstances(bubble, bob).single(), bodies)
             bob.teleport(location(1.2, 64.0, 0.0)); alice.teleport(location(0.0, 64.0, 0.0))
@@ -213,7 +256,7 @@ class CarriedCrossingsSpec : FunSpec() {
         }
 
         test("cancelling the subscription fires nothing") {
-            vips += alice.uniqueId; settle(); val subscription = subscribe(); events.clear()
+            vips += alice.uniqueId; val subscription = subscribe(); events.clear()
             subscription.cancel()
             events shouldBe emptyList()
         }
@@ -289,15 +332,14 @@ class CarriedCrossingsSpec : FunSpec() {
         }
 
         test("a subscription made before a publish gets its handlers on the instances built after it") {
-            vips += alice.uniqueId; settle()
-            var loaded = true
-            engine.audiencesLoaded = { loaded }
+            vips += alice.uniqueId
             val subscription = subscribe()
-            loaded = false
+            audienceReady = false
             engine.resetCarriedSets()
             subscription.trackers shouldBe emptyList()
 
-            loaded = true
+            audienceReady = true
+
             engine.pollCarriers()
             subscription.trackers.map { it.viewer } shouldBe listOf(alice)
             events shouldBe emptyList()
@@ -306,7 +348,7 @@ class CarriedCrossingsSpec : FunSpec() {
         }
 
         test("a carrier never crosses their own instance") {
-            vips += alice.uniqueId; settle(); subscribe()
+            vips += alice.uniqueId; subscribe()
             move(engine, alice, location(0.5, 64.0, 0.0))
             engine.allInstances(bubble, bob).forEach(engine::refreshAndReconcile)
             vips -= alice.uniqueId; engine.pollCarriers()
