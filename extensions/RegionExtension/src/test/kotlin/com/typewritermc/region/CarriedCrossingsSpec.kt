@@ -1,5 +1,6 @@
 package com.typewritermc.region
 
+import com.typewritermc.core.entries.Library
 import com.typewritermc.core.entries.Ref
 import com.typewritermc.core.utils.point.Position
 import com.typewritermc.core.utils.point.World
@@ -85,6 +86,7 @@ class CarriedCrossingsSpec : FunSpec() {
                     module {
                         single { mockk<PlayerSessionManager>(relaxed = true) }
                         single<JavaPlugin> { mockk<TypewriterPaperPlugin>(relaxed = true) }
+                        single { Library() }
                     },
                 )
             }
@@ -279,6 +281,23 @@ class CarriedCrossingsSpec : FunSpec() {
 
             val after = engine.allInstances(bubble, bob).single()
             subscription.trackers shouldBe listOf(after)
+            events shouldBe emptyList()
+            move(engine, bob, location(10.0, 64.0, 0.0))
+            events shouldBe listOf("leave ${bob.name} in ${alice.name} PLAYER_MOVED")
+        }
+
+        test("a subscription made before a publish gets its handlers on the instances built after it") {
+            vips += alice.uniqueId; settle()
+            var loaded = true
+            engine.audiencesLoaded = { loaded }
+            val subscription = subscribe()
+            loaded = false
+            engine.resetCarriedSets()
+            subscription.trackers shouldBe emptyList()
+
+            loaded = true
+            engine.pollCarriers()
+            subscription.trackers.map { it.viewer } shouldBe listOf(alice)
             events shouldBe emptyList()
             move(engine, bob, location(10.0, 64.0, 0.0))
             events shouldBe listOf("leave ${bob.name} in ${alice.name} PLAYER_MOVED")
