@@ -13,6 +13,7 @@ import com.typewritermc.engine.paper.utils.toPosition
 import com.typewritermc.region.data.RegionDefinitionData
 import com.typewritermc.region.handler.EnterExitHandler
 import com.typewritermc.region.shape.SphereShape
+import com.typewritermc.region.tracker.PlayerBody
 import com.typewritermc.region.tracker.RegionTracker
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -203,10 +204,11 @@ class CarriedCrossingsSpec : FunSpec() {
         test("a bystander who moved since the snapshot is still reconciled against a moving instance") {
             alice.teleport(location(10.0, 64.0, 0.0)); bob.teleport(location(7.0, 64.0, 0.0))
             vips += alice.uniqueId; settle(); subscribe()
-            val reconcile = engine.measureForTest(engine.allInstances(bubble, bob).single())
+            val bodies = server.onlinePlayers.associate { it.uniqueId to PlayerBody.of(it) }
+            val reconcile = engine.measureReconcile(engine.allInstances(bubble, bob).single(), bodies)
             bob.teleport(location(1.2, 64.0, 0.0)); alice.teleport(location(0.0, 64.0, 0.0))
             engine.allInstances(bubble, bob).single().refresh()
-            engine.applyForTest(reconcile)
+            engine.applyReconciles(listOfNotNull(reconcile))
             events shouldBe listOf("enter ${bob.name} in ${alice.name} ENGULFED")
         }
 

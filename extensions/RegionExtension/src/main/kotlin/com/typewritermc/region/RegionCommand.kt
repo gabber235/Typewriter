@@ -304,8 +304,8 @@ class RegionVisualizer : Initializable, KoinComponent {
                 while (deadline.hasNotPassedNow() && player.isOnline) {
                     val tracker = when {
                         editRegistry.isEditing(player.uniqueId, definition.id) -> null
-                        definition.isCarried ->
-                            engine.allInstances(data, player).nearestTo(player.location.toPosition(), DistanceMode.FULL)?.first
+                        definition.isCarried -> engine.allInstances(data, player)
+                            .nearestTo(player.location.toPosition(), DistanceMode.FULL)?.first
                         else -> engine.query(data, player)
                     }
                     val transform = tracker?.lastTransform
