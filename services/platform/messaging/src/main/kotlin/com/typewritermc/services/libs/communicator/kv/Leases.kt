@@ -491,23 +491,6 @@ class Leases<H : Comparable<H>, V>(
         }
     }
 
-    /** The live entries of the keys matching [filter], held and vacant, skipping values no holder can read; a failed read throws its cause. */
-    suspend fun entries(filter: String): List<LeaseEntry<H, V>> {
-        val bucket = bucket() ?: return emptyList()
-        val keys =
-            when (val listed = bucket.keys(filter)) {
-                is KeyValueKeys.Listed -> listed.keys
-                is KeyValueKeys.Failed -> throw listed.cause
-            }
-        return keys.mapNotNull { key ->
-            when (val read = bucket.get(key)) {
-                is KeyValueRead.Found -> codec.decode(read.entry.value)
-                KeyValueRead.Absent -> null
-                is KeyValueRead.Failed -> throw read.cause
-            }
-        }
-    }
-
     /** Stops every write and leaves the keys as they are. */
     override fun close() {
         scope.cancel()

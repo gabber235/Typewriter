@@ -280,10 +280,6 @@ later:
       the engine graph, and the defaults of EngineContent.values and EngineContent.books (Published.kt:31, :40) exist
       only for it. Publish event tests through the FormulaPublication fixture, or give the fake the production rule,
       then drop the defaults.
-  - id: leases-entries-unused
-    what: >
-      Leases.entries (Leases.kt:495) has no production caller since SessionKeeper.holders went; only LeasesTest reads
-      it. Delete it or give it a user.
   - id: build-graph-rows-4-8-9b
     what: >
       The build graph owner amends rows 4, 8 and 9b of build-graph.md to match what the event core built: engine demand
