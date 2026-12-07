@@ -473,8 +473,7 @@ class RegionTracker internal constructor(
         enterExitHandlers.any { it.tracks(player) } || proximityHandlers.any { it.tracks(player) } ||
                 playerHandlers[player.uniqueId]?.any { it.tracks(player) } == true
 
-    internal fun wantsPlayer(player: Player): Boolean {
-        if (!classifies(player)) return false
+    private fun wantsPlayer(player: Player): Boolean {
         if (enterExitHandlers.isNotEmpty() || proximityHandlers.isNotEmpty()) return true
         return playerHandlers[player.uniqueId]?.any { it !is LazyInsideQueryHandler } == true
     }

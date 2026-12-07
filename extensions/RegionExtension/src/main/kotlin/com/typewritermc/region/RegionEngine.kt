@@ -1314,18 +1314,17 @@ class RegionEngine : Initializable, Listener, KoinComponent {
     /**
      * Resolves the transform again, since a dynamic placement may have moved, and measures
      * every player in [bodies] the region can reach. Reads no live player state, so it runs
-     * off the main thread. `null` when nothing on the tracker reacts to crossings.
+     * off the main thread. `null` when nothing on the tracker reacts to crossings. Internal so a
+     * test can move players between the measurement and [applyReconciles].
      */
-    private fun measureReconcile(tracker: RegionTracker, bodies: Map<UUID, PlayerBody>): Reconcile? {
+    internal fun measureReconcile(tracker: RegionTracker, bodies: Map<UUID, PlayerBody>): Reconcile? {
         tracker.refresh()
         reindex(tracker)
         if (!tracker.wantsDispatch()) return null
 
-        val viewerId = tracker.viewer?.uniqueId
         val candidates = when (tracker.subjects) {
-            Subjects.EVERYONE -> bodies.values
-            Subjects.ONLY_VIEWER -> listOfNotNull(viewerId?.let(bodies::get))
-            Subjects.EVERYONE_BUT_VIEWER -> bodies.values.filter { it.player.uniqueId != viewerId }
+            Subjects.ONLY_VIEWER -> listOfNotNull(tracker.viewer?.uniqueId?.let(bodies::get))
+            Subjects.EVERYONE, Subjects.EVERYONE_BUT_VIEWER -> bodies.values
         }
         val classifications = ArrayList<Classification>(candidates.size)
         for (body in candidates) {
@@ -1347,7 +1346,7 @@ class RegionEngine : Initializable, Listener, KoinComponent {
      * their move was tested against where the carrier stood at the last refresh, and the
      * carrier has moved since.
      */
-    private fun applyReconciles(reconciles: List<Reconcile>) {
+    internal fun applyReconciles(reconciles: List<Reconcile>) {
         for (reconcile in reconciles) {
             val tracker = reconcile.tracker
             if (!tracker.isRegistered) continue
@@ -1391,12 +1390,6 @@ class RegionEngine : Initializable, Listener, KoinComponent {
         val reconcile = measureReconcile(tracker, snapshotBodies()) ?: return
         applyReconciles(listOf(reconcile))
     }
-
-    /** The measuring half of [refreshAndReconcile], for a test that moves players before the apply. */
-    internal fun measureForTest(tracker: RegionTracker): Reconcile? = measureReconcile(tracker, snapshotBodies())
-
-    /** The applying half of [refreshAndReconcile]. */
-    internal fun applyForTest(reconcile: Reconcile?) = applyReconciles(listOfNotNull(reconcile))
 
     /**
      * The online players, as a collection safe to walk off the main thread.

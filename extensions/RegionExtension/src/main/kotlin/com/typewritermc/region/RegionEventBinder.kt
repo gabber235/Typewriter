@@ -36,7 +36,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * The shared tracker classifies every crossing player against it, so a crossing fires the
  * entry once regardless of how many players are online. A carried region is bound the same
  * way, with one handler per carrier instance, and the carrier goes into the trigger context.
- * Other viewer dependent regions are bound per player on join, so only the viewer's own crossings of their own region fire.
+ * Other viewer dependent regions are bound per player on join, so only the viewer's own crossings
+ * of their own region fire.
  *
  * No explicit rebinding is needed on publish. `TypewriterCore.load()` reruns every
  * `Initializable` together with the entry library, so [initialize] always sees fresh
