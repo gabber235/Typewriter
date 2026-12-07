@@ -36,7 +36,8 @@ internal fun <T> MutableMap<ViewerInstance, T>.removeViewer(viewerId: UUID): Lis
  * transform fresh for dynamic regions.
  *
  * A carried region has no observation to hold, because the engine owns its instances. [tick]
- * reads every instance near the player then, the player's own included, and renders each one.
+ * reads every instance within the player's render area then, the player's own included, and
+ * renders each one.
  * What a subclass keeps per player must be keyed by [ViewerInstance], so instances do not
  * overwrite each other.
  *
@@ -87,13 +88,14 @@ abstract class RegionBoundaryDisplay(
         shown[player.uniqueId]?.contains(tracker) == true
 
     final override fun tick() {
+        val carried = region.resolveDefinition()?.isCarried == true
         for (player in players) {
             if (editRegistry.isSuppressed(player.uniqueId, entryId, region)) {
                 shown.remove(player.uniqueId)
                 onDisplayPlayerRemoved(player)
                 continue
             }
-            val trackers = trackersOf(player)
+            val trackers = trackersOf(player, carried)
             val current = trackers.toSet()
             val previous = shown.put(player.uniqueId, current).orEmpty()
             for (gone in previous - current) onInstanceRemoved(player, gone)
@@ -117,9 +119,20 @@ abstract class RegionBoundaryDisplay(
         }
     }
 
-    private fun trackersOf(player: Player): List<RegionTracker> {
-        if (region.resolveDefinition()?.isCarried == true) return engine.allInstances(region, player)
+    private fun trackersOf(player: Player, carried: Boolean): List<RegionTracker> {
+        if (carried) return instancesInSight(player)
         return listOfNotNull(subscriptions[player.uniqueId]?.tracker)
+    }
+
+    /**
+     * The instances of a carried region [player] can be shown. With a bounded render area an
+     * instance whose bounding box the window does not reach has no sample to draw, so it is left
+     * out before anything is sampled.
+     */
+    private fun instancesInSight(player: Player): List<RegionTracker> {
+        val instances = engine.allInstances(region, player)
+        val window = area.window(player) ?: return instances
+        return instances.filter { instance -> instance.cachedAabb?.let(window::reaches) != false }
     }
 
     /**

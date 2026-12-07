@@ -16,6 +16,7 @@ import com.typewritermc.region.data.DistanceMode
 import com.typewritermc.region.data.RegionData
 import com.typewritermc.region.data.RegionDefaults
 import com.typewritermc.region.data.RegionReferenceData
+import com.typewritermc.region.data.isCarried
 import com.typewritermc.region.handler.LazyInsideQueryHandler
 import com.typewritermc.region.shape.averageUnitDirection
 import com.typewritermc.region.tracker.RegionTracker
@@ -124,10 +125,11 @@ class RegionBarrierDisplay(
     }
 
     override fun tick() {
+        val carried = isCarried()
         val pushes = players.mapNotNull { player ->
             if (editRegistry.inRegionMode(player.uniqueId)) return@mapNotNull null
             if (editRegistry.isSuppressed(player.uniqueId, entryId, region)) return@mapNotNull null
-            pushFor(player)?.let { player to it }
+            pushFor(player, carried)?.let { player to it }
         }
         if (pushes.isEmpty()) return
 
@@ -167,8 +169,14 @@ class RegionBarrierDisplay(
      * carrier gets none from their own instance unless the region includes them. Internal for the
      * specs.
      */
-    internal fun pushFor(player: Player): Vector? =
-        engine.instances(region, player).mapNotNull { pushFor(player, it) }.reduceOrNull { total, push -> total + push }
+    internal fun pushFor(player: Player, carried: Boolean = isCarried()): Vector? {
+        if (!carried) return subscriptions[player.uniqueId]?.tracker?.let { pushFor(player, it) }
+        return engine.instances(region, player)
+            .mapNotNull { pushFor(player, it) }
+            .reduceOrNull { total, push -> total + push }
+    }
+
+    private fun isCarried(): Boolean = region.resolveDefinition()?.isCarried == true
 
     /** The push [player] receives from [tracker], or `null` for no push. Internal for the specs. */
     internal fun pushFor(player: Player, tracker: RegionTracker): Vector? {
