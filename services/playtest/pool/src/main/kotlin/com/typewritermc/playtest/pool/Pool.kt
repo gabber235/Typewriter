@@ -150,12 +150,9 @@ internal class Pool(
 
         val reset = mutableSetOf<String>()
 
-        // The latest record each player perceived, as its player event.
-        val fresh = mutableMapOf<String, Message>()
+        // What its players perceive, each record as its player event, on its way to the session.
+        val records = HeldRecords<Message>()
         var started = false
-
-        // While its Paper restarts, only each player's latest record waits, as before the lease.
-        var restarting = false
         var group: List<Attempt> = listOf(this)
 
         /** When its lease runs out, in wall clock milliseconds, once it holds one. */
@@ -989,7 +986,7 @@ internal class Pool(
         player: String,
         message: Message,
     ) {
-        if (attempt.started && !attempt.restarting) attempt.session.send(message) else attempt.fresh[player] = message
+        attempt.records.perceived(player, message).forEach(attempt.session::send)
     }
 
     /** Paper claimed the attempt's players: each client resets, then the session gets the lease. */
@@ -1035,7 +1032,7 @@ internal class Pool(
                     ),
                 ),
             )
-            attempt.fresh.values.forEach(attempt.session::send)
+            attempt.records.leased().forEach(attempt.session::send)
         }
     }
 
@@ -1171,6 +1168,12 @@ internal class Pool(
                     }
                 }
 
+                is Do.ClaimAhead -> {
+                    attempts[next.attempt]?.let {
+                        Message.createClaimAhead(attempt = it.id.value, players = it.players.map { player -> player.uuid })
+                    }
+                }
+
                 is Do.Resume -> {
                     attempts[next.attempt]?.let {
                         paceFor(server, it)
@@ -1211,8 +1214,8 @@ internal class Pool(
 
             is Do.Lose -> clientLost(next.player, next.cause, LossCause.DroppedWrapper(next.cause))
 
-            // Records sent before the drop show the Paper that is gone; the next ones show the new one.
-            is Do.Forget -> attemptHolding(next.player)?.fresh?.remove(next.player)
+            // Records sent before the player is in the new boot's world show the Paper that is gone; the next ones show the new one.
+            is Do.Forget -> attemptHolding(next.player)?.records?.joinedAgain(next.player)
         }
     }
 
@@ -1287,29 +1290,27 @@ internal class Pool(
 
     /**
      * Ends [server]'s process as a crash would; what the players of [id] perceive waits until it is back,
-     * and the Paper's rules forget what each recorded until it steps with the new boot.
+     * and the Paper's rules forget what each recorded until it is in the new boot's world.
      */
     private fun kill(
         server: Server,
         id: Long,
     ) {
         val attempt = running(id)
-        attempt.restarting = true
+        attempt.records.killed()
         server.killedAt = System.nanoTime()
         server.part?.process?.destroyForcibly()
     }
 
-    /** [server] is back: the session hears so, then the latest record of each player. */
+    /** [server] is back: the session hears so, then the records that waited. */
     private fun restarted(
         server: Server,
         back: Do.Restarted,
     ) {
         val attempt = running(back.attempt)
         PoolLog.line("${server.name} is back ${seconds(server.killedAt)} after its kill")
-        attempt.restarting = false
         attempt.session.send(Message.createReply(request = back.request, answer = Answer.createRestarted(tick = back.tick)))
-        attempt.fresh.values.forEach(attempt.session::send)
-        attempt.fresh.clear()
+        attempt.records.restarted().forEach(attempt.session::send)
     }
 
     /** Starts boot [number] of [server], with the restart flags and the cache, and its boot limit. */

@@ -169,18 +169,15 @@ class PlaytestPlugin :
         )
     }
 
+    /** A message about an attempt's life on this Paper; the ones that steer its ticks go to [steer]. */
     private fun receive(message: Message) {
         when (message) {
-            Message.STEPPING -> {
-                Step.on = true
-            }
-
-            is Message.PaceWrapper -> {
-                policy.pace(message.value.millis)
-            }
-
             is Message.ClaimWrapper -> {
                 claim(message.value)
+            }
+
+            is Message.ClaimAheadWrapper -> {
+                claimAhead(message.value)
             }
 
             is Message.ResumeWrapper -> {
@@ -208,6 +205,23 @@ class PlaytestPlugin :
                     coverage.settled(id)
                     pool.send(Message.createSettled(id = id, covered = listOf()))
                 }
+            }
+
+            else -> {
+                steer(message)
+            }
+        }
+    }
+
+    /** A message that steers this Paper's ticks: stepping, the pace, and a player's own stepping. */
+    private fun steer(message: Message) {
+        when (message) {
+            Message.STEPPING -> {
+                Step.on = true
+            }
+
+            is Message.PaceWrapper -> {
+                policy.pace(message.value.millis)
             }
 
             is Message.StepUntilWrapper -> {
@@ -309,6 +323,16 @@ class PlaytestPlugin :
             player.teleport(middle)
         }
         policy.deliver(ids) { pool.send(Message.createClaimed(attempt = attempt, failure = null)) }
+    }
+
+    /**
+     * The attempt's players belong to it before they join this Paper, as after a kill Paper booted again under
+     * it: each of their joins is a rejoin, which holds every tick until its resume. Nothing is wiped or moved.
+     */
+    private fun claimAhead(claim: Message.ClaimAhead) {
+        val ids = uuids(claim.players)
+        attempts.claim(claim.attempt, ids)
+        policy.claim(ids)
     }
 
     /**
