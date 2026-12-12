@@ -1,5 +1,6 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.identity.minecraftSession
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import net.kyori.adventure.text.Component

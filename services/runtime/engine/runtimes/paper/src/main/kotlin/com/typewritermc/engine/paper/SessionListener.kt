@@ -3,10 +3,8 @@ package com.typewritermc.engine.paper
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.identity.OnlineSessions
-import com.typewritermc.identity.PrincipalId
-import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.minecraftSession
 import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,12 +57,8 @@ class SessionListener(
     fun onQuit(event: PlayerQuitEvent) = online.update { it - event.player.session }
 }
 
-/**
- * A player's session: its protagonist is the Minecraft principal of its UUID, and a player has one session at a time,
- * named by its UUID, so a rejoin continues it.
- */
 private val Player.session: Session
-    get() = Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uniqueId.toString())), SessionId(uniqueId.toString()))
+    get() = minecraftSession(uniqueId)
 
 /** Runs [block] on the server's main thread and returns its result. */
 private suspend fun <T> Plugin.onMainThread(block: () -> T): T {
