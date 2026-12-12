@@ -16,17 +16,13 @@ import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
-import com.typewritermc.services.libs.communicator.kv.KeyValueKeys
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
-import com.typewritermc.services.libs.communicator.kv.KeyValueRead
-import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.transfer.TransportLimits
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
 import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.communicator.transport.ReplyChannel
 import com.typewritermc.services.libs.communicator.transport.SubscriptionOptions
-import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.communicator.transport.TransportSubscription
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
@@ -39,7 +35,6 @@ import com.typewritermc.services.libs.http.core.HttpTransport
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 
@@ -71,8 +66,7 @@ class HostedConnection(
     companion object {
         /**
          * [realmId]'s shared artifacts over whichever of [connections] is current: each whole operation, its retries on
-         * a busy receiver or a replaced connection and the pauses between them included, is one item of [work], which
-         * fails only if the operation gives up.
+         * a busy receiver or a replaced connection and the pauses between them included, is one item of [work].
          */
         fun sharedArtifacts(
             connections: StateFlow<HostedConnection?>,
@@ -95,10 +89,7 @@ internal fun SharedArtifactAccess.counted(work: WorkSource): SharedArtifactAcces
  */
 internal fun MessageTransport.counted(work: WorkSource): MessageTransport = CountedTransport(this, work)
 
-/**
- * This HTTP transport with every exchange counted in [work] from its start until its response arrived, its item failed
- * with the exchange's error when it has one. Closing it closes this transport.
- */
+/** This HTTP transport with every exchange counted in [work] from its start until its response arrived. Closing it closes this transport. */
 internal fun HttpTransport.counted(work: WorkSource): CountedHttpTransport = CountedHttpTransport(this, work)
 
 /** An HTTP transport whose every exchange counts in [work]; see [counted]. */
@@ -108,46 +99,25 @@ internal class CountedHttpTransport(
 ) : HttpTransport,
     AutoCloseable {
     override suspend fun execute(request: HttpRequest): HttpResult =
-        work.awaiting("http ${request.method} ${request.operation.value}", { it.failure(request) }) { transport.execute(request) }
+        work.awaiting("http ${request.method} ${request.operation.value}") { transport.execute(request) }
 
     override fun close() {
         (transport as? AutoCloseable)?.close()
     }
-
-    private fun HttpResult.failure(request: HttpRequest) =
-        (this as? HttpResult.Failure)?.let { IllegalStateException("HTTP ${request.operation.value} failed: ${it.error}") }
 }
 
-/**
- * Counts [operation] as item [name] for the subjects of the calling coroutine. A result [failure] names a cause for, or
- * a thrown exception other than cancellation, fails the item; anything else ends it.
- */
+/** Counts [operation] as item [name] for the subjects of the calling coroutine, until it returns or throws. */
 private suspend inline fun <T> WorkSource.awaiting(
     name: String,
-    failure: (T) -> Throwable? = { null },
     operation: () -> T,
 ): T {
     val item = begin(name, currentCoroutineContext()[WorkSubjects]?.subjects)
     try {
-        val result = operation()
-        val cause = failure(result)
-        if (cause == null) item.end() else item.failed(cause)
-        return result
-    } catch (cancelled: CancellationException) {
+        return operation()
+    } finally {
         item.end()
-        throw cancelled
-    } catch (
-        // Any failure of the operation ends its item with that cause, and the caller still sees it.
-        @Suppress("TooGenericExceptionCaught") thrown: Throwable,
-    ) {
-        item.failed(thrown)
-        throw thrown
     }
 }
-
-private fun TransportResult<*>.failure(): Throwable? = (this as? TransportResult.Failure)?.error?.asCause()
-
-private fun TransportError.asCause(): Throwable = cause ?: IllegalStateException("${this::class.simpleName} during transport operation.")
 
 private class CountedTransport(
     private val transport: MessageTransport,
@@ -157,71 +127,59 @@ private class CountedTransport(
 
     override suspend fun openReplyChannel(): TransportResult<ReplyChannel> {
         val item = work.begin("reply channel", currentCoroutineContext()[WorkSubjects]?.subjects)
-        val opened =
-            try {
-                transport.openReplyChannel()
-            } catch (
-                // Any failure to open ends the item with that cause, and the caller still sees it.
-                @Suppress("TooGenericExceptionCaught") thrown: Throwable,
-            ) {
-                if (thrown is CancellationException) item.end() else item.failed(thrown)
-                throw thrown
-            }
-        return when (opened) {
-            is TransportResult.Failure -> {
-                item.failed(opened.error.asCause())
-                opened
-            }
-
-            is TransportResult.Success -> {
-                TransportResult.Success(
-                    object : ReplyChannel by opened.value {
-                        override suspend fun close() {
-                            try {
-                                opened.value.close()
-                            } finally {
-                                item.end()
-                            }
+        var open = false
+        try {
+            val opened = transport.openReplyChannel()
+            if (opened !is TransportResult.Success) return opened
+            open = true
+            return TransportResult.Success(
+                object : ReplyChannel by opened.value {
+                    override suspend fun close() {
+                        try {
+                            opened.value.close()
+                        } finally {
+                            item.end()
                         }
-                    },
-                )
-            }
+                    }
+                },
+            )
+        } finally {
+            // A channel that did not open ends its item; an open one ends it as it closes.
+            if (!open) item.end()
         }
     }
 
     override suspend fun publish(message: OutboundMessage) =
-        work.awaiting("publish ${message.address}", { it.failure() }) { transport.publish(message) }
+        work.awaiting("publish ${message.address}") { transport.publish(message) }
 
     override suspend fun reply(
         message: OutboundMessage,
         limits: TransportLimits?,
         received: TimeMark?,
-    ) = work.awaiting("reply ${message.address}", { it.failure() }) { transport.reply(message, limits, received) }
+    ) = work.awaiting("reply ${message.address}") { transport.reply(message, limits, received) }
 
     override suspend fun request(
         message: OutboundMessage,
         timeout: Duration,
         limits: TransportLimits?,
     ): TransportResult<InboundMessage> =
-        work.awaiting("request ${message.address}", { it.failure() }) { transport.request(message, timeout, limits) }
+        work.awaiting("request ${message.address}") { transport.request(message, timeout, limits) }
 
     override suspend fun subscribe(
         pattern: AddressPattern,
         options: SubscriptionOptions,
     ): TransportResult<TransportSubscription> =
-        work.awaiting("subscribe $pattern", { it.failure() }) { transport.subscribe(pattern, options) }
+        work.awaiting("subscribe $pattern") { transport.subscribe(pattern, options) }
 }
 
 private class CountedBuckets(
     private val buckets: KeyValueBuckets,
     private val work: WorkSource,
 ) : KeyValueBuckets {
-    override suspend fun open(name: String) = work.awaiting("kv open $name", { it.failure() }) { buckets.open(name) }.counted(name)
+    override suspend fun open(name: String) = work.awaiting("kv open $name") { buckets.open(name) }.counted(name)
 
     override suspend fun ensure(bucket: KeyValueBucketDeclaration) =
-        work.awaiting("kv ensure ${bucket.name}", { it.failure() }) { buckets.ensure(bucket) }.counted(bucket.name)
-
-    private fun KeyValueOpen.failure() = (this as? KeyValueOpen.Failed)?.cause
+        work.awaiting("kv ensure ${bucket.name}") { buckets.ensure(bucket) }.counted(bucket.name)
 
     private fun KeyValueOpen.counted(name: String) =
         if (this is KeyValueOpen.Opened) KeyValueOpen.Opened(CountedBucket(name, bucket, work)) else this
@@ -232,25 +190,23 @@ private class CountedBucket(
     private val bucket: KeyValueBucket,
     private val work: WorkSource,
 ) : KeyValueBucket {
-    override suspend fun get(key: String) = work.awaiting("kv get $name $key", { (it as? KeyValueRead.Failed)?.cause }) { bucket.get(key) }
+    override suspend fun get(key: String) = work.awaiting("kv get $name $key") { bucket.get(key) }
 
     override suspend fun create(
         key: String,
         value: ByteArray,
         ttl: Duration,
-    ) = work.awaiting("kv create $name $key", { it.failure() }) { bucket.create(key, value, ttl) }
+    ) = work.awaiting("kv create $name $key") { bucket.create(key, value, ttl) }
 
     override suspend fun update(
         key: String,
         value: ByteArray,
         ttl: Duration,
         revision: Long,
-    ) = work.awaiting("kv update $name $key", { it.failure() }) { bucket.update(key, value, ttl, revision) }
+    ) = work.awaiting("kv update $name $key") { bucket.update(key, value, ttl, revision) }
 
     override suspend fun keys(filter: String) =
-        work.awaiting("kv keys $name $filter", { (it as? KeyValueKeys.Failed)?.cause }) { bucket.keys(filter) }
-
-    private fun KeyValueWrite.failure() = (this as? KeyValueWrite.Failed)?.cause
+        work.awaiting("kv keys $name $filter") { bucket.keys(filter) }
 }
 
 private class CountedSharedArtifacts(

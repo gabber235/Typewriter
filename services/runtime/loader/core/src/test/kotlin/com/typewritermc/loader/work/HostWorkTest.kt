@@ -1,9 +1,11 @@
 package com.typewritermc.loader.work
 
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
-import com.typewritermc.loader.api.work.testing.RecordedWork
-import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.loader.api.work.testing.minecraftSubject
+import com.typewritermc.loader.api.work.testing.running
 import com.typewritermc.loader.artifact.BACK_OFF_DELAYS
 import com.typewritermc.loader.artifact.ReconnectingSharedArtifactAccess
 import com.typewritermc.loader.artifact.testing.BLOB
@@ -15,6 +17,8 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.testing.NatsTestServer
+import com.typewritermc.services.libs.communicator.testing.RequestKind
+import com.typewritermc.services.libs.communicator.testing.ScriptedBuckets
 import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.communicator.transfer.TransferBusy
 import com.typewritermc.services.libs.communicator.transport.TransportError
@@ -32,7 +36,6 @@ import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
@@ -58,68 +61,65 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
     ) {
         NatsTestServer.startWithJetStream().use { server ->
             onBroker(server.url) {
-                val recorded = RecordedWork()
-                val session = hostedConnection(FakeMessageTransport(), buckets()).session(recorded.runtime)
+                val work = InFlightWork()
+                val scripted = ScriptedBuckets(buckets())
+                val session = hostedConnection(FakeMessageTransport(), scripted).session(work.of(WorkRuntime("engine")))
                 val player = minecraftSubject("8d6c")
+                session.buckets.ensure(KeyValueBucketDeclaration("sessions", 1.seconds))
+                val held = scripted.holdNext(RequestKind.WRITE)
 
-                val written =
-                    withContext(WorkSubjects(setOf(player))) {
-                        val opened = session.buckets.ensure(KeyValueBucketDeclaration("sessions", 1.seconds))
-                        val bucket = opened.shouldBeInstanceOf<KeyValueOpen.Opened>().bucket
-                        bucket.create("minecraft.8d6c.8d6c", byteArrayOf(1), 60.seconds)
-                    }
-
-                written.shouldBeInstanceOf<KeyValueWrite.Written>()
-                recorded.events shouldContainExactly
-                    listOf(
-                        WorkEvent.Began("kv ensure sessions", setOf(player)),
-                        WorkEvent.Ended("kv ensure sessions"),
-                        WorkEvent.Began("kv create sessions minecraft.8d6c.8d6c", setOf(player)),
-                        WorkEvent.Ended("kv create sessions minecraft.8d6c.8d6c"),
-                    )
-                recorded.work.count shouldBe 0
+                coroutineScope {
+                    val written =
+                        async {
+                            withContext(WorkSubjects(setOf(player))) {
+                                val bucket = session.buckets.open("sessions").shouldBeInstanceOf<KeyValueOpen.Opened>().bucket
+                                bucket.create("minecraft.8d6c.8d6c", byteArrayOf(1), 60.seconds)
+                            }
+                        }
+                    held.reached.await()
+                    work.running shouldBe setOf("kv create sessions minecraft.8d6c.8d6c" to setOf(player))
+                    held.land()
+                    written.await().shouldBeInstanceOf<KeyValueWrite.Written>()
+                }
+                work.count shouldBe 0
             }
         }
     }
 
-    test("a key value operation that fails ends its item with the cause, and a lost checked write ends it plainly") {
+    test("a key value operation that fails, or a write that conflicts, stops counting, so a drain never waits on it") {
         NatsTestServer.startWithJetStream().use { server ->
             onBroker(server.url) {
-                val recorded = RecordedWork()
-                val reachable = hostedConnection(FakeMessageTransport(), buckets()).session(recorded.runtime)
-                val unreachable = hostedConnection(FakeMessageTransport()).session(recorded.runtime)
+                val work = InFlightWork()
+                val reachable = hostedConnection(FakeMessageTransport(), buckets()).session(work.of(WorkRuntime("engine")))
+                val unreachable = hostedConnection(FakeMessageTransport()).session(work.of(WorkRuntime("engine")))
 
                 val bucket = (reachable.buckets.ensure(KeyValueBucketDeclaration("sessions", 1.seconds)) as KeyValueOpen.Opened).bucket
                 bucket.create("taken", byteArrayOf(1), 60.seconds)
                 bucket.create("taken", byteArrayOf(2), 60.seconds) shouldBe KeyValueWrite.Conflict
                 unreachable.buckets.open("sessions").shouldBeInstanceOf<KeyValueOpen.Failed>()
 
-                recorded.eventsOf("kv create").last() shouldBe WorkEvent.Ended("kv create sessions taken")
-                recorded.eventsOf("kv open").last() shouldBe
-                    WorkEvent.Failed("kv open sessions", "This test messaging reaches no bucket: sessions")
+                work.count shouldBe 0
             }
         }
     }
 
-    test("a request through a session of the loader's connection counts until its reply is back, and fails its item when it fails") {
-        val recorded = RecordedWork()
+    test("a request through a session of the loader's connection counts until its reply is back, and stops when it fails") {
+        val work = InFlightWork()
         val transport = FakeMessageTransport()
-        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(recorded.runtime)))
-        transport.answerMetadata()
+        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(work.of(WorkRuntime("engine")))))
+        var whileAsked = setOf<Pair<String, Set<WorkSubject>?>>()
+        transport.answerMetadata { whileAsked = work.running }
 
         access.metadata(BLOB.digest) shouldBe BlobResult.Success(BLOB)
         transport.failNextRequest(TransportError.Timeout())
         shouldThrow<IllegalStateException> { access.metadata(BLOB.digest) }
 
-        val requests = recorded.eventsOf("request")
-        requests.map { it::class } shouldContainExactly
-            listOf(WorkEvent.Began::class, WorkEvent.Ended::class, WorkEvent.Began::class, WorkEvent.Failed::class)
-        (requests.first() as WorkEvent.Began).subjects shouldBe null
-        recorded.work.count shouldBe 0
+        whileAsked.map { (name, subjects) -> name.substringBefore(' ') to subjects } shouldBe listOf("request" to null)
+        work.count shouldBe 0
     }
 
-    test("a registrar HTTP request counts from its start until its response arrives, and fails its item when the exchange fails") {
-        val recorded = RecordedWork()
+    test("a registrar HTTP request counts from its start until its response arrives, and stops when the exchange fails") {
+        val work = InFlightWork()
         val response = CompletableDeferred<HttpResult>()
         val request =
             HttpRequest(
@@ -129,74 +129,70 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
             )
 
         coroutineScope {
-            val exchange =
-                async(start = CoroutineStart.UNDISPATCHED) { HttpTransport { response.await() }.counted(recorded.work).execute(request) }
-            recorded.work.count shouldBe 1
+            val exchange = async(start = CoroutineStart.UNDISPATCHED) { HttpTransport { response.await() }.counted(work).execute(request) }
+            work.running shouldBe setOf("http POST registrar.identity" to null)
             response.complete(HttpResult.Success(HttpResponse(200, HttpHeaders.Empty, byteArrayOf())))
             exchange.await()
         }
-        HttpTransport { HttpResult.Failure(HttpError.Timeout) }.counted(recorded.work).execute(request)
+        HttpTransport { HttpResult.Failure(HttpError.Timeout) }.counted(work).execute(request)
 
-        recorded.eventsOf("http").map { it::class } shouldContainExactly
-            listOf(WorkEvent.Began::class, WorkEvent.Ended::class, WorkEvent.Began::class, WorkEvent.Failed::class)
-        recorded.work.count shouldBe 0
+        work.count shouldBe 0
     }
 
     test(
-        "a shared artifact read over the loader's connection whose busy try then succeeds fails nothing and holds the tick through the pause",
+        "a shared artifact read over the loader's connection whose busy try then succeeds is one item through the pause",
     ) {
         runTest {
-            val recorded = RecordedWork()
+            val work = InFlightWork()
             val transport = FakeMessageTransport()
             transport.failNextRequest(TransportError.Failure(TransferBusy()))
             transport.answerMetadata()
-            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, recorded.runtime)
+            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, work)
 
             val read = async { shared.metadata(BLOB.digest) }
             runCurrent()
             transport.requests.size shouldBe 1
-            recorded.work.count shouldBe 1
+            work.running shouldBe setOf("blob metadata ${BLOB.digest.value}" to null)
 
             read.await() shouldBe BlobResult.Success(BLOB)
-            recorded.events shouldContainExactly
-                listOf(WorkEvent.Began("blob metadata ${BLOB.digest.value}", null), WorkEvent.Ended("blob metadata ${BLOB.digest.value}"))
-            recorded.work.count shouldBe 0
+            work.count shouldBe 0
         }
     }
 
     test("a shared artifact read that retries across a connection replacement is one item of the work that made it") {
         runTest {
-            val recorded = RecordedWork()
+            val work = InFlightWork()
             val lost = FakeMessageTransport()
             lost.failNextRequest(TransportError.Unavailable())
             val connections = MutableStateFlow<HostedConnection?>(hostedConnection(lost, id = 1))
-            val shared = HostedConnection.sharedArtifacts(connections, REALM, recorded.runtime)
+            val shared = HostedConnection.sharedArtifacts(connections, REALM, work)
 
             val read = async { withTimeout(1.minutes) { shared.metadata(BLOB.digest) } }
             runCurrent()
-            recorded.work.count shouldBe 1
+            work.running shouldBe setOf("blob metadata ${BLOB.digest.value}" to null)
             val replacement = FakeMessageTransport()
             replacement.answerMetadata()
             connections.value = hostedConnection(replacement, id = 2)
 
             read.await() shouldBe BlobResult.Success(BLOB)
-            recorded.events shouldContainExactly
-                listOf(WorkEvent.Began("blob metadata ${BLOB.digest.value}", null), WorkEvent.Ended("blob metadata ${BLOB.digest.value}"))
             replacement.requests.size shouldBe 1
+            work.count shouldBe 0
         }
     }
 
-    test("a shared artifact read over the loader's connection that gives up fails its one item with the cause") {
+    test("a shared artifact read over the loader's connection that gives up stops counting its one item") {
         runTest {
-            val recorded = RecordedWork()
+            val work = InFlightWork()
             val transport = FakeMessageTransport()
             repeat(BACK_OFF_DELAYS.size + 1) { transport.failNextRequest(TransportError.Failure(TransferBusy())) }
-            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, recorded.runtime)
+            val shared = HostedConnection.sharedArtifacts(MutableStateFlow(hostedConnection(transport)), REALM, work)
 
-            shouldThrow<IllegalStateException> { shared.fetch(BLOB.digest) }
+            val read = async { runCatching { shared.fetch(BLOB.digest) } }
+            runCurrent()
+            work.running shouldBe setOf("blob fetch ${BLOB.digest.value}" to null)
 
-            recorded.events.map { it::class } shouldContainExactly listOf(WorkEvent.Began::class, WorkEvent.Failed::class)
-            recorded.work.count shouldBe 0
+            read.await().exceptionOrNull().shouldBeInstanceOf<IllegalStateException>()
+            work.count shouldBe 0
         }
     }
 }

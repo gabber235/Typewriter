@@ -65,17 +65,13 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Hears what a participant does on this host: every lifecycle transition, such as for the host execution report, and
- * every projection it activates, such as for the host's rollouts.
+ * Hears every lifecycle transition a participant makes on this host, such as for the host execution report.
  *
  * The coordinator does not depend on these observations; it queries participant status directly.
  */
-interface ParticipantListener {
+fun interface ParticipantListener {
     /** The participant reports [status]. */
     fun changed(status: ParticipantStatus)
-
-    /** [projection] became the participant's active projection: a commit's candidate, or a rollback's retained projection. */
-    fun activated(projection: ProjectionReference)
 }
 
 /**
@@ -347,9 +343,8 @@ class HostRolloutParticipant(
         }
     }
 
-    /** [active] just became the active projection: the host's rollouts hear it, once, and its health is watched. */
+    /** [active] just became the active projection: its health is watched. */
     private suspend fun becameActive(active: LocalParticipantState.Active) {
-        listener.activated(active.reference)
         monitorHealth(active)
     }
 

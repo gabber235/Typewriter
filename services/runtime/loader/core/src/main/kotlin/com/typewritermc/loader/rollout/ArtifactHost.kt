@@ -5,7 +5,6 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.HOST_API_VERSION
-import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.artifact.SharedArtifactAccess
@@ -46,7 +45,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import skirout.service.v1.rollout.ParticipantStatus
-import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RealmHostPresence
 import java.nio.file.Path
 import kotlin.time.Duration
@@ -101,8 +99,7 @@ fun interface ArtifactHostAssignmentSource {
  * Assignment and session replacement share a lifecycle mutex. Assignment changes rotate authorization; selected
  * transient registrar states retain a valid hosted session. Background jobs and assignment resources are released
  * through [stop]. While started, the host exports its [work] in flight as a metric; it drains that work for at most
- * its bound before it closes its runtimes, as each rollout does for the runtimes it replaces. Each projection a rollout
- * activates is announced to [rollouts].
+ * its bound before it closes its runtimes, as each rollout does for the runtimes it replaces.
  *
  * The host is the loader's composition root: each collaborator backs one of the parts it coordinates.
  */
@@ -113,7 +110,6 @@ class ArtifactHost(
     private val service: LoaderService,
     private val assignments: ArtifactHostAssignmentSource,
     private val work: HostWork,
-    private val rollouts: HostRollouts,
     scope: CoroutineScope,
 ) {
     private val scope = work.scope(scope, "host")
@@ -301,13 +297,7 @@ class ArtifactHost(
                         VerifiedArtifactCache(ownSharedArtifacts, localBlobs),
                         telemetry = telemetry,
                     ),
-                    object : ParticipantListener {
-                        override fun changed(status: ParticipantStatus) {
-                            this@AssignmentRuntime.status = status
-                        }
-
-                        override fun activated(projection: ProjectionReference) = rollouts.activated(projection.blob.value)
-                    },
+                    ParticipantListener { changed -> status = changed },
                     scope,
                     telemetry = telemetry,
                 )

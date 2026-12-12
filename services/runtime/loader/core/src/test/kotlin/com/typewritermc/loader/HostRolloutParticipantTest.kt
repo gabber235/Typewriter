@@ -750,57 +750,6 @@ val HostRolloutParticipantTest by testSuite {
         }
     }
 
-    test("the host's rollouts hear each projection the participant activates, a rollback's included, as it becomes active") {
-        runTest {
-            val fixture = participantFixture(this)
-            val heard = mutableListOf<String>()
-            fixture.rollouts.observe(heard::add)
-            val (baseline, candidateAttempt, candidate) = fixture.candidateOverBaseline()
-
-            heard shouldContainExactly listOf(baseline.blob.value)
-            fixture.participant.apply(fixture.commit(candidateAttempt, candidate))
-            fixture.participant.apply(fixture.rollback(candidateAttempt, candidate, RollbackTarget.ProjectionWrapper(baseline)))
-
-            heard shouldContainExactly listOf(baseline.blob.value, candidate.blob.value, baseline.blob.value)
-            fixture.participant.close()
-        }
-    }
-
-    test("a rollback that fails leaves its projection active and announces no second activation of it") {
-        runTest {
-            val fixture = participantFixture(this)
-            val heard = mutableListOf<String>()
-            fixture.rollouts.observe(heard::add)
-            val (baseline, candidateAttempt, candidate) = fixture.candidateOverBaseline()
-            fixture.participant.apply(fixture.commit(candidateAttempt, candidate))
-            fixture.runtimes.last().failOn += "quiesce"
-
-            fixture.participant.apply(fixture.rollback(candidateAttempt, candidate, RollbackTarget.ProjectionWrapper(baseline)))
-
-            heard shouldContainExactly listOf(baseline.blob.value, candidate.blob.value)
-            fixture.participant.close()
-        }
-    }
-
-    test(
-        "an observer that attaches once a projection is active hears that projection at once, so it never waits for one that came before it",
-    ) {
-        runTest {
-            val fixture = participantFixture(this)
-            val attempt = attempt(1, 1)
-            val reference = fixture.reference("active")
-            fixture.projections[reference] = fixture.projection(reference)
-            fixture.participant.apply(fixture.stage(attempt, reference))
-            fixture.participant.apply(fixture.commit(attempt, reference))
-            val heard = mutableListOf<String>()
-
-            fixture.rollouts.observe(heard::add)
-
-            heard shouldContainExactly listOf(reference.blob.value)
-            fixture.participant.close()
-        }
-    }
-
     test("a projection stages under a name of its own, so a hung report says which projection the host staged") {
         runTest {
             val fixture = participantFixture(this)
