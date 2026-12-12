@@ -106,6 +106,8 @@ jobs:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
+    env:
+      GAME_SUITE: ${{ matrix.suite.game && '1' || '' }}
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/devenv
@@ -114,7 +116,18 @@ jobs:
           profile: e2e
           cache-scope: e2e-${{ matrix.suite.suite }}
           gradle-outputs-from: ${{ matrix.suite['gradle-outputs-from'] }}
+      # The game suites hold each part to its memory limit in a cgroup of its own. Without a
+      # delegated cgroup the game gets half the machine, which three clients outgrow. The step
+      # remounts the runner's cgroup tree writable, moves the job's processes into
+      # `typewriter/job` and names it in `TYPEWRITER_CGROUP` for the steps after it.
+      # TODO: remove with the cgroup tooling once the game harness runs its clients one at a time.
+      - if: env.GAME_SUITE
+        run: devenv --profile e2e shell -- cargo xtask cgroup delegate
       - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --base "$BASE_SHA"
+        env:
+          # A game run here fails where no cgroup holds each part to its memory limit, instead of
+          # passing on a runner that happens to have room.
+          PLAYTEST_ENFORCE_MEMORY: ${{ env.GAME_SUITE }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
