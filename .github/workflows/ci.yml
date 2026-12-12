@@ -128,11 +128,17 @@ jobs:
           # A game run here fails where no cgroup holds each part to its memory limit, instead of
           # passing on a runner that happens to have room.
           PLAYTEST_ENFORCE_MEMORY: ${{ env.GAME_SUITE }}
+      # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
+      # their public projection, since artifacts of this public repository are downloadable.
+      - if: failure()
+        run: devenv --profile e2e shell -- cargo xtask evidence stage
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: logs-e2e-${{ matrix.suite.suite }}
-          path: .xtask/logs/
+          path: |
+            .xtask/logs/
+            .xtask/public/
           retention-days: 7
           if-no-files-found: ignore
       - if: always()

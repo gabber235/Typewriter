@@ -143,8 +143,7 @@ pub fn unsteady(case: &TestCase) -> Option<&str> {
     }
 }
 
-/// Why `run` as a whole proves less than its cases say, judged once for every suite and the pull
-/// request's evidence: it could not run at all, it stopped before it was over, or a part every case
+/// Why `run` as a whole proves less than its cases say, judged once for every suite: it could not run at all, it stopped before it was over, or a part every case
 /// depended on was lost, so cases it never reached are missing from it. An end this xtask does not
 /// know proves nothing either.
 pub fn run_trouble(run: &TestRun) -> Option<String> {
@@ -615,7 +614,7 @@ pub fn report(
 /// What an unsteady case's report line says before it lists how each run held its windows.
 const UNSTEADY: &str = "a window holds at another tick at another pace";
 
-/// The name a quarantine entry and the evidence section use for `runner`.
+/// The name a quarantine entry uses for `runner`.
 pub fn runner_name(runner: &Runner) -> &'static str {
     match runner {
         Runner::Components => "components",

@@ -1,6 +1,6 @@
 // What one run of one test runner proved. Every runner writes this one shape (the component
-// runner, the graph's own steps, the panel driver), so the change report, conformance and
-// evidence read a single type instead of each runner's own output format.
+// runner, the graph's own steps, the panel driver), so xtask reads a single type instead of
+// each runner's own output format.
 struct TestRun(85010001) {
   // The run the file belongs to. `cargo xtask e2e game` names it and every test JVM and game pool of
   // the run writes it, so a file an earlier run left never passes for this one; empty for runners

@@ -67,6 +67,8 @@ One review per pull request, one round.
     pipelines) still live: `cargo xtask review siblings <path>`.
   - A new surface that only forwards to the old model: `cargo xtask review forwards` and
     `similar`.
+  - Code the change worked around instead of fixing: `cargo xtask review neighbours` and
+    `history`. `cargo xtask review --help` lists the other tools.
   - An area the new system does not cover yet (documentation, release, bots, other workflows)
     that the plan does not name as a non goal.
   - A slice that blocks a later part of the model.

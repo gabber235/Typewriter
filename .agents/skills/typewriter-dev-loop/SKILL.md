@@ -30,8 +30,8 @@ description: Run Typewriter locally: builds, the agent stack, Paper, the panel, 
   scenario drive has its own folder): the failure screenshot, `panel.log` (the panel's debugPrint
   and its error), `drive.log` and every service log cut to the attempt's time window, and
   `spans.otlp.jsonl` (the panel, backend and Realm spans of the traces the scenario started). It
-  stays local, since CI uploads only the step logs in `.xtask/logs/` of a failed job; read it before
-  rerunning.
+  stays local, since a failed CI job uploads only its step logs and what `cargo xtask evidence
+  stage` writes to `.xtask/public`; read it before rerunning.
 
 ## Game suite
 - `cargo xtask e2e game` runs the product's `src/gameTest` requirements against real Minecraft

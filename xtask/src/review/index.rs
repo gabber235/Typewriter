@@ -1,4 +1,4 @@
-//! The entity index the change report and the review tools share: the functions, types and tests
+//! The entity index the clone gate and the review tools share: the functions, types and tests
 //! of the Rust, Kotlin and Dart sources at one snapshot, parsed with tree-sitter, with the names
 //! each one references. References are names, not resolved symbols, narrowed by imports (see
 //! [`Snapshot::callers_of`]), so a caller can be a false one; output says so.
@@ -100,10 +100,6 @@ pub struct Entity {
     pub calls: Vec<String>,
     /// Top level statements of the body.
     pub statements: usize,
-    /// Conditional arms: `if`, `else if`, match and `when` arms, `case`, ternaries.
-    pub branches: usize,
-    /// Assertions of a test, whitespace collapsed.
-    pub assertions: Vec<String>,
 }
 
 pub struct SourceFile {
@@ -610,8 +606,6 @@ impl<'a> Walker<'a> {
             references: Vec::new(),
             calls: Vec::new(),
             statements,
-            branches: 0,
-            assertions: Vec::new(),
         });
         self.open.push(self.entities.len() - 1);
     }
@@ -627,9 +621,6 @@ impl<'a> Walker<'a> {
         let Some(&current) = self.open.last() else {
             return;
         };
-        if BRANCHES.contains(&(self.language, node.kind())) {
-            self.entities[current].branches += 1;
-        }
         for name in names {
             self.entities[current].references.push(Reference {
                 name,
@@ -638,12 +629,6 @@ impl<'a> Walker<'a> {
             });
         }
         if let Some(callee) = callee {
-            if is_assertion(&callee) {
-                let assertion = self.collapse(node);
-                if let Some(test) = self.innermost_test() {
-                    test.assertions.push(assertion);
-                }
-            }
             let entity = &mut self.entities[current];
             entity.calls.push(callee.clone());
             entity.references.push(Reference {
@@ -651,20 +636,6 @@ impl<'a> Walker<'a> {
                 line,
                 method,
             });
-        }
-        if self.language == Language::Kotlin && node.kind() == "infix_expression" {
-            // kotest matchers: `actual shouldBe expected`.
-            let mut cursor = node.walk();
-            let operator = node
-                .named_children(&mut cursor)
-                .nth(1)
-                .map(|op| self.slice(op));
-            if operator.is_some_and(|op| op.starts_with("should")) {
-                let assertion = self.collapse(node);
-                if let Some(test) = self.innermost_test() {
-                    test.assertions.push(assertion);
-                }
-            }
         }
     }
 
@@ -732,16 +703,6 @@ impl<'a> Walker<'a> {
             }
             _ => Vec::new(),
         }
-    }
-
-    fn innermost_test(&mut self) -> Option<&mut Entity> {
-        let index = self
-            .open
-            .iter()
-            .rev()
-            .copied()
-            .find(|&index| self.entities[index].kind == EntityKind::Test)?;
-        Some(&mut self.entities[index])
     }
 
     /// The function, type or test defined at `node`.
@@ -1053,26 +1014,6 @@ impl<'a> Walker<'a> {
     fn collapse(&self, node: Node<'a>) -> String {
         collapse(&self.text[node.start_byte()..node.end_byte()])
     }
-}
-
-/// Node kinds that add a conditional arm.
-const BRANCHES: &[(Language, &str)] = &[
-    (Language::Rust, "if_expression"),
-    (Language::Rust, "match_arm"),
-    (Language::Kotlin, "if_expression"),
-    (Language::Kotlin, "when_entry"),
-    (Language::Dart, "if_statement"),
-    (Language::Dart, "if_element"),
-    (Language::Dart, "switch_statement_case"),
-    (Language::Dart, "switch_expression_case"),
-    (Language::Dart, "conditional_expression"),
-];
-
-fn is_assertion(callee: &str) -> bool {
-    callee.starts_with("assert")
-        || callee.starts_with("expect")
-        || callee.starts_with("should")
-        || callee == "verify"
 }
 
 /// Statements directly in a body block; an expression body counts as one.

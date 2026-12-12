@@ -1,8 +1,8 @@
 //! `cargo xtask e2e`: the end to end suites. Each suite starts the worktree's panel stack, drives
 //! the panel's `integration_test` scenarios through `flutter drive` inside the evidence recorder
-//! and writes their `TestRun`, every attempt included, to `.xtask/results/<suite>`, where the
-//! change report and the evidence section read it. Each attempt runs every drive of the suite's
-//! [`Target`]; a drive keeps its clips, screenshots and stamped output in its own folder of
+//! and writes their `TestRun`, every attempt included, to `.xtask/results/<suite>`, where
+//! `cargo xtask evidence stage` and whoever debugs a failure read it. Each attempt runs every
+//! drive of the suite's [`Target`]; a drive keeps its clips, screenshots and stamped output in its own folder of
 //! `attempts/<n>/` beside the run file, which the attempt records (`Attempt.folder`), and a
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
 //! them an exact number of times, to hunt a flaky scenario. The full suite runs the panel web

@@ -2,7 +2,7 @@
 //! (`Attempt.folder`, where its drive wrote), holding what the screen showed (screenshots), what the panel, the drive and
 //! every stack service logged during the attempt, and every span of the traces the panel started
 //! in it. None of it is public: [`ArtifactKind::published`] keeps logs and spans out of the
-//! folder `cargo xtask evidence stage` writes, the only one CI uploads and publish reads.
+//! folder `cargo xtask evidence stage` writes, which CI uploads.
 //!
 //! Log lines and panel root spans are matched to an attempt by time, which works because
 //! scenarios run one at a time. Log windows widen by [`LOG_SLACK_MILLIS`] on each side, since

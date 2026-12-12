@@ -80,11 +80,17 @@ jobs:
           profile: e2e
           cache-scope: e2e-panel
       - run: devenv --profile e2e shell -- cargo xtask e2e panel
+      # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
+      # their public projection, since artifacts of this public repository are downloadable.
+      - if: failure()
+        run: devenv --profile e2e shell -- cargo xtask evidence stage
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: logs-panel-desktop
-          path: .xtask/logs/
+          path: |
+            .xtask/logs/
+            .xtask/public/
           retention-days: 7
           if-no-files-found: ignore
       - if: always()

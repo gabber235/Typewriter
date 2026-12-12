@@ -94,9 +94,9 @@ enum Cli {
     /// Shows which secret profiles are satisfied, never a value.
     #[command(subcommand)]
     Secrets(secrets::SecretsCommand),
-    /// The change report, the reviewer's investigation tools and code scanning findings.
+    /// The `quality` gate's detectors and the reviewer's investigation tools.
     Review(review::ReviewArgs),
-    /// Records end to end runs and publishes the pull request's evidence section.
+    /// Records end to end runs and stages their public results for the nightly upload.
     #[command(subcommand)]
     Evidence(evidence::EvidenceCommand),
     /// Publishes and removes documentation previews; `check docs` checks the site.
