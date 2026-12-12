@@ -74,7 +74,8 @@ internal class PaperLife(
     fun exited(code: Int): List<Do> = listOf(Do.Fail("$name exited with code $code", LossCause.ExitedWrapper(code)))
 
     /** The Paper's boot limit, [BOOT_SECONDS], ran out. */
-    fun bootTimedOut(): List<Do> = if (booted) listOf() else listOf(Do.Fail("the game was not ready within $BOOT_SECONDS s", LossCause.NEVER_READY))
+    fun bootTimedOut(): List<Do> =
+        if (booted) listOf() else listOf(Do.Fail("the game was not ready within $BOOT_SECONDS s", LossCause.NEVER_READY))
 
     /** Where a claimed attempt stands on its Paper, and what the pool does next. */
     data class Claiming(

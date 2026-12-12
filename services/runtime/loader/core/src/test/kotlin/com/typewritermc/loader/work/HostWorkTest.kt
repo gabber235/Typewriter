@@ -72,7 +72,11 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
                     val written =
                         async {
                             withContext(WorkSubjects(setOf(player))) {
-                                val bucket = session.buckets.open("sessions").shouldBeInstanceOf<KeyValueOpen.Opened>().bucket
+                                val bucket =
+                                    session.buckets
+                                        .open("sessions")
+                                        .shouldBeInstanceOf<KeyValueOpen.Opened>()
+                                        .bucket
                                 bucket.create("minecraft.8d6c.8d6c", byteArrayOf(1), 60.seconds)
                             }
                         }
@@ -106,7 +110,8 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
     test("a request through a session of the loader's connection counts until its reply is back, and stops when it fails") {
         val work = InFlightWork()
         val transport = FakeMessageTransport()
-        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(work.of(WorkRuntime("engine")))))
+        val access =
+            ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(work.of(WorkRuntime("engine")))))
         var whileAsked = setOf<Pair<String, Set<WorkSubject>?>>()
         transport.answerMetadata { whileAsked = work.running }
 

@@ -423,7 +423,15 @@ internal class Pool(
             is Message.RequestWrapper -> {
                 val request = message.value
                 val ask = request.ask
-                if (ask is Ask.ClientWrapper) route(clientOf(ask.value.player)?.peer, session, request) else route(paper.peer, session, request)
+                if (ask is Ask.ClientWrapper) {
+                    route(
+                        clientOf(ask.value.player)?.peer,
+                        session,
+                        request,
+                    )
+                } else {
+                    route(paper.peer, session, request)
+                }
             }
 
             // playersNamedBy turned every other message away above.

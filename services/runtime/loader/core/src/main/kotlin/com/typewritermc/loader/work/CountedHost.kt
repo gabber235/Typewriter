@@ -149,8 +149,7 @@ private class CountedTransport(
         }
     }
 
-    override suspend fun publish(message: OutboundMessage) =
-        work.awaiting("publish ${message.address}") { transport.publish(message) }
+    override suspend fun publish(message: OutboundMessage) = work.awaiting("publish ${message.address}") { transport.publish(message) }
 
     override suspend fun reply(
         message: OutboundMessage,
@@ -162,14 +161,12 @@ private class CountedTransport(
         message: OutboundMessage,
         timeout: Duration,
         limits: TransportLimits?,
-    ): TransportResult<InboundMessage> =
-        work.awaiting("request ${message.address}") { transport.request(message, timeout, limits) }
+    ): TransportResult<InboundMessage> = work.awaiting("request ${message.address}") { transport.request(message, timeout, limits) }
 
     override suspend fun subscribe(
         pattern: AddressPattern,
         options: SubscriptionOptions,
-    ): TransportResult<TransportSubscription> =
-        work.awaiting("subscribe $pattern") { transport.subscribe(pattern, options) }
+    ): TransportResult<TransportSubscription> = work.awaiting("subscribe $pattern") { transport.subscribe(pattern, options) }
 }
 
 private class CountedBuckets(
@@ -205,8 +202,7 @@ private class CountedBucket(
         revision: Long,
     ) = work.awaiting("kv update $name $key") { bucket.update(key, value, ttl, revision) }
 
-    override suspend fun keys(filter: String) =
-        work.awaiting("kv keys $name $filter") { bucket.keys(filter) }
+    override suspend fun keys(filter: String) = work.awaiting("kv keys $name $filter") { bucket.keys(filter) }
 }
 
 private class CountedSharedArtifacts(

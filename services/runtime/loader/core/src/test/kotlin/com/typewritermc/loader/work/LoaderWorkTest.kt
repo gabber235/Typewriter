@@ -124,7 +124,13 @@ val LoaderWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                 override suspend fun publish(message: OutboundMessage) = transport.publish(message).also { seen += work.running }
             }
 
-        HostServiceIo(HostWork(work, 1.seconds), HttpTransport { seen += work.running; HttpResult.Failure(HttpError.Timeout) }).use { host ->
+        HostServiceIo(
+            HostWork(work, 1.seconds),
+            HttpTransport {
+                seen += work.running
+                HttpResult.Failure(HttpError.Timeout)
+            },
+        ).use { host ->
             // As the NATS client runs an authentication's HTTP on a coroutine of its own, outside the registrar's scope.
             CoroutineScope(Dispatchers.Default).async { host.service.http.execute(IDENTITY_REQUEST) }.await()
             withContext(player) {

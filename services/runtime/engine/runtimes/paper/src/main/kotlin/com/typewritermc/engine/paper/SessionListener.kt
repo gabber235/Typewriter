@@ -3,8 +3,8 @@ package com.typewritermc.engine.paper
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.identity.OnlineSessions
-import com.typewritermc.identity.minecraftSession
 import com.typewritermc.identity.Session
+import com.typewritermc.identity.minecraftSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

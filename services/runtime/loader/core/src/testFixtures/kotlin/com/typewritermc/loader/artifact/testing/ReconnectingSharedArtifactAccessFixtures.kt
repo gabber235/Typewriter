@@ -18,7 +18,9 @@ fun FakeMessageTransport.answerMetadata(asked: () -> Unit = {}) {
     val route = RealmRouteScope(realmId = REALM, organizationId = ORGANIZATION).sharedBlobMetadata
     respondWith { request, _ ->
         asked()
-        TransportResult.Success(InboundMessage(request.address, route.replies.codec.encode(FetchArtifactBlobMetadataResponse.SuccessWrapper(BLOB.toSkir()))))
+        TransportResult.Success(
+            InboundMessage(request.address, route.replies.codec.encode(FetchArtifactBlobMetadataResponse.SuccessWrapper(BLOB.toSkir()))),
+        )
     }
 }
 
