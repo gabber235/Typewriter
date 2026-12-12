@@ -7,12 +7,12 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.formula.values.FormulaSite
+import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.library.PageFields
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.formula.DisplayOf
-import com.typewritermc.realm.formula.FormulaSite
-import com.typewritermc.realm.formula.FormulasOf
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.Ref
 import com.typewritermc.types.functionUse

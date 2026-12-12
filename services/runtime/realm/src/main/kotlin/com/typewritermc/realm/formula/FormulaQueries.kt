@@ -18,29 +18,18 @@ import com.typewritermc.discovery.DynamicHook
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.DynamicBuilder
 import com.typewritermc.formula.ExportBuilder
-import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.ItemScopeBuilder
 import com.typewritermc.formula.ScopeBuilder
-import com.typewritermc.formula.VarValueDefinition
-import com.typewritermc.formula.check.CheckedBinding
-import com.typewritermc.formula.check.CheckedFormula
-import com.typewritermc.formula.check.check
-import com.typewritermc.formula.eval.Evaluation
-import com.typewritermc.formula.eval.FailedEvaluation
-import com.typewritermc.formula.eval.FunctionValue
-import com.typewritermc.formula.eval.evaluate
-import com.typewritermc.formula.graph.GraphKey
+import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.EvidenceEntry
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.ResourceKey
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.StandardTypes
-import com.typewritermc.types.field
 import skirout.editor.v1.checking.CheckEvidence
-import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RuleOrigin
@@ -277,19 +266,6 @@ private class LevelBuilder {
 internal fun skirout.editor.v1.type_catalog.ValuePath.rootField(): String? =
     (segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name
 
-/** The formulas [resource] stores, read from its whole record along its current schema. */
-internal data class FormulasOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<List<FormulaSite>> {
-    context(reads: RealmReads)
-    override fun compute(): List<FormulaSite> {
-        val authored = tracked()
-        val record = authored.record(resource) ?: return emptyList()
-        return record.formulaSites(resource, authored.viewCatalog.checked)
-    }
-}
-
 /**
  * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, it
  * holds a broken link, or its structure is broken. Its own query, so discovery reruns per resource and stops on an equal answer.
@@ -369,78 +345,4 @@ internal data class NameAt(
     /** One entry for the whole scope: a check that looked [name] up depends on its answer, not on every name beside it. */
     context(reads: RealmReads)
     override fun entry(): CheckEvidence = CheckEvidence.createScope(at = at, name = name, expected = reads.read(this))
-}
-
-/** The checked formula at [at], or null when no formula is stored there or it is not checked. */
-internal data class CheckFormula(
-    val at: ValueLocation,
-) : RealmQuery<CheckedFormula?> {
-    context(reads: RealmReads)
-    override fun compute(): CheckedFormula? {
-        val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.at == at } ?: return null
-        if (site.computedAtFunction) return null
-        return with(RealmFormulaEnvironment(at, reads)) { site.formula.check(site.expected) }
-    }
-}
-
-/**
- * The value at [at]: a plain value as stored, a computed one by running its formula, and a function's body as a
- * function value without running it, whose reads land on whoever calls it. The one boundary: every evaluation failure
- * becomes [Evaluation.Failed], so it is memoized and never escapes to a reader. A formula with problems, or one that
- * needs a context the realm cannot fill, is not evaluated.
- */
-internal data class Evaluate(
-    val at: ValueLocation,
-) : RealmQuery<Evaluation<Any?>> {
-    context(reads: RealmReads)
-    override fun compute(): Evaluation<Any?> =
-        try {
-            evaluate()
-        } catch (failed: FailedEvaluation) {
-            Evaluation.Failed(at, failed.reason)
-        }
-
-    context(reads: RealmReads)
-    private fun evaluate(): Evaluation<Any?> {
-        val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
-        if (site.computedAtFunction) return Evaluation.NotEvaluated
-        val checked = reads.read(CheckFormula(site.at)) ?: return Evaluation.NotEvaluated
-        if (checked.problems.isNotEmpty() || site.expected.context.isNotEmpty() || !checked.reads.isPure) return Evaluation.NotEvaluated
-        if (site.body) {
-            val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
-            return Evaluation.Value(FunctionValue(checked.tree, parameters, emptyMap(), at))
-        }
-        return with(RealmEvaluationEnvironment(reads)) { checked.tree.evaluate(emptyMap(), at) }
-    }
-
-    /** The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. */
-    context(reads: RealmReads)
-    private fun stored(): Any? {
-        val authored = tracked()
-        val catalog = authored.viewCatalog.checked
-        val record = authored.record(at.resource) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
-        val (type, value) = record.storedAt(at.resource, at.path, catalog) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
-        if (value == DataValue.UNFILLED) throw FailedEvaluation(FormulaFailure.Unfilled(at))
-        val plain = (value as? DataValue.NamedWrapper)?.value?.takeIf { it.actualType.definition == VarValueDefinition.id }
-        if (plain == null) {
-            if (type.isVar()) throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
-            return value.toFormulaValue(type, at, catalog)
-        }
-        val held = plain.actualType.arguments.first()
-        val inner = (plain.payload as? DataValue.RecordWrapper)?.field("value") ?: DataValue.UNFILLED
-        return inner.toFormulaValue(held, at.field("value"), catalog)
-    }
-
-    /** Sorted, so the value is equal whichever member a pass entered first, and readers keep early cutoff. */
-    override fun onCycle(members: Set<GraphKey<*>>): Evaluation<Any?> =
-        Evaluation.Failed(
-            at,
-            FormulaFailure.Cycle(
-                members
-                    .filterIsInstance<Evaluate>()
-                    .map { it.at.resource }
-                    .distinct()
-                    .sortedBy { it.value },
-            ),
-        )
 }

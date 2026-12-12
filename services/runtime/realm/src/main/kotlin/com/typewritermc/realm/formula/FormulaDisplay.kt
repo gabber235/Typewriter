@@ -4,6 +4,7 @@ import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.syntax.writtenName
+import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.types.toSkir

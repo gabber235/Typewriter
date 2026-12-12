@@ -90,16 +90,21 @@ internal suspend fun checking(
     selectionPredicates: SelectionPredicateEvaluator = RealmSelectionPredicateEvaluator(),
     test: suspend (RealmFixture, RealmCheckRuntime) -> Unit,
 ) {
-    RealmFixture.of(catalog, seed, services = RealmServices(selectionPredicates, ViewReadLimits(), checkingServices().names)).use { realm ->
-        val runtime = RealmCheckRuntime(realm.views, realm.telemetry.telemetry, dispatcher)
-        realm.findings = runtime::findings
-        try {
-            test(realm, runtime)
-        } finally {
-            (dispatcher as? TestDispatcher)?.scheduler?.advanceUntilIdle()
-            runtime.close()
+    RealmFixture
+        .of(
+            catalog,
+            seed,
+            services = RealmServices(selectionPredicates, ViewReadLimits(), checkingServices().names, checkingServices().values),
+        ).use { realm ->
+            val runtime = RealmCheckRuntime(realm.views, realm.telemetry.telemetry, dispatcher)
+            realm.findings = runtime::findings
+            try {
+                test(realm, runtime)
+            } finally {
+                (dispatcher as? TestDispatcher)?.scheduler?.advanceUntilIdle()
+                runtime.close()
+            }
         }
-    }
 }
 
 /** Starts the checks, runs the passes the test scheduler holds, and waits until every pass has ended. */

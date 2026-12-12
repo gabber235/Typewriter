@@ -84,7 +84,12 @@ val PublicationAcceptanceTest by testSuite {
                 .of(
                     catalog,
                     mapOf(firstResource to record(name = "ready")),
-                    services = RealmServices(predicates = traversalLimit, names = checkingServices().names),
+                    services =
+                        RealmServices(
+                            predicates = traversalLimit,
+                            names = checkingServices().names,
+                            values = checkingServices().values,
+                        ),
                 ).use { realm ->
                     RealmCheckRuntime(realm.views, realm.telemetry.telemetry).use { checks ->
                         val acceptance = AuthoringAcceptance(realm.views, checks)
