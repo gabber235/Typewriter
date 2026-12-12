@@ -60,13 +60,14 @@ graph as built; [formula-language.md](formula-language.md#query-graph) describes
   environment.
 - **Listener.** The graph tells its `DemandListener` which inputs opened and which closed, as one net change per call,
   one call at a time, in the order it decided them and never under its lock, so a source or a key value follow opens
-  and closes what feeds them. Only inputs are reported.
+  and closes what feeds them; a change the listener itself causes reaches it in a next call. Only inputs are reported.
 - **Forgetting** is opt in (`GraphDemand.forgets`). A graph built to forget drops a result once its demand ended and its
   grace passed, and one nothing demanded once its grace after it was stored passed, so its results stay as many as its
   demand; its readers are marked as if it changed, and a read computes it again. Engines forget (decided 2026-12-04);
   the realm's graph is built without demand and keeps every result (No eviction).
 - A fork carries no demand. A merge or a reset counts the demand again from the observers over the results the graph
-  holds then.
+  holds then, and a graph that forgets starts the grace of every merged result nothing demands.
+- An inline read trusts a stored result over an index only once the graph resolved its indexes at that revision.
 
 ## Cycle groups
 
