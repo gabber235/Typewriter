@@ -27,9 +27,6 @@ in
     pkgs.fluxcd # `cargo xtask cluster ci` bootstraps Flux
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
-    # Coverage of `cargo xtask check backend`. Its own test suite fails inside the macOS Nix
-    # sandbox, so the package is used without running it.
-    (pkgs.cargo-llvm-cov.overrideAttrs { doCheck = false; })
     # Secrets (secretspec.toml): `secretspec run` for the tools outside xtask, at the version of
     # xtask's secretspec crate, and the 1Password CLI its vault provider calls.
     pkgs.secretspec
@@ -117,7 +114,6 @@ in
       "clippy"
       "rustfmt"
       "rust-src"
-      "llvm-tools-preview" # cargo llvm-cov: coverage of `cargo xtask check backend`
     ];
   };
 

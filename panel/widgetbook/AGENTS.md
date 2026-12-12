@@ -34,9 +34,8 @@ Show states a user meets (loading, empty, failing, offline, compact), not helper
 or instructions inside the preview. One story per component; variants are knobs unless they need a
 different world. Keep knob labels unique within each use case.
 
-`test/every_story_test.dart` renders every story in every combination of its choice knobs and
-fails when one throws or overflows; it writes each variant as an image below
-`.xtask/results/stories/` for the pull request evidence. Behaviour tests of a story pump it with
+`test/every_story_test.dart` renders every story with each option of each choice knob and fails
+when one throws or overflows. Behaviour tests of a story pump it with
 `pumpStory` from `test/support/stories.dart` and act through the test kit's drivers.
 
 ## Generated files and verification

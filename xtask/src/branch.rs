@@ -138,20 +138,6 @@ impl BranchCheckout {
         }
     }
 
-    /// Replaces the history with one commit of the current tree, unless the branch moved since
-    /// the checkout.
-    pub fn squash(&self, ctx: &Context, message: &str) -> Result<()> {
-        self.git(ctx, &["checkout", "--orphan", "snapshot"]).run()?;
-        self.git(ctx, &["add", "--all"]).run()?;
-        self.commit(ctx, message)?;
-        let lease = format!("--force-with-lease={}:{}", self.branch, self.tip);
-        self.git(
-            ctx,
-            &["push", &lease, "origin", &format!("HEAD:{}", self.branch)],
-        )
-        .run()
-    }
-
     fn commit(&self, ctx: &Context, message: &str) -> Result<()> {
         self.committer(ctx, &["commit", "--quiet", "--message", message])
             .run()

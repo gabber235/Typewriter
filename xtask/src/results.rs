@@ -284,17 +284,6 @@ fn trouble_logs(run: &TestRun, evidence: Option<&Path>) -> String {
     }
 }
 
-/// The failure of `case`'s last failed attempt, when that attempt says how it failed.
-pub fn last_failure(case: &TestCase) -> Option<&Failure> {
-    case.attempts
-        .iter()
-        .rev()
-        .find_map(|attempt| match &attempt.outcome {
-            Outcome::Failed(failure) => Some(&**failure),
-            _ => None,
-        })
-}
-
 /// Every artifact of every attempt of `case`, in attempt order, with its path relative to the
 /// run file's folder (the attempt's folder joined with the artifact's path).
 pub fn artifacts(case: &TestCase) -> impl Iterator<Item = (PathBuf, &Artifact)> {

@@ -17,9 +17,9 @@ use clap::Subcommand;
 use serde::Serialize;
 
 use super::change::{self, git};
+use super::context::{ChangeContext, EntityChange};
 use super::detectors::{concept, scan_rules, words};
 use super::index::{Entity, EntityKind, Language, Snapshot};
-use super::report::{ChangeContext, EntityChange};
 use crate::lock::HeavyLock;
 use crate::{CommandExt, Context, Scratch, display};
 

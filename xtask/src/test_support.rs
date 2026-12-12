@@ -82,13 +82,6 @@ impl TempRoot {
         stamp
     }
 
-    /// Writes `relative` and commits it.
-    pub fn save(&self, relative: &str, contents: &str) {
-        self.write(relative, contents);
-        self.git(&["add", "."]);
-        self.git(&["commit", "--quiet", "-m", relative]);
-    }
-
     /// Runs `git args` in the root under a fixed identity without signing, and returns its
     /// output. Panics when Git fails.
     pub fn git(&self, args: &[&str]) -> String {
@@ -282,18 +275,6 @@ pub fn e2e_args(args: &[&str]) -> Result<E2eArgs, clap::Error> {
     <Command as clap::Parser>::try_parse_from(line).map(|command| command.args)
 }
 
-/// A repository whose `base` branch gained a commit after `feature` left it.
-pub fn diverged_branches() -> TempRoot {
-    let root = TempRoot::new();
-    root.git(&["init", "--quiet", "--initial-branch=base"]);
-    root.save("shared.txt", "one\n");
-    root.git(&["checkout", "--quiet", "-b", "feature"]);
-    root.save("feature.txt", "reviewed\n");
-    root.git(&["checkout", "--quiet", "base"]);
-    root.save("other.txt", "from the base\n");
-    root
-}
-
 /// A step `actor` took at `at_millis`.
 pub fn scenario_step(at_millis: i64, actor: Option<&str>, says: &str) -> ScenarioStep {
     ScenarioStep {
@@ -303,20 +284,6 @@ pub fn scenario_step(at_millis: i64, actor: Option<&str>, says: &str) -> Scenari
         duration_millis: 0,
         _unrecognized: None,
     }
-}
-
-/// `cargo xtask review report --json` for a change with nothing to say.
-pub fn empty_change_report() -> serde_json::Value {
-    serde_json::json!({
-        "base": "base",
-        "findings": [],
-        "tests": {
-            "added": [], "moved": [], "deleted": [], "weakened": [], "rewritten": [], "disabled": [],
-            "expectations_rewritten": [], "harness_edits": [],
-        },
-        "change_map": [],
-        "coverage": { "areas": [] },
-    })
 }
 
 /// A failure with `message`.
@@ -416,7 +383,7 @@ pub fn failed_attempt(span: (i64, i64), artifacts: &[(ArtifactKind, &str)]) -> A
 /// Writes a failed panel run's raw results under `<root>/<at>/`, as a suite leaves them: the run
 /// file, and in its attempt folder `attempts/1` the drive log, the whole recording, a clip with its
 /// preview, a screenshot, a panel log and a failure folder's cut log and spans, each listed as an
-/// artifact where it is one; plus coverage beside the run's folder.
+/// artifact where it is one.
 pub fn raw_failed_run(root: &TempRoot, at: &str) {
     let attempt_folder = format!("{at}/attempts/1");
     for (file, contents) in [
@@ -431,12 +398,6 @@ pub fn raw_failed_run(root: &TempRoot, at: &str) {
     ] {
         root.write(&format!("{attempt_folder}/{file}"), contents);
     }
-    let coverage = Path::new(at).parent().unwrap().join("coverage");
-    root.write(&format!("{}/panel.lcov", coverage.display()), "SF:a.dart");
-    root.write(
-        &format!("{}/panel.lcov.commit", coverage.display()),
-        "abc123",
-    );
     let mut attempt = failed_attempt(
         (0, 1),
         &[
@@ -474,11 +435,18 @@ pub fn raw_game_run(root: &TempRoot, at: &str, mut run: TestRun) {
 
 /// Every file below `dir`, relative to it and sorted; empty when `dir` is absent.
 pub fn files_below(dir: &Path) -> Vec<String> {
-    let mut files: Vec<String> = crate::review::files_in(dir)
-        .unwrap()
-        .iter()
-        .map(|path| path.strip_prefix(dir).unwrap().display().to_string())
-        .collect();
+    let mut files = Vec::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files.push(path.strip_prefix(dir).unwrap().display().to_string());
+            }
+        }
+    }
     files.sort();
     files
 }

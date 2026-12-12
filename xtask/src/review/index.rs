@@ -90,16 +90,9 @@ pub struct Entity {
     /// Line the declaration ends on, where the body opens; `end` without a body.
     pub signature_end: u32,
     bytes: (usize, usize),
-    /// Part of the module's interface: `pub` in Rust, not private or internal in Kotlin, no
-    /// leading underscore in Dart.
-    pub public: bool,
     /// Implements a trait method, overrides a member or overloads an operator, so callers reach
     /// it through the parent or through syntax rather than by name.
     pub overrides: bool,
-    /// A test marked to be skipped.
-    pub disabled: bool,
-    /// The declaration up to its body, whitespace collapsed.
-    pub signature: String,
     /// The entity's own text without nested entities, whitespace insensitive.
     pub fingerprint: u64,
     pub references: Vec<Reference>,
@@ -111,12 +104,6 @@ pub struct Entity {
     pub branches: usize,
     /// Assertions of a test, whitespace collapsed.
     pub assertions: Vec<String>,
-}
-
-impl Entity {
-    pub fn location(&self) -> String {
-        format!("{}:{}", self.file.display(), self.start)
-    }
 }
 
 pub struct SourceFile {
@@ -507,9 +494,7 @@ struct Definition<'t> {
     name: String,
     kind: EntityKind,
     body: Option<Node<'t>>,
-    public: bool,
     overrides: bool,
-    disabled: bool,
 }
 
 struct Walker<'a> {
@@ -604,11 +589,9 @@ impl<'a> Walker<'a> {
             .chain([definition.name.as_str()])
             .collect::<Vec<_>>()
             .join(self.language.separator());
-        let (signature_end, signature_line) = definition
+        let signature_line = definition
             .body
-            .map_or((node.end_byte(), node.end_position().row), |body| {
-                (body.start_byte(), body.start_position().row)
-            });
+            .map_or(node.end_position().row, |body| body.start_position().row);
         let statements = definition.body.map_or(0, |body| statements(body));
         // Everything nested is qualified by the entity it sits in.
         self.owners.push(definition.name.clone());
@@ -622,10 +605,7 @@ impl<'a> Walker<'a> {
             end: node.end_position().row as u32 + 1,
             signature_end: signature_line as u32 + 1,
             bytes: (node.start_byte(), node.end_byte()),
-            public: definition.public,
             overrides: definition.overrides || self.trait_impl > 0,
-            disabled: definition.disabled,
-            signature: collapse(&self.text[node.start_byte()..signature_end]),
             fingerprint: 0,
             references: Vec::new(),
             calls: Vec::new(),
@@ -771,9 +751,7 @@ impl<'a> Walker<'a> {
                 .map(|name| self.slice(name))
         };
         let definition = |name: String, kind, body| Definition {
-            public: false,
             overrides: false,
-            disabled: false,
             name,
             kind,
             body,
@@ -784,33 +762,23 @@ impl<'a> Walker<'a> {
                 let test = attributes.iter().any(|attribute| {
                     attribute == "test" || attribute.ends_with("::test") || attribute == "rstest"
                 });
-                Some(Definition {
-                    public: self.rust_public(node),
-                    disabled: attributes
-                        .iter()
-                        .any(|attribute| attribute.starts_with("ignore")),
-                    ..definition(
-                        name_of(node)?,
-                        if test {
-                            EntityKind::Test
-                        } else {
-                            EntityKind::Function
-                        },
-                        node.child_by_field_name("body"),
-                    )
-                })
+                Some(definition(
+                    name_of(node)?,
+                    if test {
+                        EntityKind::Test
+                    } else {
+                        EntityKind::Function
+                    },
+                    node.child_by_field_name("body"),
+                ))
             }
             (
                 Language::Rust,
                 "struct_item" | "enum_item" | "trait_item" | "union_item" | "type_item",
-            ) => Some(Definition {
-                public: self.rust_public(node),
-                ..definition(name_of(node)?, EntityKind::Type, None)
-            }),
+            ) => Some(definition(name_of(node)?, EntityKind::Type, None)),
             (Language::Kotlin, "function_declaration") => {
                 let modifiers = self.modifiers(node);
                 Some(Definition {
-                    public: !kotlin_hidden(modifiers.as_deref()),
                     overrides: modifiers
                         .as_deref()
                         .is_some_and(|m| m.contains("override") || m.contains("operator")),
@@ -822,10 +790,9 @@ impl<'a> Walker<'a> {
                     )
                 })
             }
-            (Language::Kotlin, "class_declaration" | "object_declaration") => Some(Definition {
-                public: !kotlin_hidden(self.modifiers(node).as_deref()),
-                ..definition(name_of(node)?, EntityKind::Type, None)
-            }),
+            (Language::Kotlin, "class_declaration" | "object_declaration") => {
+                Some(definition(name_of(node)?, EntityKind::Type, None))
+            }
             (Language::Dart, "function_declaration" | "method_declaration") => {
                 let signature = node.child_by_field_name("signature")?;
                 let named = if signature.child_by_field_name("name").is_some() {
@@ -839,7 +806,6 @@ impl<'a> Walker<'a> {
                     child.kind() == "annotation" && name_of(child).as_deref() == Some("override")
                 });
                 Some(Definition {
-                    public: !name.starts_with('_'),
                     overrides,
                     ..definition(name, EntityKind::Function, node.child_by_field_name("body"))
                 })
@@ -857,10 +823,7 @@ impl<'a> Walker<'a> {
                         .find(|child| child.kind() == "identifier")
                         .map(|child| self.slice(child))
                 })?;
-                Some(Definition {
-                    public: !name.starts_with('_'),
-                    ..definition(name, EntityKind::Type, None)
-                })
+                Some(definition(name, EntityKind::Type, None))
             }
             (Language::Kotlin | Language::Dart, "call_expression") => {
                 let (callee, arguments) = self.test_call(node)?;
@@ -868,18 +831,7 @@ impl<'a> Walker<'a> {
                     return None;
                 }
                 let name = self.first_string(arguments)?;
-                let arguments_text = self.slice(arguments);
-                let disabled = match self.language {
-                    Language::Kotlin => arguments_text.contains("disable()"),
-                    _ => {
-                        arguments_text.contains("skip:") && !arguments_text.contains("skip: false")
-                    }
-                };
-                Some(Definition {
-                    public: false,
-                    disabled,
-                    ..definition(name, EntityKind::Test, None)
-                })
+                Some(definition(name, EntityKind::Test, None))
             }
             _ => None,
         }
@@ -1058,11 +1010,6 @@ impl<'a> Walker<'a> {
         attributes
     }
 
-    fn rust_public(&self, node: Node<'a>) -> bool {
-        child_of_kind(node, "visibility_modifier")
-            .is_some_and(|modifier| self.slice(modifier) == "pub")
-    }
-
     fn modifiers(&self, node: Node<'a>) -> Option<String> {
         child_of_kind(node, "modifiers").map(|modifiers| self.slice(modifiers))
     }
@@ -1126,15 +1073,6 @@ fn is_assertion(callee: &str) -> bool {
         || callee.starts_with("expect")
         || callee.starts_with("should")
         || callee == "verify"
-}
-
-/// Whether Kotlin modifiers hide a declaration from other modules.
-fn kotlin_hidden(modifiers: Option<&str>) -> bool {
-    modifiers.is_some_and(|modifiers| {
-        modifiers
-            .split_whitespace()
-            .any(|word| matches!(word, "private" | "internal" | "protected"))
-    })
 }
 
 /// Statements directly in a body block; an expression body counts as one.
