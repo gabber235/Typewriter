@@ -28,6 +28,7 @@ Read `overview.md` first; it introduces the seven primitives. The table below li
 | [realm-rollout.md](realm-rollout.md) | How a Realm keeps its hosts on one deployment: members, the target, per member convergence, the stage barrier and health gate, and hosts that leave or join mid rollout |
 | [authoring-writes.md](authoring-writes.md) | How any client (panel, engine, MCP service) writes authored state: actor, generic SDK, generated helpers |
 | [panel-engine-communication.md](panel-engine-communication.md) | Panel and engine communication: scenarios, target choice, emit actions, engine reports, results |
+| [panel-design/](panel-design/README.md) | Web panel design choices and findings; instructions are the `panel-design` and `panel-review` skills |
 | [glossary.md](glossary.md) | Every type and term, one line each |
 | [closed-beta-roadmap.md](closed-beta-roadmap.md) | What each layer contains and demos, and the decisions behind the plan toward the closed beta |
 | [build-graph.md](build-graph.md) | Which work can start once other work is done: nodes, their needs, waves, and status |
