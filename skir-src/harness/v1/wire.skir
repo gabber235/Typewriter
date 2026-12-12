@@ -114,8 +114,7 @@ enum Message(85020001) {
     attempt: int64;
     failure: string?;
   };
-  // Pool to client: join the Paper at this address, first leaving the one the client is on, the way the
-  // pause menu leaves.
+  // Pool to client: join the Paper at this address.
   connect: struct {
     host: string;
     port: int32;
@@ -123,10 +122,9 @@ enum Message(85020001) {
   // Pool to client: leave the Paper the client is on the way the pause menu leaves, as a person quits, and
   // join none until the next `connect`.
   leave;
-  // Client to pool: the client lost the Paper on `port` without being told to leave it, for `reason`: its
-  // connection dropped or it could not join. It draws nothing until the next `connect`.
+  // Client to pool: the client lost its Paper without being told to leave it, for `reason`: its connection
+  // dropped or it could not join. It draws nothing until the next `connect`.
   disconnected: struct {
-    port: int32;
     reason: string;
   };
   // Client to pool: the player is in the world and nothing covers the game, so it can serve a lease.

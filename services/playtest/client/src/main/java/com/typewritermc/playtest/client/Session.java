@@ -14,11 +14,10 @@ import skirout.harness.v1.wire.Message;
 
 /**
  * Joining the Paper the pool names, leaving it again, and telling the pool once the player is in the
- * world with nothing covering the game, ready to serve a lease. A client the pool sends to another Paper, or away as a person quits, leaves the one it is on
- * the way the pause menu leaves. A client that loses its Paper without being told to leave, or cannot
- * join, tells the pool. Either way it draws nothing until the pool names a Paper again: a killed Paper
- * boots while its clients stay quiet, and a player who quit waits for its rejoin.
- * Render thread only.
+ * world with nothing covering the game, ready to serve a lease. A client the pool sends away as a person
+ * quits leaves its Paper the way the pause menu leaves. A client that loses its Paper without being told
+ * to leave, or cannot join, tells the pool. Either way it draws nothing until the pool names the Paper
+ * again. Render thread only.
  */
 final class Session {
     private static String host;
@@ -40,14 +39,10 @@ final class Session {
         return host == null && everJoined;
     }
 
-    /** The pool names the Paper to join; a client in another Paper's world leaves it first. */
-    static void connect(Minecraft mc, String host, int port) {
+    /** The pool names the Paper to join. */
+    static void connect(String host, int port) {
         Session.host = host;
         Session.port = port;
-        if (mc.getConnection() != null) {
-            leaving = true;
-            mc.disconnectFromWorld(Component.literal("The game pool moves this player to another Paper"));
-        }
     }
 
     /** The pool sends the player away as a person quits: it leaves its Paper the way the pause menu leaves and joins none until the pool names one. */
@@ -73,7 +68,7 @@ final class Session {
             leaving = false;
             return;
         }
-        lost(port, "its connection to the Paper at " + host + ":" + port + " dropped");
+        lost("its connection to the Paper at " + host + ":" + port + " dropped");
     }
 
     /**
@@ -87,17 +82,9 @@ final class Session {
         var address = host + ":" + port;
         if (connectingTo != null) {
             if (screen instanceof DisconnectedScreen) {
-                // A join the pool replaced with another target meanwhile simply starts over.
-                boolean same = connectingTo.equals(address);
                 connectingTo = null;
-                if (same) lost(port, "it could not join the Paper at " + address);
+                lost("it could not join the Paper at " + address);
             } else if (mc.player != null && mc.level != null && clear && screen == null) {
-                // The pool named another Paper while this join ran: this world is the wrong one.
-                if (!connectingTo.equals(address)) {
-                    leaving = true;
-                    mc.disconnectFromWorld(Component.literal("The game pool moves this player to another Paper"));
-                    return;
-                }
                 joined = true;
                 everJoined = true;
                 PlaytestClient.send(Message.READY.INSTANCE);
@@ -110,10 +97,10 @@ final class Session {
         }
     }
 
-    /** The client lost the Paper on [lostPort] for [reason] without being told to leave: it tells the pool and waits. */
-    private static void lost(int lostPort, String reason) {
+    /** The client lost its Paper for [reason] without being told to leave: it tells the pool and waits. */
+    private static void lost(String reason) {
         host = null;
         everJoined = true;
-        PlaytestClient.send(Message.Companion.createDisconnected(MustNameArguments.INSTANCE, lostPort, reason));
+        PlaytestClient.send(Message.Companion.createDisconnected(MustNameArguments.INSTANCE, reason));
     }
 }

@@ -56,7 +56,7 @@ public final class PlaytestClient implements ClientModInitializer {
         switch (message) {
             case Message.ConnectWrapper connect -> {
                 var to = connect.getValue();
-                mc.execute(() -> Session.connect(mc, to.getHost(), to.getPort()));
+                mc.execute(() -> Session.connect(to.getHost(), to.getPort()));
             }
             case Message.LEAVE leave -> mc.execute(() -> Session.leave(mc));
             case Message.RESET reset -> mc.execute(() -> {
