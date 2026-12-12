@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 
-use super::{E2eArgs, take_turn};
+use super::{E2eArgs, handler_costs, take_turn};
 use crate::cgroup::{self, Gradle};
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
@@ -198,7 +198,9 @@ struct Asked<'a> {
 /// Runs what was `asked` in Gradle, writing into `evidence`: the product's suite inside the stack,
 /// with the stack's environment, the framework's without one.
 fn gradle_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
-    // The run's cgroup tree lives as long as its Gradle; the stack places its services in it.
+    // The run's cgroup tree lives as long as its Gradle; the stack places its services in it. The
+    // run's pool writes the same id into the run file, and its test JVMs connect only to a pool of
+    // it, so a file or pool an earlier run left never passes for this one.
     let id = format!("{}-{}", now_millis(), std::process::id());
     let stack_bytes = match asked.suite {
         GameSuite::Game => typewriter::game().memory_bytes(),
@@ -212,18 +214,14 @@ fn gradle_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
             cgroup::DELEGATED
         );
     }
-    let ran = suite_run(ctx, asked, evidence, tree.as_ref());
-    if let Some(tree) = &tree {
-        // Peaks are reported, never part of the verdict: a run whose peaks cannot be added keeps
-        // its verdict. A run that wrote no file has nothing to add them to.
-        if let Ok(ran) = &ran
-            && ran.file.exists()
-            && let Err(error) = tree.record(&ran.file)
-        {
-            eprintln!("cannot add the stack's and Gradle's peaks to the run file: {error:#}");
-        }
-        tree.remove();
-    }
+    let ran = suite_run(ctx, asked, evidence, &id, tree.as_ref());
+    let Some(tree) = tree else {
+        return ran;
+    };
+    // Every exit path records the parts, an aborted run's too, so a part the kernel killed is
+    // named in the run file and in the error that ends the run.
+    let ran = tree.finish(&evidence.join(RUN_FILE), &id, ran);
+    tree.remove();
     ran
 }
 
@@ -233,6 +231,7 @@ fn suite_run(
     ctx: &Context,
     asked: &Asked,
     evidence: &Path,
+    run_id: &str,
     cgroups: Option<&cgroup::Tree>,
 ) -> Result<Ran> {
     match asked.suite {
@@ -241,26 +240,28 @@ fn suite_run(
                 .root
                 .join(super::STACK_EVIDENCE)
                 .join(asked.suite.name());
-            let (ran, _) = stack::run_keeping_evidence(
+            let (ran, kept) = stack::run_keeping_evidence(
                 ctx,
                 &typewriter::game(),
                 GAME_BUDGET,
                 &keep,
                 cgroups,
                 |stack| {
-                    in_turn(ctx, asked, evidence, cgroups, |command| {
+                    in_turn(ctx, asked, evidence, run_id, cgroups, |command| {
                         stack
                             .run_command(command)
                             .context("cannot run Gradle for the game suite")
                     })
                 },
             )?;
+            // The engines' handler times, which the collector kept once every Paper flushed on stopping.
+            handler_costs::report(&handler_costs::read(&kept.metrics)?, &mut std::io::stderr())?;
             Ok(ran)
         }
         GameSuite::Playtest => {
             process::install_interrupt_handler();
             let deadline = Instant::now() + GAME_BUDGET;
-            in_turn(ctx, asked, evidence, cgroups, |command| {
+            in_turn(ctx, asked, evidence, run_id, cgroups, |command| {
                 Group::spawn(command)
                     .context("cannot run Gradle for the playtest suite")?
                     .wait(Some(deadline))
@@ -275,6 +276,7 @@ fn in_turn(
     ctx: &Context,
     asked: &Asked,
     evidence: &Path,
+    run_id: &str,
     cgroups: Option<&cgroup::Tree>,
     mut gradle: impl FnMut(&mut Command) -> Result<ExitStatus>,
 ) -> Result<Ran> {
@@ -284,20 +286,17 @@ fn in_turn(
         evidence,
         asked.touched,
     )?;
-    // The run's pool writes this id into the run file, and its test JVMs connect only to a pool of
-    // it, so a file or pool an earlier run left never passes for this one.
-    let run_id = format!("{}-{}", now_millis(), std::process::id());
     let planned = Planned {
         suite: asked.suite,
         demos: asked.demos,
-        run_id: &run_id,
+        run_id,
         file: &turn.file,
         touched: turn.touched.as_deref(),
         logs: &turn.logs,
     };
     Ok(Ran {
         file: turn.file.clone(),
-        run_id: run_id.clone(),
+        run_id: run_id.to_owned(),
         gradle: build_then_run(
             |step, arguments| {
                 let mut command = ctx.tool(
@@ -353,12 +352,15 @@ fn begin_turn(lock: &Path, holder: &str, evidence: &Path, touched: Option<&str>)
         .transpose()?;
     Ok(Turn {
         _lock: held,
-        file: evidence.join("test_run.json"),
+        file: evidence.join(RUN_FILE),
         // The pool, Paper and every client log into a folder of this run's own.
         logs: next_run_folder(&evidence.join(results::LOGS))?,
         touched,
     })
 }
+
+/// The run file's name in a run's results folder.
+const RUN_FILE: &str = "test_run.json";
 
 /// One Gradle run of the game suite: where its run file belongs, how Gradle exited and where the
 /// pool logs (in the run's own logs folder).

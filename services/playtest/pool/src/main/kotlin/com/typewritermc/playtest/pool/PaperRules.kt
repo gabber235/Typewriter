@@ -115,6 +115,11 @@ internal interface PaperRules {
             val attempt: Long,
         ) : ToPaper
 
+        /** [attempt]'s players belong to it before they join this Paper, so each join is a rejoin that holds every tick until its resume. */
+        data class ClaimAhead(
+            val attempt: Long,
+        ) : ToPaper
+
         /** Back after a kill, [attempt]'s players belong to it again, unwiped and where Paper put them. */
         data class Resume(
             val attempt: Long,

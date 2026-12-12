@@ -2,6 +2,7 @@ package com.typewritermc.playtest.requirements
 
 import com.typewritermc.playtest.GameCompartment
 import com.typewritermc.playtest.PaperLost
+import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.held
 import com.typewritermc.playtest.killPaperWhileItBoots
 import com.typewritermc.playtest.offhand
@@ -50,6 +51,22 @@ val RestartRequirements by testSuite(compartment = { GameCompartment }) {
             player sees held("stick")
             player.never sees offhand("diamond")
         }
+    }
+
+    requirement(
+        "RESTART-4",
+        "a chat line Paper sends a player while it places it back, before its join event, shows from the first tick after a restart",
+        demonstrates = Demonstrates.EDGE_CASE,
+        restartsPaper = true,
+    ) {
+        probe.give(player, slot = 0, item = "diamond")
+        probe.save(player)
+
+        restartPaper()
+
+        // A crash keeps no advancement, so the saved diamond grants Diamonds! again while Paper fills the inventory,
+        // which it does before the join event.
+        within(1.ticks) { player sees chat("${player.name} has made the advancement [Diamonds!]") }
     }
 
     requirement(

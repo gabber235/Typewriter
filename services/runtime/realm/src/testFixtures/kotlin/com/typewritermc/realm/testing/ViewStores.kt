@@ -5,6 +5,7 @@ import com.typewritermc.realm.authoring.GraphWorkRecorder
 import com.typewritermc.realm.authoring.InMemoryAuthoringViewStore
 import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
+import com.typewritermc.realm.checking.checkingServices
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -15,7 +16,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 fun viewStore(
     catalog: AuthoringCatalogLease,
     resources: Map<ResourceId, AuthoringRecord>,
-    services: RealmServices = RealmServices(),
+    services: RealmServices = checkingServices(),
     recorder: GraphWorkRecorder = UNOBSERVED_GRAPH_WORK,
 ): InMemoryAuthoringViewStore = InMemoryAuthoringViewStore(catalog, AuthoringSeed(resources), services, recorder)
 

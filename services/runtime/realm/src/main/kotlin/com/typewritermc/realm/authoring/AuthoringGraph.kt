@@ -18,9 +18,17 @@ import com.typewritermc.formula.graph.Row
 import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.formula.values.ValueReads
+import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.valueChanges
+import com.typewritermc.formula.values.valuePrefix
+import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.catalog.code
+import com.typewritermc.types.canonicalText
 import com.typewritermc.types.ownsResources
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
@@ -31,26 +39,40 @@ import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.EndpointId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
-/** What realm queries read: one immutable view, and services that stay the same for the realm's lifetime. */
+/**
+ * What realm queries read: one immutable view, and services that stay the same for the realm's lifetime. As a
+ * [ValueSource] it gives the shared value queries the view's records, read through [tracked] so each read is a fact of
+ * the view and a check's evidence stays complete.
+ */
 class RealmEnvironment internal constructor(
     val view: AuthoringView,
     val services: RealmServices,
-)
+) : ValueSource {
+    override val records: Map<ResourceId, AuthoringRecord> get() = view.resources
+
+    // A realm query's reads are pinned on a realm graph, whose environment is this one.
+    @Suppress("UNCHECKED_CAST")
+    override fun values(reads: QueryReads<ValueSource>): ValueReads = services.values.of(reads as RealmReads)
+}
 
 /**
  * Built once with the view store. A check in a pass and a reader in a commit's fork read through the same ones. The
  * realm passes the check runtime's predicate evaluator and the formula scopes' name lookup; without them, a selection
- * predicate cannot be evaluated and a scope entry of a check's evidence cannot be judged.
+ * predicate cannot be evaluated and a scope entry of a check's evidence cannot be judged. [values] has no default: the
+ * formula layer gives it, and a realm without it could not read a single value.
  */
 class RealmServices(
     val predicates: SelectionPredicateEvaluator = MissingSelectionPredicateEvaluator,
     val limits: ViewReadLimits = ViewReadLimits(),
     val names: NameLookup = MissingNameLookup,
+    val values: RealmValues,
 )
 
 /** The query that says what [name] means where the formula at [at] looks it up. */
@@ -61,6 +83,14 @@ fun interface NameLookup {
     ): RealmQuery<List<ResourceId>>
 }
 
+/**
+ * How the shared value queries read the realm, built per query run on [RealmReads]: records and values as facts of the
+ * view, names through the formula scopes, exports through the hooks. The formula layer gives it, as it gives [NameLookup].
+ */
+fun interface RealmValues {
+    fun of(reads: RealmReads): ValueReads
+}
+
 private val MissingNameLookup =
     NameLookup { _, _ -> throw IllegalStateException("A realm without the formula scopes cannot judge what a name means.") }
 
@@ -68,18 +98,8 @@ typealias AuthoringGraph = TrackedGraph<RealmEnvironment>
 typealias RealmQuery<T> = Query<RealmEnvironment, T>
 typealias RealmReads = QueryReads<RealmEnvironment>
 
-/**
- * A graph key of one resource. Its hash mixes in the kind of key, so the many keys of one resource, which differ only in
- * kind, fall in bins of their own in the graph's maps instead of sharing one bin per resource.
- */
-internal abstract class ResourceKey {
-    abstract val resource: ResourceId
-
-    final override fun hashCode(): Int = 31 * javaClass.name.hashCode() + resource.hashCode()
-}
-
 // Private to this file: a query reads records, links and ids through Fact, the link judgements or tracked(), so its
-// evidence is complete. Values are read from AuthoredValues, keyed by location.
+// evidence is complete. Values are read from RecordValues, keyed by location.
 
 private data object ResourceIdsInput : InputKey<RealmEnvironment, Set<ResourceId>> {
     override fun read(environment: RealmEnvironment) = environment.view.resources.keys
@@ -135,13 +155,13 @@ data class Fact(
 context(reads: RealmReads)
 private fun follow(identity: InputIdentity) {
     when (identity) {
-        is InputIdentity.Value -> reads.follow(AuthoredValues, identity.at.valuePrefix)
-        is InputIdentity.Membership -> reads.follow(AuthoredValues, identity.at.valuePrefix)
-        is InputIdentity.Order -> reads.follow(AuthoredValues, identity.at.valuePrefix)
-        is InputIdentity.Form -> reads.read(AuthoredValues.row(identity.at))
-        is InputIdentity.Existence -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
-        is InputIdentity.Types -> reads.read(AuthoredValues.row(ValueLocation.of(identity.resource)))
-        is InputIdentity.Resource -> reads.follow(AuthoredValues, ValueLocation.of(identity.resource).valuePrefix)
+        is InputIdentity.Value -> reads.follow(RecordValues, identity.at.valuePrefix)
+        is InputIdentity.Membership -> reads.follow(RecordValues, identity.at.valuePrefix)
+        is InputIdentity.Order -> reads.follow(RecordValues, identity.at.valuePrefix)
+        is InputIdentity.Form -> reads.read(RecordValues.row(identity.at))
+        is InputIdentity.Existence -> reads.read(RecordValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Types -> reads.read(RecordValues.row(ValueLocation.of(identity.resource)))
+        is InputIdentity.Resource -> reads.follow(RecordValues, ValueLocation.of(identity.resource).valuePrefix)
         is InputIdentity.Incoming, is InputIdentity.Selection, is InputIdentity.Catalog -> error("$identity reads no authored value.")
     }
 }
@@ -410,6 +430,32 @@ internal val ownershipRelations: List<RelationContract>
 context(reads: RealmReads)
 internal val generation get() = reads.environment.view.catalog.generation
 
+/**
+ * Why no engine of the realm runs entries of [type], each need phrased to follow "it": nothing when an engine runs them,
+ * nothing handles them, or nothing is known yet. A check's evidence holds it as one entry, so a commit reply judges it against the coverage its view holds.
+ */
+internal data class EngineCoverageOf(
+    val type: TypeDefinitionId,
+) : InputKey<RealmEnvironment, List<String>>,
+    EvidenceEntry {
+    override fun read(environment: RealmEnvironment): List<String> =
+        environment.view.coverage.unrun[EntryTypeId(type.canonicalText)]
+            .orEmpty()
+
+    context(reads: RealmReads)
+    override fun entry(): CheckEvidence = CheckEvidence.createCoverage(entryType = type, unrun = reads.read(this))
+}
+
+/** The coverage inputs of the entry types whose coverage differs between [before] and this view. */
+private fun AuthoringView.coverageChanges(before: AuthoringView): List<EngineCoverageOf> {
+    if (coverage == before.coverage) return emptyList()
+    val now = coverage.unrun
+    val then = before.coverage.unrun
+    return (now.keys + then.keys)
+        .filter { now[it].orEmpty() != then[it].orEmpty() }
+        .map { EngineCoverageOf(TypeDefinitionId.serializer.fromJsonCode(it.canonicalText)) }
+}
+
 /** A query a check's evidence holds as one entry of its own, without the facts it read to answer. */
 internal interface EvidenceEntry {
     context(reads: RealmReads)
@@ -468,6 +514,7 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
             .filter { resources[it] !== before.resources[it] }
             .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
+        addAll(coverageChanges(before))
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
             .forEach { resource ->

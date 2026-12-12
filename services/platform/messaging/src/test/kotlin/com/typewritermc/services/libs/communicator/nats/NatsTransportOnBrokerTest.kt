@@ -3,6 +3,7 @@ package com.typewritermc.services.libs.communicator.nats
 import com.typewritermc.services.libs.communicator.address.AddressPattern
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.testing.NatsTestServer
+import com.typewritermc.services.libs.communicator.testing.brokerLimits
 import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.communicator.testing.requireSubscription
 import com.typewritermc.services.libs.communicator.testing.success
@@ -121,6 +122,34 @@ val NatsTransportOnBrokerTest by testSuite(testConfig = TestConfig.testScope(isE
             withTimeout(5.seconds) { received.receive() }.shouldBeInstanceOf<TransportDelivery.Message>()
 
             subscription.close()
+
+            withTimeout(5.seconds) { received.receive() } shouldBe TransportDelivery.Completed
+            collecting.join()
+        }
+    }
+
+    test("a subscription whose own connection shuts down completes, since the shutdown is no failure") {
+        onBroker(broker().url) {
+            val connection = connection()
+            val subscription = NatsMessageTransport(connection, brokerLimits).subscribe(AddressPattern.of("news")).requireSubscription()
+            val received = Channel<TransportDelivery>(Channel.UNLIMITED)
+            val collecting = launch { subscription.deliveries.collect(received::send) }
+
+            connection.shutdown() shouldBe NatsLifecycleResult.Success
+
+            withTimeout(5.seconds) { received.receive() } shouldBe TransportDelivery.Completed
+            collecting.join()
+        }
+    }
+
+    test("a subscription whose own connection reconnects on purpose completes, so its owner subscribes on the new one") {
+        onBroker(broker().url) {
+            val connection = connection()
+            val subscription = NatsMessageTransport(connection, brokerLimits).subscribe(AddressPattern.of("news")).requireSubscription()
+            val received = Channel<TransportDelivery>(Channel.UNLIMITED)
+            val collecting = launch { subscription.deliveries.collect(received::send) }
+
+            connection.reconnect() shouldBe NatsLifecycleResult.Success
 
             withTimeout(5.seconds) { received.receive() } shouldBe TransportDelivery.Completed
             collecting.join()

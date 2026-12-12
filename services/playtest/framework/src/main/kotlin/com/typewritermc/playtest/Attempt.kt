@@ -7,10 +7,17 @@ import build.skir.reflection.StructField
 import build.skir.reflection.TypeDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.ArtifactKind
 import skirout.harness.v1.test_run.Step
@@ -25,6 +32,8 @@ import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.WorldAction
 import java.nio.file.Path
+import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * What an attempt asks of the pool it runs in. [PoolSession] answers over its connection to the pool;
@@ -49,6 +58,27 @@ internal interface AttemptPool {
         players: List<GamePlayer>,
         fact: String,
     )
+
+    /** The change the attempt of [players] expected as [fact] took effect on Paper, as the attempt saw it. */
+    suspend fun report(
+        players: List<GamePlayer>,
+        fact: String,
+    )
+
+    /**
+     * Returns once the work plugins count for [players] is quiet, measured as a settle measures it, while the attempt
+     * runs on; work still not quiet 20 ticks in arrives as hung work of its player before this returns.
+     */
+    suspend fun quiet(players: List<GamePlayer>)
+
+    /**
+     * Returns once the engine on the Paper of [players] has no source of the event class [event] open, without holding
+     * a tick; null then, or the engine's report naming each source still open and its keys once its close limit passed.
+     */
+    suspend fun sourcesClosed(
+        players: List<GamePlayer>,
+        event: String,
+    ): String?
 
     /** Kills and boots again the own Paper of [attempt], which runs [submission]; returns the new Paper's tick after which every player is back. */
     suspend fun restart(
@@ -84,12 +114,22 @@ internal interface AttemptPool {
     suspend fun stopClip(player: GamePlayer): Answer.ClipWritten
 }
 
-/** What the pool leased to the attempt of [submission]: its [players], its [region] and the Paper named [paper] it runs on. */
+/**
+ * What the pool leased to the attempt of [submission]: its [players], its [region] and the Paper named [paper] it runs
+ * on, whose Typewriter engine ran the publication [applied] when the lease began (null before its first).
+ */
 internal class AttemptLease(
     val submission: SubmissionId,
     val players: List<GamePlayer>,
     val region: Region,
     val paper: String,
+    val applied: AppliedPublication? = null,
+)
+
+/** The Typewriter engine on a Paper applied [publication] after its tick [tick] ended, so it runs from the next tick on. */
+internal data class AppliedPublication(
+    val publication: String,
+    val tick: Int,
 )
 
 /**
@@ -106,10 +146,22 @@ internal class Attempt(
     private val requirementCode: RequirementCode,
     private val restartsPaper: Boolean,
 ) {
-    private val submission get() = lease.submission
+    val submission: SubmissionId get() = lease.submission
     val players: List<GamePlayer> get() = lease.players
     val region: Region get() = lease.region
     val paper: String get() = lease.paper
+    private val appliedNow = MutableStateFlow(lease.applied)
+
+    /** The publication the Typewriter engine on this attempt's Paper runs now, as the pool last told; null before its first. */
+    val applied: StateFlow<AppliedPublication?> = appliedNow.asStateFlow()
+
+    /** The Typewriter engine on this attempt's Paper applied [publication] after its tick [tick] ended. */
+    fun applied(
+        publication: String,
+        tick: Int,
+    ) {
+        appliedNow.value = AppliedPublication(publication, tick)
+    }
 
     /** One event of a leased player's stream. */
     sealed interface Event {
@@ -199,11 +251,96 @@ internal class Attempt(
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
 
-    /** Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. */
-    suspend fun outcome(body: suspend RequirementScope.() -> Unit): Throwable? =
+    /** The first content this attempt could not remove, which every later attempt would run on top of; null when none. */
+    var leftLive: ContentLeftLive? = null
+        private set
+
+    /**
+     * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
+     * [content] is written for the players and runs on the attempt's Paper before the body, and is removed, with the
+     * removal running there, once the body ended, however it ended, so the players go back to the pool without it.
+     * The body's own failure comes first; a failed removal fails an attempt that passed, and [leftLive] holds it.
+     */
+    suspend fun outcome(
+        content: List<AttemptContent> = emptyList(),
+        body: suspend RequirementScope.() -> Unit,
+    ): Throwable? {
+        val written = mutableListOf<RunningContent>()
+        val failure =
+            caught {
+                var live: Mark? = null
+                for (each in content) {
+                    val wrote = each.write(players)
+                    written += RunningContent(each, wrote)
+                    live = running(each)
+                }
+                RequirementScope(this, written, live).body()
+                bodyEnded(proved)
+            }
+        val removals =
+            withContext(NonCancellable) {
+                written.asReversed().mapNotNull { each ->
+                    caught { each.remove().let { null } }?.let { ContentLeftLive(each.key, it) }
+                }
+            }
+        leftLive = removals.firstOrNull()
+        val first = failure ?: removals.firstOrNull() ?: return null
+        (removals - first).forEach(first::addSuppressed)
+        return first
+    }
+
+    /**
+     * Returns once [content], as last written, runs on the attempt's Paper, with the tick it went live after. Its
+     * write already happened, so only the engine's apply remains: the players' ticks wait for the fact of it from now
+     * on, and the attempt reports the fact once the Typewriter engine on its Paper applies the publication the
+     * content's liveness selects now, asked again at each publication the engine applies, since a later one may carry
+     * the change meanwhile.
+     */
+    private suspend fun running(content: AttemptContent): Mark {
+        val fact = "content ${content.key} runs for ${players.joinToString { it.name }}"
+        expect(fact)
+        var selected: String? = null
+        val ran =
+            withTimeoutOrNull(CONTENT_RUNS_WITHIN) {
+                applied.first {
+                    it != null &&
+                        it.publication == content.liveness.selected().also { now -> selected = now }
+                }
+            }
+        checkNotNull(ran) {
+            "$paper still runs publication ${applied.value?.publication}, not the selected $selected, after $CONTENT_RUNS_WITHIN"
+        }
+        report(fact)
+        ran(ran.tick)
+        return Mark(ran.tick)
+    }
+
+    /** Content the attempt wrote, whose changes and removal a body makes run on the attempt's Paper before it goes on. */
+    private inner class RunningContent(
+        private val content: AttemptContent,
+        private val written: WrittenContent,
+    ) : LiveContent {
+        private var removed: Mark? = null
+
+        /** What the content is, as its declaration names it. */
+        val key: String get() = content.key
+
+        override suspend fun change(): Mark {
+            written.change()
+            return running(content)
+        }
+
+        override suspend fun remove(): Mark {
+            removed?.let { return it }
+            written.remove()
+            return running(content).also { removed = it }
+        }
+    }
+
+    /** What [block] returned as its failure, or what it threw. */
+    private suspend fun caught(block: suspend () -> Throwable?): Throwable? =
         try {
-            RequirementScope(this).body()
-            bodyEnded(proved)
+            block()
         } catch (cancelled: CancellationException) {
             cancelled
         } catch (
@@ -276,13 +413,15 @@ internal class Attempt(
 
     /**
      * Why the attempt fails that the body never met: failures that arrived but that no wait threw.
-     * Takes every event that arrived into the timeline; for after the body ended.
+     * Takes every event that arrived into the timeline, as [nextEvent] takes it.
      */
     fun untakenFailures(): List<AssertionError> =
         generateSequence { incoming.tryReceive().getOrNull() }
             .toList()
-            .also { received += it }
-            .filterIsInstance<Event.Failed>()
+            .onEach {
+                received += it
+                if (it is Event.Perceived) ran(it.perception.tick)
+            }.filterIsInstance<Event.Failed>()
             .map { it.failure }
             .filter { it !in thrown }
 
@@ -303,6 +442,31 @@ internal class Attempt(
 
     /** The ticks of every player of the attempt wait from now until a plugin on Paper reports [fact]. */
     suspend fun expect(fact: String) = step("expect $fact") { unlessLost { session.expect(players, fact) } }
+
+    /** The change the attempt expected as [fact] took effect on its Paper, as the attempt saw it; no tick waits for it any more. */
+    suspend fun report(fact: String) = step("report $fact") { unlessLost { session.report(players, fact) } }
+
+    /**
+     * Returns once the counted work of every player of the attempt is quiet, its content still live; throws the first
+     * failure that arrived meanwhile and no wait threw, such as work hung on the way, which then counts as taken.
+     */
+    suspend fun awaitQuiet() =
+        step("await quiet") {
+            unlessLost { session.quiet(players) }
+            untakenFailures().firstOrNull()?.let { failure ->
+                thrown += failure
+                throw observed(failure)
+            }
+        }
+
+    /**
+     * Returns once the engine on the attempt's Paper has no source of [event] open; throws [SourceStillOpen] with the
+     * engine's report once its close limit passed with one still open.
+     */
+    suspend fun awaitSourcesClosed(event: KClass<*>) =
+        step("await no ${event.simpleName} source open") {
+            unlessLost { session.sourcesClosed(players, event.java.name) }?.let { report -> throw SourceStillOpen(report) }
+        }
 
     /**
      * Kills the attempt's own Paper and boots it again; the mark is the new Paper's tick after which every
@@ -501,3 +665,6 @@ private fun said(
         "$name=${said(field.type, (field as StructField.Reflective<Any?, *, *>).get(value))}"
     }
 }
+
+/** How long content may take to run on an attempt's Paper after its write, publication and the engine's apply included. */
+private val CONTENT_RUNS_WITHIN = 1.minutes

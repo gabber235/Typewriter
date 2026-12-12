@@ -1030,3 +1030,39 @@ pub(crate) fn delegated_cgroup() -> tempfile::TempDir {
     .unwrap();
     root
 }
+
+/// One OTLP JSON metrics export of engine `instance`: the handler duration histogram with one
+/// cumulative point per `(event, count, sum)`, started at `start` and taken at `time`.
+pub fn otlp_handler_durations(
+    instance: &str,
+    start: i64,
+    time: i64,
+    points: &[(&str, u64, f64)],
+) -> serde_json::Value {
+    let points: Vec<_> = points
+        .iter()
+        .map(|(event, count, sum)| {
+            serde_json::json!({
+                "attributes": [{ "key": "typewriter.event", "value": { "stringValue": event } }],
+                "startTimeUnixNano": start.to_string(),
+                "timeUnixNano": time.to_string(),
+                "count": count.to_string(),
+                "sum": sum,
+            })
+        })
+        .collect();
+    serde_json::json!({ "resourceMetrics": [{
+        "resource": { "attributes": [
+            { "key": "service.name", "value": { "stringValue": "loader" } },
+            { "key": "service.instance.id", "value": { "stringValue": instance } },
+        ] },
+        "scopeMetrics": [{
+            "scope": { "name": "com.typewritermc.engine.events" },
+            "metrics": [{
+                "name": "typewriter.event.handler.duration",
+                "unit": "s",
+                "histogram": { "dataPoints": points, "aggregationTemporality": 2 },
+            }],
+        }],
+    }] })
+}

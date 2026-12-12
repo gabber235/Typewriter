@@ -1,0 +1,819 @@
+# docs/drive/event-core/record.yaml: the working state of the event core topic PR.
+goal: >
+  The last topic PR in the split of PR 580 onto features/v1: the event core itself (events and handlers,
+  handler plans, chains, the entry reading model, engine formulas, book conditions, subscribed events,
+  session events, plugin integrations, basic actions, game proof), with 580 as the reference for what it
+  held, built with the best design for the next 30 years rather than copied.
+
+pieces:
+  - id: inventory
+    status: done
+    tries:
+      - id: three-readers
+        what: compare 580 with features/v1 per area (engine and SDK; realm, loader, playtest and the rest; records)
+        state: picked
+        taught: >
+          The event layer is a whole addition: features/v1 has no sdk events package, no engine events, reading or
+          formula packages, no book conditions, plugin bridge, coverage or session events. Where both sides changed
+          a file, the topic PRs rebuilt that part after 580 (rollout, work counting, memory budget, session leases,
+          tick holding), so the port builds on features/v1 there. Parts that need a design on features/v1 terms:
+          session events on Leases (580's keeper is gone), SubjectHolding against InFlightWork and WorkSubjects,
+          the playtest bridge against the work counting module, the tick source under the tick hold, the KV watch
+          beside Leases, eligibility and PluginRequirement relocation, coverage through admission (580's
+          EntryHandlers.follow calls AuthoringViewStore.cover under the view lock only, bypassing
+          RealmAuthoringOwner.admission), the engine's tracked entry reads beside the formula TrackedGraph.
+          Records: 8 design records copy from 580, 9 merge with features/v1 (events-and-handlers.md and
+          game-verification/README.md hardest), plugin-integrations.md is new.
+        evidence: [580 head 68dae17a5c, features/v1 aaa0095fdf, merge base 86561f1a8b]
+
+  - id: book-scoping
+    status: done
+    tries:
+      - id: fable-scoping
+        what: ask Fable whether to keep a copy per attempt or publish once and enroll per attempt
+        state: picked
+        taught: >
+          Settled by the records, not open: build-graph.md:116 gives node 6 (stored data) "shared game test books
+          through a per player fact (from node 4's plan: one read only book per key per run, the attempt sets only
+          the fact)". Enrolling is a stored write the book condition reads, which needs node 6; the product concept
+          is Book.condition over stored data (book-composition.md:17, :37), no new primitive. The event core keeps
+          580's copy per attempt behind AttemptContent so node 6 swaps only attemptBook and StackContent.write.
+          A leftover copy cannot reach a later run: the stack resets its state per run (xtask/src/stack/mod.rs:96,
+          game-verification/README.md:421), and each copy has a random key and is removed when its attempt ends.
+        evidence: [Fable thread "Fable: per player book scoping", docs/design/build-graph.md:116]
+
+  - id: coverage-through-admission
+    status: done
+    open: >
+      Engine coverage changes (`cover`, EntryHandlers) must go through the admission queue like commits.
+      How 580 updates coverage today and what the queue on features/v1 looks like.
+    tries:
+      - id: coverage-as-view-input
+        what: >
+          Coverage becomes a field of the authoring view, changed only through AuthoringViewDelta(coverage = ...)
+          under RealmAuthoringOwner.admission, exactly as activateCatalog installs a new catalog
+          (SurrealAuthoringRepository.kt:65 on features/v1). One rule for every input the realm observes rather
+          than authors: it enters as a view delta through admission and gets a revision, so a save is judged and
+          a fork merged against one ordered history (the replay merge journals it like any base write).
+        taught: >
+          580 advanced the live graph from EntryHandlers.follow straight into AuthoringViewStore.cover under the
+          view lock only (580 AuthoringViewStore.kt:450), outside admission and outside any revision, so a save
+          judged on a fork during a coverage change sees old coverage and the merge has no journal entry for it.
+          Unlike a catalog change, a coverage change refuses no save (coverage yields findings, never refusals),
+          so edits carry no coverage precondition.
+        state: picked
+        evidence: [services/runtime/realm/src/main/kotlin/com/typewritermc/realm/edit/SurrealAuthoringRepository.kt:65]
+
+  - id: session-events
+    status: done
+    open: >
+      The lease itself is built on features/v1 (Leases<H, V>, session-keeper-interleavings). Open: how session
+      events (SessionArrived, ProtagonistJoined, ProtagonistLeft) and holding come from the keeper's Leases
+      and OnlineSessions instead of 580's raw bucket keeper, HeldSessions and SubjectHolding. Now: how session
+      presence becomes a demanded input of the engine's tracked graph (see decided watch-by-demand), together with
+      the reading model answer.
+    tries:
+      - id: lease-halves
+        what: >
+          Fable: a lease has a holder half (Leases.claims, what this engine holds, known without NATS) and a reader
+          half (580's KV watch as LeaseStore.follow). SessionArrived from the held set, ProtagonistJoined from the
+          first landed write finding none, ProtagonistLeft from a followed key expiring whose last entry names this
+          engine. One Held set replaces HeldSessions and SubjectHolding; Vacant names its last holder.
+        taught: >
+          Leases.claim returns nothing and a key's fate stays private (Leases.kt:160, :437); Vacant names nobody
+          (Leases.kt:75) though live-data.md:376 says Left comes from "the engine named as holder in the last key".
+          Its fixed follower scope (per held protagonist or whole bucket) was the wrong question: what the reader
+          half follows is demand.
+        state: working
+        evidence: [Fable thread "Fable: session events and holding"]
+
+  - id: reading-model
+    status: done
+    open: >
+      580's entry reading model (RecordScope accessors, EntryReaders, TrackedEntryReads, ValueLoader) is engine
+      side tracked reading; the formula TrackedGraph (forks, one walk, one bind memory) is the tracked graph on
+      the realm. Whether the engine's tracked reads should be the same primitive.
+    tries:
+      - id: shared-value-queries
+        what: >
+          Fable option B: the realm's value table (AuthoredValues) and evaluation queries (FormulasOf, CheckFormula,
+          Evaluate, FormulaValueVisitor) move to runtime/formula over any source of records; one graph per engine
+          deployment; one EngineEntryReader over QueryReads serves handlers (inline) and derives (tracked); not
+          loaded is a row state the graph's failure rule reruns. 580 keeps Scopes.kt, ScopeEmitter.kt,
+          EngineFormulas.kt and context filling; deletes TrackedEntryReads, StoredValueAt, StoredPresenceAt,
+          PublishedValues, DataValue.at, itemIds, typeAt, sitesOf and its five caches.
+        taught: >
+          580's layer scans every derive's last reads per change (EntryReaders.kt:172), reads whole lists for
+          items() (:100), builds a new graph per publication (:78), and evaluates beside the realm's evaluator.
+          Records already settle one TrackedGraph on realm and engine (formula-language.md:831, live-data.md:223)
+          and content as a tracked input (live-data.md:488).
+        state: picked
+        why: maintainer chose share them, 2026-12-04
+        evidence: [Fable thread "Fable: engine reading model"]
+
+  - id: work-and-ticks
+    status: done
+    open: >
+      Chains, the tick source and the playtest bridge must hold ticks through features/v1's InFlightWork and
+      WorkSubjects; the end to end proof that engine work holds a game Paper's ticks lands here
+      (engine-work-holds-ticks record, decision A of 2026-11-29).
+    tries: []
+
+decided:
+  - id: split-carry-overs
+    what: >
+      Carried from the split: engine coverage changes go through the admission queue like commits;
+      sessions use "newest connect wins" with an engine clock stamp on a general Lease<V>; tick windows
+      are exact only when all in flight work holds ticks, never loosen a window, the pacing check
+      detects this.
+  - id: arrived-at-claim
+    what: SessionArrived fires at the claim, not when the write lands; during an outage it may precede ProtagonistJoined.
+    why: maintainer, 2026-12-04; handlers keep working while NATS is down (events-and-handlers.md:23)
+  - id: watch-by-demand
+    what: >
+      "Isn't the idea supposed to be that this is automatic, that it figures out what do I need, and that's what I
+      watch for. It depends on who is online, which things are enabled; it needs to go in and out." What an engine
+      watches of the sessions bucket is not a fixed scope (own players or whole bucket) but follows demand,
+      necessity in the tracked graph (live-data.md:135), like mirrors and lazy sources.
+    why: maintainer, 2026-12-04, rejecting the fixed scope question; check the roadmap (build-graph rows 8, 9a)
+  - id: share-value-queries
+    what: >
+      The engine and the realm share one set of value queries: the realm's value table and evaluation queries move
+      into runtime/formula; the engine reads entry values through them in one graph per deployment. 580's separate
+      engine reading layer is not ported; its accessors, scopes and codegen stay.
+    why: maintainer, 2026-12-04
+  - id: engine-forgets-on-demand-end
+    what: >
+      The engine may forget graph results once nothing demands them, after the demand grace (live-data.md:135).
+      Changes "the graph keeps every result, on the engine as on the realm" (formula-language.md:831,
+      query-graph.md:120) for engines; the realm keeps no eviction.
+    why: maintainer, 2026-12-04; engine results are keyed per player and would grow with everyone who ever joined
+  - id: reading-lead-decisions
+    what: >
+      Lead decisions within share-value-queries: inline reads keep nothing (live-data.md:234), so the graph gets a
+      read that does not store; the one load round for values not loaded stays, driven by the graph's missing rows;
+      an entry location comes from the resource identity so a Running scope reads the next publication.
+  - id: parked-is-unfinished
+    what: >
+      A chain parked until its tick ends is unfinished work: an InFlightWork item that holds no tick but keeps its
+      subjects not quiet, so count zero means the whole reaction is done, drains name parked chains and the gauge
+      shows backlog. Amends events-and-handlers.md:373 ("is not busy"). One Chains part replaces 580's ChainQueue,
+      ChainWorker, ChainPickup, SubjectWork and NoSubjectWork.
+    why: maintainer, 2026-12-04; without it a chain started by a chain leaks into the player's next attempt
+  - id: interval-from-activation
+    what: >
+      An interval subscription counts its ticks from the tick its demand opened, not tickNumber % interval: the
+      first firing is exactly one interval after it goes live, and load spreads across ticks.
+    why: maintainer, 2026-12-04
+  - id: ticks-lead-decisions
+    what: >
+      Lead decisions from the records: features/v1's work counting module stays (engine-work-holds-ticks
+      record.yaml:72), 580's bridge work counting goes and the bridge keeps no wipe listener (no-wipe-listener); a chain
+      with a Protagonist or Session subject holds that principal, no subject or an Engine subject holds every
+      claimed player (game-verification/README.md:166); the engine reports each applied publication to its host
+      and the playtest plugin pushes it over the pool wire (record.yaml:78); the attempt compares it with the realm's
+      selected publication and reports the content fact itself (amends README.md:184, since the id is unknown
+      before the write); count before ack for work crossing engines (README.md:722).
+  - id: session-presence-as-demand
+    what: >
+      Lead design on the maintainer's watch-by-demand: a lease bucket seen from one engine is a graph input table
+      with two feeds, the holder half (Leases.claims, known at the claim without NATS) and the reader half
+      (LeaseStore.follow over the prefixes the graph finds necessary, closed after their grace). HoldersOf and
+      Online are queries over it; the emit gate reads claims only; session events observe Online(p); delivery (9a),
+      groups (11) and mirrors and demand buckets (8) reuse the same two adapters. Joined uses begin order and always
+      follows SessionArrived; a followed newer claim loses the lease at once; a key that expired while the player
+      stayed connected starts a new session when written back, so SessionArrived fires again (live-data.md:469).
+      The event core builds graph observe and demand with grace in runtime/formula now (records placed engine
+      observers in layers 6 to 8), because session presence, book conditions and subscribed sources need them.
+    why: >
+      maintainer's watch-by-demand answer, 2026-12-04; for the build graph owner: engine observers and demand move
+      from rows 6 to 8 into 4 (build-graph.md:118, formula-language.md:831)
+  - id: natskt-fork-watch
+    what: >
+      Fix the natskt fork rather than keep Typewriter's own push consumer: its key value watch exposes the end of
+      the initial replay (caught up) and its push consumers run the idle heartbeat check so a dropped watch never
+      stalls silently. A delegate opens the fork PR; the maintainer reviews, pushes and tags; then this branch bumps
+      nats and deletes the push consumer in NatsKeyValueBuckets.watch.
+    why: maintainer, 2026-12-04; same route as the sessions PR's natskt decision
+    built: >
+      Fork PR gabber235/nats.kt#2 squash merged into the fork's typewriter branch at head 3c81cc8 (full send,
+      2026-12-05) after three review rounds: watchEvents with CaughtUp, the push consumer heartbeat check, a full
+      subscription buffer ending with SlowConsumerException after every held message, a shared reply inbox that
+      retires and renews the moment it fails, failed eager SUBs leaving nothing behind. Tag v0.9.2-typewriter.5.
+      Branch feat/event-core-nats-watch bumps nats to v0.9.2-typewriter.6 and deletes Typewriter's push consumer:
+      NatsKeyValueBuckets.watch maps watchEvents (CaughtUp is Caught, a delete or purge marker an expiry). Lead
+      decisions: the watch still ends on every break of its connection, also when natskt subscribed it again after its
+      own reconnect, because a push consumer without acks loses what the broker sent meanwhile and the heartbeat check
+      cannot see that gap; the watcher's fresh replay (LeaseStore.follow) keeps updates neither lost nor repeated. A
+      delivery natskt ends (heartbeats stopped, slow consumer, connection closed) now ends the watch too; before, its
+      merge with the break wait kept it open. A subscription whose client Typewriter drains or disconnects (shutdown,
+      deliberate reconnect) completes instead of failing with ConnectionClosedException, and the subscription bridge
+      ends its messages with a failure instead of reporting it uncaught on the client scope.
+  - id: natskt-resubscribe
+    what: >
+      A separate fork PR makes natskt re-send SUB for every active subscription on reconnect; today a plain
+      subscription stalls silently after any NATS reconnect (found by review round 3 of fork PR 2, predates it).
+    why: maintainer, 2026-12-05
+    built: >
+      Fork PR gabber235/nats.kt#3: SUBs and remaining limits re-sent after CONNECT and before the PING that marks the
+      connection connected (as nats.go), bounded sent sid set, UNSUB under the same lock, every subscription failing
+      with ConnectionClosedException once reconnecting ends or the client disconnects, the old connection closed on a
+      write failure so nothing is delivered twice. For the nats bump on this branch: after disconnect() watch and
+      consumer flows end with ConnectionClosedException, so Typewriter's collectors must treat it at shutdown as a
+      normal end. Squash merged at 89c398ec08 (2026-12-05); tag v0.9.2-typewriter.6 pushed by the maintainer. This
+      branch bumps nats to v0.9.2-typewriter.6 once wave 2 is merged.
+  - id: lease-names-last-holder
+    what: >
+      Lead decision restoring the record: a vacant session names the engine that left it, so ProtagonistLeft comes
+      from "the engine named as holder in the last key" (live-data.md:376); one held set from the lease replaces
+      580's HeldSessions and SubjectHolding.
+  - id: one-keyed-source
+    what: >
+      One Source<E, K> replaces Source and SubscribedSource: its demand is the set of keys some handler could run
+      for, each key following the event's key shape (subject, subscription and any other identity fields, like a
+      mirror's @Key fields); the engine opens a source before its first wanted key, tells it each net change
+      (Serving.changed(opened, closed)) in graph order, and closes it after the last key's grace. A plain event is
+      the case with a unit subscription; a Paper source stays one line through PaperEvents. The same key is the row
+      of the cross engine demand bucket (node 8); the interval anchor is the tick its key opened. Amends
+      events-and-handlers.md:47, :71, :112, :120, live-data.md:171 to 176, stored-data.md:384 to 406.
+    why: 'maintainer, 2026-12-04 (Fable thread "Fable: one source concept"; demand per identity and key, live-data.md:133)'
+  - id: codegen-platform-supertypes
+    what: >
+      Kotlin and Java platform supertypes (kotlin, java, javax) are never type graph parents; replaces the special
+      cases for Any and Enum (KspTypeGraphConverter.kt).
+    why: lead, accepting the SDK slice's cause fix (features/v1's EngineId is Comparable and 580 made it a Typewriter type)
+  - id: required-value-reader
+    what: RealmServices.values is required; the throwing MissingRealmValues default is deleted.
+    why: lead; a default that throws is a trap that spreads
+
+open: []
+
+later:
+  - id: node6-shared-books
+    what: >
+      For node 6's shared test books (Fable, 2026-12-04): a plain shared book loses two guarantees. State keyed
+      by an entry, a group or nothing is shared by attempts of one key, and content with a Session or Engine
+      subject runs for the whole suite (book-composition.md:159, :225); a body that changes or removes content
+      cannot share a book. Fable's answer: warm copies claimed by one attempt and wiped at claim, like the player
+      wipe (game-verification/README.md:477). Product gaps it exposes: an outside write of a stored value
+      (stored-data.md:533), a purge of a book that follows containment (stored-data.md:94, :33), arrival of a
+      stored change on the engine reported to the expected fact. Also: one suite fact or one fact per book.
+  - id: throwing-service-defaults
+    what: >
+      RealmServices.names still defaults to MissingNameLookup and predicates to MissingSelectionPredicateEvaluator,
+      both of which throw; make them required like values (found by the graph slice merge, predates this PR).
+  - id: natskt-unread-subscription
+    what: >
+      natskt still drops messages that arrive while a subscription has no reader beyond its replay buffer (by design
+      in the library); the watch avoids it by subscribing once its reader attaches (fork PR 2 hand back).
+  - id: natskt-request-across-reconnect
+    what: >
+      A natskt core request() in flight across a reconnect times out, since its per request inbox SUB is not resent;
+      nats.go avoids it with one shared response subscription that is resent (fork PR 3 review round 1).
+  - id: natskt-kv-ttl-test-flake
+    what: >
+      The fork's KvIntegrationTest "per-key TTL on create expires the entry" fails under a full run with "maximum
+      consumers limit reached" (it creates a consumer on every pass of a busy loop); passes alone.
+  - id: harness-content-follows-production
+    what: >
+      The event test harness's TestContent follows a different session rule from production CompiledContent and skips
+      the engine graph, and the defaults of EngineContent.values and EngineContent.books (Published.kt:31, :40) exist
+      only for it. Publish event tests through the FormulaPublication fixture, or give the fake the production rule,
+      then drop the defaults.
+  - id: build-graph-rows-4-8-9b
+    what: >
+      The build graph owner amends rows 4, 8 and 9b of build-graph.md to match what the event core built: engine demand
+      moves into node 4; SubscribedSource and Demand<S> are replaced by the one keyed source (one-keyed-source); row 9b's
+      planned ContentDelivery overlaps the built AppliedPublication. This PR never edits build-graph.md.
+
+slices:
+  # Wave 1 touches disjoint modules and runs in parallel; later waves build on it.
+  - id: graph-values
+    area: services/runtime/formula, services/runtime/realm (formula, authoring value table)
+    what: >
+      Move the realm's value table and evaluation queries into runtime/formula over any source of records (keys
+      with in E variance where needed); add graph observe, demand with grace, an inline read that stores nothing,
+      and forgetting a result once its demand ended (engines only; the realm keeps no eviction).
+    tests:
+      - realm suites stay green with the moved queries (behaviour unchanged, realm scale gate unchanged)
+      - demand opens when an observer reaches a key and closes after its grace
+      - an inline read changes no graph state
+      - a result whose demand ended is forgotten after the grace in a graph built to forget, and recomputed on read
+    status: done
+    built: >
+      TrackedGraph.observe, demand with a grace (ends as a revision starts or on expire), a listener on input keys
+      only, inline reads that store nothing, forgetting for graphs built with forgets = true; graph keys declare in E
+      and out T. RecordValues (was AuthoredValues), FormulasOf, CheckFormula and Evaluate read any ValueSource
+      through ValueReads; Evaluate(at, context) is keyed by the context values its formula declares; the realm reads
+      through RealmValueReads, names and exports stay in the realm. Forks carry no demand. Realm scale 181 s against
+      282 s; seeded graph work identical; one long chain moved 1089 cleaned reads from pass to reply, same total.
+      Record changes due: query-graph.md (demand, grace, forgetting, inline, variance), formula-language.md:831
+      (keeps every result: realm only), live-data.md Demand implementation note.
+    evidence: [DemandTest (10), FormulaEvaluationTest context values case, merge cb950919dc, fix c78581cbf6]
+  - id: lease-feeds
+    area: services/platform/messaging
+    what: >
+      Leases.claims (holder half), Vacant naming its last holder, LeaseClaim.landed, Leases.keep(wanted) for any
+      bucket, KeyValueBucket.watch with LeaseChange (Put, Expired with last entry, Caught) and LeaseStore.follow over
+      a changing set of prefixes; on memory and real NATS through the existing contract kit.
+    tests:
+      - claims holds a key from the claim, without the broker, and drops it on release or loss (LEASE-25 to LEASE-28)
+      - a vacant entry names its last holder (LEASE-3, LEASE-22, SESSION-9, SESSION-11, PANEL-S2, PANEL-S4)
+      - follow opens and closes filters as its demand changes and replays expiry markers after a reconnect (FOLLOW-1 to FOLLOW-5)
+      - a followed newer claim of another holder makes the local claim lose at once (LEASE-29 to LEASE-31)
+      - keep claims, re-claims and releases what is wanted (LEASE-32); SessionKeeper on keep passes its suites
+      - the bucket watch contract on memory and nats-server (KeyValueBucketContractTest, NatsKeyValueBucketTest)
+    built: >
+      Lead decisions within the slice: follow takes key filters (a prefix is the filter `<prefix>.*`, the whole bucket
+      `>`), each watch ends with Caught; a key a replay after a reconnect leaves out is reported expired with its last
+      entry even when the marker is gone; LeaseChange.Put carries the revision so a followed entry applies the claim
+      rule exactly as a write conflict would (refresh rule only for entries written after the holder's own write);
+      LeaseClaim.landed also changes when a refresh writes back a key that expired under the claim (finds Expired), so
+      the engine sees a session's new life; the NATS watch runs on natskt's watchEvents (natskt-fork-watch).
+    status: done
+  - id: events-sdk
+    area: services/sdk (typewriter-api, typewriter-codegen), services/imprint
+    what: >
+      Port 580's event and handler API, verdicts, scopes and accessors (RecordScope, EntryScope, EntryReader),
+      subscribed sources and Demand, engine parts, core session events, handler plan, engine part provider, event
+      type and scope codegen, handled entries and plugin requirements in the imprint model, on features/v1 terms.
+    tests: [580's accepted and rejected codegen fixtures, seen failing first on features/v1]
+    status: done
+    built: >
+      Ported on features/v1 terms with these changes from 580: Demand<S> is a plain value (the subscriptions at one
+      moment) and an open subscribed source is told each changed demand through Demanded<S>.changed instead of
+      watching a Demand; the emit context element is Emitter (580's ChainQueueing and Chains), so the engine's Chains
+      part keeps its name; the session event docs follow arrived-at-claim and session-presence-as-demand; platform
+      supertypes (kotlin, java) are no parents in the type graph, since features/v1's EngineId is Comparable and
+      580 made it a Typewriter type; the plugin eligibility check, EnginePlugins, EnabledPlugin and typed
+      IneligibleReason stay for coverage-and-plugins beside HostPlugins, their producer, and Eligibility stays where
+      features/v1 has it. Book.condition and Book as its own compilation unit came along from 580's SDK.
+    evidence: [services/sdk/typewriter-codegen/src/test/fixtures, services/sdk/typewriter-api/src/test/kotlin/com/typewritermc/events/CoreEventsTest.kt]
+  - id: coverage-and-plugins
+    area: services/runtime/loader, services/runtime/realm (checking, edit admission)
+    what: >
+      Plugin integrations (HostPlugins, Paper presence, per extension class bridge), eligibility in one place,
+      engine coverage as a view input changed only through admission (AuthoringViewDelta like activateCatalog),
+      EntryHandlers and the no_engine_runs warning.
+    tests:
+      - a coverage change installs a new revision under admission; a save judged during it sees one coverage
+      - content no engine can run carries the no_engine_runs warning
+    status: done
+    built: >
+      Lead decisions within the slice. Eligibility has one home, loader core's deployment package
+      (SourcePartEligibility.kt): DeploymentSelection, EnginePlugins (Unchecked for the publication target, Reported
+      for a host), Eligibility, SourcePartCatalogEntry and the typed IneligibleReason, whose message and need read as
+      "needs the Vault plugin"; the typewriter-api copy and the contracts' Eligibility types are gone. EnabledPlugin
+      and HostPlugins (the host's enabled plugins and their class loaders, Paper's PaperHostPlugins, None elsewhere)
+      live beside it in loader core. A host's enabled plugins are part of its RealmHostPresence and its
+      ProjectionBasis, so an engine host that enables a plugin later is projected again by the existing basis rule.
+      The plugin class bridge is a parent of the hosted runtime's class loader in the loader (PluginBridge), so
+      engine core is untouched. Coverage is computed by the loader at entry type level (EngineCoverage: each entry
+      type no present engine runs, with what its handling parts need), from the target deployment's manifests and
+      their handledEntries on every rollout pass; the Realm needs no EntryHandlers or manifests, which replaces 580's
+      EntryHandlers, per part coverage and EntryCoverage. The Realm follows its host's coverage and installs it as
+      AuthoringView.coverage through AuthoringViewDelta(coverage) under RealmAuthoringOwner.admission
+      (RealmAuthoringOwner.cover), never through a store side path. Each entry type's coverage is a graph input
+      (EngineCoverageOf) that a check's evidence holds as its own entry, a new CheckEvidence.coverage variant, so a
+      commit reply judges a no_engine_runs finding against the coverage of its own revision; neither 580 nor the
+      record had this, and without it a reply could call a stale warning current. ContentFinding gained a severity,
+      so no_engine_runs is a warning that blocks no publication.
+    evidence:
+      - services/runtime/realm/src/test/kotlin/com/typewritermc/realm/checking/EngineCoverageTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/rollout/RealmRolloutTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/deployment/EngineCoverageTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/deployment/SourcePartEligibilityTest.kt
+      - services/runtime/loader/core/src/test/kotlin/com/typewritermc/loader/runtime/PluginBridgeTest.kt
+  - id: engine-events
+    area: services/runtime/engine/core
+    what: >
+      Chains (parked items), the event runtime, the engine reader over the shared value queries, engine formulas,
+      book conditions, subscribed sources fed by graph demand, session presence as lease rows (HoldersOf, Online)
+      and the three session events, applied publication reported to the host.
+    tests: [580's engine tests that still state a requirement, rewritten on the new parts, plus the new guarantees]
+    built: >
+      Part one (goals 1 to 3). One keyed source: Source<E, S> opens with a Sink and returns a Serving told
+      changed(opened, closed); a key is EventKey(subject, subscription), other identity fields join when a parameter
+      can narrow them. EventShape.subjectType (codegen, one identity field) tells which held identities can be a
+      source's subject before any occurrence. InFlightWork has WorkKind Parked; Chains begins each started chain as a
+      parked item, merges an equal parked key, starts each as its own coroutine on four workers at the engine kind's
+      tick end (TickEnds port; none means start at once) and ends the parked item after the counted start (the wipe
+      that dropped a subject's parked starts went with no-wipe-listener). The event runtime decides verdicts inline, starts a chain only when a follow up
+      or after handler would run, gates emit and the source sink on Holding (the session keeper's claimed sessions)
+      and drops unheld occurrences; content enters through EngineContent (entries, applies) so the graph reader and
+      book conditions plug in without changing the runtime.
+      Part two. Wiring: each deployment builds every generated engine part in its Koin, bound to every role it is asked
+      for by (a missing constructor type fails the start naming both), and runs one EventRuntime and one Chains with the
+      session keeper as Holding; TickEnds is optional in the kind's module; a source is served from the start. Source
+      demand: one TrackedGraph<EngineState> per runtime (applied content and held sessions as inputs, forgets = true)
+      holds a ServedKeys query per source, observed; every key it finds is read as a Serves input, so the graph's demand
+      listener tells the source opened keys at once and closed keys after the grace (DemandGrace, 10 s by default, lead
+      decision matching the Minecraft vacancy; the runtime expires once per grace). EntriesOf and AppliesTo are graph
+      queries, so goal 4 swaps their inside for value rows and book conditions without touching the runtime.
+      Goal 4 built. The engine graph is EngineGraph, one TrackedGraph<EngineState> per deployment (forgets = true)
+      that the event runtime's ServedKeys queries and the value queries share. EngineState is the engine ValueSource:
+      the applied records as RecordValues rows, the catalog behind a ContentTypes input, whole records behind
+      PublishedRecord. EntryValueReader is the one EntryReader: a value is read at the scope's resource and path
+      through StoredAt (a cutoff query) and, for a Var, through Evaluate(at, context) with the scope's subject as
+      protagonist and each other context parameter the record of its type from the scope's context. A publish is one
+      advance over AppliedContent, ContentTypes and the rows of each record that differ (valueChanges). Lead decisions:
+      an entry scope carries its entry's resource identity (EntryScope.resource on Candidate and TriggeredEvent), since
+      a decoded entry has no id and a scope that outlives its publication reads the one applied now; a resource
+      compiled in several instance contexts is read at its root context, as 580 did; engine core depends on :formula
+      (api) for the shared value queries; a handler reads values inline (nothing stored, retried at the newest
+      revision when overtaken) and facts (FormulasOf, CheckFormula) pinned, so a publication checks each formula once;
+      EngineContent drops its reader and carries PublishedValues (records, catalog, bindings, formulas, content
+      types), which the content gateway hands over as an AdmittedPublication; CompiledContent is the applied content
+      over a CompiledResourceGraph. Open questions for the maintainer: exports (the engine cannot run authoring hooks
+      such as DefinitionDynamic, so a formula naming a Definition has no export location until the compiled facts carry
+      one; EngineValueReads.names and export answer nothing until then), and the not loaded row state (published
+      content arrives whole, so nothing produces an unloaded row before stored data exists in node 6).
+      Goal 5 built. A book's condition is the graph query BookApplies(book, protagonist), read through the same value
+      read as entry values with `protagonist` and the engine (ThisEngine) as its context; a book with no condition
+      applies to everyone, and one that fails to evaluate applies to nobody. HeldBookConditions is observed, so every
+      book's condition is demanded for every held protagonist from the moment its session is held. AppliesTo filters
+      candidates and fire skips a link into an entry that does not apply; a session or engine subject gets every entry,
+      as book-composition.md says. Triggerable, fire and complete, EventEntry and CancelableEventEntry with their start
+      and rule handlers live in engine core, and SequenceTriggers (relation 01a0b1fcd60f743faef85dce1c4ad201) moved
+      there from the basic extension. Lead decisions: Holding names the engine it holds for (Holding.engine), which a
+      book's condition reads; the in memory test content keeps a predicate per entry while compiled content reads
+      books. Decision on not loaded reads (design review, 2026-12-05): no loader seam and no value row loader in this
+      slice; a read with no answer yet throws NotLoaded, which is never folded into null, absent or false, so the query
+      fails as a recorded read and reruns when the input arrives; only a condition that evaluates and errors reads
+      false (BookConditionReadTest). Goal 6 proves the rule on session presence rows. Decision exports follow bind
+      (maintainer, 2026-12-05): the realm compiler publishes each compiled resource's export row and the engine runs
+      no dynamic() hook; built as goal 8 after goal 7; formula-language.md:646 and :831 are amended in the design
+      records slice.
+      Goal 6 built. Holding is the sessions bucket seen from one engine: claims (the holder half, each with its
+      LeaseClaim) and follow(protagonists), the reader half over the protagonists the graph demands, reported as
+      PresenceChange (Put, Ended with the last entry, Caught). EngineState carries the claims (ClaimedSessions) and the
+      followed rows of each protagonist whose follow caught up (FollowedSessions(protagonist), which throws NotLoaded
+      before that). HoldersOf(subject) and Online(subject) are graph queries: this engine's claims answer without the
+      broker, every other holder comes from the followed rows, a vacant session is online but has no holder. The demand
+      listener opens and closes each protagonist's follow (PresenceFollow); protagonists opened at one graph revision load
+      in one advance once all of them caught up, and a closed one loses its rows, so a later follow has no answer until it
+      catches up again. SessionEvents: SessionArrived at a claim, a reclaim with a new connection, and a write back after
+      the key expired under the claim; ProtagonistJoined once the claim's first write found no entry and the followed rows
+      hold no other session of the protagonist; ProtagonistLeft once a protagonist this engine no longer claims is offline
+      and the last rows this engine saw named it (holder or vacant last). Lead decisions: the reader half is followed only
+      where a handler could run (each claimed protagonist while some handler takes ProtagonistLeft, and each that left until
+      its leave is decided; each awaiting its join while some handler takes ProtagonistJoined); session events start as
+      chains without the hold gate, since a leave runs on the engine that held the protagonist last and no longer holds
+      it; a key that expired under a live claim makes no leave and no join, only a new SessionArrived; sessions claimed
+      before the runtime started arrive with it (a reload fires SessionArrived, never ProtagonistJoined, since its write
+      finds its own entry); an unchanged claims set starts no revision; EngineGraph.read retries when an advance overtakes
+      it. Observed while testing: the graph reruns a failed query at each read, also within one revision, so the not
+      loaded rule is proven by outcome (a protagonist opened with another gets no rows until both caught up), not by run
+      counts. Fixed after goal 7: LeaseClaim.landed stayed Expired after a second expiry under one claim, so a second write
+      back fired no new SessionArrived; LeaseClaim.lives counts the lives the key began under its claim (the first
+      landed write, then each write back after an expiry), and SessionArrived fires for each new life that found the key
+      expired (LEASE-28, SESSION-E8).
+      Goal 7 built. AppliedPublication, one per deployment in its Koin, holds the publication the event runtime runs as a
+      StateFlow (null before the first), so an engine part such as the playtest bridge hears the current one however late
+      it starts observing. EngineWiring.apply(publication, content) publishes into the event runtime and then reports it;
+      AdmittedPublication carries its publication id. Lead decision: the observable lives in the engine's Koin, not on the
+      loader's StagedHostedRuntime, because the host side consumer (580's AppliedPublication part with its Plugin) is an
+      engine part of the engine kind.
+      Goal 8 built (exports follow bind). CompiledResource carries export: CompiledExport? (84100019, one value case
+      holding a ValuePath inside the resource, extendable to stored() values and bound types); the capture evaluation asks
+      the view what each ready resource exports (through RealmServices.values, as names go through RealmServices.names, so
+      publication does not reach into the formula package, and the work counts as capture evaluation), ResourceReadiness.Ready
+      carries the path only, so each copy of a resource points at its own copy, and the realm compiler writes it and
+      includes it in the input fingerprint. CompiledResourceGraph takes the exports of the root records, PublishedValues
+      carries them, and the engine graph answers EngineValueReads.export through a PublishedExport(resource) input beside
+      PublishedRecord, so a hot publish that changes only an export reruns only the readers that name the resource. The
+      engine runs no dynamic() hook. Not built: a test that an embedded copy exposes its own copy's export, since nothing
+      produces copies yet (every instance path is empty) and the engine reads each resource at its root context only; it
+      belongs to the slice that publishes copies. Design records slice: amend formula-language.md:646 (exports come from
+      the compiled facts, the engine runs no hook) and :831.
+      Maintainer decision (2026-12-06, review round 1): the fan out of a subjectless event follows the handler's own
+      subject. A handler whose query needs a player (a Protagonist, Session or other held identity parameter) runs once
+      for each held subject of that kind, the engine graph's HeldSubjects that sources, book conditions and the emit
+      gate use; a live trait only narrows that to subjects with a live object on this host; a handler that needs no
+      player runs once. LiveResolver.present() went: it named every online player on Paper and so ran handlers for
+      players whose lease another engine holds; a resolver now only gives an identity's live object (SourceKeysTest
+      subjectless cases; events-and-handlers.md, Events without a subject).
+      Lead decisions (review round 2, 2026-12-07): the graph query HoldersOf is the one way to ask who holds a player;
+      the Sessions SDK interface, SessionKeeper.holders and its Koin binding went, since nothing outside tests read them,
+      and SessionKeeperTest and SessionsOnNatsTest read HoldersOf through an engine runtime over the keeper
+      (SessionHarness.holders), failing when HoldersOf drops other engines. Every doc of a subjectless handler says it
+      runs for every player this engine holds. PresenceSessions implements OnlineSessions by delegating to a private
+      SessionSet behind a private constructor, so only the tab heartbeat rule changes the panel's sessions.
+    evidence: [EngineWiringTest, SourceKeysTest grace cases, EntryReaderTest, EngineEvaluationTest, HotPublishTest, DefinitionTest export case, BookConditionTest, BookConditionReadTest, TriggerableTest, EventEntriesTest, SessionEventsTest, SessionEventsOnNatsTest, PresenceTest, EngineWiringTest applied publication case, commits 9778e4788a and 0db3ba35c9]
+    status: done
+    later:
+      - id: failed-query-reruns
+        what: >
+          Failed queries rerun on every read within one revision, so 'reruns once' cannot be shown by counting runs
+          (outside this slice: the tracked graph). The not loaded rule is proven by outcome instead.
+  - id: paper-and-game
+    area: services/runtime/engine/runtimes, services/extensions/basic, services/playtest, xtask
+    what: >
+      Paper events and sources, the tick source anchored at activation, basic actions and the interval entry,
+      the playtest bridge with only the applied publication report, the applied publication over the pool wire, the content
+      fact from the attempt, handler cost report, GAME-E1 to E5 plus the hold, tail and fact proofs.
+    tests: [GAME-E1 to GAME-E6, GAME-F1, GAME-H1 and GAME-C1, each seen red first (the tail requirement dropped, see built), GAME-S3 also checks the vacant entry names the Paper engine]
+    status: done
+    built: >
+      Goal 1 (parked work on the game Paper). The playtest WorkLedger has parked work (WorkLedger.park,
+      PlayerWork.parked): it keeps its players from being quiet, so an attempt settles only once it ended, but holds
+      no tick and never hangs, since the tick is what it waits for. The bridge's WorkCounting maps a WorkKind.Parked
+      item to parked work for its players (null subjects: every claimed player). Lead decision: parked entries live
+      beside the counted ones, outside the watchdog's begin order, so the one watchdog keeps its oldest first rule.
+      Build changes (maintainer approved, 2026-12-05, as 580 made them, each its own commit): the paper-api convention
+      that engine-paper and every extension's Paper part compile against, and the playtest-bridge module that game
+      modules declare and the game stack alone installs into its Realm (GAME_REALM_HOST_BUILD beside the panel's).
+      Goal 2 (Paper sources). Lead decision: PaperEvents is the one helper a Paper source is written with (listen,
+      source, playerSource); a deny cancels a cancellable Paper event. Paper glue cannot be unit tested without Bukkit
+      and is proven by the game requirements.
+      Goal 3 (tick anchor). Lead decision: TickSchedule anchors a subscription at the last started tick (the tick
+      before the first one seen), so it fires one whole interval after the tick it went live, then every interval.
+      Decision claim-at-join (maintainer, 2026-12-05): a session is claimed at once at join, on the thread that changes
+      the online set, before any source of that platform event decides. OnlineSessions is a set whose changes the
+      keeper applies on the caller's thread (SessionSet, Leases.keeping); Paper's SessionListener reports the join at
+      LOWEST and the quit at MONITOR; the panel engine's presence and the conformance engine use the same set. The
+      graph lag was proven: with only the synchronous claim, the source had no key and the event was dropped, since
+      the runtime collected claims asynchronously. Holding.observeClaims (on Leases.observeClaims) now brings a claim
+      to the graph on the thread that made it. A Paper source registers its listener when it is made, since Paper
+      fixes an event's listeners when it raises it. To amend in the design records slice: live-data.md:349-358 and
+      engines.md:90.
+      Goal 4 (basic actions and the interval entry, as 580 wrote them; PlayerMessageContainsTextEventEntry deleted).
+      Lead decisions: the engine core FixtureCatalog takes an extension's generated type providers and bindings, so
+      an extension test publishes its own entries over the compiled values, and ChainRun reaches an action from a
+      step that starts on Said; the basic build gains the engine core test dependencies, as 580's had them. The
+      interval entry has no unit test of its own: its handler needs the Paper tick source, so the game requirement
+      that uses it proves it.
+      Goal 5. Decision no-wipe-listener (maintainer, 2026-12-05), replacing the lead decision that gave the bridge a
+      wipe listener: the playtest bridge has no wipe listener and Chains has no wipe. Parked chains are unfinished
+      work (parked-is-unfinished), so an attempt settles only once its whole reaction ran and nothing is left to drop
+      at the next wipe. WipeDropsChains, Chains.wipe, EventHarness.wipe and their ChainsTest and EventRuntimeTest cases
+      are deleted. The design records slice updates any record naming the bridge's wipe listener.
+      Goal 6 (the applied publication over the pool wire). The bridge's ReportsAppliedPublication reports each
+      publication AppliedPublication runs to the Playtest plugin's AppliedPublications, which sends Message.applied to
+      the pool, the latest one once the connection exists. The pool keeps each Paper's latest (reset when the Paper
+      connects again), names it in each Lease (applied) and sends publication_applied to every attempt leased on that
+      Paper; the framework's Attempt holds it as a StateFlow. Lead decision: a push per attempt, so the attempt that
+      wrote content reads its own Paper's engine; the pool routing and the bridge part are proven by the fact
+      requirement in game.
+      Goal 7 (the content fact from the attempt). A requirement names the content it owns
+      (requirement(..., content = listOf(...))); the attempt writes each for its claimed players before the body,
+      expects the fact "content <key> runs for <players>" on its Paper, waits up to a minute until the applied
+      publication equals the one the content's liveness selects now (asked again at each applied change), and reports
+      the fact over the pool wire (PaperAsk.report, which the plugin answers by releasing the expected fact). A body's
+      change() and remove() run the same way before the body goes on; removal always runs, also when the body fails,
+      and a failed removal fails a passing attempt. On the stack the content is a setup (StackContent), written,
+      changed and removed by StackAuthor over the Realm's authoring routes with RemoteSetupEditor, which plans with the
+      artifacts the Realm host committed; xtask's author service mints the owner's member grants of exactly those
+      routes. Lead decisions: the fact is expected only after the write, since its hold limit is one second and the
+      publication is unknown before; SetupApplier gains change and remove but no commit retry, since a change saved
+      meanwhile commits beside the setup (RemoteSetupEditorTest); the remote editor plans on a view store of the
+      reported state, because this Realm answers graph reads only from a store's view.
+      Goal 8 (the handler cost report). The stack's collector writes every metric to telemetry/metrics.jsonl, the
+      stack evidence keeps it, and cargo xtask e2e game reports, per event, the average time of one handler run and
+      how many runs it averages, from the histogram typewriter.event.handler.duration: each engine series counts with
+      its latest cumulative point and the engines add up. The report never gates.
+      Decision settled-view-is-current (2026-12-05): the Realm never serves a settled publication view (empty,
+      current, ready or blocked) judged on a saved state that is not current; until a refresh judges the newer save,
+      the review reads as checking, under one identity while that settled view stays the latest. Query and publish
+      share one check (the preparation was judged on the current saved root, with the current invalidation count and
+      compatible engine inputs). StackAuthor accepts any settled current or empty view read after its commit, no
+      longer a selected publication other than the one before its edit. The panel's watch reads through the query
+      route, so it gets the fix too.
+      Decision hung-in-settle-ticks (maintainer, 2026-12-05): trigger cycles stay legal and count as unfinished work.
+      When a player's work is still not quiet after 20 settle ticks (StepPolicy.SETTLE_TICKS; ticks, never wall
+      clock), WorkLedger.hangUnquiet reports each open work of the attempt's players by name as hung (limit settle on
+      the wire's work_hung), the settle completes and the attempt fails as WorkHung through the existing failure path.
+      The players stay out of the pool until they are quiet: the ledger reports the hang's end only then, since a
+      cycle's parked hops end and begin again all the time, and the pool lets a player back once every hung work it
+      was told about ended. A hang names the hop open when the bound ran out. To amend in the design records slice:
+      events-and-handlers.md:372 and the game-verification README at 162 and 495.
+      Lead decision (2026-12-06, after a design review, replacing the declared expected failure): a cycle hangs only
+      while its content is live, and an attempt removes its content before its end settle, so an end settle never
+      hangs on a cycle in declared content and only the body can see the hang. The body's step awaitQuiet() waits for
+      its players' counted work to go quiet, measured as the end settle measures it (the harness wire's general Paper
+      request quiet, answered through the same StepPolicy settle, without ending the attempt or reading coverage);
+      work still not quiet 20 ticks in fails it with WorkHung naming each open work, taken by the body, so the end
+      settle never fails the attempt with it again. The cycle game requirement expects it with shouldThrow; the hop
+      open at the bound is named chain <hop> while parked and engine task <hop> while it runs, so it accepts either.
+      ExpectedFailure and the requirement's fails parameter are removed. Needs an amend in the design records slice:
+      this note's "the attempt fails as WorkHung" above for a cycle, and the later item trigger-cycle-warning, which
+      says a cycle runs until its settle hangs it.
+      Maintainer decision (2026-12-06): a rejoin's and a restart's window start at the last tick that ended before
+      Paper ran the join, as a probe's starts at the tick before it ran. Paper records that tick at each player's
+      join (StepPolicy.joined) and resume answers the earliest of its players' (StepPolicy.resume); Resumed.tick keeps
+      its field with this meaning, and a restart's answer carries the same tick. Needs an amend in the design records
+      slice: the game verification README at 121 to 124 and 304 to 305.
+      Lead decision (2026-12-06): the client's arrival ticks after a join count from Paper's join tick. A client that
+      left its Paper stamped what arrived before its first step ping from a reset tick, so a join's own message never
+      fell inside its window. At every join, first, rejoin or after a restart, Paper sends the joining client a ping
+      in its own range (StepPolicy.JOIN_BASE, below step pings, above barriers) naming the last tick that ended before
+      the join, ahead of anything a join handler sends on that connection; the client's ArrivalClock dates arrivals
+      from it, takes each step ping's tick whether or not it steps yet, and fails rather than date anything before it.
+      A start resolves its entry from the publication applied when it runs, following the records (live-data 488 to
+      492, events-and-handlers 223, and this record's notes on applied content): Param.Triggered looks the fired
+      resource up in that publication, and a start whose entry it no longer holds runs no handler, never one against
+      the publication it fired in. The game runs had shown a chain started before its content was removed reading a
+      null message from the entry the event still carried.
+      Lead decision (2026-12-06): what Paper sends after step ping N never shows in the client's record of tick N.
+      The client's packet loop stops at a step ping until the client ran that ping's tick (PacketGate, through a
+      redirect of PacketProcessor's queue check); windows keep judging what a record perceived. A reply sent right
+      after a ping had shown a tick early whenever it arrived in the same packet pass as the ping.
+      Lead decision (2026-12-06): every Paper of a game run records its counted work as JSON lines beside its log
+      (logs/<paper>-work.jsonl, from -Dplaytest.work.records): each work's begin (running, scheduled or parked), end,
+      failure and hang under one id, with the tick running then and the last tick that ended, each tick's start and
+      end, and notes for claims, releases, windows, acks, deliveries and applied publications. The Paper plugin has no
+      telemetry spans, so these are structured records from the work ledger, which every counted work, the engine's
+      chains and tasks included, already passes; they show which work spanned which ticks and which work no tick
+      waited for.
+      Maintainer decision (2026-12-06): stimulus work holds ticks. A stimulus is counted work of its players
+      (WorkKind.Stimulus in the loader api, WorkCounter.Kind.STIMULUS in the bridge, PlayerWork.stimulus on the
+      Paper): it holds the next tick as running work does, past the 1 s watchdog, up to its own 10 s limit, after
+      which it is reported hung with work_hung's new limit value stimulus and still never cancelled. The ledger's
+      watchdog now wakes at the earliest due deadline across every counted work, so one long limit never delays
+      another's report. Not built: the rejoin as a stimulus (from joined until the client steps again). The client
+      starts stepping only on a step ping after it joined, and a step ping comes with a tick, so a rejoin that holds
+      every tick until the client steps never ends; it waits for a decision on what the rejoin holds.
+      Amend: game verification README 166 to 176 (a content apply and a rejoin are counted work of their players,
+      a stimulus has its own 10 s limit), 192 to 194 (the rejoin as stimulus work), and the hung limit text at 161
+      to 162 (past 1 s, or 10 s for a stimulus).
+      Lead decision (2026-12-06): a content apply counts from the change notice's arrival. The compiled content
+      delivery begins a named stimulus, content notice, for no subject (every claimed player) as each notice
+      arrives, and ends it once the fetch and apply it led to are done, so the apply is counted from receipt and
+      the work records show that moment.
+      Lead decision (2026-12-07): every expected fact is stimulus work. An expected fact stands in on Paper for a
+      change from outside Paper (PaperAsk.expect), which is a stimulus by the 10 s decision, so it holds its players'
+      ticks up to 10 s before it is reported hung with the limit stimulus. This supersedes the reason given for
+      expecting a content fact only after the write (its one second hold limit): the fact is still expected only after
+      the write, because the publication is unknown before and the hold holds every tick until it is reported. The
+      hold stays work of its own, since between the Realm write and the notice reaching Paper nothing else counts.
+      Found when CI's demo run failed GAME-E2: content that took 1.24 s to go live hung its expected fact.
+      Lead decision (2026-12-07): work that delivers a stimulus counts as that stimulus, carried by coroutine context.
+      A coroutine with DeliversStimulus in its context (loader api, a sibling of WorkSubjects: that one says for whom
+      work counts, this one as what) begins its engine tasks and outbound operations as stimulus work, its children
+      included. Only the owner of a stimulus item sets it, for exactly the block that item spans. A content apply is a
+      stimulus because of what it does, not what woke it: every pass of the compiled content delivery worker (a
+      notice, the 30 s fallback, a replaced session, the fetch after a failed pass) begins a stimulus content apply for
+      no subject before its query, enters its fetch and apply through a dispatch with DeliversStimulus, and ends the
+      apply and the notices it polled when the pass ends. Later: a failed pass ends its notices as ended rather than
+      failed, and its 1 s retry delay is uncounted; the blobs are reloaded before the unchanged check.
+      Work launched on the engine's scope, such as chains, builds its own context, so reactions keep the 1 s limit.
+      The ledger never infers stimulus work from what else is open. Found when CI's GAME-E1, C1 and F1 reported the
+      apply's engine task hung after 1 s.
+      Maintainer decision (2026-12-06): content marks a window start. Each publication the engine applies reaches
+      the pool with the last tick that ended before (the wire's new AppliedPublication { publication; tick; }, on
+      applied, publication_applied and the lease), and content going live is a stimulus: content written before the
+      body starts the first window, and LiveContent.change() and remove() answer the tick the content went live
+      after, like Resumed.tick, so the windows after them, an interval's beats included, count from it.
+      Amend: game verification README 111 to 113 (a stimulus includes content going live), 121 to 124 (the
+      rejoin's mark among the window starts), 303 to 305 (the restart's mark among them), 638 to 639 (a window
+      counts from the last player action, probe call or content step), and the content step docs in Content.kt's
+      WrittenContent, which the attempt's LiveContent now fronts.
+      Lead decision (2026-12-06): a Paper source a content apply opens listens before that apply's counted work ends.
+      PaperEvents.listen registers its Bukkit listener on the calling thread, never through Bukkit's scheduler, which
+      ran it only inside the next tick, after that tick's start: an apply runs on the engine's dispatcher, so a tick
+      source it opened fresh missed its first due tick (the game records showed the first interval tick one tick
+      late whenever no tick source was open before). GAME-E6, on a Paper of its own, proves the next tick's event is
+      seen; it was red in 4 of 4 attempts before the change. It lands with the event requirements of goal 9.
+      Lead decision (2026-12-06): a rejoin holds every tick it does not grant itself. A claimed player's join begins a
+      stimulus, rejoin, which holds every tick, idle ones and neighbours' windows too, until its resume; the pool sends
+      Resume once the client reports JOINED, in the world, instead of READY, and the resume delivery grants the step
+      ping that starts the client stepping and the ticks its chunks need, so the rejoin returns once the client holds
+      them. The client counts its level ready once the join's loading packets arrived (LevelLoadTrackerMixin), without
+      waiting for the chunk it stands in, which Paper sends only inside a tick. The client's loaded world signal so
+      moves to the join tick: a requirement cannot show a gap between a join and a loaded world.
+      Amend: game verification README 121 to 128 (the quit and rejoin paragraph: a rejoin holds every tick until its
+      client is in the world, and returns once it holds its chunks).
+      Design record changes: the harness wire's work_hung gained limit: enum { running; settle; stimulus; }, so a hang names
+      the limit it outlasted (the build agent's call, kept by the lead), and PaperAsk gained quiet, answered quiet.
+      A Paper lost during a settle: the pool sends only PaperLost, never Settled, and a tick bound cannot fire without
+      ticks, so the session completes the attempt's pending settle as failed with the loss (as a lost pool connection
+      fails every settle), also when the loss arrives before the settle is sent; the attempt ends as PaperLost.
+      Proven by PaperLossTest on ScriptedPool, the shared test kit's pool a test scripts message by message (lead
+      approved).
+      The query, a refused publish and the publication watch's first reply all answer from the served view, so an
+      unjudged save never reads as no changes.
+      Lead decision (maintainer, 2026-12-06): one lock order in the Realm's publication coordinator, its own lock
+      first, then the authoring store's. served(), refresh's install of a preparation and publish's freeze read the
+      store inside the coordinator's lock, as refresh already judged findings there; the served view had taken them
+      the other way round and deadlocked the Realm's editor routes in game. The rule stands as a comment at the lock.
+      Goal 9 (the event requirements). EventRequirements holds GAME-E1 to E6, F1, H1 and C1 against content of the
+      basic extension's entries and events (the gameTest source set takes the extension's JAR), each seen red first;
+      GAME-S3 also checks the vacant session names the shared Paper's engine as the one left. The engine Paper module
+      drops its pacing reports setting: every window must hold at the same tick at every pace. chat(text, times)
+      counts a line, so a window bounds an interval's beats from both sides (FactsTest).
+      E5 and F1 open their first window on the content's tick with no probe before it; E5's second window counts three
+      beats and never a fourth from that same start. E6 shows a source an apply opens sees the very next tick.
+      Lead decision (2026-12-06), E3: a requirement proves what the server decided as the player ends up perceiving
+      it, never the client's own guess. Block perception cannot tell a predicted state from a confirmed one, and the
+      server always cancelled the guarded break (traced), so E3's second window adds that the player never sees the
+      leaves come back as oak_leaves, which only a server resend after a predicted break shows; red with the switch
+      that lets the cancelable entry pass, green after.
+      Maintainer decision (2026-12-06): GAME-T1 (a removed reaction sends nothing to the next attempt) and GAME-T2 (the
+      end settle waits for work a body started) are dropped. No current content has work that outlives its removal by
+      more than the gap between two attempts (the client's reset and rejoin, one to two seconds), so neither could go
+      red: T2 stayed green with the end settle off, and T1 with both the drop rule and the end settle off, its one
+      leftover line arriving before the next attempt's join. The settle's bound stays proven by C1 (red with the
+      settle ending at once).
+      Lead decision (2026-12-06): a failed content removal ends the session's run. Leftover content runs on every
+      Paper of the Realm and so corrupts every later attempt. When Attempt.outcome cannot remove a copy it holds it as
+      ContentLeftLive; the attempt fails with GameUnavailable naming the content and why removal failed (so it is not
+      retried), and the session queues no later attempt, each failing with the same report, while the pool and the
+      attempts already running end as usual. Proven by ContentLeftLiveTest on ScriptedPool. A test JVM that dies mid
+      attempt leaves its content too; the next stack start clears it, and today the game suite runs one session, so
+      no later attempt of another session meets it.
+      Lead decision (2026-12-06), E6: every attempt's content runs on every Paper of the Realm, and each interval entry
+      opens a tick source wherever it runs, whoever its book applies to, so a Paper of its own alone did not keep a
+      neighbour's tick source off it (seen: E5's live entry opened one on E6's fresh Paper before E6's apply). E6
+      claims the whole pool, so it starts only once no other attempt runs and no other content is live, and checks
+      that premise at its start: no interval entry but its own is saved in the Realm, else it fails naming each entry
+      and the selected publication (StackAuthor.saved over the Realm's authoring state, which RemoteSetupEditor.state
+      now serves). attemptBook takes the protagonist its book applies to, the attempt's only player by default, so a
+      requirement of several players names the one its body acts with. E6 was red in 4 of 4 attempts with the
+      listener deferred to Bukkit's scheduler again, its premise holding each time; its premise check, made to count
+      E6's own entry, failed naming it and the selected publication.
+      Amend: game verification README, the content paragraph near 184: a failed removal ends the session's run, and
+      content applies to every Paper of the Realm, a Paper of its own too.
+      Maintainer decision (approved 2026-12-05, commit ff82d9989f): the e2e profile's GL library path is
+      TYPEWRITER_GL_LIBRARY_PATH (devenv.nix:90), which the playtest pool puts on LD_LIBRARY_PATH only for game clients
+      and xtask only for the panel desktop window, because the profile's shell wide LD_LIBRARY_PATH (libglvnd) crashed
+      Xvfb.
+      CI fixes (2026-12-07, completing the rejoin decision above). The join tick goes ahead of everything a join sends:
+      the plugin sends it from PlayerConnectionValidateLoginEvent at MONITOR, the earliest hook that knows the player
+      is allowed in and still runs before PrepareSpawnTask places it, so an advancement the placement grants while it
+      fills the inventory (sent before PlayerJoinEvent) no longer reaches the client ahead of its join tick and crashes
+      its strict ArrivalClock; joinedAfter is recorded there. RESTART-4 proves it (a saved diamond regrants Diamonds!
+      from the first tick after a restart); RESTART-1 and RESTART-4 were red in 4 of 4 attempts with the client lost on
+      "Something arrived before Paper sent this client its join tick", green 4 of 4 after.
+      A restart rejoin is a rejoin: the wire gained claim_ahead (attempt, players), which the pool sends a restarted
+      Paper before its players join, so each join is a rejoin that holds every tick until its resume; OwnPaper resumes
+      at JOINED and the step that only made the client ready is gone. The pool's held records (HeldRecords) keep every
+      record a player perceives from its join on the restarted Paper, in order, and send them after the restart's
+      answer; before a lease only each player's latest record waits. RESTART-2 was red (perceived nothing at tick 5,
+      the latest record only) and is green 4 of 4.
+      Lead decision (2026-12-07): a body can wait until no source of an event is open. PaperAsk gained sources_closed
+      (players, event), answered sources_closed (failure); the engine lists its open sources with their keys and its
+      close limit, its demand grace plus one expiry period (OpenSources, bound beside EventRuntime), the bridge's
+      ReportsOpenSources reports each change to the plugin's SourceWaits, which answers once no source of the event is
+      open, holds no tick, and at the limit fails naming each open source and its keys (SourceStillOpen). The grace is
+      never shortened or forced. GAME-E6 claims the whole pool on the shared Paper, waits for no Tick source, then its
+      content change adds the interval entry; its own Paper and its saved entry premise check are gone, the wait being
+      the direct check of what that premise stood for.
+      Lead decision (2026-12-07): a content change may add and remove parts, the way an author adds or deletes an
+      entry. SetupApplier.change deletes each part the changed form drops (the topmost, the realm deleting what it
+      owns), writes each differing field on the parts both keep, and creates each part the changed form adds, linked
+      into its owner's list after the siblings before it; content is still written before the body. E6's first form
+      holds only its message entry, so its interval goes live only with the change after the wait. SetupApplierTest's
+      adding and removing cases were red first ("must have the parts of"). E6 was red in 4 of 4 attempts with the
+      listener deferred to Bukkit's scheduler again (the beat missed its 3 tick window) and is green 4 of 4 after.
+      Amend: game verification README, the arrival ticks bullet (the join tick precedes the placement), the restarts
+      section (claim ahead and every record from the join), the settle step (awaitSourcesClosed), the content bullet
+      (a change creates and deletes parts), and three decision entries dated 2026-12-07.
+    evidence: [HeldRecordsTest, OwnPaperTest restart cases, SourceWaitsTest, OpenSourcesTest, SetupApplierTest adding and removing cases, RESTART-1 to RESTART-4, WorkLedgerTest parked cases, WorkCountingTest parked cases, TickScheduleTest, ClaimAtJoinTest CLAIM-1 to CLAIM-3, SimpleActionEntryTest, SimpleMessageActionEntryTest, RandomTriggerGateEntryTest, WeightedRandomTriggerGateEntryTest, AppliedPublicationsTest, ContentTest, ContentLeftLiveTest, FactsTest chat count cases, SetupApplierTest remove and change cases, RemoteSetupEditorTest, author tests in typewriter-stack, the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm, the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed, handler_costs tests, the_collector_keeps_every_metric_of_the_run_in_the_metrics_file, only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm]
+    later:
+      - id: author-watches-publication
+        what: >
+          StackAuthor should subscribe to the Realm's publication watch route instead of polling the publication view.
+      - id: trigger-cycle-warning
+        what: >
+          Publishing should warn about a trigger cycle with no waiting entry, which never goes quiet while its content
+          is live (a body sees the hang with awaitQuiet(); the end settle removes the content first).
+      - id: loading-screen-counted-tick
+        what: >
+          The playtest client closes its loading screen with a join's loading packets, so a requirement cannot show a
+          gap between a join and a loaded world; a loading screen that closes on a counted tick would let one.
+      - id: end-settle-game-proof
+        what: >
+          An in game proof that the end settle waits lands with the first real action whose work outlives its content,
+          such as a delay or a cinematic; until then no content has work the gap between two attempts does not absorb.
+      - id: sources-follow-audience
+        what: >
+          Design question: should a source open only where a book's audience could match a present player? An interval
+          entry opens a tick source on every Paper whoever its book applies to.
+      - id: reports-pacing-unused
+        what: >
+          build-logic `reports` pacing option has no user: the engine Paper module dropped the only one, and deleting the
+          option touches build-logic, a build system change.
+      - id: hung-names-shared
+        what: >
+          The pool keeps a player's hung work as a set of names (Pool.kt hungEnded), so the end of work the 1 s
+          watchdog hung can let the player back while a settle hang of the same name, such as a trigger cycle, still
+          runs.
+      - id: f1-early-beat-at-5ms
+        what: >
+          GAME-F1 was unsteady once in a full game run (2026-12-07): at 5 ms its window held at tick 1, at 0 and 50 ms
+          at tick 3, though a fresh tick source cannot show the beat before tick 3; the next full run held tick 3 at
+          every pace. Find whether the content's live mark can trail the apply at a slow pace.
+      - id: client-lost-while-readying
+        what: >
+          A client lost while OwnPaper is READYING should fail with the client's own cause instead of waiting 120 s for
+          "did not boot".
+  - id: design-records
+    area: docs/design
+    what: Merge 580's record changes with features/v1 and write every decision above under Design record changes.
+    tests: [cargo xtask check docs]
+    status: done
+
+next: >
+  Every slice is built and merged into feat/event-core, the design records included. Open the topic PR onto
+  features/v1, run the review rounds (at most three fresh delegate rounds publishing with cargo xtask review
+  verdict), and merge only with the maintainer's explicit approval, as a squash merge.

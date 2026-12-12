@@ -1,5 +1,6 @@
 package com.typewritermc.loader.runtime
 
+import com.typewritermc.loader.HostPlugins
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedRuntimeEntrypoint
 import com.typewritermc.loader.api.StagedHostedRuntime
@@ -19,14 +20,18 @@ fun interface HostedRuntimeStager {
 /**
  * Loads the manifest selected hosted entrypoint in a new URL class loader containing only the runtime artifact.
  *
- * The parent supplies shared API types. Staging failure closes the loader with cleanup causes preserved; success
+ * The parent supplies shared API types, then the classes of each Paper plugin a source part loaded here uses, found
+ * through [plugins], so the runtime and the extension code it loads reach the plugins they compiled against while
+ * Typewriter's own plugin declares none. Staging failure closes the loader with cleanup causes preserved; success
  * must be released through [LoadedHostedRuntime].
  */
 class HostedRuntimeLoader(
     private val parentClassLoader: ClassLoader = HostedRuntimeEntrypoint::class.java.classLoader,
+    private val plugins: HostPlugins = HostPlugins.None,
 ) : HostedRuntimeStager {
     override suspend fun stage(context: HostedDeploymentContext): LoadedHostedRuntime {
         val runtimeManifest = context.artifacts.runtimeArtifact.manifest
+        val parent = plugins.bridge(parentClassLoader, context.identity.placement, context.artifacts.extensions)
         val classLoader =
             URLClassLoader(
                 arrayOf(
@@ -34,7 +39,7 @@ class HostedRuntimeLoader(
                         .toUri()
                         .toURL(),
                 ),
-                parentClassLoader,
+                parent,
             )
         try {
             val entrypointClass =

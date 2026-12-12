@@ -3,6 +3,7 @@ package com.typewritermc.loader.api.work.testing
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkObserver
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.loader.api.work.WorkSubject
@@ -17,6 +18,7 @@ sealed interface WorkEvent {
     data class Began(
         override val name: String,
         val subjects: Set<WorkSubject>?,
+        val kind: WorkKind = WorkKind.Running,
     ) : WorkEvent
 
     data class Ended(
@@ -55,7 +57,7 @@ class RecordedWork {
             object : WorkObserver {
                 override fun began(item: WorkItem) {
                     synchronized(recorded) { began += item.runtime }
-                    record(WorkEvent.Began(item.name, item.subjects))
+                    record(WorkEvent.Began(item.name, item.subjects, item.kind))
                 }
 
                 override fun ended(

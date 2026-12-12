@@ -1,5 +1,6 @@
 package com.typewritermc.services.libs.communicator.kv
 
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
 /**
@@ -62,6 +63,44 @@ interface KeyValueBucket {
 
     /** The keys with a live entry matching [filter], a subject pattern such as `minecraft.<uuid>.*`. */
     suspend fun keys(filter: String): KeyValueKeys
+
+    /**
+     * Follows the keys matching [filter], a subject pattern such as `minecraft.<uuid>.*` or `>`. The changes start with
+     * the latest state of every matching key, an expiry whose marker the bucket still keeps included, then
+     * [KeyValueChange.Caught], then every later write and expiry in the bucket's order.
+     */
+    suspend fun watch(filter: String): KeyValueWatch
+}
+
+/** The outcome of starting a watch. */
+sealed interface KeyValueWatch {
+    /** The watch runs; [changes] ends when the connection breaks, and the watcher watches again. */
+    data class Watching(
+        val changes: Flow<KeyValueChange>,
+    ) : KeyValueWatch
+
+    data class Failed(
+        val cause: Throwable,
+    ) : KeyValueWatch
+}
+
+/** One change a watch sees. */
+sealed interface KeyValueChange {
+    /** [entry] was written. */
+    data class Put(
+        val entry: KeyValueEntry,
+    ) : KeyValueChange
+
+    /**
+     * [key]'s time to live ran out, and its live entry is gone. This interface neither deletes nor purges, so the
+     * bucket's expiry marker is the only removal a watch reports.
+     */
+    data class Expired(
+        val key: String,
+    ) : KeyValueChange
+
+    /** Every matching key's state as of the watch's start came before this; what follows happened later. */
+    data object Caught : KeyValueChange
 }
 
 /** One live entry of a bucket. */
@@ -107,4 +146,21 @@ sealed interface KeyValueKeys {
     data class Failed(
         val cause: Throwable,
     ) : KeyValueKeys
+}
+
+/**
+ * Whether [key] matches the key filter [filter], a subject pattern whose `*` stands for one token and whose `>` stands
+ * for one or more trailing tokens, as the broker matches keys.
+ */
+fun keyMatches(
+    filter: String,
+    key: String,
+): Boolean {
+    val pattern = filter.split('.')
+    val tokens = key.split('.')
+    pattern.forEachIndexed { index, part ->
+        if (part == ">") return tokens.size > index
+        if (index >= tokens.size || (part != "*" && part != tokens[index])) return false
+    }
+    return pattern.size == tokens.size
 }

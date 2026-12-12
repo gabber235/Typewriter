@@ -9,6 +9,8 @@ plugins {
     id("com.typewritermc.imprint")
     id("xyz.jpenilla.run-paper")
     id("com.typewritermc.game-test")
+    id("com.typewritermc.paper-api")
+    `java-library`
     `java-test-fixtures`
 }
 
@@ -51,22 +53,10 @@ val stagePaperArtifacts =
         }
     }
 
-// The module targets Java 21 and runs on Paper's Java 25. Paper publishes its API for Java 25 only, so compilation
-// asks for libraries that run on Java 25; every other library on the classpath runs on 21 and so on 25 as well. The
-// game requirements compile against the module's classes, Paper's API among them.
-listOf("compileClasspath", "gameTestCompileClasspath").forEach { classpath ->
-    configurations.named(classpath) {
-        attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-}
-
-repositories {
-    maven("https://repo.papermc.io/repository/maven-public/")
-}
-
 dependencies {
-    // Paper and the loader plugin are present wherever a Paper engine runs; the engine reaches Paper through them.
-    compileOnly(libs.paper.api)
+    // Paper and the loader plugin are present wherever a Paper engine runs; the engine reaches Paper through them, and
+    // every extension's Paper part compiles against the same Paper API through this engine.
+    compileOnlyApi(libs.paper.api)
     compileOnly(project(":loader-paper"))
     imprintEngineCore(project(":engine-core"))
     imprintHostApi(project(":loader-api"))
@@ -74,11 +64,24 @@ dependencies {
     loaderPlugin(project(":loader-distribution"))
     playtestTypewriterPlugin(project(":playtest-typewriter", "playtestTypewriterPlugin"))
     "gameTestImplementation"(project(":playtest"))
+    // The back to back requirements, which run two bodies on the same players.
+    "gameTestImplementation"(testFixtures(project(":playtest")))
+    // The event requirements write content of the basic extension's entries and events: its JAR, since its classes live
+    // in its source parts rather than in main.
+    "gameTestImplementation"(project(":basic-extension")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
     // The stack observer the game requirements read the topology and the sessions bucket through.
     testFixturesImplementation(project(":messaging"))
     testFixturesImplementation(project(":protocol-transport"))
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
+    // The stack author plans setups with the Realm's own planner and declares the content a requirement owns.
+    testFixturesApi(testFixtures(project(":realm")))
+    // It reads the artifacts the stack's Realm host committed, so its planner loads exactly what that Realm loads.
+    testFixturesImplementation(project(":loader-core"))
+    testFixturesImplementation("com.typewritermc:imprint-archive")
+    testFixturesApi(project(":playtest"))
 }
 
 // Every game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
@@ -94,12 +97,8 @@ gamePaper {
         }
     }
     keptPerSlot.add("plugins/Typewriter/state")
-}
-
-// The engine still waits on session writes no tick waits for, so a window that holds at another
-// tick at another pace is reported, not blocking, until the engine holds ticks for that work.
-gameRequirements {
-    pacing.set("reports")
+    // Reports the publication the engine applies.
+    typewriterExtensions.from(project(":playtest-bridge"))
 }
 
 runPaper {

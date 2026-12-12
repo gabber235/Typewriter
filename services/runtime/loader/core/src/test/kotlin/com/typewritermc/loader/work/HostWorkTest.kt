@@ -1,5 +1,7 @@
 package com.typewritermc.loader.work
 
+import com.typewritermc.loader.api.work.DeliversStimulus
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
@@ -115,6 +117,18 @@ val HostWorkTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fals
         requests.map { it::class } shouldContainExactly
             listOf(WorkEvent.Began::class, WorkEvent.Ended::class, WorkEvent.Began::class, WorkEvent.Failed::class)
         (requests.first() as WorkEvent.Began).subjects shouldBe null
+        recorded.work.count shouldBe 0
+    }
+
+    test("an outbound operation of a coroutine that delivers a stimulus counts as that stimulus") {
+        val recorded = RecordedWork()
+        val transport = FakeMessageTransport()
+        val access = ReconnectingSharedArtifactAccess(REALM, MutableStateFlow(hostedConnection(transport).session(recorded.runtime)))
+        transport.answerMetadata()
+
+        withContext(DeliversStimulus) { access.metadata(BLOB.digest) } shouldBe BlobResult.Success(BLOB)
+
+        recorded.eventsOf("request").filterIsInstance<WorkEvent.Began>().map { it.kind } shouldContainExactly listOf(WorkKind.Stimulus)
         recorded.work.count shouldBe 0
     }
 

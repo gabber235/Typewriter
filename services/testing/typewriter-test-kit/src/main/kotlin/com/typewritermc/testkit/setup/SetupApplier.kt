@@ -2,6 +2,7 @@
 
 package com.typewritermc.testkit.setup
 
+import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.SubmissionKey
@@ -87,37 +88,95 @@ class SetupRejected(
 class SetupApplier(
     private val editor: SetupEditor,
 ) {
-    suspend fun apply(setup: Setup<*>) {
+    suspend fun apply(setup: Setup<*>) =
+        commit(setup, "setup") {
+            // Keeps the siblings of one owner list in builder order.
+            val lastItem = mutableMapOf<Pair<ResourceId, ValuePath>, ItemId>()
+            for (part in setup.parts) {
+                val owner = ownerOf(part)
+                create(part.id, record(part))
+                val slot = owner to part.list
+                lastItem[slot] = insert(boundCollectionPath(ValueLocation.of(owner, part.list)), lastItem[slot], ownerLink(part))
+            }
+        }
+
+    /**
+     * Changes what [from] created into what [to] describes, the way an author edits, in one edit and one commit: each
+     * part [to] drops is deleted with the parts it owns, on each part both keep every field whose value differs is
+     * written, and each part [to] adds is created and linked into its owner's list after the siblings [to] puts before
+     * it.
+     */
+    suspend fun change(
+        from: Setup<*>,
+        to: Setup<*>,
+    ) {
+        val before = from.parts.associateBy { it.id }
+        val after = to.parts.associateBy { it.id }
+        commit(to, "change") {
+            // Deleting a part deletes the parts it owns, so only the topmost dropped parts are deleted.
+            from.parts
+                .filter { it.id !in after }
+                .filter { (it.owner as? SetupOwner.Part)?.id?.let { owner -> owner in before && owner !in after } != true }
+                .forEach { delete(it.id) }
+            to.parts.forEach { part ->
+                val was = before[part.id]
+                if (was == null) {
+                    create(part.id, record(part))
+                    val owner = ownerOf(part)
+                    val siblings = to.parts.takeWhile { it !== part }.count { ownerOf(it) == owner && it.list == part.list }
+                    val list = boundCollectionPath(ValueLocation.of(owner, part.list))
+                    insert(list, members(list).getOrNull(siblings - 1), ownerLink(part))
+                } else {
+                    val fields = record(was).fields.associateBy { it.name }
+                    record(part).fields.filter { it != fields[it.name] }.forEach { field ->
+                        val written = checkedSet(ValueLocation.of(part.id, ValuePath.root.field(field.name)), field.value)
+                        if (written is CheckedWriteResult.Rejected) throw EditRefused(written.problems)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes what [setup] created, the way an author deletes content: each part a section owns is deleted, and the
+     * realm deletes the parts those own with them.
+     */
+    suspend fun remove(setup: Setup<*>) =
+        commit(setup, "remove") {
+            setup.parts.filter { it.owner is SetupOwner.Section }.forEach { delete(it.id) }
+        }
+
+    /** Writes [write] for [setup] in one edit and commits it as one save attempt of [kind]. */
+    private suspend fun commit(
+        setup: Setup<*>,
+        kind: String,
+        write: suspend SetupEdit.() -> Unit,
+    ) {
         val edit =
             try {
-                editor.edit("setup:${setup.name.value}") {
-                    // Keeps the siblings of one owner list in builder order.
-                    val lastItem = mutableMapOf<Pair<ResourceId, ValuePath>, ItemId>()
-                    for (part in setup.parts) {
-                        val owner =
-                            when (val owner = part.owner) {
-                                is SetupOwner.Part -> {
-                                    owner.id
-                                }
-
-                                is SetupOwner.Section -> {
-                                    sectionId(owner.definition)
-                                        ?: error("The realm has no ${owner.type.simpleName}; is its extension loaded?")
-                                }
-                            }
-                        create(part.id, record(part))
-                        val slot = owner to part.list
-                        lastItem[slot] = insert(boundCollectionPath(ValueLocation.of(owner, part.list)), lastItem[slot], ownerLink(part))
-                    }
+                editor.edit("$kind:${setup.name.value}") {
+                    write()
                     finish()
                 }
             } catch (refused: EditRefused) {
                 throw SetupRejected(setup.name, setup.describe(refused.problems), refused)
             }
-        val response = editor.commit(edit, SubmissionKey("setup:${UUID.randomUUID()}"))
+        val response = editor.commit(edit, SubmissionKey("$kind:${UUID.randomUUID()}"))
         if (response !is CommitPreparedEditResponse.CommittedWrapper) throw SetupRejected(setup.name, setup.describe(response))
     }
 }
+
+/** The resource whose list holds [part]: the part that owns it, or the realm's section of its kind. */
+private fun SetupEdit.ownerOf(part: SetupPart): ResourceId =
+    when (val owner = part.owner) {
+        is SetupOwner.Part -> {
+            owner.id
+        }
+
+        is SetupOwner.Section -> {
+            sectionId(owner.definition) ?: error("The realm has no ${owner.type.simpleName}; is its extension loaded?")
+        }
+    }
 
 /** The record an author's create would carry for [part], with its owner link left for the insert to fill. */
 private fun SetupEdit.record(part: SetupPart): AuthoringRecord {

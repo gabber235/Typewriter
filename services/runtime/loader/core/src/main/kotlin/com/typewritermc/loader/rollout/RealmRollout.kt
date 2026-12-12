@@ -5,6 +5,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.HostedArtifactManifest
 import com.typewritermc.imprint.ImprintManifest
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.artifact.DeploymentArtifact
 import com.typewritermc.loader.artifactSpan
@@ -15,6 +16,7 @@ import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.loader.deployment.HostDeploymentProjection
 import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.ResolutionResult
+import com.typewritermc.loader.deployment.engineCoverage
 import com.typewritermc.loader.deployment.projectFor
 import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
@@ -26,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import skirout.service.v1.rollout.ActiveParticipant
 import skirout.service.v1.rollout.ApplyRolloutCommandRequest
@@ -136,6 +139,9 @@ data class RolloutTimings(
  * Commands to different members run concurrently and one member never waits for another's command. Pass failures are
  * recorded and the next pass starts over from fresh observations.
  *
+ * Each pass also reports into [coverage] which entry types the present members run in the target, so the Realm learns
+ * when no engine runs an entry type and what it needs.
+ *
  * The rollout orders membership, commands, deployment contents and the Realm's records, so it holds each of those parts.
  */
 @Suppress("LongParameterList")
@@ -149,6 +155,7 @@ class RealmRollout(
     private val timings: RolloutTimings = RolloutTimings(),
     private val telemetry: ServiceTelemetry? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val coverage: MutableStateFlow<EngineCoverage> = MutableStateFlow(EngineCoverage.UNKNOWN),
 ) {
     private var target: RealmTarget? = null
     private var commitOpen = false
@@ -179,6 +186,7 @@ class RealmRollout(
         val selection = presences.deploymentSelectionOrNull()
         val target = selection?.let { targetFor(it) }
         if (selection == null || target == null) return forgetAll()
+        cover(target, selection)
         val eligible = admit(presences, selection, target)
         val statuses = messenger.statuses(QueryParticipantStatusRequest(attempt = target.attempt), eligible, timings.request)
         members.forEach { (host, member) -> member.observe(statuses[host]?.takeIf { host in eligible }) }
@@ -228,6 +236,19 @@ class RealmRollout(
             }
         eligible.forEach { (host, basis) -> if (host !in members) members[host] = join(target, selection, host, basis) }
         return eligible.keys
+    }
+
+    /**
+     * Reports which entry types the present members run in [target]: the hosts of [selection], each with the plugins it
+     * reports. Without the target's manifests the last coverage stands, since nothing newer is known.
+     */
+    private fun cover(
+        target: RealmTarget,
+        selection: RealmDeploymentSelection,
+    ) {
+        val deployment = target.deployment ?: return
+        val manifests = deployment.manifests ?: return
+        coverage.value = deployment.snapshot.engineCoverage(selection, manifests)
     }
 
     /** Commits or reverts [candidate] when its members decide it, and reports whether it did. */

@@ -5,6 +5,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
+import com.typewritermc.services.libs.communicator.kv.LeaseChange
 import com.typewritermc.services.libs.communicator.kv.LeaseCodec
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
@@ -12,9 +13,14 @@ import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.kv.LeaseStore
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
+import com.typewritermc.services.libs.communicator.kv.follow
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import java.time.Clock
@@ -43,7 +49,7 @@ class VirtualLeases(
     val telemetry = TelemetryTestHarness.create()
 
     /** Creates the bucket holders lease their keys in, as its owner does; until then every holder finds it missing. */
-    suspend fun createBucket() = store.createBucket(KeyValueBucketDeclaration(BUCKET, markerTtl = 1.seconds))
+    suspend fun createBucket() = store.createBucket(KeyValueBucketDeclaration(BUCKET, MARKER_TTL))
 
     /** Starts holder [id] with its own way to the store, its clock [ahead] of the store's. */
     suspend fun holder(
@@ -62,7 +68,13 @@ class VirtualLeases(
                 clock = clock,
                 openTelemetry = telemetry.openTelemetry,
             )
-        return LeaseHolder(id, leases, buckets, recording, clock)
+        return LeaseHolder(id, leases, buckets, recording, clock, store.scope)
+    }
+
+    /** Starts a reader of the bucket, holding no key, with its own way to the store. */
+    suspend fun reader(): LeaseReader {
+        val buckets = store.connect()
+        return LeaseReader(LeaseStore(MutableStateFlow(buckets), BUCKET, TextLeaseCodec), buckets, store.scope, timings)
     }
 
     /** The live entry of [key], or null when there is none or no holder could read it. */
@@ -81,6 +93,9 @@ class VirtualLeases(
 
         /** The bucket holders lease their keys in. */
         const val BUCKET: String = "leases"
+
+        /** How long an expired key of the bucket leaves its marker. */
+        val MARKER_TTL: Duration = 1.seconds
     }
 }
 
@@ -94,6 +109,7 @@ class LeaseHolder(
     val buckets: ScriptedBuckets,
     private val recording: ContextRecordingBuckets<CoroutineName>,
     private val clock: Clock,
+    private val scope: CoroutineScope,
 ) {
     /** Every create and update this holder made so far, with the name of the coroutine that made it. */
     val writes: List<ContextWrite<CoroutineName>> get() = recording.writes
@@ -113,14 +129,58 @@ class LeaseHolder(
 
     /** The holder stops as a crash would: no further write. */
     fun crash() = leases.close()
+
+    /** Follows the keys under [filters] through this holder's leases, so what it follows also tells its claims. */
+    fun follow(vararg filters: String): Following = following(scope, filters.toSet()) { leases.follow(it) }
 }
 
-/** A lease entry as text, `held|holder|claimed|value` or `vacant|value`; anything else reads as no entry. */
+/** A reader of a [VirtualLeases] bucket that holds no key; [buckets] is its way to the store. */
+class LeaseReader(
+    private val store: LeaseStore<String, String>,
+    val buckets: ScriptedBuckets,
+    private val scope: CoroutineScope,
+    private val timings: LeaseTimings,
+) {
+    /** Follows the keys under [filters]. */
+    fun follow(vararg filters: String): Following = following(scope, filters.toSet()) { store.follow(it, timings.retry) }
+}
+
+/**
+ * A follow a test started: [filters] is what it follows now, and the test changes it; [changes] is everything it
+ * reported so far.
+ */
+class Following internal constructor(
+    val filters: MutableStateFlow<Set<String>>,
+    private val recorded: MutableList<LeaseChange<String, String>>,
+    private val job: Job,
+) {
+    /** Every change reported so far, in order. */
+    val changes: List<LeaseChange<String, String>> get() = synchronized(recorded) { recorded.toList() }
+
+    /** The changes reported after the first [count]. */
+    fun since(count: Int): List<LeaseChange<String, String>> = changes.drop(count)
+
+    /** Stops following. */
+    fun stop() = job.cancel()
+}
+
+private fun following(
+    scope: CoroutineScope,
+    initial: Set<String>,
+    follow: (Flow<Set<String>>) -> Flow<LeaseChange<String, String>>,
+): Following {
+    val filters = MutableStateFlow(initial)
+    val recorded = mutableListOf<LeaseChange<String, String>>()
+    val job = scope.launch { follow(filters).collect { synchronized(recorded) { recorded += it } } }
+    return Following(filters, recorded, job)
+}
+
+/** A lease entry as text, `held|holder|claimed|value` or `vacant|last holder|value`; anything else reads as no entry. */
 object TextLeaseCodec : LeaseCodec<String, String> {
     override fun encode(entry: LeaseEntry<String, String>): ByteArray =
         when (val state = entry.state) {
             is LeaseState.Held -> "held|${state.holder}|${state.claimed}|${entry.value}"
-            LeaseState.Vacant -> "vacant|${entry.value}"
+            is LeaseState.Vacant -> "vacant|${state.last}|${entry.value}"
         }.encodeToByteArray()
 
     override fun decode(bytes: ByteArray): LeaseEntry<String, String>? {
@@ -131,8 +191,8 @@ object TextLeaseCodec : LeaseCodec<String, String> {
                 LeaseEntry(LeaseState.Held(parts[1], claimed), parts[3])
             }
 
-            parts.size == 2 && parts[0] == "vacant" -> {
-                LeaseEntry(LeaseState.Vacant, parts[1])
+            parts.size == 3 && parts[0] == "vacant" -> {
+                LeaseEntry(LeaseState.Vacant(parts[1]), parts[2])
             }
 
             else -> {

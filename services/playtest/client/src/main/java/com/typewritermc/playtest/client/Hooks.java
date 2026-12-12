@@ -75,8 +75,14 @@ public final class Hooks {
         Stepper.wake();
     }
 
+    /** Whether the client's packet loop stops here: the packets still queued belong to a tick it has not run yet. */
+    public static boolean packetsHeld() {
+        return Stepper.packetsHeld();
+    }
+
     public static void ping(int id) {
         if (id >= Stepper.STEP_BASE) Stepper.onStepPing(id - Stepper.STEP_BASE);
+        else if (id >= Stepper.JOIN_BASE) Stepper.onJoinTick(id - Stepper.JOIN_BASE - 1);
         else PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(
                 MustNameArguments.INSTANCE, PlaytestClient.player(), PlayerEvent.Happened.Companion.createBarrierSeen(MustNameArguments.INSTANCE, id), null)));
     }

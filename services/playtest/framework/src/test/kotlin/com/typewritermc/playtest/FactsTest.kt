@@ -15,6 +15,18 @@ import java.util.UUID
 val FactsTest by testSuite {
     val before = Stimulus(100, perception(100).copy(camera = camera(y = 101.62)))
 
+    test("a chat fact with a count passes once that many lines holding its text arrived after the stimulus") {
+        val beats =
+            perception(110).copy(
+                texts = listOf(text("chat", "Beat")),
+                chat = listOf(chatLine(99, "Beat"), chatLine(101, "Beat"), chatLine(105, "Beat")),
+            )
+
+        chat("Beat", times = 2).shownIn(beats, before) shouldBe true
+        chat("Beat", times = 3).shownIn(beats, before) shouldBe false
+        chat("Beat", times = 3).description shouldBe "chat \"Beat\" 3 times"
+    }
+
     test("suggestions pass only when the list shows exactly those names in that order") {
         val shown =
             perception(

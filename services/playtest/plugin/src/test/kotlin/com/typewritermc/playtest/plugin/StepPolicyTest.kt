@@ -127,6 +127,62 @@ val StepPolicyTest by testSuite {
         granted shouldBe 2
     }
 
+    test("a join's tick ping names the last tick that ended before the join, apart from step pings and barriers") {
+        val policy = stepPolicy({})
+        policy.tickEnded(-1)
+        val first = policy.joined(claimed)
+        policy.tickEnded(519)
+
+        val ping = policy.joined(free)
+
+        first shouldBe StepPolicy.JOIN_BASE
+        ping shouldBe StepPolicy.JOIN_BASE + 520
+        (ping < StepPolicy.STEP_BASE) shouldBe true
+    }
+
+    test("a claimed player's join holds every tick, idle ones too, until its resume, whose delivery grants the ticks") {
+        var granted = 0
+        var now = 0L
+        val work = WorkLedger(ManualWatch())
+        val policy = stepPolicy({ granted++ }, clock = { now }, work = work)
+        policy.claim(listOf(claimed))
+        policy.tickEnded(10)
+        work.tickEnded(10)
+
+        policy.joined(claimed)
+        policy.joined(free)
+        now += 5_000_000_000L
+        policy.run()
+        val whileJoining = granted
+        policy.resume(listOf(claimed)) {}
+        policy.run()
+
+        whileJoining shouldBe 0
+        granted shouldBe 1
+        work.open() shouldBe listOf()
+    }
+
+    test("a resume counts from the last tick that ended before its first player joined, not from when the delivery ended") {
+        val back = mutableListOf<Int>()
+        val policy = stepPolicy({})
+        policy.claim(listOf(claimed, free))
+        policy.tickEnded(10)
+        policy.joined(claimed)
+        policy.tickEnded(11)
+        policy.joined(free)
+        policy.resume(listOf(claimed, free)) { tick -> back += tick }
+
+        for (tick in 12..13) {
+            policy.run()
+            policy.tickEnded(tick)
+            policy.acked(claimed, tick, false)
+            policy.acked(free, tick, false)
+        }
+        policy.run()
+
+        back shouldBe listOf(10)
+    }
+
     test("a window reading state between its ticks lets no tick run on its Paper, idle or for another window, until it stops") {
         var granted = 0
         val policy = stepPolicy({ granted++ })
@@ -185,5 +241,41 @@ val StepPolicyTest by testSuite {
         policy.release(listOf(claimed))
         policy.run()
         granted shouldBe 1
+    }
+
+    test("a settle whose players are still not quiet 20 ticks in reports their open work hung and completes") {
+        val paper = InstantTicks(from = 10)
+        paper.policy.claim(listOf(claimed))
+        var hop = paper.work.park(setOf(claimed), "chain loop")
+        var settled = false
+
+        paper.policy.settle(listOf(claimed)) { settled = true }
+        // A trigger cycle with no wait: each hop parks the next before it ends.
+        while (!settled && paper.tick < 100) {
+            val next = paper.work.park(setOf(claimed), "chain loop")
+            hop.end()
+            hop = next
+            paper.policy.run()
+        }
+
+        paper.tick shouldBe 30
+        // The hop still open when the settle ran out is the one parked after the 20th tick.
+        paper.hung shouldBe listOf(WorkLedger.Hung(setOf(claimed), "chain loop", 30, WorkLedger.Limit.SETTLE))
+    }
+
+    test("a settle whose players turn quiet within 20 ticks completes with nothing hung") {
+        val paper = InstantTicks(from = 10)
+        paper.policy.claim(listOf(claimed))
+        val chain = paper.work.park(setOf(claimed), "chain wait")
+        var settled = false
+
+        paper.policy.settle(listOf(claimed)) { settled = true }
+        while (!settled && paper.tick < 100) {
+            if (paper.tick == 29) chain.end()
+            paper.policy.run()
+        }
+
+        paper.tick shouldBe 29
+        paper.hung shouldBe emptyList()
     }
 }

@@ -165,11 +165,34 @@ impl Tree {
         Ok(Leaf(dir))
     }
 
-    /// Adds Gradle's build and test run and every stack service to the parts of the run file at
-    /// `file`, each with its limit, the most memory it took and whether the kernel killed it for
-    /// memory. The build has no limit of its own: it ends before the game starts.
-    pub fn record(&self, file: &Path) -> Result<()> {
-        let mut run = results::read(file)?;
+    /// Ends the run `run_id` whatever `outcome` it had, on every exit path: adds its parts to the
+    /// run file at `file` when the run wrote one, and names each part the kernel killed for memory
+    /// in a failed outcome, so a run cut short by a killed part says why. A file another run left
+    /// keeps its own parts. Peaks are reported, never part of the verdict: parts that cannot be
+    /// read or added leave the outcome as it is.
+    pub fn finish<T>(&self, file: &Path, run_id: &str, outcome: Result<T>) -> Result<T> {
+        let parts = match self.parts() {
+            Ok(parts) => parts,
+            Err(error) => {
+                eprintln!("cannot read the stack's and Gradle's memory: {error:#}");
+                return outcome;
+            }
+        };
+        if file.exists()
+            && let Err(error) = record(file, run_id, &parts)
+        {
+            eprintln!("cannot add the stack's and Gradle's peaks to the run file: {error:#}");
+        }
+        outcome.map_err(|error| match killed(&parts) {
+            Some(killed) => error.context(killed),
+            None => error,
+        })
+    }
+
+    /// Gradle's build and test run and every stack service, each with its limit, the most memory it
+    /// took and whether the kernel killed it for memory. The build has no limit of its own: it ends
+    /// before the game starts.
+    fn parts(&self) -> Result<Vec<Part>> {
         let mut measured = Vec::new();
         for gradle in Gradle::ALL {
             let leaf = self.gradle(gradle);
@@ -190,6 +213,7 @@ impl Tree {
         }
         services.sort_by(|a, b| a.0.cmp(&b.0));
         measured.extend(services);
+        let mut parts = Vec::new();
         for (name, kind, leaf, limit_bytes) in measured {
             let end = match leaf.kill()? {
                 Some(kill) => PartEnd::Lost(Box::new(PartLoss {
@@ -198,7 +222,7 @@ impl Tree {
                 })),
                 None => PartEnd::RanToEnd,
             };
-            run.parts.push(Part {
+            parts.push(Part {
                 name,
                 kind,
                 end,
@@ -207,7 +231,7 @@ impl Tree {
                 ..Part::default()
             });
         }
-        results::write(&run, file)
+        Ok(parts)
     }
 
     /// Removes the tree once its processes are gone; a cgroup that still holds any stays.
@@ -239,6 +263,44 @@ pub fn require_enforced(required: bool, enforced: bool) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// Adds `parts` to the run file at `file` when it holds the run `run_id`.
+fn record(file: &Path, run_id: &str, parts: &[Part]) -> Result<()> {
+    let mut run = results::read(file)?;
+    if run.run_id != run_id {
+        return Ok(());
+    }
+    run.parts.extend_from_slice(parts);
+    results::write(&run, file)
+}
+
+/// Each of `parts` the kernel killed for memory, with why and how much it took, as one sentence;
+/// `None` when it killed none.
+fn killed(parts: &[Part]) -> Option<String> {
+    let killed: Vec<String> = parts
+        .iter()
+        .filter_map(|part| match &part.end {
+            PartEnd::Lost(loss) if matches!(loss.cause, LossCause::KilledForMemory(_)) => {
+                let peak = part.peak_bytes.map_or_else(
+                    || "an unknown peak".to_owned(),
+                    |peak| format!("{} MiB", peak / MIB as i64),
+                );
+                let limit = match part.limit_bytes {
+                    0 => "no limit of its own".to_owned(),
+                    limit => format!("its {} MiB limit", limit / MIB as i64),
+                };
+                Some(format!(
+                    "{}: {} (it took {peak} with {limit})",
+                    part.name,
+                    results::loss_cause(&loss.cause),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    (!killed.is_empty())
+        .then(|| format!("the kernel killed parts for memory: {}", killed.join("; ")))
 }
 
 /// One part's leaf.
@@ -585,7 +647,7 @@ mod tests {
         let file = root.path().join("test_run.json");
         results::write(&TestRun::default(), &file).unwrap();
 
-        tree.record(&file).unwrap();
+        tree.finish(&file, "", Ok(())).unwrap();
 
         let parts: Vec<_> = results::read(&file)
             .unwrap()
@@ -638,5 +700,67 @@ mod tests {
                 ),
             ]
         );
+    }
+    #[test]
+    fn an_aborted_run_still_records_its_parts_and_names_the_part_the_kernel_killed_for_memory() {
+        let root = delegated_cgroup();
+        let tree = Tree::create(root.path(), "7", MACHINE, STACK).unwrap();
+        tree.stack_service("broker", 64 * MIB).unwrap();
+        tree.stack_service("realm", 1_330 * MIB).unwrap();
+        let run = root.path().join("run-7");
+        fs::write(run.join("stack/broker/memory.peak"), "67108864\n").unwrap();
+        fs::write(
+            run.join("stack/broker/memory.events"),
+            "low 0\nhigh 0\nmax 9\noom 1\noom_kill 1\noom_group_kill 1\n",
+        )
+        .unwrap();
+        let file = root.path().join("test_run.json");
+        let written = TestRun {
+            run_id: "run-1".to_owned(),
+            ..TestRun::default()
+        };
+        results::write(&written, &file).unwrap();
+        let aborted: Result<()> = Err(anyhow::anyhow!(
+            "stack service broker exited with signal: 9 (SIGKILL)"
+        ));
+
+        let error = format!("{:#}", tree.finish(&file, "run-1", aborted).unwrap_err());
+
+        assert!(error.contains("signal: 9"), "{error}");
+        assert!(
+            error.contains("broker") && error.contains("all the memory its cgroup allows"),
+            "{error}"
+        );
+        let broker = results::read(&file)
+            .unwrap()
+            .parts
+            .into_iter()
+            .find(|part| part.name == "broker")
+            .expect("the aborted run's file lists the broker");
+        assert_eq!(broker.peak_bytes, Some(67_108_864));
+        assert_eq!(
+            broker.end,
+            PartEnd::Lost(Box::new(PartLoss {
+                cause: LossCause::KilledForMemory(Box::new(MemoryKill::OwnLimit)),
+                ..PartLoss::default()
+            }))
+        );
+    }
+
+    #[test]
+    fn a_run_file_another_run_left_gets_none_of_this_run_s_parts() {
+        let root = delegated_cgroup();
+        let tree = Tree::create(root.path(), "7", MACHINE, STACK).unwrap();
+        tree.stack_service("broker", 64 * MIB).unwrap();
+        let file = root.path().join("test_run.json");
+        let left = TestRun {
+            run_id: "run-0".to_owned(),
+            ..TestRun::default()
+        };
+        results::write(&left, &file).unwrap();
+
+        tree.finish(&file, "run-1", Ok(())).unwrap();
+
+        assert!(results::read(&file).unwrap().parts.is_empty());
     }
 }

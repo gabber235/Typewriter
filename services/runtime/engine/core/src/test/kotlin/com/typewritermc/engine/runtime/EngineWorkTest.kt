@@ -1,5 +1,7 @@
 package com.typewritermc.engine.runtime
 
+import com.typewritermc.loader.api.work.DeliversStimulus
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.loader.api.work.testing.RecordedWork
 import com.typewritermc.loader.api.work.testing.WorkEvent
@@ -65,5 +67,17 @@ val EngineWorkTest by testSuite {
 
         recorded.eventsOf("engine task narrowed").map { it::class } shouldContainExactly
             listOf(WorkEvent.Began::class, WorkEvent.Ended::class)
+    }
+
+    test("a task of a coroutine that delivers a stimulus counts as that stimulus") {
+        val recorded = RecordedWork()
+        val scope = engineScope(recorded.runtime, OpenTelemetry.noop().serviceTelemetry("engine test"))
+
+        scope.launch(DeliversStimulus + CoroutineName("apply")) {}.join()
+        while (recorded.work.count > 0) delay(1.milliseconds)
+        scope.cancel()
+
+        recorded.eventsOf("engine task apply") shouldContainExactly
+            listOf(WorkEvent.Began("engine task apply", null, WorkKind.Stimulus), WorkEvent.Ended("engine task apply"))
     }
 }

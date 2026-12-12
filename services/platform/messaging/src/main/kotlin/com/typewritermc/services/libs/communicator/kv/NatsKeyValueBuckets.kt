@@ -3,10 +3,20 @@ package com.typewritermc.services.libs.communicator.kv
 import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import io.natskt.api.NatsClientException
 import io.natskt.jetstream.api.JetStreamApiException
+import io.natskt.jetstream.api.consumer.JetStreamHeartbeatException
 import io.natskt.jetstream.api.kv.KeyValueOperation
+import io.natskt.jetstream.api.kv.KeyValueWatchEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.takeWhile
 import java.io.IOException
 import kotlin.time.Duration
 import io.natskt.jetstream.api.kv.KeyValueBucket as NatsBucket
@@ -24,7 +34,7 @@ class NatsKeyValueBuckets(
         attempt {
             val jetStream = connection.jetStream() ?: return@attempt KeyValueOpen.Failed(IllegalStateException("NATS is not connected"))
             try {
-                KeyValueOpen.Opened(JetStreamBucket(jetStream.keyValueManager.get(name)))
+                KeyValueOpen.Opened(JetStreamBucket(jetStream.keyValueManager.get(name), broken()))
             } catch (missing: JetStreamApiException) {
                 if (missing.error?.errCode == STREAM_NOT_FOUND) KeyValueOpen.Missing else throw missing
             }
@@ -42,7 +52,7 @@ class NatsKeyValueBuckets(
                             history = 1
                             limitMarkerTtl = bucket.markerTtl
                         }
-                    KeyValueOpen.Opened(JetStreamBucket(created))
+                    KeyValueOpen.Opened(JetStreamBucket(created, broken()))
                 }
             }
 
@@ -50,6 +60,12 @@ class NatsKeyValueBuckets(
                 opened
             }
         }
+
+    /** Waits until the connection this bucket was opened on breaks, counted from now. */
+    private fun broken(): suspend () -> Unit {
+        val opened = connection.breaks.value
+        return { connection.breaks.first { it != opened } }
+    }
 
     private suspend inline fun attempt(block: () -> KeyValueOpen): KeyValueOpen =
         try {
@@ -63,8 +79,10 @@ class NatsKeyValueBuckets(
             KeyValueOpen.Failed(failure)
         }
 
+    /** One bucket of a connection: [broken] returns once that connection broke, which ends every watch of the bucket. */
     internal class JetStreamBucket(
         private val bucket: NatsBucket,
+        private val broken: suspend () -> Unit,
     ) : KeyValueBucket {
         override suspend fun get(key: String): KeyValueRead =
             try {
@@ -118,6 +136,56 @@ class NatsKeyValueBuckets(
                 KeyValueKeys.Failed(failure)
             } catch (failure: IOException) {
                 KeyValueKeys.Failed(failure)
+            }
+
+        /**
+         * Watches through natskt's key value watch, which delivers the last entry of each matching key, then that it
+         * caught up, then every later write. natskt reports the broker's expiry marker (`Nats-Marker-Reason: MaxAge`)
+         * like a purge; a delete or purge only comes from outside this interface, so each removal reads as an expiry.
+         * The changes end once the connection breaks, also when natskt subscribed the watch again after its own
+         * reconnect, since what the broker sent meanwhile is lost; they also end when natskt fails the delivery, such
+         * as when the broker's heartbeats stop or the connection closed, so the watcher watches again.
+         */
+        override suspend fun watch(filter: String): KeyValueWatch =
+            try {
+                KeyValueWatch.Watching(changes(bucket.watchEvents(filter)))
+            } catch (failure: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                KeyValueWatch.Failed(failure)
+            } catch (failure: NatsClientException) {
+                KeyValueWatch.Failed(failure)
+            } catch (failure: IOException) {
+                KeyValueWatch.Failed(failure)
+            }
+
+        private fun changes(events: Flow<KeyValueWatchEvent>): Flow<KeyValueChange> {
+            val delivered =
+                events
+                    .map<KeyValueWatchEvent, KeyValueChange?> { it.change() }
+                    .catch { failure -> if (!failure.endsWatch()) throw failure }
+                    .onCompletion { cause -> if (cause == null) emit(null) }
+            val ended =
+                flow<KeyValueChange?> {
+                    broken()
+                    emit(null)
+                }
+            return merge(delivered, ended).takeWhile { it != null }.map { it!! }
+        }
+
+        private fun Throwable.endsWatch() = this is NatsClientException || this is IOException || this is JetStreamHeartbeatException
+
+        private fun KeyValueWatchEvent.change(): KeyValueChange =
+            when (this) {
+                KeyValueWatchEvent.CaughtUp -> {
+                    KeyValueChange.Caught
+                }
+
+                is KeyValueWatchEvent.Update -> {
+                    when (entry.operation) {
+                        KeyValueOperation.Delete, KeyValueOperation.Purge -> KeyValueChange.Expired(entry.key)
+                        else -> KeyValueChange.Put(KeyValueEntry(entry.key, entry.value, entry.revision.toLong()))
+                    }
+                }
             }
 
         private suspend inline fun write(block: () -> ULong): KeyValueWrite =

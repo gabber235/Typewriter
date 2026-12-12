@@ -53,17 +53,20 @@ val PaperSessionRequirements by testSuite(compartment = { GameCompartment }) {
 
     requirement(
         "GAME-S3",
-        "a player who quits leaves their session with no holder, still alive for a rejoin or a server move",
+        "a player who quits leaves their session with no holder, still alive for a rejoin or a server move, naming the engine they left",
         // The other player stays on Paper, so Paper runs the ticks the window counts while the leaver is away.
         players = Players.count(2),
     ) {
         val (leaver, _) = players
         StackObserver.fromEnvironment().use { observer ->
+            val engine = observer.engineId(SHARED_PAPER)
             observer.session(leaver.uuid) ?: error("the player had no session before quitting")
 
             leaver.quit()
             within(20.ticks) {
-                state("the session is alive and held by no engine") { observer.session(leaver.uuid)?.state == LeaseState.Vacant }
+                state("the session is alive, held by no engine, and names the shared Paper's engine as the one left") {
+                    (observer.session(leaver.uuid)?.state as? LeaseState.Vacant)?.last == engine
+                }
             }
         }
     }

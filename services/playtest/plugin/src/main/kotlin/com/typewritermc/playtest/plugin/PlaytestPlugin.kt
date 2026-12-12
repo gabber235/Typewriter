@@ -7,10 +7,13 @@ import com.typewritermc.playtest.wire.Link
 import com.typewritermc.playtest.wire.Payload
 import com.typewritermc.playtest.wire.WireException
 import com.typewritermc.playtest.wire.entries
+import io.papermc.paper.connection.PlayerConfigurationConnection
+import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent
 import net.minecraft.commands.Commands
 import net.minecraft.network.protocol.common.ClientboundPingPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkTrackingView
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl
 import okio.ByteString.Companion.toByteString
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
@@ -19,7 +22,9 @@ import org.bukkit.World
 import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.util.Vector
@@ -36,6 +41,7 @@ import skirout.harness.v1.wire.Request
 import skirout.harness.v1.wire.Role
 import skirout.harness.v1.wire.StateKind
 import java.io.IOException
+import java.nio.file.Path
 import java.util.TreeSet
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -92,6 +98,8 @@ class PlaytestPlugin :
             Bukkit.shutdown()
             return
         }
+        // The pool names where this Paper's work records go, beside its log.
+        System.getProperty("playtest.work.records")?.let { work.recordTo(WorkRecordFile.open(Path.of(it))) }
         val absent: Throwable? =
             try {
                 RT.getAgent()
@@ -137,6 +145,9 @@ class PlaytestPlugin :
             // Hung work is reported from its deadline's thread, so the report never waits for a long tick.
             work.reportHungTo(::reportHung)
             work.reportFailedTo(::reportFailed)
+            AppliedPublications.PAPER.sendTo { applied ->
+                pool.send(Message.createApplied(publication = applied.publication, tick = applied.tick))
+            }
             reportReady()
         } catch (unreachable: IOException) {
             poolLost(unreachable)
@@ -161,18 +172,15 @@ class PlaytestPlugin :
         )
     }
 
+    /** A message about an attempt's life on this Paper; the ones that steer its ticks go to [steer]. */
     private fun receive(message: Message) {
         when (message) {
-            Message.STEPPING -> {
-                Step.on = true
-            }
-
-            is Message.PaceWrapper -> {
-                policy.pace(message.value.millis)
-            }
-
             is Message.ClaimWrapper -> {
                 claim(message.value)
+            }
+
+            is Message.ClaimAheadWrapper -> {
+                claimAhead(message.value)
             }
 
             is Message.ResumeWrapper -> {
@@ -202,6 +210,23 @@ class PlaytestPlugin :
                 }
             }
 
+            else -> {
+                steer(message)
+            }
+        }
+    }
+
+    /** A message that steers this Paper's ticks: stepping, the pace, and a player's own stepping. */
+    private fun steer(message: Message) {
+        when (message) {
+            Message.STEPPING -> {
+                Step.on = true
+            }
+
+            is Message.PaceWrapper -> {
+                policy.pace(message.value.millis)
+            }
+
             is Message.StepUntilWrapper -> {
                 policy.stepUntil(UUID.fromString(message.value.player), message.value.tick, message.value.barrier)
             }
@@ -216,7 +241,10 @@ class PlaytestPlugin :
         }
     }
 
-    /** Answers a session's request to Paper: a probe, a query or an expected fact. */
+    /**
+     * Answers a session's request to Paper: a probe, a query, an expected fact, a fact the attempt reports or a wait
+     * for its players' quiet.
+     */
     private fun request(request: Request) {
         val id = request.id
         when (val ask = (request.ask as? Ask.PaperWrapper)?.value) {
@@ -231,6 +259,21 @@ class PlaytestPlugin :
             is PaperAsk.ExpectWrapper -> {
                 PlayerWork.expect(uuids(ask.value.players), ask.value.fact)
                 pool.send(reply(id, Answer.EXPECTING))
+            }
+
+            is PaperAsk.ReportWrapper -> {
+                PlayerWork.factHappened(ask.value.fact)
+                pool.send(reply(id, Answer.REPORTED))
+            }
+
+            // The settle the attempt's end runs, without its coverage read: the attempt goes on.
+            is PaperAsk.QuietWrapper -> {
+                policy.settle(uuids(ask.value.players)) { pool.send(reply(id, Answer.QUIET)) }
+            }
+
+            // Answered off the main thread, once no source of the event is open or the engine's close limit passed.
+            is PaperAsk.SourcesClosedWrapper -> {
+                SourceWaits.PAPER.await(ask.value.event) { failure -> pool.send(reply(id, Answer.createSourcesClosed(failure = failure))) }
             }
 
             else -> {
@@ -291,9 +334,20 @@ class PlaytestPlugin :
     }
 
     /**
+     * The attempt's players belong to it before they join this Paper, as after a kill Paper booted again under
+     * it: each of their joins is a rejoin, which holds every tick until its resume. Nothing is wiped or moved.
+     */
+    private fun claimAhead(claim: Message.ClaimAhead) {
+        val ids = uuids(claim.players)
+        attempts.claim(claim.attempt, ids)
+        policy.claim(ids)
+    }
+
+    /**
      * Gives the attempt its players again after this Paper was killed and booted under it, or after an
      * away player of it joined again: as a claim does, but without the wipe or the move, so they keep what
-     * Paper loaded for them. Resumed once each of their clients holds all Paper sends them.
+     * Paper loaded for them. Resumed once each of their clients holds all Paper sends them, counting from the tick
+     * before the first of them joined.
      */
     private fun resume(resume: Message.Resume) {
         val attempt = resume.attempt
@@ -307,8 +361,8 @@ class PlaytestPlugin :
         attempts.claim(attempt, ids)
         players.online.forEach { names[it.uniqueId] = it.name }
         policy.claim(ids)
-        // Back means holding all Paper sent, so their windows count from the tick the delivery ended.
-        policy.deliver(ids) { back -> pool.send(Message.createResumed(attempt = attempt, tick = back, failure = null)) }
+        // Their windows count from the tick before they joined, so what their joins ran counts.
+        policy.resume(ids) { from -> pool.send(Message.createResumed(attempt = attempt, tick = from, failure = null)) }
     }
 
     /** Leaves a mark of [kind] on the player: Paper keeps some kinds, this plugin the others. */
@@ -326,6 +380,28 @@ class PlaytestPlugin :
                 ?: return Answer.createMarks(marked = listOf(), failure = "the player $queried is not online")
         val marked = StateKind.entries.filter { kind -> if (kind in Wipe.KINDS) wipe.marked(player, kind) else owned.marked(player, kind) }
         return Answer.createMarks(marked = marked, failure = null)
+    }
+
+    /**
+     * A player's join is about to run: a resume of it counts from the last tick that ended before, and its client hears
+     * that tick first, so it dates everything the join sends. Paper validates a login on the main thread once its
+     * connection speaks the play protocol, and only then places the player, which sends the join's packets and runs
+     * part of the join before [PlayerJoinEvent], such as the chat of an advancement its inventory grants. Every join
+     * tells it, the first one, a rejoin and one after a restart alike; a login refused here never joins.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onLoginValidated(event: PlayerConnectionValidateLoginEvent) {
+        val joining = event.connection as? PlayerConfigurationConnection ?: return
+        if (!event.isAllowed) return
+        val id = joining.profile.id ?: return
+        val listener =
+            MinecraftServer
+                .getServer()
+                .connection.connections
+                .firstNotNullOfOrNull { connection ->
+                    (connection.packetListener as? ServerConfigurationPacketListenerImpl)?.takeIf { it.paperConnection === joining }
+                } ?: return
+        listener.connection.send(ClientboundPingPacket(policy.joined(id)))
     }
 
     /**
@@ -355,13 +431,26 @@ class PlaytestPlugin :
         for (player in Bukkit.getOnlinePlayers()) (player as CraftPlayer).handle.connection.send(ping)
     }
 
-    /** The attempt of each of the work's players fails with the hung work; Paper never cancels it. */
+    /** The attempt of each of the work's players fails with the hung work, naming the limit it outlasted; Paper never cancels it. */
     private fun reportHung(hung: WorkLedger.Hung) {
         for (player in named(hung.players())) {
-            logger.warning(
-                "$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and still runs after 1 s; it holds no more ticks.",
-            )
-            val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter())
+            val (limit, outlasted) =
+                when (hung.limit()) {
+                    WorkLedger.Limit.RUNNING -> {
+                        PlayerEvent.Happened.WorkHung.Limit.RUNNING to "still runs after 1 s; it holds no more ticks"
+                    }
+
+                    WorkLedger.Limit.SETTLE -> {
+                        PlayerEvent.Happened.WorkHung.Limit.SETTLE to
+                            "is still not quiet ${StepPolicy.SETTLE_TICKS} ticks into a settle"
+                    }
+
+                    WorkLedger.Limit.STIMULUS -> {
+                        PlayerEvent.Happened.WorkHung.Limit.STIMULUS to "still runs after 10 s; it holds no more ticks"
+                    }
+                }
+            logger.warning("$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and $outlasted.")
+            val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter(), limit = limit)
             pool.send(Message.PlayerEventWrapper(PlayerEvent(player = player, happened = happened)))
         }
     }

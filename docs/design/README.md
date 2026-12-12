@@ -18,13 +18,14 @@ Read `overview.md` first; it introduces the seven primitives. The table below li
 | [domains.md](domains.md) | Types whose valid values live elsewhere (worlds, items, plugin ids): the full flow from code to player |
 | [book-composition.md](book-composition.md) | Conditional books, inlets and outlets, and a book embedded in another book: the full flow |
 | [formula-language.md](formula-language.md) | Formulas, `Var<T, C>`, `dynamic()`, contexts, definitions, books, type checking |
-| [query-graph.md](query-graph.md) | The incremental graph the realm checks on: edges, marking and clean, cycle groups, tables, indexes, watches, forks |
+| [query-graph.md](query-graph.md) | The incremental graph the realm checks on and each engine runs: edges, marking and clean, demand and grace, cycle groups, tables, indexes, watches, forks |
 | [configurations.md](configurations.md) | Typed settings that replace snippets: layers through the owner chain, `Partial<T>`, the entry editor, and the general panel parts |
 | [commands.md](commands.md) | Commands as holds, one shared tree with a tree per player, content commands, and clashes with other plugins |
 | [packets.md](packets.md) | Packets as sources on Typewriter's own wire, Paper's API first, and why not PacketEvents |
 | [migrations.md](migrations.md) | Migration hook, pending migrations, the developer migrator, the 0.9 importer |
 | [minecraft-types.md](minecraft-types.md) | Minecraft value types: space (world, vectors, rotation, locations, positions) and items |
 | [engines.md](engines.md) | Bridges; engine communication summary |
+| [plugin-integrations.md](plugin-integrations.md) | Integrating with another Paper plugin only where it is enabled: declaration, presence, eligibility, the class bridge, and engine coverage |
 | [realm-rollout.md](realm-rollout.md) | How a Realm keeps its hosts on one deployment: members, the target, per member convergence, the stage barrier and health gate, and hosts that leave or join mid rollout |
 | [authoring-writes.md](authoring-writes.md) | How any client (panel, engine, MCP service) writes authored state: actor, generic SDK, generated helpers |
 | [panel-engine-communication.md](panel-engine-communication.md) | Panel and engine communication: scenarios, target choice, emit actions, engine reports, results |

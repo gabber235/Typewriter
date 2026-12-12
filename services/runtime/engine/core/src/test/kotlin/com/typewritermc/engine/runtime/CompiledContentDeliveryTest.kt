@@ -4,25 +4,48 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.engine.runtime.EngineContentDeliveryHealth
 import com.typewritermc.engine.runtime.testing.absentContentReply
+import com.typewritermc.engine.runtime.testing.blockedApply
+import com.typewritermc.engine.runtime.testing.compiledChangedNotice
 import com.typewritermc.engine.runtime.testing.delivery
 import com.typewritermc.engine.runtime.testing.deliveryHost
+import com.typewritermc.engine.runtime.testing.emptyContentReply
 import com.typewritermc.engine.runtime.testing.queryDeadline
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkKind
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.testing.RecordedWork
+import com.typewritermc.loader.api.work.testing.WorkEvent
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
+import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 val CompiledContentDeliveryTest by testSuite {
     val subscriptionCloseTime = 500.milliseconds
@@ -64,6 +87,70 @@ val CompiledContentDeliveryTest by testSuite {
                 transport.close()
             }
         }
+    }
+
+    test("a change notice is a stimulus of every subject from its arrival until the fetch it led to is done") {
+        runTest {
+            TelemetryTestHarness.create().use { telemetry ->
+                val transport = FakeMessageTransport()
+                val answer = CompletableDeferred<Unit>()
+                transport.respondWith { request, _ -> absentContentReply(request) }
+                transport.respondWith { request, _ ->
+                    answer.await()
+                    absentContentReply(request)
+                }
+                val session =
+                    HostedMessagingSession(
+                        1,
+                        "organization",
+                        Communicator(transport, telemetry.telemetry, ContextPropagators.noop()),
+                        com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
+                    )
+                val inFlight = InFlightWork()
+                val delivery = MessagingEngineContentDelivery(deliveryHost(session, telemetry, inFlight), REALM, backgroundScope)
+                delivery.start { error("No content was returned") }
+                runCurrent()
+
+                transport.deliver(compiledChangedNotice(telemetry))
+                runCurrent()
+                val noticed = inFlight.items.map { Triple(it.name, it.subjects, it.kind) }
+                answer.complete(Unit)
+                runCurrent()
+
+                noticed shouldContainExactlyInAnyOrder
+                    listOf(Triple("content notice", null, WorkKind.Stimulus), Triple("content apply", null, WorkKind.Stimulus))
+                inFlight.items shouldBe listOf()
+                delivery.stop()
+                transport.close()
+            }
+        }
+    }
+
+    test(
+        "the tasks of a noticed content apply count as its stimulus while it blocks, and tasks it launches or that run after it as running",
+        testConfig = TestConfig.testScope(isEnabled = false),
+    ) {
+        val apply = blockedApply(noticed = true)
+
+        apply.whileBlocked.map { it.second }.distinct() shouldBe listOf(WorkKind.Stimulus)
+        apply.whileBlocked.map { it.first } shouldContain "content notice"
+        apply.reaction shouldBe listOf(WorkKind.Running)
+        apply.afterwards.shouldNotBeEmpty()
+        apply.afterwards.distinct() shouldBe listOf(WorkKind.Running)
+    }
+
+    test(
+        "a content apply no notice woke is a stimulus of every subject while it blocks, and tasks it launches or that run after it as running",
+        testConfig = TestConfig.testScope(isEnabled = false),
+    ) {
+        val apply = blockedApply(noticed = false)
+
+        apply.whileBlocked.map { it.second }.distinct() shouldBe listOf(WorkKind.Stimulus)
+        apply.whileBlocked.map { it.first } shouldContain "content apply"
+        apply.applySubjects shouldBe listOf(null)
+        apply.reaction shouldBe listOf(WorkKind.Running)
+        apply.afterwards.shouldNotBeEmpty()
+        apply.afterwards.distinct() shouldBe listOf(WorkKind.Running)
     }
 
     test("a failed change subscription is retried after the retry delay") {

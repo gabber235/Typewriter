@@ -8,6 +8,7 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.identity.SessionSet
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.protocol.transport.OrganizationActorRouteScope
@@ -18,13 +19,10 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import skirout.kernel.v1.record_id.RecordId
@@ -43,22 +41,34 @@ import kotlin.time.TimeSource
  * deadline passes is removed then, so its session ends after the vacancy. The protagonist is the user the broker bound
  * into the subject, never a value from the payload.
  *
+ * Only the heartbeat rule changes the set: the [SessionSet] behind it stays private, so nothing else can connect, leave
+ * or replace a tab's session.
+ *
  * Deadlines are kept here, not by the messaging session presence arrives through: one expiry loop in [deployment], the
  * engine's own lifetime, removes every tab past its deadline, so a messaging session the host replaces changes nothing
  * about when a tab leaves, and the loop ends with the deployment.
  */
-class PresenceSessions(
+class PresenceSessions private constructor(
     private val realmId: String,
     private val timings: SessionTimings,
     deployment: CoroutineScope,
-    private val time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-    private val clock: Clock = Clock.systemUTC(),
-) : OnlineSessions {
-    /** The open tabs, each with its deadline; changed only under its own lock, together with [open]. */
-    private val tabs = HashMap<SessionId, Tab>()
-    private val open = MutableStateFlow<Map<Session, Instant>>(emptyMap())
+    private val time: TimeSource.WithComparableMarks,
+    private val clock: Clock,
+    private val set: SessionSet,
+) : OnlineSessions by set {
+    constructor(
+        realmId: String,
+        timings: SessionTimings,
+        deployment: CoroutineScope,
+        time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+        clock: Clock = Clock.systemUTC(),
+    ) : this(realmId, timings, deployment, time, clock, SessionSet())
 
-    override val sessions: StateFlow<Map<Session, Instant>> = open.asStateFlow()
+    /** The open tabs, each with its deadline; changed only under its own lock, together with the set. */
+    private val tabs = HashMap<SessionId, Tab>()
+
+    /** Wakes the expiry loop when a tab opens while none was open. */
+    private val opened = Channel<Unit>(Channel.CONFLATED)
 
     // Every deadline is set a time to live after its heartbeat, so a new one is never earlier than the one the loop waits
     // for: a tab whose deadline moved is found unexpired and the loop waits for the next earliest.
@@ -67,7 +77,7 @@ class PresenceSessions(
             while (true) {
                 val next = synchronized(tabs) { tabs.values.minOfOrNull { it.deadline } }
                 if (next == null) {
-                    open.first { it.isNotEmpty() }
+                    opened.receive()
                 } else {
                     // A heartbeat deadline on the wall clock: a silent tab, not a tick, ends the session.
                     @Suppress("ForbiddenMethodCall/engineWaits")
@@ -132,6 +142,7 @@ class PresenceSessions(
             tabs[session.id] = Tab(session, tabs[session.id]?.connected ?: clock.instant(), time.markNow() + timings.lease.ttl)
             publish()
         }
+        opened.trySend(Unit)
     }
 
     private fun end(tab: SessionId) {
@@ -146,9 +157,7 @@ class PresenceSessions(
         }
     }
 
-    private fun publish() {
-        open.value = tabs.values.associate { it.session to it.connected }
-    }
+    private fun publish() = set.replace(tabs.values.associate { it.session to it.connected })
 
     private class Tab(
         val session: Session,

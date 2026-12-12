@@ -8,14 +8,14 @@ import io.kotest.matchers.shouldBe
 import skirout.harness.v1.test_run.LossCause
 
 val OwnPaperTest by testSuite {
-    test("the attempt stands at the spawn, its players join only once their Paper is ready, and it steps once all of them joined") {
+    test("the attempt stands at the spawn, and its players join only once their Paper is ready and steps") {
         val paper = OwnPaper("paper-gv-1", setOf("gv-1", "gv-2"))
 
         paper.claim(1) shouldBe PaperRules.Claiming(OwnPaper.REGION, listOf(Do.Boot(1)))
         paper.connected() shouldContainExactly listOf(Do.RegionsAhead(listOf(OwnPaper.REGION)))
-        paper.paperReady() shouldContainExactly listOf(Do.Gather(1), Do.Connect)
+        paper.paperReady() shouldContainExactly listOf(Do.Step, Do.Gather(1), Do.Connect)
         paper.joined("gv-1").shouldBeEmpty()
-        paper.joined("gv-2") shouldContainExactly listOf(Do.Step)
+        paper.joined("gv-2").shouldBeEmpty()
     }
 
     test("the first time every player steps with the Paper, the attempt claims them") {
@@ -30,27 +30,27 @@ val OwnPaperTest by testSuite {
         paper.ready("gv-2") shouldContainExactly listOf(Do.Claim(1))
     }
 
-    test("a restart kills the Paper, boots it again and answers once every player is back, resumed unwiped") {
+    test(
+        "a restart kills the Paper, boots it again stepping with the claim ahead of the joins, and resumes unwiped once every player is in the world",
+    ) {
         val paper = runningOwnPaper()
 
         paper.restart(7) shouldContainExactly listOf(Do.Kill(1))
         paper.exited(137) shouldContainExactly listOf(Do.Boot(2))
         paper.connected() shouldContainExactly listOf(Do.RegionsAhead(listOf(OwnPaper.REGION)))
-        paper.paperReady() shouldContainExactly listOf(Do.Gather(1), Do.Connect)
-        paper.joined("gv-1") shouldContainExactly listOf(Do.Step)
-        paper.ready("gv-1") shouldContainExactly listOf(Do.Forget("gv-1"), Do.Resume(1))
+        paper.paperReady() shouldContainExactly listOf(Do.Step, Do.ClaimAhead(1), Do.Gather(1), Do.Connect)
+        paper.joined("gv-1") shouldContainExactly listOf(Do.Forget("gv-1"), Do.Resume(1))
+        paper.ready("gv-1").shouldBeEmpty()
         paper.resumed(41) shouldContainExactly listOf(Do.Restarted(1, 7, 41))
     }
 
-    test("what a client recorded until it steps with the Paper booted again shows the killed one and is forgotten") {
+    test("what a client recorded until it is in the world of the Paper booted again shows the killed one and is forgotten") {
         val paper = runningOwnPaper(players = setOf("gv-1", "gv-2")).bootingAgain()
         paper.connected()
         paper.paperReady()
-        paper.joined("gv-1")
-        paper.joined("gv-2")
 
-        paper.ready("gv-1") shouldContainExactly listOf(Do.Forget("gv-1"))
-        paper.ready("gv-2") shouldContainExactly listOf(Do.Forget("gv-2"), Do.Resume(1))
+        paper.joined("gv-1") shouldContainExactly listOf(Do.Forget("gv-1"))
+        paper.joined("gv-2") shouldContainExactly listOf(Do.Forget("gv-2"), Do.Resume(1))
     }
 
     test("a client dropping off a killed Paper or a dead one is part of the restart, but off a Paper that runs it is lost") {
@@ -104,7 +104,6 @@ val OwnPaperTest by testSuite {
         paper.connected()
         paper.paperReady()
         paper.joined("gv-1")
-        paper.ready("gv-1")
 
         paper.failed(
             "paper-gv-1 could not resume its attempt: the player gv-1 is not online",

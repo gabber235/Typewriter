@@ -148,6 +148,8 @@ Nothing outside a book names an entry inside it: renaming `wait_for_item` never 
 
 ### 6. Conditions
 
+Node 4 builds conditions over one book (decided 2026-11-22): `Book.condition`, `BookContext`, and `appliesTo` over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, publishes as its own shard, and is a publication root, so an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, with `protagonist` and the engine (`ThisEngine`) as its context, and demanded for every held protagonist from the moment its session is held. A book with no condition applies to everyone. A condition that evaluates and fails, or a book missing from the publication, applies to nobody; a read with no answer yet is not a failure, it fails the query until the input arrives and reruns it. A subject without a protagonist (a session or engine subject) gets every entry. Instance paths below stay in 31a.
+
 An element applies to a protagonist when every book on its instance path applies: `ask_line@["fetch_iron"]` needs both Village's and Fetch quest's conditions. Each copy knows its books, set at publish.
 
 ```kotlin

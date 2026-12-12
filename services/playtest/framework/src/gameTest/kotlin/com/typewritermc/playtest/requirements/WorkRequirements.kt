@@ -50,26 +50,31 @@ val WorkRequirements by testSuite(compartment = { GameCompartment }) {
         "FACT-1",
         "ticks wait for a fact the attempt expects, so a change it causes outside Paper takes no ticks from the window after it",
     ) {
-        expectFact("Ledger synced")
+        // A fact is a name in the world: the player's own keeps this attempt apart from every other that runs meanwhile.
+        val fact = "Ledger synced for ${player.name}"
+        expectFact(fact)
 
-        factLater(player, "Ledger synced", millis = 300, then = "Ledger synced")
+        // Past the 1 s running work limit: an expected fact stands in for a change outside Paper, a stimulus.
+        factLater(player, fact, millis = 1_500, then = "Ledger synced")
 
         within(4.ticks) { player sees chat("Ledger synced") }
     }
 
     requirement(
         "FACT-2",
-        "a fact the attempt expects that no plugin reports within 1 s fails the attempt as hung work naming the fact",
+        "a fact no plugin reports within 10 s fails the attempt as hung work naming the fact, a stimulus' limit",
         demonstrates = Demonstrates.FAILURE,
     ) {
         probe.chat(player, "Waiting")
-        expectFact("Ledger synced")
+        val fact = "Ledger synced for ${player.name}"
+        expectFact(fact)
 
         val hung = shouldThrow<WorkHung> { within(4.ticks) { player sees chat("Ledger synced") } }
 
-        hung.report shouldContain "\"expected fact Ledger synced\""
+        hung.report shouldContain "\"expected fact $fact\""
+        hung.report shouldContain "a stimulus's limit"
         // Reporting the fact ends the hung work, so the player comes back to the pool.
-        factLater(player, "Ledger synced", millis = 0, then = "Ledger synced")
+        factLater(player, fact, millis = 0, then = "Ledger synced")
     }
 
     requirement(

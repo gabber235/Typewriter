@@ -9,10 +9,13 @@ import skirout.harness.v1.wire.Region
  * The life of the Paper of its own that a restart attempt runs on. The attempt's players wait on the
  * shared Paper while it boots and are told to join only once it is ready, not merely once its plugin
  * connected: what its plugins bring up, such as Typewriter's first rollout, is up and no counted work is
- * open, so the attempt shares no tick with the Paper's own start. Each restart kills it as a crash would
- * and boots it again on the same folder and port; the players' clients, dropped by the kill, draw nothing
- * until it is ready again. A Paper that exits on its own, is not ready within its readiness limit, or
- * does not come back within the boot limit, is lost: only its attempt fails.
+ * open, so the attempt shares no tick with the Paper's own start. Each boot steps from then on, before any
+ * player joins. Each restart kills it as a crash would and boots it again on the same folder and port; the
+ * players' clients, dropped by the kill, draw nothing until it is ready again. The Paper booted again hears
+ * the attempt's claim before its players join, so each join is a rejoin, as after a quit: it holds every
+ * tick until its client is in the world and its resume grants the ticks it needs. A Paper that exits on
+ * its own, is not ready within its readiness limit, or does not come back within the boot limit, is lost:
+ * only its attempt fails.
  */
 internal class OwnPaper(
     private val name: String,
@@ -45,7 +48,8 @@ internal class OwnPaper(
     override fun paperReady(): List<Do> {
         if (phase != Phase.BOOTING) return listOf()
         phase = Phase.JOINING
-        return listOf(Do.Gather(attempt), Do.Connect)
+        val claimAhead = if (claimed) listOf(Do.ClaimAhead(attempt)) else listOf()
+        return listOf(Do.Step) + claimAhead + listOf(Do.Gather(attempt), Do.Connect)
     }
 
     override fun paperNotReady(cause: String): List<Do> =
@@ -54,29 +58,31 @@ internal class OwnPaper(
     // Its end shows in its process's exit.
     override fun closed(): List<Do> = listOf()
 
+    /**
+     * A player is in this boot's world. After a restart, what its client recorded until now shows the killed
+     * Paper: a stepped client hears of the kill only once the pool moves it, so it may still record the last
+     * ticks it ran there after the kill, and only its join here, which it reports before anything it records
+     * here, divides the two. Once every player is in the world, a restart resumes them: Paper held every tick
+     * since their joins, and the resume grants the ticks their delivery needs.
+     */
     override fun joined(player: String): List<Do> {
         if (phase != Phase.JOINING || player !in players) return listOf()
         joinedPlayers += player
-        if (!joinedPlayers.containsAll(players)) return listOf()
-        phase = Phase.READYING
-        return listOf(Do.Step)
-    }
-
-    /**
-     * A player steps with this boot. After a restart, what its client recorded until now shows the killed
-     * Paper: a stepped client hears of the kill only once the pool moves it, so it may still record the
-     * last ticks it ran there after the kill, and only its first step here, which it reports before
-     * anything it records here, divides the two.
-     */
-    override fun ready(player: String): List<Do> {
-        if (phase != Phase.READYING || player !in players) return listOf()
-        readyPlayers += player
         val forget = if (claimed) listOf(Do.Forget(player)) else listOf()
-        if (!readyPlayers.containsAll(players)) return forget
+        if (!joinedPlayers.containsAll(players)) return forget
         if (claimed) {
             phase = Phase.RESUMING
             return forget + Do.Resume(attempt)
         }
+        phase = Phase.READYING
+        return listOf()
+    }
+
+    /** A player steps with the first boot; once every one of them does, the attempt claims them. */
+    override fun ready(player: String): List<Do> {
+        if (phase != Phase.READYING || player !in players) return listOf()
+        readyPlayers += player
+        if (!readyPlayers.containsAll(players)) return listOf()
         claimed = true
         phase = Phase.RUNNING
         return listOf(Do.Claim(attempt))

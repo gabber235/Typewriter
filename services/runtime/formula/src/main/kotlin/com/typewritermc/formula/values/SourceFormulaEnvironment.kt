@@ -1,0 +1,120 @@
+package com.typewritermc.formula.values
+
+import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.of
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.check.CatalogType
+import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.readType
+import com.typewritermc.formula.graph.Query
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.types.catalog.CheckedType
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.catalog.ResourceType
+import com.typewritermc.types.catalog.resolve
+import com.typewritermc.types.field
+import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.unwrapNamed
+import com.typewritermc.types.use
+import skirout.editor.v1.catalog.DeclarationStatus
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.ResolvedRepresentation
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
+import com.typewritermc.types.ResourceId as AuthorResourceId
+
+/**
+ * What the checker asks a source about the formula at [at]. Built per query run on [reads], so every read lands on that
+ * query: types through the reader's own catalog, names through the source's lookup, and what a name gives through
+ * [NamedAs].
+ */
+class SourceFormulaEnvironment(
+    private val at: ValueLocation,
+    private val reads: QueryReads<ValueSource>,
+    private val values: ValueReads = valuesOf(reads),
+) : FormulaEnvironment {
+    private val checked = values.catalog
+
+    override fun resolve(use: TypeUse): Resolution<CheckedType> = checked.resolve(use)
+
+    override fun expand(use: TypeUse): TypeUse = checked.expand(use)
+
+    override fun unappliedType(definition: TypeDefinitionId): Resolution<ResourceType> =
+        checked.authoredTypeOf(TypeSelection.of(definition))
+
+    override fun inScope(name: String): List<AuthorResourceId> = values.names(at, name).map { it.toResourceId() }
+
+    override fun functions(name: String): List<FormulaFunction> = values.functions[name].orEmpty()
+
+    override fun reference(target: AuthorResourceId): TypeUse? = reads.read(NamedAs(target.toSkir()))
+
+    override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
+
+    override fun extensions(): Set<ExtensionName> = values.typeExtensions
+
+    override fun typeValue(target: AuthorResourceId): TypeUse? = reads.read(TypeValueOf(target.toSkir()))
+
+    override fun isMissing(id: TypeDefinitionId): Boolean = checked.definition(id) is DeclarationStatus.UnavailableWrapper
+}
+
+/** What [reads]' source gives the running query to read through. */
+@OptIn(com.typewritermc.formula.graph.UntrackedEnvironment::class)
+fun valuesOf(reads: QueryReads<ValueSource>): ValueReads = reads.environment.values(reads)
+
+/** What naming [resource] gives: the type of its exported field, each Var in it reading as its value, or a Ref to its type. Null when it is gone. */
+data class NamedAs(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Query<ValueSource, TypeUse?> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): TypeUse? {
+        val values = valuesOf(reads)
+        val checked = values.resourceType(resource) ?: return null
+        val export = values.export(resource) ?: return CONTENT_REFERENCE.use(listOf(checked.use))
+        return checked.fieldType(export.path.segments)?.let(::readType)
+    }
+}
+
+/** The type a resource's exported field holds plainly, or null when it holds a formula or no type. */
+data class TypeValueOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Query<ValueSource, TypeUse?> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): TypeUse? {
+        val values = valuesOf(reads)
+        val export = values.export(resource) ?: return null
+        val stored = (values.value(export) as? Availability.Available)?.value ?: return null
+        val plain = (stored as? DataValue.NamedWrapper)?.takeIf { it.value.actualType.definition == VAR_VALUE }
+        val value = plain?.let { (it.value.payload as? DataValue.RecordWrapper)?.field("value") } ?: stored
+        return (value.unwrapNamed() as? DataValue.TypeUseWrapper)?.value
+    }
+}
+
+private val VAR_VALUE: TypeDefinitionId = VarValueDefinition.id
+
+/** The definition of `Ref<T>` as content writes it. */
+private val CONTENT_REFERENCE: TypeDefinitionId = ContentReferences.Source.Definition.id
+
+/** The declared type of the field at [segments] inside this record type, following record fields only. */
+private fun CheckedType.fieldType(segments: List<PathSegment>): TypeUse? {
+    var current: CheckedType = this
+    var type: TypeUse? = null
+    segments.forEachIndexed { index, segment ->
+        val name = (segment as? PathSegment.FieldWrapper)?.value?.name ?: return null
+        val record = current.schema.representation as? ResolvedRepresentation.RecordWrapper ?: return null
+        type = record.value.fields
+            .firstOrNull { it.key == name }
+            ?.type ?: return null
+        if (index < segments.lastIndex) current = (current.resolve(type!!) as? Resolution.Ready)?.value ?: return null
+    }
+    return type
+}

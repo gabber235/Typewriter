@@ -48,11 +48,18 @@ pub fn panel() -> StackSpec {
     with_realm(backend())
 }
 
-/// The panel stack plus what the game suite needs: an engine binder that binds each game Paper's
-/// loader as the Realm's Paper engine, and observer credentials the game requirements read the
-/// topology and the Realm's session keys with.
+/// The panel stack plus what the game suite needs: a Realm host that also deploys the game modules'
+/// extensions, an engine binder that binds each game Paper's loader as the Realm's Paper engine,
+/// observer credentials the game requirements read the topology and the Realm's session keys with,
+/// and author credentials they write and publish the Realm's content with.
 pub fn game() -> StackSpec {
-    panel().with(Observer).with(BindEngines)
+    backend()
+        .with(Provision)
+        .with(RealmHost::GAME)
+        .with(BindRealmHost)
+        .with(Observer)
+        .with(Author)
+        .with(BindEngines)
 }
 
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
@@ -74,11 +81,27 @@ pub static COMPONENTS: Build<BTreeMap<String, PathBuf>> = Build {
 /// inbox.
 pub static REALM_HOST_BUILD: Build<PathBuf> = Build {
     name: "the standalone Realm host",
-    how: How::Gradle(|ctx| GradleBuild {
-        tasks: vec![
-            format!("{REALM_HOST_PROJECT}:installDist"),
-            "assembleDevelopmentArtifacts".to_owned(),
-        ],
+    how: How::Gradle(|ctx| realm_host_build(ctx, &[])),
+};
+
+/// [`REALM_HOST_BUILD`] plus the extensions the game modules declare (`gamePaper {
+/// typewriterExtensions.from(...) }`), installed before the host starts, so its first deployment
+/// already holds them and no rollout runs during the suite.
+pub static GAME_REALM_HOST_BUILD: Build<PathBuf> = Build {
+    name: "the standalone Realm host with the game extensions",
+    how: How::Gradle(|ctx| realm_host_build(ctx, &["installGameExtensions"])),
+};
+
+/// The Realm host's Gradle build: its loader, the artifacts its inbox starts with, and `extra`
+/// tasks that publish into the same inbox.
+fn realm_host_build(ctx: &crate::Context, extra: &[&str]) -> GradleBuild<PathBuf> {
+    let mut tasks = vec![
+        format!("{REALM_HOST_PROJECT}:installDist"),
+        "assembleDevelopmentArtifacts".to_owned(),
+    ];
+    tasks.extend(extra.iter().map(|task| (*task).to_owned()));
+    GradleBuild {
+        tasks,
         properties: vec![(
             "typewriterArtifactInbox".to_owned(),
             realm_host_dir(ctx)
@@ -87,8 +110,8 @@ pub static REALM_HOST_BUILD: Build<PathBuf> = Build {
                 .to_string(),
         )],
         artifacts: ctx.root.join(REALM_HOST_INSTALL),
-    }),
-};
+    }
+}
 
 /// `ci`'s backend, which `cargo xtask deploy ci` released, plus the same organization and Realm
 /// host [`panel`] adds, for the full suite.
@@ -97,7 +120,10 @@ pub fn ci_cluster_panel(ci: &CiCluster) -> StackSpec {
 }
 
 fn with_realm(backend: StackSpec) -> StackSpec {
-    backend.with(Provision).with(RealmHost).with(BindRealmHost)
+    backend
+        .with(Provision)
+        .with(RealmHost::PANEL)
+        .with(BindRealmHost)
 }
 
 /// The toxiproxy server the desktop panel's, the web panel's and the Realm host's NATS links go
@@ -144,11 +170,14 @@ impl Service for Faults {
 
 /// The collector's spans file in `<state>/telemetry`.
 pub const TRACES: &str = "traces.jsonl";
+/// The collector's metrics file in `<state>/telemetry`.
+pub const METRICS: &str = "metrics.jsonl";
 
 /// An OpenTelemetry collector that writes every span of this stack run to
 /// `<state>/telemetry/traces.jsonl` (OTLP JSON, one export request per line), so the panel's,
 /// the backend's and the Realm's spans of one run sit in one file, joined by the trace context
-/// the panel propagates.
+/// the panel propagates. Every metric goes to `<state>/telemetry/metrics.jsonl` the same way, so
+/// a game run reads the engines' handler times from it.
 pub struct Collector;
 
 impl Service for Collector {
@@ -160,7 +189,7 @@ impl Service for Collector {
         fs::create_dir_all(&telemetry)
             .with_context(|| format!("cannot create {}", telemetry.display()))?;
         let config = ctx.state().join("collector.yaml");
-        fs::write(&config, collector_config(ctx, &telemetry.join(TRACES)))
+        fs::write(&config, collector_config(ctx, &telemetry))
             .with_context(|| format!("cannot write {}", config.display()))?;
         let mut command = Command::new("otelcol-contrib");
         command.arg("--config").arg(config);
@@ -172,13 +201,14 @@ impl Service for Collector {
 }
 
 /// The collector's configuration: OTLP over gRPC for the backend and the Realm, OTLP over HTTP
-/// for the panel (with CORS, so the web panel can export too), traces to `traces`, logs and
-/// metrics dropped. The collector's own metrics are off; their default port collides across
-/// worktree stacks.
-fn collector_config(ctx: &StackContext, traces: &Path) -> String {
+/// for the panel (with CORS, so the web panel can export too), traces and metrics to their files
+/// in `telemetry`, logs dropped. The collector's own metrics are off; their default port collides
+/// across worktree stacks.
+fn collector_config(ctx: &StackContext, telemetry: &Path) -> String {
     let address = |port: &str| format!("127.0.0.1:{}", ctx.port(port));
     // A JSON string is a YAML string, quoted however the path looks.
-    let traces = Value::String(traces.display().to_string());
+    let traces = Value::String(telemetry.join(TRACES).display().to_string());
+    let metrics = Value::String(telemetry.join(METRICS).display().to_string());
     format!(
         r#"receivers:
   otlp:
@@ -192,6 +222,8 @@ fn collector_config(ctx: &StackContext, traces: &Path) -> String {
 exporters:
   file/traces:
     path: {traces}
+  file/metrics:
+    path: {metrics}
   nop: {{}}
 extensions:
   health_check:
@@ -210,7 +242,7 @@ service:
       exporters: [nop]
     metrics:
       receivers: [otlp]
-      exporters: [nop]
+      exporters: [file/metrics]
 "#,
         grpc = address("collector-grpc"),
         http = address("collector-http"),
@@ -224,8 +256,10 @@ pub struct Broker;
 
 impl Service for Broker {
     const ID: ServiceId = ServiceId("broker");
-    // Peaked at 47 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
+    // Peaked at 55 MiB in the full game suite on a 16 CPU machine and at 56 MiB in CI's demo run
+    // (job 146387777368); CI's full run killed it at its former 64 MiB, so 64 MiB is the least it
+    // took there.
+    const MEMORY_MIB: u64 = 74;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -463,8 +497,10 @@ impl Service for Provision {
     }
 }
 
-/// The standalone loader, the host the provisioned organization's Realm runs on.
-pub struct RealmHost;
+/// The standalone loader, the host the provisioned organization's Realm runs on, from `build`.
+pub struct RealmHost {
+    build: &'static Build<PathBuf>,
+}
 
 /// The Gradle project of the standalone loader, and where `installDist` puts it.
 const REALM_HOST_PROJECT: &str = ":loader-standalone";
@@ -472,9 +508,18 @@ const REALM_HOST_INSTALL: &str =
     "services/runtime/loader/standalone/build/install/loader-standalone/bin/loader-standalone";
 
 impl RealmHost {
+    /// The panel stacks' Realm host.
+    pub const PANEL: RealmHost = RealmHost {
+        build: &REALM_HOST_BUILD,
+    };
+    /// The game stack's Realm host, which also deploys the game modules' extensions.
+    pub const GAME: RealmHost = RealmHost {
+        build: &GAME_REALM_HOST_BUILD,
+    };
+
     /// The share of its limit the Realm's heap may take, in percent; the rest is for what the JVM
-    /// keeps beside its heap. Its heap ran its 1156 MiB peak at 800 MiB.
-    const HEAP_PERCENT: u64 = 60;
+    /// keeps beside its heap. Its heap ran its 1486 MiB peak at 798 MiB.
+    const HEAP_PERCENT: u64 = 47;
 }
 
 /// The JVM flag that caps a heap at `percent` of a `limit_mib` limit, in whole MiB.
@@ -484,10 +529,15 @@ fn heap_flag(limit_mib: u64, percent: u64) -> String {
 
 impl Service for RealmHost {
     const ID: ServiceId = ServiceId("realm");
-    // Peaked at 1156 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 1_330;
+    // Peaked at 1486 MiB in the full game suite on a 16 CPU machine, with room to spare; CI's demo
+    // run (job 146387777368) took all of its former 1330 MiB.
+    const MEMORY_MIB: u64 = 1_709;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
-        const { &[&REALM_HOST_BUILD] }
+        if std::ptr::eq(self.build, &GAME_REALM_HOST_BUILD) {
+            const { &[&GAME_REALM_HOST_BUILD] }
+        } else {
+            const { &[&REALM_HOST_BUILD] }
+        }
     }
     fn needs(&self) -> &'static [ServiceId] {
         &[Provision::ID]
@@ -496,7 +546,7 @@ impl Service for RealmHost {
         let work_dir = realm_host_dir(ctx.ctx);
         fs::create_dir_all(&work_dir)
             .with_context(|| format!("cannot create {}", work_dir.display()))?;
-        let mut command = Command::new(built.get(&REALM_HOST_BUILD)?);
+        let mut command = Command::new(built.get(self.build)?);
         command
             .arg(&work_dir)
             .current_dir(&work_dir)
@@ -519,6 +569,18 @@ impl Service for RealmHost {
     }
     fn startup(&self) -> Duration {
         Duration::from_secs(180)
+    }
+    /// Where the host keeps the artifacts of its Realm's committed deployment, so the game
+    /// requirements author with the catalog the Realm loads from them.
+    fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
+        out.values.insert(
+            "STACK_REALM_HOST_ARTIFACTS".into(),
+            realm_host_dir(ctx.ctx)
+                .join("artifacts")
+                .display()
+                .to_string(),
+        );
+        Ok(())
     }
 }
 
@@ -648,6 +710,39 @@ impl Service for Observer {
     }
 }
 
+/// NATS credentials in the TYPEWRITER account for the game requirements to author with: the stack
+/// owner's calls of the Realm routes that edit, commit and publish content and read what was
+/// published.
+pub struct Author;
+
+impl Service for Author {
+    const ID: ServiceId = ServiceId("author");
+    // Mints credentials and exits, as `observer` does.
+    const MEMORY_MIB: u64 = 64;
+    fn builds(&self) -> &'static [&'static dyn AnyBuild] {
+        const { &[&STACK_BINARY] }
+    }
+    fn needs(&self) -> &'static [ServiceId] {
+        &[BindRealmHost::ID]
+    }
+    fn command(&self, ctx: &StackContext, built: &Built) -> Result<Command> {
+        let mut command = stack_binary(ctx, built, "author")?;
+        command.arg("--state").arg(ctx.state());
+        Ok(command)
+    }
+    fn ready(&self, _: &StackContext) -> Probe {
+        Probe::ExitSuccess
+    }
+    fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
+        let author = read_json(&ctx.state().join("author.json"))?;
+        out.values.extend([
+            ("STACK_AUTHOR_CREDS".into(), field(&author, "creds")?),
+            ("STACK_AUTHOR_INBOX".into(), field(&author, "inbox")?),
+        ]);
+        Ok(())
+    }
+}
+
 /// The work directory of the standalone Realm host, cleared with the rest of the run's state.
 fn realm_host_dir(ctx: &Context) -> PathBuf {
     state_dir(ctx).join("realm-host")
@@ -728,19 +823,61 @@ mod tests {
     use crate::test_support::{TempRoot, ci_cluster, ids, runs_build, stack_context};
 
     #[test]
+    fn the_collector_keeps_every_metric_of_the_run_in_the_metrics_file() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let telemetry = ctx.state().join("telemetry");
+
+        let config = collector_config(&ctx, &telemetry);
+
+        let metrics = Value::String(telemetry.join(METRICS).display().to_string());
+        assert!(config.contains(&format!("  file/metrics:\n    path: {metrics}\n")));
+        assert!(
+            config.contains(
+                "    metrics:\n      receivers: [otlp]\n      exporters: [file/metrics]\n"
+            )
+        );
+    }
+
+    #[test]
     fn the_realm_runs_with_a_heap_that_is_its_share_of_its_memory_limit() {
         let root = TempRoot::new();
         let ctx = stack_context(&root);
         let built = Built::of(&REALM_HOST_BUILD, root.path("loader-standalone"));
 
-        let command = RealmHost.command(&ctx, &built).unwrap();
+        let command = RealmHost::PANEL.command(&ctx, &built).unwrap();
 
         let java_opts = command
             .get_envs()
             .find(|(key, _)| *key == "JAVA_OPTS")
             .and_then(|(_, value)| value);
-        // 60% of 1330 MiB.
-        assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx798m")));
+        // 47% of 1709 MiB.
+        assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx803m")));
+    }
+
+    #[test]
+    fn only_the_game_stack_deploys_the_game_modules_extensions_to_its_realm() {
+        assert!(runs_build(&game(), &GAME_REALM_HOST_BUILD));
+        assert!(!runs_build(&game(), &REALM_HOST_BUILD));
+        assert!(!runs_build(&panel(), &GAME_REALM_HOST_BUILD));
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let How::Gradle(game_build) = GAME_REALM_HOST_BUILD.how else {
+            panic!("the game Realm host is a Gradle build")
+        };
+        let How::Gradle(panel_build) = REALM_HOST_BUILD.how else {
+            panic!("the Realm host is a Gradle build")
+        };
+        assert!(
+            game_build(ctx.ctx)
+                .tasks
+                .contains(&"installGameExtensions".to_owned())
+        );
+        assert!(
+            !panel_build(ctx.ctx)
+                .tasks
+                .contains(&"installGameExtensions".to_owned())
+        );
     }
 
     #[test]
@@ -751,11 +888,31 @@ mod tests {
     }
 
     #[test]
-    fn the_game_stack_attaches_its_engines_and_observer_to_the_bound_realm() {
+    fn the_game_stack_attaches_its_engines_observer_and_author_to_the_bound_realm() {
         let order = ids(&game().ordered().unwrap());
         let position = |id: &str| order.iter().position(|ordered| *ordered == id).unwrap();
         assert!(position("bind-realm-host") < position("observer"));
+        assert!(position("bind-realm-host") < position("author"));
         assert!(position("bind-realm-host") < position("bind-engines"));
+    }
+
+    #[test]
+    fn the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let mut published = Published::default();
+
+        RealmHost::GAME.publish(&ctx, &mut published).unwrap();
+
+        assert_eq!(
+            published.values.get("STACK_REALM_HOST_ARTIFACTS"),
+            Some(
+                &ctx.state()
+                    .join("realm-host/artifacts")
+                    .display()
+                    .to_string()
+            )
+        );
     }
 
     #[test]

@@ -86,6 +86,93 @@ val SetupApplierTest by testSuite {
         }
     }
 
+    test("a removed setup leaves none of its resources, and the realm as it was before") {
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val before = realm.resources
+            realm.withSetup(greeting)
+
+            realm.withoutSetup(greeting)
+
+            realm.resources shouldBe before
+        }
+    }
+
+    test("a changed setup writes the fields that differ on the parts it created, and keeps every part") {
+        val titled = { title: String ->
+            setup("titled") {
+                library {
+                    books.book("titled") {
+                        this.title = title
+                        pages.fixtureTimelinePage("start") { name = "Start" }
+                        handle
+                    }
+                }
+            }
+        }
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val book = realm.withSetup(titled("Before"))
+            val before = realm.resources
+
+            realm.changeSetup(titled("Before"), titled("After"))
+
+            realm.resources.keys shouldBe before.keys
+            realm.resources.getValue(book.id.toSkir()).text("title") shouldBe "After"
+            realm.resources.filterKeys { it != book.id.toSkir() } shouldBe before.filterKeys { it != book.id.toSkir() }
+        }
+    }
+
+    val onePage =
+        setup("paged") {
+            library {
+                books.book("paged") {
+                    title = "Paged"
+                    pages.fixtureTimelinePage("start") { name = "Start" }
+                    handle
+                }
+            }
+        }
+    val twoPages =
+        setup("paged") {
+            library {
+                books.book("paged") {
+                    title = "Paged"
+                    pages.fixtureTimelinePage("start") { name = "Start" }
+                    pages.fixtureTimelinePage("end") { name = "End" }
+                    handle
+                }
+            }
+        }
+
+    test("a changed setup creates a part its changed form adds, under its owner after the parts before it") {
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val book = realm.withSetup(onePage)
+
+            realm.changeSetup(onePage, twoPages)
+
+            val pages = realm.resources.getValue(book.id.toSkir()).links("pages")
+            pages.map { realm.resources.getValue(it).text("name") } shouldBe listOf("Start", "End")
+            realm.resources.getValue(pages.last()).link("book") shouldBe book.id.toSkir()
+        }
+    }
+
+    test("a changed setup deletes a part its changed form drops, and leaves the realm as the smaller form made it") {
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val before = realm.resources
+            realm.withSetup(onePage)
+            val smaller = realm.resources
+            realm.withoutSetup(onePage)
+            realm.resources shouldBe before
+            realm.withSetup(twoPages)
+
+            realm.changeSetup(twoPages, onePage)
+
+            val book = realm.resources.values.single { it.configuration.definition == BookDefinition.id }
+            book.links("pages").map { realm.resources.getValue(it).text("name") } shouldBe listOf("Start")
+            realm.resources.keys shouldBe smaller.keys
+            realm.resources.values.map { it.configuration } shouldBe smaller.values.map { it.configuration }
+        }
+    }
+
     test("two setups that share a part create it once") {
         withSetup(greeting + greeting, catalog = routeFixtureCatalog) { _ ->
             resources.values.count { it.configuration.definition == BookDefinition.id } shouldBe 1

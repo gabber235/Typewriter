@@ -131,6 +131,10 @@ internal class RealmPublicationCoordinator(
 ) {
     private val gate = Mutex()
     private val evaluation = Mutex()
+
+    // Guards this coordinator's review state. Lock order: this lock first, then the authoring store's (any read of
+    // [acceptance]), never the other way round. A refresh judges findings on saved content while it holds this lock, so a
+    // path that held the store's lock and then waited for this one would deadlock against it.
     private val lock = Any()
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
     private var observer: Job? = null
@@ -146,6 +150,37 @@ internal class RealmPublicationCoordinator(
             ),
         )
     val views: StateFlow<PublicationView> = mutableView
+
+    // The checking view served in place of a settled one judged on an earlier saved state, kept while that settled
+    // view stays the latest, so its readers follow one identity.
+    private var stale: Pair<PublicationViewId, PublicationView>? = null
+
+    /**
+     * The review as a reader may see it now. A settled view (empty, current, ready or blocked) is served only while it
+     * was judged on the current saved state, with the invalidation count and engine inputs it was judged with, the same
+     * check a publish applies; until a refresh judges a newer save, the review reads as checking.
+     */
+    fun served(): PublicationView =
+        synchronized(lock) {
+            acceptance.withCurrent { current ->
+                val view = mutableView.value
+                val prepared = prepared
+                if (!view.status.settled || prepared?.judgedOn(current) == true) return@withCurrent view
+                stale?.takeIf { it.first == view.id }?.second
+                    ?: PublicationView(
+                        id = nextViewId(),
+                        status =
+                            PublicationStatus.createChecking(
+                                baseline = prepared?.baseline ?: PublicationBaseline.INITIAL,
+                                findings = emptyList(),
+                            ),
+                    ).also { stale = view.id to it }
+            }
+        }
+
+    /** Whether this preparation was judged on [current] with this coordinator's invalidation count and engine inputs. */
+    private fun Prepared.judgedOn(current: AuthoringView): Boolean =
+        revision == invalidationRevision && lease.root === current && this@RealmPublicationCoordinator.engine.compatible(engine)
 
     @Volatile private var latest: PublicationAttempt? = null
 
@@ -282,8 +317,8 @@ internal class RealmPublicationCoordinator(
                         }
                     }
                 val next = Prepared(captured, inputs, baseline, successful, status, revision)
-                acceptance.withCurrent { current ->
-                    synchronized(lock) {
+                synchronized(lock) {
+                    acceptance.withCurrent { current ->
                         if (!closed && current === captured.root && engine.compatible(inputs) && invalidationRevision == revision) {
                             val old = prepared
                             prepared = next
@@ -324,15 +359,13 @@ internal class RealmPublicationCoordinator(
         try {
             val selected = results.selected()
             val frozen =
-                acceptance.withCurrent { current ->
-                    synchronized(lock) {
+                synchronized(lock) {
+                    acceptance.withCurrent { current ->
                         val prepared = prepared
                         val status = prepared?.status
                         if (!closed && mutableView.value.status is PublicationStatus.ReadyWrapper &&
                             prepared != null && status is PublicationStatus.ReadyWrapper && status.value.candidate == candidate &&
-                            prepared.revision == invalidationRevision &&
-                            prepared.lease.root === current && prepared.baseline == selected.baseline() &&
-                            engine.compatible(prepared.engine)
+                            prepared.judgedOn(current) && prepared.baseline == selected.baseline()
                         ) {
                             Release(
                                 prepared,
@@ -346,9 +379,11 @@ internal class RealmPublicationCoordinator(
                             null
                         }
                     }
-                } ?: return when (mutableView.value.status) {
-                    is PublicationStatus.EmptyWrapper, is PublicationStatus.CurrentWrapper -> PublicationResult.NoChanges
-                    else -> PublicationResult.CandidateChanged(mutableView.value.id)
+                } ?: return served().let { view ->
+                    when (view.status) {
+                        is PublicationStatus.EmptyWrapper, is PublicationStatus.CurrentWrapper -> PublicationResult.NoChanges
+                        else -> PublicationResult.CandidateChanged(view.id)
+                    }
                 }
             release = frozen
             val inputs = frozen.candidate.engine
@@ -508,6 +543,12 @@ private fun List<PublishedRoot>.records(): (CompilationRoot) -> AuthoringRecord 
 }
 
 private fun nextViewId() = PublicationViewId(value = UUID.randomUUID().toString())
+
+/** Whether the review reached a verdict on its saved state, rather than checking it or failing to. */
+private val PublicationStatus.settled: Boolean
+    get() =
+        this is PublicationStatus.EmptyWrapper || this is PublicationStatus.CurrentWrapper ||
+            this is PublicationStatus.ReadyWrapper || this is PublicationStatus.BlockedWrapper
 
 internal class SurrealPublicationAttemptStore(
     private val database: Surreal,

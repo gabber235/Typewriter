@@ -4,6 +4,9 @@ import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.requireValid
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
+import com.typewritermc.loader.api.work.DeliversStimulus
+import com.typewritermc.loader.api.work.WorkItem
+import com.typewritermc.loader.api.work.WorkKind
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
@@ -27,10 +30,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.type_catalog.PublicationId
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -107,6 +112,16 @@ class MessagingEngineContentDelivery(
             }
     }
 
+    private suspend fun fetchAndApply(
+        session: HostedMessagingSession,
+        address: RealmRouteScope,
+        apply: suspend (LoadedPublishedContent) -> Unit,
+    ) {
+        val content = fetchPublishedContent(session.communicator, address) ?: return
+        apply(source.load(content))
+        mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
+    }
+
     override suspend fun stop() {
         worker?.cancelAndJoin()
         worker = null
@@ -123,10 +138,16 @@ class MessagingEngineContentDelivery(
                 realmId = realmId,
             )
         val hints = Channel<Unit>(Channel.CONFLATED)
+        // Each change notice is a stimulus of every subject from its arrival until the pass after it applied what it
+        // announced, so a stepped game runs no tick its windows count while the new content is on its way.
+        val notices = ConcurrentLinkedQueue<WorkItem>()
         val router =
             session.communicator.createRouter(
                 communicatorRoutes {
-                    eventAt(address.authoringCompiledChanged, address) { hints.trySend(Unit) }
+                    eventAt(address.authoringCompiledChanged, address) {
+                        notices += host.work.begin("content notice", null, WorkKind.Stimulus)
+                        hints.trySend(Unit)
+                    }
                 },
                 this,
             )
@@ -135,11 +156,10 @@ class MessagingEngineContentDelivery(
             router.start().requireDeliverySuccess("subscribe")
             while (currentCoroutineContext().isActive) {
                 mutableHealth.value = EngineContentDeliveryHealth.Watching
-                val content = fetchPublishedContent(session.communicator, address)
-                if (content != null) {
-                    apply(source.load(content))
-                    mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
-                }
+                // Every pass is a content apply, whatever woke it, and answers the notices that arrived before it began. A
+                // notice that arrives during this fetch may announce content it missed, so it waits for the next one.
+                val applying = host.work.begin("content apply", null, WorkKind.Stimulus)
+                delivering(listOf(applying) + generateSequence { notices.poll() }) { fetchAndApply(session, address, apply) }
                 // Waits for an inbound hint, with a wall clock fallback; no tick caused the wait.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
@@ -162,8 +182,30 @@ class MessagingEngineContentDelivery(
                 if (original !== cleanup) original.addSuppressed(cleanup)
             } finally {
                 hints.close()
+                generateSequence { notices.poll() }.forEach { it.end() }
             }
         }
+    }
+}
+
+/**
+ * Delivers the stimulus of [items], a content apply and the notices it answers: runs [block] as work of that stimulus,
+ * then ends each item however it ends. The block carries [DeliversStimulus], so every engine task and outbound
+ * operation of it and its children counts as the stimulus, with the stimulus limit; work it launches on the engine's
+ * scope, such as the reactions to the content, does not carry it.
+ */
+private suspend fun delivering(
+    items: List<WorkItem>,
+    block: suspend () -> Unit,
+) {
+    try {
+        withContext(DeliversStimulus) {
+            // Enters through a dispatch, so even the block's first task begins as a task of the stimulus.
+            yield()
+            block()
+        }
+    } finally {
+        items.forEach { it.end() }
     }
 }
 

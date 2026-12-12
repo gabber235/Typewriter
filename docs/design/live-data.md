@@ -132,7 +132,7 @@ health.orNull                 // null when there is no value
 
 Mirrors and lazy sources share one notion of demand. Demand is per identity and key, and it exists only where some reader could actually run, meaning all its other parameters are satisfiable.
 
-Demand is necessity in the `TrackedGraph` (decided 2026-11-04), not a separate registry. Every reader is an observer of the graph, and a key is demanded when a path leads from an observer to it. A derive input therefore needs no registration: the derive's own read is the path. A key that becomes necessary runs its writer and starts its producers; a key that stops being necessary waits out its grace, then fires `Removed<T>` with `because = Tracking` and stops its producers. The plan proves that the graph fits handlers on workers and several owner threads, and measures its cost per tick; if it fails, a registry can sit behind the same observer calls without changing readers.
+Demand is necessity in the `TrackedGraph` (decided 2026-11-04), not a separate registry. Every reader is an observer of the graph, and a key is demanded when a path leads from an observer to it. A derive input therefore needs no registration: the derive's own read is the path. A key that becomes necessary runs its writer and starts its producers; a key that stops being necessary waits out its grace, then fires `Removed<T>` with `because = Tracking` and stops its producers. The graph reports each input that opened or closed to a demand listener, and an engine's graph forgets a result once its demand ended and its grace passed (decided 2026-12-04, [query-graph.md](query-graph.md#demand)); the realm's graph forgets nothing. The plan proves that the graph fits handlers on workers and several owner threads, and measures its cost per tick; if it fails, a registry can sit behind the same observer calls without changing readers.
 
 Readers that create demand:
 
@@ -140,7 +140,9 @@ Readers that create demand:
 - derive inputs
 - parameters of suspended handlers
 - queued step give up formulas
-- book conditions: every conditional book's condition, for every online protagonist from `SessionArrived` (a `Var.Value(true)` condition is no formula and creates none) ([book-composition.md](book-composition.md#6-conditions))
+- book conditions: every book's condition, for every protagonist this engine holds, from the moment its session is held (a `Var.Value(true)` condition is no formula and creates none) ([book-composition.md](book-composition.md#6-conditions))
+- sources: the keys some handler could run for ([Demand for subscribed sources](#demand-for-subscribed-sources))
+- session presence: the session rows of each protagonist whose presence a handler could need ([Session presence](#session-presence))
 - handlers on `Added<T>`, `Changed<T>`, `Removed<T>`, gated by their other parameters and by `Candidate` keys
 
 A one shot handler parameter pulls once (running the writer if missing) and does not subscribe. Producing handlers run only for identities with demand; KSP knows which mirror each handler produces from its return type.
@@ -166,15 +168,21 @@ fun PlayerPosition.inRegion(region: RegionEntry): InRegion? =
 
 The check runs on the worker and reruns only when the position changes. Entering and leaving a region is `Added<InRegion>` and `Removed<InRegion>`; there are no separate enter and exit events.
 
-### Demand for configured sources
+### Demand for subscribed sources
 
-Configured events (`Tick<Config>` and other real events with a configuration, see [events-and-handlers.md](events-and-handlers.md)) use the same demand. A source receives `Demand<Config>`, the configurations that currently have a runnable handler, so only those are active:
+Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
 
 ```kotlin
-interface ConfiguredSource<E, Config> : EnginePart {
-    fun open(demand: Demand<Config>, sink: Sink<E>): AutoCloseable
+interface Source<E : Event, S : Any> : EnginePart {
+    fun open(sink: Sink<E>): Serving<S>
+}
+
+interface Serving<S : Any> : AutoCloseable {
+    fun changed(opened: Set<EventKey<S>>, closed: Set<EventKey<S>>)
 }
 ```
+
+The same key is the row of the cross engine demand bucket ([Demand across engines](#demand-across-engines)), and an interval subscription counts its ticks from the tick its key opened.
 
 ## Finders are mirrors
 
@@ -213,6 +221,8 @@ A parameter that exists only in code uses one wider mirror, and the handler filt
 `@Derive` picks its behaviour from the result type: `Stored` is saved, `Hold` is live with priority and grace, and `Live` is a computed mirror (demand driven, never saved). The `Stored` and `Hold` forms are in [stored-data.md](stored-data.md) and [interactions.md](interactions.md).
 
 Derive inputs are tracked; incrementality comes from read tracking and early cutoff (an unchanged result stops propagation).
+
+A derive reads entry values through accessors, by name at any depth, and each read is a tracked read (the reading model, decided 2026-11-23). A branch not taken reads nothing, so a change there does not rerun the derive. A read whose value is not loaded yet fails as a recorded read, and the graph reruns the derive once it clears; on a rerun the engine first loads everything the previous run read. A parameter is only an identity, a trait, a candidate, a configuration, an origin or an outcome, never an entry field.
 
 ### Stored derives over mirrors
 
@@ -294,11 +304,10 @@ interface AudienceEntry : Entry {
 }
 
 @Derive
-fun AudienceEntry.inside(
+fun EntryScope<AudienceEntry>.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,
-    criterion: Boolean,
-): InAudience? = ...
+): InAudience? = ...   // criterion is an accessor read
 ```
 
 ```
@@ -322,7 +331,7 @@ spawn.contains(it.protagonist)                                                  
 
 Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
 
-Displays derive from membership: a `SidebarHold` is derived from `InAudience` with its text as a tracked parameter, and a handler on `Changed<SidebarHold>` updates the game. Competing displays of the same hold type are settled by hold priority ([interactions.md](interactions.md#holds)).
+Displays derive from membership: a `SidebarHold` is derived from `InAudience` with its text as a tracked read (an accessor), and a handler on `Changed<SidebarHold>` updates the game. Competing displays of the same hold type are settled by hold priority ([interactions.md](interactions.md#holds)).
 
 ### Demand across engines
 
@@ -350,14 +359,15 @@ JetStream is right here though it was rejected for `Changed<T>` (see Lost pushes
 
 ```kotlin
 interface OnlineSessions {
-    val sessions: StateFlow<Map<Session, Instant>>
+    fun observe(changed: (Map<Session, Instant>) -> Unit): AutoCloseable
 }
 ```
 
 - The set is the one source of an engine's sessions: a session added is claimed at once, a session removed is left vacant at once, and each refresh writes exactly the sessions in the set, so a missed quit cannot keep a session alive.
-- Paper keeps it from its online players, starting from `onlinePlayers` and changed by join and quit on the main thread; the panel engine keeps it from its open tabs. The engine reads it from any thread, so nothing asks Bukkit off the main thread.
+- A session is claimed at join (decided 2026-12-05). The keeper applies each change of the set on the thread that made it, before that thread goes on (`SessionSet`, `Leases.keeping`), and the claim reaches the engine's graph on that same thread, so a platform event of the join already finds the session held and a source of it has its key. A claim only records the session; its write goes out later, off the tick.
+- Paper keeps it from its online players, starting from `onlinePlayers` and changed by join and quit on the main thread: the session listener reports the join at `LOWEST`, before any source of the join decides, and the quit at `MONITOR`, after every other listener of it, so a quit handler still finds the player held. The panel engine keeps it from its open tabs, and the conformance engine uses the same set.
 - The engine kind stamps each connection where it happens: Paper with the player's own login instant (`Player.getLastLogin()`, which Paper sets at each login before the join event), at the join and for players already online when the listener starts, so a reloaded engine never claims as newer than a connection made elsewhere since; the panel engine at a tab's first heartbeat. The session's claim carries that instant, so an engine that sees a join late never displaces a newer connection.
-- A session added and removed again before the engine read the set is never written.
+- A session added and removed again before its claim wrote anything is never written.
 
 | Engine kind | Session id | Survives |
 | --- | --- | --- |
@@ -366,19 +376,34 @@ interface OnlineSessions {
 | Future engines | defined by the engine | engine specific |
 
 - A protagonist may have several sessions at once (tabs, Minecraft plus panel).
-- A session ends when it stays vacant longer than the vacancy set per engine kind (about 10 seconds for Minecraft). A vacant session is alive but held by nobody: its engine released it when the protagonist left, so a server move or a rejoin takes it over and nothing it owns ends, but nothing is sent to the engine the protagonist left, and `Sessions.holders` does not list it (decided 2026-11-25). Ids come back: a player who ended a session while the realm was down and then returns simply keeps the session and its values. This is accepted (2026-11-03).
+- A session ends when it stays vacant longer than the vacancy set per engine kind (about 10 seconds for Minecraft). A vacant session is alive but held by nobody: its engine released it when the protagonist left, so a server move or a rejoin takes it over and nothing it owns ends, but nothing is sent to the engine the protagonist left, and `HoldersOf` does not list it (decided 2026-11-25). Ids come back: a player who ended a session while the realm was down and then returns simply keeps the session and its values. This is accepted (2026-11-03).
 - A protagonist is online while it has at least one session. Three core events follow from this:
 
 | Event | Fired by | When |
 | --- | --- | --- |
-| `SessionArrived(session)` | the engine that now holds the session | every time an engine takes a session: join, relog, server move, return after a crash |
-| `ProtagonistJoined(protagonist)` | that same engine | the protagonist had no session key yet |
-| `ProtagonistLeft(protagonist)` | the engine named as holder in the last key | the key expired and the protagonist has no other session |
+| `SessionArrived(session)` | the engine that now holds the session | at the claim, not when its write lands (decided 2026-12-04), every time an engine takes a session: join, relog, server move, return after a crash, a reclaim with a new connection, and a write back after the key expired under the claim |
+| `ProtagonistJoined(protagonist)` | that same engine | the claim's first write found no entry and the followed rows hold no other session of the protagonist; always after `SessionArrived` |
+| `ProtagonistLeft(protagonist)` | the engine named as holder in the last key | the protagonist is offline, this engine no longer claims it, and the last rows it saw named it, as holder or as the holder a vacant entry last had |
 
+- During an NATS outage `SessionArrived` may precede `ProtagonistJoined` by the length of the outage, since handlers keep working without NATS ([events-and-handlers.md](events-and-handlers.md#emitting)).
+- A key that expired while the protagonist stayed connected makes no leave and no join: the session begins again when its engine writes it back, so `SessionArrived` fires again, once for each new life of the key under its claim.
+- Sessions claimed before the event runtime started arrive with it: a reload fires `SessionArrived`, never `ProtagonistJoined`, since its write finds its own entry.
+- Session events start as chains without the hold gate, since a leave runs on the engine that held the protagonist last and no longer holds it.
 - `ProtagonistLeft` means gone everywhere and is best effort: after a crash or a server stop no holder is left, so it does not fire. It runs once the last session's vacancy ended, so the player is no longer available; work that needs the player belongs to the session. Cleanup that must always happen uses session scoped values, which the realm removes.
 - Two engines taking a protagonist's first sessions at the same moment may both fire `ProtagonistJoined`. This is rare and accepted.
 - Values keyed by a session are removed when it ends.
 - Sessions hold no write lease: every stored write is a realm transaction ([stored-data.md](stored-data.md#where-values-live-at-runtime)). Mirrors live on the engine that produces them.
+
+### Session presence
+
+What an engine watches of the `sessions` bucket is not a fixed scope (its own players, or the whole bucket) but follows demand in its tracked graph (decided 2026-12-04), so it goes in and out with who is online and which content is enabled. A lease bucket seen from one engine is a graph input table with two feeds:
+
+- **The holder half** is this engine's claims (`Leases.claims`, each with its claim), known at the claim without NATS. The emit gate and the source sink read only this half, so a normal chain never waits on NATS.
+- **The reader half** follows the key filters the graph finds necessary (`LeaseStore.follow`, one prefix per protagonist), each watch ending its replay with a caught up mark, and closes a filter after its grace. A key a replay after a reconnect leaves out is reported expired with its last entry. A followed newer claim of another holder makes the local claim lose at once.
+- `HoldersOf(subject)` and `Online(subject)` are graph queries over both, and `HoldersOf` is the one way to ask who holds a subject (decided 2026-12-06): this engine's claims answer without the broker, every other holder comes from the followed rows, and a vacant session is online but has no holder. A protagonist's followed rows have no answer until its follow caught up, so a query reading them fails as a read not loaded yet and reruns when they arrive; protagonists opened at one revision load together once all of them caught up, and a closed follow loses its rows.
+- Session events observe `Online(p)`. The reader half is followed only where a handler could run: each claimed protagonist while some handler takes `ProtagonistLeft`, and each that left until its leave is decided; each awaiting its join while some handler takes `ProtagonistJoined`.
+- A vacant entry names the engine that left it (decided 2026-12-04), so `ProtagonistLeft` comes from the engine named as holder in the last key. One held set from the lease is what the engine holds.
+- Delivery across engines (9a), groups (11), and mirrors and demand buckets (8) reuse the same two feeds.
 
 `Engine(id: EngineId) : Identity` is one engine, a core identity like `Session`. `EngineId` is the stable topology `engine_instance` record id, so the identity survives restarts and ends only when the engine leaves the topology. The panel engine has no record: one runs per realm, so its id is `panel.<realm id>` and it ends with the realm. A local engine run with no topology is named after its realm alone, `local.<realm id>`. The engine kind is the engine artifact id from the topology, open to third party engines ([panel-engine-communication.md](panel-engine-communication.md) question 10).
 
@@ -388,7 +413,7 @@ Game verification runs every requirement on a warm player and wipes that player 
 
 Typewriter's Paper engine owes two things on that event:
 
-- It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, holds and their snapshots, running steps, queued chain starts, and session values.
+- It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, holds and their snapshots, running steps, and session values. Queued chain starts are not on the list (decided 2026-12-05): a parked chain is unfinished work, so the attempt before settles only once its whole reaction ran and nothing is left to drop, and the engine has no wipe listener for chains.
 - It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too.
 
 The purge commits after the listener returned, so the engine counts it as the protagonist's work until the realm answers, and the framework steps no tick past it ([Busy per subject](events-and-handlers.md#busy-per-subject)). The event exists only on the test Paper, so the engine's listener lives in a part that loads there and nowhere else (how that part ships is for the plan).
@@ -446,7 +471,12 @@ Declared in `transport-routes.yaml`, realm scoped (decided 2026-11-03). Only `re
 | --- | --- | --- |
 | protagonist event | `protagonist.{principal_kind}.{principal_id}` | `EventDelivery` for every engine holding the protagonist |
 | session event | `session.{session}` | `EventResult`, and targets that are one connection |
-| stored changes | `changed.{engine}` | `Changed<T>` batches and heartbeats from the realm |
+| engine acks | `engine.{engine}.event_ack` | acks for delivered events (node 9) |
+| stored changes | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm (node 6) |
+
+Messages for one engine form the route family `engine.{engine}.*`, one route per payload: `event_ack` (node 9, since cross engine delivery moves there) and `changed` (node 6, was `changed.{engine}`). Acks do not ride the protagonist route: with several holders every holder would hear every ack, and a holder that moved away would stop hearing its own (decided 2026-11-22).
+
+An engine reads the `sessions` bucket through the reader half of [session presence](#session-presence), a KV watch over the filters its graph demands. The watch filter is generated from the bucket's key shape, so it stays inside the engine's grant, and each watch ends its replay with a caught up mark (natskt's watch events, decided 2026-12-04). A watch ends on every break of its connection, and the follower's fresh replay keeps updates neither lost nor repeated.
 
 These addresses hold free values, so the generator gets free parameters next to its bound ones (`subject.ts:4`), granted through a wildcard token. Panel tab routes are `session.user.{user}.{session}`, granted per user, and arrive when the panel first emits events; they also need the subject family for panel to service events.
 
@@ -481,19 +511,20 @@ A lease is one key of a KV bucket that one holder keeps alive (decided 2026-11-2
 - **Release.** A release writes the key **vacant**, at its own revision, with a TTL equal to the holder kind's vacancy (decided 2026-11-25). A vacant key is alive, so any new claim takes it over, but held by nobody: listings of holders skip it, while each lease user decides for itself whether a vacant entry still counts (sessions do not; demand may, so a server move leaves no gap). A conflict whose key this holder still holds came from its own write whose answer was lost, so it goes on at the key's current revision, without waiting; a release never writes over another holder's claim.
 - **Order.** Calls apply per key in the order they were made; a newer call stops an older claim before its next write, and a claim released before it wrote anything writes nothing.
 - **Close** stops every write and leaves the keys, so a reloaded holder takes them over and a crashed one lets them expire within the TTL.
-- **A conflict costs one read and one write.** Only a failed request waits before it tries again; the NATS client sends a publish again only when no stream answered (natskt fork `v0.9.2-typewriter.4`).
+- **A conflict costs one read and one write.** Only a failed request waits before it tries again; the NATS client sends a publish again only when no stream answered (natskt fork, since `v0.9.2-typewriter.4`).
 
 ## Hot publish
 
 Content is a tracked input. Publishing new content reruns whatever read it; there is no `Republished` event.
 
 - Step data the protagonist sees is a derive over the `Running` row plus the entry. The row stores only moments (`startedAt`), so text is live and a publish updates it in place.
-- Configured event configurations and `Candidate<E>` entries are live across hot publish.
+- Subscribed event subscriptions and `Candidate<E>` entries are live across hot publish.
+- A chain follows the content applied when it runs (decided 2026-12-06): a start resolves its entry from the publication the engine applies when the start runs, never from the one it fired in, and a start whose entry left the publication runs no handler. An entry scope carries its entry's resource identity, so a scope that outlives its publication reads the one applied now.
 - An identity defined by an entry ends when that entry is removed, and with it every value keyed by it.
 
 ```kotlin
 @Derive
-fun Running<OptionDialogueEntry>.view(who: Protagonist, text: RichText, /* ... */) = OptionView(/* ... */)
+fun Running<OptionDialogueEntry>.view(who: Protagonist, /* ... */) = OptionView(text = text, /* ... */)   // text is an accessor read
 ```
 
 Typing is a `Tick` handler over `Animating`, a `Live` value that exists only while animating ([dialogue.md](dialogue.md#3-the-dialogue-package)).

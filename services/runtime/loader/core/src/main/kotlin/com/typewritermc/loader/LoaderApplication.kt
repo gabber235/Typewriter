@@ -43,6 +43,7 @@ internal class ArtifactLoaderBootstrap(
         workDirectory: Path,
         work: InFlightWork,
         rollouts: HostRollouts,
+        plugins: HostPlugins,
         scope: CoroutineScope,
     ): RunningHost {
         val hostWork = HostWork(work, settings.workDrain())
@@ -61,6 +62,7 @@ internal class ArtifactLoaderBootstrap(
                 assignments(entrypoint, service, work),
                 hostWork,
                 rollouts,
+                plugins,
                 scope,
             )
         try {

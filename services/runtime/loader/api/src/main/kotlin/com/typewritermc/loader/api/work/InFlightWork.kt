@@ -32,22 +32,30 @@ class InFlightWork : WorkSource {
     /** How many items run now, in every runtime and in the host itself. */
     val count: Int get() = running.size
 
-    /** The items that run now, in every runtime and in the host itself, in no particular order. */
-    val items: List<WorkItem> get() = running.toList()
+    /**
+     * The items that run now, in every runtime and in the host itself, in no particular order. The copy goes through
+     * the set's own snapshot, since `toList` reads the size first and fails when an item ends in between.
+     */
+    val items: List<WorkItem> get() = ArrayList(running)
 
-    /** Item [name] of the host's own work for [subjects] (null: for every subject) begins now and runs until [WorkItem.end]. */
+    /**
+     * Item [name] of the host's own work for [subjects] (null: for every subject), of [kind], begins now and stays in
+     * flight until [WorkItem.end].
+     */
     override fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
-    ): WorkItem = begin(name, subjects, null)
+        kind: WorkKind,
+    ): WorkItem = begin(name, subjects, kind, null)
 
     internal fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
+        kind: WorkKind,
         runtime: WorkRuntime?,
     ): WorkItem {
         val heard = if (observers.isEmpty()) emptyList() else observers.toList()
-        val item = WorkItem(this, name, subjects, runtime, heard)
+        val item = WorkItem(this, name, subjects, kind, runtime, heard)
         running += item
         heard.forEach { it.began(item) }
         return item
@@ -75,14 +83,43 @@ class InFlightWork : WorkSource {
 
 /**
  * Where items of a host's [InFlightWork] begin: the host's own work ([InFlightWork] itself), or one runtime's
- * ([RuntimeWork]). Whatever counts work, a dispatcher or an outbound operation, begins its items here.
+ * ([RuntimeWork]). Whatever counts work, a dispatcher or an outbound operation, begins its items here, for the
+ * subjects ([WorkSubjects]) and of the kind ([workKind], a stimulus under [DeliversStimulus]) of the coroutine whose
+ * work it counts.
  */
 interface WorkSource {
-    /** Item [name] for [subjects] (null: for every subject) begins now and runs until [WorkItem.end]. */
+    /**
+     * Item [name] for [subjects] (null: for every subject), of [kind], begins now and stays in flight until
+     * [WorkItem.end]. Work runs unless it says it is [WorkKind.Parked].
+     */
     fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
+        kind: WorkKind = WorkKind.Running,
     ): WorkItem
+}
+
+/**
+ * Whether an item of [InFlightWork] runs now, waits for its engine kind's next pickup, or delivers a stimulus. All are in
+ * flight: a drain waits for all and the gauge counts all, so a count of zero means every reaction is done.
+ */
+enum class WorkKind {
+    /** The item runs or will run without waiting on anything the host steps: it holds back a stepped game tick. */
+    Running,
+
+    /**
+     * The item waits for its engine kind's pickup, such as a chain parked until its tick ends: it holds no tick, since
+     * the tick is what it waits for, and it never hangs, yet its subjects are not quiet until it ends. Whatever runs it
+     * begins its running work before the parked item ends, so its subjects are never quiet in between.
+     */
+    Parked,
+
+    /**
+     * The item delivers a stimulus to its subjects, such as a content apply from the start of the delivery pass that
+     * fetches it, or the change notice's arrival when one woke it, until the engine runs the content: it holds back a stepped game tick as running work does, with a longer limit before a host
+     * reports it hung, since a stimulus waits on the network and on whole publications.
+     */
+    Stimulus,
 }
 
 /**
@@ -93,21 +130,23 @@ class RuntimeWork internal constructor(
     private val host: InFlightWork,
     val runtime: WorkRuntime,
 ) : WorkSource {
-    /** Item [name] for [subjects] (null: for every subject) begins now in [runtime] and runs until [WorkItem.end]. */
+    /** Item [name] for [subjects] (null: for every subject), of [kind], begins now in [runtime] and stays in flight until [WorkItem.end]. */
     override fun begin(
         name: String,
         subjects: Set<WorkSubject>?,
-    ): WorkItem = host.begin(name, subjects, runtime)
+        kind: WorkKind,
+    ): WorkItem = host.begin(name, subjects, kind, runtime)
 }
 
 /**
- * One item of [InFlightWork]: [name] says what runs, [subjects] for whom (null for every subject), and [runtime] in
- * which runtime (null for the host's own work).
+ * One item of [InFlightWork]: [name] says what runs, [subjects] for whom (null for every subject), [kind] whether it
+ * runs or waits for a pickup, and [runtime] in which runtime (null for the host's own work).
  */
 class WorkItem internal constructor(
     private val work: InFlightWork,
     val name: String,
     val subjects: Set<WorkSubject>?,
+    val kind: WorkKind,
     val runtime: WorkRuntime?,
     internal val heard: List<WorkObserver>,
 ) {
@@ -123,7 +162,8 @@ class WorkItem internal constructor(
         if (done.compareAndSet(false, true)) work.ended(this, failure)
     }
 
-    override fun toString(): String = "$name for ${subjects ?: "every subject"}" + (runtime?.let { " in $it" } ?: "")
+    override fun toString(): String =
+        "$name for ${subjects ?: "every subject"} (${kind.name.lowercase()})" + (runtime?.let { " in $it" } ?: "")
 }
 
 /**
@@ -164,3 +204,20 @@ class WorkSubjects(
 
     override fun toString(): String = "WorkSubjects($subjects)"
 }
+
+/**
+ * Marks a coroutine and its children as delivering a stimulus: whatever counts work by construction, the engine's
+ * dispatcher and the host's outbound operations, begins each item for it as [WorkKind.Stimulus] instead of
+ * [WorkKind.Running]. [WorkSubjects] says for whom work counts; this says as what. Only the code that owns a stimulus
+ * item sets it, for exactly the block that item spans; work launched elsewhere, such as on an engine's scope, does not
+ * carry it.
+ */
+object DeliversStimulus : AbstractCoroutineContextElement(DeliversStimulus.Key) {
+    /** The key [DeliversStimulus] is found under in a coroutine context. */
+    object Key : CoroutineContext.Key<DeliversStimulus>
+
+    override fun toString(): String = "DeliversStimulus"
+}
+
+/** The kind work begins as in a coroutine of this context: [WorkKind.Stimulus] under [DeliversStimulus], else running. */
+val CoroutineContext.workKind: WorkKind get() = if (this[DeliversStimulus.Key] != null) WorkKind.Stimulus else WorkKind.Running

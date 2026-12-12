@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
  * The scope of one engine deployment. Every task of the engine runs on its one dispatcher, which counts each task in
  * [work] from its dispatch until it ran, for the subjects of the coroutine it continues: whatever the engine does
  * between two suspensions is in flight work of its host, and whatever it awaits counts where it waits (the host's
- * messaging and shared artifacts).
+ * messaging and shared artifacts). A task counts as running work, or as a stimulus when its coroutine delivers one
+ * ([com.typewritermc.loader.api.work.DeliversStimulus]); coroutines launched on this scope do not inherit that, so
+ * the reactions a stimulus causes count as running work.
  *
  * Work in the scope that throws fails the whole scope. The failure, with its stack trace, goes to [telemetry] as an
  * error, and the deployment then reports itself unhealthy with that cause ([ReloadableEngineRuntime]), so the failure

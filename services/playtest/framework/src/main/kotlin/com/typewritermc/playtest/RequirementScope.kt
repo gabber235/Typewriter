@@ -5,6 +5,7 @@ import skirout.harness.v1.test_run.WindowEnd
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.KeyboardKey
 import skirout.harness.v1.wire.Message
+import kotlin.reflect.KClass
 
 /** A key as a step names it: `E`, `LEFT_SHIFT`. */
 private val KeyboardKey.said: String get() = variantName(KeyboardKey.typeDescriptor, this).uppercase()
@@ -21,12 +22,15 @@ enum class Button(
 /**
  * What a requirement's body sees during one attempt: its leased [players], the Paper [probe], the
  * players' hands, and [within] for every check. Every window counts from the last stimulus: a probe
- * call, or an input from the tick it reached the client. Every position counts from the middle of the
+ * call, an input from the tick it reached the client, or content going live, written before the body
+ * ([live], the last written) or changed or removed in it, from the tick after which the engine applied it. Every position counts from the middle of the
  * attempt's region, where the players stand when the body starts: `BlockPos(0, 101, 2)` is two blocks
  * south of it, whichever part of the world the region lies in.
  */
 class RequirementScope internal constructor(
     internal val attempt: Attempt,
+    written: List<LiveContent>,
+    live: Mark? = null,
 ) {
     /** The players the attempt claimed, in a fixed order: `val (member, partner, outsider) = players`. */
     val players: List<GamePlayer> = attempt.players
@@ -34,7 +38,20 @@ class RequirementScope internal constructor(
     /** The attempt's only player, for requirements that lease one. */
     val player: GamePlayer get() = players.single()
 
-    private var anchor: Mark? = null
+    private var anchor: Mark? = live
+
+    /**
+     * The content the attempt wrote before its body, in the order the requirement declared it. Each change or removal
+     * is a stimulus: the windows after it count from the tick it went live after.
+     */
+    val content: List<LiveContent> =
+        written.map { each ->
+            object : LiveContent {
+                override suspend fun change(): Mark = each.change().also { anchor = it }
+
+                override suspend fun remove(): Mark = each.remove().also { anchor = it }
+            }
+        }
 
     /** Arrangements and stimuli that run inside Paper, between ticks. */
     val probe: Probe = Probe(attempt) { anchor = it }
@@ -109,17 +126,33 @@ class RequirementScope internal constructor(
     /**
      * The attempt is about to cause a change outside Paper, such as content it writes, whose effect
      * reaches Paper as [fact]: from now on its players' ticks wait until a plugin on Paper reports that
-     * fact, so the change takes no ticks from any window. Call it before causing the change. A fact no
-     * plugin reports within 1 s of wall clock fails the attempt with [WorkHung] naming it.
+     * fact, so the change takes no ticks from any window. Call it before causing the change. The fact is
+     * a stimulus: one no plugin reports within 10 s of wall clock fails the attempt with [WorkHung] naming it.
      */
     suspend fun expectFact(fact: String) = attempt.expect(fact)
+
+    /**
+     * Waits until the work plugins count for the attempt's players is quiet, measured as the attempt's settle measures
+     * it, while its content stays live: the only place a trigger cycle with no wait shows, since the attempt removes
+     * its content before its own settle. Work still not quiet 20 ticks in fails with [WorkHung] naming each open work;
+     * the attempt goes on, and its players stay out of the pool after it until their work is quiet.
+     */
+    suspend fun awaitQuiet() = attempt.awaitQuiet()
+
+    /**
+     * Waits, holding no tick, until the Typewriter engine on the attempt's Paper has no source of [event] open, so the
+     * next content the body brings live opens one afresh. A source closes once its last key stayed undemanded for the
+     * engine's demand grace and its next expiry pass ran; one still open after that fails with [SourceStillOpen] naming
+     * each open source and its keys.
+     */
+    suspend fun awaitSourcesClosed(event: KClass<*>) = attempt.awaitSourcesClosed(event)
 
     /**
      * Kills the attempt's Paper as a crash would, so it saves nothing, boots it again on the same world,
      * and returns once every player's client is back and holds what Paper sends it. Each player is where
      * Paper put it on its join, with what Paper loaded for it: what was saved survives, the rest is gone.
-     * The mark is the tick of the new Paper after which they are back; windows count from it, and nothing
-     * perceived before the kill counts for them. Fails with [PaperLost] when the Paper does not come back.
+     * The mark is the last tick of the new Paper that ended before the first of them joined it, so what their joins
+     * ran counts; windows count from it, and nothing perceived before the kill counts for them. Fails with [PaperLost] when the Paper does not come back.
      * Only a requirement declared with `restartsPaper = true` runs on a Paper it may kill.
      */
     suspend fun restartPaper(): Mark = attempt.restart().also { anchor = it }
@@ -136,8 +169,8 @@ class RequirementScope internal constructor(
     /**
      * The player, away since its [quit], joins the same Paper again and returns once its client steps
      * with Paper and holds what Paper sends it. Nothing wipes it: it is where Paper kept it, with what
-     * Paper kept for it, in the attempt's region. The mark is the tick after which it is back; windows
-     * count from it.
+     * Paper kept for it, in the attempt's region. The mark is the last tick that ended before Paper ran its
+     * join, as a probe's mark is the tick before it ran, so what its join ran counts; windows count from it.
      */
     suspend fun GamePlayer.rejoin(): Mark = attempt.rejoin(this).also { anchor = it }
 

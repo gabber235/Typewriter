@@ -33,7 +33,8 @@ import java.util.function.Predicate;
  * <p>No tick runs, not even the idle one, while the {@link WorkLedger} says a claimed player's counted
  * work holds it, so work takes no ticks from any attempt's windows; work that hangs is reported at its
  * deadline by the ledger and holds no tick from then on. An attempt is settled once its players' work is quiet, stepping on
- * meanwhile so work handed to Bukkit's async scheduler can start.
+ * meanwhile so work handed to Bukkit's async scheduler can start; work still not quiet after {@link #SETTLE_TICKS} ticks
+ * of the settle, as a trigger cycle with no wait, is hung, and the settle completes.
  *
  * <p>At a pace, such a tick is granted no sooner than the pace after the tick before it, as a server
  * that runs slower would run it; the ticks a window holds at must not change with the pace.
@@ -49,6 +50,12 @@ import java.util.function.Predicate;
 final class StepPolicy {
     /** Step pings carry the tick plus this, so they never collide with a barrier. */
     static final int STEP_BASE = 1 << 30;
+
+    /** A join tick ping carries the last tick that ended before the join, plus one, plus this; smaller ids are barriers. */
+    static final int JOIN_BASE = 1 << 29;
+
+    /** How many ticks an attempt's settle runs before its players' open work is hung. */
+    static final int SETTLE_TICKS = 20;
 
     private static final long IDLE_TICK_NANOS = 1_000_000_000L;
     private static final int UNCONFIRMED = Integer.MAX_VALUE;
@@ -69,12 +76,16 @@ final class StepPolicy {
         }
     }
 
-    /** An attempt whose body ended, waiting until its [players]' counted work is quiet. */
-    private record Settling(Set<UUID> players, Runnable done) {}
+    /** An attempt whose body ended after tick [from], waiting until its [players]' counted work is quiet. */
+    private record Settling(Set<UUID> players, int from, Runnable done) {}
 
     private final BooleanSupplier tickPending;
     private final Runnable grantTick;
     private final Set<UUID> claimed = new HashSet<>();
+    // The last tick that ended before each player's latest join, until a resume counts from it.
+    private final Map<UUID, Integer> joinedAfter = new HashMap<>();
+    // Each claimed player's rejoin, a stimulus counted from its join until its resume, once its client is in the world.
+    private final Map<UUID, WorkLedger.Entry> rejoining = new HashMap<>();
     /** Players whose window runs, from its first tick until the requirement stops it. */
     private final Set<UUID> stepping = new HashSet<>();
     private final List<Settling> settling = new ArrayList<>();
@@ -156,6 +167,7 @@ final class StepPolicy {
     /** The player's client ran and perceived [tick]; [busy] while an input waits to start or needs further ticks. */
     void acked(UUID player, int tick, boolean busy) {
         acks.acked(player, tick);
+        work.note("ack " + tick + (busy ? " busy" : ""), Set.of(player));
         if (busy) this.busy.add(player);
         else this.busy.remove(player);
     }
@@ -164,12 +176,18 @@ final class StepPolicy {
     void claim(Collection<UUID> players) {
         claimed.addAll(players);
         work.claimed(claimed);
+        work.note("claim", Set.copyOf(players));
     }
 
     /** [players]' attempt ended: their work holds back no tick and their windows close without a barrier. */
     void release(Collection<UUID> players) {
         claimed.removeAll(players);
         work.claimed(claimed);
+        for (UUID player : players) {
+            WorkLedger.Entry rejoin = rejoining.remove(player);
+            if (rejoin != null) rejoin.end();
+        }
+        work.note("release", Set.copyOf(players));
         players.forEach(windows::remove);
         players.forEach(stepping::remove);
     }
@@ -179,6 +197,8 @@ final class StepPolicy {
      * releases it, so work counted for it while it is away, a rejoin's included, still holds back ticks.
      */
     void lose(UUID player) {
+        WorkLedger.Entry rejoin = rejoining.remove(player);
+        if (rejoin != null) rejoin.end();
         windows.remove(player);
         stepping.remove(player);
         busy.remove(player);
@@ -198,6 +218,7 @@ final class StepPolicy {
     void stepUntil(UUID player, int tick, int barrier) {
         windows.put(player, new Window(tick, barrier));
         stepping.add(player);
+        work.note("window until " + tick, Set.of(player));
     }
 
     void stop(UUID player) {
@@ -211,12 +232,54 @@ final class StepPolicy {
      * whatever counts ticks from the moment they hold it counts from that tick.
      */
     void deliver(Collection<UUID> players, IntConsumer done) {
-        deliveries.add(new Delivery(players, lastEnded, done));
+        Set<UUID> to = Set.copyOf(players);
+        work.note("delivery opened", to);
+        deliveries.add(new Delivery(players, lastEnded, ranAfter -> {
+            work.note("delivery done after " + ranAfter, to);
+            done.accept(ranAfter);
+        }));
     }
 
-    /** [players]' attempt ended its body; [done] runs once their counted work is quiet. */
+    /**
+     * [player]'s join is about to run on this Paper, before Paper sends it anything: what its join runs shows from the
+     * next tick on. A claimed player's join, a rejoin, holds every tick until its resume. Returns the ping that tells
+     * its client so, which dates what arrives until its first step ping.
+     */
+    int joined(UUID player) {
+        joinedAfter.put(player, lastEnded);
+        // A claimed player's rejoin is a stimulus: no tick runs, idle or for another attempt, until its client is in the
+        // world and its resume grants the ticks its own delivery needs.
+        if (claimed.contains(player)) {
+            WorkLedger.Entry previous = rejoining.put(player, work.stimulus(Set.of(player), "rejoin"));
+            if (previous != null) previous.end();
+        }
+        return JOIN_BASE + lastEnded + 1;
+    }
+
+    /**
+     * [players] joined again, after a quit or a restart, and their clients are in the world: a rejoin's hold ends, and
+     * the delivery grants the ticks it needs, the step ping that starts each client stepping and its chunks. [done]
+     * runs once each of their clients holds all Paper sent it, with the last tick that ended before the first of them joined, as a probe counts from the tick before it ran,
+     * so what their joins ran counts however many ticks the delivery took.
+     */
+    void resume(Collection<UUID> players, IntConsumer done) {
+        int from = lastEnded;
+        for (UUID player : players) {
+            WorkLedger.Entry rejoin = rejoining.remove(player);
+            if (rejoin != null) rejoin.end();
+            Integer joined = joinedAfter.remove(player);
+            if (joined != null) from = Math.min(from, joined);
+        }
+        int ranAfter = from;
+        deliver(players, back -> done.accept(ranAfter));
+    }
+
+    /**
+     * [players]' attempt ended its body; [done] runs once their counted work is quiet, or once {@link #SETTLE_TICKS}
+     * ticks ran and it still is not, after the ledger reported each open work of theirs hung.
+     */
     void settle(Collection<UUID> players, Runnable done) {
-        settling.add(new Settling(Set.copyOf(players), done));
+        settling.add(new Settling(Set.copyOf(players), lastEnded, done));
     }
 
     /**
@@ -243,7 +306,10 @@ final class StepPolicy {
         }
         for (Iterator<Settling> open = settling.iterator(); open.hasNext(); ) {
             Settling settled = open.next();
-            if (!work.quiet(settled.players())) continue;
+            if (!work.quiet(settled.players())) {
+                if (lastEnded - settled.from() < SETTLE_TICKS) continue;
+                work.hangUnquiet(settled.players());
+            }
             open.remove();
             settled.done().run();
         }

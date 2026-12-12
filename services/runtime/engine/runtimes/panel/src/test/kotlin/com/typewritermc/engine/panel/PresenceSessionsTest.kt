@@ -44,7 +44,7 @@ val PresenceSessionsTest by testSuite {
         panel.sessions
             .entry(panel.user, SessionId("tab"))
             .shouldNotBeNull()
-            .state shouldBe LeaseState.Vacant
+            .state shouldBe LeaseState.Vacant(EngineId(PanelEngineHarness.ENGINE))
         panel.sessions.store.advance(timings.lease.vacancy)
         panel.sessions.entry(panel.user, SessionId("tab")).shouldBeNull()
     }
@@ -76,13 +76,13 @@ val PresenceSessionsTest by testSuite {
 
         panel.connect()
         panel.sessions.store.advance(ttl - 1.milliseconds)
-        panel.presence.sessions.value.keys shouldBe setOf(tab)
+        panel.online shouldBe setOf(tab)
 
         panel.sessions.store.advance(1.milliseconds)
-        panel.presence.sessions.value.keys shouldBe emptySet()
+        panel.online shouldBe emptySet()
         panel.sessions
             .entry(tab.protagonist, tab.id)
             .shouldNotBeNull()
-            .state shouldBe LeaseState.Vacant
+            .state shouldBe LeaseState.Vacant(EngineId(PanelEngineHarness.ENGINE))
     }
 }

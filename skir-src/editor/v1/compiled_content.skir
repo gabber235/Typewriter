@@ -74,13 +74,15 @@ struct CompiledResourceKey(84100011) {
   context: CompilationContext = 1;
 }
 /// The typed record of one compiled resource before graph hydration, with the native binding that
-/// produced it. Engines hydrate it only through the same binding provider and signature.
+/// produced it. Engines hydrate it only through the same binding provider and signature. Without
+/// export, naming the resource gives a reference to it.
 struct CompiledResource(84100012) {
   key: CompiledResourceKey = 0;
   actual_type: NamedTypeUse = 1;
   binding_provider: NativeBindingId = 2;
   binding_signature: string = 3;
   value: NamedValue = 4;
+  export: CompiledExport? = 5;
 }
 /// The declared relation an edge projects, with the authored locations of both endpoints.
 struct CompiledRelationOrigin(84100013) {
@@ -137,3 +139,9 @@ method QueryCompiledResourceStatus(
   } = 1;
   internal_error: InternalError = 2;
 } = 941002;
+/// What a formula naming a compiled resource reads, as the resource's dynamic hooks export it when
+/// the Realm compiles it. value is a path inside the resource itself, so each copy of a resource
+/// exports its own copy's value.
+enum CompiledExport(84100019) {
+  value: ValuePath = 1;
+}

@@ -20,14 +20,15 @@ dependencies {
     implementation(project(":protocol-transport"))
     implementation("com.typewritermc:imprint-archive")
     api("com.typewritermc:imprint-model")
-    implementation(project(":typewriter-api"))
     api(libs.kotlin.coroutines.core)
+    // The host serves kotlin.* to every runtime it loads (parent first), so it must also serve Kotlin's reflection
+    // implementation: generated construction plans read primary constructors through it, and a runtime's own copy is
+    // never consulted once the host's kotlin-stdlib answers.
+    implementation(libs.kotlin.reflect)
     api(project(":service-sdk"))
     api(project(":telemetry"))
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
-    implementation(project(":telemetry"))
-    implementation(project(":telemetry"))
     implementation(project(":internal-utils"))
     implementation(project(":failures"))
     implementation(platform(libs.opentelemetry.bom))

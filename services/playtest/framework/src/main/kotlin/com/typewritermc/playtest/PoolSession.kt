@@ -97,6 +97,9 @@ internal class PoolSession private constructor(
     private val leases = ConcurrentHashMap<SubmissionId, Leasing>()
     private val replies = ConcurrentHashMap<Long, CompletableDeferred<Answer>>()
     private val settles = ConcurrentHashMap<SubmissionId, CompletableDeferred<Message.Settled>>()
+
+    // Each submission whose Paper was lost: its settle never gets an answer, as a lost Paper sends none.
+    private val lostPapers = ConcurrentHashMap<SubmissionId, PaperLost>()
     private val restarts = ConcurrentHashMap<Long, Attempt>()
     private val attempts = ConcurrentHashMap<String, Attempt>()
     private val attemptsOf = ConcurrentHashMap<String, Int>()
@@ -105,6 +108,11 @@ internal class PoolSession private constructor(
 
     @Volatile
     private var broken: GameUnavailable? = null
+
+    // Set once an attempt could not remove its content: no later attempt is queued, as it would run on top of it. The
+    // pool and the attempts already running go on, so they end as usual.
+    @Volatile
+    private var leftLive: GameUnavailable? = null
 
     /**
      * A submission waiting for its lease. The reader thread starts its [Attempt] as the lease arrives,
@@ -125,12 +133,13 @@ internal class PoolSession private constructor(
     override fun nextBarrier(): Int = barriers.incrementAndGet()
 
     /**
-     * What an attempt claims from the pool: [players], and with [restartsPaper] a Paper of its own that it
-     * may restart.
+     * What an attempt holds while it runs: [players] and, with [restartsPaper], a Paper of its own that it may
+     * restart, both claimed from the pool, and [content] written for those players in the system under test.
      */
     class Claim(
         val players: PlayerClaim,
         val restartsPaper: Boolean = false,
+        val content: List<AttemptContent> = emptyList(),
     )
 
     /**
@@ -181,6 +190,7 @@ internal class PoolSession private constructor(
      * players at the same moment. Every attempt runs to its own end; returns how each ended.
      */
     suspend fun sideBySide(planned: List<Planned>): List<AttemptEnd> {
+        leftLive?.let { left -> return planned.map { AttemptEnd(left) } }
         val leasings =
             planned.map {
                 SubmissionId(submissions.incrementAndGet()) to
@@ -254,7 +264,8 @@ internal class PoolSession private constructor(
                 attempt = lease(submission, leasing) { send(Message.createReclaim(submission = submission.value)) }
             }
             attempt.evidence = evidence
-            val ended = runBody(submission, attempt, body, if (planned.kind == AttemptKind.DEMO) clipSuffix(planned, index) else null)
+            val clip = if (planned.kind == AttemptKind.DEMO) clipSuffix(planned, index) else null
+            val ended = runBody(submission, attempt, planned.claim.content, body, clip)
             failure = ended.failure
             covered = ended.covered
             steps += attempt.steps
@@ -269,6 +280,19 @@ internal class PoolSession private constructor(
         )
         return AttemptEnd(failure, covered, windows, planned.kind.paceMillis)
     }
+
+    /**
+     * Content [left] is still live: the attempt that wrote it, which ended with [failure], fails with what this returns
+     * instead, and so does every attempt the session would queue after it, without the pool hearing of them.
+     */
+    private fun leftLive(
+        left: ContentLeftLive,
+        failure: Throwable?,
+    ): GameUnavailable =
+        GameUnavailable("${left.message}; no later attempt of this session runs, as each would run on top of it", left).also {
+            if (failure != null && failure !== left) it.addSuppressed(failure)
+            leftLive = leftLive ?: it
+        }
 
     /**
      * What [submission]'s attempt reports to the pool once it ended with [failure] after [millis]: what its bodies did,
@@ -294,19 +318,22 @@ internal class PoolSession private constructor(
         )
 
     /**
-     * Runs [body] on [attempt] and settles it; with a [clip] suffix, every player's client records the
-     * body as a clip named with it. Returns how the body ended.
+     * Runs [body] on [attempt] with [content] written for it and settles it; with a [clip] suffix, every player's
+     * client records the body as a clip named with it. Returns how the body ended: as content it left live, when it
+     * could not remove some.
      */
     private suspend fun runBody(
         submission: SubmissionId,
         attempt: Attempt,
+        content: List<AttemptContent>,
         body: suspend RequirementScope.() -> Unit,
         clip: String?,
     ): AttemptEnd {
         val notStarted = clip?.let { attempt.startClips(it) }
-        val settled = settle(submission, attempt, notStarted ?: attempt.outcome(body))
+        val settled = settle(submission, attempt, notStarted ?: attempt.outcome(content, body))
         val notWritten = clip?.let { attempt.stopClips() }
-        return AttemptEnd(settled.failure?.let(attempt::located) ?: notWritten, settled.covered)
+        val failure = settled.failure?.let(attempt::located) ?: notWritten
+        return AttemptEnd(attempt.leftLive?.let { leftLive(it, failure) } ?: failure, settled.covered)
     }
 
     /** What sets the clips of [planned]'s body [index] apart: nothing for a single body. */
@@ -344,11 +371,24 @@ internal class PoolSession private constructor(
     ): AttemptEnd {
         // A cancelled body still ends its attempt, so the pool hears the result and frees its players.
         val at = System.currentTimeMillis()
-        val settled = withContext(NonCancellable) { waitFor(settles, submission) { send(Message.createSettle(id = submission.value)) } }
+        // A Paper lost before or during the settle never answers it: the settle ends with the loss, which the attempt holds.
+        val covered =
+            withContext(NonCancellable) {
+                try {
+                    waitFor(settles, submission) {
+                        send(Message.createSettle(id = submission.value))
+                        lostPapers[submission]?.let { settles[submission]?.completeExceptionally(it) }
+                    }.covered
+                } catch (_: PaperLost) {
+                    emptyList()
+                } finally {
+                    lostPapers.remove(submission)
+                }
+            }
         attempt.took(at, "settle ${attempt.players.joinToString { it.name }}")
-        val untaken = attempt.untakenFailures().firstOrNull() ?: return AttemptEnd(failure, settled.covered)
+        val untaken = attempt.untakenFailures().firstOrNull() ?: return AttemptEnd(failure, covered)
         failure?.let(untaken::addSuppressed)
-        return AttemptEnd(untaken, settled.covered)
+        return AttemptEnd(untaken, covered)
     }
 
     /**
@@ -404,6 +444,32 @@ internal class PoolSession private constructor(
     ) {
         val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createExpect(players = players.map { it.uuid.toString() }, fact = fact)))
         if (answer != Answer.EXPECTING) throw GameUnavailable("the game answered an expected fact with ${answer.kind}")
+    }
+
+    /** The change the attempt of [players] expected as [fact] took effect on Paper, as the attempt saw it. */
+    override suspend fun report(
+        players: List<GamePlayer>,
+        fact: String,
+    ) {
+        val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createReport(players = players.map { it.uuid.toString() }, fact = fact)))
+        if (answer != Answer.REPORTED) throw GameUnavailable("the game answered a reported fact with ${answer.kind}")
+    }
+
+    /** Returns once the counted work of [players] is quiet; work hung on the way arrives before as their events. */
+    override suspend fun quiet(players: List<GamePlayer>) {
+        val answer = request<Answer>(Ask.PaperWrapper(PaperAsk.createQuiet(players = players.map { it.uuid.toString() })))
+        if (answer != Answer.QUIET) throw GameUnavailable("the game answered a wait for quiet with ${answer.kind}")
+    }
+
+    /** Returns once the engine on the Paper of [players] has no source of [event] open, or with its report once its limit passed. */
+    override suspend fun sourcesClosed(
+        players: List<GamePlayer>,
+        event: String,
+    ): String? {
+        val answer =
+            request<Answer>(Ask.PaperWrapper(PaperAsk.createSourcesClosed(players = players.map { it.uuid.toString() }, event = event)))
+        if (answer !is Answer.SourcesClosedWrapper) throw GameUnavailable("the game answered a wait for closed sources with ${answer.kind}")
+        return answer.value.failure
     }
 
     /** Paper runs [action] for [players]; returns, once each of their clients holds its effect, the tick after which it ran. */
@@ -504,21 +570,6 @@ internal class PoolSession private constructor(
 
     private fun dispatch(message: Message) {
         when (message) {
-            is Message.LeaseWrapper -> {
-                val lease = message.value
-                leases[SubmissionId(lease.submission)]?.let { leasing -> leasing.attempt.complete(start(lease, leasing)) }
-            }
-
-            is Message.DeclinedWrapper -> {
-                val declined = message.value
-                leases[SubmissionId(declined.submission)]?.attempt?.completeExceptionally(RequirementDeclined(declined.reason))
-            }
-
-            is Message.LeaseFailedWrapper -> {
-                val failed = message.value
-                leases[SubmissionId(failed.submission)]?.attempt?.completeExceptionally(PaperLost(failed.loss))
-            }
-
             is Message.ReplyWrapper -> {
                 val reply = message.value
                 if (reply.answer is Answer.RestartedWrapper) restarts.remove(reply.request)?.restarted()
@@ -539,6 +590,38 @@ internal class PoolSession private constructor(
 
             Message.ENDED -> {
                 ended.complete(Unit)
+            }
+
+            else -> {
+                aboutAttempts(message)
+            }
+        }
+    }
+
+    /** What the pool says about a submission's attempt: its lease, why it has none, and what its Paper runs. */
+    private fun aboutAttempts(message: Message) {
+        when (message) {
+            is Message.LeaseWrapper -> {
+                val lease = message.value
+                leases[SubmissionId(lease.submission)]?.let { leasing -> leasing.attempt.complete(start(lease, leasing)) }
+            }
+
+            is Message.DeclinedWrapper -> {
+                val declined = message.value
+                leases[SubmissionId(declined.submission)]?.attempt?.completeExceptionally(RequirementDeclined(declined.reason))
+            }
+
+            is Message.LeaseFailedWrapper -> {
+                val failed = message.value
+                leases[SubmissionId(failed.submission)]?.attempt?.completeExceptionally(PaperLost(failed.loss))
+            }
+
+            is Message.PublicationAppliedWrapper -> {
+                val applied = message.value
+                attempts.values.firstOrNull { it.submission.value == applied.submission }?.applied(
+                    applied.applied.publication,
+                    applied.applied.tick,
+                )
             }
 
             else -> {
@@ -563,7 +646,10 @@ internal class PoolSession private constructor(
                 }
 
                 is PlayerEvent.Happened.WorkHungWrapper -> {
-                    Attempt.Event.Failed(player, WorkHung(player.name, happened.value.work, happened.value.beganAfter))
+                    Attempt.Event.Failed(
+                        player,
+                        WorkHung(player.name, happened.value.work, happened.value.beganAfter, happened.value.limit),
+                    )
                 }
 
                 is PlayerEvent.Happened.WorkFailedWrapper -> {
@@ -578,7 +664,7 @@ internal class PoolSession private constructor(
                 }
 
                 is PlayerEvent.Happened.PaperLostWrapper -> {
-                    Attempt.Event.Failed(player, PaperLost(happened.value))
+                    Attempt.Event.Failed(player, PaperLost(happened.value).also { lostPapers[attempt.submission] = it })
                 }
 
                 is PlayerEvent.Happened.LeaseExpiredWrapper -> {
@@ -590,6 +676,8 @@ internal class PoolSession private constructor(
                 }
             },
         )
+        // After the attempt holds the loss, so the settle it ends finds it among the attempt's failures.
+        lostPapers[attempt.submission]?.let { settles[attempt.submission]?.completeExceptionally(it) }
     }
 
     private fun fail(cause: GameUnavailable) {
@@ -613,6 +701,7 @@ internal class PoolSession private constructor(
                     lease.players.map { GamePlayer(it.name, UUID.fromString(it.uuid)) },
                     lease.region,
                     lease.paper,
+                    lease.applied?.let { AppliedPublication(it.publication, it.tick) },
                 ),
                 leasing.requirementCode,
                 leasing.restartsPaper,

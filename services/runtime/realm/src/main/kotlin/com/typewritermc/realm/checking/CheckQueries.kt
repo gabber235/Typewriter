@@ -4,12 +4,12 @@ import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.QueryControl
-import com.typewritermc.realm.authoring.AuthoredValues
+import com.typewritermc.formula.values.RecordValues
+import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.RealmServices
-import com.typewritermc.realm.authoring.ValueShape
 import com.typewritermc.realm.authoring.ViewReadHealth
 import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.evidence
@@ -20,6 +20,7 @@ import com.typewritermc.realm.formula.ContentFindings
 import com.typewritermc.realm.formula.HoldsContent
 import com.typewritermc.realm.formula.NameAt
 import com.typewritermc.realm.formula.RealmStructure
+import com.typewritermc.realm.formula.RealmValueReads
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.checking.CheckOutcome
@@ -37,7 +38,7 @@ import skirout.editor.v1.type_catalog.ValuePath
  * tracked readers, so a commit rediscovers only the nodes whose reads it changed, such as the nodes of one added item.
  */
 internal data object SubjectsOf : EachTable<RealmEnvironment, ValueLocation, ValueShape, Discovered> {
-    override val source = AuthoredValues
+    override val source = RecordValues
 
     /** A check matches a resource at its root, and a value only where a nominal type wraps it. */
     override fun covers(
@@ -209,7 +210,7 @@ internal fun CheckSubject.failedRun(
 
 /**
  * The services a realm's view store gives its queries: the check runtime's predicates, [limits] on each read, and the
- * formula scopes' name lookup.
+ * formula scopes' name lookup and value reads.
  */
 fun checkingServices(limits: ViewReadLimits = ViewReadLimits()): RealmServices =
-    RealmServices(RealmSelectionPredicateEvaluator(), limits) { at, name -> NameAt(at, name) }
+    RealmServices(RealmSelectionPredicateEvaluator(), limits, names = { at, name -> NameAt(at, name) }, values = { RealmValueReads(it) })
