@@ -11,7 +11,7 @@ soundCategory_ambient:0.0
 soundCategory_voice:0.0
 soundCategory_ui:0.0
 pauseOnLostFocus:false
-maxFps:260
+maxFps:20
 enableVsync:false
 renderDistance:2
 guiScale:2
