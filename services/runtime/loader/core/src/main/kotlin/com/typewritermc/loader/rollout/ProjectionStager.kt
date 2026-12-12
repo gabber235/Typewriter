@@ -111,7 +111,7 @@ class ProjectionStager(
                 attribute("projection.digest", reference.blob.value)
                 attribute("deployment.generation", reference.generation)
             }
-            // A hung report on a stepped game test names the projection this host staged.
+            // A drain that runs out names the projection this host was staging.
             withContext(CoroutineName("staging projection ${reference.blob.value}")) {
                 stageContents(reference, projections.fetch(reference))
             }

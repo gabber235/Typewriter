@@ -391,7 +391,7 @@ Typewriter's Paper engine owes two things on that event:
 - It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, holds and their snapshots, running steps, queued chain starts, and session values.
 - It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too.
 
-The purge commits after the listener returned, so the engine counts it as the protagonist's work until the realm answers, and the framework steps no tick past it ([Busy per subject](events-and-handlers.md#busy-per-subject)). The event exists only on the test Paper, so the engine's listener lives in a part that loads there and nowhere else (how that part ships is for the plan).
+The framework starts the next requirement once every listener returned, so the purge must have committed by then: either the listener waits for the realm's answer off the main thread before the event completes, or the event lets a listener hold the start until its work is done. Which of the two is open for the event core. The event exists only on the test Paper, so the engine's listener lives in a part that loads there and nowhere else (how that part ships is for the plan).
 
 ## Engines and traits
 

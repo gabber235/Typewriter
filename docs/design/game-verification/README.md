@@ -20,7 +20,7 @@ module adds what its requirements need to the game's Paper.
 | Test JVM | Gradle's `gameTest` task of each module with a `src/gameTest` source set | Declares requirements in testBalloon, submits them to the pool, judges windows, decides retries |
 | Pool | one per Gradle build (`GameRun` starts it, the build's end stops it) | Starts and watches Paper, the clients and their displays, runs attempts, writes the run file |
 | Paper | stock Paper 26.3 with the framework plugin and each module's additions | Runs every attempt, each in a region of its own; the plugin runs probes and the wipe |
-| Client | Minecraft 26.3 with the framework's Fabric mod, 3 by default (`-Pplaytest.clients`) | Perceives without drawing, sends real window input (XTest on its own Xvfb display on Linux) |
+| Client | Minecraft 26.3 with the framework's Fabric mod, 3 by default (`-Pplaytest.clients`) | Draws as any client, at most 20 frames a second, perceives what each frame showed, sends real window input (XTest on its own Xvfb display on Linux) |
 
 - Paper and the clients run in **normal time**: nothing holds or steps a tick, and no production code
   counts work for the harness.
@@ -69,12 +69,11 @@ unwiped. A window or input of an away player is refused.
 
 ## Perception and windows
 
-A client perceives without drawing ([p11](spikes/p11-perceive-without-drawing.md)): after each tick it
-runs the extract and submit stages of a frame, skips the GPU work, and builds a **perception record**
-from what they handed over: legible text with the HUD element that drew it, chat lines, the camera,
-items, watched blocks and watched entities. A record goes out only when it changed and carries a
-**sequence number** that only grows per client. A probe that places a block or entity tells the client
-to watch it ahead of the packets that show it.
+A client draws as any client does, capped at 20 frames a second (one per game tick), and the end of
+each drawn frame builds a **perception record** from what the frame handed over: legible text with the
+HUD element that drew it, chat lines, the camera, items, watched blocks and watched entities. A record
+goes out only when it changed and carries a **sequence number** that only grows per client. A probe
+that places a block or entity tells the client to watch it ahead of the packets that show it.
 
 - **Anchors.** Before a stimulus the attempt asks each client for the sequence of its latest record.
   A window counts only records after a player's anchor, so a change the stimulus caused counts and one
@@ -113,10 +112,13 @@ cases; its `end` says whether the run completed, was cut short, or could not run
 
 ## The smoke set
 
-The suites keep one requirement per thing a player can see or do: typed chat, a typed command, tab
-suggestions, group chat, an entity drawn, an entity hurt, a block broken, an inventory click, the
-hotbar wheel, the sneak key, a quit seen by another player, a requirement from a second module, and
-`GAME-1`, a player on the Paper running Typewriter against the stack who breaks a block and sees it go.
+The suites keep one requirement per thing a player can see or do: typed chat (`CHAT-1`), a typed
+command (`CMD-1`), tab suggestions (`TAB-1`), group chat (`GROUP-1`), an entity drawn (`SEEN-1`), an
+entity hurt (`ENTITY-1`), a block broken (`BREAK-1`), an inventory click (`INV-1`), the hotbar wheel
+(`HOTBAR-1`), the sneak key (`MOVE-1`), input right after a far teleport (`PROBE-2`), a quit seen by
+another player (`QUIT-1`), a wipe between attempts (`WIPE-INVENTORY`, `TOAST-1`), a requirement from a
+second module (`SIBLING-1`), and `GAME-1`, a player on the Paper running Typewriter against the stack
+who breaks a block and sees it go.
 
 ## What moved down the ladder
 

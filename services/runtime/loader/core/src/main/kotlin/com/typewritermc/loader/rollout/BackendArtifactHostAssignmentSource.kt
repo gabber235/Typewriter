@@ -80,7 +80,7 @@ class BackendArtifactHostAssignmentSource(
                                     is RegisterServiceHostResponse.SuccessWrapper
                             )
                         if (!registered) {
-                            // A retry after a refused registration: no tick caused the wait.
+                            // A retry after a refused registration: no player's work waits on it.
                             @Suppress("ForbiddenMethodCall/loaderWaits")
                             delay(1.seconds)
                             continue
@@ -101,7 +101,7 @@ class BackendArtifactHostAssignmentSource(
                                     .toDesiredHostExecution(panelEngine, ready.session.identity.serviceId)
                                     ?.let { emit(it) }
                             }
-                        // A pause before the assignment watch opens again: no tick caused the wait.
+                        // A pause before the assignment watch opens again: no player's work waits on it.
                         @Suppress("ForbiddenMethodCall/loaderWaits")
                         delay(1.seconds)
                     }

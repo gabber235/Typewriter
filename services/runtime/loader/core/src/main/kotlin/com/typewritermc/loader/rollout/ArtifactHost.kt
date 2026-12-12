@@ -156,7 +156,7 @@ class ArtifactHost(
                             break
                         } catch (failure: Throwable) {
                             failure.rethrowExceptional()
-                            // A retry after a failed session replacement: no tick caused the wait.
+                            // A retry after a failed session replacement: no player's work waits on it.
                             @Suppress("ForbiddenMethodCall/loaderWaits")
                             delay(1.seconds)
                         }
@@ -208,7 +208,7 @@ class ArtifactHost(
                             failure.rethrowExceptional()
                         }
                     }
-                    // The reconciliation loop's period: no tick caused the wait.
+                    // The reconciliation loop's period: no player's work waits on it.
                     @Suppress("ForbiddenMethodCall/loaderWaits")
                     delay(1.seconds)
                 }
@@ -313,7 +313,7 @@ class ArtifactHost(
                 scope.launch(CoroutineName("artifact maintenance")) {
                     while (true) {
                         maintainArtifacts()
-                        // Hourly maintenance: no tick caused the wait.
+                        // Hourly maintenance: no player's work waits on it.
                         @Suppress("ForbiddenMethodCall/loaderWaits")
                         delay(1.hours)
                     }

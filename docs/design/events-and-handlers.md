@@ -363,19 +363,15 @@ Open for the plan: the real names and shapes of the worker and the effect queue 
 
 Folia (decided 2026-11-03): the first version targets Paper's server wide tick end. Picking up queued chain starts stays one small piece of the Paper engine, so the design does not block Folia. Folia later replaces only that piece, with a next tick task per active player, because no per region tick end hook was found. Expected cost there, not measured: one post per active player per tick, and chains start up to one tick later.
 
-### Busy per subject
+### In flight work
 
-The game verification framework steps Paper's ticks itself and judges a requirement only once its player's work is quiet ([game-verification/README.md](game-verification/README.md#obligations-on-typewriter)). Typewriter owes it a per subject view of its own work (decided 2026-11-07):
+Typewriter counts its own work so a host can drain it before it closes runtimes or activates a rollout:
 
-- The engine counts, per protagonist, the chains queued and running for it. A chain with a group subject counts for every member.
-- The realm side counts pending transactions the same way ([stored-data.md](stored-data.md#who-waits-for-a-commit)). A future `Due` is not busy; a requirement waiting on one advances the realm clock ([stored-data.md](stored-data.md#due)).
-- Typewriter never cancels a chain for the test. A chain that does not finish is reported by the framework's wall clock limit (1 s), and its player sits out until it ends.
-- The engine counts by construction, not per call site (decided 2026-11-24): its one dispatcher counts every task from its dispatch until it ran, and its host counts every outbound operation until the result is back with its caller. The subject comes from the coroutine context (`WorkSubjects`); work without one counts for every claimed player. The loader counts its own work the same way, as the host's work of no runtime (decided 2026-11-27): its tasks, its file operations and its own messaging. A chain parked until the tick ends waits on the tick and is not busy.
-- The count is the host's `InFlightWork`. In production the artifact host exports it as the gauge `typewriter.work.in_flight` and drains it, for at most its configured bound: all of it before it closes its runtimes, and only the leaving runtimes' items before a rollout activates a candidate, since every item names the runtime that began it. Either drain logs the work still in flight when the bound runs out. On the test Paper a test only plugin counts its items through the framework's `PlayerWork` API. The test side hook is the expected fact: a test about to change content opens a hold that the engine's report of the applied change closes. The harness side of that hook is in place; nothing in the engine reports a fact yet, and the event core PR adds that producer.
+- The engine counts by construction, not per call site (decided 2026-11-24): its one dispatcher counts every task from its dispatch until it ran, and its host counts every outbound operation until the result is back with its caller. Each item names its subjects from the coroutine context (`WorkSubjects`), so a drain that runs out names whose work stalled. The loader counts its own work the same way, as the host's work of no runtime (decided 2026-11-27): its tasks, its file operations and its own messaging.
+- The realm side counts pending transactions the same way ([stored-data.md](stored-data.md#who-waits-for-a-commit)). A future `Due` is not in flight.
+- The count is the host's `InFlightWork`. The artifact host exports it as the gauge `typewriter.work.in_flight` and drains it, for at most its configured bound: all of it before it closes its runtimes, and only the leaving runtimes' items before a rollout activates a candidate, since every item names the runtime that began it. Either drain logs the work still in flight when the bound runs out.
 
-Spikes I and D showed that work a server wide quiet check cannot see (a raw thread pool) gives wrong verdicts and wrong coverage, and that a per player count fixes both ([d-clients.md](game-verification/spikes/d-clients.md), [i-coverage.md](game-verification/spikes/i-coverage.md)).
-
-**Effects through the owner thread.** Spike N found that an effect sent from the owner thread lands on the same stepped tick every time, while one a worker thread sends races the tick boundary and lands one or two steps later ([n-stepped-ticks.md](game-verification/spikes/n-stepped-ticks.md)), so a requirement's tick counts would vary between runs. The search therefore asks that the Paper engine's effects reach the player through the owner thread, in the tick's effect queue. The framework later made Paper's own async chat steady another way: the work counts as the player's from the moment Paper reads the line, so the next tick waits for the send. Step 4 above still sends chat from the worker, which is steady only if the chain counts from the moment it is queued; which of the two holds is open (see [Open](#open-1)).
+Game verification no longer reads this count: since 2026-12-12 its checks wait in normal time until the player sees the outcome ([game-verification/README.md](game-verification/README.md)).
 
 ### Suspending handlers
 
@@ -632,5 +628,4 @@ KSP rejects, for handlers: `suspend`, stored writes, and effects in a mirror wri
 
 - The same occurrence reaching a handler twice through forwarding.
 - What `force` does for `/tw fire`.
-- Chat from the worker (tick pipeline step 4) against game verification's ask that effects go through the owner thread ([Busy per subject](#busy-per-subject)). Counting the chain as the player's work from the moment it is queued would also keep tick counts steady.
 - Event declaration details (how an event names its subject and typed roles in code) are settled when the event core is built.
