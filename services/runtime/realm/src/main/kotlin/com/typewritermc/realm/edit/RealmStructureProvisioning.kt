@@ -123,6 +123,7 @@ internal class RealmStructureProvisioning(
                     catalog = catalog.generation,
                     target = PreparationTarget.RecordWrapper(TypeSelection.of(type)),
                     suppliedValue = null,
+                    presets = emptyList(),
                 ),
             )
         val content = prepared.content

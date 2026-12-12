@@ -4,6 +4,7 @@ package com.typewritermc.presentation
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.name
+import com.typewritermc.authoring.text
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactories
 import com.typewritermc.expression.operations.PortableOperationCatalog
@@ -11,6 +12,7 @@ import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.apply
 import com.typewritermc.types.definition
+import com.typewritermc.types.requireDisjointPresets
 import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
@@ -259,14 +261,19 @@ internal class PresentationBuildState(
 
     /**
      * Lowers a create action: [owner] must be an owning link field of the subject that accepts [created] resources,
-     * and every preset must be a field of the created type receiving a value of that field's type. A preset that
-     * evaluates to missing leaves the field at its creation default.
+     * and every preset must be a field of the created type receiving a value of that field's type. A preset below a
+     * field whose type is an abstract record needs that field's constructor default, whose concrete value preparation
+     * writes the preset into; its path below that field and its value are checked against the concrete value when the
+     * resource is prepared, so here the value is lowered at the type its typed path declares. No two presets may write
+     * one place, by the rule preparation applies. A preset that evaluates to missing leaves the field at its creation
+     * default.
      */
     fun createResource(
         created: skirout.editor.v1.type_catalog.TypeDefinitionId,
         owner: BindingRef?,
-        presets: Map<ValuePath, Expr<*, *>>,
+        presets: List<CreatePreset>,
     ): skirout.editor.v1.action.EditorAction {
+        presets.map { it.path }.requireDisjointPresets()
         owner?.let {
             val field = type.at(it.path)
             val link =
@@ -283,10 +290,12 @@ internal class PresentationBuildState(
         }
         val subject = type.rebind(created.template(emptyList()))
         val fields =
-            presets.map { (path, value) ->
-                val field = requireNotNull(subject.at(path)) { "A create action preset ${path.segments} is not a field of $created." }
+            presets.map { preset ->
                 skirout.editor.v1.action
-                    .CreateFieldValue(path = path, value = lower(value, field.type, mayBeMissing = true))
+                    .CreateFieldValue(
+                        path = preset.path,
+                        value = lower(preset.value, subject.presetType(preset, created), mayBeMissing = true),
+                    )
             }
         type(created.use())
         return skirout.editor.v1.action.EditorAction
@@ -298,6 +307,33 @@ internal class PresentationBuildState(
         path.segments.fold(this as CheckedPresentationTemplate?) { current, segment ->
             (segment as? PathSegment.FieldWrapper)?.let { current?.fieldOrNull(it.name) }
         }
+
+    /**
+     * The type [preset] of this type of [created] resources is lowered at: its field's type, or the type its typed path
+     * declares when it lies below an abstract field whose constructor default fills it. Rejects a segment that is not a
+     * field, and a preset below an abstract field that no constructor default fills.
+     */
+    private fun CheckedPresentationTemplate.presetType(
+        preset: CreatePreset,
+        created: skirout.editor.v1.type_catalog.TypeDefinitionId,
+    ): TypeTemplate {
+        val path = preset.path
+        var current = this
+        path.segments.forEachIndexed { index, segment ->
+            val name = (segment as? PathSegment.FieldWrapper)?.value?.name
+            val field =
+                requireNotNull(name?.let { current.fieldOrNull(it) }) { "A create action preset ${path.text} is not a field of $created." }
+            if (index < path.segments.lastIndex && field.isAbstractRecord()) {
+                require(current.hasConstructorDefault(checkNotNull(name))) {
+                    "A create action preset ${path.text} lies under the abstract field " +
+                        "${ValuePath(segments = path.segments.take(index + 1)).text}, which no constructor default fills."
+                }
+                return preset.expected.toTemplate()
+            }
+            current = field
+        }
+        return current.type
+    }
 
     /** The presented resource's evaluated display, a canonical read model the editor supplies. */
     fun resourceAppearance(): com.typewritermc.expression.Expr<ResourceAppearance, com.typewritermc.expression.Handled> {

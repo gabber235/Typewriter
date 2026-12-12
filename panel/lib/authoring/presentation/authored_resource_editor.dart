@@ -116,13 +116,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
                   ),
                   isCurrent: () => runner.isCurrent,
                   navigate: runner.navigate,
-                  create: (type, owner, supplied) => ref
+                  create: (type, owner, presets) => ref
                       .read(resourceCreationProvider(scope))
                       .createOwnedResource(
                         context: context,
                         type: type,
                         owner: owner,
-                        supplied: supplied,
+                        presets: presets,
                       ),
                   invokeCommand: runner.invokeCommand,
                   reload: runner.reload,

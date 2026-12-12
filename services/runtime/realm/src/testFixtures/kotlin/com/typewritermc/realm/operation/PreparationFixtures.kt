@@ -34,6 +34,7 @@ internal fun request(
                 TypeSelection.of(CREATION_TYPE),
             ),
         suppliedValue = DataValue.record(mapOf("seed" to DataValue.StringValueWrapper(supplied))),
+        presets = emptyList(),
     )
 
 internal fun prepared(value: String) =

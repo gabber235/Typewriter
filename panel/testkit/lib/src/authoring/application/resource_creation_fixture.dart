@@ -436,6 +436,7 @@ final class ResourceCreationFixture {
         catalog: generation,
         target: skir.PreparationTarget.wrapRecord(_selection(name)),
         suppliedValue: null,
+        presets: const [],
       ),
     );
     final content = switch (step) {
@@ -512,6 +513,7 @@ final class ResourceCreationFixture {
             catalog: generation,
             target: skir.PreparationTarget.wrapRecord(_selection(name)),
             suppliedValue: null,
+            presets: const [],
           ),
         );
         final content = switch (step) {

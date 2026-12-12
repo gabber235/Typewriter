@@ -99,7 +99,8 @@ interface FieldPath {
 class TypedPath<Owner, Value> internal constructor(
     override val owner: TypeDefinitionId,
     override val path: ValuePath,
-    internal val expected: TypeUse,
+    /** The type of the value this path's field holds. */
+    val expected: TypeUse,
 ) : FieldPath
 
 class BoundPath<Value> internal constructor(
