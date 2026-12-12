@@ -48,8 +48,7 @@ class PlaytestPlugin :
         Bukkit.getPluginManager().registerEvents(this, this)
         Bukkit.getPluginManager().registerEvents(probes, this)
         Bukkit.getPluginManager().registerEvents(attempts, this)
-        // The first tick runs once the server is done starting and every plugin took its readiness holds, so the pool
-        // hears from a Paper whose readiness the next ticks can judge.
+        // The first tick runs once the server is done starting, so the pool hears from a Paper every plugin enabled on.
         Bukkit.getScheduler().runTask(this, Runnable { connect(port) })
     }
 
@@ -57,28 +56,9 @@ class PlaytestPlugin :
         try {
             val name = System.getProperty("playtest.paper.name", "paper")
             pool = Link.open(port, Hello(role = Role.PAPER, name = name), { message -> onMainThread { receive(message) } }, ::poolLost)
-            reportReady()
         } catch (unreachable: IOException) {
             poolLost(unreachable)
         }
-    }
-
-    /**
-     * Tells the pool, once, that this Paper is ready, or that it was not ready within its limit and what it still
-     * waited for. Each tick asks again.
-     */
-    private fun reportReady() {
-        val started = System.nanoTime()
-        Bukkit.getScheduler().runTaskTimer(
-            this,
-            { check ->
-                val verdict = Readiness.PAPER.verdict(System.nanoTime() - started) ?: return@runTaskTimer
-                check.cancel()
-                pool.send(Message.createPaperReady(failure = verdict.failure()))
-            },
-            0,
-            1,
-        )
     }
 
     private fun receive(message: Message) {

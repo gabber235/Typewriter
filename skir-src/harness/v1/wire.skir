@@ -114,13 +114,6 @@ enum Message(85020001) {
     attempt: int64;
     failure: string?;
   };
-  // Paper to pool, once after its `hello`: the Paper is ready to serve attempts. Every readiness hold a
-  // plugin took while it enabled is released, such as Typewriter's first rollout reaching active.
-  // `failure` is null when it is ready, or names what it still waited for when its readiness limit ran
-  // out; such a Paper serves no attempt.
-  paper_ready: struct {
-    failure: string?;
-  };
   // Pool to client: join the Paper at this address, first leaving the one the client is on, the way the
   // pause menu leaves.
   connect: struct {

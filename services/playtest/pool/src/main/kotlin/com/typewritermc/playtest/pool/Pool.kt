@@ -67,6 +67,9 @@ fun main() {
 
 private const val BACKLOG = 16
 
+/** How often the pool looks again at the files Paper awaits. */
+private const val READY_POLL_MILLIS = 100L
+
 /**
  * The pool's single loop: every connection and process reports into one queue, and only this loop
  * touches the pool's state. It boots the game, runs the submitted attempts one at a time in the order
@@ -100,6 +103,11 @@ internal class Pool(
 
         /** Paper's boot may have outlived its limit. */
         data object BootTimedOut : Event
+
+        /** Paper is ready to serve attempts, or, with [failure], was not ready within its readiness limit. */
+        data class PaperReady(
+            val failure: String?,
+        ) : Event
     }
 
     /** One warm client and its player. A lost client's player waits for a new client of the same name. */
@@ -194,6 +202,7 @@ internal class Pool(
     private val requests = Routes<Peer, Long>()
     private lateinit var game: Game
     private lateinit var shared: Server
+    private lateinit var readiness: PaperReadiness
     private var failure: String? = null
 
     private var nextAttempt = 0L
@@ -215,6 +224,7 @@ internal class Pool(
         val startedAt = System.nanoTime()
         game =
             try {
+                readiness = PaperReadiness(settings.paperAdditions.awaited())
                 Game.start(settings, server.localPort, clients.map { it.player.name })
             } catch (cannot: IOException) {
                 throw couldNotStart(cannot)
@@ -265,6 +275,10 @@ internal class Pool(
                 act(shared.rules.bootTimedOut())
             }
 
+            is Event.PaperReady -> {
+                paperReady(event.failure)
+            }
+
             Event.Stop -> {
                 stopped = true
             }
@@ -283,6 +297,7 @@ internal class Pool(
                 shared.peer = peer
                 PoolLog.line("${shared.name} connected after ${seconds(shared.bootedAt)}")
                 act(shared.rules.connected())
+                awaitReady()
             }
 
             Role.CLIENT -> {
@@ -553,10 +568,6 @@ internal class Pool(
 
             is Message.ResumedWrapper -> {
                 resumed(message.value)
-            }
-
-            is Message.PaperReadyWrapper -> {
-                paperReady(message.value.failure)
             }
 
             else -> {
@@ -832,6 +843,18 @@ internal class Pool(
         thread(name = "playtest-pool-paper-boot", isDaemon = true) {
             Thread.sleep(TimeUnit.SECONDS.toMillis(shared.rules.bootSeconds))
             events.put(Event.BootTimedOut)
+        }
+    }
+
+    /** Reports into the loop once Paper is ready, or once its readiness limit, counted from now, ran out. */
+    private fun awaitReady() {
+        val connected = System.nanoTime()
+        thread(name = "playtest-pool-paper-ready", isDaemon = true) {
+            while (true) {
+                val verdict = readiness.verdict(System.nanoTime() - connected)
+                if (verdict != null) return@thread events.put(Event.PaperReady(verdict.failure))
+                Thread.sleep(READY_POLL_MILLIS)
+            }
         }
     }
 

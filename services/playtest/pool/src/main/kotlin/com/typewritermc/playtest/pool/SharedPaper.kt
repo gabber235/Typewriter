@@ -6,8 +6,8 @@ import skirout.harness.v1.test_run.LossCause
 
 /**
  * The life of the shared Paper [name], which the client of every one of [players] joins and every
- * attempt runs on. The clients join only once it is ready: what its plugins bring up, such as
- * Typewriter's first rollout, is up. The game boots once every client was ready on it; from then on each
+ * attempt runs on. The clients join only once it is ready: every file it awaits exists, such as the one
+ * the stack writes once Typewriter's engine on it is active. The game boots once every client was ready on it; from then on each
  * ready client's player serves claims. Each attempt stands in a region no earlier attempt got. A client
  * that drops off it is lost, and anything that ends the shared Paper ends the game.
  */

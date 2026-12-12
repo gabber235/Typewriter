@@ -19,12 +19,12 @@ internal interface PaperRules {
     fun connected(): List<Do>
 
     /**
-     * The Paper is ready to serve attempts: what its plugins bring up is up, such as Typewriter's first
-     * rollout. Only from then on may players join it.
+     * The Paper is ready to serve attempts: every file it awaits exists, such as the one the stack writes once
+     * Typewriter's engine on it is active. Only from then on may players join it.
      */
     fun paperReady(): List<Do>
 
-    /** The Paper was not ready within its readiness limit; [cause] names what it still waited for. */
+    /** The Paper was not ready within its readiness limit; [cause] names what it still awaited. */
     fun paperNotReady(cause: String): List<Do>
 
     /** The Paper's pool connection closed. */

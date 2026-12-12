@@ -55,10 +55,11 @@ val inRun = runSuite == null || project.gameSuite() == runSuite
 
 /**
  * What this module adds to the Paper the pool boots: [pluginJars] go into `plugins/`, [files] into
- * Paper's folder at the paths it names, and [environment] is set for Paper's process. Every module's
- * gameTest shares the build's pool and its Paper, so the pool takes the union of the additions of every
- * module of the suite the build runs; two modules that disagree on a file or a variable fail before
- * Paper starts.
+ * Paper's folder at the paths it names, [environment] is set for Paper's process, and [awaits] names
+ * the files Paper waits for, by what each means, before any player joins it. Every module's gameTest
+ * shares the build's pool and its Paper, so the pool takes the union of the additions of every module of
+ * the suite the build runs; two modules that disagree on a file, a variable or an awaited file fail
+ * before Paper starts.
  *
  * A value only the run knows, such as a path the running stack publishes, comes from the environment the
  * game suite runs in through [fromRun]: the build never reads it, so the game build needs no stack.
@@ -67,6 +68,7 @@ val inRun = runSuite == null || project.gameSuite() == runSuite
  * gamePaper {
  *     pluginJars.from(project(":loader-distribution"))
  *     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
+ *     awaits.put("Typewriter's engine to be active", "${fromRun("STACK_GAME_ENGINE")}/active")
  * }
  * ```
  */
@@ -78,6 +80,9 @@ abstract class GamePaper
         abstract val pluginJars: ConfigurableFileCollection
 
         abstract val environment: MapProperty<String, String>
+
+        /** The files Paper waits for before any player joins it, each path by what it means. */
+        abstract val awaits: MapProperty<String, String>
 
         /** The files that go into Paper's folder, by their path in it. */
         val files: CopySpec = project.copySpec()
@@ -101,28 +106,36 @@ val paperAdditionFiles =
         with(gamePaper.files)
     }
 
-/** This module's environment for Paper, as the pool reads it from its additions: `env.properties`. */
-abstract class WritePaperEnvironment : DefaultTask() {
-    @get:Input abstract val environment: MapProperty<String, String>
+/** Values of this module's additions as the pool reads them: `env.properties` and `awaits.properties`. */
+abstract class WritePaperProperties : DefaultTask() {
+    @get:Input abstract val values: MapProperty<String, String>
 
     @get:OutputFile abstract val file: RegularFileProperty
 
     @TaskAction
     fun write() {
-        val properties = Properties().apply { putAll(environment.get()) }
+        val properties = Properties()
+        properties.putAll(values.get())
         file.get().asFile.outputStream().use { properties.store(it, null) }
     }
 }
 
 val paperAdditionEnvironment =
-    tasks.register<WritePaperEnvironment>("playtestPaperEnvironment") {
+    tasks.register<WritePaperProperties>("playtestPaperEnvironment") {
         description = "Writes the environment this module sets for the Paper of the game pool."
-        environment.set(gamePaper.environment)
+        values.set(gamePaper.environment)
         file.set(paperAdditionsDir.map { it.file("env.properties") })
     }
 
+val paperAdditionAwaits =
+    tasks.register<WritePaperProperties>("playtestPaperAwaits") {
+        description = "Writes the files the Paper of the game pool waits for before any player joins it."
+        values.set(gamePaper.awaits)
+        file.set(paperAdditionsDir.map { it.file("awaits.properties") })
+    }
+
 configurations.consumable("playtestPaperAdditions") {
-    outgoing.artifact(paperAdditionsDir) { builtBy(paperAdditionFiles, paperAdditionEnvironment) }
+    outgoing.artifact(paperAdditionsDir) { builtBy(paperAdditionFiles, paperAdditionEnvironment, paperAdditionAwaits) }
 }
 
 // The additions of every module of the run's suite reach the pool, whichever of their gameTest tasks starts it.

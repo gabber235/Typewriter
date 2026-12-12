@@ -51,7 +51,7 @@ pub fn panel() -> StackSpec {
 /// The panel stack plus what the game suite needs: an engine binder that binds the game Paper's
 /// loader as the Realm's Paper engine.
 pub fn game() -> StackSpec {
-    panel().with(BindEngines)
+    panel().with(BindEngine)
 }
 
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
@@ -535,14 +535,15 @@ impl Service for BindRealmHost {
     }
 }
 
-/// Binds the loader of each game Paper slot as the Paper engine of the stack's Realm, through the
-/// real routes, the first time the slot's loader writes its registration token to
-/// `<STACK_GAME_ENGINES>/<slot>/registration-token`. It names each slot's service
-/// `game_paper_<slot>`. It keeps running, since the game's Paper boots once the stack is up.
-pub struct BindEngines;
+/// Binds the game Paper's loader as the Paper engine of the stack's Realm, through the real routes,
+/// once the loader writes its registration token to `<STACK_GAME_ENGINE>/registration-token`. It
+/// names the service `game_paper` and writes `<STACK_GAME_ENGINE>/active` once the backend reports
+/// the engine active, which the game Paper awaits before any player joins. It keeps running, since
+/// the game's Paper boots once the stack is up.
+pub struct BindEngine;
 
-impl Service for BindEngines {
-    const ID: ServiceId = ServiceId("bind-engines");
+impl Service for BindEngine {
+    const ID: ServiceId = ServiceId("bind-engine");
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -557,26 +558,27 @@ impl Service for BindEngines {
         command
             .args(owner_args(ctx)?)
             .arg("--work-dir")
-            .arg(game_engines_dir(ctx))
+            .arg(game_engine_dir(ctx))
             .arg("--as-engine");
         Ok(command)
     }
-    /// It signed the owner in and waits for the slots' tokens.
+    /// It signed the owner in and waits for the game Paper's token.
     fn ready(&self, ctx: &StackContext) -> Probe {
-        Probe::FileExists(game_engines_dir(ctx).join("watching"))
+        Probe::FileExists(game_engine_dir(ctx).join("watching"))
     }
     fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
         out.values.insert(
-            "STACK_GAME_ENGINES".into(),
-            game_engines_dir(ctx).display().to_string(),
+            "STACK_GAME_ENGINE".into(),
+            game_engine_dir(ctx).display().to_string(),
         );
         Ok(())
     }
 }
 
-/// Where each game Paper slot writes its registration token, one folder per slot.
-fn game_engines_dir(ctx: &StackContext) -> PathBuf {
-    ctx.state().join("game-engines")
+/// Where the game Paper's loader writes its registration token, and the binder marks its engine
+/// active.
+fn game_engine_dir(ctx: &StackContext) -> PathBuf {
+    ctx.state().join("game-engine")
 }
 
 /// The work directory of the standalone Realm host, cleared with the rest of the run's state.
@@ -681,10 +683,10 @@ mod tests {
     }
 
     #[test]
-    fn the_game_stack_attaches_its_engines_to_the_bound_realm() {
+    fn the_game_stack_attaches_its_engine_to_the_bound_realm() {
         let order = ids(&game().ordered().unwrap());
         let position = |id: &str| order.iter().position(|ordered| *ordered == id).unwrap();
-        assert!(position("bind-realm-host") < position("bind-engines"));
+        assert!(position("bind-realm-host") < position("bind-engine"));
     }
 
     #[test]
