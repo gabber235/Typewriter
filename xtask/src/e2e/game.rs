@@ -161,7 +161,7 @@ fn in_turn(
         file: turn.file.clone(),
         run_id: run_id.clone(),
         gradle: build_then_run(
-            |_, arguments| {
+            |arguments| {
                 let mut command = ctx.tool(
                     "services",
                     "./gradlew",
@@ -207,19 +207,12 @@ pub(crate) struct Ran {
     pub pool_log: PathBuf,
 }
 
-/// Which Gradle of a game run: the one that builds the suite, or the one that runs it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Step {
-    Build,
-    Test,
-}
-
 /// Builds the modules of `suite` in a Gradle of its own, then runs `run` with `gradle`. The build's
 /// Gradle exits before the suite starts, and the test run compiles in its own Gradle, so no
 /// compiler daemon it starts holds memory while the clients and Paper run. It never stops other
 /// daemons (`--stop`): another worktree's build may share them.
 pub(crate) fn build_then_run(
-    mut gradle: impl FnMut(Step, &[String]) -> Result<ExitStatus>,
+    mut gradle: impl FnMut(&[String]) -> Result<ExitStatus>,
     suite: GameSuite,
     run: &[String],
 ) -> Result<ExitStatus> {
@@ -230,7 +223,7 @@ pub(crate) fn build_then_run(
         "gameTestBuild".to_owned(),
         format!("-Pplaytest.suite={}", suite.name()),
     ];
-    let built = gradle(Step::Build, &build)?;
+    let built = gradle(&build)?;
     if !built.success() {
         bail!(
             "game: building the game suite failed with {built}, so no requirement ran; Gradle's output above says why"
@@ -238,7 +231,7 @@ pub(crate) fn build_then_run(
     }
     let mut run = run.to_vec();
     run.push("-Pkotlin.compiler.execution.strategy=in-process".to_owned());
-    gradle(Step::Test, &run)
+    gradle(&run)
 }
 
 /// One Gradle run of a game suite as xtask plans it: the suite, its run id, and where its run file
@@ -727,8 +720,8 @@ mod tests {
         let mut calls = Vec::new();
 
         let status = build_then_run(
-            |step: Step, gradle: &[String]| {
-                calls.push((step, gradle.to_vec()));
+            |gradle: &[String]| {
+                calls.push(gradle.to_vec());
                 Ok(exited(0))
             },
             GameSuite::Playtest,
@@ -737,9 +730,9 @@ mod tests {
         .unwrap();
 
         assert!(status.success());
-        let steps: Vec<_> = calls.iter().map(|(step, _)| *step).collect();
-        assert_eq!(steps, [Step::Build, Step::Test]);
-        let (build, run) = (&calls[0].1, &calls[1].1);
+        let [build, run] = calls.as_slice() else {
+            panic!("two Gradle runs, the build then the suite: {calls:?}");
+        };
         assert!(build.contains(&"gameTestBuild".to_owned()), "{build:?}");
         // The build builds only the suite's modules: the product's need the stack to configure.
         assert!(
@@ -762,11 +755,11 @@ mod tests {
 
     #[test]
     fn a_suite_that_fails_to_build_runs_no_requirement() {
-        let mut steps = Vec::new();
+        let mut calls = Vec::new();
 
         let error = build_then_run(
-            |step: Step, _: &[String]| {
-                steps.push(step);
+            |gradle: &[String]| {
+                calls.push(gradle.to_vec());
                 Ok(exited(1))
             },
             GameSuite::Game,
@@ -775,7 +768,8 @@ mod tests {
         .unwrap_err()
         .to_string();
 
-        assert_eq!(steps, [Step::Build]);
+        assert_eq!(calls.len(), 1, "only the build ran: {calls:?}");
+        assert!(calls[0].contains(&"gameTestBuild".to_owned()), "{calls:?}");
         assert!(error.contains("building the game suite failed"), "{error}");
         assert!(error.contains("no requirement ran"), "{error}");
     }
