@@ -1,7 +1,6 @@
 //! Each detector maps one way agent written code goes wrong to findings on changed lines. Entities
-//! and their structure come from the shared index; project rules come from ast-grep. Cheap and
-//! unambiguous detectors gate (`review gate`, the `quality` step) and alone reach the pull request;
-//! the rest are input for the reviewer, in `review report`.
+//! and their structure come from the shared index; project rules come from ast-grep. The `quality`
+//! step (`review gate`) runs them all.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,11 +9,9 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use serde::Deserialize;
 
 use super::change::Status;
+use super::context::{ChangeContext, Finding, Severity};
 use super::index::{Entity, EntityKind};
-use super::report::{ChangeContext, Finding, Severity};
 use crate::Context;
-
-pub const API_SURFACE: &str = "api-surface";
 
 /// Shortest copy that counts as a clone, in meaningful lines.
 const CLONE_LINES: usize = 8;
@@ -24,47 +21,13 @@ const VERSION_MARKERS: &[&str] = &[
     "new", "old", "legacy", "next", "alt", "better", "improved", "fixed", "temp", "tmp",
 ];
 
-/// Shortest concept a version marker comparison considers, so `copyOf` and `of` do not pair.
-const CONCEPT_LENGTH: usize = 4;
-
-pub struct Detector {
-    pub name: &'static str,
-    pub run: fn(&Context, &ChangeContext) -> Result<Vec<Finding>>,
-    /// Part of `review gate`, the `quality` step of `cargo xtask check`.
-    pub gate: bool,
-}
+/// A detector: the findings it reports on the change's changed lines.
+pub type Detector = fn(&Context, &ChangeContext) -> Result<Vec<Finding>>;
 
 pub const DETECTORS: &[Detector] = &[
     // Swallowed errors, silent fallbacks, disabled tests: project rules (ast-grep).
-    Detector {
-        name: "rules",
-        run: rules,
-        gate: true,
-    },
-    // Copy and paste: any new clone of 8 or more lines.
-    Detector {
-        name: "duplication",
-        run: new_clones,
-        gate: true,
-    },
-    // Patch stacking: existing functions that gained branches.
-    Detector {
-        name: "branch-growth",
-        run: branch_growth,
-        gate: false,
-    },
-    // Parallel abstractions: a new type or function named like an existing one (FooV2, NewFoo, LegacyFoo).
-    Detector {
-        name: "parallel-concept",
-        run: similar_names,
-        gate: false,
-    },
-    // Contract changes: public declarations removed or with a changed signature.
-    Detector {
-        name: API_SURFACE,
-        run: public_api_diff,
-        gate: false,
-    },
+    rules, // Copy and paste: any new clone of 8 or more lines.
+    new_clones,
 ];
 
 /// One ast-grep match.
@@ -239,60 +202,6 @@ fn meaningful(line: &str) -> bool {
         .any(|prefix| line.starts_with(prefix))
 }
 
-/// New conditional arms inside functions that already existed at the base.
-fn branch_growth(_: &Context, change: &ChangeContext) -> Result<Vec<Finding>> {
-    Ok(change
-        .modified()
-        .filter(|(_, after)| after.kind == EntityKind::Function)
-        .filter(|(before, after)| after.branches > before.branches)
-        .map(|(before, after)| {
-            Finding::flag(
-                "branch-growth",
-                after,
-                format!("{} gained {} branch(es)", after.qualified, after.branches - before.branches),
-                "Is this a new case of the model, or a patch on a patch? Prefer changing the model.",
-            )
-        })
-        .collect())
-}
-
-/// New entities whose name is an existing one plus a version marker.
-fn similar_names(_: &Context, change: &ChangeContext) -> Result<Vec<Finding>> {
-    let mut by_concept: HashMap<String, Vec<&Entity>> = HashMap::new();
-    for entity in &change.head.entities {
-        if entity.kind != EntityKind::Test && !change.is_changed(entity) {
-            by_concept
-                .entry(concept(&entity.name))
-                .or_default()
-                .push(entity);
-        }
-    }
-    let mut findings = Vec::new();
-    for added in change.added().filter(|e| e.kind != EntityKind::Test) {
-        let name = concept(&added.name);
-        if name.len() < CONCEPT_LENGTH {
-            continue;
-        }
-        let existing = by_concept.get(&name).into_iter().flatten().find(|other| {
-            other.kind == added.kind && other.language == added.language && other.name != added.name
-        });
-        if let Some(existing) = existing {
-            findings.push(Finding::flag(
-                "parallel-concept",
-                added,
-                format!(
-                    "{} resembles {} ({})",
-                    added.qualified,
-                    existing.qualified,
-                    existing.location()
-                ),
-                "Change the existing concept and move its callers instead of adding a second one.",
-            ));
-        }
-    }
-    Ok(findings)
-}
-
 /// A name without its version markers (`FooV2`, `NewFoo`, `legacy_foo` all give `foo`); compared
 /// case and separator insensitively.
 pub fn concept(name: &str) -> String {
@@ -343,39 +252,4 @@ pub fn words(name: &str) -> Vec<String> {
     }
     words.retain(|word| !word.is_empty());
     words
-}
-
-/// Public declarations the change removed or whose signature it changed.
-fn public_api_diff(_: &Context, change: &ChangeContext) -> Result<Vec<Finding>> {
-    let mut findings: Vec<Finding> = change
-        .modified()
-        .filter(|(before, after)| {
-            before.public && after.kind != EntityKind::Test && before.signature != after.signature
-        })
-        .map(|(before, after)| {
-            Finding::flag(
-                API_SURFACE,
-                after,
-                format!(
-                    "public signature changed: `{}` was `{}`",
-                    after.signature, before.signature
-                ),
-                "Update every consumer in this change; contracts stay on v1 before release.",
-            )
-        })
-        .collect();
-    findings.extend(
-        change
-            .removed()
-            .filter(|e| e.public && e.kind != EntityKind::Test)
-            .map(|e| {
-                Finding::flag(
-                    API_SURFACE,
-                    e,
-                    format!("public {} removed", e.qualified),
-                    "Check that no consumer outside this change still needs it.",
-                )
-            }),
-    );
-    Ok(findings)
 }

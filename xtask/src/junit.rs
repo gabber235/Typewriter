@@ -1,6 +1,6 @@
 //! The JUnit XML a step's test tasks wrote, read as one `TestRun` with a case per test, so a
-//! failed Gradle test is named in the evidence like any other case instead of hiding behind its
-//! step's "There were failing tests".
+//! failed Gradle test is a case like any other instead of hiding behind its step's "There were
+//! failing tests".
 
 use std::fs;
 use std::path::{Path, PathBuf};

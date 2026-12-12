@@ -55,7 +55,7 @@ pub struct ComponentTestArgs {
     results: Option<PathBuf>,
 }
 
-/// The graph step: the whole suite, with its results where the change report reads them.
+/// The graph step: the whole suite, with its results in `.xtask/results/components.json`.
 pub fn step(ctx: &Context, log: &File) -> Result<()> {
     let args = ComponentTestArgs {
         results: Some(ctx.root.join(".xtask/results/components.json")),

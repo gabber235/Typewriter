@@ -1,6 +1,6 @@
-//! Publishing branches of [`REPOSITORY`] that share no history with the code: `evidence` holds the
-//! pull requests' media, `gh-pages` the documentation previews. Jobs of different pull requests
-//! write them at the same time, so every push retries onto whatever another job pushed first.
+//! Publishing branches of [`REPOSITORY`] that share no history with the code, such as `gh-pages`
+//! with the documentation previews. Jobs of different pull requests write them at the same time,
+//! so every push retries onto whatever another job pushed first.
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,8 +12,8 @@ use crate::{CommandExt, Context, Scratch};
 
 /// The repository whose pull requests CI reports on and whose publishing branches it writes.
 pub const REPOSITORY: &str = "gabber235/TypeWriter";
-/// How often a write that lost a race with another job (a push, a description edit) starts over
-/// from the new state before giving up.
+/// How often a push that lost a race with another job starts over from the new state before
+/// giving up.
 pub const ATTEMPTS: u32 = 5;
 
 /// A shallow checkout of one publishing branch, removed on drop.
@@ -22,9 +22,6 @@ pub struct BranchCheckout {
     branch: &'static str,
     /// The name commits are made under, so the branch history says which command wrote them.
     author: &'static str,
-    /// The branch tip the checkout started from, empty while the branch does not exist yet: the
-    /// lease every force push checks.
-    pub tip: String,
 }
 
 impl BranchCheckout {
@@ -36,11 +33,10 @@ impl BranchCheckout {
     ) -> Result<Self> {
         let scratch = Scratch::new(branch)?;
         fs::create_dir_all(scratch.0.join("repository"))?;
-        let mut checkout = Self {
+        let checkout = Self {
             scratch,
             branch,
             author,
-            tip: String::new(),
         };
         let url = format!("https://github.com/{REPOSITORY}");
         checkout.git(ctx, &["init", "--quiet"]).run()?;
@@ -54,11 +50,6 @@ impl BranchCheckout {
             .is_empty();
         if exists {
             checkout.fetch_tip(ctx)?;
-            checkout.tip = checkout
-                .git(ctx, &["rev-parse", "HEAD"])
-                .output_text()?
-                .trim()
-                .to_string();
         } else {
             checkout
                 .git(ctx, &["checkout", "--quiet", "--orphan", branch])
@@ -136,20 +127,6 @@ impl BranchCheckout {
             self.fetch_tip(ctx)?;
             self.committer(ctx, &["cherry-pick", &commit]).run()?;
         }
-    }
-
-    /// Replaces the history with one commit of the current tree, unless the branch moved since
-    /// the checkout.
-    pub fn squash(&self, ctx: &Context, message: &str) -> Result<()> {
-        self.git(ctx, &["checkout", "--orphan", "snapshot"]).run()?;
-        self.git(ctx, &["add", "--all"]).run()?;
-        self.commit(ctx, message)?;
-        let lease = format!("--force-with-lease={}:{}", self.branch, self.tip);
-        self.git(
-            ctx,
-            &["push", &lease, "origin", &format!("HEAD:{}", self.branch)],
-        )
-        .run()
     }
 
     fn commit(&self, ctx: &Context, message: &str) -> Result<()> {

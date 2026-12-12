@@ -1,10 +1,9 @@
 //! `cargo xtask evidence stage`: the one public projection of a results folder. Actions artifacts
-//! of this public repository are downloadable and both media stores are public, so every upload
-//! and every publish reads only what this writes to [`PUBLIC`]: each `TestRun` with only its
-//! published artifacts ([`ArtifactKind::published`]: clips and the frames an attempt captured,
-//! whatever its outcome, for a reviewer to see), their files with a clip's preview, the pool and Paper logs of a game run that did not
-//! pass, a demo run's included ([`results::public_log`]), the coverage files, and the widgetbook story
-//! images below [`STORIES`]. Nothing is written while any public text holds a known secret or any
+//! of this public repository are downloadable, so the full tier uploads only what this writes to
+//! [`PUBLIC`]: each `TestRun` with only its published artifacts ([`ArtifactKind::published`]: clips
+//! and the frames an attempt captured, whatever its outcome), their files with a clip's preview,
+//! and the pool and Paper logs of a game run that did not pass, a demo run's included
+//! ([`results::public_log`]). Nothing is written while any public text holds a known secret or any
 //! run lists a file missing on disk.
 
 use std::fs;
@@ -13,18 +12,15 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result, bail};
 
 use super::RESULTS;
-use super::publish::{known_secrets, scrub};
 use crate::Context;
 use crate::results::{self, Outcome, TestRun};
-use crate::review::{self, COVERAGE_DIR};
 use crate::skirout::base::harness::v1::test_run::ArtifactKind;
 
 /// Where the public projection is written, relative to the repository root.
 pub const PUBLIC: &str = ".xtask/public";
-/// Where the widgetbook writes an image of every story variant for the pull request evidence,
-/// relative to the results folder. panel/widgetbook/test/support/stories.dart `storyImages` names
-/// the same folder.
-const STORIES: &str = "stories";
+/// Environment variables whose values must never appear in staged text or files. Secrets resolved
+/// through `crate::secrets` never enter the environment.
+const SECRETS: [&str; 3] = ["GH_TOKEN", "GITHUB_TOKEN", "OP_SERVICE_ACCOUNT_TOKEN"];
 
 /// `cargo xtask evidence stage`: stages the results folder.
 pub fn stage(ctx: &Context) -> Result<()> {
@@ -34,12 +30,8 @@ pub fn stage(ctx: &Context) -> Result<()> {
 }
 
 /// Stages `results` (relative to `root`) into [`PUBLIC`] and returns the staged runs, read back
-/// from there; the only way publish and summary read runs.
-pub(super) fn staged(
-    root: &Path,
-    results: &Path,
-    secrets: &[String],
-) -> Result<Vec<(PathBuf, TestRun)>> {
+/// from there.
+fn staged(root: &Path, results: &Path, secrets: &[String]) -> Result<Vec<(PathBuf, TestRun)>> {
     let public = root.join(PUBLIC);
     stage_into(&root.join(results), &public, secrets)?;
     results::read_all(&public)
@@ -93,20 +85,6 @@ fn stage_into(results: &Path, public: &Path, secrets: &[String]) -> Result<()> {
         }
         runs.push((at, run));
     }
-    // Coverage is the check jobs' public output besides their runs.
-    let coverage = Path::new(COVERAGE_DIR).strip_prefix(RESULTS)?;
-    for entry in fs::read_dir(results.join(coverage)).into_iter().flatten() {
-        let source = entry?.path();
-        let name = source
-            .file_name()
-            .context("a coverage file without a name")?;
-        files.push((source.clone(), coverage.join(name).display().to_string()));
-    }
-    // Story images keep their layout below the stories folder.
-    for source in review::files_in(&results.join(STORIES))? {
-        let at = source.strip_prefix(results)?.display().to_string();
-        files.push((source, at));
-    }
     let texts: Vec<String> = runs
         .iter()
         .map(|(_, run)| TestRun::serializer().to_json(run, skir_client::JsonFlavor::Readable))
@@ -126,9 +104,8 @@ fn stage_into(results: &Path, public: &Path, secrets: &[String]) -> Result<()> {
 }
 
 /// The files of `run`'s artifacts relative to its `folder` (each attempt's folder joined by
-/// `results::artifacts`), each clip followed by its [`preview`] when the recorder wrote one. The one
-/// place that knows what travels with an artifact; `publish::media` reads it too.
-pub(super) fn published_files(folder: &Path, run: &TestRun) -> Vec<PathBuf> {
+/// `results::artifacts`), each clip followed by its [`preview`] when the recorder wrote one.
+fn published_files(folder: &Path, run: &TestRun) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for (path, artifact) in run.cases.iter().flat_map(results::artifacts) {
         let companion = (artifact.kind == ArtifactKind::Clip).then(|| preview(&path));
@@ -148,9 +125,63 @@ fn passed(run: &TestRun) -> bool {
             .all(|attempt| attempt.outcome == Outcome::Passed)
 }
 
-/// The still image the recorder writes beside `clip`, which the pull request shows in its place.
-pub(super) fn preview(clip: &Path) -> PathBuf {
+/// The still image the recorder writes beside `clip`.
+fn preview(clip: &Path) -> PathBuf {
     clip.with_extension("webp")
+}
+
+/// The values of [`SECRETS`] that are set, and each long line of them, so a log that printed
+/// part of a key is caught too.
+fn known_secrets() -> Vec<String> {
+    let mut secrets = Vec::new();
+    for value in SECRETS.iter().filter_map(|name| std::env::var(name).ok()) {
+        let value = value.trim().to_string();
+        if value.len() < 8 {
+            continue;
+        }
+        secrets.extend(
+            value
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.len() >= 16 && !line.starts_with("-----"))
+                .map(String::from),
+        );
+        secrets.push(value);
+    }
+    secrets
+}
+
+/// Refuses when `text` or a text file of `media` contains a secret.
+fn scrub(text: &str, media: &[(PathBuf, String)], secrets: &[String]) -> Result<()> {
+    let leaked = |bytes: &[u8]| {
+        secrets.iter().any(|secret| {
+            bytes
+                .windows(secret.len())
+                .any(|window| window == secret.as_bytes())
+        })
+    };
+    if leaked(text.as_bytes()) {
+        bail!("a run contains a secret; nothing leaves the runner");
+    }
+    // Recordings and screenshots are pixels; logs and other text are what can carry a secret.
+    let pixels = |path: &Path| {
+        path.extension().is_some_and(|extension| {
+            ["mp4", "webp", "png"]
+                .iter()
+                .any(|pixel| extension == *pixel)
+        })
+    };
+    for (source, _) in media.iter().filter(|(source, _)| !pixels(source)) {
+        let bytes =
+            fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
+        if leaked(&bytes) {
+            bail!(
+                "{} contains a secret; nothing leaves the runner",
+                source.display()
+            );
+        }
+    }
+    Ok(())
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -176,7 +207,7 @@ mod tests {
     const SECRET: &str = "ghp_0123456789abcdefghij";
 
     #[test]
-    fn a_failed_run_stages_only_its_clips_screenshots_coverage_and_run() {
+    fn a_failed_run_stages_only_its_clips_screenshots_and_run() {
         let root = TempRoot::new();
         raw_failed_run(&root, "results/panel");
 
@@ -185,8 +216,6 @@ mod tests {
         assert_eq!(
             files_below(&root.path(PUBLIC)),
             [
-                "coverage/panel.lcov",
-                "coverage/panel.lcov.commit",
                 "panel/attempts/1/clips/conn.mp4",
                 "panel/attempts/1/clips/conn.webp",
                 "panel/attempts/1/screenshots/CONN-1/failure.png",
@@ -263,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn a_passed_attempt_publishes_its_captured_frames_for_a_reviewer_to_see() {
+    fn a_passed_attempt_publishes_its_captured_frames() {
         let root = TempRoot::new();
         root.write(
             "results/game/FRAME-1-a-night-floor/attempt-1/night.png",
@@ -366,23 +395,6 @@ mod tests {
             "{error}"
         );
         assert!(!root.path(PUBLIC).exists());
-    }
-
-    #[test]
-    fn story_images_reach_the_public_folder_in_their_layout() {
-        let root = TempRoot::new();
-        root.write("results/stories/shared/editors/text_field/dark.png", "png");
-        root.write("results/stories/shared/editors/text_field/light.png", "png");
-
-        staged(&root.path(""), Path::new("results"), &[]).unwrap();
-
-        assert_eq!(
-            files_below(&root.path(PUBLIC)),
-            [
-                "stories/shared/editors/text_field/dark.png",
-                "stories/shared/editors/text_field/light.png",
-            ]
-        );
     }
 
     #[test]

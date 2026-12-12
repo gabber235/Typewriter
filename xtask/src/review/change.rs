@@ -24,16 +24,6 @@ pub enum Status {
     Deleted,
 }
 
-impl Status {
-    pub fn sign(self) -> char {
-        match self {
-            Self::Added => '+',
-            Self::Modified => '~',
-            Self::Deleted => '-',
-        }
-    }
-}
-
 pub struct FileChange {
     pub path: PathBuf,
     /// The base path of a moved file, which is compared with that path.
@@ -102,13 +92,6 @@ impl Change {
 
     pub fn file(&self, path: &Path) -> Option<&FileChange> {
         self.files.iter().find(|file| file.path == path)
-    }
-
-    /// The base path of the working tree file `path`: where it was before a move.
-    pub fn base_path<'a>(&'a self, path: &'a Path) -> &'a Path {
-        self.file(path)
-            .and_then(|file| file.from.as_deref())
-            .unwrap_or(path)
     }
 
     /// Whether the change added or rewrote `line` of the working tree file `path`.

@@ -609,7 +609,7 @@ pub fn suites() -> Vec<&'static E2eSuite> {
 }
 
 /// `suites` as the CI matrix of the end to end jobs reads them: each one's name, whether its runner
-/// runs the game (and so delegates a cgroup and runs the demo run), the caches it keeps and the job
+/// runs the game (and so delegates a cgroup), the caches it keeps and the job
 /// whose Gradle outputs it restores, if any.
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
