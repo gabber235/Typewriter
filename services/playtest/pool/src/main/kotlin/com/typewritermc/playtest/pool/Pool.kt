@@ -311,9 +311,9 @@ internal class Pool(
         }
     }
 
-    /** Sends [client] to Paper once both are connected to the pool. */
+    /** Sends [client] to Paper once both are connected to the pool and Paper is ready. */
     private fun connect(client: Client) {
-        if (paper.peer == null) return
+        if (paper.peer == null || !paper.rules.mayJoin()) return
         client.peer?.send(Message.createConnect(host = "127.0.0.1", port = paper.port))
     }
 

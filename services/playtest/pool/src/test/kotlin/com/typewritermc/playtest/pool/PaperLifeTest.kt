@@ -23,6 +23,16 @@ val PaperLifeTest by testSuite {
         paper.paperReady() shouldContainExactly listOf(Do.Connect)
     }
 
+    test("a client that reaches the pool joins the Paper only once it is ready, so no player meets a Paper whose engine is not active") {
+        val paper = PaperLife("paper", setOf("gv-1"))
+
+        paper.mayJoin() shouldBe false
+        paper.connected()
+        paper.mayJoin() shouldBe false
+        paper.paperReady()
+        paper.mayJoin() shouldBe true
+    }
+
     test("a Paper that is not ready fails the game, naming what it still waited for") {
         val paper = PaperLife("paper", setOf("gv-1"))
         paper.connected()

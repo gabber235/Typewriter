@@ -21,6 +21,7 @@ internal class PaperLife(
     private val regions = Regions(ahead = players.size)
     private val readyPlayers = mutableSetOf<String>()
     private var booted = false
+    private var ready = false
 
     /** An attempt of the pool is [attempt] on this Paper from now on: the region it gets, and what follows. */
     fun claim(attempt: Long): Claiming = Claiming(regions.next(), listOf(Do.Claim(attempt), Do.RegionsAhead(regions.ahead())))
@@ -29,7 +30,13 @@ internal class PaperLife(
     fun connected(): List<Do> = listOf(Do.RegionsAhead(regions.ahead()))
 
     /** The Paper is ready to serve attempts. Only from now on may players join it. */
-    fun paperReady(): List<Do> = listOf(Do.Connect)
+    fun paperReady(): List<Do> {
+        ready = true
+        return listOf(Do.Connect)
+    }
+
+    /** Whether a client may join the Paper now: only once it is ready, whenever the client reached the pool. */
+    fun mayJoin(): Boolean = ready
 
     /** The Paper was not ready within its readiness limit; [cause] names what it still awaited. It serves the whole game, so the game ends. */
     fun paperNotReady(cause: String): List<Do> = listOf(Do.Fail("$name was not ready: $cause", LossCause.NEVER_READY))
