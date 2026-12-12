@@ -38,5 +38,5 @@ fun DataValue.RecordWrapper.referenceTarget(): ResourceId? =
     (field("target")?.unwrapNamed() as? DataValue.LinkWrapper)?.value?.target?.resource
 
 /** The reference items of a stored formula's record. */
-fun referenceItems(formula: DataValue.RecordWrapper): List<ListItem> =
+private fun referenceItems(formula: DataValue.RecordWrapper): List<ListItem> =
     (formula.field("references")?.unwrapNamed() as? DataValue.ListValueWrapper)?.items.orEmpty()

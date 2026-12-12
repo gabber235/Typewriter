@@ -79,7 +79,8 @@ private class RecordSourceReads(
         return if (stored == null || stored == DataValue.UNFILLED) Availability.Unavailable(listOf(at)) else Availability.Available(stored)
     }
 
-    override fun resourceType(resource: ResourceId): CheckedType? = record(resource)?.let { catalog.completeTypeOf(resource, it.configuration) }
+    override fun resourceType(resource: ResourceId): CheckedType? =
+        record(resource)?.let { catalog.completeTypeOf(resource, it.configuration) }
 
     override fun names(
         at: ValueLocation,

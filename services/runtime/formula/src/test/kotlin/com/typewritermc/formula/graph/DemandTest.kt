@@ -2,12 +2,14 @@ package com.typewritermc.formula.graph
 
 import com.typewritermc.formula.testing.Cell
 import com.typewritermc.formula.testing.CellTable
+import com.typewritermc.formula.testing.Cells
 import com.typewritermc.formula.testing.DemandLog
 import com.typewritermc.formula.testing.QueryBench
 import com.typewritermc.formula.testing.TableBench
 import com.typewritermc.formula.testing.cells
 import com.typewritermc.formula.testing.change
 import com.typewritermc.formula.testing.changeRows
+import com.typewritermc.formula.testing.forkWith
 import com.typewritermc.formula.testing.freshComputation
 import com.typewritermc.formula.testing.read
 import de.infix.testBalloon.framework.core.testSuite
@@ -15,6 +17,8 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -192,6 +196,59 @@ val DemandTest by testSuite {
         val runs = bench.runs(outer)
         graph.read(outer)
         bench.runs(outer) shouldBe runs + 1
+    }
+
+    test("an inline read after an advance answers a reader of an index with what a fresh graph answers") {
+        val tables = TableBench()
+        val bench = QueryBench()
+        val byValue = tables.index("byValue", CellTable) { key, row -> if (key.startsWith("r/")) mapOf("v/$row" to 1) else emptyMap() }
+        val filed = bench.query("filed") { read(byValue.keys()).size }
+        val graph = TrackedGraph(cells("r/1" to 1, "r/2" to 2))
+        graph.read(filed) shouldBe 2
+        graph.changeRows("r/3" to 3)
+
+        graph.inline(GraphWork()).read(filed) shouldBe freshComputation(graph.cells, filed)
+    }
+
+    test("a listener that changes the demand gets that change after its call returns, never inside it") {
+        val demand = DemandLog()
+        val calls = AtomicInteger()
+        val overlapped = AtomicBoolean()
+        lateinit var graph: TrackedGraph<Cells>
+        graph =
+            TrackedGraph(
+                cells("a" to 1),
+                demand =
+                    GraphDemand(
+                        grace = 10.seconds,
+                        listener = { opened, closed ->
+                            if (calls.incrementAndGet() > 1) overlapped.set(true)
+                            demand.changed(opened, closed)
+                            if (Cell("a") in opened) graph.observe(Cell("b"))
+                            calls.decrementAndGet()
+                        },
+                        time = TestTimeSource(),
+                    ),
+            )
+        graph.observe(Cell("a"))
+        overlapped.get() shouldBe false
+        demand.open shouldBe setOf(Cell("a"), Cell("b"))
+    }
+
+    test("a forgetting graph forgets the results a merged fork computed once nothing demands them") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) }
+        val time = TestTimeSource()
+        val graph = TrackedGraph(cells("a" to 1), demand = GraphDemand(grace = 10.seconds, forgets = true, time = time))
+        val fork = graph.forkWith("b" to 1)
+        fork.read(onA)
+        graph.merge(fork) shouldBe true
+        graph.read(onA)
+        bench.runs(onA) shouldBe 1
+        time += 10.seconds
+        graph.expire()
+        graph.read(onA)
+        bench.runs(onA) shouldBe 2
     }
 
     test("a forgetting graph forgets a result once its demand ended and its grace passed, and computes it on the next read") {

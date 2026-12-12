@@ -1245,24 +1245,32 @@ class TrackedGraph<E> private constructor(
                 continue
             }
             demands.needs.remove(key)
-            when (key) {
-                is InputKey<*, *> -> {
-                    if (key in demands.open) demands.end(key)
-                }
-
-                is Query<*, *> -> {
-                    val memo = memos[key] ?: continue
-                    if (demands.policy.forgets) demands.end(key)
-                    pending += memo.dependencies
-                }
-
-                is DerivedPart<*, *> -> {
-                    demands.partsOf[key.table]?.remove(key)
-                    demands.members.remove(key)?.let { pending += it }
-                }
-            }
+            pending += endDemand(key)
         }
     }
+
+    /**
+     * Ends the demand of [key], no longer demanded: an open input starts its grace, a result starts its grace in a graph
+     * that forgets, and a table part leaves its table. Gives what it was answered from. Called under the lock.
+     */
+    private fun endDemand(key: GraphKey<*>): Collection<GraphKey<*>> =
+        when (key) {
+            is InputKey<*, *> -> {
+                if (key in demands.open) demands.end(key)
+                emptyList()
+            }
+
+            is Query<*, *> -> {
+                val memo = memos[key]
+                if (memo != null && demands.policy.forgets) demands.end(key)
+                memo?.dependencies.orEmpty()
+            }
+
+            is DerivedPart<*, *> -> {
+                demands.partsOf[key.table]?.remove(key)
+                demands.members.remove(key).orEmpty()
+            }
+        }
 
     /**
      * Whether every demand left on the members of [group] comes from its own members reading each other: no observer
@@ -1450,18 +1458,12 @@ class TrackedGraph<E> private constructor(
     private fun needAgain(before: Set<GraphKey<*>>) {
         need(demands.observers.flatMap { (key, count) -> List(count) { key } })
         for (key in before) {
-            if (key in demands.needs) continue
-            when (key) {
-                is InputKey<*, *> -> {
-                    if (key in demands.open) demands.end(key)
-                }
-
-                is Query<*, *> -> {
-                    if (demands.policy.forgets && key in memos) demands.end(key)
-                }
-
-                is DerivedPart<*, *> -> {}
-            }
+            if (key is InputKey<*, *> && key !in demands.needs && key in demands.open) demands.end(key)
+        }
+        // A merge takes a fork's results whole, never through install, so a graph that forgets starts the grace of every
+        // result it does not demand now and was not already waiting out.
+        if (demands.policy.forgets) {
+            for (key in memos.keys) if (key !in demands.needs && key !in demands.ended) demands.end(key)
         }
     }
 
@@ -2100,7 +2102,11 @@ class TrackedGraph<E> private constructor(
         val revision = frame.revision
         return synchronized(maps) {
             ensureCurrent(revision)
-            memos[key]?.let { memo -> Found(memo, isCurrent(key, memo, revision)) }
+            memos[key]?.let { memo ->
+                // An inline read resolves no index, and only resolving marks the readers of an index row that changed.
+                val resolved = frame.overlay == null || memo.indexes.isEmpty() || resolvedAt == revision
+                Found(memo, resolved && isCurrent(key, memo, revision))
+            }
         }
     }
 

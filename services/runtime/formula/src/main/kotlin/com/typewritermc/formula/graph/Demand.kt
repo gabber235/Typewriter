@@ -8,7 +8,7 @@ import kotlin.time.TimeSource
 /**
  * Told which inputs became demanded and which stopped being demanded, so a source or a key value follow can open and
  * close what feeds them. Calls arrive one at a time, in the order the graph decided them, never under a graph lock, so
- * a listener may read or advance the graph.
+ * a listener may read or advance the graph; a change it causes so reaches it in a next call, never inside this one.
  */
 fun interface DemandListener {
     fun changed(
@@ -78,24 +78,39 @@ internal class DemandState(
         ended[key] = policy.time.markNow()
     }
 
+    /** The thread handing the outbox to the listener now, so a call the listener causes leaves it to that loop. */
+    @Volatile
+    private var deliverer: Thread? = null
+
     /**
-     * Hands what the graph decided so far to the listener, as one net change: an input opened and closed again since
-     * the last call is left out. Called with no graph lock held.
+     * Hands what the graph decided so far to the listener, each call one net change: an input opened and closed again
+     * since the last call is left out. A change the listener itself causes reaches it in a next call, once this one
+     * returned. Called with no graph lock held.
      */
     fun deliver() {
-        if (outbox.isEmpty()) return
+        if (outbox.isEmpty() || deliverer === Thread.currentThread()) return
         synchronized(delivery) {
-            val opened = LinkedHashSet<InputKey<*, *>>()
-            val closed = LinkedHashSet<InputKey<*, *>>()
-            while (true) {
-                val (key, open) = outbox.poll() ?: break
-                if (open) {
-                    if (!closed.remove(key)) opened += key
-                } else if (!opened.remove(key)) {
-                    closed += key
-                }
+            deliverer = Thread.currentThread()
+            try {
+                while (outbox.isNotEmpty()) deliverNetChange()
+            } finally {
+                deliverer = null
             }
-            if (opened.isNotEmpty() || closed.isNotEmpty()) policy.listener.changed(opened, closed)
         }
+    }
+
+    /** Hands the outbox as it stands to the listener as one net change. Called while delivering. */
+    private fun deliverNetChange() {
+        val opened = LinkedHashSet<InputKey<*, *>>()
+        val closed = LinkedHashSet<InputKey<*, *>>()
+        while (true) {
+            val (key, open) = outbox.poll() ?: break
+            if (open) {
+                if (!closed.remove(key)) opened += key
+            } else if (!opened.remove(key)) {
+                closed += key
+            }
+        }
+        if (opened.isNotEmpty() || closed.isNotEmpty()) policy.listener.changed(opened, closed)
     }
 }

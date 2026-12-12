@@ -53,4 +53,3 @@ internal class RealmValueReads(
 
     override fun export(resource: ResourceId): ValueLocation? = reads.read(DynamicOf(resource)).exports
 }
-
