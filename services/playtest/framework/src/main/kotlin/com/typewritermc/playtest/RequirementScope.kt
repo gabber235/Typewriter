@@ -7,6 +7,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.KeyboardKey
 import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** A key as a step names it: `E`, `LEFT_SHIFT`. */
 private val KeyboardKey.said: String get() = variantName(KeyboardKey.typeDescriptor, this).uppercase()
@@ -135,7 +137,8 @@ class RequirementScope internal constructor(
      * Passes once every positive check of [checks] held: a record a checked player's client sent after the
      * latest stimulus shows its fact. It first judges the records already received, then each new one as
      * it arrives. A never check fails the window at the first record after the stimulus that shows its
-     * fact, judged until every positive check held. Fails with [WindowMissed] once [timeout] of wall clock
+     * fact; once every positive check held, it is judged up to the record covering a marker Paper sends its
+     * player then, so a record Paper sent before still counts. Fails with [WindowMissed] once [timeout] of wall clock
      * ran out with a positive check not held, and with [ClientLost] as soon as a player's client is lost.
      * A window that checks a player away since its [quit] is refused.
      */
@@ -153,14 +156,13 @@ class RequirementScope internal constructor(
         (declared.checks + declared.nevers).map { it.player }.distinct().forEach { attempt.onPaper(it, "a window checks it") }
         val rules = Window(anchors, declared)
         val opened = System.currentTimeMillis()
+        val deadline = TimeSource.Monotonic.markNow() + timeout
         var verdict: Window.Verdict = Window.Verdict.Open
         try {
-            attempt.timeline.forEach { if (verdict == Window.Verdict.Open) verdict = rules.judge(it) }
-            if (verdict == Window.Verdict.Open) {
+            attempt.timeline.forEach { if (verdict.undecided) verdict = rules.judge(it) }
+            if (verdict.undecided) {
                 // The default dispatcher keeps wall clock, while a test's own dispatcher may skip time ahead.
-                verdict =
-                    withContext(Dispatchers.Default) { withTimeoutOrNull(timeout) { rules.judgeUntilDecided() } }
-                        ?: rules.timedOut(timeout)
+                verdict = withContext(Dispatchers.Default) { rules.judgeUntilDecided(verdict, deadline) } ?: rules.timedOut(timeout)
             }
         } finally {
             attempt.took(opened, says(timeout, verdict, declared))
@@ -179,7 +181,7 @@ class RequirementScope internal constructor(
             when (verdict) {
                 Window.Verdict.Passed -> "held"
                 is Window.Verdict.Missed -> "missed"
-                Window.Verdict.Open -> "ended by a failure"
+                Window.Verdict.Open, is Window.Verdict.Held -> "ended by a failure"
             }
         val checks =
             declared.checks.map { "${it.player.name} sees ${it.fact.description}" } +
@@ -187,16 +189,34 @@ class RequirementScope internal constructor(
         return "eventually within $timeout $how: ${checks.joinToString()}"
     }
 
-    /** Judges each new event until the window decides; a lost client fails the attempt at once. */
-    private suspend fun Window.judgeUntilDecided(): Window.Verdict {
-        var verdict: Window.Verdict = Window.Verdict.Open
-        while (verdict == Window.Verdict.Open) {
-            val event = attempt.nextEvent()
+    /**
+     * Judges each new event, from [verdict] on, until the window decides; null once [deadline] passed
+     * first. Once every positive check held, it reads the record covering a marker Paper sends each never
+     * player, so the never checks see every record Paper sent before. A lost client fails the attempt at
+     * once.
+     */
+    private suspend fun Window.judgeUntilDecided(
+        verdict: Window.Verdict,
+        deadline: TimeMark,
+    ): Window.Verdict? {
+        var now = verdict
+        var marked = false
+        while (now.undecided) {
+            val held = now as? Window.Verdict.Held
+            if (held != null && !marked) {
+                marked = true
+                now = confirm(withTimeoutOrNull(-deadline.elapsedNow()) { attempt.covers(held.players) } ?: return null)
+                continue
+            }
+            val event = attempt.nextEvent(-deadline.elapsedNow()) ?: return null
             if (event is Attempt.Event.Failed) throw attempt.observed(event.failure)
-            verdict = judge(event)
+            now = judge(event)
         }
-        return verdict
+        return now
     }
+
+    private val Window.Verdict.undecided: Boolean
+        get() = this == Window.Verdict.Open || this is Window.Verdict.Held
 
     private fun Window.judge(event: Attempt.Event): Window.Verdict =
         when (event) {
@@ -219,8 +239,9 @@ class WindowChecks internal constructor(
     }
 
     /**
-     * The player perceives a fact in no record after the stimulus until every positive check held:
-     * `outsider.never sees anyChat()`. The window still needs a positive check.
+     * The player perceives a fact in no record after the stimulus, up to the record covering a marker
+     * Paper sends it once every positive check held: `outsider.never sees anyChat()`. The window still
+     * needs a positive check.
      */
     val GamePlayer.never: Absence get() = Absence(this, nevers)
 }

@@ -218,8 +218,9 @@ internal class PoolSession private constructor(
         done.failure?.let { throw ProbeFailed(it) }
     }
 
-    /** The sequence number of the last record [player]'s client sent. */
-    override suspend fun anchor(player: GamePlayer): Long = request<Answer.AnchoredWrapper>(player, ClientTask.ANCHOR).value.sequence
+    /** The sequence number of the record [player]'s client sent covering the marker Paper sent it now. */
+    override suspend fun anchor(player: GamePlayer): Long =
+        request<Answer.AnchoredWrapper>(Ask.createAnchor(player = player.uuid.toString())).value.sequence
 
     /** [player]'s client runs [steps]; returns the sequence number of the last record it sent before the first one ran. */
     override suspend fun input(

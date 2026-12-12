@@ -1,13 +1,10 @@
 package com.typewritermc.playtest.plugin
 
 import com.destroystokyo.paper.event.player.PlayerUseUnknownEntityEvent
-import com.typewritermc.playtest.wire.Payload
 import io.papermc.paper.adventure.PaperAdventure
 import net.kyori.adventure.text.Component
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.protocol.Packet
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
-import net.minecraft.network.protocol.common.custom.DiscardedPayload
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket
@@ -38,6 +35,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.util.Vector
 import skirout.harness.v1.wire.BlockPos
+import skirout.harness.v1.wire.OnGameConnection
 import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
 import skirout.harness.v1.wire.Watch
@@ -50,7 +48,6 @@ import kotlin.math.min
 import skirout.harness.v1.wire.GameMode as WireGameMode
 
 private const val MAX_FILL = 4_096
-private val WATCH: Identifier = Identifier.parse(Payload.WATCH_CHANNEL)
 
 /**
  * The arrangements a requirement asks Paper for. Main thread only. Each runs at once and returns null,
@@ -379,15 +376,12 @@ private fun watch(
     entities: List<String>,
 ): Watch = Watch(blocks = blocks, entities = entities)
 
-/**
- * Sends [player]'s client [watch] as a raw payload, since Bukkit's plugin
- * messages drop channels the client never announced.
- */
+/** Sends [player]'s client [watch] ahead of the packets that show what it names. */
 private fun watch(
     player: Player,
     watch: Watch,
 ) {
-    send(player, ClientboundCustomPayloadPacket(DiscardedPayload(WATCH, Payload.body(watch))))
+    sendInOrder(player, OnGameConnection.WatchWrapper(watch))
 }
 
 private fun gameMode(

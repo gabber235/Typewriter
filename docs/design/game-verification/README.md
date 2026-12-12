@@ -72,16 +72,24 @@ unwiped. A window or input of an away player is refused.
 A client draws as any client does, capped at 20 frames a second (one per game tick), and the end of
 each drawn frame builds a **perception record** from what the frame handed over: legible text with the
 HUD element that drew it, chat lines, the camera, items, watched blocks and watched entities. A record
-goes out only when it changed and carries a **sequence number** that only grows per client. A probe
-that places a block or entity tells the client to watch it ahead of the packets that show it.
+goes out only when it changed or answers a marker, and carries a **sequence number** that only grows
+per client. A probe that places a block or entity tells the client to watch it ahead of the packets
+that show it.
 
-- **Anchors.** Before a stimulus the attempt asks each client for the sequence of its latest record.
-  A window counts only records after a player's anchor, so a change the stimulus caused counts and one
-  from before it never does. An input's anchor is the record its client sent as the input began.
+- **Markers.** Paper sends a player's client a marker on the game connection, behind every packet it
+  sent that player before, once nothing is left to send it. The client handles it on its game thread in
+  order with those packets, and the record its next drawn frame sends, changed or not, answers it: that
+  record shows every packet Paper sent before the marker.
+- **Anchors.** Before a stimulus the attempt asks Paper for a marker to each present player, and the
+  answering record is the player's anchor. A window counts only records after it, so a change the
+  stimulus caused counts and one from before it never does, even when the client handled it late. An
+  input's own anchor is then the last record its client sent before the input's first step.
 - **`eventually`** holds once a record after the anchor shows each positive check's fact.
-- **`never`** fails at the first record after the anchor that shows its fact. It is judged over what
-  the player saw from the stimulus until the positive checks hold, so it adds no waiting. A window of
-  only `never` checks is refused.
+- **`never`** fails at the first record after the anchor that shows its fact. Each client's records
+  reach the session on a connection of their own, so once the positive checks hold the window sends a
+  marker to each player with a `never` check and judges that player's records up to the one answering
+  it: whatever Paper sent the player before still counts. That costs one marker round trip, within the
+  window's timeout; a timeout there fails naming the player. A window of only `never` checks is refused.
 - Every body needs a positive check that held, or an expected framework outcome it caught
   (`shouldThrow<WindowMissed>`, `ClientLost`); otherwise it fails as refused. Input durations
   (`20.ticks`) are client ticks; window timeouts are wall clock.

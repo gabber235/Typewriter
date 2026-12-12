@@ -7,10 +7,12 @@ import build.skir.reflection.StructField
 import build.skir.reflection.TypeDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.wire.InputStep
@@ -19,6 +21,7 @@ import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
 import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.WorldAction
+import kotlin.time.Duration
 
 /**
  * What an attempt asks of the pool it runs in. [PoolSession] answers over its connection to the pool;
@@ -31,7 +34,11 @@ internal interface AttemptPool {
         action: ProbeAction,
     )
 
-    /** The sequence number of the last record [player]'s client sent: every later record has a larger one. */
+    /**
+     * Paper sends [player]'s client a marker on the game connection once it sent it all it holds for it,
+     * and the client sends a record covering everything it handled before the marker; returns that record's
+     * sequence number. Every record with a larger one shows only what came after the marker.
+     */
     suspend fun anchor(player: GamePlayer): Long
 
     /**
@@ -104,8 +111,9 @@ internal class Attempt(
     val steps: List<Step> get() = taken
 
     /**
-     * Per player on Paper, the sequence number of the last record its client sent before the latest
-     * stimulus; null before the first one. A window counts only the records after it.
+     * Per player on Paper, the sequence number of the record answering the marker Paper sent it before
+     * the latest stimulus, or for an input's own player the last record sent before its first step; null
+     * before the first stimulus. A window counts only the records after it.
      */
     var anchors: Map<GamePlayer, Long>? = null
         private set
@@ -187,8 +195,17 @@ internal class Attempt(
         incoming.close(cause)
     }
 
-    /** The next event of any leased player, kept in the timeline. */
-    suspend fun nextEvent(): Event = incoming.receive().also { received += it }
+    /**
+     * The next event of any leased player, kept in the timeline, or null once [timeout] ran out first. An
+     * event that arrives as the time runs out stays for the next call: the receive and the timeout are
+     * one choice.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun nextEvent(timeout: Duration): Event? =
+        select {
+            incoming.onReceive { it }
+            onTimeout(timeout) { null }
+        }?.also { received += it }
 
     /**
      * Why the attempt fails that the body never met: failures that arrived but that no wait threw.
@@ -222,8 +239,9 @@ internal class Attempt(
         onPaper(player, "an input")
         step("input ${player.name} $says") {
             unlessLost {
-                val others = anchor(present - player)
-                anchors = others + (player to session.input(player, steps))
+                // Its own anchor comes first too, so what Paper sent before shows in records up to the input's sequence.
+                val before = anchor(present)
+                anchors = before + (player to session.input(player, steps))
             }
         }
     }
@@ -264,8 +282,16 @@ internal class Attempt(
     }
 
     /** Reads the anchor of each of [players] before a stimulus, as the latest one; returns them. */
-    private suspend fun anchor(players: List<GamePlayer>): Map<GamePlayer, Long> =
-        coroutineScope { players.map { async { it to session.anchor(it) } }.awaitAll().toMap() }.also { anchors = it }
+    private suspend fun anchor(players: List<GamePlayer>): Map<GamePlayer, Long> = marked(players).also { anchors = it }
+
+    /**
+     * The record covering a marker Paper sends each of [players] now, by its sequence number, without
+     * moving the latest stimulus: a window that held reads it to judge its never checks up to it.
+     */
+    suspend fun covers(players: Collection<GamePlayer>): Map<GamePlayer, Long> = unlessLost { marked(players) }
+
+    private suspend fun marked(players: Collection<GamePlayer>): Map<GamePlayer, Long> =
+        coroutineScope { players.map { async { it to session.anchor(it) } }.awaitAll().toMap() }
 
     /** The attempt's players on Paper: every one but those away since their [quit]. */
     val present: List<GamePlayer> get() = players.filter { it !in away }

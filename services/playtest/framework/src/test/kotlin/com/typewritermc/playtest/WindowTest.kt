@@ -1,5 +1,6 @@
 package com.typewritermc.playtest
 
+import com.typewritermc.playtest.Window.Verdict.Held
 import com.typewritermc.playtest.Window.Verdict.Open
 import com.typewritermc.playtest.Window.Verdict.Passed
 import com.typewritermc.playtest.wire.camera
@@ -19,6 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -59,6 +61,18 @@ val WindowTest by testSuite {
         passed shouldBe null
     }
 
+    test("a record that arrived as the time ran out is judged, never dropped") {
+        val game = StandInGame().apply { reacts = { said(it, "Hello") } }
+
+        val passed =
+            game.attempt.outcome {
+                probe.chat(player, "Hello")
+                eventually(Duration.ZERO) { player sees chat("Hello") }
+            }
+
+        passed shouldBe null
+    }
+
     test("eventually fails once its wall clock timeout ran out, naming each check not held and what the player last saw") {
         val game = StandInGame().apply { reacts = { said(it, "Bye") } }
         val started = TimeSource.Monotonic.markNow()
@@ -90,11 +104,58 @@ val WindowTest by testSuite {
         missed.report shouldContain "gv-2 saw chat \"Bank: 1\" after the stimulus; it must never see any chat"
     }
 
-    test("a never check is judged only until every positive check held, and adds no waiting") {
+    test("a never player's record after the positive checks held still fails the window, up to the record covering its marker") {
         val window = window(listOf(Check(steve, chat("Bank: 1"))), nevers = listOf(Check(alex, anyChat())))
 
-        window.perceived(steve, said(6, "Bank: 1")) shouldBe Passed
-        window.perceived(alex, said(6, "Bank: 1")) shouldBe Passed
+        window.perceived(steve, said(6, "Bank: 1")) shouldBe Held(setOf(alex))
+        window.confirm(mapOf(alex to 8)) shouldBe Held(setOf(alex))
+        val missed = window.perceived(alex, said(7, "Bank: 1")).shouldBeInstanceOf<Window.Verdict.Missed>()
+
+        missed.report shouldContain "gv-2 saw chat \"Bank: 1\" after the stimulus"
+    }
+
+    test("a window passes once the record covering each never player's marker was judged without its fact") {
+        val window = window(listOf(Check(steve, chat("Bank: 1"))), nevers = listOf(Check(alex, anyChat())))
+
+        window.perceived(steve, said(6, "Bank: 1")) shouldBe Held(setOf(alex))
+        window.confirm(mapOf(alex to 7)) shouldBe Held(setOf(alex))
+        window.perceived(alex, perception(6)) shouldBe Held(setOf(alex))
+        window.perceived(alex, perception(7)) shouldBe Passed
+    }
+
+    test("a never player whose covering record was judged already passes as its marker is answered") {
+        val window = window(listOf(Check(steve, chat("Bank: 1"))), nevers = listOf(Check(alex, anyChat())))
+
+        window.perceived(alex, perception(6)) shouldBe Open
+        window.perceived(steve, said(6, "Bank: 1")) shouldBe Held(setOf(alex))
+        window.confirm(mapOf(alex to 6)) shouldBe Passed
+    }
+
+    test("a window whose never player's covering record never arrived fails at its timeout, naming the player") {
+        val window = window(listOf(Check(steve, chat("Bank: 1"))), nevers = listOf(Check(alex, anyChat())))
+
+        window.perceived(steve, said(6, "Bank: 1"))
+        window.confirm(mapOf(alex to 7))
+
+        window.timedOut(1.seconds).report shouldContain "gv-2's records up to its marker did not arrive within 1s"
+    }
+
+    test("eventually fails on a leak a never player shows only after the positive checks held") {
+        val game = StandInGame(count = 2)
+        val (member, outsider) = game.players
+
+        val missed =
+            game.attempt.outcome {
+                probe.chat(member, "Bank: 1")
+                game.perceive(member) { said(it, "Bank: 1") }
+                game.late[outsider] = { said(it, "Bank: 1") }
+                eventually(5.seconds) {
+                    member sees chat("Bank: 1")
+                    outsider.never sees anyChat()
+                }
+            }
+
+        missed.shouldBeInstanceOf<WindowMissed>().report shouldContain "gv-2 saw chat \"Bank: 1\" after the stimulus"
     }
 
     test("records up to the anchor do not count, for a positive check or a never check") {
@@ -103,7 +164,7 @@ val WindowTest by testSuite {
 
         window.perceived(steve, said(5, "Hello")) shouldBe Open
         window.perceived(steve, holding) shouldBe Open
-        window.perceived(steve, holding.copy(sequence = 6)) shouldBe Passed
+        window.perceived(steve, holding.copy(sequence = 6)) shouldBe Held(setOf(steve))
     }
 
     test("a chat line that arrived up to the anchor does not count while a later record still draws it") {
@@ -147,7 +208,8 @@ val WindowTest by testSuite {
     test("a decided window stays decided") {
         val window = window(listOf(Check(steve, chat("Hello"))), nevers = listOf(Check(steve, chat("Bye"))))
 
-        window.perceived(steve, said(6, "Hello")) shouldBe Passed
+        window.perceived(steve, said(6, "Hello")) shouldBe Held(setOf(steve))
+        window.confirm(mapOf(steve to 6)) shouldBe Passed
         window.perceived(steve, said(7, "Bye")) shouldBe Passed
     }
 

@@ -19,6 +19,7 @@ import skirout.harness.v1.wire.Answer
 import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.Hello
 import skirout.harness.v1.wire.Message
+import skirout.harness.v1.wire.OnGameConnection
 import skirout.harness.v1.wire.Probe
 import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.Request
@@ -91,11 +92,27 @@ class PlaytestPlugin :
         }
     }
 
-    /** Answers a session's request to Paper: a probe. */
+    /** Serves a session's request to Paper: a probe, or an anchor its player's client answers. */
     private fun request(request: Request) {
-        val probe =
-            (request.ask as? Ask.ProbeWrapper)?.value ?: return logger.severe("The game pool sent $request, which Paper never answers")
-        probe(request.id, probe)
+        when (val ask = request.ask) {
+            is Ask.ProbeWrapper -> probe(request.id, ask.value)
+            is Ask.AnchorWrapper -> anchor(request.id, UUID.fromString(ask.value.player))
+            else -> logger.severe("The game pool sent $request, which Paper never serves")
+        }
+    }
+
+    /**
+     * Once Paper sent [player] all it holds for it, sends its client the marker of [request] on its game
+     * connection, behind every packet before it; the client answers the request. A player who left gets
+     * no marker, and the session hears of its leaving instead.
+     */
+    private fun anchor(
+        request: Long,
+        player: UUID,
+    ) {
+        deliveries.deliver(listOf(player)) {
+            Bukkit.getPlayer(player)?.let { sendInOrder(it, OnGameConnection.createMarker(request = request)) }
+        }
     }
 
     /** Runs the probe; it is done once Paper sent its players' clients all it caused. */

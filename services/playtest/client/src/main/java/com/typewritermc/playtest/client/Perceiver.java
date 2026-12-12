@@ -41,9 +41,9 @@ import skirout.harness.v1.wire.Watch;
 /**
  * What the player perceives, built from what each frame's extract hands the GUI and the world renderer,
  * and the stream of records to the pool: a record is sent whole at the end of a drawn frame, and only when
- * it changed. Each record carries the next number of a sequence that only grows, so the session tells the
- * records a stimulus caused from the ones before it by the number the client {@linkplain #anchor anchored}
- * it at. Render thread only, except {@link #anchor}.
+ * it changed or answers a marker. Each record carries the next number of a sequence that only grows ({@link
+ * Records}), so the session tells the records a stimulus caused from the ones before it by the record that
+ * answered the marker Paper sent before the stimulus. Render thread only.
  */
 final class Perceiver {
     private static final int MAX_DEPTH = 16;
@@ -51,8 +51,7 @@ final class Perceiver {
     /** A watched block's last change: the number of the first record after it, and the section mesh that did not show it yet. */
     private record Change(long sequence, SectionMesh before) {}
 
-    /** Guards {@link #sent}, so no record with a larger number goes out before an anchor that names a smaller one. */
-    private static final Object SENDING = new Object();
+    private static final Records records = new Records();
 
     private static final String[] elements = new String[MAX_DEPTH];
     private static final List<ChatLine> chat = new ArrayList<>();
@@ -68,8 +67,6 @@ final class Perceiver {
     private static boolean selectionFrame;
     private static boolean scoped;
     private static Perception lastSent;
-    private static long sent;
-    private static boolean forced;
     private static boolean resetPending;
 
     private Perceiver() {}
@@ -86,7 +83,7 @@ final class Perceiver {
         watchedBlocks.clear();
         watchedEntities.clear();
         changes.clear();
-        forced = true;
+        records.force();
         resetPending = true;
     }
 
@@ -109,20 +106,15 @@ final class Perceiver {
 
     /** The number of the last record the client sent, 0 before the first. */
     static long sequence() {
-        synchronized (SENDING) {
-            return sent;
-        }
+        return records.sent();
     }
 
     /**
-     * Answers the session's request {@code request} with the number of the last record the client sent:
-     * every record sent after the answer has a larger one. Any thread.
+     * Paper's marker for the session's request {@code request} arrived, behind everything Paper sent
+     * before it: the record the next frame sends shows all of that, and answers the request.
      */
-    static void anchor(long request) {
-        synchronized (SENDING) {
-            var answer = Answer.Companion.createAnchored(MustNameArguments.INSTANCE, sent);
-            PlaytestClient.send(new Message.ReplyWrapper(new Reply(MustNameArguments.INSTANCE, request, answer, null)));
-        }
+    static void marked(long request) {
+        records.marked(request);
     }
 
     static void beginFrame(Minecraft mc) {
@@ -131,21 +123,11 @@ final class Perceiver {
         scoped = false;
     }
 
-    /** After a frame's extract and render ran: sends its record when it changed or is forced. */
+    /** After a frame's extract and render ran: sends its record when it changed, is forced or answers a marker. */
     static void endFrame(Minecraft mc) {
-        synchronized (SENDING) {
-            send(mc);
-        }
-        if (resetPending) {
-            resetPending = false;
-            PlaytestClient.send(Message.RESET_DONE.INSTANCE);
-        }
-    }
-
-    private static void send(Minecraft mc) {
         var perception = new Perception(
                 MustNameArguments.INSTANCE,
-                sent + 1,
+                records.next(),
                 frame.legibleTexts(),
                 List.copyOf(chat),
                 camera(mc),
@@ -154,13 +136,20 @@ final class Perceiver {
                 entities(),
                 listed(mc),
                 null);
-        boolean changed = forced || lastSent == null || !sameContent(perception, lastSent);
-        forced = false;
-        if (!changed) return;
-        var perceived = new PlayerEvent.Happened.PerceivedWrapper(perception);
-        PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(MustNameArguments.INSTANCE, PlaytestClient.player(), perceived, null)));
-        lastSent = perception;
-        sent = perception.getSequence();
+        Records.Sent sent = records.frameEnded(lastSent == null || !sameContent(perception, lastSent));
+        if (sent != null) {
+            var perceived = new PlayerEvent.Happened.PerceivedWrapper(perception);
+            PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(MustNameArguments.INSTANCE, PlaytestClient.player(), perceived, null)));
+            lastSent = perception;
+            for (long request : sent.answers()) {
+                var answer = Answer.Companion.createAnchored(MustNameArguments.INSTANCE, sent.sequence());
+                PlaytestClient.send(new Message.ReplyWrapper(new Reply(MustNameArguments.INSTANCE, request, answer, null)));
+            }
+        }
+        if (resetPending) {
+            resetPending = false;
+            PlaytestClient.send(Message.RESET_DONE.INSTANCE);
+        }
     }
 
     private static boolean sameContent(Perception a, Perception b) {
@@ -241,7 +230,7 @@ final class Perceiver {
 
     /** A chat line arrived; the next record holds it first. */
     static void onChat(String text) {
-        chat.add(new ChatLine(MustNameArguments.INSTANCE, sequence() + 1, text, null));
+        chat.add(new ChatLine(MustNameArguments.INSTANCE, records.next(), text, null));
     }
 
     /** A block changed in the client's world, from the server or the client's own prediction. */
@@ -249,7 +238,7 @@ final class Perceiver {
         if (!watchedBlocks.contains(pos)) return;
         var area = Minecraft.getInstance().levelRenderer.viewArea();
         var section = area == null ? null : area.getRenderSectionAt(pos);
-        changes.put(pos.immutable(), new Change(sequence() + 1, section == null ? null : section.getSectionMesh()));
+        changes.put(pos.immutable(), new Change(records.next(), section == null ? null : section.getSectionMesh()));
     }
 
     /** The frame draws {@code entity} after culling, as {@code state}. */

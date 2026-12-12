@@ -29,8 +29,9 @@ interface Perceivable {
 }
 
 /**
- * The window's anchor as a fact sees it: the [sequence] number of the last record the player's client
- * sent before the latest stimulus, and that record, or null when none came before it. Facts about a
+ * The window's anchor as a fact sees it: the [sequence] number of the record that answered the marker
+ * Paper sent the player before the latest stimulus (for an input's own player, the last record sent
+ * before its first step), and that record, or null when none came before it. Facts about a
  * change compare with it.
  */
 class Stimulus(

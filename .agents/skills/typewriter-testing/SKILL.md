@@ -103,8 +103,9 @@ expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
   `player.rejoin()`; while it is away, check only the players still on Paper (`stayer sees
   unlisted(leaver)`), since a window or input of the away player is refused.
 - When something must not happen, add a broad `player.never sees anyChat()` beside a positive check
-  in the same window; it is judged until the positive checks hold and adds no waiting. A window of
-  only `never` checks is refused.
+  in the same window; once the positive checks hold, it is judged up to the record answering a marker
+  Paper sends that player then, so whatever Paper sent it before still counts. A window of only
+  `never` checks is refused.
 - When a plugin keeps state per player, it resets that state on `PlayerWipeEvent`; a leak shows up as
   an unrelated requirement failing.
 - When the thing to prove is a harness flag or launch setting (a heap cap, a JVM option), write a unit

@@ -466,6 +466,10 @@ internal class Pool(
                 ask.value.players
             }
 
+            is Ask.AnchorWrapper -> {
+                listOf(ask.value.player)
+            }
+
             else -> {
                 null
             }

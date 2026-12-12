@@ -218,6 +218,13 @@ enum Ask(85020011) {
     player: string;
     task: ClientTask;
   };
+  // Paper sends the client of `player` a `marker` on the game connection once it sent it all it holds for
+  // it, and the client answers with `anchored`. A session asks before it causes a change, so it tells the
+  // records the change caused from the ones before it, and once a window's positive checks held, so it
+  // judges the window's never checks on everything Paper sent before.
+  anchor: struct {
+    player: string;
+  };
 }
 
 // Run `action` on Paper's main thread. An action on a player runs for each of `players`; an action on the
@@ -236,10 +243,6 @@ enum ClientTask(85020013) {
   input: struct {
     steps: [InputStep];
   };
-  // The client answers with `anchored` at once: the sequence number of the last record it sent, so every
-  // record it sends after the answer has a larger one. A session asks before it causes a change, so it
-  // tells the records the change caused from the ones before it.
-  anchor;
 }
 
 // The answer to the session's request `request`.
@@ -269,7 +272,9 @@ enum Answer(85020015) {
     sequence: int64;
     failure: string?;
   };
-  // The client's answer to `anchor`: the sequence number of the last record it sent.
+  // The client's answer to `anchor`, once it handled Paper's `marker`: the sequence number of the record it
+  // sent at the end of its next frame, whether or not it changed, which shows everything the client
+  // handled before the marker. Every record with a larger number shows only what came after it.
   anchored: struct {
     sequence: int64;
   };
@@ -556,11 +561,21 @@ struct Entity(85020031) {
   name: string?;
 }
 
-// Paper to client, on the game connection itself beside the game's own packets, so it keeps its order
-// with them: from now on every record also carries these blocks and entities, which a probe puts in front
-// of the player. Paper sends it ahead of the packets that show them, so the client handles it first. A
-// reset ends every watch.
+// From now on every record also carries these blocks and entities, which a probe puts in front of the
+// player. Paper sends it ahead of the packets that show them, so the client handles it first. A reset ends
+// every watch.
 struct Watch(85020032) {
   blocks: [BlockPos];
   entities: [string];
+}
+
+// Paper to client, on the game connection itself beside the game's own packets, so it keeps its order with
+// them: the client handles each on its game thread, in order with those packets.
+enum OnGameConnection(85020033) {
+  watch: Watch;
+  // Paper sent the client everything it sent before this, for the session's request `request`, which asked
+  // for an `anchor`. The client answers it with `anchored`.
+  marker: struct {
+    request: int64;
+  };
 }

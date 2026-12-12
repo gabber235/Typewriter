@@ -14,6 +14,7 @@ import skirout.harness.v1.wire.Ask;
 import skirout.harness.v1.wire.ClientTask;
 import skirout.harness.v1.wire.Hello;
 import skirout.harness.v1.wire.Message;
+import skirout.harness.v1.wire.OnGameConnection;
 import skirout.harness.v1.wire.Request;
 import skirout.harness.v1.wire.Role;
 
@@ -29,9 +30,9 @@ public final class PlaytestClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.clientboundPlay().register(WatchPayload.TYPE, WatchPayload.CODEC);
-        // Fabric hands a payload over on the thread that handles packets, in order with the game's own.
-        ClientPlayNetworking.registerGlobalReceiver(WatchPayload.TYPE, (payload, context) -> Perceiver.watch(payload.watch()));
+        PayloadTypeRegistry.clientboundPlay().register(GamePayload.TYPE, GamePayload.CODEC);
+        // Fabric hands a payload over on the client thread, which handles the game's own packets, in order with them.
+        ClientPlayNetworking.registerGlobalReceiver(GamePayload.TYPE, (payload, context) -> onGameConnection(payload.message()));
         player = System.getProperty("playtest.player");
         Integer port = Integer.getInteger("playtest.pool.port");
         if (player == null || port == null) throw new IllegalStateException("playtest.player and playtest.pool.port are not set: only the game pool runs this client");
@@ -75,8 +76,16 @@ public final class PlaytestClient implements ClientModInitializer {
     private static void receive(Minecraft mc, long request, ClientTask task) {
         switch (task) {
             case ClientTask.InputWrapper input -> Inputs.arrive(request, input.getValue());
-            case ClientTask.ANCHOR anchor -> Perceiver.anchor(request);
             default -> LOG.error("The game pool sent request {} for {}, which the client never serves", request, task);
+        }
+    }
+
+    /** What Paper sent on the game connection, handled in order with the packets around it. Client thread. */
+    private static void onGameConnection(OnGameConnection message) {
+        switch (message) {
+            case OnGameConnection.WatchWrapper watch -> Perceiver.watch(watch.getValue());
+            case OnGameConnection.MarkerWrapper marker -> Perceiver.marked(marker.getValue().getRequest());
+            default -> LOG.error("Paper sent {}, which the client never receives", message);
         }
     }
 
