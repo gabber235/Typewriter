@@ -269,32 +269,6 @@ fn find(ctx: &Context, name: &str, head: &str) -> Result<Found> {
     Ok(found)
 }
 
-/// Records which commit the coverage file `name` measured, after its check step. The file is
-/// current when the step wrote it in this run, or when the step passed without writing it: Gradle
-/// skips a report whose inputs did not change, so the file still describes this code. A file a
-/// failed step left over loses its stamp, so no report reads it as current.
-pub fn stamp(
-    ctx: &Context,
-    name: &str,
-    since: std::time::SystemTime,
-    passed: bool,
-    commit: &str,
-) -> Result<()> {
-    let path = ctx.root.join(COVERAGE_DIR).join(name);
-    let stamp = PathBuf::from(format!("{}{COMMIT_SUFFIX}", path.display()));
-    let modified = fs::metadata(&path).and_then(|metadata| metadata.modified());
-    let current = match modified {
-        Ok(modified) => passed || modified >= since,
-        Err(_) => false,
-    };
-    if current {
-        fs::write(&stamp, commit).with_context(|| format!("cannot write {}", stamp.display()))
-    } else {
-        let _ = fs::remove_file(&stamp);
-        Ok(())
-    }
-}
-
 /// Every file below `dir` at any depth; empty when `dir` is absent.
 pub(crate) fn walk(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();

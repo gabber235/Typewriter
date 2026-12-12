@@ -176,11 +176,15 @@ pub fn git(ctx: &Context, args: &[&str]) -> Command {
     command
 }
 
-/// The commit a change is compared with: the merge base of `HEAD` and `base`, by default the
-/// base CI uses for this branch.
+/// The commit a change is compared with: the merge base of `HEAD` and `base`; without one, of
+/// `HEAD` and `XTASK_BASE` where CI sets it (its checkout has no branch to infer a base from),
+/// else of `HEAD` and the base CI uses for this branch.
 pub fn base(ctx: &Context, base: Option<&str>) -> Result<String> {
-    match base {
-        Some(reference) => merge_base(ctx, reference),
+    let from_ci = std::env::var("XTASK_BASE")
+        .ok()
+        .filter(|base| !base.is_empty());
+    match base.map(str::to_owned).or(from_ci) {
+        Some(reference) => merge_base(ctx, &reference),
         None => merge_base(ctx, &default_base(ctx)?),
     }
 }

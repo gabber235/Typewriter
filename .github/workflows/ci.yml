@@ -1,13 +1,17 @@
-# The pull request workflow. Every job is one `cargo xtask` line inside the devenv shell, so CI
-# runs exactly what a developer runs; `gate` is the one required check. Pushes to the long lived
-# branches run it too: they check what each push changed and save the tool caches every pull
-# request into them restores (.github/actions/devenv).
-# Jobs run on Namespace runners of 4 vCPU and 16 GB that share the `typewriter` cache volume for
-# the Nix store; .github/actions/devenv says what lives there.
+# The pull request workflow, on GitHub's hosted runners (4 vCPU, 16 GB). Every job is one
+# `cargo xtask` line inside the devenv shell, so CI runs exactly what a developer runs; `gate` is the
+# one check to read.
+#
+# A draft pull request runs the checks of the areas it touches. Marking it ready for review, and
+# every push while it is ready, also runs the end to end suites, so they pass before any merge:
+# GitHub never merges a draft. The desktop panel suite, the realm's scale gates and the full tier
+# run nightly (full.yml). Pushes to the long lived branches run the checks and save the tool caches
+# every pull request into them restores (.github/actions/devenv).
 name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop, features/v1]
   # The Flutter bump dispatches this on its branch: a pull request opened with the workflow token
@@ -28,215 +32,111 @@ env:
     ${{ github.event.pull_request.base.sha
     || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before)
     || 'origin/develop' }}
-  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
-  # The check areas the change affects and their time budgets, straight from the check graph.
-  # A change of only Markdown outside the documentation site affects none, so every other job
-  # skips and the gate passes.
+  # The jobs the change needs, straight from the check graph, and the pull request's title, which
+  # becomes the commit when it is squashed. A change of only Markdown outside the documentation
+  # site affects nothing, so every other job skips and the gate passes.
   plan:
-    runs-on:
-      - nscloud-ubuntu-24.04-amd64-4x16-with-cache
-      - nscloud-cache-tag-typewriter
-      - nscloud-cache-size-50gb
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
-      areas: ${{ steps.plan.outputs.areas }}
+      jobs: ${{ steps.plan.outputs.jobs }}
       suites: ${{ steps.plan.outputs.suites }}
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
       - uses: actions/checkout@v6
-      # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to
-      # pull, and the e2e shell it builds on the cache volume is there when the suites start.
+      # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
       - uses: ./.github/actions/devenv
         with:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          volume-profiles: e2e
       # The last line only: the shell may print its own messages before the JSON.
       - id: plan
         run: |
-          echo "areas=$(devenv shell -- cargo xtask check --list --base "$BASE_SHA" | tail -n 1)" >> "$GITHUB_OUTPUT"
+          echo "jobs=$(devenv shell -- cargo xtask check --list --base "$BASE_SHA" | tail -n 1)" >> "$GITHUB_OUTPUT"
           echo "suites=$(devenv shell -- cargo xtask check --list --suites --base "$BASE_SHA" | tail -n 1)" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          devenv shell -- cargo xtask hook commit-msg "$RUNNER_TEMP/title"
 
   check:
-    name: check (${{ matrix.area.area }})
+    name: check (${{ matrix.job.job }})
     needs: plan
-    if: needs.plan.outputs.areas != '[]'
-    runs-on:
-      - nscloud-ubuntu-24.04-amd64-4x16-with-cache
-      - nscloud-cache-tag-typewriter
-      - nscloud-cache-size-50gb
+    if: needs.plan.outputs.jobs != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        area: ${{ fromJSON(needs.plan.outputs.areas) }}
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
-      # One commit: the quality gate fetches the history down to the merge base with BASE_SHA
-      # itself.
+      # One commit: the quality gate fetches the history down to the merge base itself.
       - uses: actions/checkout@v6
-      # Generation runs Gradle and build_runner whatever the area; only the services area builds
-      # enough to be worth keeping Gradle's build outputs for.
       - uses: ./.github/actions/devenv
         with:
-          caches: gradle flutter frame-vectors ${{ matrix.area.area == 'services' && 'gradle-outputs' || '' }}
-          cache-scope: check-${{ matrix.area.area }}
-          cargo-targets: ${{ matrix.area.area == 'components' }}
-      # Untimed: the budget covers the area's steps, not the shell's first build or xtask's
-      # compile.
-      - run: devenv shell -- cargo xtask --help > /dev/null
-      - if: matrix.area.area != 'quality'
-        timeout-minutes: ${{ matrix.area.budget_minutes }}
-        run: devenv shell -- cargo xtask check ${{ matrix.area.area }}
-      # A CI checkout has no local branches to infer a base from; pass the event's base.
-      - if: matrix.area.area == 'quality'
-        timeout-minutes: ${{ matrix.area.budget_minutes }}
-        run: devenv shell -- cargo xtask review gate --base "$BASE_SHA"
-      # Artifacts of this public repository are downloadable, so only the staged public folder
-      # is uploaded.
-      - if: always()
-        run: devenv shell -- cargo xtask evidence stage
-      - if: always()
+          caches: ${{ matrix.job.caches }}
+          cache-scope: check-${{ matrix.job.job }}
+      # A CI checkout has no branch for the quality gate to infer its base from.
+      - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
+        env:
+          XTASK_BASE: ${{ env.BASE_SHA }}
+      - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: results-check-${{ matrix.area.area }}
-          path: .xtask/public/
+          name: logs-check-${{ matrix.job.job }}
+          path: .xtask/logs/
+          retention-days: 7
           if-no-files-found: ignore
       # Last, and whatever happened before: a failed or timed out job still keeps its Gradle caches.
       - if: always()
         uses: ./.github/actions/devenv-save
 
-  # full.yml checks the commits of pushes.
-  commits:
-    if: github.event_name != 'push'
-    runs-on:
-      - nscloud-ubuntu-24.04-amd64-4x16-with-cache
-      - nscloud-cache-tag-typewriter
-      - nscloud-cache-size-50gb
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/devenv
-      - run: devenv shell -- cargo xtask hook commit-msg --range "$BASE_SHA..$HEAD_SHA"
-
-  # One runner per end to end suite the change affects. The display, Mesa, Vulkan, GTK and Chromium
-  # come from the devenv e2e profile, not apt. The plan lists each suite as xtask defines it: its
-  # name, whether its runner runs the game (Minecraft clients, each on a virtual display of its own,
-  # against Paper on this runner), the caches it keeps and the job whose Gradle outputs it restores.
+  # One runner per end to end suite the change affects, on a ready pull request. The display, Mesa,
+  # Vulkan, GTK and Chromium come from the devenv e2e profile, not apt.
   e2e:
     name: e2e (${{ matrix.suite.suite }})
     needs: plan
-    if: needs.plan.outputs.suites != '[]'
-    runs-on:
-      - nscloud-ubuntu-24.04-amd64-4x16-with-cache
-      - nscloud-cache-tag-typewriter
-      - nscloud-cache-size-50gb
+    if: needs.plan.outputs.suites != '[]' && github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
-    env:
-      GAME_SUITE: ${{ matrix.suite.game && '1' || '' }}
     steps:
-      # One commit: the game suites rerun as demos the requirements that covered a line the change
-      # added since its merge base with BASE_SHA, and fetch the history down to it themselves.
       - uses: actions/checkout@v6
       - uses: ./.github/actions/devenv
         with:
           caches: ${{ matrix.suite.caches }}
           profile: e2e
           cache-scope: e2e-${{ matrix.suite.suite }}
-          cargo-targets: true
           gradle-outputs-from: ${{ matrix.suite['gradle-outputs-from'] }}
-      # The game suites measure each part's memory in a cgroup of its own. The step remounts the
-      # runner's cgroup tree writable, moves the job's processes into `typewriter/job`, gives the
-      # job user `typewriter` and names it in `TYPEWRITER_CGROUP` for the steps after it.
-      - if: env.GAME_SUITE
-        run: devenv --profile e2e shell -- cargo xtask cgroup delegate
-      # The game suites' demo reruns follow the lines the change added since the same base the
-      # checks compare with.
       - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --base "$BASE_SHA"
-        env:
-          # A game run here fails where no cgroup holds each part to its memory limit, instead of
-          # passing on a runner that happens to have room.
-          PLAYTEST_ENFORCE_MEMORY: ${{ env.GAME_SUITE }}
-      # Evidence after the verdict, never part of it: the demo run never gates.
-      - if: always() && env.GAME_SUITE
-        run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --demos --base "$BASE_SHA"
-        env:
-          PLAYTEST_ENFORCE_MEMORY: ${{ env.GAME_SUITE }}
-      # Artifacts of this public repository are downloadable, so only the staged public folder
-      # is uploaded.
-      - if: always()
-        run: devenv --profile e2e shell -- cargo xtask evidence stage
-      - if: always()
+      - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: results-e2e-${{ matrix.suite.suite }}
-          path: .xtask/public/
+          name: logs-e2e-${{ matrix.suite.suite }}
+          path: .xtask/logs/
+          retention-days: 7
           if-no-files-found: ignore
-      # Last, and whatever happened before: a failed or timed out job still keeps its Gradle caches.
       - if: always()
         uses: ./.github/actions/devenv-save
 
-  # Runs when checks or suites fail too, since a failure is what the description must show. Jobs
-  # of other pull requests and the prune write the media branches at the same time; the publish
-  # retries its push onto their commits instead of queueing behind them.
-  report:
-    needs: [plan, check, e2e]
-    if: always() && needs.plan.outputs.areas != '[]'
-    runs-on:
-      - nscloud-ubuntu-24.04-amd64-4x16-with-cache
-      - nscloud-cache-tag-typewriter
-      - nscloud-cache-size-50gb
-    # The media branches, the description and code scanning. Fork pull requests get a read
-    # only token whatever is asked here, so they get the job summary instead.
-    permissions:
-      contents: write
-      pull-requests: write
-      security-events: write
-    # A change that affects no end to end suite skips the e2e job; that is not a failed job.
-    env:
-      SUITES: ${{ needs.plan.outputs.suites == '[]' && 'skipped' || 'success' }}
-    steps:
-      # One commit: the report fetches the history down to the merge base with BASE_SHA itself, and
-      # publishing the evidence reads only the run's results and the pull request.
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: results-*
-          path: .xtask/results/inputs
-      - uses: ./.github/actions/devenv
-      - run: devenv shell -- cargo xtask review report --base "$BASE_SHA"
-      - if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: .xtask/review/review.sarif
-          category: typewriter
-      - if: github.event.pull_request.head.repo.full_name == github.repository
-        run: devenv shell -- cargo xtask evidence publish --pr ${{ github.event.number }} --sha "$HEAD_SHA" ${{ (needs.check.result != 'success' || needs.e2e.result != env.SUITES) && '--jobs-failed' || '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-      # Fork pull requests, pushes and dispatched runs, which have no description to write.
-      - if: github.event.pull_request.head.repo.full_name != github.repository
-        run: devenv shell -- cargo xtask evidence summary --sha "$HEAD_SHA" ${{ (needs.check.result != 'success' || needs.e2e.result != env.SUITES) && '--jobs-failed' || '' }} >> "$GITHUB_STEP_SUMMARY"
-
-  # Skipped jobs pass only when the plan found nothing to check or no suite to run, or for the
-  # commits, on a push.
+  # Skipped jobs pass only when the plan found nothing to check, or no suite to run, or the run is
+  # one that runs no suites (a draft or a push).
   gate:
-    needs: [plan, check, commits, e2e, report]
+    needs: [plan, check, e2e]
     if: always()
-    runs-on: nscloud-ubuntu-24.04-amd64-2x4
+    runs-on: ubuntu-latest
     steps:
       - env:
           PLAN: ${{ needs.plan.result }}
-          COMMITS: ${{ needs.commits.result }}
-          COMMITS_EXPECTED: ${{ github.event_name == 'push' && 'skipped' || 'success' }}
-          AREAS: ${{ needs.plan.outputs.areas == '[]' && 'skipped' || 'success' }}
-          SUITES: ${{ needs.plan.outputs.suites == '[]' && 'skipped' || 'success' }}
+          JOBS: ${{ needs.plan.outputs.jobs == '[]' && 'skipped' || 'success' }}
+          SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft)) && 'skipped' || 'success' }}
           CHECK: ${{ needs.check.result }}
           E2E: ${{ needs.e2e.result }}
-          REPORT: ${{ needs.report.result }}
         run: >-
-          test "$PLAN" = success && test "$COMMITS" = "$COMMITS_EXPECTED"
-          && test "$CHECK" = "$AREAS" && test "$E2E" = "$SUITES" && test "$REPORT" = "$AREAS"
+          test "$PLAN" = success && test "$CHECK" = "$JOBS" && test "$E2E" = "$SUITES"

@@ -54,10 +54,10 @@ enum CgroupCommand {
 #[derive(Parser)]
 #[command(name = "xtask", about = "The Typewriter harness")]
 enum Cli {
-    /// Runs the pull request gate, or one area of it.
+    /// Runs the pull request gate, or the given areas of it.
     Check {
-        area: Option<Area>,
-        /// Prints the areas with their time budgets as JSON (the CI matrix).
+        areas: Vec<Area>,
+        /// Prints the CI jobs and the areas each runs as JSON (the CI matrix).
         #[arg(long, conflicts_with = "print")]
         list: bool,
         /// With `--list`, prints the end to end suites instead of the areas, as JSON (the CI
@@ -113,20 +113,24 @@ enum Cli {
     Hook(hooks::HookCommand),
     /// Runs one native step of the check graph, which starts it in its own process group.
     #[command(hide = true)]
-    Step { name: String },
+    Step {
+        name: String,
+        /// For the generate step: the generators to bring up to date, with those they build on.
+        generators: Vec<String>,
+    },
 }
 
 fn main() -> ExitCode {
     let context = Context::new();
     let result = match Cli::parse() {
         Cli::Check {
-            area,
+            areas,
             list,
             suites,
             print,
             base,
         } => {
-            let steps = graph::select(area);
+            let steps = graph::select(&areas);
             if suites {
                 match base {
                     Some(base) => review::changed_paths(&context, &base)
@@ -168,7 +172,7 @@ fn main() -> ExitCode {
         Cli::Hook(command) => hooks::run(&context, command),
         // The command's own exit code passes through.
         Cli::Heavy { command } => return heavy::run(&command).map_or_else(failed, ExitCode::from),
-        Cli::Step { name } => graph::run_native(&context, &name),
+        Cli::Step { name, generators } => graph::run_native(&context, &name, &generators),
     };
     result.map_or_else(failed, |()| ExitCode::SUCCESS)
 }
