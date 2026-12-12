@@ -194,7 +194,7 @@ runs:
 
     # The Gradle caches are only restored here; the job's last step saves them through the
     # devenv-save action with `if: always()`. A save in actions/cache's post step happens only
-    # when the job succeeds, so a services check that ran out of its budget on a cold runner saved
+    # when the job succeeds, so a services check that timed out on a cold runner saved
     # nothing, and every rerun started just as cold. Dependencies and build cache entries are
     # keyed by their inputs, so what a failed job leaves is safe to reuse.
     #

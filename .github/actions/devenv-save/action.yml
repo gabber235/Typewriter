@@ -1,7 +1,7 @@
 name: devenv-save
 description: >-
   Saves the Gradle caches the devenv action restored, as a job's last step with `if: always()`,
-  so a job that failed or ran out of its budget still keeps the dependencies and build cache
+  so a job that failed or timed out still keeps the dependencies and build cache
   entries it downloaded and built. Runs only where the devenv action allowed saving, and skips a
   cache whose restore already matched its key exactly.
 
