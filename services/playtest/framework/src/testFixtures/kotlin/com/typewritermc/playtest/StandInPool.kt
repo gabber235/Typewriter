@@ -48,5 +48,4 @@ internal fun launcherSettings(
         poolDir = poolDir,
         logs = poolDir.resolve("logs"),
         run = run,
-        testRun = poolDir.resolve("test_run.json"),
     )

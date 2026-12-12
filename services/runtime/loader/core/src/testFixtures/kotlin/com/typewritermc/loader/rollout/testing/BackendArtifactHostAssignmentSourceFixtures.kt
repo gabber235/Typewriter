@@ -7,6 +7,7 @@ import com.typewritermc.loader.HostEntrypoint
 import com.typewritermc.loader.LoaderServiceConnection
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkSource
+import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.rollout.BackendArtifactHostAssignmentSource
 import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.protocol.transport.ServiceRouteScope
@@ -46,6 +47,10 @@ class Backend(
     private var failedRegistrations: Int = 0,
 ) : AutoCloseable {
     val events = mutableListOf<String>()
+
+    /** What ran in the source's host as each request reached this backend, each item by its name and subjects. */
+    val inFlightAtRequests = mutableListOf<Set<Pair<String, Set<WorkSubject>?>>>()
+    private var work: InFlightWork? = null
     private val transport = FakeMessageTransport()
     private val harness = TelemetryTestHarness.create()
 
@@ -53,8 +58,9 @@ class Backend(
         repeat(ANSWERED_REQUESTS) { transport.respondWith { request, _ -> TransportResult.Success(answer(request)) } }
     }
 
-    private fun answer(request: OutboundMessage): InboundMessage =
-        when (request.address) {
+    private fun answer(request: OutboundMessage): InboundMessage {
+        work?.let { inFlightAtRequests += it.items.mapTo(mutableSetOf()) { item -> item.name to item.subjects } }
+        return when (request.address) {
             HOST_SCOPE.serviceHostRegister.request.address
                 .render(HOST_SCOPE),
             -> {
@@ -88,12 +94,14 @@ class Backend(
                 error("Unexpected request to ${request.address}")
             }
         }
+    }
 
     /** The host's assignment source over this backend; its own requests count in [work]. */
     fun source(
         ready: Boolean,
         work: InFlightWork = InFlightWork(),
     ): BackendArtifactHostAssignmentSource {
+        this.work = work
         val communicator = Communicator(transport, harness.telemetry, ContextPropagators.noop())
         val state =
             if (ready) {

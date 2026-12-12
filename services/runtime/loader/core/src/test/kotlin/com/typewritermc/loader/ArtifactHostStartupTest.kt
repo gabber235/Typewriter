@@ -4,7 +4,6 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.imprint.VersionConstraint
-import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.artifact.ArtifactInboxReconciler
 import com.typewritermc.loader.artifact.FileCandidateRepository
@@ -76,7 +75,6 @@ val ArtifactHostStartupTest by testSuite {
                             }
                         },
                         HostWork(InFlightWork(), 10.seconds),
-                        HostRollouts(),
                         backgroundScope,
                     )
 

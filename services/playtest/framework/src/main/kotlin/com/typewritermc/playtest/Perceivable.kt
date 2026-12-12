@@ -4,8 +4,6 @@ import skirout.harness.v1.wire.Camera
 import skirout.harness.v1.wire.Entity
 import skirout.harness.v1.wire.Item
 import skirout.harness.v1.wire.Perception
-import java.math.BigDecimal
-import java.math.MathContext
 import kotlin.math.hypot
 import skirout.harness.v1.wire.BlockPos as WireBlockPos
 
@@ -31,18 +29,20 @@ interface Perceivable {
 }
 
 /**
- * The window's anchor as a fact sees it: the [tick] in which the last stimulus ran, and the record the
- * player perceived then, or null when none came before it. Facts about a change compare with it.
+ * The window's anchor as a fact sees it: the [sequence] number of the record that answered the marker
+ * Paper sent the player before the latest stimulus (for an input's own player, the last record sent
+ * before its first step), and that record, or null when none came before it. Facts about a
+ * change compare with it.
  */
 class Stimulus(
-    val tick: Int,
+    val sequence: Long,
     val perceived: Perception?,
 )
 
 /** A chat line holding [text] that arrived after the window's stimulus and is drawn legibly in the chat. */
 fun chat(text: String): Perceivable =
     fact("chat \"$text\"") { perception, stimulus ->
-        perception.chat.any { it.tick > stimulus.tick && text in it.text } &&
+        perception.chat.any { it.sequence > stimulus.sequence && text in it.text } &&
             perception.texts.any { it.element == "chat" && text in it.text }
     }
 
@@ -64,7 +64,7 @@ fun anyChat(): Perceivable =
         private fun arrived(
             perception: Perception,
             stimulus: Stimulus,
-        ) = perception.chat.firstOrNull { it.tick > stimulus.tick }
+        ) = perception.chat.firstOrNull { it.sequence > stimulus.sequence }
     }
 
 /** Any text a toast draws in the corner of the screen: `player.never sees anyToast()`. */
@@ -159,7 +159,7 @@ class BlockFacts internal constructor(
     ): Perceivable =
         fact(description) { perception, stimulus ->
             val at = WireBlockPos(x = block.at.x, y = block.at.y, z = block.at.z)
-            perception.blocks.any { it.at == at && it.block == id && it.seen && it.changed > stimulus.tick }
+            perception.blocks.any { it.at == at && it.block == id && it.seen && it.changed > stimulus.sequence }
         }
 }
 
@@ -176,47 +176,8 @@ class EntityFacts internal constructor(
     /** The frame draws the entity with a name tag holding [name]. */
     fun named(name: String): Perceivable = drawn("entity $entity named \"$name\"") { it.name?.contains(name) == true }
 
-    /**
-     * The frame draws the entity, whether or not any of it shows: it passed culling, so it may still
-     * stand behind a wall or be fully transparent. [visible] says whether the player can see it.
-     */
+    /** The frame draws the entity: it passed culling, so it may still stand behind a wall or be fully transparent. */
     fun drawn(): Perceivable = drawn("entity $entity drawn") { true }
-
-    /**
-     * The frame draws the entity and it owns at least [share] of the frame, from 0 to 1: drawn once
-     * more without it, that share of the frame's pixels shows another colour. A share means the same on
-     * every window size; the default is what 30 pixels are of the runner's 854x480 frame. A wall, full
-     * transparency or a screen in front of it leaves it none.
-     */
-    fun visible(share: Double = VISIBLE_SHARE): Perceivable =
-        object : Perceivable {
-            override val description =
-                when (share) {
-                    VISIBLE_SHARE -> "entity $entity visible"
-                    else -> "entity $entity visible, owning at least ${percent(share)} of the frame"
-                }
-
-            override fun shownIn(
-                perception: Perception,
-                stimulus: Stimulus,
-            ) = drawnAs(perception)?.share?.let { it >= share } == true
-
-            override fun observed(perception: Perception): String {
-                val drawn = drawnAs(perception) ?: return "entity $entity not drawn"
-                val owned = drawn.share ?: return "entity $entity drawn, its share of the frame not counted"
-                return "entity $entity drawn, owning ${percent(owned)} of the frame"
-            }
-        }
-
-    private companion object {
-        /** 30 pixels of the runner's 854x480 frame: a small entity at a distance, or a sliver past a wall. */
-        const val VISIBLE_SHARE = 30.0 / (854 * 480)
-    }
-
-    /** [share] as a percentage of three significant digits: `0.00732%`, `12.3%`, `0%`. */
-    private fun percent(share: Double): String = BigDecimal(share * 100).round(MathContext(3)).stripTrailingZeros().toPlainString() + "%"
-
-    private fun drawnAs(perception: Perception): Entity? = perception.entities.firstOrNull { it.uuid == entity.uuid.toString() }
 
     private fun drawn(
         description: String,

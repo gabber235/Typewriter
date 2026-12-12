@@ -7,7 +7,7 @@ import java.util.UUID
 import javax.inject.Inject
 
 // Game requirements: tests in the `gameTest` source set run against real Minecraft clients on a
-// stepped Paper, which the game pool boots. They are slow and need a desktop, so `check` leaves them
+// Paper the game pool boots, both running in normal time. They are slow and need a desktop, so `check` leaves them
 // out; `cargo xtask e2e playtest` runs the framework's own, and `cargo xtask e2e game` the product's.
 plugins {
     id("com.typewritermc.basic-conventions")
@@ -34,7 +34,6 @@ fun gamePart(
 
 val poolPart = gamePart("playtestPool", ":playtest-pool", "runtimeElements")
 val paperPart = gamePart("playtestPaper", ":playtest-paper", "patchedPaper")
-val agentPart = gamePart("playtestAgent", ":playtest-agent", "runtimeElements")
 val pluginPart = gamePart("playtestPlugin", ":playtest-plugin", "playtestPlugin")
 val clientLaunchPart = gamePart("playtestClientLaunch", ":playtest-client", "playtestClientLaunch")
 
@@ -55,28 +54,12 @@ val runSuite: String? = providers.gradleProperty("playtest.suite").orNull
 val inRun = runSuite == null || project.gameSuite() == runSuite
 
 /**
- * How this module's requirements are judged. [pacing] says what a requirement whose windows hold at
- * another tick at another pace does: `gates` (the default) fails it, `reports` lists it without
- * blocking, for a module whose code still waits on work no tick waits for.
- *
- * ```
- * gameRequirements {
- *     pacing.set("reports")
- * }
- * ```
- */
-abstract class GameRequirements {
-    abstract val pacing: Property<String>
-}
-
-val gameRequirements = extensions.create<GameRequirements>("gameRequirements").apply { pacing.convention("gates") }
-
-/**
  * What this module adds to the Paper the pool boots: [pluginJars] go into `plugins/`, [files] into
- * Paper's folder at the paths it names, and [environment] is set for Paper's process. Every module's
- * gameTest shares the build's pool and its Paper, so the pool takes the union of the additions of every
- * module of the suite the build runs; two modules that disagree on a file or a variable fail before
- * Paper starts.
+ * Paper's folder at the paths it names, [environment] is set for Paper's process, and [awaits] names
+ * the files Paper waits for, by what each means, before any player joins it. Every module's gameTest
+ * shares the build's pool and its Paper, so the pool takes the union of the additions of every module of
+ * the suite the build runs; two modules that disagree on a file, a variable or an awaited file fail
+ * before Paper starts.
  *
  * A value only the run knows, such as a path the running stack publishes, comes from the environment the
  * game suite runs in through [fromRun]: the build never reads it, so the game build needs no stack.
@@ -85,6 +68,7 @@ val gameRequirements = extensions.create<GameRequirements>("gameRequirements").a
  * gamePaper {
  *     pluginJars.from(project(":loader-distribution"))
  *     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
+ *     awaits.put("Typewriter's engine to be active", "${fromRun("STACK_GAME_ENGINE")}/active")
  * }
  * ```
  */
@@ -96,6 +80,9 @@ abstract class GamePaper
         abstract val pluginJars: ConfigurableFileCollection
 
         abstract val environment: MapProperty<String, String>
+
+        /** The files Paper waits for before any player joins it, each path by what it means. */
+        abstract val awaits: MapProperty<String, String>
 
         /** The files that go into Paper's folder, by their path in it. */
         val files: CopySpec = project.copySpec()
@@ -119,28 +106,36 @@ val paperAdditionFiles =
         with(gamePaper.files)
     }
 
-/** This module's environment for Paper, as the pool reads it from its additions: `env.properties`. */
-abstract class WritePaperEnvironment : DefaultTask() {
-    @get:Input abstract val environment: MapProperty<String, String>
+/** Values of this module's additions as the pool reads them: `env.properties` and `awaits.properties`. */
+abstract class WritePaperProperties : DefaultTask() {
+    @get:Input abstract val values: MapProperty<String, String>
 
     @get:OutputFile abstract val file: RegularFileProperty
 
     @TaskAction
     fun write() {
-        val properties = Properties().apply { putAll(environment.get()) }
+        val properties = Properties()
+        properties.putAll(values.get())
         file.get().asFile.outputStream().use { properties.store(it, null) }
     }
 }
 
 val paperAdditionEnvironment =
-    tasks.register<WritePaperEnvironment>("playtestPaperEnvironment") {
+    tasks.register<WritePaperProperties>("playtestPaperEnvironment") {
         description = "Writes the environment this module sets for the Paper of the game pool."
-        environment.set(gamePaper.environment)
+        values.set(gamePaper.environment)
         file.set(paperAdditionsDir.map { it.file("env.properties") })
     }
 
+val paperAdditionAwaits =
+    tasks.register<WritePaperProperties>("playtestPaperAwaits") {
+        description = "Writes the files the Paper of the game pool waits for before any player joins it."
+        values.set(gamePaper.awaits)
+        file.set(paperAdditionsDir.map { it.file("awaits.properties") })
+    }
+
 configurations.consumable("playtestPaperAdditions") {
-    outgoing.artifact(paperAdditionsDir) { builtBy(paperAdditionFiles, paperAdditionEnvironment) }
+    outgoing.artifact(paperAdditionsDir) { builtBy(paperAdditionFiles, paperAdditionEnvironment, paperAdditionAwaits) }
 }
 
 // The additions of every module of the run's suite reach the pool, whichever of their gameTest tasks starts it.
@@ -209,8 +204,6 @@ abstract class GameParts : CommandLineArgumentProvider {
 
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val paper: ConfigurableFileCollection
 
-    @get:Classpath abstract val agent: ConfigurableFileCollection
-
     @get:Classpath abstract val plugin: ConfigurableFileCollection
 
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val clientLaunch: ConfigurableFileCollection
@@ -238,15 +231,6 @@ abstract class GameParts : CommandLineArgumentProvider {
     /** The requirements the quarantine holds: they run once and never block. */
     @get:Internal abstract val quarantine: Property<String>
 
-    /** The file of lines the change added; a requirement it touched runs again at each of [paces]. */
-    @get:Internal abstract val touched: Property<String>
-
-    /** The paces, in milliseconds between ticks, a touched requirement whose attempts passed runs at once more each. */
-    @get:Internal abstract val paces: Property<String>
-
-    /** Whether a window held at another tick at another pace gates or reports, as the module's [GameRequirements] say. */
-    @get:Internal abstract val pacing: Property<String>
-
     override fun asArguments() = properties().map { (name, value) -> "-D$name=$value" }
 
     /** Every property by its full name. */
@@ -256,7 +240,6 @@ abstract class GameParts : CommandLineArgumentProvider {
                 "poolDir" to poolDir.get(),
                 "java" to java.get(),
                 "paper" to paper.singleFile.path,
-                "agent" to agent.singleFile.path,
                 "plugin" to plugin.singleFile.path,
                 "clientLaunch" to clientLaunch.singleFile.path,
                 "paperAdditions" to paperAdditions.files.joinToString(File.pathSeparator) { it.path },
@@ -268,16 +251,13 @@ abstract class GameParts : CommandLineArgumentProvider {
                 listOf(
                     "repeat" to repeat,
                     "quarantine" to quarantine,
-                    "touched" to touched,
-                    "paces" to paces,
-                    "pacing" to pacing,
                 )
                     .mapNotNull { (name, value) -> value.orNull?.let { name to it } }
         ).mapKeys { (name, _) -> "playtest.$name" }
 }
 
 tasks.register<Test>("gameTest") {
-    description = "Runs the game requirements against real Minecraft clients on a stepped Paper."
+    description = "Runs the game requirements against real Minecraft clients on a Paper in normal time."
     group = "verification"
     // A module outside the suite the build runs takes nothing in: Gradle builds what a skipped task
     // takes in all the same, and that build would run beside the suite (see gameTestBuild).
@@ -303,7 +283,6 @@ tasks.register<Test>("gameTest") {
         objects.newInstance<GameParts>().apply {
             pool.from(poolPart)
             paper.from(paperPart)
-            agent.from(agentPart)
             plugin.from(pluginPart)
             clientLaunch.from(clientLaunchPart)
             paperAdditions.from(allPaperAdditions)
@@ -318,11 +297,6 @@ tasks.register<Test>("gameTest") {
             logs.set(providers.gradleProperty("playtest.logs").orElse(servicesDirectory.resolve("build/playtest/logs").path))
             repeat.set(providers.gradleProperty("playtest.repeat"))
             quarantine.set(providers.gradleProperty("playtest.quarantine"))
-            // `cargo xtask e2e game` writes it against the merge base with the default branch.
-            touched.set(providers.gradleProperty("playtest.touched"))
-            // `cargo xtask e2e` names the paces a touched requirement runs at again.
-            paces.set(providers.gradleProperty("playtest.paces"))
-            pacing.set(gameRequirements.pacing)
         }
     jvmArgumentProviders += parts
     // The build's pool runs before the first test JVM starts, which only connects to it.
@@ -336,7 +310,7 @@ val gameTestBuild =
         description = "Builds everything gameTest runs, and runs nothing."
         group = "build"
         if (inRun) {
-            dependsOn(gameTest.output, gameTest.runtimeClasspath, poolPart, paperPart, agentPart, pluginPart, clientLaunchPart, allPaperAdditions)
+            dependsOn(gameTest.output, gameTest.runtimeClasspath, poolPart, paperPart, pluginPart, clientLaunchPart, allPaperAdditions)
         }
     }
 

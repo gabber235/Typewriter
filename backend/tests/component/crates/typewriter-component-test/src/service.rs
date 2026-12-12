@@ -393,3 +393,54 @@ pub async fn register_once_bound<F>(
         .await?;
     registered(key, reply)
 }
+
+/// What a loader does once its host `key` is configured to run an engine: it reports that engine
+/// `status` for the revision it was configured at. Waits at most `patience` for the
+/// configuration. The report is part of the case, not its setup, so the topology publish it
+/// causes must be expected.
+pub async fn report_engine_once_configured<F>(
+    context: &TestContext<F>,
+    key: &str,
+    status: ChildRuntimeStatus,
+    patience: Duration,
+) -> Result<()> {
+    let configured = format!(
+        "RETURN IF count(SELECT id FROM engine_instance WHERE owner_host_id = service_host:`{key}`) > 0 {{ service_host:`{key}`.topology_revision.desired }} ELSE {{ NONE }}"
+    );
+    let revision = tokio::time::timeout(patience, async {
+        loop {
+            if let Some(revision) = context.database()?.query_json(&configured).await?.as_i64() {
+                return Ok::<_, anyhow::Error>(revision);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .map_err(|_| {
+        anyhow::anyhow!(
+            "host {key} was given no engine within {}s",
+            patience.as_secs()
+        )
+    })??;
+    let reply = context
+        .request(
+            from_service(key, "execution.report"),
+            &ReportHostExecutionRequest {
+                topology_revision: revision,
+                realm_state: None,
+                engine_state: Some(ChildRuntimeState {
+                    status,
+                    active_artifact_version: Some("1.0.0".into()),
+                    message: None,
+                    updated_at: SystemTime::now(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )
+        .await?;
+    match reply {
+        ReportHostExecutionResponse::Success(_) => Ok(()),
+        reply => anyhow::bail!("host {key} could not report its engine: {reply:?}"),
+    }
+}

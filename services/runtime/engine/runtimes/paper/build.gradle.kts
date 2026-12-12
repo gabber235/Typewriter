@@ -16,11 +16,6 @@ val loaderPlugin =
         isTransitive = false
     }
 
-// The test only plugin that holds a game Paper's ticks with the work in flight in Typewriter's engines.
-val playtestTypewriterPlugin =
-    configurations.create("playtestTypewriterPlugin") {
-        isTransitive = false
-    }
 val paperRunDirectory = rootProject.layout.projectDirectory.dir("./build/development/paper")
 val paperManualInbox = paperRunDirectory.dir("plugins/Typewriter/artifacts/inbox/manual")
 val assembleDevelopmentArtifacts = rootProject.tasks.named("assembleDevelopmentArtifacts")
@@ -82,7 +77,6 @@ dependencies {
     imprintHostApi(project(":loader-api"))
     imprintPlatformApi(project(":typewriter-api"))
     loaderPlugin(project(":loader-distribution"))
-    playtestTypewriterPlugin(project(":playtest-typewriter", "playtestTypewriterPlugin"))
     "gameTestImplementation"(project(":playtest"))
     // The Paper fakes the unit tests hand the engine's listeners.
     testFixturesApi(libs.paper.api)
@@ -92,17 +86,14 @@ dependencies {
 
 // The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
 // suite in, which publishes these values in the suite's environment. The loader writes its
-// registration token where the stack's engine binder waits for the first engine.
+// registration token where the stack's engine binder waits for it. The binder binds the loader as the
+// Paper engine of the stack's Realm and marks it active once the backend reports that engine active,
+// which the operator's topology shows too; no player joins before.
 gamePaper {
-    pluginJars.from(loaderPlugin, playtestTypewriterPlugin)
+    pluginJars.from(loaderPlugin)
     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
-    environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINES")}/0/registration-token")
-}
-
-// The engine still waits on session writes no tick waits for, so a window that holds at another
-// tick at another pace is reported, not blocking, until the engine holds ticks for that work.
-gameRequirements {
-    pacing.set("reports")
+    environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINE")}/registration-token")
+    awaits.put("the backend to report Typewriter's engine on this Paper active", "${fromRun("STACK_GAME_ENGINE")}/active")
 }
 
 runPaper {

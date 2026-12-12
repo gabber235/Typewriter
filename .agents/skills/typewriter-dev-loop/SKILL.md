@@ -35,18 +35,17 @@ description: Run Typewriter locally: builds, the agent stack, Paper, the panel, 
 
 ## Game suite
 - `cargo xtask e2e game` runs the product's `src/gameTest` requirements against real Minecraft
-  clients on a stepped Paper, inside the stack's `game` spec (evidence in `.xtask/state/e2e/game`).
+  clients on a Paper in normal time, one attempt at a time, inside the stack's `game` spec (evidence in `.xtask/state/e2e/game`).
   `cargo xtask e2e playtest` runs the framework's own (`services/playtest`) the same way, without a
   stack. It builds
   first, then boots its own pool, Paper and clients; never start them by hand. The pool lives exactly as long as the Gradle build. When a stuck pool still holds
   `pool.lock`, the next run fails with `GameUnavailable` naming `pool.log`; read that log.
-- `--only GROUP-1,WINDOW-1` runs those requirements; `--repeat <n>` runs exactly n attempts of each,
+- `--only GROUP-1,CHAT-1` runs those requirements; `--repeat <n>` runs exactly n attempts of each,
   to hunt a flaky one.
 - A smaller pool: `cargo xtask e2e game --clients 1` (default 3 clients). A `game` Paper loads
   Typewriter, which needs the stack's environment, so a direct `./gradlew gameTest` of the product
   fails as its Paper boots, naming the missing variable; the build itself needs no stack.
-- Results: `.xtask/results/game/` holds `test_run.json`, one evidence folder per attempt (frames)
-  and `logs/<n>/` with `pool.log`, `paper.log` and `client-gv-<i>.log` for
+- Results: `.xtask/results/game/` holds `test_run.json` and `logs/<n>/` with `pool.log`, `paper.log` and `client-gv-<i>.log` for
   the newest 3 runs. Read them before rerunning.
 
 ## Main checkout only

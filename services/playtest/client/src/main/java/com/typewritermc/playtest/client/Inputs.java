@@ -31,12 +31,11 @@ import skirout.harness.v1.wire.Reply;
 
 /**
  * The player's hands: each input the session asks for becomes a script of steps that send window events through the
- * {@link InputDevice}. Steps run only right after a tick, so the next tick handles what they sent, and that
- * tick's ack waits until each of them reached the game: what they make the client send reaches Paper before Paper
- * can run the next tick. An input that arrives while Paper is idle asks it for a tick to start after. A step
- * runs first right after the step before it ended, and after that once after every tick until it ends;
- * while an input waits to start or a script waits on ticks the client is busy, and Paper keeps stepping
- * for it. Render thread only, except {@link #arrive}.
+ * {@link InputDevice}. Steps run only right after a client tick, so the next tick handles what they sent. A step
+ * runs first right after the step before it ended, and after that once after every tick until it ends. An input
+ * is done once its last step ended and each event it sent reached the game; its answer names the last record the
+ * client sent before its first step, so the session tells the records the input caused from the ones before it.
+ * Inputs run one after another, in the order they arrived. Render thread only, except {@link #arrive}.
  */
 final class Inputs {
     /** Ticks a step waits for the game to answer, such as a screen opening, before it fails. */
@@ -53,6 +52,7 @@ final class Inputs {
     private static final Set<Integer> buttonsDown = new HashSet<>();
     private static InputDevice device;
     private static Script running;
+    private static long clientTicks;
 
     private Inputs() {}
 
@@ -68,16 +68,6 @@ final class Inputs {
 
     /** An input the session asked for under {@code request}, waiting to start. */
     private record Arrived(long request, ClientTask.Input input) {}
-
-    /** Whether an input waits to start, or a script waits on further ticks. */
-    static boolean busy() {
-        return running != null || !arrived.isEmpty();
-    }
-
-    /** Whether events the client's input sent have yet to reach the game. */
-    static boolean pending() {
-        return device != null && device.pending();
-    }
 
     /** A new attempt: drop every input, let go of every key and button, close every screen, take the mouse. */
     static void reset(Minecraft mc) {
@@ -95,22 +85,15 @@ final class Inputs {
         mc.mouseHandler.grabMouse();
     }
 
-    /**
-     * A point between ticks: after a tick ended ({@code tickRan}), or in a loop pass that runs no tick.
-     * After a tick it moves the running script on and starts the next input once nothing runs; in a pass
-     * without a tick it asks Paper for a tick when an input waits to start.
-     */
-    static void betweenTicks(Minecraft mc, boolean tickRan) {
+    /** Tail of every client tick: moves the running script on, and starts the next input once nothing runs. */
+    static void afterTick(Minecraft mc) {
+        clientTicks++;
         InputDevice hands = device(mc);
-        if (!tickRan) {
-            if (running == null && !arrived.isEmpty()) Stepper.needTicks();
-            return;
-        }
         if (running != null) running.advance(mc, hands);
         while (running == null) {
             Arrived next = arrived.poll();
             if (next == null) return;
-            running = new Script(next, Stepper.lastRan());
+            running = new Script(next, Perceiver.sequence());
             running.advance(mc, hands);
         }
     }
@@ -129,19 +112,22 @@ final class Inputs {
         return device;
     }
 
-    /** One input's steps in order, from the tick that ended before its first event. */
+    /** One input's steps in order, and the sequence number of the last record sent before its first step. */
     private static final class Script {
         private final long request;
-        private final int mark;
+        private final long sequence;
         private final Deque<Step> steps = new ArrayDeque<>();
 
-        Script(Arrived arrived, int mark) {
+        Script(Arrived arrived, long sequence) {
             this.request = arrived.request();
-            this.mark = mark;
+            this.sequence = sequence;
             arrived.input().getSteps().forEach(step -> steps.add(step(step)));
         }
 
-        /** Runs steps until one waits on a tick, the last one ended, or one failed. */
+        /**
+         * Runs steps until one waits on a tick, the last one ended, or one failed. After the last step the
+         * input is done once every event it sent reached the game.
+         */
         void advance(Minecraft mc, InputDevice hands) {
             while (!steps.isEmpty()) {
                 Progress progress = steps.peek().run(mc, hands);
@@ -152,12 +138,12 @@ final class Inputs {
                     return;
                 }
             }
-            finish(null);
+            if (!hands.pending()) finish(null);
         }
 
         private void finish(String failure) {
             running = null;
-            var answer = Answer.Companion.createInputDone(MustNameArguments.INSTANCE, mark, failure);
+            var answer = Answer.Companion.createInputDone(MustNameArguments.INSTANCE, sequence, failure);
             PlaytestClient.send(new Message.ReplyWrapper(new Reply(MustNameArguments.INSTANCE, request, answer, null)));
         }
     }
@@ -216,13 +202,13 @@ final class Inputs {
         };
     }
 
-    /** A step that counts the ticks since it first ran. */
+    /** A step that counts the client ticks since it first ran. */
     private abstract static class Timed implements Step {
-        private int from = -1;
+        private long from = -1;
 
-        final int elapsed() {
-            if (from < 0) from = Stepper.lastRan();
-            return Stepper.lastRan() - from;
+        final long elapsed() {
+            if (from < 0) from = clientTicks;
+            return clientTicks - from;
         }
     }
 
@@ -242,15 +228,14 @@ final class Inputs {
     /**
      * Opens the chat with its key when it is closed, then types one character after each tick, as a
      * person types, and waits until the chat shows what was typed. Each character is its own edit, so
-     * the client asks Paper for suggestions at most once per tick, and Paper answers each request
-     * before the next tick.
+     * the client asks Paper for suggestions at most once per tick.
      */
     private static final class TypingInChat extends Timed {
         private final int[] characters;
         private boolean opening;
         private String expected;
         private int next;
-        private int typedAt;
+        private long typedAt;
 
         TypingInChat(String text) {
             this.characters = text.codePoints().toArray();
@@ -258,7 +243,7 @@ final class Inputs {
 
         @Override
         public Progress run(Minecraft mc, InputDevice hands) {
-            int elapsed = elapsed();
+            long elapsed = elapsed();
             if (!(mc.gui.screen() instanceof ChatScreen chat)) {
                 if (expected != null) return Progress.failed("the chat closed while typing \"" + typed() + "\"");
                 if (!opening) {
@@ -285,11 +270,17 @@ final class Inputs {
         }
     }
 
-    /** Turns the view with the mouse onto an entity or a block, then checks what the crosshair rests on. */
+    /**
+     * Turns the view with the mouse onto an entity or a block, then checks what the crosshair rests on. It
+     * waits for the client to know the entity or to hold the block's chunk, and for the crosshair to rest on
+     * the target, as long as its patience lasts: what a probe sent may reach the client a few ticks after
+     * the probe was done.
+     */
     private static final class Aiming extends Timed {
         private final UUID entity;
         private final BlockPos block;
         private Aim.Direction wanted;
+        private long aimedAt;
 
         Aiming(UUID entity, BlockPos block) {
             this.entity = entity;
@@ -298,30 +289,38 @@ final class Inputs {
 
         @Override
         public Progress run(Minecraft mc, InputDevice hands) {
-            int elapsed = elapsed();
+            long elapsed = elapsed();
             var player = mc.player;
             if (player == null || mc.level == null) return Progress.failed("the player is not in a world");
             if (wanted == null) {
                 Vec3 target;
                 if (entity != null) {
                     Entity subject = mc.level.getEntity(entity);
-                    if (subject == null) return Progress.failed("the client knows no entity " + entity);
+                    if (subject == null) {
+                        return elapsed > PATIENCE ? Progress.failed("the client knew no entity " + entity + " for " + PATIENCE + " ticks") : Progress.WAIT;
+                    }
                     target = subject.getBoundingBox().getCenter();
                 } else {
+                    if (!mc.level.isLoaded(block)) {
+                        return elapsed > PATIENCE ? Progress.failed("the client held no chunk at " + block.toShortString() + " for " + PATIENCE + " ticks") : Progress.WAIT;
+                    }
                     target = Vec3.atCenterOf(block);
                 }
+                aimedAt = elapsed;
                 Vec3 eye = player.getEyePosition();
                 wanted = Aim.toward(eye.x, eye.y, eye.z, target.x, target.y, target.z);
                 turn(mc, hands, wanted);
                 return Progress.WAIT;
             }
             // The view turns after the tick that handled the motion, so the tick after it picked with it.
+            boolean patient = elapsed - aimedAt <= PATIENCE;
             if (!facing(mc, wanted, AIM_TOLERANCE)) {
-                return elapsed > PATIENCE ? Progress.failed("the view did not turn onto the target: " + view(mc) + ", wanted " + wanted) : Progress.WAIT;
+                return patient ? Progress.WAIT : Progress.failed("the view did not turn onto the target: " + view(mc) + ", wanted " + wanted);
             }
             HitResult hit = mc.hitResult;
             String missed = entity != null ? missedEntity(hit) : missedBlock(hit);
             if (missed == null) return Progress.DONE;
+            if (patient) return Progress.WAIT;
             return Progress.failed("the crosshair rests on " + missed + ", not on " + target(mc) + " (" + view(mc) + ", wanted " + wanted + ")");
         }
 
@@ -352,7 +351,7 @@ final class Inputs {
 
         @Override
         public Progress run(Minecraft mc, InputDevice hands) {
-            int elapsed = elapsed();
+            long elapsed = elapsed();
             if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen) || mc.player == null) {
                 return elapsed > PATIENCE ? Progress.failed("no screen with slots opened in " + PATIENCE + " ticks") : Progress.WAIT;
             }
@@ -385,7 +384,7 @@ final class Inputs {
 
         @Override
         public Progress run(Minecraft mc, InputDevice hands) {
-            int elapsed = elapsed();
+            long elapsed = elapsed();
             var player = mc.player;
             if (player == null) return Progress.failed("the player is not in a world");
             double remaining = Math.hypot(x - player.getX(), z - player.getZ());

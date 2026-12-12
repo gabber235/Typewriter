@@ -1,6 +1,5 @@
 package com.typewritermc.playtest.client;
 
-import build.skir.internal.MustNameArguments;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -12,19 +11,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDL_Event;
-import skirout.harness.v1.wire.Message;
-import skirout.harness.v1.wire.PlayerEvent;
 
 /** The one door from the mixins into the client: every game hook lands here and is handed on. */
 public final class Hooks {
     private Hooks() {}
 
-    public static void processPackets(Minecraft mc) {
-        Stepper.processPackets(mc);
-    }
-
-    public static void beforeRunTick(Minecraft mc) {
-        Stepper.beforeRunTick(mc);
+    public static void beforeRunTick() {
+        Frames.beforeRunTick();
     }
 
     public static void leavingWorld(Minecraft mc) {
@@ -32,48 +25,22 @@ public final class Hooks {
     }
 
     public static void afterTick(Minecraft mc) {
-        Stepper.afterTick(mc);
         Session.afterTick(mc);
+        Inputs.afterTick(mc);
     }
 
     /** Whether the frame acquires a window texture, that is, whether it draws. */
     public static boolean beginFrame(Minecraft mc) {
-        return Frames.begin(mc) == Frames.Mode.DRAW;
+        return Frames.begin(mc);
     }
 
-    public static boolean updatesGui() {
-        return Stepper.updatesGui();
-    }
-
-    public static boolean extracts() {
-        return Frames.mode() != Frames.Mode.SKIP;
+    public static boolean draws() {
+        return Frames.draws();
     }
 
     public static void render(Minecraft mc, GameRenderer renderer) {
-        switch (Frames.mode()) {
-            case DRAW -> {
-                renderer.render();
-                Looks.drawn(renderer);
-            }
-            case PERCEIVE -> Looks.perceive(mc, renderer);
-            case SKIP -> {}
-        }
-        Frames.end();
-    }
-
-    /** Whether every frame draws at the end of the last tick: while the client steps. */
-    public static boolean stepsPartialTick() {
-        return Stepper.stepping();
-    }
-
-    public static void wake() {
-        Stepper.wake();
-    }
-
-    public static void ping(int id) {
-        if (id >= Stepper.STEP_BASE) Stepper.onStepPing(id - Stepper.STEP_BASE);
-        else PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(
-                MustNameArguments.INSTANCE, PlaytestClient.player(), PlayerEvent.Happened.Companion.createBarrierSeen(MustNameArguments.INSTANCE, id), null)));
+        if (Frames.draws()) renderer.render();
+        Frames.end(mc);
     }
 
     public static void chat(String text) {
@@ -105,9 +72,9 @@ public final class Hooks {
     }
 
     private static final OwnInput EVENTS = new OwnInput(
-            SDLEvents::SDL_PollEvent, () -> Inputs.device(Minecraft.getInstance()), Stepper::stepping, Stepper::currentTick, PlaytestClient.LOG::info);
+            SDLEvents::SDL_PollEvent, () -> Inputs.device(Minecraft.getInstance()), Session::joined, PlaytestClient.LOG::info);
 
-    /** The game's event poll: only the playtest's own mouse and key events while the client steps. */
+    /** The game's event poll: only the playtest's own mouse and key events while the player is in a Paper's world. */
     public static boolean pollEvent(SDL_Event event) {
         return EVENTS.poll(event);
     }
@@ -150,10 +117,5 @@ public final class Hooks {
 
     public static void entityDrawn(Entity entity, EntityRenderState state) {
         Perceiver.onEntity(entity, state);
-    }
-
-    /** Whether the frame extracting now leaves {@code entity} out, as if it stood nowhere in view. */
-    public static boolean hidden(Entity entity) {
-        return Looks.hides(entity.getUUID());
     }
 }

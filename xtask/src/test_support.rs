@@ -972,13 +972,3 @@ pub fn drive_attempts<T: crate::e2e::Target>(
     )?;
     Ok((folded, drove.into_inner()))
 }
-
-/// The working tree file `path`, modified with `added` lines added or rewritten.
-pub fn changed(path: &str, added: &[u32]) -> crate::review::change::FileChange {
-    crate::review::change::FileChange {
-        path: PathBuf::from(path),
-        from: None,
-        status: crate::review::change::Status::Modified,
-        added: added.to_vec(),
-    }
-}

@@ -5,6 +5,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 
@@ -61,30 +62,43 @@ val PaperAdditionsTest by testSuite {
                 env =
                     mapOf(
                         "TYPEWRITER_CONFIG_FILE" to "\${TYPEWRITER_CONFIG_FILE}",
-                        "TYPEWRITER_REGISTRATION_TOKEN_FILE" to "\${STACK_GAME_ENGINES}/0/registration-token",
+                        "TYPEWRITER_REGISTRATION_TOKEN_FILE" to "\${STACK_GAME_ENGINE}/registration-token",
                     ),
             )
-        val stack = mapOf("TYPEWRITER_CONFIG_FILE" to "/stack/paper.properties", "STACK_GAME_ENGINES" to "/stack/engines")
+        val stack = mapOf("TYPEWRITER_CONFIG_FILE" to "/stack/paper.properties", "STACK_GAME_ENGINE" to "/stack/engine")
 
         PaperAdditions(listOf(typewriter), run = stack).environment() shouldBe
             mapOf(
                 "TYPEWRITER_CONFIG_FILE" to "/stack/paper.properties",
-                "TYPEWRITER_REGISTRATION_TOKEN_FILE" to "/stack/engines/0/registration-token",
+                "TYPEWRITER_REGISTRATION_TOKEN_FILE" to "/stack/engine/registration-token",
             )
         val unset =
             shouldThrow<IllegalStateException> {
-                PaperAdditions(listOf(typewriter), run = mapOf("STACK_GAME_ENGINES" to "/stack/engines")).environment()
+                PaperAdditions(listOf(typewriter), run = mapOf("STACK_GAME_ENGINE" to "/stack/engine")).environment()
             }
         unset.message shouldContain "TYPEWRITER_CONFIG_FILE"
         unset.message shouldContain "not set"
     }
 
-    test("a build whose modules add nothing leaves Paper's folder and environment as the framework sets them") {
+    test("what Paper awaits before players join is every module's, each file filled in from the run's environment") {
+        val typewriter =
+            addition(awaits = mapOf("Typewriter's engine on this Paper to be active" to "\${STACK_GAME_ENGINE}/active"))
+        val sibling = addition(awaits = mapOf("the sibling's world to load" to "/sibling/world"))
+
+        PaperAdditions(listOf(typewriter, sibling), run = mapOf("STACK_GAME_ENGINE" to "/stack/engine")).awaited() shouldBe
+            mapOf(
+                "Typewriter's engine on this Paper to be active" to Path.of("/stack/engine/active"),
+                "the sibling's world to load" to Path.of("/sibling/world"),
+            )
+    }
+
+    test("a build whose modules add nothing leaves Paper's folder and environment as the framework sets them, and awaits nothing") {
         val paper = Files.createTempDirectory("paper")
 
         PaperAdditions(listOf(addition())).copyInto(paper)
 
         Files.list(paper).use { it.count() } shouldBe 0
         PaperAdditions(listOf()).environment() shouldBe mapOf()
+        PaperAdditions(listOf(addition())).awaited() shouldBe mapOf()
     }
 }

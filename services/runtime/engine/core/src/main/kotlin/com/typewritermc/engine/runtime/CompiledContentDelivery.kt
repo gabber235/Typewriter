@@ -140,7 +140,7 @@ class MessagingEngineContentDelivery(
                     apply(source.load(content))
                     mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
                 }
-                // Waits for an inbound hint, with a wall clock fallback; no tick caused the wait.
+                // Waits for an inbound hint, with a wall clock fallback; no player's work waits on it.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
             }

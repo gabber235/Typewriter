@@ -15,7 +15,7 @@ import java.nio.file.Files
 val PoolTest by testSuite {
     test("a game that cannot start fails the pool and leaves why in the run's file, before any session joined") {
         val dir = Files.createTempDirectory("pool")
-        // No plugin jar was built, so the shared Paper's folder cannot be set up.
+        // No plugin jar was built, so the Paper's folder cannot be set up.
         val settings = poolSettings(dir, clients = 1)
 
         ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->

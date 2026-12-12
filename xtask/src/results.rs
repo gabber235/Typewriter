@@ -18,7 +18,7 @@ use crate::Context;
 use crate::skirout::base::harness::v1::test_run::Runner;
 pub use crate::skirout::base::harness::v1::test_run::{
     Artifact, ArtifactKind, Attempt, AttemptPolicy, Conclusion, Failure, LossCause, Outcome,
-    Pacing, PartEnd, PartKind, RunEnd, RunLost, TestCase, TestRun,
+    PartEnd, PartKind, RunEnd, RunLost, TestCase, TestRun,
 };
 
 /// The quarantine file, relative to the repository root.
@@ -84,15 +84,13 @@ pub enum Verdict {
     Quarantined,
     /// Its last attempt was interrupted: a lost part stopped the run while it ran.
     Interrupted,
-    /// A window held at another tick in another passing run of the case.
-    Unsteady,
 }
 
 /// The one policy every reader applies to a case of `run`. An attempt whose outcome this build
 /// does not know proves nothing, so it counts as a failure. An interrupted attempt counts neither
 /// way, and a case whose last attempt was interrupted has no verdict of its own: the run's trouble
 /// names the part whose loss interrupted it. A case its runner concluded has that conclusion
-/// ([`concluded`]); the game runner's test JVM alone compares the ticks its windows held at.
+/// ([`concluded`]).
 pub fn verdict(run: &TestRun, case: &TestCase, quarantine: &Quarantine) -> Result<Verdict> {
     let Some(last) = case.attempts.last() else {
         bail!("{} has no attempts", case.id);
@@ -101,7 +99,7 @@ pub fn verdict(run: &TestRun, case: &TestCase, quarantine: &Quarantine) -> Resul
         return Ok(Verdict::Interrupted);
     }
     if let Some(conclusion) = &case.conclusion {
-        return Ok(concluded(case, conclusion));
+        return Ok(concluded(conclusion));
     }
     let failed = failed_attempts(case).count();
     let passed_last = matches!(last.outcome, Outcome::Passed);
@@ -119,27 +117,15 @@ pub fn verdict(run: &TestRun, case: &TestCase, quarantine: &Quarantine) -> Resul
     )
 }
 
-/// The verdict of a case its runner `conclusion` judged: an unsteady case blocks unless its pacing
-/// only reports, so a pacing this build does not know blocks too, and a conclusion this build does
-/// not know proves nothing.
-fn concluded(case: &TestCase, conclusion: &Conclusion) -> Verdict {
+/// The verdict of a case its runner `conclusion` judged; a conclusion this build does not know
+/// proves nothing.
+fn concluded(conclusion: &Conclusion) -> Verdict {
     match conclusion {
         Conclusion::Passed => Verdict::Passed,
         Conclusion::Flaky => Verdict::Flaky,
         Conclusion::Failed => Verdict::Failed,
         Conclusion::Quarantined => Verdict::Quarantined,
-        Conclusion::Unsteady(_) if matches!(case.pacing, Pacing::Reports) => Verdict::Passed,
-        Conclusion::Unsteady(_) => Verdict::Unsteady,
         Conclusion::Unknown(_) => Verdict::Failed,
-    }
-}
-
-/// How the windows of an unsteady `case` held in each of its passing runs, as its runner described
-/// them; `None` unless its runner concluded it unsteady.
-pub fn unsteady(case: &TestCase) -> Option<&str> {
-    match &case.conclusion {
-        Some(Conclusion::Unsteady(runs)) => Some(runs),
-        _ => None,
     }
 }
 
@@ -164,7 +150,7 @@ pub fn run_trouble(run: &TestRun) -> Option<String> {
 fn lost_part(run: &TestRun, stopped: &RunLost) -> String {
     let part = run.parts.iter().find(|part| part.name == stopped.part);
     let kind = match part.map(|part| &part.kind) {
-        Some(PartKind::SharedPaper) => "the shared Paper",
+        Some(PartKind::Paper) => "the Paper",
         Some(PartKind::Client) => "the client",
         Some(PartKind::Display) => "the display",
         Some(PartKind::Pool) => "the pool",
@@ -234,7 +220,6 @@ pub fn loss_cause(cause: &LossCause) -> String {
         LossCause::Dropped(reason) => {
             format!("it lost its Paper without being told to leave: {reason}")
         }
-        LossCause::Stalled => "it stopped answering".to_owned(),
         LossCause::NeverReady => "it never became ready".to_owned(),
         LossCause::Broke(reason) => format!("it could no longer serve attempts: {reason}"),
         LossCause::Unknown(_) => "for a reason this xtask does not know".to_owned(),
@@ -473,9 +458,9 @@ pub fn write(run: &TestRun, path: &Path) -> Result<()> {
     fs::write(path, json).with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Lists every case whose verdict is not a plain pass, every unsteady case, and every case when the
-/// run repeated each case, then fails when the run proves less than its cases ([`run_trouble`]),
-/// or any case failed, is flaky or is unsteady where its pacing gates. A case a lost part
+/// Lists every case whose verdict is not a plain pass, and every case when the run repeated each
+/// case, then fails when the run proves less than its cases ([`run_trouble`]), or any case failed
+/// or is flaky. A case a lost part
 /// interrupted prints nothing of its own: the run's trouble names it. `evidence`, the run's folder,
 /// points each failing case at the evidence of its first failed attempt and at the run's logs.
 pub fn report(
@@ -487,7 +472,6 @@ pub fn report(
     let repeated = matches!(run.attempt_policy, AttemptPolicy::Exactly(n) if n > 1);
     let mut failed = Vec::new();
     let mut flaky = Vec::new();
-    let mut unsteady_cases = Vec::new();
     for case in &run.cases {
         let Ok(verdict) = verdict(run, case, quarantine) else {
             writeln!(out, "{}: failed, no attempts recorded", case.id)?;
@@ -527,22 +511,7 @@ pub fn report(
                 case.attempts.len(),
                 case.attempts.len()
             )?,
-            Verdict::Passed => {
-                if let Some(runs) = unsteady(case) {
-                    writeln!(
-                        out,
-                        "{}: unsteady, {UNSTEADY}: {runs} (reported, not blocking)",
-                        case.id
-                    )?;
-                }
-            }
-            Verdict::Unsteady => {
-                match unsteady(case) {
-                    Some(runs) => writeln!(out, "{}: unsteady, {UNSTEADY}: {runs}", case.id)?,
-                    None => writeln!(out, "{}: unsteady, {UNSTEADY}", case.id)?,
-                }
-                unsteady_cases.push(case.id.as_str());
-            }
+            Verdict::Passed => {}
             Verdict::Failed => {
                 writeln!(out, "{}: failed {attempts}{see}", case.id)?;
                 failed.push(case.id.as_str());
@@ -581,19 +550,8 @@ pub fn report(
             flaky.join(", ")
         );
     }
-    if !unsteady_cases.is_empty() {
-        bail!(
-            "{} of {} cases are unsteady: {}",
-            unsteady_cases.len(),
-            run.cases.len(),
-            unsteady_cases.join(", ")
-        );
-    }
     Ok(())
 }
-
-/// What an unsteady case's report line says before it lists how each run held its windows.
-const UNSTEADY: &str = "a window holds at another tick at another pace";
 
 /// The name a quarantine entry uses for `runner`.
 pub fn runner_name(runner: &Runner) -> &'static str {
@@ -972,7 +930,7 @@ mod tests {
         run.parts = vec![
             part(
                 "paper",
-                PartKind::SharedPaper,
+                PartKind::Paper,
                 "paper.log",
                 lost(LossCause::Exited(137)),
             ),
@@ -996,7 +954,7 @@ mod tests {
 
         assert_eq!(
             result.unwrap_err().to_string(),
-            "the run stopped: the shared Paper paper was lost, it exited with status 137 (signal 9); \
+            "the run stopped: the Paper paper was lost, it exited with status 137 (signal 9); \
              2 attempts were interrupted (A-1 the requirement, C-1 the requirement) and 2 cases never ran \
              (D-1 the requirement, E-1 the requirement); its log is results/panel/logs/7/paper.log"
         );
@@ -1023,7 +981,6 @@ mod tests {
                 LossCause::Dropped("it could not join paper-gv-1".to_owned()),
                 "it lost its Paper without being told to leave: it could not join paper-gv-1",
             ),
-            (LossCause::Stalled, "it stopped answering"),
             (LossCause::NeverReady, "it never became ready"),
             (
                 LossCause::Broke("it could not claim gv-1".to_owned()),
@@ -1040,97 +997,51 @@ mod tests {
     }
 
     #[test]
-    fn a_case_its_runner_concluded_has_that_verdict_and_an_unsteady_one_blocks_only_where_its_pacing_gates()
-     {
-        let ticks = "attempt 1 at 0 ms held A.kt:10 at tick 5; at 50 ms held A.kt:10 at tick 3";
+    fn a_case_its_runner_concluded_has_that_verdict() {
         let table = [
             (
                 "passed",
                 Outcome::Passed,
-                Pacing::Gates,
                 Some(Conclusion::Passed),
                 Verdict::Passed,
             ),
             (
                 "flaky",
                 Outcome::Passed,
-                Pacing::Gates,
                 Some(Conclusion::Flaky),
                 Verdict::Flaky,
             ),
             (
                 "failed",
                 failed("x"),
-                Pacing::Gates,
                 Some(Conclusion::Failed),
                 Verdict::Failed,
             ),
             (
                 "quarantined",
                 failed("x"),
-                Pacing::Gates,
                 Some(Conclusion::Quarantined),
                 Verdict::Quarantined,
             ),
             (
-                "unsteady where pacing gates",
-                Outcome::Passed,
-                Pacing::Gates,
-                Some(Conclusion::Unsteady(ticks.to_owned())),
-                Verdict::Unsteady,
-            ),
-            (
-                "unsteady where pacing reports",
-                Outcome::Passed,
-                Pacing::Reports,
-                Some(Conclusion::Unsteady(ticks.to_owned())),
-                Verdict::Passed,
-            ),
-            (
                 "a lost part interrupted its last attempt",
                 interrupted("paper"),
-                Pacing::Gates,
                 Some(Conclusion::Failed),
                 Verdict::Interrupted,
             ),
             (
                 "judged by its attempts",
                 Outcome::Passed,
-                Pacing::Gates,
                 None,
                 Verdict::Passed,
             ),
         ];
-        for (row, outcome, pacing, conclusion, expected) in table {
+        for (row, outcome, conclusion, expected) in table {
             let mut run = attempted(AttemptPolicy::RerunFailures(4), &[outcome]);
-            run.cases[0].pacing = pacing;
             run.cases[0].conclusion = conclusion;
             let verdict = verdict(&run, &run.cases[0], &Quarantine::default()).unwrap();
             assert_eq!(verdict, expected, "{row}");
         }
-    }
-
-    #[test]
-    fn an_unsteady_case_names_the_tick_of_each_window_in_each_run_its_runner_described() {
-        let mut run = attempted(AttemptPolicy::RerunFailures(4), &[Outcome::Passed]);
-        let ticks = "attempt 1 at 0 ms held A.kt:10 at tick 13; at 5 ms held A.kt:10 at tick 13; \
-                     at 50 ms missed A.kt:10 (failed: missed)";
-        run.cases[0].conclusion = Some(Conclusion::Unsteady(ticks.to_owned()));
-        let unsteady =
-            format!("a: unsteady, a window holds at another tick at another pace: {ticks}");
-
-        run.cases[0].pacing = Pacing::Gates;
-        let (result, out) = report_text(&run, &Quarantine::default());
-        assert_eq!(
-            result.unwrap_err().to_string(),
-            "1 of 1 cases are unsteady: a"
-        );
-        assert_eq!(out, format!("{unsteady}\n"));
-
-        run.cases[0].pacing = Pacing::Reports;
-        let (result, out) = report_text(&run, &Quarantine::default());
-        assert!(result.is_ok(), "{result:?}");
-        assert_eq!(out, format!("{unsteady} (reported, not blocking)\n"));
     }
 
     #[test]

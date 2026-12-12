@@ -9,10 +9,10 @@ import com.typewritermc.engine.session.sessionKey
 import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
-import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.identity.minecraftSession
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.protocol.transport.generated.SessionsBucket
@@ -55,10 +55,7 @@ class SessionHarness(
     private val keepers = mutableListOf<SessionKeeper>()
 
     /** A Minecraft player's session, of a protagonist whose session id is its UUID. */
-    fun player(): Session {
-        val uuid = UUID.randomUUID().toString()
-        return Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uuid)), SessionId(uuid))
-    }
+    fun player(): Session = minecraftSession(UUID.randomUUID())
 
     /** Creates the Realm's sessions bucket, as the Realm does when it starts. */
     suspend fun createBucket() = store.createBucket(SessionsBucket.declaration(realm))

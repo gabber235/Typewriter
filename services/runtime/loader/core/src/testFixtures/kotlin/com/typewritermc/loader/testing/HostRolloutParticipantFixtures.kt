@@ -11,7 +11,6 @@ import com.typewritermc.imprint.ImprintManifestCodec
 import com.typewritermc.imprint.VersionConstraint
 import com.typewritermc.loader.api.EngineImplementationArtifact
 import com.typewritermc.loader.api.EngineImplementationTarget
-import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.HostedArtifact
 import com.typewritermc.loader.api.HostedArtifactPackage
 import com.typewritermc.loader.api.HostedDeploymentContext
@@ -89,8 +88,6 @@ class ParticipantFixture(
     val runtimes: MutableList<RecordingRuntime>,
     val events: MutableList<ParticipantStatus>,
     val root: Path,
-    /** The host's rollouts, which hear each projection the participant activates. */
-    val rollouts: HostRollouts,
     /** The coroutine name each runtime staged under, in staging order. */
     val stagedUnder: MutableList<String?>,
 ) {
@@ -274,7 +271,6 @@ fun participantFixture(scope: TestScope): ParticipantFixture {
     val contexts = mutableListOf<HostedDeploymentContext>()
     val runtimes = mutableListOf<RecordingRuntime>()
     val events = mutableListOf<ParticipantStatus>()
-    val rollouts = HostRollouts()
     val stagedUnder = mutableListOf<String?>()
     val blobs = FileDigestBlobStore(root, io = Dispatchers.IO)
     val shared = SharedArtifactService(realmId.value, blobs, FileSharedArtifactRepository(root.resolve("shared.cbor")))
@@ -339,14 +335,7 @@ fun participantFixture(scope: TestScope): ParticipantFixture {
             },
             stager,
         )
-    val listener =
-        object : ParticipantListener {
-            override fun changed(status: ParticipantStatus) {
-                events += status
-            }
-
-            override fun activated(projection: ProjectionReference) = rollouts.activated(projection.blob.value)
-        }
+    val listener = ParticipantListener { status -> events += status }
     val participant = HostRolloutParticipant(place, staging, listener, scope, 1.seconds)
     return ParticipantFixture(
         serviceId,
@@ -359,7 +348,6 @@ fun participantFixture(scope: TestScope): ParticipantFixture {
         runtimes,
         events,
         root,
-        rollouts,
         stagedUnder,
     )
 }

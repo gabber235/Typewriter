@@ -1,42 +1,39 @@
 package com.typewritermc.playtest.client;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import net.minecraft.client.Minecraft;
 
 /**
- * Which frames run while the client steps. Before the first step the client draws as any client does;
- * a client that lost its Paper draws nothing until it joins one again.
- * While stepping, a frame runs only after a tick ran or when a record is forced, and then it perceives
- * without drawing: extract builds what the player would see and {@link NoDraw} keeps the world state a
- * later drawn frame needs, while nothing reaches the GPU or the window.
+ * Which frames draw. The client draws as any client does, and the end of every drawn frame hands what it
+ * showed to the {@link Perceiver}. A client that lost its Paper draws nothing until the pool names one
+ * again, and idles between loop passes meanwhile. Render thread only.
  */
 final class Frames {
-    enum Mode {
-        DRAW,
-        PERCEIVE,
-        SKIP,
-    }
+    private static final long WAITING_PARK_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
 
-    private static Mode mode = Mode.DRAW;
+    private static boolean draws = true;
 
     private Frames() {}
 
-    /** Start of {@code Minecraft.renderFrame}, where it acquires the window's next texture. */
-    static Mode begin(Minecraft mc) {
-        if (Session.waiting()) mode = Mode.SKIP;
-        else if (!Stepper.stepping()) mode = Mode.DRAW;
-        else mode = Stepper.perceiveFrame() ? Mode.PERCEIVE : Mode.SKIP;
-        if (mode != Mode.SKIP) Perceiver.beginFrame(mc);
-        return mode;
+    /** Head of {@code Minecraft.runTick}: without a Paper the client only waits for the pool. */
+    static void beforeRunTick() {
+        if (Session.waiting()) LockSupport.parkNanos(WAITING_PARK_NANOS);
     }
 
-    static Mode mode() {
-        return mode;
+    /** Start of {@code Minecraft.renderFrame}, where it acquires the window's next texture: whether the frame draws. */
+    static boolean begin(Minecraft mc) {
+        draws = !Session.waiting();
+        if (draws) Perceiver.beginFrame(mc);
+        return draws;
     }
 
-    /** After the frame's draw or perceive step: a perceived frame records its tick, which is acked once the client's own work is done. */
-    static void end() {
-        if (mode == Mode.SKIP) return;
-        if (mode == Mode.PERCEIVE || Perceiver.forced()) Perceiver.endFrame(Minecraft.getInstance(), Stepper.lastRan());
-        if (mode == Mode.PERCEIVE) Stepper.perceived();
+    static boolean draws() {
+        return draws;
+    }
+
+    /** After the frame's draw: the record of what it showed goes out when it changed. */
+    static void end(Minecraft mc) {
+        if (draws) Perceiver.endFrame(mc);
     }
 }

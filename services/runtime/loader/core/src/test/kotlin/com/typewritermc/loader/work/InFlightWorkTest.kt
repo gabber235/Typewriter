@@ -2,56 +2,12 @@ package com.typewritermc.loader.work
 
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.RuntimeWork
-import com.typewritermc.loader.api.work.WorkItem
-import com.typewritermc.loader.api.work.WorkObserver
 import com.typewritermc.loader.api.work.WorkRuntime
 import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 
-/** A count of zero tells whoever drains the host's work that every item ended and every observer heard it. */
+/** The host's work in flight names each item's runtime, so a drain picks a runtime's items and the gauge counts them all. */
 val InFlightWorkTest by testSuite {
-    test("an observer hears an item's end while the item still counts") {
-        val work = InFlightWork()
-        var countAtEnd = -1
-        work.observe(
-            object : WorkObserver {
-                override fun began(item: WorkItem) = Unit
-
-                override fun ended(
-                    item: WorkItem,
-                    failure: Throwable?,
-                ) {
-                    countAtEnd = work.count
-                }
-            },
-        )
-
-        work.begin("engine task join", null).end()
-
-        countAtEnd shouldBe 1
-        work.count shouldBe 0
-    }
-
-    test("an observer that throws on an end still lets the item stop counting") {
-        val work = InFlightWork()
-        work.observe(
-            object : WorkObserver {
-                override fun began(item: WorkItem) = Unit
-
-                override fun ended(
-                    item: WorkItem,
-                    failure: Throwable?,
-                ): Unit = throw IllegalStateException("observer broke")
-            },
-        )
-        val item = work.begin("engine task join", null)
-
-        shouldThrow<IllegalStateException> { item.end() }
-
-        work.count shouldBe 0
-    }
-
     test("a runtime's work names its runtime, and only the host lists and counts it, beside the host's own work") {
         val work = InFlightWork()
         val engine = WorkRuntime("primary engine")
@@ -62,5 +18,16 @@ val InFlightWorkTest by testSuite {
 
         work.items.map { it.name to it.runtime }.toSet() shouldBe setOf("engine task join" to engine, "kv get sessions alex" to null)
         work.count shouldBe 2
+    }
+
+    test("an item ended twice stops counting once, so a drain never waits on it") {
+        val work = InFlightWork()
+        val item = work.begin("engine task join", null)
+        work.begin("kv get sessions alex", null)
+
+        item.end()
+        item.end()
+
+        work.count shouldBe 1
     }
 }

@@ -114,8 +114,8 @@ jobs:
           profile: e2e
           cache-scope: e2e-${{ matrix.suite.suite }}
           gradle-outputs-from: ${{ matrix.suite['gradle-outputs-from'] }}
-      - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --base "$BASE_SHA"
-      # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
+      - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }}
+      # The suite's results (the panel's failure screenshots and clips, the game's pool and Paper logs) through
       # their public projection, since artifacts of this public repository are downloadable.
       - if: failure()
         run: devenv --profile e2e shell -- cargo xtask evidence stage

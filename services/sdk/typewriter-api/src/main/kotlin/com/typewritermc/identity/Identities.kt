@@ -1,5 +1,7 @@
 package com.typewritermc.identity
 
+import java.util.UUID
+
 /**
  * Something Typewriter tracks across engines by a stable id: values keyed by an identity end when it ends.
  */
@@ -78,3 +80,10 @@ data class Session(
     val protagonist: Protagonist,
     val id: SessionId,
 ) : Identity
+
+/**
+ * The session of the Minecraft player [uuid]: its protagonist is the Minecraft principal of the UUID, and a player has
+ * one session at a time, named by its UUID, so a rejoin continues it.
+ */
+fun minecraftSession(uuid: UUID): Session =
+    Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uuid.toString())), SessionId(uuid.toString()))

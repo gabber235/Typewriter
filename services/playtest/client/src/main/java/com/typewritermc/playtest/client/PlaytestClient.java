@@ -14,6 +14,7 @@ import skirout.harness.v1.wire.Ask;
 import skirout.harness.v1.wire.ClientTask;
 import skirout.harness.v1.wire.Hello;
 import skirout.harness.v1.wire.Message;
+import skirout.harness.v1.wire.OnGameConnection;
 import skirout.harness.v1.wire.Request;
 import skirout.harness.v1.wire.Role;
 
@@ -29,10 +30,9 @@ public final class PlaytestClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.serverboundPlay().register(StepAckPayload.TYPE, StepAckPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(WatchPayload.TYPE, WatchPayload.CODEC);
-        // Fabric hands a payload over on the thread that handles packets, in order with the game's own.
-        ClientPlayNetworking.registerGlobalReceiver(WatchPayload.TYPE, (payload, context) -> Perceiver.watch(payload.watch()));
+        PayloadTypeRegistry.clientboundPlay().register(GamePayload.TYPE, GamePayload.CODEC);
+        // Fabric hands a payload over on the client thread, which handles the game's own packets, in order with them.
+        ClientPlayNetworking.registerGlobalReceiver(GamePayload.TYPE, (payload, context) -> onGameConnection(payload.message()));
         player = System.getProperty("playtest.player");
         Integer port = Integer.getInteger("playtest.pool.port");
         if (player == null || port == null) throw new IllegalStateException("playtest.player and playtest.pool.port are not set: only the game pool runs this client");
@@ -57,12 +57,11 @@ public final class PlaytestClient implements ClientModInitializer {
         switch (message) {
             case Message.ConnectWrapper connect -> {
                 var to = connect.getValue();
-                mc.execute(() -> Session.connect(mc, to.getHost(), to.getPort()));
+                mc.execute(() -> Session.connect(to.getHost(), to.getPort()));
             }
             case Message.LEAVE leave -> mc.execute(() -> Session.leave(mc));
             case Message.RESET reset -> mc.execute(() -> {
                 Inputs.reset(mc);
-                Looks.reset();
                 Blends.reset(mc);
                 Cooldowns.reset(mc);
                 Perceiver.reset(mc);
@@ -71,18 +70,22 @@ public final class PlaytestClient implements ClientModInitializer {
                     receive(mc, request.getValue().getId(), client.getValue().getTask());
             default -> LOG.error("The game pool sent {}, which the client never receives", message);
         }
-        Stepper.wake();
     }
 
     /** The session's request {@code request} for this client's player: {@code task}. */
     private static void receive(Minecraft mc, long request, ClientTask task) {
         switch (task) {
-            case ClientTask.CaptureWrapper capture -> mc.execute(() -> {
-                Looks.capture(request, capture.getValue());
-                Perceiver.force();
-            });
             case ClientTask.InputWrapper input -> Inputs.arrive(request, input.getValue());
             default -> LOG.error("The game pool sent request {} for {}, which the client never serves", request, task);
+        }
+    }
+
+    /** What Paper sent on the game connection, handled in order with the packets around it. Client thread. */
+    private static void onGameConnection(OnGameConnection message) {
+        switch (message) {
+            case OnGameConnection.WatchWrapper watch -> Perceiver.watch(watch.getValue());
+            case OnGameConnection.MarkerWrapper marker -> Perceiver.marked(marker.getValue().getRequest());
+            default -> LOG.error("Paper sent {}, which the client never receives", message);
         }
     }
 

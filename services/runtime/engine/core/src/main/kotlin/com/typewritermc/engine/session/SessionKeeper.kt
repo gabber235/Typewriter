@@ -51,8 +51,7 @@ data class SessionTimings(
  * The set may change on any thread; the keeper follows it on [parent], and the writes run on the dispatcher of the
  * [leases]' own scope, per session in the order the set changed.
  * A session added and removed again before the keeper saw the set is never written. Every write runs as work for the
- * session's protagonist, so a write still in flight holds that player's ticks in a stepped game test and a failed one
- * is reported to it.
+ * session's protagonist, so a drain waits for a write still in flight and names that player when one stalls.
  */
 class SessionKeeper(
     private val leases: Leases<EngineId, SessionValue>,

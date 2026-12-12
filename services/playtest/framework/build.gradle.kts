@@ -13,7 +13,6 @@ dependencies {
     implementation(libs.kotlin.coroutines.core)
     testImplementation(testFixtures(project(":playtest-wire")))
     testFixturesImplementation(libs.kotlin.coroutines.core)
-    // The framework's own test kit: requirements that prove the wipe run two bodies on the same players,
-    // and requirements that prove counted work run attempts side by side.
+    // The framework's own test kit: requirements that prove the wipe run two bodies on the same players.
     "gameTestImplementation"(testFixtures(project(":playtest")))
 }

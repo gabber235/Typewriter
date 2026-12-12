@@ -168,7 +168,7 @@ class RealmRollout(
                     span?.recordDegraded(ErrorSlug.of("artifact-rollout-pass-failed"), failure)
                 }
             }
-            // The rollout's pass period: no tick caused the wait.
+            // The rollout's pass period: no player's work waits on it.
             @Suppress("ForbiddenMethodCall/loaderWaits")
             delay(timings.pass)
         }

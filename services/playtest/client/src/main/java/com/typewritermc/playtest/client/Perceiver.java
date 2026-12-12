@@ -27,6 +27,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import skirout.harness.v1.wire.Answer;
 import skirout.harness.v1.wire.Block;
 import skirout.harness.v1.wire.Camera;
 import skirout.harness.v1.wire.ChatLine;
@@ -34,18 +35,23 @@ import skirout.harness.v1.wire.Entity;
 import skirout.harness.v1.wire.Message;
 import skirout.harness.v1.wire.Perception;
 import skirout.harness.v1.wire.PlayerEvent;
+import skirout.harness.v1.wire.Reply;
 import skirout.harness.v1.wire.Watch;
 
 /**
  * What the player perceives, built from what each frame's extract hands the GUI and the world renderer,
- * and the stream of records to the pool: a record is sent whole after a perceived frame, and only when
- * it changed. Render thread only.
+ * and the stream of records to the pool: a record is sent whole at the end of a drawn frame, and only when
+ * it changed or answers a marker. Each record carries the next number of a sequence that only grows ({@link
+ * Records}), so the session tells the records a stimulus caused from the ones before it by the record that
+ * answered the marker Paper sent before the stimulus. Render thread only.
  */
 final class Perceiver {
     private static final int MAX_DEPTH = 16;
 
-    /** A watched block's last change: the tick it came in, and the section mesh that did not show it yet. */
-    private record Change(int tick, SectionMesh before) {}
+    /** A watched block's last change: the number of the first record after it, and the section mesh that did not show it yet. */
+    private record Change(long sequence, SectionMesh before) {}
+
+    private static final Records records = new Records();
 
     private static final String[] elements = new String[MAX_DEPTH];
     private static final List<ChatLine> chat = new ArrayList<>();
@@ -53,7 +59,6 @@ final class Perceiver {
     private static final Set<UUID> watchedEntities = new LinkedHashSet<>();
     private static final Map<BlockPos, Change> changes = new HashMap<>();
     private static final Map<UUID, Entity> drawnEntities = new LinkedHashMap<>();
-    private static final Map<UUID, Double> ownedShares = new HashMap<>();
     private static int depth;
     private static GuiFrame frame = new GuiFrame(0, 0);
     private static String itemElement;
@@ -62,9 +67,7 @@ final class Perceiver {
     private static boolean selectionFrame;
     private static boolean scoped;
     private static Perception lastSent;
-    private static boolean forced;
     private static boolean resetPending;
-    private static boolean muted;
 
     private Perceiver() {}
 
@@ -80,15 +83,14 @@ final class Perceiver {
         watchedBlocks.clear();
         watchedEntities.clear();
         changes.clear();
-        forced = true;
+        records.force();
         resetPending = true;
     }
 
     /**
-     * The client left its Paper. The game drops its chat as it leaves, and the chat lines and block
-     * changes so far carry that Paper's ticks, so they go too; the next frame perceived on the next
-     * Paper sends its record whatever it shows. The watches stay, so a block or entity can be checked
-     * across a restart.
+     * The client left its Paper. The game drops its chat as it leaves, so the chat lines and block changes
+     * so far go too; the next frame drawn on the next Paper sends its record whatever it shows. The
+     * watches stay, so a block or entity can be checked across a quit and rejoin.
      */
     static void leftPaper() {
         chat.clear();
@@ -102,48 +104,30 @@ final class Perceiver {
         watch.getEntities().forEach(entity -> watchedEntities.add(UUID.fromString(entity)));
     }
 
-    /** The next frame perceives and sends its record, changed or not. */
-    static void force() {
-        forced = true;
-    }
-
-    static boolean forced() {
-        return forced;
+    /** The number of the last record the client sent, 0 before the first. */
+    static long sequence() {
+        return records.sent();
     }
 
     /**
-     * While muted, what a frame extracts is not what the player perceives: {@link Looks} extracts the
-     * same frame again without an entity, and nothing of it may reach the record.
+     * Paper's marker for the session's request {@code request} arrived, behind everything Paper sent
+     * before it: the record the next frame sends shows all of that, and answers the request.
      */
-    static void mute(boolean mute) {
-        muted = mute;
-    }
-
-    /** The watched entities the frame draws. */
-    static List<UUID> drawn() {
-        return List.copyOf(drawnEntities.keySet());
-    }
-
-    /** The frame drawn without {@code entity} showed {@code share} of its pixels in another colour. */
-    static void owns(UUID entity, double share) {
-        ownedShares.put(entity, share);
+    static void marked(long request) {
+        records.marked(request);
     }
 
     static void beginFrame(Minecraft mc) {
         frame = new GuiFrame(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
         drawnEntities.clear();
-        ownedShares.clear();
         scoped = false;
     }
 
-    /**
-     * After a frame's extract and render ran: sends the record of {@code tick} when it changed or is
-     * forced.
-     */
-    static void endFrame(Minecraft mc, int tick) {
+    /** After a frame's extract and render ran: sends its record when it changed, is forced or answers a marker. */
+    static void endFrame(Minecraft mc) {
         var perception = new Perception(
                 MustNameArguments.INSTANCE,
-                tick,
+                records.next(),
                 frame.legibleTexts(),
                 List.copyOf(chat),
                 camera(mc),
@@ -152,12 +136,16 @@ final class Perceiver {
                 entities(),
                 listed(mc),
                 null);
-        if (forced || lastSent == null || !sameContent(perception, lastSent)) {
+        Records.Sent sent = records.frameEnded(lastSent == null || !sameContent(perception, lastSent));
+        if (sent != null) {
             var perceived = new PlayerEvent.Happened.PerceivedWrapper(perception);
             PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(MustNameArguments.INSTANCE, PlaytestClient.player(), perceived, null)));
             lastSent = perception;
+            for (long request : sent.answers()) {
+                var answer = Answer.Companion.createAnchored(MustNameArguments.INSTANCE, sent.sequence());
+                PlaytestClient.send(new Message.ReplyWrapper(new Reply(MustNameArguments.INSTANCE, request, answer, null)));
+            }
         }
-        forced = false;
         if (resetPending) {
             resetPending = false;
             PlaytestClient.send(Message.RESET_DONE.INSTANCE);
@@ -210,7 +198,7 @@ final class Perceiver {
             String id = BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(at).getBlock()).toString();
             Change change = changes.get(at);
             var pos = new skirout.harness.v1.wire.BlockPos(MustNameArguments.INSTANCE, at.getX(), at.getY(), at.getZ(), null);
-            blocks.add(new Block(MustNameArguments.INSTANCE, pos, id, seen(mc, at, change), change == null ? -1 : change.tick(), null));
+            blocks.add(new Block(MustNameArguments.INSTANCE, pos, id, seen(mc, at, change), change == null ? -1 : change.sequence(), null));
         }
         return blocks;
     }
@@ -235,14 +223,14 @@ final class Perceiver {
         var entities = new ArrayList<Entity>();
         for (UUID uuid : watchedEntities) {
             Entity drawn = drawnEntities.get(uuid);
-            // A frame the client drew as any client does, before it steps, measures no share.
-            if (drawn != null) entities.add(new Entity(MustNameArguments.INSTANCE, drawn.getUuid(), drawn.getHurt(), drawn.getName(), ownedShares.get(uuid), null));
+            if (drawn != null) entities.add(drawn);
         }
         return entities;
     }
 
+    /** A chat line arrived; the next record holds it first. */
     static void onChat(String text) {
-        chat.add(new ChatLine(MustNameArguments.INSTANCE, Stepper.arrivalTick(), text, null));
+        chat.add(new ChatLine(MustNameArguments.INSTANCE, records.next(), text, null));
     }
 
     /** A block changed in the client's world, from the server or the client's own prediction. */
@@ -250,20 +238,18 @@ final class Perceiver {
         if (!watchedBlocks.contains(pos)) return;
         var area = Minecraft.getInstance().levelRenderer.viewArea();
         var section = area == null ? null : area.getRenderSectionAt(pos);
-        changes.put(pos.immutable(), new Change(Stepper.currentTick(), section == null ? null : section.getSectionMesh()));
+        changes.put(pos.immutable(), new Change(records.next(), section == null ? null : section.getSectionMesh()));
     }
 
     /** The frame draws {@code entity} after culling, as {@code state}. */
     static void onEntity(net.minecraft.world.entity.Entity entity, EntityRenderState state) {
-        if (muted) return;
         if (!watchedEntities.contains(entity.getUUID())) return;
         boolean hurt = state instanceof LivingEntityRenderState living && living.hasRedOverlay;
         String name = state.nameTag == null ? null : state.nameTag.getString();
-        drawnEntities.put(entity.getUUID(), new Entity(MustNameArguments.INSTANCE, entity.getUUID().toString(), hurt, name, null, null));
+        drawnEntities.put(entity.getUUID(), new Entity(MustNameArguments.INSTANCE, entity.getUUID().toString(), hurt, name, null));
     }
 
     static void onText(GuiTextRenderState state) {
-        if (muted) return;
         ScreenRectangle box = state.bounds();
         if (box == null) return;
         var text = (GuiTextRenderStateAccessor) (Object) state;
@@ -276,7 +262,6 @@ final class Perceiver {
     }
 
     static void onElement(GuiElementRenderState state) {
-        if (muted) return;
         ScreenRectangle box = state.bounds();
         if (box == null) return;
         if (selectionFrame) frame.selection(box.left(), box.top(), box.right(), box.bottom());
@@ -289,12 +274,10 @@ final class Perceiver {
 
     /** The GUI starts drawing {@code stack} as an item; its render state follows. */
     static void onItemStack(ItemStack stack) {
-        if (muted) return;
         itemStack = stack;
     }
 
     static void onItem(GuiItemRenderState state) {
-        if (muted) return;
         ItemStack stack = itemStack;
         itemStack = null;
         ScreenRectangle box = state.bounds();
@@ -316,12 +299,10 @@ final class Perceiver {
     }
 
     static void onSpyglass() {
-        if (muted) return;
         scoped = true;
     }
 
     static void onBlur() {
-        if (muted) return;
         frame.blur();
     }
 

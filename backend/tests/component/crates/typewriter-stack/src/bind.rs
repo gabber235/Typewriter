@@ -2,10 +2,11 @@
 //! panel session and the binder the component suite proves (`typewriter_component_test::binder`).
 //!
 //! The Realm host gets a hosted Realm, and `bind` exits once that Realm is active. With
-//! `--as-engine`, `bind` serves the game suite's Paper slots instead: each slot's loader writes its
-//! token to `<work-dir>/<slot>/registration-token` when its Paper first boots, and `bind` names that
-//! service `game_paper_<slot>` and attaches it to the stack's Realm as the Paper engine. It keeps
-//! running, since a Paper boots only once the game suite starts, after the stack is up.
+//! `--as-engine`, `bind` serves the game suite's Paper instead: its loader writes its token to
+//! `<work-dir>/registration-token` when Paper boots, and `bind` names that service `game_paper`,
+//! attaches it to the stack's Realm as the Paper engine, and writes `<work-dir>/active` once the
+//! backend reports that engine active, which the game pool awaits before any player joins. It keeps
+//! running, since Paper boots only once the game suite starts, after the stack is up.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use serde::Serialize;
 use typewriter_component_test::binder::{
-    self, EngineSlots, OwnerRoutes, configure, deadline, paper_engine, topology,
+    self, GameEngine, OwnerRoutes, configure, deadline, paper_engine, topology,
 };
 use wasmcloud_utils::SkirType;
 use wasmcloud_utils::skir::base::service::v1::topology::{
@@ -29,10 +30,10 @@ pub struct BindArgs {
     #[command(flatten)]
     endpoints: StackEndpoints,
     /// The host's work directory, where it writes `state/registration-token`; with `--as-engine`,
-    /// the folder holding one folder per game Paper slot.
+    /// the folder the game Paper's loader writes its token to.
     #[arg(long = "work-dir")]
     work_dir: PathBuf,
-    /// Binds each game Paper slot as the Paper engine of the stack's Realm, and keeps running.
+    /// Binds the game Paper as the Paper engine of the stack's Realm, and keeps running.
     #[arg(long = "as-engine")]
     as_engine: bool,
 }
@@ -52,7 +53,7 @@ struct Bound {
 
 pub async fn run(args: BindArgs) -> Result<()> {
     if args.as_engine {
-        return bind_engines(args).await;
+        return bind_engine(args).await;
     }
     let endpoints = args.endpoints;
     let provisioned = Provisioned::read(&endpoints)?;
@@ -119,35 +120,30 @@ pub async fn run(args: BindArgs) -> Result<()> {
     Ok(())
 }
 
-/// Binds every game Paper slot when its loader first asks to be bound, until the stack stops.
-async fn bind_engines(args: BindArgs) -> Result<()> {
+/// Binds the game Paper once its loader asks to be bound and marks its engine active once the
+/// backend reports it so, then waits until the stack stops.
+async fn bind_engine(args: BindArgs) -> Result<()> {
     let endpoints = args.endpoints;
     let provisioned = Provisioned::read(&endpoints)?;
-    // Signing in once before the slots wait proves the owner can bind them later.
+    // Signing in once before Paper boots proves the owner can bind it later.
     Owner::sign_in(&endpoints, &provisioned).await?;
-    let slots = EngineSlots {
+    let engine = GameEngine {
         work_dir: args.work_dir.clone(),
     };
-    slots.prepare()?;
+    engine.prepare()?;
     std::fs::write(args.work_dir.join("watching"), "")
         .context("cannot mark the engine binder as watching")?;
-    let bind_every = slots.bind_every(
-        || Owner::sign_in(&endpoints, &provisioned),
-        |slot| {
-            println!(
-                "bound game Paper slot {}: service {}, engine {:?}",
-                slot.slot,
-                slot.host.service_id,
-                slot.change
-                    .engine
-                    .map(|engine| engine.engine_id.to_string())
-            );
-        },
+    let change = tokio::select! {
+        _ = crate::shutdown_signal() => return Ok(()),
+        served = engine.serve(|| Owner::sign_in(&endpoints, &provisioned)) => served?,
+    };
+    println!(
+        "bound the game Paper: service {}, engine {:?}, active",
+        change.host.service_id,
+        change.engine.map(|engine| engine.engine_id.to_string())
     );
-    tokio::select! {
-        _ = crate::shutdown_signal() => Ok(()),
-        failed = bind_every => match failed? {},
-    }
+    crate::shutdown_signal().await;
+    Ok(())
 }
 
 /// The stack's owner, signed in to its organization through the panel's gateway.

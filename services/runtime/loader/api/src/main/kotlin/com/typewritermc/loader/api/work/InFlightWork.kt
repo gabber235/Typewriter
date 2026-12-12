@@ -1,7 +1,6 @@
 package com.typewritermc.loader.api.work
 
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -11,20 +10,17 @@ import kotlin.coroutines.CoroutineContext
  * a runtime makes through the host's messaging and shared artifacts, from its start until its result is back with
  * its caller. The loader's artifact host exports [count] as the gauge `typewriter.work.in_flight` and drains the work,
  * for at most its configured bound, before it closes its runtimes; before a rollout activates a candidate it drains
- * only the work of the runtimes that leave. Either drain logs the [items] still in flight when the bound runs out. A
- * stepped game test starts no tick while work a tick caused still runs.
+ * only the work of the runtimes that leave. Either drain logs the [items] still in flight when the bound runs out.
  *
  * The host hands each runtime it stages only the [RuntimeWork] [of] that runtime, so every item the runtime begins
- * carries it as [WorkItem.runtime]; only the host counts, lists and observes its work, and a drain picks a runtime's
- * items by that field.
+ * carries it as [WorkItem.runtime]; only the host counts and lists its work, and a drain picks a runtime's items by
+ * that field.
  *
  * Each item costs one insert into and one removal from a concurrent set, which is what lets a drain name what still
- * runs. Item events reach observers only while one is attached; an observer hears the end of exactly the items it
- * heard begin, before [count] drops. Any thread may begin, end and observe.
+ * runs. Any thread may begin and end items.
  */
 class InFlightWork : WorkSource {
     private val running: MutableSet<WorkItem> = ConcurrentHashMap.newKeySet()
-    private val observers = CopyOnWriteArrayList<WorkObserver>()
 
     /** The work [runtime] begins in this host. */
     fun of(runtime: WorkRuntime): RuntimeWork = RuntimeWork(this, runtime)
@@ -45,31 +41,10 @@ class InFlightWork : WorkSource {
         name: String,
         subjects: Set<WorkSubject>?,
         runtime: WorkRuntime?,
-    ): WorkItem {
-        val heard = if (observers.isEmpty()) emptyList() else observers.toList()
-        val item = WorkItem(this, name, subjects, runtime, heard)
-        running += item
-        heard.forEach { it.began(item) }
-        return item
-    }
+    ): WorkItem = WorkItem(this, name, subjects, runtime).also { running += it }
 
-    /** [observer] hears every item that begins from now on, until the returned handle closes. */
-    fun observe(observer: WorkObserver): AutoCloseable {
-        observers += observer
-        return AutoCloseable { observers -= observer }
-    }
-
-    internal fun ended(
-        item: WorkItem,
-        failure: Throwable?,
-    ) {
-        // Observers hear the end before the count drops, so a count of zero means every end was heard; an observer
-        // that throws still lets it drop, so a drain never waits on an item that ended.
-        try {
-            item.heard.forEach { it.ended(item, failure) }
-        } finally {
-            running -= item
-        }
+    internal fun ended(item: WorkItem) {
+        running -= item
     }
 }
 
@@ -109,18 +84,12 @@ class WorkItem internal constructor(
     val name: String,
     val subjects: Set<WorkSubject>?,
     val runtime: WorkRuntime?,
-    internal val heard: List<WorkObserver>,
 ) {
     private val done = AtomicBoolean()
 
-    /** The item ended; ending it again does nothing. */
-    fun end() = finish(null)
-
-    /** The item ended without its effect: its outbound operation failed with [cause]. Ending it again does nothing. */
-    fun failed(cause: Throwable) = finish(cause)
-
-    private fun finish(failure: Throwable?) {
-        if (done.compareAndSet(false, true)) work.ended(this, failure)
+    /** The item ended, with or without its effect; ending it again does nothing. */
+    fun end() {
+        if (done.compareAndSet(false, true)) work.ended(this)
     }
 
     override fun toString(): String = "$name for ${subjects ?: "every subject"}" + (runtime?.let { " in $it" } ?: "")
@@ -136,17 +105,6 @@ class WorkRuntime(
     override fun toString(): String = name
 }
 
-/** Hears the items of [InFlightWork] while attached. Called on the thread that begins or ends the item; keep it short. */
-interface WorkObserver {
-    fun began(item: WorkItem)
-
-    /** [item] ended; [failure] is why it ended without its effect, null when it ran to its end. */
-    fun ended(
-        item: WorkItem,
-        failure: Throwable?,
-    )
-}
-
 /** Whom work is for: a principal, `minecraft` and a player's UUID for a Minecraft player. */
 data class WorkSubject(
     val kind: String,
@@ -155,7 +113,7 @@ data class WorkSubject(
 
 /**
  * The subjects of the work running in a coroutine and its children. Work without it is for every subject. Where it
- * is set decides only whom a stalled or failed item is reported to, never whether work counts.
+ * is set decides only whom a drain names a stalled item for, never whether work counts.
  */
 class WorkSubjects(
     val subjects: Set<WorkSubject>,

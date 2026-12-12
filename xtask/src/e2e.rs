@@ -73,12 +73,6 @@ pub struct E2eArgs {
     /// Attempts per selected scenario, instead of one attempt plus a rerun of failures.
     #[arg(long, default_value_t = NonZeroU32::MIN)]
     repeat: NonZeroU32,
-    /// The commit the change starts from, whose added lines pick the game requirements that run
-    /// again at other paces; by default the pull request's base or the nearest
-    /// branch the head descends from. CI names it, as its checkout of a pull request is a detached
-    /// merge commit `gh` cannot place.
-    #[arg(long)]
-    pub(crate) base: Option<String>,
     /// How many Minecraft clients the game suite's pool runs (3 by default); fewer fit a busy
     /// machine.
     #[arg(long)]
@@ -106,7 +100,7 @@ pub enum Suite {
     /// against its real Authentik, operator mode NATS and runtime operator.
     Full,
     /// The product's game requirements (`gameTest` source sets outside `services/playtest`)
-    /// against real Minecraft clients on a stepped Paper, which the game pool boots on this
+    /// against real Minecraft clients on a Paper in normal time, which the game pool boots on this
     /// machine inside the stack.
     Game,
     /// The framework's own game requirements (`gameTest` source sets in `services/playtest`), on

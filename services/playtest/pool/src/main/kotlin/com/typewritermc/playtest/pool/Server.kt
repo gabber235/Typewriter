@@ -6,7 +6,7 @@ package com.typewritermc.playtest.pool
  */
 internal class Server(
     val folder: PaperFolder,
-    val rules: PaperRules,
+    val rules: PaperLife,
 ) {
     val name: String get() = folder.name
     val port: Int get() = folder.port

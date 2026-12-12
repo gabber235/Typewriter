@@ -3,17 +3,17 @@ package com.typewritermc.playtest.client;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDL_Event;
 
 /**
  * The game's event poll, through which only the playtest's own mouse and key events reach the game while
- * the client steps. On the developer's machine the client's window shows on the screen, where the real
- * cursor can cross it, and the game believes it holds the mouse: any motion SDL reports there would turn
- * the player. The poll drops such an event and logs its kind and the tick. Every own event the game takes
- * counts as handled, so the tick's ack waits until the last one reached the game. Render thread only.
+ * the player is in a Paper's world. On the developer's machine the client's window shows on the screen,
+ * where the real cursor can cross it, and the game believes it holds the mouse: any motion SDL reports
+ * there would turn the player. The poll drops such an event and logs its kind. Every own event the game
+ * takes counts as handled, so an input is done only once the last of its events reached the game. Render
+ * thread only.
  */
 final class OwnInput {
     /** Takes the next queued event into {@code into}; false once the queue is empty. */
@@ -23,15 +23,13 @@ final class OwnInput {
 
     private final Source source;
     private final Supplier<InputDevice> device;
-    private final BooleanSupplier stepping;
-    private final IntSupplier tick;
+    private final BooleanSupplier guarded;
     private final Consumer<String> log;
 
-    OwnInput(Source source, Supplier<InputDevice> device, BooleanSupplier stepping, IntSupplier tick, Consumer<String> log) {
+    OwnInput(Source source, Supplier<InputDevice> device, BooleanSupplier guarded, Consumer<String> log) {
         this.source = source;
         this.device = device;
-        this.stepping = stepping;
-        this.tick = tick;
+        this.guarded = guarded;
         this.log = log;
     }
 
@@ -45,8 +43,8 @@ final class OwnInput {
                 hands.handled(event);
                 return true;
             }
-            if (!stepping.getAsBoolean()) return true;
-            log.accept("dropped " + kind + " the playtest did not send, at tick " + tick.getAsInt());
+            if (!guarded.getAsBoolean()) return true;
+            log.accept("dropped " + kind + " the playtest did not send");
         }
         device.get().pollEnded();
         return false;

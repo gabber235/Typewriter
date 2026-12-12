@@ -1,9 +1,8 @@
-// The framework's Paper plugin: the step policy, the chat probe and Paper's side of the wire. It
+// The framework's Paper plugin: the probes, the wipe and Paper's side of the wire. It
 // compiles against the patched server's own jars, so server internals are plain Java calls. Its
 // rules with many cases have Kotlin unit tests, which need nothing from Paper.
 plugins {
     id("com.typewritermc.basic-conventions")
-    `java-test-fixtures`
 }
 
 // The patched server's jars are Java 25.
@@ -16,7 +15,6 @@ val patchedPaper = configurations.resolvable("patchedPaperPath") { extendsFrom(p
 
 dependencies {
     "patchedPaper"(project(":playtest-paper", "patchedPaper"))
-    compileOnly(project(":playtest-agent"))
     compileOnly(
         files(
             patchedPaper.flatMap { it.elements }.map { folders ->

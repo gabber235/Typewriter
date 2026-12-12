@@ -30,7 +30,7 @@ enum Command {
     /// Creates the stack's organization as its owner, then exits.
     Provision(provision::ProvisionArgs),
     /// Binds a host to the stack's organization and assigns it a Realm, then exits; with
-    /// `--as-engine`, binds each game Paper slot as the Realm's Paper engine and keeps running.
+    /// `--as-engine`, binds the game Paper as the Realm's Paper engine and keeps running.
     Bind(bind::BindArgs),
 }
 

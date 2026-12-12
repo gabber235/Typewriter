@@ -11,7 +11,7 @@ import com.typewritermc.services.libs.registrar.ServiceIo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.plus
 
-/** The subject of everything the host's service does: no player's, so it holds no player's ticks. */
+/** The subject of everything the host's service does: no player's, so a drain names it as the service's own. */
 internal val REGISTRAR = WorkSubject("service", "registrar")
 
 /**

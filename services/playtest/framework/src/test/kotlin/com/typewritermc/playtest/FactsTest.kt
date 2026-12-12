@@ -149,7 +149,7 @@ val FactsTest by testSuite {
         fun drawing(
             hurt: Boolean,
             name: String?,
-        ) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), hurt, name, null)))
+        ) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), hurt, name)))
 
         entity(pig).hurt().shownIn(drawing(hurt = true, name = null), before) shouldBe true
         entity(pig).hurt().shownIn(drawing(hurt = false, name = null), before) shouldBe false
@@ -159,62 +159,17 @@ val FactsTest by testSuite {
 
     test("an entity the frame does not draw shows nothing") {
         val pig = EntityRef(UUID(0, 7), "minecraft:pig")
-        val other = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 8), true, "Oink", null)))
+        val other = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 8), true, "Oink")))
 
         entity(pig).hurt().shownIn(other, before) shouldBe false
         entity(pig).named("Oink").shownIn(other, before) shouldBe false
         entity(pig).drawn().shownIn(other, before) shouldBe false
-        entity(pig).visible().shownIn(other, before) shouldBe false
     }
 
-    test("an entity the frame draws is drawn however few of its pixels show") {
+    test("an entity the frame draws is drawn, whatever it shows") {
         val zombie = EntityRef(UUID(0, 7), "minecraft:zombie")
 
-        fun owning(share: Double?) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null, share)))
-
-        entity(zombie).drawn().shownIn(owning(0.0), before) shouldBe true
-        entity(zombie).drawn().shownIn(owning(null), before) shouldBe true
-    }
-
-    test("an entity is visible once it owns the share of the frame 30 pixels of 854x480 are, on any frame size") {
-        val zombie = EntityRef(UUID(0, 7), "minecraft:zombie")
-
-        fun owning(share: Double?) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null, share)))
-
-        entity(zombie).visible().shownIn(owning(30.0 / (854 * 480)), before) shouldBe true
-        entity(zombie).visible().shownIn(owning(29.0 / (854 * 480)), before) shouldBe false
-        entity(zombie).visible().shownIn(owning(120.0 / (1708 * 960)), before) shouldBe true
-        entity(zombie).visible().shownIn(owning(119.0 / (1708 * 960)), before) shouldBe false
-        entity(zombie).visible().shownIn(owning(0.0), before) shouldBe false
-    }
-
-    test("an entity is visible once it owns the share of the frame the check asks") {
-        val zombie = EntityRef(UUID(0, 7), "minecraft:zombie")
-
-        fun owning(share: Double?) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null, share)))
-
-        entity(zombie).visible(share = 0.05).shownIn(owning(0.06), before) shouldBe true
-        entity(zombie).visible(share = 0.05).shownIn(owning(0.04), before) shouldBe false
-    }
-
-    test("an entity whose pixels were not counted is not visible") {
-        val zombie = EntityRef(UUID(0, 7), "minecraft:zombie")
-
-        val unmeasured = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null, null)))
-
-        entity(zombie).visible().shownIn(unmeasured, before) shouldBe false
-    }
-
-    test("a report names the share of the frame an entity owned, or that the frame did not draw it") {
-        val zombie = EntityRef(UUID(0, 7), "minecraft:zombie")
-
-        fun owning(share: Double?) = perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null, share)))
-
-        entity(zombie).visible().observed(owning(0.0)) shouldBe "entity zombie drawn, owning 0% of the frame"
-        entity(zombie).visible().observed(owning(0.0000732)) shouldBe "entity zombie drawn, owning 0.00732% of the frame"
-        entity(zombie).visible().observed(owning(0.1234567)) shouldBe "entity zombie drawn, owning 12.3% of the frame"
-        entity(zombie).visible(share = 0.05).description shouldBe "entity zombie visible, owning at least 5% of the frame"
-        entity(zombie).visible().observed(perception(104)) shouldBe "entity zombie not drawn"
+        entity(zombie).drawn().shownIn(perception(104).copy(entities = listOf(drawnEntity(UUID(0, 7), false, null))), before) shouldBe true
     }
 
     test("any chat is a line that arrived after the stimulus, drawn or not, and is named by that line") {

@@ -3,7 +3,7 @@
   "id": "playtest",
   "version": "0",
   "name": "Playtest",
-  "description": "The game verification framework's client: steps with Paper and perceives every tick without drawing.",
+  "description": "The game verification framework's client: draws every frame, at most 20 a second, and sends the game pool what the player perceives.",
   "environment": "client",
   "entrypoints": { "client": ["com.typewritermc.playtest.client.PlaytestClient"] },
   "mixins": ["playtest.mixins.json"],

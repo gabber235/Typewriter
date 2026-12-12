@@ -1,8 +1,9 @@
 package com.typewritermc.playtest
 
 /**
- * A `within` window ended with a check that never held. [report] names each missed check, the window's
- * last tick and what the player perceived then; [at] is the requirement line that opened the window.
+ * An `eventually` window ran out of time with a check that never held, or a never check broke it.
+ * [report] names each missed check and what the player last saw; [at] is the requirement line that
+ * opened the window.
  */
 class WindowMissed internal constructor(
     val report: String,

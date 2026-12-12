@@ -21,10 +21,10 @@ internal class PartLaunch(
  */
 internal object Launches {
     /**
-     * The shared Paper in [folder]. It starts the patched server on its class path directly, as
+     * The Paper in [folder]. It starts the patched server on its class path directly, as
      * Paperclip would after its patch check.
      */
-    fun sharedPaper(
+    fun paper(
         launch: PartLaunch,
         folder: PaperFolder,
         server: PaperServer,
@@ -32,8 +32,7 @@ internal object Launches {
         val (settings, poolPort) = launch.settings to launch.poolPort
         return buildList {
             add(settings.launched.java.toString())
-            add(PartLimit.SHARED_PAPER.heapFlag())
-            add("-javaagent:${settings.launched.agentJar}")
+            add(PartLimit.PAPER.heapFlag())
             add("-Dplaytest.pool.port=$poolPort")
             add("-Dplaytest.paper.name=${folder.name}")
             add("-cp")

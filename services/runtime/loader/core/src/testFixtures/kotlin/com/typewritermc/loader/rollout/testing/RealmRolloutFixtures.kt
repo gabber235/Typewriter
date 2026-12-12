@@ -209,14 +209,7 @@ class RealmHost internal constructor(
                 runtimes += runtime
                 LoadedHostedRuntime(runtime, URLClassLoader(emptyArray<URL>()))
             }
-        val listener =
-            object : ParticipantListener {
-                override fun changed(status: ParticipantStatus) {
-                    if (current == process) observed(status)
-                }
-
-                override fun activated(projection: ProjectionReference) = Unit
-            }
+        val listener = ParticipantListener { status -> if (current == process) observed(status) }
         return HostRolloutParticipant(
             place,
             ProjectionStager(place, hosted.perRuntime(inFlight), projections, artifacts, stager),

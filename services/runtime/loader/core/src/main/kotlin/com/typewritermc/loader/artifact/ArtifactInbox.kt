@@ -114,7 +114,7 @@ class ArtifactInboxReconciler(
         ) { span ->
             val initial = scan()
             if (initial.isNotEmpty()) {
-                // Waits for the inbox files to stop changing before importing them: no tick caused the wait.
+                // Waits for the inbox files to stop changing before importing them: no player's work waits on it.
                 @Suppress("ForbiddenMethodCall/loaderWaits")
                 delay(stableDuration)
             }

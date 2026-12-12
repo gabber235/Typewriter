@@ -3,10 +3,8 @@ package com.typewritermc.engine.paper
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.identity.OnlineSessions
-import com.typewritermc.identity.PrincipalId
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
+import com.typewritermc.identity.minecraftSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,17 +57,13 @@ class SessionListener(
     fun onQuit(event: PlayerQuitEvent) = online.update { it - event.player.session }
 }
 
-/**
- * A player's session: its protagonist is the Minecraft principal of its UUID, and a player has one session at a time,
- * named by its UUID, so a rejoin continues it.
- */
 private val Player.session: Session
-    get() = Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uniqueId.toString())), SessionId(uniqueId.toString()))
+    get() = minecraftSession(uniqueId)
 
 /** Runs [block] on the server's main thread and returns its result. */
 private suspend fun <T> Plugin.onMainThread(block: () -> T): T {
     if (server.isPrimaryThread) return block()
-    // The main thread delivers it: the block runs in a tick, so the wait is parked on the tick, not work.
+    // The main thread delivers it: the block runs on the next tick, so the wait is not work.
     @Suppress("ForbiddenMethodCall/engineWaits")
     return suspendCancellableCoroutine { continuation ->
         val task = server.scheduler.runTask(this, Runnable { continuation.resumeWith(runCatching(block)) })

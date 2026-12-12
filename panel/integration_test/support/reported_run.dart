@@ -46,13 +46,8 @@ final class ReportedRun {
             folder: "",
             steps: const [],
             taps: const [],
-            paceMillis: 0,
-            windows: const [],
           ),
         ],
-        touched: false,
-        paced: const [],
-        pacing: results.Pacing.gates,
         // The panel runner concludes nothing: xtask judges its cases by their attempts.
         conclusion: null,
       ),
@@ -87,13 +82,8 @@ final class ReportedRun {
           folder: "",
           steps: steps,
           taps: taps,
-          paceMillis: 0,
-          windows: const [],
         ),
       ],
-      touched: false,
-      paced: const [],
-      pacing: results.Pacing.gates,
       // The panel runner concludes nothing: xtask judges its cases by their attempts.
       conclusion: null,
     );
@@ -128,13 +118,8 @@ final class ReportedRun {
           folder: attempt.folder,
           steps: attempt.steps,
           taps: attempt.taps,
-          paceMillis: attempt.paceMillis,
-          windows: attempt.windows,
         ),
       ],
-      touched: reported.touched,
-      paced: reported.paced,
-      pacing: reported.pacing,
       conclusion: reported.conclusion,
     );
   }

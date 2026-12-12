@@ -28,7 +28,7 @@ refactor that keeps the outcome.
 | Realm     | authoring, commit and publication rules on a real Realm                                 | `setup(...)` with `withSetup`                                                                                                           |
 | Widget    | panel behaviour: keyboard, overlays, unsaved work, offline states                       | `pumpPanel(traits)` from testkit                                                                                                        |
 | Scenario  | a user journey through panel, backend and Realm; failures through faults                | the `Panel` driver in integration_test                                                                                                  |
-| Game      | what a player perceives in a real Minecraft client: chat, text, blocks, entities, input | `requirement(...)` in a module's `src/gameTest`, real clients on a stepped Paper; `cargo xtask e2e game` and `cargo xtask e2e playtest` |
+| Game      | what a player perceives in a real Minecraft client: chat, text, blocks, entities, input | `requirement(...)` in a module's `src/gameTest`, real clients on a Paper in normal time; `cargo xtask e2e game` and `cargo xtask e2e playtest` |
 | Harness   | CI runs the right checks, stacks clean up, uploads leak no secret                       | tests beside the xtask module                                                                                                           |
 | Scale     | a realm gate at full size; never in `:realm:test`                                       | the seeded realm measurement, run by `cargo xtask check realm-scale`                                                                    |
 
@@ -90,20 +90,22 @@ expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
   the module's `src/gameTest`, inside `val X by testSuite(compartment = { GameCompartment }) { }`.
 - When it needs several players or a failure case, set `players = n` and
   `demonstrates = Demonstrates.FAILURE` or `EDGE_CASE`.
-- Every body makes a positive check, or it fails as refused: a `within(n.ticks) { player sees ... }`
-  that holds, the framework test kit's `holds`/`lacks` state check, or `shouldThrow<WindowMissed>` (also `WorkHung`, `ClientLost`) for a framework outcome the requirement expects. A read after one check held is not
-  caught, so assert every read.
+- Paper and the clients run in normal time. Every body makes a positive check, or it fails as
+  refused: an `eventually(5.seconds) { player sees ... }` that holds, or `shouldThrow<WindowMissed>`
+  (also `ClientLost`) for a framework outcome the requirement expects. A read after one check held is
+  not caught, so assert every read.
 - Set up the scene with `probe.*` and drive the player with its input (`typeInChat`, `press`,
-  `click`, `aimAt`, `walkTo`); the window counts from the last of them.
+  `click`, `hold`, `aimAt`, `walkTo`); each is a stimulus. A window counts only the records each
+  client sent after the latest stimulus, so check right after the stimulus that causes the change.
+  Input durations (`20.ticks`) are client ticks; the window's timeout is wall clock, and a timed out
+  window names each missed check and what the player last saw.
 - When a player must leave and come back to the same Paper, call `player.quit()` and
   `player.rejoin()`; while it is away, check only the players still on Paper (`stayer sees
-  unlisted(leaver)`), since a window, input or frame of the away player is refused.
+  unlisted(leaver)`), since a window or input of the away player is refused.
 - When something must not happen, add a broad `player.never sees anyChat()` beside a positive check
-  in the same window; a window of only `never` checks is refused.
-- When someone debugging should see how a scene looks, call `player.capture("name")` after the
-  window that checks what the scene claims: the frame goes into the attempt's results folder. A
-  screenshot never decides pass or fail, so a capture is no positive check, and a scene no existing
-  check proves gets no capture requirement.
+  in the same window; once the positive checks hold, it is judged up to the record answering a marker
+  Paper sends that player then, so whatever Paper sent it before still counts. A window of only
+  `never` checks is refused.
 - When a plugin keeps state per player, it resets that state on `PlayerWipeEvent`; a leak shows up as
   an unrelated requirement failing.
 - When the thing to prove is a harness flag or launch setting (a heap cap, a JVM option), write a unit

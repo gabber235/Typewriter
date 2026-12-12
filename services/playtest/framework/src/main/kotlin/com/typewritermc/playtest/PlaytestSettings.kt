@@ -14,8 +14,6 @@ internal data class PlaytestSettings(
     val logs: Path,
     /** One run of every gameTest task of a build; cases of one run land in one run file. */
     val run: String,
-    /** Where the pool writes the run's `TestRun`; each attempt's evidence lies in a folder beside it. */
-    val testRun: Path,
 ) {
     val poolLog: Path get() = logs.resolve("pool.log")
 
@@ -29,7 +27,6 @@ internal data class PlaytestSettings(
                 poolDir = Path(required("poolDir")),
                 logs = Path(required("logs")),
                 run = required("run"),
-                testRun = Path(required("testRun")),
             )
         }
     }

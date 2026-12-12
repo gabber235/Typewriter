@@ -1,14 +1,11 @@
 package com.typewritermc.playtest.pool
 
 import build.skir.JsonFlavor
-import com.typewritermc.playtest.wire.paceMillis
-import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.Attempt
 import skirout.harness.v1.test_run.AttemptPolicy
 import skirout.harness.v1.test_run.Conclusion
 import skirout.harness.v1.test_run.LossCause
 import skirout.harness.v1.test_run.Outcome
-import skirout.harness.v1.test_run.Pacing
 import skirout.harness.v1.test_run.Part
 import skirout.harness.v1.test_run.PartEnd
 import skirout.harness.v1.test_run.PartKind
@@ -17,8 +14,6 @@ import skirout.harness.v1.test_run.Runner
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.test_run.TestCase
 import skirout.harness.v1.test_run.TestRun
-import skirout.harness.v1.test_run.WindowEnd
-import skirout.harness.v1.wire.AttemptKind
 import skirout.harness.v1.wire.Result
 import skirout.harness.v1.wire.Submit
 import java.nio.file.Files
@@ -28,13 +23,12 @@ import java.nio.file.StandardCopyOption
 /**
  * The attempts of [run], the one run the pool serves, written into its [file] under its [policy], naming
  * its [logs] folder relative to the file. Every attempt of one case, a requirement retried or repeated,
- * lands in that case, and a paced attempt among the case's paced attempts. The file also lists every part
+ * lands in that case. The file also lists every part
  * the game started and how it ended. It is written as the pool takes up the run, over whatever an
  * earlier run left, and again after every attempt and part loss the run records, so a pool that dies
  * leaves the attempts that ended. It reads as cut short until the pool ends the run; it names why the
  * game could not serve the run once it failed, also when that happened before any session joined, and
- * which part's loss stopped it, with the attempts that loss interrupted and the cases that never ran;
- * [stillOut] names, by case, the players hung work keeps out of the pool.
+ * which part's loss stopped it, with the attempts that loss interrupted and the cases that never ran.
  */
 internal class RunRecords(
     private val run: String,
@@ -42,7 +36,6 @@ internal class RunRecords(
     logs: Path,
     private val policy: AttemptPolicy,
     clock: () -> Long = System::currentTimeMillis,
-    private val stillOut: () -> Map<String, String> = { mapOf() },
 ) {
     private val clock = clock
     private val startedAtMillis = clock()
@@ -94,29 +87,22 @@ internal class RunRecords(
                 outcome = outcome,
                 span = null,
                 durationMillis = result.durationMillis,
-                artifacts = result.artifacts,
-                folder = result.folder,
+                artifacts = listOf(),
+                folder = "",
                 steps = (claimed + result.steps).sortedBy { it.atMillis },
                 taps = listOf(),
-                paceMillis = submit.kind.paceMillis,
-                windows = result.windows,
             ),
         )
         write()
     }
 
-    /**
-     * The case [testId] made its last attempt: whether the change [touched] it, what its [pacing] does,
-     * and what its session concluded of it, which readers take as its verdict.
-     */
+    /** The case [testId] made its last attempt: what its session concluded of it, which readers take as its verdict. */
     fun concluded(
         testId: String,
-        touched: Boolean,
-        pacing: Pacing,
         conclusion: Conclusion,
     ) {
         val case = cases[testId] ?: return
-        cases[testId] = case.copy(touched = touched, pacing = pacing, conclusion = conclusion)
+        cases[testId] = case.copy(conclusion = conclusion)
         write()
     }
 
@@ -138,7 +124,7 @@ internal class RunRecords(
     }
 
     /**
-     * The part [name] was lost for [cause], other than when an attempt asked for it. A part whose log was
+     * The part [name] was lost for [cause], before the run stopped it. A part whose log was
      * [kept] under another name, as a replaced client's, is listed under that name from now on.
      */
     fun lost(
@@ -212,11 +198,9 @@ internal class RunRecords(
         folder = "",
         steps = listOf(),
         taps = listOf(),
-        paceMillis = submit.kind.paceMillis,
-        windows = listOf(),
     )
 
-    /** [attempt] of [submit] joins its case: as one of its attempts, or as one of its paced runs. */
+    /** [attempt] of [submit] joins its case as its latest attempt. */
     private fun add(
         submit: Submit,
         attempt: Attempt,
@@ -228,27 +212,14 @@ internal class RunRecords(
                     requirement = submit.requirement,
                     demonstrates = submit.demonstrates,
                     attempts = listOf(),
-                    touched = false,
-                    paced = listOf(),
-                    pacing = Pacing.GATES,
                     // Until its session concludes it, readers judge the case by its attempts.
                     conclusion = null,
                 )
-        // A paced attempt runs after the case's attempts passed and is never one of them.
-        cases[submit.testId] =
-            if (submit.kind is AttemptKind.PacedWrapper) {
-                case.copy(paced = case.paced + attempt)
-            } else {
-                case.copy(
-                    attempts =
-                        case.attempts + attempt,
-                )
-            }
+        cases[submit.testId] = case.copy(attempts = case.attempts + attempt)
     }
 
     /** Writes the run as a `TestRun` into its file. */
     private fun write() {
-        val notes = stillOut()
         val testRun =
             TestRun(
                 runId = run,
@@ -256,7 +227,7 @@ internal class RunRecords(
                 commit = "",
                 startedAtMillis = startedAtMillis,
                 attemptPolicy = policy,
-                cases = cases.values.map { case -> notes[case.id]?.let { note -> case.noting(note) } ?: case },
+                cases = cases.values.toList(),
                 // `cargo xtask e2e game` names the commit. The logs folder is named from the start, so a run
                 // cut short, as a job that hit its time limit leaves it, still points at its pool log.
                 logs = logsFolder,
@@ -275,14 +246,4 @@ internal class RunRecords(
      */
     private val end: RunEnd
         get() = stop ?: failure?.let { RunEnd.CouldNotRunWrapper(it) } ?: if (finished) RunEnd.COMPLETED else RunEnd.CUT_SHORT
-
-    /** This case with [note] joined to each failure. */
-    private fun TestCase.noting(note: String): TestCase =
-        copy(
-            attempts =
-                attempts.map { attempt ->
-                    val failed = (attempt.outcome as? Outcome.FailedWrapper)?.value ?: return@map attempt
-                    attempt.copy(outcome = Outcome.createFailed(message = "${failed.message}\n$note", firstBroken = failed.firstBroken))
-                },
-        )
 }

@@ -12,9 +12,10 @@ import kotlin.io.path.relativeTo
 /**
  * What the build's game modules add to the Paper the pool boots: one folder per module, as its
  * `gamePaper { ... }` declares it. A folder holds [FILES], copied into Paper's folder at the same paths
- * (plugin jars under `plugins/`), and [ENV], the environment Paper starts with. The pool takes the union
- * of every module's additions, as every module shares the Paper; two modules that disagree on a file or a
- * variable fail before Paper starts.
+ * (plugin jars under `plugins/`), [ENV], the environment Paper starts with, and [AWAITS], the files Paper
+ * waits for before any player joins it. The pool takes the union of every module's additions, as every
+ * module shares the Paper; two modules that disagree on a file, a variable or an awaited file fail before
+ * Paper starts.
  *
  * A value may take a variable of [run], the environment the game suite runs in, as `${NAME}`: the build
  * writes the additions whatever runs around it, and Paper's boot fills them in, so a value only the
@@ -39,6 +40,12 @@ internal class PaperAdditions(
      */
     fun environment(): Map<String, String> = union(dirs.map { it.resolve(ENV) }).mapValues { (name, value) -> filledIn(name, value) }
 
+    /**
+     * What Paper awaits before any player joins it: every module's files by what each means, such as the file the
+     * stack writes once Typewriter's engine on this Paper is active, each `${NAME}` filled in from [run].
+     */
+    fun awaited(): Map<String, Path> = union(dirs.map { it.resolve(AWAITS) }).mapValues { (name, value) -> Path.of(filledIn(name, value)) }
+
     private fun filledIn(
         name: String,
         value: String,
@@ -46,11 +53,11 @@ internal class PaperAdditions(
         RUN_VARIABLE.replace(value) { reference ->
             val variable = reference.groupValues[1]
             checkNotNull(run[variable]) {
-                "Paper's environment variable $name takes $variable from the environment the game suite runs in, which does not set it"
+                "Paper's $name takes $variable from the environment the game suite runs in, which does not set it"
             }
         }
 
-    /** Every variable the properties [files] set; a name two files set to different values fails naming both. */
+    /** Every name the properties [files] set; a name two files set to different values fails naming both. */
     private fun union(files: List<Path>): Map<String, String> {
         val set = mutableMapOf<String, Pair<String, Path>>()
         files.filter { it.exists() }.forEach { file ->
@@ -59,7 +66,7 @@ internal class PaperAdditions(
                 val value = properties.getProperty(name)
                 val earlier = set.putIfAbsent(name, value to file)
                 check(earlier == null || earlier.first == value) {
-                    "Paper's environment variable $name is set to \"${earlier!!.first}\" by ${earlier.second} and to \"$value\" by $file"
+                    "Paper's $name is set to \"${earlier!!.first}\" by ${earlier.second} and to \"$value\" by $file"
                 }
             }
         }
@@ -87,6 +94,9 @@ internal class PaperAdditions(
 
         /** The properties file of an addition that names Paper's environment. */
         const val ENV = "env.properties"
+
+        /** The properties file of an addition that names the files Paper awaits, by what each means. */
+        const val AWAITS = "awaits.properties"
 
         /** A variable of the run's environment in a value, as `gamePaper.fromRun` writes it. */
         private val RUN_VARIABLE = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]*)}""")

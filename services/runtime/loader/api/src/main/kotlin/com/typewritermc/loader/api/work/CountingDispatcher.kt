@@ -27,6 +27,7 @@ private class CountingDispatcher(
         block: Runnable,
     ) {
         val item = work.begin(context[CoroutineName]?.let { "$task ${it.name}" } ?: task, context[WorkSubjects]?.subjects)
+        var dispatched = false
         try {
             dispatcher.dispatch(
                 context,
@@ -38,12 +39,10 @@ private class CountingDispatcher(
                     }
                 },
             )
-        } catch (
-            // Whatever refuses the task ends its item with that cause, and the caller still sees it.
-            @Suppress("TooGenericExceptionCaught") refused: Throwable,
-        ) {
-            item.failed(refused)
-            throw refused
+            dispatched = true
+        } finally {
+            // Whatever refuses the task ends its item, and the caller still sees why.
+            if (!dispatched) item.end()
         }
     }
 

@@ -90,7 +90,8 @@ slices:
       - the remaining playtest suites and xtask tests stay green
       - GAME-1, so the product game suite keeps one check (a player on the Paper running
         Typewriter against the stack breaks a block and sees it go)
-    status: building
+    status: done
+    evidence: [PR 600 merged, CI run 48955206110 (game 1 requirement passed, playtest passed)]
   - id: pr2-normal-time
     tests:
       - eventually passes the moment a check holds and fails after its wall clock timeout
@@ -106,6 +107,17 @@ slices:
       hold), PartEnd and RunRecords.lost wording from the restart kill, one production function
       naming a Minecraft player's session (SessionListener, SessionHarness and PaperFakes each
       repeat it), and the design record docs/design/game-verification/README.md.
-    status: todo
+    status: building
+    notes: >-
+      Readiness waits on the backend topology reporting the game Paper's engine Active, written to
+      a file by the stack binder. The in flight work count, drain, gauge and WorkSubjects stay as
+      production (drains name stalled work); only the observers the harness read went. Reclaim stays
+      for the two body wipe checks and Routes for several test JVMs sharing one pool. Clients draw
+      every frame, capped at 20 frames a second, since perceiving without drawing was tied to
+      stepping. Review round 1 found anchors and cross player never checks unordered with the game
+      connection; fixed by a marker Paper sends in order on the game connection, answered by the
+      client's next record (anchors before each stimulus, and never players judged up to theirs).
 
-next: Build PR 1 through a build agent; then PR 2.
+next: >-
+  Push PR 2 ready and let CI prove the smoke set and the playtest suite, then merge. Game runs prove it in CI only: the local sandbox stops Xvfb from
+  creating its socket.

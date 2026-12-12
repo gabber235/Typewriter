@@ -1,8 +1,10 @@
 package com.typewritermc.playtest.pool
 
+import skirout.harness.v1.test_run.LossCause
+
 /**
- * A player its attempt sent away from Paper as a person quits, from its quit until its client steps with
- * Paper again. It stays on the attempt's lease and is no lost client meanwhile.
+ * A player its attempt sent away from Paper as a person quits, from its quit until its client is ready
+ * on Paper again. It stays on the attempt's lease and is no lost client meanwhile.
  */
 internal sealed interface Away {
     /**
@@ -31,14 +33,20 @@ internal sealed interface Away {
         /** Paper saw it leave after its attempt ended: it comes back to Paper. */
         data object ComeBack : Left
 
-        /** It left Paper on no quit of its attempt: its client is lost. */
-        data object Lost : Left
+        /** It left Paper on no quit of its attempt: its client is lost for [cause]. */
+        data class Lost(
+            val cause: LossCause,
+        ) : Left
     }
-
-    /** What Paper seeing the player leave means. */
-    fun left(): Left =
-        when (this) {
-            is Leaving -> request?.let { Left.QuitDone(it) } ?: Left.ComeBack
-            else -> Left.Lost
-        }
 }
+
+/**
+ * What Paper seeing a player leave for [reason] means, for a player its attempt sent away as this says,
+ * or, when null, one that plays as usual. A leave on no quit loses the client: Paper sees a crashed
+ * client's connection drop, and times out a frozen one that answers none of its keep alives.
+ */
+internal fun Away?.left(reason: String): Away.Left =
+    when (this) {
+        is Away.Leaving -> request?.let { Away.Left.QuitDone(it) } ?: Away.Left.ComeBack
+        else -> Away.Left.Lost(LossCause.LeftPaperWrapper(reason.lowercase()))
+    }

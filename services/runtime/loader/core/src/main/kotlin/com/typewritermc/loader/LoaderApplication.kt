@@ -3,7 +3,6 @@ package com.typewritermc.loader
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactRequirement
 import com.typewritermc.imprint.VersionConstraint
-import com.typewritermc.loader.api.HostRollouts
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.deployment.PrimaryEngineTarget
@@ -41,10 +40,9 @@ internal class ArtifactLoaderBootstrap(
     override suspend fun start(
         entrypoint: HostEntrypoint,
         workDirectory: Path,
-        work: InFlightWork,
-        rollouts: HostRollouts,
         scope: CoroutineScope,
     ): RunningHost {
+        val work = InFlightWork()
         val hostWork = HostWork(work, settings.workDrain())
         // The registrar runs as the host's own work for its own subject; the host counts its own tasks itself.
         val service = serviceFactory.create(workDirectory, hostWork.serviceScope(scope), hostWork)
@@ -60,7 +58,6 @@ internal class ArtifactLoaderBootstrap(
                 service,
                 assignments(entrypoint, service, work),
                 hostWork,
-                rollouts,
                 scope,
             )
         try {

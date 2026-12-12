@@ -88,7 +88,7 @@ internal enum class InputPath(
 }
 
 /**
- * The game the pool runs: one stepped Paper and a client per player (on Linux each with a virtual display
+ * The game the pool runs: one Paper and a client per player (on Linux each with a virtual display
  * of its own), each in a fresh folder of the pool folder, on free loopback ports, and each logging into the
  * run's logs folder as `<part>.log`. [Pool] hears from all of them over the wire once they are up.
  */
@@ -156,7 +156,7 @@ internal class Game private constructor(
                 Part.launch(
                     "Paper",
                     PartCommand(
-                        Launches.sharedPaper(launch, paper, PaperServer.of(settings.launched.paperDir)),
+                        Launches.paper(launch, paper, PaperServer.of(settings.launched.paperDir)),
                         paper.dir,
                         settings.paperAdditions.environment(),
                     ),
@@ -253,7 +253,7 @@ internal class Game private constructor(
             return Part.launch("Client $player", PartCommand(command, dir, environment), logOf(settings, "client-$player"), player)
         }
 
-        // An empty world over one bedrock layer: a player waits on the ground while probes step Paper. Paper
+        // An empty world over one bedrock layer, where a player stands on the ground until a claim moves it. Paper
         // sends chunks only as far as the clients draw them.
         private fun serverProperties(port: Int) =
             listOf(

@@ -266,7 +266,7 @@ Chosen 2026-11-03 with the [tick pipeline](events-and-handlers.md#tick-pipeline)
 - **`ensure()`.** Kotlin code that needs the committed result writes `AddCoins(protagonist, 5).ensure()` instead of `AddCoins(protagonist, 5).attempt()`, and the chain waits for the realm's answer.
 - **Batching.** An engine keeps one commit in flight; what arrives meanwhile shares the next commit. Each write has a per engine id, so a retry applies once.
 - **The answer.** The committed value replaces the local one. What a player saw can briefly differ when another engine wrote the same key. The stored result stays correct.
-- **Busy per subject.** An engine can tell, per protagonist, whether a transaction of that protagonist or of a group it belongs to is still pending at the realm. Game verification waits on it before it judges a requirement ([events-and-handlers.md](events-and-handlers.md#busy-per-subject)); a future `Due` is not pending.
+- **In flight per subject.** An engine can tell, per protagonist, whether a transaction of that protagonist or of a group it belongs to is still pending at the realm, so a drain names whose writes stalled ([events-and-handlers.md](events-and-handlers.md#in-flight-work)); a future `Due` is not pending.
 - **Count before ack (decided 2026-11-24).** Across processes the receiver counts a transaction as in flight before it acknowledges it, and the sender counts it until the acknowledgement arrives, so no moment exists where neither side counts it. It is the cross process form of the engine's rule that a task counts from its dispatch.
 
 Accepted costs for writes without a guard: when an engine crashes, a player may have seen the result of a write that never reached the realm. The window is about one realm round trip. While the realm is down, these chains keep running and their writes wait; guarded chains wait too. A limit on waiting writes during a long outage is open for the plan.
@@ -469,7 +469,7 @@ The realm is the clock. One core source per `Due` type reads the earliest `at` a
 
 Firing is an ordinary write, so `Removed<D>` or `Changed<D>` also fire. `Elapsed<D>` is what tells firing apart from cancelling.
 
-The realm reads `now` from a clock it is given, and a test can advance that clock (decided 2026-11-06 for [game verification](game-verification/README.md#obligations-on-typewriter)). The engine's clock is given to it the same way ([interactions.md](interactions.md#steps)). A requirement that waits on a timer advances the realm clock past `at` instead of waiting, and a future `Due` never counts as busy work for its subject ([Who waits for a commit](#who-waits-for-a-commit)).
+The realm reads `now` from a clock it is given, and a test can advance that clock (decided 2026-11-06 for [game verification](game-verification/README.md#obligations-on-typewriter)). The engine's clock is given to it the same way ([interactions.md](interactions.md#steps)). A test that waits on a timer advances the realm clock past `at` instead of waiting, and a future `Due` never counts as in flight work for its subject ([Who waits for a commit](#who-waits-for-a-commit)).
 
 Handlers on `Elapsed<D>` are stored only (decided 2026-11-04). The realm reaches engines only through stored commits, no events are queued for offline protagonists, and an event without an origin is best effort ([live-data.md](live-data.md#routing)), so a live effect at a time goes through owed state:
 
