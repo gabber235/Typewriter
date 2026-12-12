@@ -1,7 +1,7 @@
 //! `cargo xtask evidence stage`: the one public projection of a results folder. Actions artifacts
 //! of this public repository are downloadable, so the full tier uploads only what this writes to
 //! [`PUBLIC`]: each `TestRun` with only its published artifacts ([`ArtifactKind::published`]: clips
-//! and the frames an attempt captured, whatever its outcome), their files with a clip's preview,
+//! and screenshots the run names, whatever its outcome), their files with a clip's preview,
 //! and the pool and Paper logs of a game run that did not pass ([`results::public_log`]). Nothing
 //! is written while any public text holds a known secret or any run lists a file missing on disk.
 
