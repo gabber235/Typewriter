@@ -26,9 +26,6 @@ pub enum EvidenceCommand {
         /// The evidence folder: the `TestRun`, the recording and the clips.
         #[arg(long)]
         out: PathBuf,
-        /// Provides the display without recording it (the Minecraft client records itself).
-        #[arg(long)]
-        display_only: bool,
         /// A program to run on the display next to the command, for example
         /// `--with "chromedriver --port=4444"`.
         #[arg(long = "with")]
@@ -45,17 +42,14 @@ pub fn run(ctx: &Context, command: EvidenceCommand) -> Result<()> {
     match command {
         EvidenceCommand::Record {
             out,
-            display_only,
             companions,
             command,
         } => {
-            let recorded = companions.iter().fold(
-                Recorded {
-                    video: !display_only,
-                    ..Recorded::video(command)
-                },
-                |recorded, line| recorded.with(line.split_whitespace().map(String::from).collect()),
-            );
+            let recorded = companions
+                .iter()
+                .fold(Recorded::video(command), |recorded, line| {
+                    recorded.with(line.split_whitespace().map(String::from).collect())
+                });
             let run = record::record(ctx, &ctx.root.join(out), recorded)?;
             println!("recorded {} cases", run.cases.len());
             Ok(())

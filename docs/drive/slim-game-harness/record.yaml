@@ -22,7 +22,14 @@ pieces:
     open: >-
       One Paper and three clients started once, checks run one after another; what the pool,
       claims and Gradle gameTest task become.
-    tries: []
+    tries:
+      - id: one-attempt-queue
+        what: >-
+          The pool runs one attempt at a time from a single queue: no queued, running and parked
+          submissions, no grouped claims, requeue, park, per session turns, starvation guard or per
+          session id rewriting, no sideBySide, Reclaim or queue.together.
+        taught: Raised by the PR 1 review (think bigger); the sequential topology no longer needs concurrent lending.
+        state: trying
   - id: ci-display
     status: figuring-out
     open: >-
@@ -81,12 +88,24 @@ slices:
     tests:
       - SessionListener test (join adds the session with its login instant, quit removes it)
       - the remaining playtest suites and xtask tests stay green
+      - GAME-1, so the product game suite keeps one check (a player on the Paper running
+        Typewriter against the stack breaks a block and sees it go)
     status: building
   - id: pr2-normal-time
     tests:
       - eventually passes the moment a check holds and fails after its wall clock timeout
       - a never check fails on anything the player saw from the input until the positive checks hold
       - the smoke set passes in normal time
+    scope: >-
+      Also: touched line selection (it now only picks paced reruns), leases and parallel
+      (side by side) attempts, the backend binder's several engine slots and its slot component
+      cases, the PaperRules interface and the "shared" naming, the client's other Paper join path and
+      Disconnected.port, xtask's unused Step enum,
+      the readiness hold that rides on HostRollouts.observe, replaced by a game boot that waits for
+      a production signal that Typewriter is up (GAME-1 is tied to Typewriter only through that
+      hold), PartEnd and RunRecords.lost wording from the restart kill, one production function
+      naming a Minecraft player's session (SessionListener, SessionHarness and PaperFakes each
+      repeat it), and the design record docs/design/game-verification/README.md.
     status: todo
 
 next: Build PR 1 through a build agent; then PR 2.

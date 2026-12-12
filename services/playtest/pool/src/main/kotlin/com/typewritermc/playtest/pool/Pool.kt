@@ -767,7 +767,8 @@ internal class Pool(
         val client = attempt.players.mapNotNull { clientOf(it.uuid) }.firstOrNull { it.away is Away.Joining } ?: return
         val joining = client.away as Away.Joining
         client.away = null
-        val answer = Answer.createRejoined(tick = message.tick, failure = message.failure?.let { "${shared.name} could not take it back: $it" })
+        val failure = message.failure?.let { "${shared.name} could not take it back: $it" }
+        val answer = Answer.createRejoined(tick = message.tick, failure = failure)
         attempt.session.send(Message.createReply(request = joining.request, answer = answer))
     }
 
@@ -1022,9 +1023,7 @@ internal class Pool(
     private fun toPlayers(next: Do.ToPlayers) {
         when (next) {
             Do.Connect -> clients.forEach(::connect)
-
             is Do.Free -> clientNamed(next.player)?.let(::free)
-
             is Do.Lose -> clientLost(next.player, next.cause, LossCause.DroppedWrapper(next.cause))
         }
     }

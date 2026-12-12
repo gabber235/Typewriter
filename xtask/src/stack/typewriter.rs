@@ -353,7 +353,6 @@ const CI_USERS: &str = "users.json";
 
 impl Service for CiClusterBackend {
     const ID: ServiceId = ServiceId("ci-cluster");
-    // A command that waits on the cluster; never measured.
     /// The organization and the Realm host start after it, as after the worktree's routes.
     fn provides(&self) -> &'static [Role] {
         &[BACKEND]
@@ -531,7 +530,6 @@ impl Service for BindRealmHost {
         out.values.extend([
             ("STACK_SERVICE".into(), field(&bound, "service")?),
             ("STACK_HOST".into(), field(&bound, "host")?),
-            ("STACK_REALM".into(), field(&bound, "realm")?),
         ]);
         Ok(())
     }
