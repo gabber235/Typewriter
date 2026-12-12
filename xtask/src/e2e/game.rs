@@ -1,12 +1,11 @@
 //! `cargo xtask e2e game` and `cargo xtask e2e playtest`: the game requirements against real
-//! Minecraft clients on a stepped Paper, which the game pool boots on this machine. The `game` suite
+//! Minecraft clients on a Paper, which the game pool boots on this machine. The `game` suite
 //! runs the product's requirements inside the stack, whose services their Papers' Typewriter talks
 //! to; the `playtest` suite runs the framework's own, whose Papers need no stack. Paper, the clients
 //! and the Gradle build that starts them all run here, so the whole run is one heavy build. A Gradle
 //! of its own builds the suite first and exits, so no compiler is alive while the suite runs. Every
 //! `gameTest` task of the suite runs at once, so their test JVMs share the one pool, which retries
-//! failed requirements on its warm clients, runs each touched requirement again at other paces, and
-//! writes the run file. That file is the gate: Gradle's exit only adds a failure the file cannot show.
+//! failed requirements on its warm clients and writes the run file. That file is the gate: Gradle's exit only adds a failure the file cannot show.
 
 use std::fs;
 use std::io::Write;
@@ -20,7 +19,6 @@ use super::{E2eArgs, take_turn};
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
 use crate::results::{self, Quarantine, TestRun};
-use crate::review::change::Change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::{self, typewriter};
 use crate::{CommandExt as _, Context, evidence, generate};
@@ -44,11 +42,6 @@ impl GameSuite {
     }
 }
 
-/// The paces, in milliseconds between ticks, a touched requirement whose attempts passed runs at
-/// once more each: 5 ms runs ticks as fast as clients follow, 50 ms is a real server's pace. Every
-/// window must hold at the same tick at each.
-const PACES: &str = "5,50";
-
 /// Runs the selected requirements of `suite` and reports the run the game pool wrote.
 pub(super) fn run(ctx: &Context, args: &E2eArgs, suite: GameSuite) -> Result<()> {
     // The suite compiles against the generated Skir types, and the pool writes its run with them.
@@ -56,12 +49,9 @@ pub(super) fn run(ctx: &Context, args: &E2eArgs, suite: GameSuite) -> Result<()>
     let shown = Path::new(evidence::RESULTS).join(suite.name());
     let quarantine = Quarantine::load(ctx)?;
     let evidence = ctx.root.join(&shown);
-    // A requirement the change touched runs again at other paces.
-    let touched = touched_lines(&Change::load(ctx, args.base.as_deref())?);
     let asked = Asked {
         args,
         suite,
-        touched: &touched,
         quarantine: &quarantine,
     };
     let ran = suite_run(ctx, &asked, &evidence)?;
@@ -102,12 +92,10 @@ fn report_run(ctx: &Context, ran: &Ran) -> Result<TestRun> {
 /// How long the stack lets the suite run, its build included; a suite without the stack gets as long.
 const GAME_BUDGET: Duration = Duration::from_secs(50 * 60);
 
-/// What a run of a game suite was asked for: the command line, the suite, the lines the change
-/// touched and the quarantine.
+/// What a run of a game suite was asked for: the command line, the suite and the quarantine.
 struct Asked<'a> {
     args: &'a E2eArgs,
     suite: GameSuite,
-    touched: &'a str,
     quarantine: &'a Quarantine,
 }
 
@@ -159,7 +147,6 @@ fn in_turn(
         Path::new(lock::HEAVY_LOCK),
         &format!("e2e {}", asked.suite.name()),
         evidence,
-        asked.touched,
     )?;
     // The run's pool writes this id into the run file, and its test JVMs connect only to a pool of
     // it, so a file or pool an earlier run left never passes for this one.
@@ -168,7 +155,6 @@ fn in_turn(
         suite: asked.suite,
         run_id: &run_id,
         file: &turn.file,
-        touched: &turn.touched,
         logs: &turn.logs,
     };
     Ok(Ran {
@@ -191,29 +177,24 @@ fn in_turn(
 }
 
 /// A game run's turn under the heavy lock, its results folder cleared of the last run's: where its
-/// run file goes, the folder of its logs and the file of lines the change touched.
+/// run file goes and the folder of its logs.
 struct Turn {
     _lock: HeavyLock,
     file: PathBuf,
     logs: PathBuf,
-    touched: PathBuf,
 }
 
 /// Takes the heavy lock at `lock` for `holder`, clears the last run's results in `evidence` and
-/// lays out this run's: a new folder for its logs and the `touched` lines. Whatever the run reads
-/// is written after the clear, so it never reads what the last run left.
-fn begin_turn(lock: &Path, holder: &str, evidence: &Path, touched: &str) -> Result<Turn> {
+/// lays out this run's: a new folder for its logs.
+fn begin_turn(lock: &Path, holder: &str, evidence: &Path) -> Result<Turn> {
     // The folders of the last runs' logs outlive the clear; `next_run_folder` keeps the newest.
     let held = take_turn(lock, holder, evidence, &[results::LOGS])?;
     fs::create_dir_all(evidence)?;
-    let file = evidence.join("touched.txt");
-    fs::write(&file, touched).with_context(|| format!("cannot write {}", file.display()))?;
     Ok(Turn {
         _lock: held,
         file: evidence.join("test_run.json"),
         // The pool, Paper and every client log into a folder of this run's own.
         logs: next_run_folder(&evidence.join(results::LOGS))?,
-        touched: file,
     })
 }
 
@@ -260,20 +241,18 @@ pub(crate) fn build_then_run(
     gradle(Step::Test, &run)
 }
 
-/// One Gradle run of a game suite as xtask plans it: the suite, its run id, where its run file and
-/// logs go, and the file of lines the change touched.
+/// One Gradle run of a game suite as xtask plans it: the suite, its run id, and where its run file
+/// and logs go.
 pub(crate) struct Planned<'a> {
     pub suite: GameSuite,
     pub run_id: &'a str,
     pub file: &'a Path,
-    pub touched: &'a Path,
     pub logs: &'a Path,
 }
 
 /// What Gradle runs: every `gameTest` task of the planned suite, writing the run file and its logs
-/// where `planned` says, with the file of lines the change touched. It takes the selection, the
-/// repeat count and the quarantined requirements, which the test JVMs need since they retry inside
-/// the run, and the paces a touched requirement runs at again.
+/// where `planned` says. It takes the selection, the repeat count and the quarantined requirements,
+/// which the test JVMs need since they retry inside the run.
 pub(crate) fn gradle_args(
     args: &E2eArgs,
     quarantine: &Quarantine,
@@ -287,7 +266,6 @@ pub(crate) fn gradle_args(
         format!("-Pplaytest.runId={}", planned.run_id),
         format!("-Pplaytest.testRun={}", planned.file.display()),
         format!("-Pplaytest.logs={}", planned.logs.display()),
-        format!("-Pplaytest.touched={}", planned.touched.display()),
     ];
     for selected in &args.only {
         gradle.push("--tests".to_owned());
@@ -296,7 +274,6 @@ pub(crate) fn gradle_args(
     if let Some(clients) = args.clients {
         gradle.push(format!("-Pplaytest.clients={clients}"));
     }
-    gradle.push(format!("-Pplaytest.paces={PACES}"));
     if args.repeat.get() > 1 {
         gradle.push(format!("-Pplaytest.repeat={}", args.repeat));
     }
@@ -305,30 +282,6 @@ pub(crate) fn gradle_args(
         gradle.push(format!("-Pplaytest.quarantine={}", held.join(",")));
     }
     gradle
-}
-
-/// The lines `change` added to services' Kotlin and Java sources, as the game requirements read
-/// them (`playtest.touched`): one source per line, named by its package path (`package/File.kt`),
-/// then its added lines, separated by spaces.
-pub(crate) fn touched_lines(change: &Change) -> String {
-    change
-        .files
-        .iter()
-        .filter(|file| file.path.starts_with("services") && !file.added.is_empty())
-        .filter(|file| {
-            file.path
-                .extension()
-                .is_some_and(|extension| extension == "kt" || extension == "java")
-        })
-        .filter_map(|file| {
-            let path = file.path.to_string_lossy();
-            let (_, source) = path
-                .split_once("/kotlin/")
-                .or_else(|| path.split_once("/java/"))?;
-            let lines: Vec<String> = file.added.iter().map(u32::to_string).collect();
-            Some(format!("{source} {}\n", lines.join(" ")))
-        })
-        .collect()
 }
 
 /// The testBalloon pattern that selects the test `selected` names: a test id (the requirement id
@@ -430,7 +383,7 @@ mod tests {
     use super::*;
     use crate::results::{AttemptPolicy, Outcome, RunEnd};
     use crate::test_support::{
-        TempRoot, changed, e2e_args as parsed, exited, failed, files_below, game_run,
+        TempRoot, e2e_args as parsed, exited, failed, files_below, game_run,
         gradle_selection as selection, quarantining, refusal,
     };
 
@@ -681,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn gradle_gets_the_suite_the_run_id_the_run_file_the_logs_folder_the_selection_the_repeat_the_quarantine_the_paces_and_the_clients()
+    fn gradle_gets_the_suite_the_run_id_the_run_file_the_logs_folder_the_selection_the_repeat_the_quarantine_and_the_clients()
      {
         let file = Path::new("/repo/.xtask/results/game/test_run.json");
         let args = parsed(&[
@@ -694,7 +647,6 @@ mod tests {
             "1",
         ])
         .unwrap();
-        let touched = Path::new("/repo/.xtask/results/game/touched.txt");
         let logs = Path::new("/repo/.xtask/results/game/logs/4");
         let verdict = |args: &E2eArgs, quarantine: &Quarantine| {
             gradle_args(
@@ -704,7 +656,6 @@ mod tests {
                     suite: GameSuite::Game,
                     run_id: "run-7",
                     file,
-                    touched,
                     logs,
                 },
             )
@@ -715,11 +666,9 @@ mod tests {
             "-Pplaytest.suite=game",
             "-Pplaytest.runId=run-7",
             "-Pplaytest.testRun=/repo/.xtask/results/game/test_run.json",
-            "-Pplaytest.touched=/repo/.xtask/results/game/touched.txt",
             "-Pplaytest.logs=/repo/.xtask/results/game/logs/4",
             "-Pplaytest.repeat=3",
             "-Pplaytest.quarantine=LEAK-1",
-            "-Pplaytest.paces=5,50",
             "-Pplaytest.clients=1",
         ] {
             assert!(
@@ -749,18 +698,6 @@ mod tests {
     }
 
     #[test]
-    fn the_touched_lines_count_from_the_base_the_run_names_or_else_the_nearest_one() {
-        assert_eq!(
-            parsed(&["game", "--base", "4e61bf097"])
-                .unwrap()
-                .base
-                .as_deref(),
-            Some("4e61bf097")
-        );
-        assert_eq!(parsed(&["game"]).unwrap().base, None);
-    }
-
-    #[test]
     fn a_game_run_clears_the_last_results_but_keeps_the_log_folders_of_earlier_runs() {
         let root = TempRoot::new();
         let (lock, evidence) = (root.path("heavy.lock"), root.path("results/game"));
@@ -782,20 +719,6 @@ mod tests {
             Vec::<String>::new(),
             "only the log folders survive"
         );
-    }
-
-    #[test]
-    fn a_game_run_reads_the_lines_this_change_touched_not_the_last_runs() {
-        let root = TempRoot::new();
-        let (lock, evidence) = (root.path("heavy.lock"), root.path("results/playtest"));
-        fs::create_dir_all(&evidence).unwrap();
-        fs::write(evidence.join("touched.txt"), "Old.kt 1\n").unwrap();
-
-        let turn = begin_turn(&lock, "e2e playtest", &evidence, "New.kt 7\n").unwrap();
-        let touched = turn.touched.clone();
-        drop(turn);
-
-        assert_eq!(fs::read_to_string(touched).unwrap(), "New.kt 7\n");
     }
 
     #[test]
@@ -855,34 +778,5 @@ mod tests {
         assert_eq!(steps, [Step::Build]);
         assert!(error.contains("building the game suite failed"), "{error}");
         assert!(error.contains("no requirement ran"), "{error}");
-    }
-
-    #[test]
-    fn touched_lines_name_each_changed_services_source_by_its_package_path_with_its_added_lines() {
-        let change = Change {
-            base: "0".repeat(40),
-            files: vec![
-                changed(
-                    "services/playtest/plugin/src/main/java/com/typewritermc/playtest/plugin/Probes.java",
-                    &[12, 40],
-                ),
-                changed(
-                    "services/playtest/framework/src/main/kotlin/com/typewritermc/playtest/Window.kt",
-                    &[3],
-                ),
-                changed("services/playtest/plugin/build.gradle.kts", &[5]),
-                changed("panel/lib/main.dart", &[1]),
-                changed(
-                    "services/playtest/plugin/src/main/java/com/typewritermc/playtest/plugin/Gone.java",
-                    &[],
-                ),
-            ],
-        };
-
-        assert_eq!(
-            touched_lines(&change),
-            "com/typewritermc/playtest/plugin/Probes.java 12 40\n\
-             com/typewritermc/playtest/Window.kt 3\n"
-        );
     }
 }

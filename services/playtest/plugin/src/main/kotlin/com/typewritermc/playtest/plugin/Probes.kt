@@ -36,12 +36,10 @@ import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.inventory.ItemStack
-import org.bukkit.plugin.Plugin
 import org.bukkit.util.Vector
 import skirout.harness.v1.wire.BlockPos
 import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
-import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.Watch
 import skirout.harness.v1.wire.WorldAction
 import java.util.UUID
@@ -60,11 +58,7 @@ private val WATCH: Identifier = Identifier.parse(Payload.WATCH_CHANNEL)
  * is that player's alone, and a claim takes it away again; what it places in the world stays in the
  * attempt's region, which no later attempt uses.
  */
-internal class Probes(
-    private val plugin: Plugin,
-    /** Leaves a mark of a kind of state on a player, for the framework's own test kit. */
-    private val mark: (Player, StateKind) -> Unit,
-) : Listener {
+internal class Probes : Listener {
     /** How a probe entity answers a player: the name tag it shows once hit or used. */
     private data class Reactions(
         val onHit: String?,
@@ -129,7 +123,7 @@ internal class Probes(
             }
         }
 
-    /** Arranges [player] itself: its game mode, place, inventory, marks, work and saved data; else what its client is shown. */
+    /** Arranges [player] itself: its game mode, place, inventory and saved data; else what its client is shown. */
     private fun run(
         player: Player,
         action: PlayerAction,
@@ -153,21 +147,6 @@ internal class Probes(
 
             is PlayerAction.SelectSlotWrapper -> {
                 selectSlot(player, action.value.slot)
-            }
-
-            is PlayerAction.MarkWrapper -> {
-                mark(player, action.value.kind)
-                null
-            }
-
-            is PlayerAction.WorkWrapper -> {
-                work(player, action.value)
-                null
-            }
-
-            is PlayerAction.FactLaterWrapper -> {
-                factLater(player, action.value)
-                null
             }
 
             PlayerAction.SAVE -> {
@@ -221,49 +200,6 @@ internal class Probes(
             known.forEach { packetEntities.remove(it) }
             player.updateCommands()
         }
-    }
-
-    /**
-     * Runs the work on Bukkit's async scheduler as a plugin would, counted for the player it names, or
-     * else for [player], from the moment it is handed over. An interrupt would cancel it before its chat
-     * line; nothing here interrupts it.
-     */
-    private fun work(
-        player: Player,
-        work: PlayerAction.Work,
-    ) {
-        Bukkit.getScheduler().runTaskAsynchronously(
-            plugin,
-            PlayerWork.task(setOf(work.countedFor?.let(UUID::fromString) ?: player.uniqueId), work.name) {
-                try {
-                    Thread.sleep(work.millis.toLong())
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return@task
-                }
-                player.sendMessage(Component.text(work.chat))
-            },
-        )
-    }
-
-    /**
-     * Sends the chat line and reports the fact on a thread of its own, uncounted, as a change outside
-     * Paper would: only an expected fact holds the ticks meanwhile. Bukkit's async scheduler would wait
-     * for a tick the expectation holds back.
-     */
-    private fun factLater(
-        player: Player,
-        later: PlayerAction.FactLater,
-    ) {
-        Thread
-            .ofPlatform()
-            .daemon()
-            .name("playtest-fact-later")
-            .start {
-                Thread.sleep(later.millis.toLong())
-                player.sendMessage(Component.text(later.chat))
-                PlayerWork.factHappened(later.fact)
-            }
     }
 
     private fun spawn(
@@ -416,7 +352,7 @@ private fun selectSlot(
 /**
  * Each of [players] watches what [action] puts in front of it. Paper sends the watch on the player's
  * own connection ahead of the packets that show the block or entity, so the client handles the watch
- * first and records them from the tick those packets arrive in.
+ * first and records them as those packets arrive.
  */
 private fun watch(
     players: List<Player>,

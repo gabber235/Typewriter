@@ -3,7 +3,6 @@ package com.typewritermc.playtest.pool
 import com.typewritermc.playtest.launch.PoolFile
 import com.typewritermc.playtest.pool.PaperRules.Do
 import com.typewritermc.playtest.wire.Wire
-import com.typewritermc.playtest.wire.paceMillis
 import skirout.harness.v1.test_run.LossCause
 import skirout.harness.v1.test_run.PartKind
 import skirout.harness.v1.test_run.Step
@@ -12,7 +11,6 @@ import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.ClientLoss
 import skirout.harness.v1.wire.Lease
 import skirout.harness.v1.wire.Message
-import skirout.harness.v1.wire.PaperAsk
 import skirout.harness.v1.wire.Player
 import skirout.harness.v1.wire.PlayerEvent
 import skirout.harness.v1.wire.Region
@@ -71,10 +69,9 @@ private const val BACKLOG = 16
 
 /**
  * The pool's single loop: every connection and process reports into one queue, and only this loop
- * touches the pool's state. It boots the game, hands each submitted attempt the players it claims once
- * they are free, wiped and in a region of its own, routes each attempt's messages, and stops once the
- * build ends its run. A lease that runs
- * out before its session sends the result ends the attempt, so a stuck session cannot keep players.
+ * touches the pool's state. It boots the game, runs the submitted attempts one at a time in the order
+ * they came, each on the pool's first players it claims, wiped and in a region of its own, routes the
+ * attempt's messages, and stops once the build ends its run.
  */
 internal class Pool(
     private val settings: PoolSettings,
@@ -119,8 +116,7 @@ internal class Pool(
 
     /**
      * One attempt from its claim to its result. Paper claims its players first, then each client resets,
-     * then the session gets the lease and the records the clients sent since their reset. Attempts run
-     * side by side, its [group], get their leases at the same moment, once every one of them reset.
+     * then the session gets the lease and the records the clients sent since their reset.
      */
     private class Attempt(
         val id: AttemptId,
@@ -136,117 +132,22 @@ internal class Pool(
         // The latest record each player perceived, as its player event.
         val fresh = mutableMapOf<String, Message>()
         var started = false
-        var group: List<Attempt> = listOf(this)
-
-        /** When its lease runs out, in wall clock milliseconds, once it holds one. */
-        var deadline: Long? = null
 
         /** Whether it holds the player named [name]. */
         fun holds(name: String) = players.any { it.name == name }
     }
 
     /**
-     * One attempt a session submitted, from its submit until it finishes, across every body it runs:
-     * waiting for its players, running an [Attempt] on them, or parked with them until nothing holds
-     * them out. It keeps the pool's steps for its run file. It ends one way: [finish].
+     * One attempt a session submitted, from its submit until it finishes, across every body it runs. It
+     * keeps the pool's steps for its run file.
      */
-    private inner class Submission(
+    private class Submission(
         val session: Peer,
         val submit: Submit,
-        state: State,
+        val count: Int,
     ) {
         val id = SubmissionId(submit.submission)
-        val key: Pair<Peer, SubmissionId> get() = session to id
         val timing = Timing(System.currentTimeMillis())
-
-        var state: State = state
-            private set
-
-        /** The players it waits for in line. */
-        val claim: Claim get() = Claim(submit.submission, submit.players, submit.kind.paceMillis)
-
-        val running: Attempt? get() = (state as? State.Running)?.attempt
-
-        /** It runs [attempt] from now on. */
-        fun run(attempt: Attempt) {
-            state = State.Running(attempt)
-        }
-
-        /**
-         * Its running attempt ends for [why] and it goes on with the same players: it waits with them until
-         * nothing holds them out, then claims them again for its next body.
-         */
-        fun park(why: String) {
-            val attempt = running ?: return
-            end(attempt, why)
-            timing.since = System.currentTimeMillis()
-            state = State.Parked(attempt.players)
-        }
-
-        /**
-         * Its running attempt, not leased yet, ends for [why]: its players serve the next claims, and it
-         * goes back in line on its own.
-         */
-        fun requeue(why: String) {
-            val attempt = running ?: return
-            end(attempt, why)
-            claims.release(attempt.players)
-            claims.submit(session, claim)
-            state = State.Queued(++nextTogether)
-            timing.since = System.currentTimeMillis()
-        }
-
-        /**
-         * It ended with [result], for [why]: the one way a submission ends. The run records it with the
-         * pool's steps, and the players it holds serve the next claims.
-         */
-        fun finish(
-            result: Result,
-            why: String,
-        ) {
-            runs.record(submit, result, timing.steps)
-            forget(why)
-        }
-
-        /** It is gone for [why], as when it finished or its session left: the players it holds serve the next claims. */
-        fun forget(why: String) {
-            submissions.remove(key)
-            when (val state = state) {
-                is State.Running -> {
-                    release(state.attempt, why)
-                }
-
-                is State.Parked -> {
-                    claims.release(state.players)
-                }
-
-                is State.Queued -> {}
-            }
-        }
-    }
-
-    /** Where a [Submission] is: waiting for its players, running an attempt on them, or parked with them between bodies. */
-    private sealed interface State {
-        /** Waiting for its players, with the submissions submitted [together] with it. */
-        data class Queued(
-            val together: Long,
-        ) : State
-
-        data class Running(
-            val attempt: Attempt,
-        ) : State
-
-        /** Between bodies, holding [players] until nothing holds them out. */
-        data class Parked(
-            val players: List<Player>,
-        ) : State
-    }
-
-    /** Work that hung on a player and still runs, keeping the player out of every claim, and the case whose attempt it hung in. */
-    private class HungWork(
-        val testId: String,
-    ) {
-        val works = mutableListOf<String>()
     }
 
     /**
@@ -271,7 +172,7 @@ internal class Pool(
         (1..settings.clients).map {
             Client(Player(name = "gv-$it", uuid = UUID.nameUUIDFromBytes("OfflinePlayer:gv-$it".toByteArray()).toString()))
         }
-    private val claims = Claims<Peer, Player>(clients.map { it.player })
+    private val claims = Claims(clients.map { it.player })
 
     /** Sessions the pool refused as they joined: what they still send is dropped until they leave. */
     private val refused = mutableSetOf<Peer>()
@@ -282,23 +183,20 @@ internal class Pool(
     /** Whether the build ended the run. */
     private var stopped = false
 
-    // Every submission that has not finished, in the order its session submitted it.
-    private val submissions = linkedMapOf<Pair<Peer, SubmissionId>, Submission>()
-    private val hung = mutableMapOf<String, HungWork>()
+    // The submissions waiting for their attempt, in the order their sessions submitted them.
+    private val queue = ArrayDeque<Submission>()
 
-    // The run's file is written as the pool takes up the run, naming the players hung work keeps out.
-    private val runs = RunRecords(settings.run.id, settings.run.file, settings.run.logs, settings.run.policy, stillOut = { stillOut() })
+    // The run's file is written as the pool takes up the run.
+    private val runs = RunRecords(settings.run.id, settings.run.file, settings.run.logs, settings.run.policy)
 
-    // The attempts that run now, by id, in the order they started.
-    private val attempts = linkedMapOf<Long, Attempt>()
+    // The one attempt that runs now, from its claim until it ends.
+    private var running: Attempt? = null
     private val requests = Routes<Peer, Long>()
-    private val barriers = Routes<Peer, Int>()
     private lateinit var game: Game
     private lateinit var shared: Server
     private var failure: String? = null
 
     private var nextAttempt = 0L
-    private var nextTogether = 0L
 
     // Every client was ready once: the game booted, and from then on the pool lends players.
     private var booted = false
@@ -333,11 +231,7 @@ internal class Pool(
         }
         bootLimit()
         try {
-            while (!stopped) {
-                next()?.let(::handle)
-                val now = System.currentTimeMillis()
-                attempts.values.filter { attempt -> attempt.deadline?.let { it <= now } == true }.forEach(::expire)
-            }
+            while (!stopped) handle(events.take())
             // The build's tests all ended, unless the build died: a session still connected leaves the run cut short.
             if (sessions.isEmpty()) runs.finished()
             server.close()
@@ -348,12 +242,6 @@ internal class Pool(
 
     /** The build ends the run: the pool stops once the events before this one are handled. */
     fun stop() = events.put(Event.Stop)
-
-    /** The next event, or null once a lease may have run out first. */
-    private fun next(): Event? {
-        val leaseEnds = attempts.values.mapNotNull { it.deadline }.minOrNull() ?: return events.take()
-        return events.poll(maxOf(0, leaseEnds - System.currentTimeMillis()), TimeUnit.MILLISECONDS)
-    }
 
     private fun handle(event: Event) {
         when (event) {
@@ -448,10 +336,9 @@ internal class Pool(
     private val ofSession: Map<Message.Kind, (Peer, Message) -> Unit> =
         mapOf(
             Message.Kind.JOIN_WRAPPER to handler<Message.JoinWrapper> { session, it -> join(session, it.value) },
-            Message.Kind.QUEUE_WRAPPER to handler<Message.QueueWrapper> { session, it -> queue(session, it.value.together) },
+            Message.Kind.SUBMIT_WRAPPER to handler<Message.SubmitWrapper> { session, it -> submit(session, it.value) },
             Message.Kind.END_CONST to { session, _ -> session.send(Message.ENDED) },
             Message.Kind.RECLAIM_WRAPPER to handler<Message.ReclaimWrapper> { session, it -> reclaim(session, it.value) },
-            Message.Kind.SETTLE_WRAPPER to handler<Message.SettleWrapper> { session, it -> settle(session, it.value.id) },
             Message.Kind.QUIT_WRAPPER to handler<Message.QuitWrapper> { session, it -> quit(session, it.value) },
             Message.Kind.REJOIN_WRAPPER to handler<Message.RejoinWrapper> { session, it -> rejoin(session, it.value) },
             Message.Kind.RESULT_WRAPPER to handler<Message.ResultWrapper> { session, it -> result(session, it.value) },
@@ -460,19 +347,9 @@ internal class Pool(
                     _,
                     it,
                     ->
-                    it.value.let { c -> runs.concluded(c.testId, c.touched, c.pacing, c.conclusion) }
+                    it.value.let { c -> runs.concluded(c.testId, c.conclusion) }
                 },
         )
-
-    /** [session]'s attempt for submission [id] ended its body; it is settled once its players' work is quiet. */
-    private fun settle(
-        session: Peer,
-        id: Long,
-    ) {
-        // An attempt whose lease ran out runs no work that could still reach a later attempt.
-        val attempt = attemptOf(session, id) ?: return session.send(Message.createSettled(id = id))
-        shared.peer?.send(Message.createSettle(id = attempt.id.value)) ?: session.send(Message.createSettled(id = id))
-    }
 
     /**
      * [session] joins the pool's run. A session of another run is refused: its test JVM found this pool
@@ -494,34 +371,31 @@ internal class Pool(
         result: Result,
     ) {
         val attempt = attemptOf(session, result.submission) ?: return
-        attempt.submission.finish(result, "its session sent its result")
+        runs.record(attempt.submit, result, attempt.submission.timing.steps)
+        release(attempt, "its session sent its result")
     }
 
-    /** Queues the claim of the attempts in [together], side by side, or declines each at once when the pool could never serve them. */
-    private fun queue(
+    /** Queues [submit] behind every attempt submitted before it, or declines it at once when the pool could never serve it. */
+    private fun submit(
         session: Peer,
-        together: List<Submit>,
+        submit: Submit,
     ) {
-        val key = ++nextTogether
-        val queued = together.map { Submission(session, it, State.Queued(key)) }
-        try {
-            claims.submit(session, *queued.map { it.claim }.toTypedArray())
-        } catch (unservable: IllegalArgumentException) {
-            for (submission in queued) {
-                val submit = submission.submit
+        val count =
+            try {
+                claims.count(submit.players)
+            } catch (unservable: IllegalArgumentException) {
                 val reason = "${submit.requirement} cannot run here: ${unservable.message}"
                 session.send(Message.createDeclined(submission = submit.submission, reason = reason))
-                submission.finish(failed(submit, 0, reason), "the pool can never serve it")
+                runs.record(submit, failed(submit, 0, reason))
+                return
             }
-            return
-        }
-        queued.forEach { submissions[it.key] = it }
+        queue.addLast(Submission(session, submit, count))
         lend()
     }
 
     /**
-     * What a session sends the game for its attempts' players: probes, queries and steps for Paper;
-     * inputs and captures for their clients. A message naming a player no attempt of the session holds reaches neither.
+     * What a session sends the game for its attempt's players: probes for Paper, inputs and anchors for
+     * their clients. A message naming a player the session's attempt does not hold reaches neither.
      */
     private fun toGame(
         session: Peer,
@@ -536,15 +410,6 @@ internal class Pool(
                 val request = message.value
                 val ask = request.ask
                 if (ask is Ask.ClientWrapper) route(clientOf(ask.value.player)?.peer, session, request) else route(paper, session, request)
-            }
-
-            is Message.StepUntilWrapper -> {
-                val step = message.value
-                paper?.send(step.copy(barrier = barriers.route(session, step.barrier).toInt()).let(Message::StepUntilWrapper))
-            }
-
-            is Message.StopSteppingWrapper -> {
-                paper?.send(message)
             }
 
             // playersNamedBy turned every other message away above.
@@ -565,8 +430,6 @@ internal class Pool(
     private fun playersNamedBy(message: Message): List<String>? =
         when (message) {
             is Message.RequestWrapper -> playersAskedOf(message.value.ask)
-            is Message.StepUntilWrapper -> listOf(message.value.player)
-            is Message.StopSteppingWrapper -> listOf(message.value.player)
             else -> null
         }
 
@@ -577,13 +440,8 @@ internal class Pool(
                 listOf(ask.value.player)
             }
 
-            is Ask.PaperWrapper -> {
-                when (val paper = ask.value) {
-                    is PaperAsk.ProbeWrapper -> paper.value.players
-                    is PaperAsk.QueryWrapper -> listOf(paper.value.player)
-                    is PaperAsk.ExpectWrapper -> paper.value.players
-                    else -> null
-                }
+            is Ask.ProbeWrapper -> {
+                ask.value.players
             }
 
             else -> {
@@ -600,10 +458,7 @@ internal class Pool(
     private fun attemptHeldBy(
         session: Peer,
         player: String,
-    ): Attempt? =
-        attempts.values.firstOrNull { attempt ->
-            attempt.session == session && attempt.started && attempt.players.any { it.uuid == player }
-        }
+    ): Attempt? = running?.takeIf { attempt -> attempt.session == session && attempt.started && attempt.players.any { it.uuid == player } }
 
     /**
      * [session]'s attempt sends its player away as a person quits: the client leaves Paper and joins
@@ -645,35 +500,30 @@ internal class Pool(
      */
     private fun playerLeft(left: Message.PlayerLeft) {
         val client = clientNamed(left.player)
-        val cause = "its player left Paper (${left.reason.lowercase()})"
-        val loss = LossCause.LeftPaperWrapper(left.reason.lowercase())
-        val away = client?.away ?: return clientLost(left.player, cause, loss)
-        when (val meaning = away.left()) {
+        when (val meaning = client?.away.left(left.reason)) {
             is Away.Left.QuitDone -> {
-                client.away = Away.Gone
-                attemptHolding(left.player)?.session?.send(
-                    Message.createReply(request = meaning.request, answer = Answer.createQuitDone(tick = left.tick)),
-                )
+                client?.away = Away.Gone
+                attemptHolding(left.player)?.session?.send(Message.createReply(request = meaning.request, answer = Answer.QUIT_DONE))
             }
 
             Away.Left.ComeBack -> {
-                comeBack(client)
+                client?.let(::comeBack)
             }
 
-            Away.Left.Lost -> {
-                clientLost(left.player, cause, loss)
+            is Away.Left.Lost -> {
+                clientLost(left.player, "its player left Paper (${left.reason.lowercase()})", meaning.cause)
             }
         }
     }
 
-    /** [client], away since its attempt ended, joins Paper again; its player serves claims once it steps there. */
+    /** [client], away since its attempt ended, joins Paper again; its player serves claims once it is ready there. */
     private fun comeBack(client: Client) {
         client.away = null
         arrive(client)
     }
 
     /**
-     * [attempt] ends with players it sent away: each sits out of every claim until its client steps with
+     * [attempt] ends with players it sent away: each sits out of every claim until its client is ready on
      * Paper again. One that left comes back now, one still leaving once Paper saw it leave, and one
      * joining Paper again goes on.
      */
@@ -698,15 +548,11 @@ internal class Pool(
             }
 
             is Message.ClaimedWrapper -> {
-                attempts[message.value.attempt]?.let { claimed(it, message.value.failure) }
+                running?.takeIf { it.id.value == message.value.attempt }?.let { claimed(it, message.value.failure) }
             }
 
             is Message.ResumedWrapper -> {
                 resumed(message.value)
-            }
-
-            is Message.SettledWrapper -> {
-                attempts[message.value.id]?.let(::settled)
             }
 
             is Message.PaperReadyWrapper -> {
@@ -719,56 +565,22 @@ internal class Pool(
         }
     }
 
-    /** What Paper says about its players: their work, their leaving and their clients. */
+    /** What Paper says about its players: their leaving. */
     private fun aboutPlayers(message: Message) {
         when (message) {
-            is Message.PlayerEventWrapper -> {
-                fromPaper(message.value)
-            }
-
-            is Message.HungEndedWrapper -> {
-                hungEnded(message.value)
-            }
-
-            is Message.PlayerLeftWrapper -> {
-                playerLeft(message.value)
-            }
-
-            is Message.ClientStalledWrapper -> {
-                clientLost(
-                    message.value.player,
-                    "it acked no tick for 5 s after tick ${message.value.lastAcked}",
-                    LossCause.STALLED,
-                )
-            }
-
-            else -> {
-                PoolLog.line("${shared.name} sent ${message.kind}, which Paper never sends")
-            }
+            is Message.PlayerLeftWrapper -> playerLeft(message.value)
+            else -> PoolLog.line("${shared.name} sent ${message.kind}, which Paper never sends")
         }
-    }
-
-    private fun fromPaper(event: PlayerEvent) {
-        when (event.happened) {
-            is PlayerEvent.Happened.WorkHungWrapper -> workHung(event)
-            is PlayerEvent.Happened.WorkFailedWrapper -> attemptHolding(event.player)?.session?.send(Message.PlayerEventWrapper(event))
-            else -> PoolLog.line("${shared.name} sent ${event.happened.kind}, which Paper never sends")
-        }
-    }
-
-    /** Paper's work for [attempt]'s players is quiet: its session hears the attempt settled. */
-    private fun settled(attempt: Attempt) {
-        attempt.session.send(Message.createSettled(id = attempt.submit.submission))
     }
 
     /** Paper took back a player that rejoined its attempt, or could not. */
     private fun resumed(message: Message.Resumed) {
-        val attempt = attempts[message.attempt] ?: return
+        val attempt = running?.takeIf { it.id.value == message.attempt } ?: return
         val client = attempt.players.mapNotNull { clientOf(it.uuid) }.firstOrNull { it.away is Away.Joining } ?: return
         val joining = client.away as Away.Joining
         client.away = null
         val failure = message.failure?.let { "${shared.name} could not take it back: $it" }
-        val answer = Answer.createRejoined(tick = message.tick, failure = failure)
+        val answer = Answer.createRejoined(failure = failure)
         attempt.session.send(Message.createReply(request = joining.request, answer = answer))
     }
 
@@ -783,10 +595,6 @@ internal class Pool(
     ) {
         val name = client.player.name
         when (message) {
-            Message.JOINED -> {
-                joined(client)
-            }
-
             Message.READY -> {
                 ready(client)
             }
@@ -820,14 +628,8 @@ internal class Pool(
         val name = client.player.name
         when (val happened = message.value.happened) {
             is PlayerEvent.Happened.PerceivedWrapper -> attemptHolding(name)?.let { perceived(it, name, message) }
-            is PlayerEvent.Happened.BarrierSeenWrapper -> barrierSeen(message.value.player, happened.value.barrier)
             else -> PoolLog.line("$name sent ${happened.kind}, which a client never sends")
         }
-    }
-
-    /** [client] is in Paper's world. */
-    private fun joined(client: Client) {
-        act(shared.rules.joined(client.player.name))
     }
 
     /** [client] lost Paper without being told to leave. */
@@ -867,45 +669,22 @@ internal class Pool(
         player: String,
     ) {
         attempt.reset += player
-        lease(attempt.group)
-    }
-
-    /** Once every client of every attempt in [group] reset, each session gets its lease and each client's fresh record. */
-    private fun lease(group: List<Attempt>) {
-        if (group.any { it.started || it.reset.size < it.players.size }) return
-        for (attempt in group) {
-            attempt.started = true
-            attempt.deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(LEASE_SECONDS)
-            attempt.submission.timing.took(
-                "wipe ${attempt.players.joinToString { it.name }} into region (${attempt.region.x}, ${attempt.region.z})",
-            )
-            attempt.session.send(
-                Message.LeaseWrapper(
-                    Lease(
-                        submission = attempt.submit.submission,
-                        players = attempt.players,
-                        region = attempt.region,
-                    ),
+        if (attempt.started || attempt.reset.size < attempt.players.size) return
+        // Every client reset: the session gets its lease and each client's fresh record.
+        attempt.started = true
+        attempt.submission.timing.took(
+            "wipe ${attempt.players.joinToString { it.name }} into region (${attempt.region.x}, ${attempt.region.z})",
+        )
+        attempt.session.send(
+            Message.LeaseWrapper(
+                Lease(
+                    submission = attempt.submit.submission,
+                    players = attempt.players,
+                    region = attempt.region,
                 ),
-            )
-            attempt.fresh.values.forEach(attempt.session::send)
-        }
-    }
-
-    /** Hands [player]'s [barrier] back under the session's own id, unless it belongs to an attempt that already ended. */
-    private fun barrierSeen(
-        player: String,
-        barrier: Int,
-    ) {
-        val routed = barriers.answer(barrier.toLong()) ?: return
-        val attempt = attemptHolding(player) ?: return
-        if (routed.session == attempt.session) {
-            routed.session.send(
-                Message.PlayerEventWrapper(
-                    PlayerEvent(player = player, happened = PlayerEvent.Happened.createBarrierSeen(barrier = routed.id)),
-                ),
-            )
-        }
+            ),
+        )
+        attempt.fresh.values.forEach(attempt.session::send)
     }
 
     private fun left(peer: Peer) {
@@ -913,14 +692,13 @@ internal class Pool(
             // What it asked gets no answers.
             Role.SESSION -> {
                 sessions -= peer
-                val unfinished = submissions.values.filter { it.session == peer }
+                val attempt = running?.takeIf { it.session == peer }
+                val unfinished = listOfNotNull(attempt?.submission) + queue.filter { it.session == peer }
                 // A refused session never joined its run, so it leaves nothing in the run's file.
                 if (!refused.remove(peer)) abandon(unfinished)
-                claims.leave(peer)
-                unfinished.forEach { it.forget("its session left") }
+                queue.removeAll { it.session == peer }
                 requests.leave(peer)
-                barriers.leave(peer)
-                lend()
+                attempt?.let { release(it, "its session left") } ?: lend()
             }
 
             Role.CLIENT -> {
@@ -953,34 +731,33 @@ internal class Pool(
         )
     }
 
-    /** Starts every attempt whose players are free: Paper claims them in a region no attempt used before. */
+    /**
+     * Starts the next attempt once none runs and the players it claims are free: Paper claims the pool's
+     * first players, as many as it claims, in a region no attempt used before.
+     */
     private fun lend() {
-        if (failure != null || !booted) return
-        val claimed =
-            claims.grants().mapNotNull { grant ->
-                val submission = submissions[grant.session to SubmissionId(grant.submission)] ?: return@mapNotNull null
-                val queued = submission.state as? State.Queued ?: return@mapNotNull null
-                queued.together to claim(submission, grant.players)
-            }
-        claimed.groupBy({ it.first }, { it.second }).values.forEach { group -> group.forEach { it.group = group } }
+        if (failure != null || !booted || running != null) return
+        val submission = queue.firstOrNull() ?: return
+        val players = claims.take(submission.count) ?: return
+        queue.removeFirst()
+        claim(submission, players)
     }
 
     /** Paper claims [players] for a new attempt of [submission]: it wipes them and puts them in a region no attempt used before. */
     private fun claim(
         submission: Submission,
         players: List<Player>,
-    ): Attempt {
+    ) {
         val id = AttemptId(++nextAttempt)
-        val submit = submission.submit
         val claiming = shared.rules.claim(id.value)
         val attempt = Attempt(id, submission, players, claiming.region)
-        submission.run(attempt)
+        running = attempt
         val names = players.joinToString { it.name }
         submission.timing.took("claim $names on ${shared.name}")
-        attempts[id.value] = attempt
-        PoolLog.line("Attempt $id: ${submit.testId} on $names on ${shared.name} in region (${attempt.region.x}, ${attempt.region.z})")
+        PoolLog.line(
+            "Attempt $id: ${submission.submit.testId} on $names on ${shared.name} in region (${attempt.region.x}, ${attempt.region.z})",
+        )
         act(claiming.todo)
-        return attempt
     }
 
     /** Does what Paper's rules say comes next. */
@@ -1001,23 +778,13 @@ internal class Pool(
                     Message.createRegionsAhead(regions = next.regions)
                 }
 
-                Do.Step -> {
-                    Message.STEPPING
-                }
-
                 is Do.Claim -> {
-                    attempts[next.attempt]?.let {
-                        paceFor(it)
+                    running?.takeIf { it.id.value == next.attempt }?.let {
                         Message.createClaim(attempt = it.id.value, players = it.players.map { player -> player.uuid }, region = it.region)
                     }
                 }
             }
         message?.let { shared.peer?.send(it) }
-    }
-
-    /** Paper grants ticks at [attempt]'s pace from now on. The claims let attempts of one pace at a time run, so no attempt that runs changes pace. */
-    private fun paceFor(attempt: Attempt) {
-        shared.peer?.send(Message.createPace(millis = attempt.submit.kind.paceMillis))
     }
 
     private fun toPlayers(next: Do.ToPlayers) {
@@ -1046,16 +813,15 @@ internal class Pool(
     /** [client]'s player serves claims again: a new client in place of a lost one frees it, as does one back from a quit. */
     private fun free(client: Client) {
         if (client.lost) {
-            PoolLog.line("The new client of ${client.player.name} steps with ${shared.name}; its player serves claims again.")
+            PoolLog.line("The new client of ${client.player.name} is ready on ${shared.name}; its player serves claims again.")
             client.lost = false
             claims.letBack(client.player, Out.LOST_CLIENT)
         }
         claims.letBack(client.player, Out.AWAY)
-        unpark()
         lend()
     }
 
-    /** [client] joins Paper anew: Paper's rules count it once it joins and steps again. */
+    /** [client] joins Paper anew: Paper's rules count it once it is ready again. */
     private fun arrive(client: Client) {
         act(shared.rules.arriving(client.player.name))
         connect(client)
@@ -1073,38 +839,16 @@ internal class Pool(
 
     /**
      * The submission's attempt goes on with the same players: Paper releases and claims them again, as
-     * the next attempt would get them, and the session gets a new lease. Until nothing holds them out,
-     * for example hung work of the body before, the attempt waits with its players.
+     * the next attempt would get them, and the session gets a new lease. It goes first in line, so it gets
+     * the same players, the pool's first, once they are free.
      */
     private fun reclaim(
         session: Peer,
         reclaim: Message.Reclaim,
     ) {
         val attempt = attemptOf(session, reclaim.submission) ?: return
-        attempt.submission.park("its session claims its players again for its next body")
-        unpark()
-    }
-
-    /** Claims again every parked submission whose players nothing holds out. */
-    private fun unpark() {
-        submissions.values
-            .mapNotNull { submission -> (submission.state as? State.Parked)?.let { submission to it.players } }
-            .filter { (_, players) -> players.none(claims::isOut) }
-            .forEach { (submission, players) -> claim(submission, players) }
-    }
-
-    /**
-     * The work [event] names hung: the attempt holding its player fails, and the player sits out of every
-     * claim until the work ends, so none of it reaches a later attempt. Paper never cancels it.
-     */
-    private fun workHung(event: PlayerEvent) {
-        val work = (event.happened as PlayerEvent.Happened.WorkHungWrapper).value.work
-        val attempt = attemptHolding(event.player)
-        attempt?.session?.send(Message.PlayerEventWrapper(event))
-        val player = clientNamed(event.player)?.player ?: return
-        val held = hung.getOrPut(event.player) { HungWork(attempt?.submit?.testId.orEmpty()) }
-        held.works += work
-        claims.holdOut(player, Out.HUNG_WORK)
+        queue.addFirst(attempt.submission)
+        release(attempt, "its session claims its players again for its next body")
     }
 
     /** Paper is ready to serve attempts, or, with [failure], was not ready within its readiness limit. */
@@ -1115,39 +859,6 @@ internal class Pool(
         }
         PoolLog.line("${shared.name} is ready after ${seconds(shared.bootedAt)}")
         act(shared.rules.paperReady())
-    }
-
-    /** Work that hung ended; once none still runs, its player comes back, wiped by its next claim. */
-    private fun hungEnded(message: Message.HungEnded) {
-        val held = hung[message.player] ?: return
-        held.works -= message.work
-        if (held.works.isNotEmpty()) return
-        hung -= message.player
-        clientNamed(message.player)?.let { claims.letBack(it.player, Out.HUNG_WORK) }
-        unpark()
-        lend()
-    }
-
-    /** For each case whose hung work never ended, the player it keeps out of the pool. */
-    private fun stillOut(): Map<String, String> =
-        hung.entries
-            .associate { (player, held) ->
-                held.testId to
-                    "$player stayed out of the pool for the rest of the run: its work ${held.works.joinToString { "\"$it\"" }} never ended."
-            }
-
-    /**
-     * [attempt]'s lease ran out before its session sent the result, as a session stuck in its body or
-     * its test JVM frozen: the attempt fails in its run's file, its players serve the next claims, and
-     * the session hears so, which fails what its body waits for. Its result, should it still come, finds
-     * no attempt.
-     */
-    private fun expire(attempt: Attempt) {
-        val names = attempt.players.joinToString { it.name }
-        val reason = "its lease ran out after $LEASE_SECONDS s while its session still held $names; see ${settings.poolLog}"
-        PoolLog.line("Attempt ${attempt.id}: ${attempt.submit.testId} $reason")
-        attempt.session.send(playerEvent(attempt.players.first().name, PlayerEvent.Happened.createLeaseExpired(reason = reason)))
-        attempt.submission.finish(failed(attempt.submit, TimeUnit.SECONDS.toMillis(LEASE_SECONDS), reason), reason)
     }
 
     /** A failed result of [submit] the session never sent: [reason] after [durationMillis]. */
@@ -1161,24 +872,20 @@ internal class Pool(
         failure = reason,
         firstBroken = null,
         steps = listOf(),
-        folder = "",
-        artifacts = listOf(),
-        windows = listOf(),
     )
 
-    /** [attempt] ended for [why], and its players serve the next claims. */
+    /** [attempt] ended for [why], and the next attempt may start. */
     private fun release(
         attempt: Attempt,
         why: String,
     ) {
         end(attempt, why)
-        claims.release(attempt.players)
         lend()
     }
 
     /**
-     * [attempt] ended for [why], the one way every attempt ends: Paper releases the players, so their work
-     * no longer holds back ticks. After that, the players' records reach nobody.
+     * [attempt] ended for [why], the one way every attempt ends: Paper releases the players. After that,
+     * the players' records reach nobody.
      */
     private fun end(
         attempt: Attempt,
@@ -1186,7 +893,7 @@ internal class Pool(
     ) {
         shared.peer?.send(Message.createRelease(attempt = attempt.id.value))
         bringBack(attempt)
-        attempts.remove(attempt.id.value)
+        if (running === attempt) running = null
         PoolLog.line("Attempt ${attempt.id} ended: $why")
     }
 
@@ -1206,9 +913,9 @@ internal class Pool(
 
     /**
      * [client] crashed, froze until Paper timed its player out, or left, as [lossCause] says: its attempt fails
-     * with [cause] and the lost client's log, Paper already holds back no tick for it, and the pool starts a new
-     * client for the player. Until that one is ready, no claim gets the player. An attempt still being
-     * claimed goes back in line. A new client lost before it stepped is replaced the same way, so its
+     * with [cause] and the lost client's log, and the pool starts a new client for the player. Until that
+     * one is ready, no claim gets the player. An attempt still being claimed goes first in line again. A
+     * new client lost before it was ready is replaced the same way, so its
      * player never waits for a client that is gone; what Paper reports of the lost one meanwhile changes
      * nothing ([losesNewClient]).
      */
@@ -1235,11 +942,9 @@ internal class Pool(
             if (attempt.started) {
                 attempt.session.send(playerEvent(name, PlayerEvent.Happened.ClientLostWrapper(loss)))
             } else {
-                // Back in line on its own; the attempts beside it get their leases without it.
-                attempt.submission.requeue("the client of $name was lost before its lease")
-                val rest = attempt.group - attempt
-                rest.forEach { it.group = rest }
-                lease(rest)
+                // First in line again; it runs once the new client is ready.
+                queue.addFirst(attempt.submission)
+                end(attempt, "the client of $name was lost before its lease")
             }
         }
         lend()
@@ -1253,7 +958,7 @@ internal class Pool(
         clientNamed(player)?.let { lost(it, cause, loss) }
     }
 
-    /** [client] steps with Paper; one that rejoined belongs to its attempt again there. */
+    /** [client] is ready on Paper; one that rejoined belongs to its attempt again there. */
     private fun ready(client: Client) {
         act(shared.rules.ready(client.player.name))
         when (client.away) {
@@ -1262,7 +967,7 @@ internal class Pool(
                 shared.peer?.send(Message.createResume(attempt = attempt.id.value, players = listOf(client.player.uuid)))
             }
 
-            // It steps with Paper again before Paper reported it leaving.
+            // It is ready on Paper again before Paper reported it leaving.
             is Away.Leaving -> {
                 client.away = null
             }
@@ -1279,14 +984,14 @@ internal class Pool(
 
     private fun clientNamed(name: String): Client? = clients.firstOrNull { it.player.name == name }
 
-    /** The running attempt that holds the player named [name]. */
-    private fun attemptHolding(name: String): Attempt? = attempts.values.firstOrNull { it.holds(name) }
+    /** The running attempt, if it holds the player named [name]. */
+    private fun attemptHolding(name: String): Attempt? = running?.takeIf { it.holds(name) }
 
-    /** The attempt [session] runs for [submission], if it still runs. */
+    /** The attempt [session] runs for [submission], if it runs now. */
     private fun attemptOf(
         session: Peer,
         submission: Long,
-    ): Attempt? = submissions[session to SubmissionId(submission)]?.running
+    ): Attempt? = running?.takeIf { it.session == session && it.submission.id == SubmissionId(submission) }
 
     private fun clientOf(player: String): Client? = clients.firstOrNull { it.player.uuid == player }
 
@@ -1333,11 +1038,10 @@ internal class Pool(
     ) {
         failure = reason
         PoolLog.line("The game stopped: $reason")
-        val all = submissions.values.toList()
         runs.stopped(
             part,
-            interrupted = all.filter { it.state is State.Running || it.state is State.Parked }.map { it.submit },
-            notRun = all.filter { it.state is State.Queued }.map { it.submit },
+            interrupted = listOfNotNull(running?.submit),
+            notRun = queue.map { it.submit },
         )
     }
 
@@ -1375,11 +1079,6 @@ internal class Pool(
             PoolLog.line("$peer left: ${closed.message}")
             events.put(Event.Left(peer))
         }
-    }
-
-    private companion object {
-        /** How long a leased attempt may hold its players before its session sends the result: well over the longest attempt seen. */
-        const val LEASE_SECONDS = 300L
     }
 }
 

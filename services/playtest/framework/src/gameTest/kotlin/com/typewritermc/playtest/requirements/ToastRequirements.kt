@@ -4,8 +4,8 @@ import com.typewritermc.playtest.GameCompartment
 import com.typewritermc.playtest.anyToast
 import com.typewritermc.playtest.backToBack
 import com.typewritermc.playtest.chat
-import com.typewritermc.playtest.ticks
 import de.infix.testBalloon.framework.core.testSuite
+import kotlin.time.Duration.Companion.seconds
 
 val ToastRequirements by testSuite(compartment = { GameCompartment }) {
     backToBack(
@@ -13,11 +13,11 @@ val ToastRequirements by testSuite(compartment = { GameCompartment }) {
         "an attempt shows no toast the attempt before it showed on the same client",
         first = {
             probe.give(player, 0, "oak_log")
-            within(20.ticks) { player sees anyToast() }
+            eventually(5.seconds) { player sees anyToast() }
         },
         then = {
             probe.chat(player, "Hello")
-            within(10.ticks) {
+            eventually(5.seconds) {
                 player sees chat("Hello")
                 player.never sees anyToast()
             }

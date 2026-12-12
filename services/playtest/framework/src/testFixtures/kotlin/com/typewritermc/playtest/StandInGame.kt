@@ -1,99 +1,58 @@
 package com.typewritermc.playtest
 
 import skirout.harness.v1.wire.InputStep
-import skirout.harness.v1.wire.Message
 import skirout.harness.v1.wire.Perception
 import skirout.harness.v1.wire.ProbeAction
 import skirout.harness.v1.wire.Region
-import skirout.harness.v1.wire.StateKind
-import java.nio.file.Files
-import java.nio.file.Path
 import java.util.UUID
 
 /**
  * A game standing in for the pool behind one [attempt] of one [player], so a body runs as a pool
- * session runs it, without a pool. Every probe and input runs between ticks, after the last one that
- * ran; a window's ticks run at once, and at the end of each the player perceives [shows]. A query finds
- * the player carrying [marks], and a capture writes a stand in frame. A quit runs between ticks
- * too; a rejoin lets 5 ticks run first, as a client takes ticks to join, and is back after
- * [rejoinedAfter]. The attempt's evidence lives in a folder of its own.
+ * session runs it, without a pool. Its client numbers its records as a real one does: [perceive] sends
+ * the next one. Each probe and input makes it send the record [reacts] builds, when one is set, as the
+ * effect a real client would perceive; a quit and a rejoin answer at once.
  */
 internal class StandInGame : AttemptPool {
-    private val folder: Path = Files.createTempDirectory("stand-in-game")
-    private var tick = 100
-    private var barriers = 0
-
-    /** The last tick the stand in game ran. */
-    val ranTo: Int get() = tick
-
     val player = GamePlayer("gv-1", UUID(0, 1))
 
-    var shows: Perception = Perception.partial()
-
-    var marks: List<StateKind> = listOf()
-
-    /** Whether a window asked Paper to step. */
-    var stepped = false
+    /** The sequence number of the last record the stand in client sent. */
+    var sequence = 0L
         private set
 
-    /** The tick after which the last rejoin brought the player back. */
-    var rejoinedAfter = -1
-        private set
+    /** What the stand in client perceives after each probe and input, built from the record's sequence number. */
+    var reacts: ((Long) -> Perception)? = null
 
     val attempt =
         Attempt(
             this,
             AttemptLease(SubmissionId(1), listOf(player), Region(x = 0, z = 0)),
             RequirementCode.of(this),
-        ).also { it.evidence = Evidence(folder, "stand-in", "attempt-1") }
+        )
 
-    override fun send(message: Message) {
-        val step = (message as? Message.StepUntilWrapper)?.value ?: return
-        stepped = true
-        while (tick < step.tick) attempt.deliver(Attempt.Event.Perceived(player, shows.copy(tick = ++tick)))
-        attempt.deliver(Attempt.Event.Barrier(player, step.barrier))
+    /** The stand in client sends its next record, the one [record] builds from its sequence number. */
+    fun perceive(record: (Long) -> Perception) {
+        attempt.deliver(Attempt.Event.Perceived(player, record(++sequence)))
     }
-
-    override fun nextBarrier(): Int = ++barriers
 
     override suspend fun probe(
         players: List<GamePlayer>,
         action: ProbeAction,
-    ): Int = tick
-
-    override suspend fun query(player: GamePlayer): List<StateKind> = marks
-
-    override suspend fun expect(
-        players: List<GamePlayer>,
-        fact: String,
-    ) = Unit
-
-    override suspend fun quit(player: GamePlayer): Int = tick
-
-    override suspend fun rejoin(player: GamePlayer): Int {
-        tick += REJOIN_TICKS
-        rejoinedAfter = tick
-        return tick
+    ) {
+        reacts?.let(::perceive)
     }
+
+    override suspend fun anchor(player: GamePlayer): Long = sequence
 
     override suspend fun input(
         player: GamePlayer,
         steps: List<InputStep>,
-    ): Int = tick
-
-    override suspend fun capture(
-        player: GamePlayer,
-        png: Path,
-    ) {
-        Files.createDirectories(png.parent)
-        Files.write(png, STAND_IN_FRAME)
+    ): Long {
+        val before = sequence
+        reacts?.let(::perceive)
+        return before
     }
 
-    companion object {
-        /** The ticks a stand in client takes to join Paper again. */
-        private const val REJOIN_TICKS = 5
+    override suspend fun quit(player: GamePlayer) = Unit
 
-        /** What a stand in capture writes: the bytes stand for a PNG, which nothing reads back. */
-        private val STAND_IN_FRAME = "a stand in frame".toByteArray()
-    }
+    override suspend fun rejoin(player: GamePlayer) = Unit
 }

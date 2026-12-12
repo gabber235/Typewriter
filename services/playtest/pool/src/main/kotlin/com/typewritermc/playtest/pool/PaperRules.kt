@@ -20,7 +20,7 @@ internal interface PaperRules {
 
     /**
      * The Paper is ready to serve attempts: what its plugins bring up is up, such as Typewriter's first
-     * rollout, and no counted work is open. Only from then on may players join it.
+     * rollout. Only from then on may players join it.
      */
     fun paperReady(): List<Do>
 
@@ -30,13 +30,10 @@ internal interface PaperRules {
     /** The Paper's pool connection closed. */
     fun closed(): List<Do>
 
-    /** [player]'s client is in this Paper's world. */
-    fun joined(player: String): List<Do>
-
-    /** [player]'s client steps with this Paper. */
+    /** [player]'s client is in this Paper's world and nothing covers the game. */
     fun ready(player: String): List<Do>
 
-    /** [player]'s client comes to this Paper anew: it joins and steps again before it counts. */
+    /** [player]'s client comes to this Paper anew: it is ready again before it counts. */
     fun arriving(player: String): List<Do>
 
     /** [player]'s client lost this Paper for [reason] without being told to leave. */
@@ -79,9 +76,6 @@ internal interface PaperRules {
         /** Tells each client to join the Paper. */
         data object Connect : ToPlayers
 
-        /** Paper runs a tick only when its step policy grants it, from now on. */
-        data object Step : ToPaper
-
         /** Paper claims [attempt]'s players: wiped, in its region, then leased. */
         data class Claim(
             val attempt: Long,
@@ -92,7 +86,7 @@ internal interface PaperRules {
             val player: String,
         ) : ToPlayers
 
-        /** Every client stepped with the Paper once: the game booted, and the pool lends players. */
+        /** Every client was ready on the Paper once: the game booted, and the pool lends players. */
         data object Booted : ToGame
 
         /** [player]'s client dropped off the Paper without being told to leave, for [cause]: it is lost, its attempt fails and a new client starts. */

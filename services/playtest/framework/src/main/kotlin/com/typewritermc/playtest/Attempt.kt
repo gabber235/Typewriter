@@ -8,64 +8,46 @@ import build.skir.reflection.TypeDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
-import skirout.harness.v1.test_run.Artifact
-import skirout.harness.v1.test_run.ArtifactKind
 import skirout.harness.v1.test_run.Step
-import skirout.harness.v1.test_run.WindowEnd
 import skirout.harness.v1.wire.InputStep
-import skirout.harness.v1.wire.Message
 import skirout.harness.v1.wire.Perception
 import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
 import skirout.harness.v1.wire.Region
-import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.WorldAction
-import java.nio.file.Path
 
 /**
  * What an attempt asks of the pool it runs in. [PoolSession] answers over its connection to the pool;
  * the framework's own tests answer without one.
  */
 internal interface AttemptPool {
-    fun send(message: Message)
-
-    fun nextBarrier(): Int
-
-    /** Paper runs [action] for [players]; returns, once each of their clients holds its effect, the tick after which it ran. */
+    /** Paper runs [action] for [players]; returns once Paper sent their clients all it caused. */
     suspend fun probe(
         players: List<GamePlayer>,
         action: ProbeAction,
-    ): Int
-
-    /** The kinds of state [player] carries a mark of, as Paper sees them. */
-    suspend fun query(player: GamePlayer): List<StateKind>
-
-    /** The ticks of [players] wait from now until a plugin on Paper reports [fact]; returns at once. */
-    suspend fun expect(
-        players: List<GamePlayer>,
-        fact: String,
     )
 
-    /** [player]'s client runs [steps]; returns the tick after which their first event reached the client. */
+    /** The sequence number of the last record [player]'s client sent: every later record has a larger one. */
+    suspend fun anchor(player: GamePlayer): Long
+
+    /**
+     * [player]'s client runs [steps]; returns, once the last one ran, the sequence number of the last
+     * record it sent before the first one ran.
+     */
     suspend fun input(
         player: GamePlayer,
         steps: List<InputStep>,
-    ): Int
+    ): Long
 
-    /** [player]'s client leaves Paper as a person quits; returns, once Paper saw the player leave, the tick after which it left. */
-    suspend fun quit(player: GamePlayer): Int
+    /** [player]'s client leaves Paper as a person quits; returns once Paper saw the player leave. */
+    suspend fun quit(player: GamePlayer)
 
-    /** [player]'s client joins Paper again; returns, once it holds what Paper sends it, the tick after which it is back. */
-    suspend fun rejoin(player: GamePlayer): Int
-
-    /** [player]'s client draws the frame it holds now and writes it as a PNG to [png]. */
-    suspend fun capture(
-        player: GamePlayer,
-        png: Path,
-    )
+    /** [player]'s client joins Paper again; returns once it is in the world and Paper sent it all it holds for it. */
+    suspend fun rejoin(player: GamePlayer)
 }
 
 /** What the pool leased to the attempt of [submission]: its [players] and its [region]. */
@@ -76,10 +58,10 @@ internal class AttemptLease(
 )
 
 /**
- * One attempt of one requirement while it holds its [lease]: the players' perception streams in arrival
- * order, kept whole as the attempt's timeline, and the pool it talks to. Positions
- * the requirement names count from the middle of the attempt's [region]; the attempt turns them into
- * world positions on the way out and turns what the players perceive back on the way in. The
+ * One attempt of one requirement while it holds its [lease]: the players' perception records in arrival
+ * order, kept whole as the attempt's timeline, the anchor of the latest stimulus, and the pool it talks
+ * to. Positions the requirement names count from the middle of the attempt's [region]; the attempt turns
+ * them into world positions on the way out and turns what the players perceive back on the way in. The
  * requirement's code is in [requirementCode].
  */
 internal class Attempt(
@@ -99,16 +81,7 @@ internal class Attempt(
             val perception: Perception,
         ) : Event
 
-        data class Barrier(
-            override val player: GamePlayer,
-            val id: Int,
-        ) : Event
-
-        /**
-         * The attempt fails because of [player], wherever the body waits: its counted work hung
-         * ([WorkHung]) or failed ([WorkFailed]), its client was lost ([ClientLost]), or its lease ran out
-         * ([LeaseExpired]).
-         */
+        /** The attempt fails because of [player], wherever the body waits: its client was lost ([ClientLost]). */
         data class Failed(
             override val player: GamePlayer,
             val failure: AssertionError,
@@ -121,7 +94,7 @@ internal class Attempt(
     private val thrown = mutableSetOf<AssertionError>()
     private val taken = mutableListOf<Step>()
 
-    /** The players who quit and have not rejoined: no window, input or frame can reach their clients. */
+    /** The players who quit and have not rejoined: no window or input can reach their clients. */
     private val away = mutableSetOf<GamePlayer>()
 
     /** Every event the body has taken so far, in arrival order. */
@@ -130,22 +103,12 @@ internal class Attempt(
     /** What the body did so far, in order, each with its wall clock start and duration. */
     val steps: List<Step> get() = taken
 
-    private val ended = mutableListOf<WindowEnd>()
-
-    /** Every window the body waited in so far, in order, each with the tick it held at. */
-    val windows: List<WindowEnd> get() = ended
-
-    /** A window of the body ended as [end] says. */
-    fun windowEnded(end: WindowEnd) {
-        ended += end
-    }
-
     /**
-     * Whether the body met work reported hung or a lost client: neither holds back a tick, so from then
-     * on the tick a window holds at measures wall clock.
+     * Per player on Paper, the sequence number of the last record its client sent before the latest
+     * stimulus; null before the first one. A window counts only the records after it.
      */
-    val metWallClock: Boolean
-        get() = received.any { it is Event.Failed && (it.failure is WorkHung || it.failure is ClientLost) }
+    var anchors: Map<GamePlayer, Long>? = null
+        private set
 
     /** The requirement's own frame that last called into the attempt, while it was still on the stack. */
     private var calledFrom: StackTraceElement? = null
@@ -166,15 +129,14 @@ internal class Attempt(
     }
 
     /**
-     * Whether the body made a positive check: a window whose checks held, a state check of the test kit,
-     * or an outcome the framework observed and threw into it ([observed]). A captured frame is evidence for
-     * review and never a check.
+     * Whether the body made a positive check: a window whose checks held, or an outcome the framework
+     * observed and threw into it ([observed]).
      */
     var proved = false
 
     /**
-     * [failure], an outcome the framework observed (a missed window, hung work, a lost client),
-     * as it reaches the body: a body that expects it and catches it has made a positive check.
+     * [failure], an outcome the framework observed (a missed window, a lost client), as it reaches the
+     * body: a body that expects it and catches it has made a positive check.
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
 
@@ -190,15 +152,6 @@ internal class Attempt(
         ) {
             failed
         }
-
-    /** The latest tick the attempt knows ran: from its stimuli, its players' records and its windows. */
-    var ranUntil: Int = 0
-        private set
-
-    /** Paper ran at least up to [tick]. */
-    fun ran(tick: Int) {
-        ranUntil = maxOf(ranUntil, tick)
-    }
 
     /** One step began at [atMillis] and ends now; [says] starts with its kind. */
     fun took(
@@ -225,8 +178,8 @@ internal class Attempt(
     /** Hands an event of one of [players] to the attempt; called by the session's reader. */
     fun deliver(event: Event) {
         incoming.trySend(if (event is Event.Perceived) event.copy(perception = region.local(event.perception)) else event)
-        // A lost client, or a lease that ran out, never answers what the body waits for.
-        (event as? Event.Failed)?.failure?.takeIf { it is ClientLost || it is LeaseExpired }?.let(lost::complete)
+        // A lost client never answers what the body waits for.
+        (event as? Event.Failed)?.failure?.let(lost::complete)
     }
 
     /** Ends the streams: the connection to the pool broke with [cause]. */
@@ -235,11 +188,7 @@ internal class Attempt(
     }
 
     /** The next event of any leased player, kept in the timeline. */
-    suspend fun nextEvent(): Event =
-        incoming.receive().also {
-            received += it
-            if (it is Event.Perceived) ran(it.perception.tick)
-        }
+    suspend fun nextEvent(): Event = incoming.receive().also { received += it }
 
     /**
      * Why the attempt fails that the body never met: failures that arrived but that no wait threw.
@@ -253,59 +202,70 @@ internal class Attempt(
             .map { it.failure }
             .filter { it !in thrown }
 
-    fun send(message: Message) = session.send(message)
-
-    fun nextBarrier(): Int = session.nextBarrier()
-
-    /** Paper runs [action] for [players] and returns once each of their clients holds its effect; the mark is the tick after which it ran. */
+    /** Paper runs [action] for [players] and returns once it sent their clients all it caused; it is the latest stimulus. */
     suspend fun probe(
         players: List<GamePlayer>,
         action: ProbeAction,
-    ): Mark =
-        step("probe ${players.joinToString { it.name }}: ${action.says}") { Mark(unlessLost { session.probe(players, action) }) }
-            .also { ran(it.tick) }
+    ) = step("probe ${players.joinToString { it.name }}: ${action.says}") {
+        unlessLost {
+            anchor(present)
+            session.probe(players, action)
+        }
+    }
 
-    /** The kinds of state [player] carries a mark of, as Paper sees them. */
-    suspend fun query(player: GamePlayer): List<StateKind> = step("query ${player.name}") { unlessLost { session.query(player) } }
-
-    /** The ticks of every player of the attempt wait from now until a plugin on Paper reports [fact]. */
-    suspend fun expect(fact: String) = step("expect $fact") { unlessLost { session.expect(players, fact) } }
-
-    /** [player]'s client runs [steps], which [says] describes; the mark is the tick after which its first event reached the client. */
+    /** [player]'s client runs [steps], which [says] describes; it is the latest stimulus from its first step on. */
     suspend fun input(
         player: GamePlayer,
         steps: List<InputStep>,
         says: String,
-    ): Mark {
+    ) {
         onPaper(player, "an input")
-        return step("input ${player.name} $says") { Mark(unlessLost { session.input(player, steps) }) }.also { ran(it.tick) }
+        step("input ${player.name} $says") {
+            unlessLost {
+                val others = anchor(present - player)
+                anchors = others + (player to session.input(player, steps))
+            }
+        }
     }
 
     /**
-     * [player]'s client leaves Paper as a person quits and stays away until [rejoin]; the mark is the
-     * tick after which Paper saw it leave. It stays the attempt's player meanwhile.
+     * [player]'s client leaves Paper as a person quits and stays away until [rejoin]; it is the latest
+     * stimulus. It stays the attempt's player meanwhile.
      */
-    suspend fun quit(player: GamePlayer): Mark {
+    suspend fun quit(player: GamePlayer) {
         if (player in away) {
             called()
             throw RequirementRefused("${player.name} already quit; rejoin it before it quits again")
         }
+        val stayers = present - player
         // The client leaves even when no answer comes, so nothing may wait for it from here on.
         away += player
-        return step("quit ${player.name}") { Mark(unlessLost { session.quit(player) }) }.also { ran(it.tick) }
+        step("quit ${player.name}") {
+            unlessLost {
+                anchor(stayers)
+                session.quit(player)
+            }
+        }
     }
 
-    /** [player], away since its [quit], joins Paper again; the mark is the tick after which its client is back. */
-    suspend fun rejoin(player: GamePlayer): Mark {
+    /** [player], away since its [quit], joins Paper again; it is the latest stimulus. */
+    suspend fun rejoin(player: GamePlayer) {
         if (player !in away) {
             called()
             throw RequirementRefused("${player.name} is on Paper; only a player who quit can rejoin")
         }
-        val mark = step("rejoin ${player.name}") { Mark(unlessLost { session.rejoin(player) }) }
+        step("rejoin ${player.name}") {
+            unlessLost {
+                anchor(present + player)
+                session.rejoin(player)
+            }
+        }
         away -= player
-        ran(mark.tick)
-        return mark
     }
+
+    /** Reads the anchor of each of [players] before a stimulus, as the latest one; returns them. */
+    private suspend fun anchor(players: List<GamePlayer>): Map<GamePlayer, Long> =
+        coroutineScope { players.map { async { it to session.anchor(it) } }.awaitAll().toMap() }.also { anchors = it }
 
     /** The attempt's players on Paper: every one but those away since their [quit]. */
     val present: List<GamePlayer> get() = players.filter { it !in away }
@@ -318,26 +278,6 @@ internal class Attempt(
         if (player !in away) return
         called()
         throw RequirementRefused("${player.name} quit and is not on Paper; rejoin it before $use")
-    }
-
-    /** Where the attempt keeps the frames it writes; the session sets it once the attempt holds its lease. */
-    lateinit var evidence: Evidence
-
-    /**
-     * [player]'s frame, as the client holds it now, kept in the attempt's evidence as `<name>.png` for a
-     * reviewer to see. It decides nothing.
-     */
-    suspend fun capture(
-        player: GamePlayer,
-        name: String,
-    ) {
-        val at = System.currentTimeMillis()
-        called()
-        onPaper(player, "its frame is captured")
-        val png = evidence.file("$name.png")
-        unlessLost { session.capture(player, png) }
-        evidence.artifacts += Artifact(kind = ArtifactKind.SCREENSHOT, path = png.fileName.toString())
-        took(at, "frame $name of ${player.name} captured")
     }
 
     /** The answer of [call], unless a client of the attempt is lost first: it answers nothing then. */

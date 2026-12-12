@@ -898,7 +898,7 @@ mod tests {
             ["panel-web", "game"]
         );
         assert_eq!(
-            suites(&["services/playtest/plugin/src/main/java/StepPolicy.java"]),
+            suites(&["services/playtest/plugin/src/main/java/Readiness.java"]),
             ["panel-web", "game", "playtest"]
         );
         assert_eq!(
@@ -920,7 +920,7 @@ mod tests {
         let everything = [
             "xtask/src/main.rs",
             "panel/lib/main.dart",
-            "services/playtest/plugin/src/main/java/StepPolicy.java",
+            "services/playtest/plugin/src/main/java/Readiness.java",
         ]
         .map(PathBuf::from);
         assert!(

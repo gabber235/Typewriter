@@ -1,21 +1,14 @@
 package com.typewritermc.playtest.plugin
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
-import com.destroystokyo.paper.event.server.ServerTickStartEvent
-import com.typewritermc.playtest.agent.Step
 import com.typewritermc.playtest.wire.Link
-import com.typewritermc.playtest.wire.Payload
-import com.typewritermc.playtest.wire.WireException
-import com.typewritermc.playtest.wire.entries
 import net.minecraft.commands.Commands
-import net.minecraft.network.protocol.common.ClientboundPingPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkTrackingView
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
 import org.bukkit.Location
 import org.bukkit.World
-import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
@@ -26,82 +19,35 @@ import skirout.harness.v1.wire.Answer
 import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.Hello
 import skirout.harness.v1.wire.Message
-import skirout.harness.v1.wire.PaperAsk
-import skirout.harness.v1.wire.PlayerEvent
 import skirout.harness.v1.wire.Probe
 import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.Request
 import skirout.harness.v1.wire.Role
-import skirout.harness.v1.wire.StateKind
 import java.io.IOException
-import java.util.TreeSet
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadPoolExecutor
 import kotlin.math.min
 
 /**
- * The framework's side of a Paper the game pool booted: the attempts sharing it, the step policy that
- * grants ticks, the step pings and barriers each client follows, and the probes. Every message from the
- * pool runs on the main thread between ticks.
+ * The framework's side of a Paper the game pool booted: the attempts sharing it and the probes. Paper
+ * runs in normal time; every message from the pool runs on the main thread.
  */
 class PlaytestPlugin :
     JavaPlugin(),
     Listener {
-    private val work: WorkLedger = PlayerWork.LEDGER
-    private val policy =
-        StepPolicy(
-            Step::pending,
-            Step::grant,
-            ::sendBarrier,
-            ::nothingLeftToSend,
-            { task -> MinecraftServer.getServer().scheduleOnMain(task) },
-            work,
-            ::reportEnded,
-            Acks(System::nanoTime),
-            ::reportStalled,
-            ::connected,
-            System::nanoTime,
-        )
+    private val deliveries = Deliveries(::nothingLeftToSend) { task -> MinecraftServer.getServer().scheduleOnMain(task) }
     private val wipe = Wipe()
-    private val owned = Owned(this)
-    private val probes = Probes(this, ::mark)
+    private val probes = Probes()
     private val attempts = Attempts(this)
     private val ground = GroundAhead(this)
-    private val chat = ChatWork()
-    private val suggestions = SuggestionWork()
     private lateinit var pool: Link
 
-    /** The name of each player claimed so far, for reports from any thread about players who may be away. */
-    private val names = ConcurrentHashMap<UUID, String>()
-
     override fun onEnable() {
-        val missing = TreeSet(Step.REQUIRED)
-        missing.removeAll(Step.applied)
-        if (missing.isNotEmpty()) {
-            logger.severe("The step agent did not prefix $missing; this Paper cannot be stepped. Stopping.")
-            Bukkit.shutdown()
-            return
-        }
         val port = Integer.getInteger("playtest.pool.port", -1)
         check(port >= 0) { "playtest.pool.port is not set: only the game pool runs this plugin" }
         Bukkit.getPluginManager().registerEvents(this, this)
         Bukkit.getPluginManager().registerEvents(probes, this)
         Bukkit.getPluginManager().registerEvents(attempts, this)
-        Bukkit.getPluginManager().registerEvents(owned, this)
-        Bukkit.getPluginManager().registerEvents(chat, this)
-        Bukkit.getPluginManager().registerEvents(suggestions, this)
-        Bukkit.getMessenger().registerIncomingPluginChannel(this, Payload.STEP_CHANNEL) { _, player, bytes ->
-            val id = player.uniqueId
-            val ack =
-                try {
-                    Payload.stepAck(bytes)
-                } catch (broken: WireException) {
-                    throw IllegalArgumentException("${player.name}'s client sent a step ack Paper cannot read", broken)
-                }
-            onMainThread { policy.acked(id, ack.tick, ack.busy) }
-        }
-        Step.policy = Runnable(policy::run)
         // The first tick runs once the server is done starting and every plugin took its readiness holds, so the pool
         // hears from a Paper whose readiness the next ticks can judge.
         Bukkit.getScheduler().runTask(this, Runnable { connect(port) })
@@ -111,9 +57,6 @@ class PlaytestPlugin :
         try {
             val name = System.getProperty("playtest.paper.name", "paper")
             pool = Link.open(port, Hello(role = Role.PAPER, name = name), { message -> onMainThread { receive(message) } }, ::poolLost)
-            // Hung work is reported from its deadline's thread, so the report never waits for a long tick.
-            work.reportHungTo(::reportHung)
-            work.reportFailedTo(::reportFailed)
             reportReady()
         } catch (unreachable: IOException) {
             poolLost(unreachable)
@@ -122,7 +65,7 @@ class PlaytestPlugin :
 
     /**
      * Tells the pool, once, that this Paper is ready, or that it was not ready within its limit and what it still
-     * waited for. Paper ticks freely until the pool lets players join, so each tick asks again.
+     * waited for. Each tick asks again.
      */
     private fun reportReady() {
         val started = System.nanoTime()
@@ -140,14 +83,6 @@ class PlaytestPlugin :
 
     private fun receive(message: Message) {
         when (message) {
-            Message.STEPPING -> {
-                Step.on = true
-            }
-
-            is Message.PaceWrapper -> {
-                policy.pace(message.value.millis)
-            }
-
             is Message.ClaimWrapper -> {
                 claim(message.value)
             }
@@ -158,7 +93,7 @@ class PlaytestPlugin :
 
             is Message.ReleaseWrapper -> {
                 val attempt = message.value.attempt
-                policy.release(attempts.release(attempt))
+                attempts.release(attempt)
                 ground.release(attempt)
             }
 
@@ -170,70 +105,38 @@ class PlaytestPlugin :
                 request(message.value)
             }
 
-            is Message.SettleWrapper -> {
-                val id = message.value.id
-                policy.settle(attempts.players(id)) { pool.send(Message.createSettled(id = id)) }
-            }
-
-            is Message.StepUntilWrapper -> {
-                policy.stepUntil(UUID.fromString(message.value.player), message.value.tick, message.value.barrier)
-            }
-
-            is Message.StopSteppingWrapper -> {
-                policy.stop(UUID.fromString(message.value.player))
-            }
-
             else -> {
                 logger.severe("The game pool sent $message, which Paper never receives")
             }
         }
     }
 
-    /** Answers a session's request to Paper: a probe, a query or an expected fact. */
+    /** Answers a session's request to Paper: a probe. */
     private fun request(request: Request) {
-        val id = request.id
-        when (val ask = (request.ask as? Ask.PaperWrapper)?.value) {
-            is PaperAsk.ProbeWrapper -> {
-                probe(id, ask.value)
-            }
-
-            is PaperAsk.QueryWrapper -> {
-                pool.send(reply(id, marks(ask.value.player)))
-            }
-
-            is PaperAsk.ExpectWrapper -> {
-                PlayerWork.expect(uuids(ask.value.players), ask.value.fact)
-                pool.send(reply(id, Answer.EXPECTING))
-            }
-
-            else -> {
-                logger.severe("The game pool sent $request, which Paper never answers")
-            }
-        }
+        val probe =
+            (request.ask as? Ask.ProbeWrapper)?.value ?: return logger.severe("The game pool sent $request, which Paper never answers")
+        probe(request.id, probe)
     }
 
-    /** Runs the probe between ticks; it is done once its players' clients have what it caused, so the next stimulus finds it there. */
+    /** Runs the probe; it is done once Paper sent its players' clients all it caused. */
     private fun probe(
         request: Long,
         probe: Probe,
     ) {
-        val ranAfter = policy.lastEnded()
         val ids = uuids(probe.players)
         val players = online(ids)
         val failure = players.failure ?: probes.run(players.online, probe.action)
         if (failure == null) {
-            // Its effect shows from the tick after it ran, however many ticks the delivery took.
-            policy.deliver(ids) { pool.send(reply(request, Answer.createProbeDone(tick = ranAfter, failure = null))) }
+            deliveries.deliver(ids) { pool.send(reply(request, Answer.createProbeDone(failure = null))) }
         } else {
-            pool.send(reply(request, Answer.createProbeDone(tick = ranAfter, failure = failure)))
+            pool.send(reply(request, Answer.createProbeDone(failure = failure)))
         }
     }
 
     /**
-     * Gives the attempt its players: their counted work holds back ticks from now on, they see only one
-     * another, lose what earlier probes gave them alone, are wiped (Paper's state here, each plugin's own on the
-     * [PlayerWipeEvent]), and stand at the middle of the attempt's region. The claim is done once
-     * each of their clients holds all of it.
+     * Gives the attempt its players: they see only one another, lose what earlier probes gave them alone,
+     * are wiped (Paper's state here, each plugin's own on the [PlayerWipeEvent]), and stand at the middle of
+     * the attempt's region. The claim is done once Paper sent their clients all of it.
      */
     private fun claim(claim: Message.Claim) {
         val attempt = claim.attempt
@@ -245,8 +148,6 @@ class PlaytestPlugin :
         }
         attempts.claim(attempt, ids)
         ground.claim(attempt, claim.region)
-        players.online.forEach { names[it.uniqueId] = it.name }
-        policy.claim(ids)
         probes.forget(players.online)
         for (player in players.online) {
             wipe.wipe(player)
@@ -258,123 +159,45 @@ class PlaytestPlugin :
             player.fallDistance = 0f
             player.teleport(middle)
         }
-        policy.deliver(ids) { pool.send(Message.createClaimed(attempt = attempt, failure = null)) }
+        deliveries.deliver(ids) { pool.send(Message.createClaimed(attempt = attempt, failure = null)) }
     }
 
     /**
-     * Gives the attempt its players again after an away player of it joined again: as a claim does, but without the wipe or the move, so they keep what
-     * Paper loaded for them. Resumed once each of their clients holds all Paper sends them.
+     * Gives the attempt its players again after an away player of it joined again: as a claim does, but
+     * without the wipe or the move, so they keep what Paper loaded for them. Resumed once Paper sent their
+     * clients all it holds for them.
      */
     private fun resume(resume: Message.Resume) {
         val attempt = resume.attempt
         val ids = uuids(resume.players)
         val players = online(ids)
         if (players.failure != null) {
-            pool.send(Message.createResumed(attempt = attempt, tick = policy.lastEnded(), failure = players.failure))
+            pool.send(Message.createResumed(attempt = attempt, failure = players.failure))
             return
         }
         attempts.claim(attempt, ids)
-        players.online.forEach { names[it.uniqueId] = it.name }
-        policy.claim(ids)
-        // Back means holding all Paper sent, so their windows count from the tick the delivery ended.
-        policy.deliver(ids) { back -> pool.send(Message.createResumed(attempt = attempt, tick = back, failure = null)) }
-    }
-
-    /** Leaves a mark of [kind] on the player: Paper keeps some kinds, this plugin the others. */
-    private fun mark(
-        player: Player,
-        kind: StateKind,
-    ) {
-        if (kind in Wipe.KINDS) wipe.mark(player, kind) else owned.mark(player, kind)
-    }
-
-    /** Answers which kinds the queried player carries a mark of. */
-    private fun marks(queried: String): Answer {
-        val player =
-            Bukkit.getPlayer(UUID.fromString(queried))
-                ?: return Answer.createMarks(marked = listOf(), failure = "the player $queried is not online")
-        val marked = StateKind.entries.filter { kind -> if (kind in Wipe.KINDS) wipe.marked(player, kind) else owned.marked(player, kind) }
-        return Answer.createMarks(marked = marked, failure = null)
+        deliveries.deliver(ids) { pool.send(Message.createResumed(attempt = attempt, failure = null)) }
     }
 
     /**
      * A player left: its client crashed, froze until Paper timed it out, or its attempt sent it away as a
-     * person quits. It holds back no tick from now on; the pool, which knows which, replaces a lost client.
+     * person quits. The pool, which knows which, replaces a lost client.
      */
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         val player = event.player
-        policy.lose(player.uniqueId)
-        if (::pool.isInitialized) {
-            pool.send(Message.createPlayerLeft(player = player.name, reason = event.reason.name, tick = policy.lastEnded()))
-        }
+        deliveries.lose(player.uniqueId)
+        if (::pool.isInitialized) pool.send(Message.createPlayerLeft(player = player.name, reason = event.reason.name))
     }
 
     @EventHandler
-    fun onTickStart(event: ServerTickStartEvent) {
-        work.tickStarted(event.tickNumber)
-    }
-
-    @EventHandler
-    fun onTickEnd(event: ServerTickEndEvent) {
-        work.tickEnded(event.tickNumber)
-        policy.tickEnded(event.tickNumber)
-        if (!Step.on) return
-        val ping = ClientboundPingPacket(StepPolicy.STEP_BASE + event.tickNumber)
-        for (player in Bukkit.getOnlinePlayers()) (player as CraftPlayer).handle.connection.send(ping)
-    }
-
-    /** The attempt of each of the work's players fails with the hung work; Paper never cancels it. */
-    private fun reportHung(hung: WorkLedger.Hung) {
-        for (player in named(hung.players())) {
-            logger.warning(
-                "$player's work \"${hung.name()}\" began after tick ${hung.beganAfter()} and still runs after 1 s; it holds no more ticks.",
-            )
-            val happened = PlayerEvent.Happened.createWorkHung(work = hung.name(), beganAfter = hung.beganAfter())
-            pool.send(Message.PlayerEventWrapper(PlayerEvent(player = player, happened = happened)))
-        }
-    }
-
-    /** The attempt of each of the work's players fails with the failed work. */
-    private fun reportFailed(failed: WorkLedger.Failed) {
-        for (player in named(failed.players())) {
-            logger.warning("$player's work \"${failed.name()}\" began after tick ${failed.beganAfter()} and failed: ${failed.cause()}.")
-            val happened =
-                PlayerEvent.Happened.createWorkFailed(work = failed.name(), beganAfter = failed.beganAfter(), cause = failed.cause())
-            pool.send(Message.PlayerEventWrapper(PlayerEvent(player = player, happened = happened)))
-        }
-    }
-
-    /** Work reported hung ended; the pool lets its players back. */
-    private fun reportEnded(hung: WorkLedger.Hung) {
-        for (player in named(hung.players())) {
-            logger.info("$player's hung work \"${hung.name()}\" ended.")
-            pool.send(Message.createHungEnded(player = player, work = hung.name()))
-        }
-    }
-
-    /** The names of [players], each claimed before, as the pool knows them. */
-    private fun named(players: Set<UUID>): List<String> = players.mapNotNull(names::get)
-
-    /** The client acked nothing for 5 s while behind; it holds back no tick and the pool replaces it. */
-    private fun reportStalled(stalled: Acks.Stalled) {
-        val player = Bukkit.getPlayer(stalled.player()) ?: return
-        logger.warning("${player.name}'s client acked no tick for 5 s after tick ${stalled.lastAcked()}; it holds no more ticks.")
-        pool.send(Message.createClientStalled(player = player.name, lastAcked = stalled.lastAcked()))
-    }
-
-    private fun sendBarrier(
-        id: UUID,
-        barrier: Int,
+    fun onTickEnd(
+        @Suppress("UNUSED_PARAMETER") event: ServerTickEndEvent,
     ) {
-        val player = Bukkit.getPlayer(id)
-        if (player != null) (player as CraftPlayer).handle.connection.send(ClientboundPingPacket(barrier))
+        deliveries.tickEnded()
     }
 
-    /**
-     * The pool is gone, so this Paper serves nobody. It halts instead of stopping: a stepped main loop
-     * that stops stepping first waits out the wall time its stepped ticks ran ahead.
-     */
+    /** The pool is gone, so this Paper serves nobody: it halts at once. */
     private fun poolLost(cause: IOException) {
         logger.severe("Lost the game pool (${cause.message}); halting.")
         Runtime.getRuntime().halt(1)
@@ -435,13 +258,6 @@ private fun nothingLeftToSend(id: UUID): Boolean {
         }
     }
     return true
-}
-
-/** Whether the player's client is still connected; Paper notices a closed connection only in its next tick. */
-private fun connected(id: UUID): Boolean {
-    val player = Bukkit.getPlayer(id) ?: return false
-    return (player as CraftPlayer)
-        .handle.connection.connection.isConnected
 }
 
 private fun onMainThread(task: () -> Unit) {

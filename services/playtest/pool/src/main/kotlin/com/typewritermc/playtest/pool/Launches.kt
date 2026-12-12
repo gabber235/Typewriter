@@ -33,7 +33,6 @@ internal object Launches {
         return buildList {
             add(settings.launched.java.toString())
             add(PartLimit.SHARED_PAPER.heapFlag())
-            add("-javaagent:${settings.launched.agentJar}")
             add("-Dplaytest.pool.port=$poolPort")
             add("-Dplaytest.paper.name=${folder.name}")
             add("-cp")

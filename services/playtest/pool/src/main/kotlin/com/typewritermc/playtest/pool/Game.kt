@@ -88,7 +88,7 @@ internal enum class InputPath(
 }
 
 /**
- * The game the pool runs: one stepped Paper and a client per player (on Linux each with a virtual display
+ * The game the pool runs: one Paper and a client per player (on Linux each with a virtual display
  * of its own), each in a fresh folder of the pool folder, on free loopback ports, and each logging into the
  * run's logs folder as `<part>.log`. [Pool] hears from all of them over the wire once they are up.
  */

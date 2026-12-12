@@ -9,6 +9,7 @@ import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import de.infix.testBalloon.framework.core.testSuite
 import skirout.harness.v1.wire.GameMode
+import kotlin.time.Duration.Companion.seconds
 
 // The pool lends no player of the game Paper before Typewriter's first rollout on it is active, so every
 // requirement here runs with the loader and the engine up against the stack.
@@ -22,6 +23,6 @@ val PaperRequirements by testSuite(compartment = { GameCompartment }) {
         player.aimAt(leaves)
         player.hold(Button.LEFT, 20.ticks)
 
-        within(30.ticks) { player sees block(leaves).gone() }
+        eventually(5.seconds) { player sees block(leaves).gone() }
     }
 }

@@ -59,45 +59,24 @@ struct TestCase(85010005) {
   demonstrates: Demonstrates;
   // In order; never empty.
   attempts: [Attempt];
-  // Whether the change under test is new to this case or touched it: an added line lies in the case's
-  // own code.
-  touched: bool;
-  // The case run again at other paces after its attempts passed, one attempt per pace: a touched game
-  // requirement runs at 5 and 50 ms between ticks. Each must hold every window at the tick the attempts
-  // held it at; they never count as attempts.
-  paced: [Attempt];
-  // Whether holding a window at another tick at another pace blocks, or is only reported.
-  pacing: Pacing;
   // What the runner concluded of the case, for a runner that judges its own cases: a game suite's test
-  // JVM judges each requirement, the ticks its windows held at in every passing run included. Null when
-  // readers judge the case by its attempts alone.
+  // JVM judges each requirement. Null when readers judge the case by its attempts alone.
   conclusion: Conclusion?;
 }
 
-// What a runner concluded of a case's attempts and paced attempts.
+// What a runner concluded of a case's attempts.
 enum Conclusion(85010006) {
-  // Every attempt passed and every window held at one tick in every passing run.
+  // Every attempt passed.
   passed;
   // An attempt failed and a later one passed.
   flaky;
   failed;
   // It failed, but the quarantine holds it.
   quarantined;
-  // Every attempt passed, but a window held at another tick in another passing run: the tick of each
-  // window in each run, for a person to read. The case's `pacing` says whether it blocks.
-  unsteady: string;
-}
-
-// What a case whose windows hold at different ticks at different paces does to the verdict.
-enum Pacing(85010007) {
-  // It fails the case: the window depends on wall clock.
-  gates;
-  // It is reported and blocks nothing, while the code under test still waits on work no tick waits for.
-  reports;
 }
 
 // One run of one case.
-struct Attempt(85010008) {
+struct Attempt(85010007) {
   // What this attempt observed. Quarantine and flakiness are the attempt policy's verdict.
   outcome: Outcome;
   // Where the attempt sits in the run's recording, when there is one.
@@ -113,29 +92,10 @@ struct Attempt(85010008) {
   steps: [Step];
   // Where a scenario's taps landed, for the markers of its recording.
   taps: [Tap];
-  // The shortest wall clock time between two ticks the attempt's Paper ran, in milliseconds; 0 when a
-  // tick ran as soon as nothing held it back. Only stepped runners pace.
-  pace_millis: int32;
-  // Every window the attempt's body waited in, in order, for runners that step ticks.
-  windows: [WindowEnd];
-}
-
-// How one window of an attempt ended.
-struct WindowEnd(85010009) {
-  // The requirement line that opened it, as `File.kt:42`.
-  at: string;
-  // How many ticks it lasted at most.
-  length: int32;
-  // The tick of the window, counted from 1 after its stimulus, at which every check held; null when it
-  // missed or a failure ended it.
-  held_at: int32?;
-  // Whether it was decided after the attempt met work reported hung or a lost part: neither holds back
-  // a tick, so the tick it held at measures wall clock and may differ between paces.
-  after_wall_clock: bool;
 }
 
 // One thing a scenario did or checked, in the words a reader would use.
-struct Step(85010010) {
+struct Step(85010008) {
   // Unix milliseconds, the clock of the attempt's span.
   at_millis: int64;
   // The user signed in when the step started.
@@ -146,14 +106,14 @@ struct Step(85010010) {
 }
 
 // One tap, in pixels of the recorded screen.
-struct Tap(85010011) {
+struct Tap(85010009) {
   // Unix milliseconds, the clock of the attempt's span.
   at_millis: int64;
   x: int32;
   y: int32;
 }
 
-enum Runner(85010012) {
+enum Runner(85010010) {
   components;
   schema;
   panel;
@@ -161,30 +121,30 @@ enum Runner(85010012) {
   step;
   // The JUnit XML a step's test tasks wrote, one case per test (the Gradle services suites).
   junit;
-  // The game verification pool: requirements run against real Minecraft clients on a stepped Paper.
+  // The game verification pool: requirements run against real Minecraft clients on a Paper.
   game;
 }
 
-enum Demonstrates(85010013) {
+enum Demonstrates(85010011) {
   happy_path;
   failure;
   edge_case;
 }
 
-enum Outcome(85010014) {
+enum Outcome(85010012) {
   passed;
   failed: Failure;
   // A part the attempt depended on was lost while it ran: the attempt proves nothing either way.
   interrupted: Interruption;
 }
 
-struct Interruption(85010015) {
+struct Interruption(85010013) {
   // The lost part, by its name in the run's `parts`.
   part: string;
 }
 
 // One process a run started, such as a Paper or a Minecraft client.
-struct Part(85010016) {
+struct Part(85010014) {
   // Unique within its run: "paper" for Paper, "client-<player>" for a client (with "-<n>" for the n-th
   // replacement).
   name: string;
@@ -194,7 +154,7 @@ struct Part(85010016) {
   end: PartEnd;
 }
 
-enum PartKind(85010017) {
+enum PartKind(85010015) {
   // The Paper every attempt runs on.
   shared_paper;
   // A Minecraft client that serves one player.
@@ -205,21 +165,21 @@ enum PartKind(85010017) {
   pool;
 }
 
-enum PartEnd(85010018) {
+enum PartEnd(85010016) {
   // It ran until the run stopped it.
   ran_to_end;
   // It ended before the run stopped it, other than when an attempt asked for it.
   lost: PartLoss;
 }
 
-struct PartLoss(85010019) {
+struct PartLoss(85010017) {
   cause: LossCause;
   // Unix milliseconds, when the run noticed.
   at_millis: int64;
 }
 
 // Why a part was lost, as far as the run could tell.
-enum LossCause(85010020) {
+enum LossCause(85010018) {
   // Its process exited with this status; a status over 128 means the signal `status - 128` ended it.
   exited: int32;
   // It closed its connection to the pool, for this reason.
@@ -229,8 +189,6 @@ enum LossCause(85010020) {
   // It lost its Paper without being told to leave, for this reason: its connection dropped or it could
   // not join.
   dropped: string;
-  // It answered nothing for longer than the run waits for it.
-  stalled;
   // It never became ready within the run's limit.
   never_ready;
   // It still ran but could no longer do what attempts need of it, for this reason, as a Paper that could
@@ -238,18 +196,18 @@ enum LossCause(85010020) {
   broke: string;
 }
 
-struct Failure(85010021) {
+struct Failure(85010019) {
   message: string;
   // The first failing step or frame, when the runner knows it.
   first_broken: string?;
 }
 
-struct Span(85010022) {
+struct Span(85010020) {
   start_millis: int64;
   end_millis: int64;
 }
 
-enum ArtifactKind(85010023) {
+enum ArtifactKind(85010021) {
   clip;
   screenshot;
   log_excerpt;
@@ -257,7 +215,7 @@ enum ArtifactKind(85010023) {
   spans;
 }
 
-struct Artifact(85010024) {
+struct Artifact(85010022) {
   kind: ArtifactKind;
   path: string;
 }

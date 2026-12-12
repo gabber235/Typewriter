@@ -31,15 +31,6 @@ val SharedPaperTest by testSuite {
             listOf(Do.Fail("paper was not ready: it still waited for Typewriter's first rollout to reach active", LossCause.NEVER_READY))
     }
 
-    test("the shared Paper steps once every client joined, and only once") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
-        paper.connected()
-
-        paper.joined("gv-1").shouldBeEmpty()
-        paper.joined("gv-2") shouldContainExactly listOf(Do.Step)
-        paper.joined("gv-1").shouldBeEmpty()
-    }
-
     test("each ready client's player serves claims, and the game boots once every client was ready") {
         val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
 
@@ -58,16 +49,14 @@ val SharedPaperTest by testSuite {
         paper.ready("gv-1") shouldContainExactly listOf(Do.Free("gv-1"), Do.Booted)
     }
 
-    test("a client that drops off the shared Paper is lost, and must join again before the Paper steps") {
+    test("a client that drops off the shared Paper is lost, and must be ready again before the game boots") {
         val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
-        paper.joined("gv-1")
+        paper.ready("gv-1")
 
         paper.dropped("gv-1", "Disconnected") shouldContainExactly
             listOf(Do.Lose("gv-1", "it lost its Paper: Disconnected"))
-        paper.dropped("gv-2", "Disconnected") shouldContainExactly
-            listOf(Do.Lose("gv-2", "it lost its Paper: Disconnected"))
-        paper.joined("gv-2").shouldBeEmpty()
-        paper.joined("gv-1") shouldContainExactly listOf(Do.Step)
+        paper.ready("gv-2") shouldContainExactly listOf(Do.Free("gv-2"))
+        paper.ready("gv-1") shouldContainExactly listOf(Do.Free("gv-1"), Do.Booted)
     }
 
     test("each attempt stands in a region no earlier attempt got, and Paper hears the regions the next claims get") {

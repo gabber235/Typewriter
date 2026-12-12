@@ -16,14 +16,10 @@ internal class ServedRun(
     val logs: Path,
 )
 
-/**
- * What the pool launches: Paper from [paperDir] with [pluginJar] and the playtest agent [agentJar],
- * clients as [clientLaunch] describes, all on [java].
- */
+/** What the pool launches: Paper from [paperDir] with [pluginJar], clients as [clientLaunch] describes, all on [java]. */
 internal class Launched(
     val java: Path,
     val paperDir: Path,
-    val agentJar: Path,
     val pluginJar: Path,
     val clientLaunch: Path,
 )
@@ -59,7 +55,6 @@ internal class PoolSettings(
                     Launched(
                         java = path("playtest.java"),
                         paperDir = path("playtest.paper"),
-                        agentJar = path("playtest.agent"),
                         pluginJar = path("playtest.plugin"),
                         clientLaunch = path("playtest.clientLaunch"),
                     ),

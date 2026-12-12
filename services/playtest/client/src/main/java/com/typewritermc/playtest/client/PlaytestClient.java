@@ -29,7 +29,6 @@ public final class PlaytestClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        PayloadTypeRegistry.serverboundPlay().register(StepAckPayload.TYPE, StepAckPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(WatchPayload.TYPE, WatchPayload.CODEC);
         // Fabric hands a payload over on the thread that handles packets, in order with the game's own.
         ClientPlayNetworking.registerGlobalReceiver(WatchPayload.TYPE, (payload, context) -> Perceiver.watch(payload.watch()));
@@ -62,7 +61,6 @@ public final class PlaytestClient implements ClientModInitializer {
             case Message.LEAVE leave -> mc.execute(() -> Session.leave(mc));
             case Message.RESET reset -> mc.execute(() -> {
                 Inputs.reset(mc);
-                Looks.reset();
                 Blends.reset(mc);
                 Cooldowns.reset(mc);
                 Perceiver.reset(mc);
@@ -71,17 +69,13 @@ public final class PlaytestClient implements ClientModInitializer {
                     receive(mc, request.getValue().getId(), client.getValue().getTask());
             default -> LOG.error("The game pool sent {}, which the client never receives", message);
         }
-        Stepper.wake();
     }
 
     /** The session's request {@code request} for this client's player: {@code task}. */
     private static void receive(Minecraft mc, long request, ClientTask task) {
         switch (task) {
-            case ClientTask.CaptureWrapper capture -> mc.execute(() -> {
-                Looks.capture(request, capture.getValue());
-                Perceiver.force();
-            });
             case ClientTask.InputWrapper input -> Inputs.arrive(request, input.getValue());
+            case ClientTask.ANCHOR anchor -> Perceiver.anchor(request);
             default -> LOG.error("The game pool sent request {} for {}, which the client never serves", request, task);
         }
     }

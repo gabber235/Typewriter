@@ -6,17 +6,15 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import skirout.harness.v1.wire.Message
-import skirout.harness.v1.wire.StepAck
 import skirout.harness.v1.wire.Watch
 
 val WireTest by testSuite {
-    test("every message and every payload reads back as it was written, whatever variants the wire declares") {
+    test("every message and the watch payload read back as it was written, whatever variants the wire declares") {
         val messages = samples(Message.typeDescriptor)
 
         messages.map { it.kind } shouldContainAll Message.Kind.entries - Message.Kind.UNKNOWN
         messages.forEach { framed(it).readFrames() shouldBe listOf(it) }
         samples(Watch.typeDescriptor).forEach { Payload.watch(Payload.body(it)) shouldBe it }
-        samples(StepAck.typeDescriptor).forEach { Payload.stepAck(Payload.body(it)) shouldBe it }
     }
 
     test("a frame longer than the limit is refused before its bytes are read") {

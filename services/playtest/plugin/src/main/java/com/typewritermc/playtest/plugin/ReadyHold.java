@@ -4,9 +4,9 @@ import java.util.function.Consumer;
 
 /**
  * Something a plugin brings up before players may use this Paper, such as the runtime it hosts: on a Paper
- * the game pool runs, no player joins until every hold is released and no counted work is open, so an
- * attempt never shares a tick with the Paper's own start. A hold still taken when the Paper's readiness
- * limit runs out is named in the report that the Paper was not ready.
+ * the game pool runs, no player joins until every hold is released, so no attempt runs while the Paper
+ * still starts. A hold still taken when the Paper's readiness limit runs out is named in the report that
+ * the Paper was not ready.
  *
  * <p>Take holds in {@code onEnable}, before the server's first tick, and release each once what it waits
  * for is up. Any thread may take and release a hold.

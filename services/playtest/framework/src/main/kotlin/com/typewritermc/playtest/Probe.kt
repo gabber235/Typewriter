@@ -3,50 +3,48 @@ package com.typewritermc.playtest
 import skirout.harness.v1.wire.GameMode
 import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
-import skirout.harness.v1.wire.StateKind
 import skirout.harness.v1.wire.WorldAction
 import java.util.UUID
 
 /**
- * The framework's Paper probe: arrangements and stimuli that run inside Paper, between ticks. Each call
- * returns once the clients of the players it concerns hold what it caused, so the next stimulus finds it
- * there, and becomes the anchor of the windows after it. Positions count from the middle of the
- * attempt's region. Every attempt finds its players wiped, as players who never played, so a
- * requirement arranges only what it needs beyond that.
+ * The framework's Paper probe: arrangements and stimuli that run inside Paper on its main thread. Each
+ * call returns once Paper sent the clients of the players it concerns all it caused, and is the latest
+ * stimulus: the windows after it count only what the players perceive from then on. Positions count from
+ * the middle of the attempt's region. Every attempt finds its players wiped, as players who never
+ * played, so a requirement arranges only what it needs beyond that.
  */
 class Probe internal constructor(
     private val attempt: Attempt,
-    private val anchored: (Mark) -> Unit,
 ) {
     /** Paper sends [text] to [to] as a chat line. */
     suspend fun chat(
         to: GamePlayer,
         text: String,
-    ): Mark = chat(listOf(to), text)
+    ): Unit = chat(listOf(to), text)
 
     /** Paper sends [text] to each of [to] as a chat line, all between the same two ticks. */
     suspend fun chat(
         to: List<GamePlayer>,
         text: String,
-    ): Mark = run(to, PlayerAction.createChat(text = text))
+    ): Unit = run(to, PlayerAction.createChat(text = text))
 
     /** [player] plays in [mode] from now on. */
     suspend fun gameMode(
         player: GamePlayer,
         mode: GameMode,
-    ): Mark = run(listOf(player), PlayerAction.GameModeWrapper(mode))
+    ): Unit = run(listOf(player), PlayerAction.GameModeWrapper(mode))
 
     /** [player] sees the time of day stand still at [time] ticks: 0 is sunrise, 6000 noon, 18000 midnight. */
     suspend fun time(
         player: GamePlayer,
         time: Long,
-    ): Mark = run(listOf(player), PlayerAction.createTime(time = time))
+    ): Unit = run(listOf(player), PlayerAction.createTime(time = time))
 
     /** [player] stands at [at], looking as it faces. */
     suspend fun teleport(
         player: GamePlayer,
         at: Position,
-    ): Mark =
+    ): Unit =
         run(
             listOf(player),
             PlayerAction.createTeleport(
@@ -64,23 +62,23 @@ class Probe internal constructor(
         slot: Int,
         item: String,
         count: Int = 1,
-    ): Mark = run(listOf(player), PlayerAction.createGive(slot = slot, item = item.id(), count = count))
+    ): Unit = run(listOf(player), PlayerAction.createGive(slot = slot, item = item.id(), count = count))
 
     /** Paper writes [player]'s data to disk now, as it does when the player quits or the world saves. */
-    suspend fun save(player: GamePlayer): Mark = run(listOf(player), PlayerAction.SAVE)
+    suspend fun save(player: GamePlayer): Unit = run(listOf(player), PlayerAction.SAVE)
 
     /** [player] holds hotbar [slot], 0 to 8. */
     suspend fun selectSlot(
         player: GamePlayer,
         slot: Int,
-    ): Mark = run(listOf(player), PlayerAction.createSelectSlot(slot = slot))
+    ): Unit = run(listOf(player), PlayerAction.createSelectSlot(slot = slot))
 
     /** Every block from [from] to [to], both included, becomes [block], a block state such as `stone`. */
     suspend fun fill(
         from: BlockPos,
         to: BlockPos,
         block: String,
-    ): Mark =
+    ): Unit =
         run(attempt.players, WorldAction.createFill(from = attempt.region.world(from), to = attempt.region.world(to), block = block.id()))
 
     /**
@@ -121,7 +119,7 @@ class Probe internal constructor(
     ): EntityRef = spawn(listOf(player), type, at, packetOnly = true, invisible = false, NameTags(onHit, onClick))
 
     /** Paper cancels every break of [block], as a protection plugin would. */
-    suspend fun cancelBreaking(block: BlockRef): Mark =
+    suspend fun cancelBreaking(block: BlockRef): Unit =
         run(attempt.players, WorldAction.createCancelBreaking(at = attempt.region.world(block.at)))
 
     /**
@@ -133,7 +131,7 @@ class Probe internal constructor(
         name: String,
         suggests: List<String>,
         answer: String,
-    ): Mark = run(attempt.players, PlayerAction.createCommand(name = name, suggestions = suggests, answer = answer))
+    ): Unit = run(attempt.players, PlayerAction.createCommand(name = name, suggestions = suggests, answer = answer))
 
     /** What an entity's name tag shows when a player hits it, [onHit], and when a player uses it, [onClick]. */
     private class NameTags(
@@ -191,60 +189,20 @@ class Probe internal constructor(
         return entity
     }
 
-    /** [player] carries a mark of [kind], as an earlier attempt could leave it; for the framework's own test kit. */
-    internal suspend fun mark(
-        player: GamePlayer,
-        kind: StateKind,
-    ): Mark = run(listOf(player), PlayerAction.createMark(kind = kind))
-
-    /**
-     * Work [name] runs off Paper's main thread for [millis] of wall clock, counted for [countedFor] as a
-     * plugin counts its work, then sends [chat] to [player] as a chat line; for the framework's own test
-     * kit. [countedFor] may be away.
-     */
-    internal suspend fun work(
-        player: GamePlayer,
-        name: String,
-        millis: Int,
-        chat: String,
-        countedFor: GamePlayer = player,
-    ): Mark =
-        run(
-            listOf(player),
-            PlayerAction.createWork(
-                name = name,
-                millis = millis,
-                chat = chat,
-                countedFor = countedFor.uuid.takeIf { countedFor != player }?.toString(),
-            ),
-        )
-
-    /**
-     * Off Paper's main thread and uncounted, [millis] of wall clock from now, Paper sends [chat] to
-     * [player] as a chat line and then reports [fact], as a plugin reports a fact a change outside Paper
-     * caused; for the framework's own test kit.
-     */
-    internal suspend fun factLater(
-        player: GamePlayer,
-        fact: String,
-        millis: Int,
-        chat: String,
-    ): Mark = run(listOf(player), PlayerAction.createFactLater(fact = fact, millis = millis, chat = chat))
-
     private suspend fun run(
         players: List<GamePlayer>,
         action: PlayerAction,
-    ): Mark = run(players, ProbeAction.OnPlayerWrapper(action))
+    ): Unit = run(players, ProbeAction.OnPlayerWrapper(action))
 
     private suspend fun run(
         players: List<GamePlayer>,
         action: WorldAction,
-    ): Mark = run(players, ProbeAction.OnWorldWrapper(action))
+    ): Unit = run(players, ProbeAction.OnWorldWrapper(action))
 
     private suspend fun run(
         players: List<GamePlayer>,
         action: ProbeAction,
-    ): Mark = attempt.probe(players, action).also(anchored)
+    ): Unit = attempt.probe(players, action)
 }
 
 /** A Minecraft id with its namespace: `stick` is `minecraft:stick`. */

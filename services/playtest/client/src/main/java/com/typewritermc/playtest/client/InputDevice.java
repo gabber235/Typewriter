@@ -21,7 +21,7 @@ interface InputDevice {
 
     /**
      * Whether a mouse or key event the client polled is one this device sent. The game handles only
-     * those while the client steps.
+     * those while the player is in a Paper's world.
      */
     boolean owns(SDL_Event event);
 
@@ -34,7 +34,7 @@ interface InputDevice {
     /** The game dropped every mouse and key event still queued, this device's own among them. */
     void flushed();
 
-    /** Whether events this device sent have yet to reach the game; the tick's ack waits for them. */
+    /** Whether events this device sent have yet to reach the game; an input is done only once none is left. */
     boolean pending();
 
     void key(KeyboardKey key, boolean down);

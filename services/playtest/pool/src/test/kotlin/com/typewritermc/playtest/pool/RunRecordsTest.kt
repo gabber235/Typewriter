@@ -2,14 +2,11 @@ package com.typewritermc.playtest.pool
 
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
-import skirout.harness.v1.test_run.Artifact
-import skirout.harness.v1.test_run.ArtifactKind
 import skirout.harness.v1.test_run.AttemptPolicy
 import skirout.harness.v1.test_run.Conclusion
 import skirout.harness.v1.test_run.Demonstrates
 import skirout.harness.v1.test_run.LossCause
 import skirout.harness.v1.test_run.Outcome
-import skirout.harness.v1.test_run.Pacing
 import skirout.harness.v1.test_run.Part
 import skirout.harness.v1.test_run.PartEnd
 import skirout.harness.v1.test_run.PartKind
@@ -17,8 +14,6 @@ import skirout.harness.v1.test_run.RunEnd
 import skirout.harness.v1.test_run.Runner
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.test_run.TestRun
-import skirout.harness.v1.test_run.WindowEnd
-import skirout.harness.v1.wire.AttemptKind
 import skirout.harness.v1.wire.Result
 import java.nio.file.Files
 
@@ -55,65 +50,7 @@ val RunRecordsTest by testSuite {
             listOf(Outcome.createFailed(message = "gv-1 did not see chat \"Goodbye\"", firstBroken = "WindowRequirements.kt:17"))
     }
 
-    test("the screenshots and spans an attempt wrote land in the run file as its artifacts in its folder") {
-        val file = Files.createTempDirectory("run-records").resolve("test_run.json")
-        val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
-        records.record(
-            submitted(1, "FRAME-1 a floor at night shows"),
-            Result.partial(
-                submission = 1,
-                durationMillis = 120,
-                failure = "gv-1 did not see the floor",
-                folder = "FRAME-1/attempt-1",
-                artifacts =
-                    listOf(
-                        Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
-                        Artifact(kind = ArtifactKind.SPANS, path = "spans.json"),
-                    ),
-            ),
-        )
-
-        records.finished()
-
-        val attempt =
-            TestRun.serializer
-                .fromJsonCode(Files.readString(file))
-                .cases
-                .single()
-                .attempts
-                .single()
-        attempt.folder shouldBe "FRAME-1/attempt-1"
-        attempt.artifacts shouldBe
-            listOf(
-                Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
-                Artifact(kind = ArtifactKind.SPANS, path = "spans.json"),
-            )
-    }
-
-    test("a paced attempt lands among its case's paced attempts with its pace and windows, and never counts as an attempt") {
-        val file = Files.createTempDirectory("run-records").resolve("test_run.json")
-        val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
-        val probe = "PROBE-1 a chat line reaches the player"
-        val held = WindowEnd(at = "ProbeRequirements.kt:20", length = 10, heldAt = 1, afterWallClock = false)
-        records.record(submitted(1, probe), Result.partial(submission = 1, durationMillis = 420, windows = listOf(held)))
-        records.record(
-            submitted(2, probe, kind = AttemptKind.PacedWrapper(50)),
-            Result.partial(submission = 2, durationMillis = 640, windows = listOf(held.copy(heldAt = 3))),
-        )
-
-        records.finished()
-
-        val case =
-            TestRun.serializer
-                .fromJsonCode(Files.readString(file))
-                .cases
-                .single()
-        case.attempts.map { Triple(it.durationMillis, it.paceMillis, it.windows) } shouldBe listOf(Triple(420L, 0, listOf(held)))
-        case.paced.map { Triple(it.durationMillis, it.paceMillis, it.windows) } shouldBe
-            listOf(Triple(640L, 50, listOf(held.copy(heldAt = 3))))
-    }
-
-    test("a concluded case says whether the change touched it, what its pacing does to the verdict, and what the session concluded") {
+    test("a concluded case carries what its session concluded") {
         val file = Files.createTempDirectory("run-records").resolve("test_run.json")
         val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
         val probe = "PROBE-1 a chat line reaches the player"
@@ -121,19 +58,14 @@ val RunRecordsTest by testSuite {
         records.record(submitted(1, probe), Result.partial(submission = 1, durationMillis = 420))
         records.record(submitted(2, quit), Result.partial(submission = 2, durationMillis = 420))
 
-        val ticks = "attempt 1 at 0 ms held ProbeRequirements.kt:12 at tick 2; at 50 ms held ProbeRequirements.kt:12 at tick 3"
-        records.concluded(probe, touched = true, pacing = Pacing.GATES, conclusion = Conclusion.UnsteadyWrapper(ticks))
-        records.concluded(quit, touched = false, pacing = Pacing.REPORTS, conclusion = Conclusion.PASSED)
+        records.concluded(probe, Conclusion.FLAKY)
+        records.concluded(quit, Conclusion.PASSED)
         records.finished()
 
         TestRun.serializer
             .fromJsonCode(Files.readString(file))
             .cases
-            .map { listOf(it.id, it.touched, it.pacing, it.conclusion) } shouldBe
-            listOf(
-                listOf(probe, true, Pacing.GATES, Conclusion.UnsteadyWrapper(ticks)),
-                listOf(quit, false, Pacing.REPORTS, Conclusion.PASSED),
-            )
+            .map { it.id to it.conclusion } shouldBe listOf(probe to Conclusion.FLAKY, quit to Conclusion.PASSED)
     }
 
     test(
@@ -268,7 +200,7 @@ val RunRecordsTest by testSuite {
                 steps =
                     listOf(
                         Step.partial(atMillis = 1_050, durationMillis = 20, says = "probe Chat[text=Hello]"),
-                        Step.partial(atMillis = 1_070, durationMillis = 100, says = "window of 10 ticks held at tick 1, stepped 1"),
+                        Step.partial(atMillis = 1_070, durationMillis = 100, says = "eventually within 5s held: gv-1 sees chat \"Hello\""),
                     ),
             ),
             claimed =
@@ -291,7 +223,7 @@ val RunRecordsTest by testSuite {
                 Step(atMillis = 1_000, actor = null, says = "claim gv-1", durationMillis = 30),
                 Step(atMillis = 1_030, actor = null, says = "wipe gv-1 into region (1024, 0)", durationMillis = 20),
                 Step(atMillis = 1_050, actor = null, says = "probe Chat[text=Hello]", durationMillis = 20),
-                Step(atMillis = 1_070, actor = null, says = "window of 10 ticks held at tick 1, stepped 1", durationMillis = 100),
+                Step(atMillis = 1_070, actor = null, says = "eventually within 5s held: gv-1 sees chat \"Hello\"", durationMillis = 100),
             )
     }
 
@@ -309,40 +241,6 @@ val RunRecordsTest by testSuite {
             .attempts
             .map { it.outcome } shouldBe
             listOf(Outcome.createFailed(message = "its test JVM ended before the attempt did; see pool.log", firstBroken = null))
-    }
-
-    test("a player still out at the end of the run is named on the case whose work hung on it") {
-        val hung = "HUNG-1 work still running 1 s after it began fails the attempt"
-        val file = Files.createTempDirectory("run-records").resolve("test_run.json")
-        val records =
-            RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 }) {
-                mapOf(hung to "gv-1 stayed out of the pool for the rest of the run: its work \"Ledger lookup\" never ended.")
-            }
-        records.record(
-            submitted(1, hung, Demonstrates.FAILURE),
-            Result.partial(
-                submission = 1,
-                durationMillis = 1_500,
-                failure = "gv-1's work \"Ledger lookup\" hung",
-                firstBroken = "WorkRequirements.kt:30",
-            ),
-        )
-        records.record(
-            submitted(2, "PROBE-1 a chat line reaches the player"),
-            Result.partial(submission = 2, durationMillis = 420),
-        )
-
-        records.finished()
-
-        val cases = TestRun.serializer.fromJsonCode(Files.readString(file)).cases
-        cases[0].attempts.single().outcome shouldBe
-            Outcome.createFailed(
-                message =
-                    "gv-1's work \"Ledger lookup\" hung\n" +
-                        "gv-1 stayed out of the pool for the rest of the run: its work \"Ledger lookup\" never ended.",
-                firstBroken = "WorkRequirements.kt:30",
-            )
-        cases[1].attempts.single().outcome shouldBe Outcome.PASSED
     }
 
     test("the run file reads as this run, cut short, from the moment the pool takes it up, over a file an earlier run left") {

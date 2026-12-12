@@ -14,7 +14,7 @@ import skirout.harness.v1.wire.Message;
 
 /**
  * Joining the Paper the pool names, leaving it again, and telling the pool once the player is in the
- * world. A client the pool sends to another Paper, or away as a person quits, leaves the one it is on
+ * world with nothing covering the game, ready to serve a lease. A client the pool sends to another Paper, or away as a person quits, leaves the one it is on
  * the way the pause menu leaves. A client that loses its Paper without being told to leave, or cannot
  * join, tells the pool. Either way it draws nothing until the pool names a Paper again: a killed Paper
  * boots while its clients stay quiet, and a player who quit waits for its rejoin.
@@ -30,7 +30,7 @@ final class Session {
 
     private Session() {}
 
-    /** Whether the player is in the world and the pool heard so. */
+    /** Whether the player is in a Paper's world and the pool heard so. */
     static boolean joined() {
         return joined;
     }
@@ -68,7 +68,6 @@ final class Session {
         if (mc.getConnection() == null) return;
         joined = false;
         connectingTo = null;
-        Stepper.leftPaper();
         Perceiver.leftPaper();
         if (leaving) {
             leaving = false;
@@ -77,7 +76,10 @@ final class Session {
         lost(port, "its connection to the Paper at " + host + ":" + port + " dropped");
     }
 
-    /** After every client tick: joins the named Paper once nothing covers an idle screen, and reports once the player is in the world. */
+    /**
+     * After every client tick: joins the named Paper once nothing covers an idle screen, and tells the pool
+     * the client is ready once the player is in the world and nothing covers the game.
+     */
     static void afterTick(Minecraft mc) {
         if (host == null || joined) return;
         boolean clear = mc.gui.overlay() == null;
@@ -98,7 +100,7 @@ final class Session {
                 }
                 joined = true;
                 everJoined = true;
-                PlaytestClient.send(Message.JOINED.INSTANCE);
+                PlaytestClient.send(Message.READY.INSTANCE);
             }
             return;
         }
