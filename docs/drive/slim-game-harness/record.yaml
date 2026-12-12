@@ -1,0 +1,111 @@
+# docs/drive/slim-game-harness/record.yaml: the working state of step 3 of the harness reset.
+goal: >-
+  Slim the game harness: keep the real Fabric client, probes and Paper reuse; run Paper in normal
+  time with eventually(seconds) checks; one Paper, three clients, checks run sequentially.
+
+pieces:
+  - id: inventory
+    status: figuring-out
+    open: >-
+      Which files implement each dropped concept (lockstep ticks, work ledger, expected facts,
+      paces, steady verdicts, production hooks, per check coverage, clips, cgroup caps, restarts,
+      leases, parallel attempts), and which game checks exist and where each belongs on the ladder.
+    tries: []
+  - id: normal-time-checks
+    status: figuring-out
+    open: >-
+      What replaces within(n.ticks) windows, never checks and holds/lacks: an eventually(seconds)
+      check in normal time, and how "never" is expressed without tick windows.
+    tries: []
+  - id: run-topology
+    status: figuring-out
+    open: >-
+      One Paper and three clients started once, checks run one after another; what the pool,
+      claims and Gradle gameTest task become.
+    tries:
+      - id: one-attempt-queue
+        what: >-
+          The pool runs one attempt at a time from a single queue: no queued, running and parked
+          submissions, no grouped claims, requeue, park, per session turns, starvation guard or per
+          session id rewriting, no sideBySide, Reclaim or queue.together.
+        taught: Raised by the PR 1 review (think bigger); the sequential topology no longer needs concurrent lending.
+        state: trying
+  - id: ci-display
+    status: figuring-out
+    open: >-
+      Whether CI runs clients without a display (and without recording), while agents keep
+      visuals locally for debugging.
+    tries: []
+  - id: checks-down-the-ladder
+    status: figuring-out
+    open: >-
+      Which of the 4 session checks and the harness self tests move to unit or integration tests,
+      which stay as a small smoke set, and which go.
+    tries: []
+
+decided:
+  - id: option-a
+    what: >-
+      Keep the real Fabric client, probes on Paper and reusing one started Paper with warm
+      clients, quit and rejoin. Remove the tick agent, work ledger, expected facts, paces, steady
+      verdicts and the production hooks (InFlightWork.observe, HostRollouts, tick holding from
+      #587); parallel attempts, leases, per check Papers, slots, restart checks and checks that
+      read realm state; per check coverage, clips, the evidence pipeline and cgroup caps; most
+      harness self tests, keeping one small smoke set.
+    why: >-
+      About 29k lines served exact tick timing, forced production code to count its work and hold
+      ticks, and blocked the event core; five of nine event core failures were memory cap kills.
+  - id: the-line
+    what: >-
+      A game check stays only if the harness can support it simply. If supporting it would make
+      the harness more complex than the check is worth, prove it lower or drop it.
+  - id: ci-no-visuals
+    what: >-
+      Maybe remove the visual side in CI: CI loses the visual tests, which is fine if it speeds
+      things up and reduces a lot; an agent trying to figure out a bug locally should still be
+      able to see it.
+  - id: cgroup-step-goes
+    what: The CI cgroup delegate step and its tooling go with this step.
+  - id: direction
+    what: >-
+      Yes, as shown: normal time with eventually(seconds); never checks judged over what the
+      player saw from the input until the positive checks hold; a smoke set of about 14 real client
+      checks, one per thing a player can see or do; GAME-S1 to S4 move to the session tests
+      (SESSION-1, 2, 9) plus a small SessionListener test; Xvfb stays in CI for now and a headless
+      spike follows; the playtest Typewriter plugin leaves the Paper build.
+  - id: two-prs
+    what: >-
+      Two PRs. PR 1 deletes restarts, own Papers, slots, coverage, clips, demos, touched selection,
+      cgroups and the memory budget, the CI step, and moves the GAME-S checks down. PR 2 moves to
+      normal time, removes the production hooks and trims to the smoke set.
+  - id: full-send
+    what: full send this (2026-12-12), so both PRs go to merged without check-ins.
+
+open: []
+
+slices:
+  - id: pr1-deletions
+    tests:
+      - SessionListener test (join adds the session with its login instant, quit removes it)
+      - the remaining playtest suites and xtask tests stay green
+      - GAME-1, so the product game suite keeps one check (a player on the Paper running
+        Typewriter against the stack breaks a block and sees it go)
+    status: building
+  - id: pr2-normal-time
+    tests:
+      - eventually passes the moment a check holds and fails after its wall clock timeout
+      - a never check fails on anything the player saw from the input until the positive checks hold
+      - the smoke set passes in normal time
+    scope: >-
+      Also: touched line selection (it now only picks paced reruns), leases and parallel
+      (side by side) attempts, the backend binder's several engine slots and its slot component
+      cases, the PaperRules interface and the "shared" naming, the client's other Paper join path and
+      Disconnected.port, xtask's unused Step enum,
+      the readiness hold that rides on HostRollouts.observe, replaced by a game boot that waits for
+      a production signal that Typewriter is up (GAME-1 is tied to Typewriter only through that
+      hold), PartEnd and RunRecords.lost wording from the restart kill, one production function
+      naming a Minecraft player's session (SessionListener, SessionHarness and PaperFakes each
+      repeat it), and the design record docs/design/game-verification/README.md.
+    status: todo
+
+next: Build PR 1 through a build agent; then PR 2.

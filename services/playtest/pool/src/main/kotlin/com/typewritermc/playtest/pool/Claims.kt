@@ -10,18 +10,17 @@ internal enum class Out {
     /** Work that hung on it still runs. */
     HUNG_WORK,
 
-    /** Its client is on a restart attempt's own Paper, or on its way back to the shared one. */
+    /** It quit for its attempt and its client is not back on Paper yet. */
     AWAY,
 }
 
 /**
- * Submission [submission] waits for the [players] it claims, a count or the whole pool, and for a Paper of
- * its own when it [restarts] Paper; its Paper grants ticks no sooner than [pace] milliseconds apart.
+ * Submission [submission] waits for the [players] it claims, a count or the whole pool; Paper grants its
+ * ticks no sooner than [pace] milliseconds apart.
  */
 internal data class Claim(
     val submission: Long,
     val players: PlayerClaim,
-    val restarts: Boolean = false,
     val pace: Int = 0,
 )
 
@@ -38,18 +37,14 @@ internal data class Grant<S, P>(
  * Sessions (test JVMs) take turns, so one that arrives late is served next instead of behind everything
  * queued before it. The claim whose turn it is holds back every later claim until enough players are
  * free for it, so a group is never starved by smaller claims. A player is free once no attempt holds it
- * and nothing holds it [out][holdOut]. A claim that restarts Paper also waits until its own Papers fit beside
- * the own Papers that have not fully exited, in the memory the budget leaves them ([ownPaperRoom]); until then
- * it waits, and nothing of its attempt starts.
+ * and nothing holds it [out][holdOut].
  *
- * The shared Paper runs the attempts of one pace at a time, so no attempt paces another's windows: a
- * claim at the shared Paper's current pace goes before any at another, in turn order, and the pace
- * switches to the next claim's, turn order again, once no attempt runs on the shared Paper and no claim
- * waits at its pace. A restart attempt's own Paper takes its attempt's pace.
+ * Paper runs the attempts of one pace at a time, so no attempt paces another's windows: a claim at
+ * Paper's current pace goes before any at another, in turn order, and the pace switches to the next
+ * claim's, turn order again, once no attempt runs on Paper and no claim waits at its pace.
  */
 internal class Claims<S, P>(
     private val players: List<P>,
-    private val ownPaperRoom: OwnPaperRoom = OwnPaperRoom.EVERY_SLOT,
 ) {
     /** Submissions that wait together, each for its [counts] of players. */
     private class Waiting(
@@ -58,11 +53,11 @@ internal class Claims<S, P>(
     ) {
         val count = counts.sum()
 
-        /** The pace its attempts on the shared Paper run at; null when every one of them restarts Paper. */
-        val sharedPace = together.firstOrNull { !it.restarts }?.pace
+        /** The pace its attempts run at. */
+        val pace = together.first().pace
 
-        /** Whether it may run while the shared Paper runs at [pace]. */
-        fun runsAt(pace: Int) = sharedPace == null || sharedPace == pace
+        /** Whether it may run while Paper runs at [pace]. */
+        fun runsAt(pace: Int) = this.pace == pace
     }
 
     /** A session's waiting claims in submission order, and when it was last served. */
@@ -76,10 +71,9 @@ internal class Claims<S, P>(
     private val turns = mutableMapOf<S, Turn>()
     private val claimed = mutableSetOf<P>()
 
-    /** The players attempts on the shared Paper hold, and the pace it runs at. */
-    private val onShared = mutableSetOf<P>()
-    private var sharedPace = 0
-    private var ownPapersAlive = 0
+    /** The players attempts hold, and the pace Paper runs at. */
+    private val onPaper = mutableSetOf<P>()
+    private var pace = 0
     private val out = mutableMapOf<P, MutableSet<Out>>()
     private var clock = 0L
 
@@ -91,10 +85,6 @@ internal class Claims<S, P>(
         require(together.isNotEmpty()) { "a submission names at least 1 attempt" }
         val counts = together.map { countOf(it.players) }
         for (count in counts) require(count >= 1) { "a requirement claims at least 1 player, not $count" }
-        val restarts = together.count { it.restarts }
-        require(ownPaperRoom.fits(restarts)) {
-            "attempts side by side need $restarts Papers of their own, but the game's memory holds at most ${ownPaperRoom.most} at once"
-        }
         val count = counts.sum()
         require(count <= players.size) { "a requirement claims $count players, but the pool holds ${players.size}" }
         turns.getOrPut(session) { Turn(clock++) }.waiting.addLast(Waiting(together.toList(), counts))
@@ -111,13 +101,7 @@ internal class Claims<S, P>(
     /** The attempt holding [released] ended; they are free for the next claim unless something holds them out. */
     fun release(released: List<P>) {
         claimed -= released.toSet()
-        onShared -= released.toSet()
-    }
-
-    /** An own Paper a granted claim started ended for good; until then it counts, even while it stops. */
-    fun ownPaperGone() {
-        check(ownPapersAlive > 0) { "no own Paper of a claim is alive" }
-        ownPapersAlive--
+        onPaper -= released.toSet()
     }
 
     /** [player] sits out of every claim for [why] until [letBack] for it; an attempt holding it keeps it. */
@@ -148,26 +132,24 @@ internal class Claims<S, P>(
 
     /**
      * Grants every claim that can run now, in turn order: the session served longest ago goes first, and
-     * a session never served before every served one. A claim at the shared Paper's current pace goes
-     * before any at another. Stops at the first claim that does not fit.
+     * a session never served before every served one. A claim at Paper's current pace goes before any at
+     * another. Stops at the first claim that does not fit.
      */
     fun grants(): List<Grant<S, P>> {
         val granted = mutableListOf<Grant<S, P>>()
         while (true) {
             val (session, turn, head) = next() ?: break
             val free = players.filter { it !in claimed && it !in out }
-            val restarts = head.together.count { it.restarts }
-            if (head.count > free.size || !ownPaperRoom.fits(ownPapersAlive + restarts)) break
-            head.sharedPace?.let { sharedPace = it }
+            if (head.count > free.size) break
+            pace = head.pace
             var next = 0
             for ((claim, count) in head.together.zip(head.counts)) {
                 val taken = free.subList(next, next + count)
                 next += count
                 claimed += taken
-                if (!claim.restarts) onShared += taken
+                onPaper += taken
                 granted += Grant(session, claim.submission, taken.toList())
             }
-            ownPapersAlive += restarts
             turn.waiting.remove(head)
             turn.served = clock++
         }
@@ -175,8 +157,8 @@ internal class Claims<S, P>(
     }
 
     /**
-     * The claim whose turn it is: in turn order, the first that runs at the shared Paper's pace, or, once
-     * no attempt runs on the shared Paper, the first in line, at whatever pace.
+     * The claim whose turn it is: in turn order, the first that runs at Paper's pace, or, once no attempt
+     * runs on Paper, the first in line, at whatever pace.
      */
     private fun next(): Triple<S, Turn, Waiting>? {
         val inTurn =
@@ -184,7 +166,7 @@ internal class Claims<S, P>(
                 .filter { it.value.waiting.isNotEmpty() }
                 .sortedWith(compareBy({ it.value.served }, { it.value.arrived }))
         return inTurn.firstNotNullOfOrNull { (session, turn) ->
-            turn.waiting.firstOrNull { it.runsAt(sharedPace) }?.let { Triple(session, turn, it) }
-        } ?: inTurn.firstOrNull()?.takeIf { onShared.isEmpty() }?.let { (session, turn) -> Triple(session, turn, turn.waiting.first()) }
+            turn.waiting.firstOrNull { it.runsAt(pace) }?.let { Triple(session, turn, it) }
+        } ?: inTurn.firstOrNull()?.takeIf { onPaper.isEmpty() }?.let { (session, turn) -> Triple(session, turn, turn.waiting.first()) }
     }
 }

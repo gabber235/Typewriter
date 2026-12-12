@@ -11,7 +11,6 @@ import net.minecraft.commands.Commands
 import net.minecraft.network.protocol.common.ClientboundPingPacket
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkTrackingView
-import okio.ByteString.Companion.toByteString
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
 import org.bukkit.Location
@@ -23,7 +22,6 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.java.JavaPlugin
 import org.bukkit.util.Vector
-import org.jacoco.agent.rt.RT
 import skirout.harness.v1.wire.Answer
 import skirout.harness.v1.wire.Ask
 import skirout.harness.v1.wire.Hello
@@ -72,13 +70,6 @@ class PlaytestPlugin :
     private val ground = GroundAhead(this)
     private val chat = ChatWork()
     private val suggestions = SuggestionWork()
-    private val coverage =
-        Coverage(
-            { RT.getAgent().getExecutionData(true) },
-            { read ->
-                pool.send(Message.createCovered(attempts = read.attempts(), readNanos = read.nanos(), exec = read.exec().toByteString()))
-            },
-        )
     private lateinit var pool: Link
 
     /** The name of each player claimed so far, for reports from any thread about players who may be away. */
@@ -89,20 +80,6 @@ class PlaytestPlugin :
         missing.removeAll(Step.applied)
         if (missing.isNotEmpty()) {
             logger.severe("The step agent did not prefix $missing; this Paper cannot be stepped. Stopping.")
-            Bukkit.shutdown()
-            return
-        }
-        val absent: Throwable? =
-            try {
-                RT.getAgent()
-                null
-            } catch (notStarted: IllegalStateException) {
-                notStarted
-            } catch (notLoaded: NoClassDefFoundError) {
-                notLoaded
-            }
-        if (absent != null) {
-            logger.severe("The JaCoCo agent is not running (${absent.message}), so no attempt's coverage can be read. Stopping.")
             Bukkit.shutdown()
             return
         }
@@ -181,7 +158,6 @@ class PlaytestPlugin :
 
             is Message.ReleaseWrapper -> {
                 val attempt = message.value.attempt
-                coverage.ended(attempt)
                 policy.release(attempts.release(attempt))
                 ground.release(attempt)
             }
@@ -196,10 +172,7 @@ class PlaytestPlugin :
 
             is Message.SettleWrapper -> {
                 val id = message.value.id
-                policy.settle(attempts.players(id)) {
-                    coverage.settled(id)
-                    pool.send(Message.createSettled(id = id, covered = listOf()))
-                }
+                policy.settle(attempts.players(id)) { pool.send(Message.createSettled(id = id)) }
             }
 
             is Message.StepUntilWrapper -> {
@@ -270,8 +243,6 @@ class PlaytestPlugin :
             pool.send(Message.createClaimed(attempt = attempt, failure = players.failure))
             return
         }
-        // What plugins do for the attempt from here on, its players' wipe included, counts for it.
-        coverage.started(attempt)
         attempts.claim(attempt, ids)
         ground.claim(attempt, claim.region)
         players.online.forEach { names[it.uniqueId] = it.name }
@@ -291,8 +262,7 @@ class PlaytestPlugin :
     }
 
     /**
-     * Gives the attempt its players again after this Paper was killed and booted under it, or after an
-     * away player of it joined again: as a claim does, but without the wipe or the move, so they keep what
+     * Gives the attempt its players again after an away player of it joined again: as a claim does, but without the wipe or the move, so they keep what
      * Paper loaded for them. Resumed once each of their clients holds all Paper sends them.
      */
     private fun resume(resume: Message.Resume) {
@@ -303,7 +273,6 @@ class PlaytestPlugin :
             pool.send(Message.createResumed(attempt = attempt, tick = policy.lastEnded(), failure = players.failure))
             return
         }
-        coverage.started(attempt)
         attempts.claim(attempt, ids)
         players.online.forEach { names[it.uniqueId] = it.name }
         policy.claim(ids)

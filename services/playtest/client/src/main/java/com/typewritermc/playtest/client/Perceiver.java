@@ -138,14 +138,12 @@ final class Perceiver {
 
     /**
      * After a frame's extract and render ran: sends the record of {@code tick} when it changed or is
-     * forced, and the record of every pass while a clip records.
+     * forced.
      */
     static void endFrame(Minecraft mc, int tick) {
         var perception = new Perception(
                 MustNameArguments.INSTANCE,
                 tick,
-                Clips.partial(),
-                Clips.frame(),
                 frame.legibleTexts(),
                 List.copyOf(chat),
                 camera(mc),
@@ -154,7 +152,7 @@ final class Perceiver {
                 entities(),
                 listed(mc),
                 null);
-        if (forced || Clips.recordsEveryPass() || lastSent == null || !sameContent(perception, lastSent)) {
+        if (forced || lastSent == null || !sameContent(perception, lastSent)) {
             var perceived = new PlayerEvent.Happened.PerceivedWrapper(perception);
             PlaytestClient.send(new Message.PlayerEventWrapper(new PlayerEvent(MustNameArguments.INSTANCE, PlaytestClient.player(), perceived, null)));
             lastSent = perception;

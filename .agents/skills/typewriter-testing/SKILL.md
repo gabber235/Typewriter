@@ -88,12 +88,10 @@ expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
 
 - When a requirement is about what a player perceives, write it as `requirement(id, sentence) { }` in
   the module's `src/gameTest`, inside `val X by testSuite(compartment = { GameCompartment }) { }`.
-- When it needs several players, a failure case or a Paper restart, set `players = n`,
-  `demonstrates = Demonstrates.FAILURE` or `EDGE_CASE`, and `restartsPaper = true` (then
-  `restartPaper()` kills and boots that Paper).
+- When it needs several players or a failure case, set `players = n` and
+  `demonstrates = Demonstrates.FAILURE` or `EDGE_CASE`.
 - Every body makes a positive check, or it fails as refused: a `within(n.ticks) { player sees ... }`
-  that holds, the framework test kit's `holds`/`lacks` state check, or `shouldThrow<WindowMissed>` (also `WorkHung`, `ClientLost`,
-  `PaperLost`) for a framework outcome the requirement expects. A read after one check held is not
+  that holds, the framework test kit's `holds`/`lacks` state check, or `shouldThrow<WindowMissed>` (also `WorkHung`, `ClientLost`) for a framework outcome the requirement expects. A read after one check held is not
   caught, so assert every read.
 - Set up the scene with `probe.*` and drive the player with its input (`typeInChat`, `press`,
   `click`, `aimAt`, `walkTo`); the window counts from the last of them.

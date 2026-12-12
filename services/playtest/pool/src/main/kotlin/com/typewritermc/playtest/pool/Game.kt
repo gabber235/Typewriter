@@ -33,24 +33,22 @@ internal class Part(
 ) {
     companion object {
         /**
-         * Starts [command] as the part [name], its output into [log] (added to it when [append]), and names
-         * its process in its folder's part file, in place of an earlier boot's.
+         * Starts [command] as the part [name], its output into [log], and names its process in its folder's
+         * part file.
          */
         fun launch(
             name: String,
             command: PartCommand,
             log: Path,
             player: String? = null,
-            append: Boolean = false,
         ): Part {
             val dir = command.dir
             val builder =
                 ProcessBuilder(command.line)
                     .directory(dir.toFile())
                     .redirectErrorStream(true)
-                    .redirectOutput(
-                        if (append) ProcessBuilder.Redirect.appendTo(log.toFile()) else ProcessBuilder.Redirect.to(log.toFile()),
-                    ).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+                    .redirectOutput(ProcessBuilder.Redirect.to(log.toFile()))
+                    .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
             builder.environment().putAll(command.environment)
             val process = builder.start()
             PartFile.of(process.toHandle()).write(dir.resolve(PartFile.NAME))
@@ -59,24 +57,13 @@ internal class Part(
     }
 }
 
-/**
- * The folder, port and log of a Paper the pool runs; every boot of a restart attempt's own Paper reuses
- * them, its log adding to the one before.
- */
+/** The folder, port and log of the Paper the pool runs. */
 internal class PaperFolder(
     val name: String,
     val dir: Path,
     val port: Int,
     val log: Path,
-    /** The Paper's slot: 0 for the shared Paper, 1 and up for the own Papers that run at once. */
-    val slot: Int,
-) {
-    /** Where the JaCoCo agent dumps each plugin class as Paper defined it, which its counts refer to. */
-    val classes: Path get() = classesIn(dir)
-}
-
-/** The folder in the Paper folder [dir] that the JaCoCo agent dumps the plugin classes into. */
-private fun classesIn(dir: Path): Path = dir.resolve("coverage-classes")
+)
 
 /** A virtual X display and the Xvfb process that serves it. */
 internal class Display(
@@ -117,9 +104,6 @@ internal class Game private constructor(
     private val running = started.toMutableList()
     private var lost = 0
 
-    // What each slot keeps across its own Papers; a run starts with nothing kept.
-    private val keep = SlotKeep.fresh(settings.poolDir.resolve("slots"), settings.paperAdditions.kept)
-
     /** Every part that runs now, a replaced client's new process in place of its old one. */
     val parts: List<Part> @Synchronized get() = running.toList()
 
@@ -147,46 +131,6 @@ internal class Game private constructor(
         return Replaced(replacement, kept)
     }
 
-    /**
-     * A fresh folder and free port for [name], a restart attempt's own Paper in slot [slot], set up as
-     * the shared Paper's folder is, with what the slot kept. A folder of that name an earlier pool run left goes.
-     */
-    fun ownFolder(
-        name: String,
-        slot: Int,
-    ): PaperFolder {
-        val folder = PaperFolder(name, settings.poolDir.resolve(name), freePort(), logOf(settings, name), slot)
-        preparePaper(settings, folder.dir, folder.port)
-        keep.restore(slot, folder.dir)
-        return folder
-    }
-
-    /** Boots [folder]'s Paper with [flags] added; a boot after the first adds to the same log. */
-    @Synchronized
-    fun bootOwn(
-        folder: PaperFolder,
-        flags: List<String>,
-        again: Boolean,
-    ): Part =
-        startPaper(
-            settings,
-            folder,
-            Launches.ownPaper(launch, folder, PaperServer.of(settings.launched.paperDir), coverageOptions(settings, folder.dir), flags),
-            append = again,
-        ).also { running += it }
-
-    /** [part] ended and is no longer a part of the game. */
-    @Synchronized
-    fun forget(part: Part) {
-        running -= part
-    }
-
-    /** Removes the folder of an own Paper whose attempt ended, once its slot kept what it keeps. */
-    fun removeOwn(folder: PaperFolder) {
-        keep.save(folder.slot, folder.dir)
-        remove(folder.dir)
-    }
-
     /** Stops every part: asks first, then forces whatever still runs. */
     fun stop() {
         val all = parts
@@ -202,29 +146,21 @@ internal class Game private constructor(
             poolPort: Int,
             players: List<String>,
         ): Game {
-            // The restart Papers of a pool that ended without removing them are not this run's, and neither
-            // are the logs of an earlier run in the same logs folder; the pool's own log is this run's, and
-            // the pool emptied it as it started.
-            Files
-                .list(settings.poolDir)
-                .use { dirs ->
-                    dirs.filter { it.fileName.toString().startsWith(OWN_PAPER) }.toList()
-                }.forEach { remove(it) }
+            // The logs of an earlier run in the same logs folder are not this run's; the pool's own log is
+            // this run's, and the pool emptied it as it started.
             val launch = PartLaunch(settings, poolPort)
             Files.list(settings.run.logs).use { logs -> logs.filter { it != settings.poolLog }.toList() }.forEach { remove(it) }
-            val paper = PaperFolder("paper", settings.poolDir.resolve("paper"), freePort(), logOf(settings, "paper"), slot = 0)
+            val paper = PaperFolder("paper", settings.poolDir.resolve("paper"), freePort(), logOf(settings, "paper"))
             preparePaper(settings, paper.dir, paper.port)
             val paperPart =
-                startPaper(
-                    settings,
-                    paper,
-                    Launches.sharedPaper(
-                        launch,
-                        paper,
-                        PaperServer.of(settings.launched.paperDir),
-                        coverageOptions(settings, paper.dir),
+                Part.launch(
+                    "Paper",
+                    PartCommand(
+                        Launches.sharedPaper(launch, paper, PaperServer.of(settings.launched.paperDir)),
+                        paper.dir,
+                        settings.paperAdditions.environment(),
                     ),
-                    append = false,
+                    paper.log,
                 )
             val started = mutableListOf(paperPart)
             val input = InputPath.here()
@@ -274,9 +210,6 @@ internal class Game private constructor(
             return Display(":$number", Part("Display of $player", process, log))
         }
 
-        /** The name every restart attempt's own Paper starts with, followed by its attempt: `paper-a23`. */
-        const val OWN_PAPER = "paper-a"
-
         /** A fresh Paper folder in [dir] that serves on [port]. */
         private fun preparePaper(
             settings: PoolSettings,
@@ -299,35 +232,6 @@ internal class Game private constructor(
             // Last, so a module that would replace one of the framework's files fails instead.
             settings.paperAdditions.copyInto(dir)
         }
-
-        /**
-         * Starts the Paper in [folder] with [command] and the environment the game modules add, its output
-         * into its log (added to it when [append]).
-         */
-        private fun startPaper(
-            settings: PoolSettings,
-            folder: PaperFolder,
-            command: List<String>,
-            append: Boolean,
-        ): Part =
-            Part.launch(
-                if (folder.name ==
-                    "paper"
-                ) {
-                    "Paper"
-                } else {
-                    "Paper ${folder.name}"
-                },
-                PartCommand(command, folder.dir, settings.paperAdditions.environment(folder.slot)),
-                folder.log,
-                append = append,
-            )
-
-        /** Never Paper's or Minecraft's classes, so the agent's counts cost nothing measurable. */
-        private fun coverageOptions(
-            settings: PoolSettings,
-            dir: Path,
-        ): String = Coverage.agentOptions(settings.coveredPackages, classesIn(dir))
 
         private fun startClient(
             launch: PartLaunch,

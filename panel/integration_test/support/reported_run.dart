@@ -46,7 +46,6 @@ final class ReportedRun {
             folder: "",
             steps: const [],
             taps: const [],
-            covered: const [],
             paceMillis: 0,
             windows: const [],
           ),
@@ -88,7 +87,6 @@ final class ReportedRun {
           folder: "",
           steps: steps,
           taps: taps,
-          covered: const [],
           paceMillis: 0,
           windows: const [],
         ),
@@ -130,7 +128,6 @@ final class ReportedRun {
           folder: attempt.folder,
           steps: attempt.steps,
           taps: attempt.taps,
-          covered: attempt.covered,
           paceMillis: attempt.paceMillis,
           windows: attempt.windows,
         ),
@@ -158,10 +155,6 @@ final class ReportedRun {
     end: results.RunEnd.completed,
     // The panel runner starts no parts of its own.
     parts: const [],
-    // Every panel run judges its scenarios.
-    evidenceOnly: false,
-    // Its scenarios run in the app the stack serves; it starts no game parts to budget memory for.
-    memoryBudget: null,
   );
 
   /// The run as JSON, the form the app reports it to the host driver in.

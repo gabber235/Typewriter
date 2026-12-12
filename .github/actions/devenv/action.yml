@@ -16,8 +16,8 @@ inputs:
       Tool caches besides xtask's Cargo build, space separated: `gradle` (dependencies and the
       wrapper), `gradle-outputs` (Gradle's build cache, which it turns on for this job),
       `flutter` (the pub cache), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
-      frame vector writer) and `game` (what the game suite downloads and trains: Loom's Minecraft
-      files, the Paper download and the restart Papers' boot cache).
+      frame vector writer) and `game` (what the game suite downloads: Loom's Minecraft files and
+      the Paper download).
     default: ""
   profile:
     description: >-
@@ -26,7 +26,7 @@ inputs:
     default: ""
   cache-scope:
     description: >-
-      The job kind whose own copies of Gradle's build cache and the boot cache this job saves and
+      The job kind whose own copies of Gradle's build cache this job saves and
       restores, such as `check-services` or `e2e-game`; the job's id when empty. Jobs of different
       kinds build different outputs under the same commit, so with one key the first to finish took
       it and the others' saves were refused.
@@ -288,22 +288,3 @@ runs:
           services/.gradle/loom-cache
         key: game-${{ runner.os }}-${{ hashFiles('services/libs.versions.toml', 'services/playtest/**/*.gradle.kts') }}
         restore-keys: game-${{ runner.os }}-
-    # The restart Papers' ahead of time cache. The pool keys it on the JDK, the plugin's and Paper's
-    # files and the flags, and trains a new one, replacing the old, when the restored one does not
-    # match; so each commit saves what its run left, restored by prefix like Gradle's outputs.
-    - if: contains(inputs.caches, 'game') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v4
-      with:
-        path: services/build/playtest/pool/aot
-        key: game-aot-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-${{ github.sha }}
-        restore-keys: |
-          game-aot-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-
-          game-aot-${{ runner.os }}-
-    - if: contains(inputs.caches, 'game') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v4
-      with:
-        path: services/build/playtest/pool/aot
-        key: game-aot-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-${{ github.sha }}
-        restore-keys: |
-          game-aot-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-
-          game-aot-${{ runner.os }}-

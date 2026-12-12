@@ -17,8 +17,8 @@ use serde::Deserialize;
 use crate::Context;
 use crate::skirout::base::harness::v1::test_run::Runner;
 pub use crate::skirout::base::harness::v1::test_run::{
-    Artifact, ArtifactKind, Attempt, AttemptPolicy, Conclusion, Failure, LossCause, MemoryKill,
-    Outcome, Pacing, Part, PartEnd, PartKind, PartLoss, RunEnd, RunLost, TestCase, TestRun,
+    Artifact, ArtifactKind, Attempt, AttemptPolicy, Conclusion, Failure, LossCause, Outcome,
+    Pacing, PartEnd, PartKind, RunEnd, RunLost, TestCase, TestRun,
 };
 
 /// The quarantine file, relative to the repository root.
@@ -165,12 +165,9 @@ fn lost_part(run: &TestRun, stopped: &RunLost) -> String {
     let part = run.parts.iter().find(|part| part.name == stopped.part);
     let kind = match part.map(|part| &part.kind) {
         Some(PartKind::SharedPaper) => "the shared Paper",
-        Some(PartKind::OwnPaper) => "the own Paper",
         Some(PartKind::Client) => "the client",
         Some(PartKind::Display) => "the display",
         Some(PartKind::Pool) => "the pool",
-        Some(PartKind::StackService) => "the stack service",
-        Some(PartKind::Gradle) => "Gradle",
         _ => "the part",
     };
     let cause = match part.map(|part| &part.end) {
@@ -240,21 +237,6 @@ pub fn loss_cause(cause: &LossCause) -> String {
         LossCause::Stalled => "it stopped answering".to_owned(),
         LossCause::NeverReady => "it never became ready".to_owned(),
         LossCause::Broke(reason) => format!("it could no longer serve attempts: {reason}"),
-        LossCause::KilledForMemory(kill) => match kill.as_ref() {
-            MemoryKill::MachineOutOfMemory => {
-                "the kernel killed it, as the machine ran out of memory".to_owned()
-            }
-            MemoryKill::OwnLimit => {
-                "the kernel killed it for taking all the memory its cgroup allows".to_owned()
-            }
-            MemoryKill::GameBudget => {
-                "the kernel killed it, as the game's parts together took all the game's budget"
-                    .to_owned()
-            }
-            MemoryKill::Unknown(_) => {
-                "the kernel killed it for memory, for a reason this xtask does not know".to_owned()
-            }
-        },
         LossCause::Unknown(_) => "for a reason this xtask does not know".to_owned(),
     }
 }
@@ -443,16 +425,15 @@ pub const LOGS: &str = "logs";
 pub const POOL_LOG: &str = "pool.log";
 
 /// Whether `name`, a file in a run's logs folder, is a log `cargo xtask evidence stage` makes public
-/// for a run that did not pass: the pool's own ([`POOL_LOG`]) and each Paper's, with the engine's
-/// lines in it (`paper.log` for the shared Paper, `paper-a<n>.log` for a restart attempt's own, as
-/// services/playtest/pool Game.kt names them). The clients' and displays' logs stay on the machine.
+/// for a run that did not pass: the pool's own ([`POOL_LOG`]) and Paper's, with the engine's lines
+/// in it (`paper.log`, as services/playtest/pool Game.kt names it). The clients' and displays' logs
+/// stay on the machine.
 pub fn public_log(name: &str) -> bool {
-    name == POOL_LOG
-        || name
-            .strip_prefix("paper")
-            .and_then(|rest| rest.strip_suffix(".log"))
-            .is_some_and(|attempt| attempt.is_empty() || attempt.starts_with("-a"))
+    name == POOL_LOG || name == PAPER_LOG
 }
+
+/// Paper's log in a run's logs folder.
+const PAPER_LOG: &str = "paper.log";
 
 /// Every `TestRun` under `dir`, at any depth, with the path it was read from, skipping run
 /// evidence folders.
@@ -1044,18 +1025,6 @@ mod tests {
             ),
             (LossCause::Stalled, "it stopped answering"),
             (LossCause::NeverReady, "it never became ready"),
-            (
-                LossCause::KilledForMemory(Box::new(MemoryKill::MachineOutOfMemory)),
-                "the kernel killed it, as the machine ran out of memory",
-            ),
-            (
-                LossCause::KilledForMemory(Box::new(MemoryKill::OwnLimit)),
-                "the kernel killed it for taking all the memory its cgroup allows",
-            ),
-            (
-                LossCause::KilledForMemory(Box::new(MemoryKill::GameBudget)),
-                "the kernel killed it, as the game's parts together took all the game's budget",
-            ),
             (
                 LossCause::Broke("it could not claim gv-1".to_owned()),
                 "it could no longer serve attempts: it could not claim gv-1",

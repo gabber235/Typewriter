@@ -10,8 +10,5 @@ dependencies {
     implementation(project(":playtest-launch"))
     implementation(project(":protocol"))
     implementation(libs.kotlin.serialize.json)
-    // Reads the JaCoCo counts each Paper hands over into the lines every attempt ran.
-    implementation(libs.jacoco.core)
-    testFixturesImplementation(libs.jacoco.core)
     testFixturesImplementation(project(":protocol"))
 }

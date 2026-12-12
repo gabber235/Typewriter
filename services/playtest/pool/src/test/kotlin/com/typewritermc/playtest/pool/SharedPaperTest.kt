@@ -62,9 +62,9 @@ val SharedPaperTest by testSuite {
         val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
         paper.joined("gv-1")
 
-        paper.dropped("gv-1", "Disconnected", paperAlive = true) shouldContainExactly
+        paper.dropped("gv-1", "Disconnected") shouldContainExactly
             listOf(Do.Lose("gv-1", "it lost its Paper: Disconnected"))
-        paper.dropped("gv-2", "Disconnected", paperAlive = false) shouldContainExactly
+        paper.dropped("gv-2", "Disconnected") shouldContainExactly
             listOf(Do.Lose("gv-2", "it lost its Paper: Disconnected"))
         paper.joined("gv-2").shouldBeEmpty()
         paper.joined("gv-1") shouldContainExactly listOf(Do.Step)
@@ -96,7 +96,7 @@ val SharedPaperTest by testSuite {
     ) {
         val paper = SharedPaper("paper", setOf("gv-1"))
 
-        paper.bootTimedOut(1) shouldContainExactly
+        paper.bootTimedOut() shouldContainExactly
             listOf(Do.Fail("the game was not ready within ${SharedPaper.BOOT_SECONDS} s", LossCause.NEVER_READY))
         paper.exited(137) shouldContainExactly listOf(Do.Fail("paper exited with code 137", LossCause.ExitedWrapper(137)))
         paper.closed() shouldContainExactly
@@ -111,16 +111,6 @@ val SharedPaperTest by testSuite {
         val paper = SharedPaper("paper", setOf("gv-1"))
         paper.ready("gv-1")
 
-        paper.bootTimedOut(1).shouldBeEmpty()
-    }
-
-    test("an attempt on the shared Paper restarts nothing, and its end leaves the shared Paper running") {
-        val paper = SharedPaper("paper", setOf("gv-1"))
-        paper.claim(1)
-
-        paper.restart(7) shouldContainExactly
-            listOf(Do.Note("an attempt asked to restart paper, which only an attempt with a Paper of its own may restart"))
-        paper.resumed(41).shouldBeEmpty()
-        paper.ended(1, "its session sent its result").shouldBeEmpty()
+        paper.bootTimedOut().shouldBeEmpty()
     }
 }

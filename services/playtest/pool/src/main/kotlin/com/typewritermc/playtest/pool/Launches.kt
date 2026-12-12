@@ -16,26 +16,32 @@ internal class PartLaunch(
 )
 
 /**
- * The command line of each game part the pool starts. Each JVM's heap is capped at its share of its
- * kind's memory limit ([PartLimit]).
+ * The command line of each game part the pool starts. Each JVM's heap is capped at its kind's size
+ * ([PartLimit]).
  */
 internal object Launches {
-    /** The shared Paper in [folder], counting coverage with the JaCoCo agent's [coverage] options. */
+    /**
+     * The shared Paper in [folder]. It starts the patched server on its class path directly, as
+     * Paperclip would after its patch check.
+     */
     fun sharedPaper(
         launch: PartLaunch,
         folder: PaperFolder,
         server: PaperServer,
-        coverage: String,
-    ): List<String> = paper(launch, folder, server, coverage, PartLimit.SHARED_PAPER, listOf())
-
-    /** A restart attempt's own Paper in [folder], with [flags] before the rest. */
-    fun ownPaper(
-        launch: PartLaunch,
-        folder: PaperFolder,
-        server: PaperServer,
-        coverage: String,
-        flags: List<String>,
-    ): List<String> = paper(launch, folder, server, coverage, PartLimit.OWN_PAPER, flags)
+    ): List<String> {
+        val (settings, poolPort) = launch.settings to launch.poolPort
+        return buildList {
+            add(settings.launched.java.toString())
+            add(PartLimit.SHARED_PAPER.heapFlag())
+            add("-javaagent:${settings.launched.agentJar}")
+            add("-Dplaytest.pool.port=$poolPort")
+            add("-Dplaytest.paper.name=${folder.name}")
+            add("-cp")
+            add(server.classPath.joinToString(File.pathSeparator))
+            add(server.mainClass)
+            add("--nogui")
+        }
+    }
 
     /**
      * [player]'s client in [dir], from the launch Loom wrote, its input arriving by [input].
@@ -63,35 +69,6 @@ internal object Launches {
             add(loom.getValue("main").jsonPrimitive.content)
             addAll(strings("args"))
             addAll(listOf("--username", player, "--offlineDeveloperMode", "--gameDir", dir.toString(), "--width", "854", "--height", "480"))
-        }
-    }
-
-    /**
-     * A Paper in [folder] with its heap capped at its share of its kind's [limit]. It starts the patched server on its class
-     * path directly, as Paperclip would after its patch check: Java's ahead of time cache holds only
-     * classes the JVM's own loaders load, never those of Paperclip's loader.
-     */
-    private fun paper(
-        launch: PartLaunch,
-        folder: PaperFolder,
-        server: PaperServer,
-        coverage: String,
-        limit: PartLimit,
-        flags: List<String>,
-    ): List<String> {
-        val (settings, poolPort) = launch.settings to launch.poolPort
-        return buildList {
-            add(settings.launched.java.toString())
-            add(limit.heapFlag())
-            addAll(flags)
-            add("-javaagent:${settings.launched.agentJar}")
-            add("-javaagent:${settings.launched.coverageAgentJar}=$coverage")
-            add("-Dplaytest.pool.port=$poolPort")
-            add("-Dplaytest.paper.name=${folder.name}")
-            add("-cp")
-            add(server.classPath.joinToString(File.pathSeparator))
-            add(server.mainClass)
-            add("--nogui")
         }
     }
 }

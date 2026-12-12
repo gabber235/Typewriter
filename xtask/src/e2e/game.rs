@@ -7,10 +7,6 @@
 //! `gameTest` task of the suite runs at once, so their test JVMs share the one pool, which retries
 //! failed requirements on its warm clients, runs each touched requirement again at other paces, and
 //! writes the run file. That file is the gate: Gradle's exit only adds a failure the file cannot show.
-//!
-//! `--demos` is the suite's demo run, after its verdict: each requirement the verdict run's file
-//! shows failed, flaky, quarantined or touched runs once more with clips, into a run file of its own
-//! that never gates.
 
 use std::fs;
 use std::io::Write;
@@ -21,10 +17,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, anyhow, bail};
 
 use super::{E2eArgs, take_turn};
-use crate::cgroup::{self, Gradle};
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
-use crate::results::{self, Quarantine, TestRun, Verdict};
+use crate::results::{self, Quarantine, TestRun};
 use crate::review::change::Change;
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::{self, typewriter};
@@ -54,34 +49,29 @@ impl GameSuite {
 /// window must hold at the same tick at each.
 const PACES: &str = "5,50";
 
-/// Runs the selected requirements of `suite`, or its demo run with `--demos`, and reports the run
-/// the game pool wrote.
+/// Runs the selected requirements of `suite` and reports the run the game pool wrote.
 pub(super) fn run(ctx: &Context, args: &E2eArgs, suite: GameSuite) -> Result<()> {
     // The suite compiles against the generated Skir types, and the pool writes its run with them.
     generate::protocol(ctx)?;
-    let verdict_shown = Path::new(evidence::RESULTS).join(suite.name());
+    let shown = Path::new(evidence::RESULTS).join(suite.name());
     let quarantine = Quarantine::load(ctx)?;
-    if args.demos {
-        return demos(ctx, args, suite, &verdict_shown, &quarantine);
-    }
-    let evidence = ctx.root.join(&verdict_shown);
-    // A requirement the change touched runs again at other paces, and in the demo run.
+    let evidence = ctx.root.join(&shown);
+    // A requirement the change touched runs again at other paces.
     let touched = touched_lines(&Change::load(ctx, args.base.as_deref())?);
     let asked = Asked {
         args,
         suite,
-        touched: Some(&touched),
-        demos: None,
+        touched: &touched,
         quarantine: &quarantine,
     };
-    let ran = gradle_run(ctx, &asked, &evidence)?;
-    let run = report_run(ctx, &ran, false)?;
+    let ran = suite_run(ctx, &asked, &evidence)?;
+    let run = report_run(ctx, &ran)?;
     judge(
         &run,
         ran.gradle,
         &args.only,
         &quarantine,
-        &verdict_shown,
+        &shown,
         &mut std::io::stderr(),
     )?;
     println!(
@@ -93,79 +83,8 @@ pub(super) fn run(ctx: &Context, args: &E2eArgs, suite: GameSuite) -> Result<()>
     Ok(())
 }
 
-/// The demo run of `suite`: reruns once, with clips, each requirement the verdict run in
-/// `verdict_shown` failed, flaky, quarantined or touched, into `<suite>-demos`. It never gates: a
-/// demo that fails or a run that breaks is reported, and the run passes.
-fn demos(
-    ctx: &Context,
-    args: &E2eArgs,
-    suite: GameSuite,
-    verdict_shown: &Path,
-    quarantine: &Quarantine,
-) -> Result<()> {
-    let verdict_file = ctx.root.join(verdict_shown).join("test_run.json");
-    if !verdict_file.exists() {
-        println!(
-            "{}: no demos, since the verdict run wrote no run file at {}",
-            suite.name(),
-            verdict_file.display()
-        );
-        return Ok(());
-    }
-    let selected = demo_selection(&results::read(&verdict_file)?, quarantine)?;
-    if selected.is_empty() {
-        println!(
-            "{}: no demos, since every requirement passed untouched",
-            suite.name()
-        );
-        return Ok(());
-    }
-    let shown = PathBuf::from(format!("{}-demos", verdict_shown.display()));
-    let evidence = ctx.root.join(&shown);
-    let asked = Asked {
-        args,
-        suite,
-        touched: None,
-        demos: Some(&selected),
-        quarantine,
-    };
-    let demoed = gradle_run(ctx, &asked, &evidence).and_then(|ran| report_run(ctx, &ran, true));
-    match demoed {
-        Ok(run) => {
-            results::report(&run, quarantine, Some(&shown), &mut std::io::stderr())
-                .unwrap_or_else(|failed| eprintln!("{}: the demos show: {failed:#}", suite.name()));
-            println!(
-                "{}: demo run of {} ({})",
-                suite.name(),
-                selected.join(", "),
-                shown.display()
-            );
-        }
-        Err(broken) => eprintln!("{}: the demo run proved nothing: {broken:#}", suite.name()),
-    }
-    Ok(())
-}
-
-/// The requirements a demo run reruns, once each: those whose case in the verdict `run` failed, was
-/// flaky, is quarantined, or the change touched. An interrupted case has no verdict to show.
-pub(crate) fn demo_selection(run: &TestRun, quarantine: &Quarantine) -> Result<Vec<String>> {
-    let mut selected: Vec<String> = Vec::new();
-    for case in &run.cases {
-        let shown = match results::verdict(run, case, quarantine)? {
-            Verdict::Failed | Verdict::Flaky | Verdict::Quarantined | Verdict::Unsteady => true,
-            Verdict::Passed => case.touched,
-            Verdict::Interrupted => false,
-        };
-        let requirement = case.requirement.clone().unwrap_or_else(|| case.id.clone());
-        if shown && !selected.contains(&requirement) {
-            selected.push(requirement);
-        }
-    }
-    Ok(selected)
-}
-
-/// The run file `ran` wrote, with its commit, written back; a demo run's says it is `evidence_only`.
-fn report_run(ctx: &Context, ran: &Ran, evidence_only: bool) -> Result<TestRun> {
+/// The run file `ran` wrote, with its commit, written back.
+fn report_run(ctx: &Context, ran: &Ran) -> Result<TestRun> {
     let commit = ctx
         .tool(".", "git", &["rev-parse", "HEAD"])
         .output_text()?
@@ -174,7 +93,6 @@ fn report_run(ctx: &Context, ran: &Ran, evidence_only: bool) -> Result<TestRun> 
     // The pool names the run's logs folder itself, so a run cut short points at its pool log too.
     let run = TestRun {
         commit,
-        evidence_only,
         ..own_run(ran)?
     };
     results::write(&run, &ran.file)?;
@@ -184,57 +102,18 @@ fn report_run(ctx: &Context, ran: &Ran, evidence_only: bool) -> Result<TestRun> 
 /// How long the stack lets the suite run, its build included; a suite without the stack gets as long.
 const GAME_BUDGET: Duration = Duration::from_secs(50 * 60);
 
-/// What a run of a game suite was asked for: the command line, the suite, the file of lines the
-/// change touched (none for a demo run, which reruns each requirement once whatever it touched), the
-/// requirements a demo run reruns (none for the verdict run) and the quarantine.
+/// What a run of a game suite was asked for: the command line, the suite, the lines the change
+/// touched and the quarantine.
 struct Asked<'a> {
     args: &'a E2eArgs,
     suite: GameSuite,
-    touched: Option<&'a str>,
-    demos: Option<&'a [String]>,
+    touched: &'a str,
     quarantine: &'a Quarantine,
 }
 
-/// Runs what was `asked` in Gradle, writing into `evidence`: the product's suite inside the stack,
-/// with the stack's environment, the framework's without one.
-fn gradle_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
-    // The run's cgroup tree lives as long as its Gradle; the stack places its services in it.
-    let id = format!("{}-{}", now_millis(), std::process::id());
-    let stack_bytes = match asked.suite {
-        GameSuite::Game => typewriter::game().memory_bytes(),
-        GameSuite::Playtest => 0,
-    };
-    let tree = cgroup::Tree::delegated(&id, stack_bytes)?;
-    if tree.is_none() {
-        println!(
-            "{}: no part's memory is held to its limit or measured, since no cgroup is delegated ({})",
-            asked.suite.name(),
-            cgroup::DELEGATED
-        );
-    }
-    let ran = suite_run(ctx, asked, evidence, tree.as_ref());
-    if let Some(tree) = &tree {
-        // Peaks are reported, never part of the verdict: a run whose peaks cannot be added keeps
-        // its verdict. A run that wrote no file has nothing to add them to.
-        if let Ok(ran) = &ran
-            && ran.file.exists()
-            && let Err(error) = tree.record(&ran.file)
-        {
-            eprintln!("cannot add the stack's and Gradle's peaks to the run file: {error:#}");
-        }
-        tree.remove();
-    }
-    ran
-}
-
-/// Runs what was `asked` of the suite in the run's `cgroups` tree, if any: the game suite against
-/// the stack, the playtest suite alone.
-fn suite_run(
-    ctx: &Context,
-    asked: &Asked,
-    evidence: &Path,
-    cgroups: Option<&cgroup::Tree>,
-) -> Result<Ran> {
+/// Runs what was `asked` of the suite in Gradle, writing into `evidence`: the product's suite
+/// against the stack, with the stack's environment, the framework's alone.
+fn suite_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
     match asked.suite {
         GameSuite::Game => {
             let keep = ctx
@@ -246,9 +125,8 @@ fn suite_run(
                 &typewriter::game(),
                 GAME_BUDGET,
                 &keep,
-                cgroups,
                 |stack| {
-                    in_turn(ctx, asked, evidence, cgroups, |command| {
+                    in_turn(ctx, asked, evidence, |command| {
                         stack
                             .run_command(command)
                             .context("cannot run Gradle for the game suite")
@@ -260,7 +138,7 @@ fn suite_run(
         GameSuite::Playtest => {
             process::install_interrupt_handler();
             let deadline = Instant::now() + GAME_BUDGET;
-            in_turn(ctx, asked, evidence, cgroups, |command| {
+            in_turn(ctx, asked, evidence, |command| {
                 Group::spawn(command)
                     .context("cannot run Gradle for the playtest suite")?
                     .wait(Some(deadline))
@@ -270,12 +148,11 @@ fn suite_run(
 }
 
 /// Builds and runs what was `asked` under the heavy lock, writing into `evidence`, each Gradle
-/// through `gradle` in its leaf of the run's `cgroups` tree, if any, and returns how it ran.
+/// through `gradle`, and returns how it ran.
 fn in_turn(
     ctx: &Context,
     asked: &Asked,
     evidence: &Path,
-    cgroups: Option<&cgroup::Tree>,
     mut gradle: impl FnMut(&mut Command) -> Result<ExitStatus>,
 ) -> Result<Ran> {
     let turn = begin_turn(
@@ -289,35 +166,21 @@ fn in_turn(
     let run_id = format!("{}-{}", now_millis(), std::process::id());
     let planned = Planned {
         suite: asked.suite,
-        demos: asked.demos,
         run_id: &run_id,
         file: &turn.file,
-        touched: turn.touched.as_deref(),
+        touched: &turn.touched,
         logs: &turn.logs,
     };
     Ok(Ran {
         file: turn.file.clone(),
         run_id: run_id.clone(),
         gradle: build_then_run(
-            |step, arguments| {
+            |_, arguments| {
                 let mut command = ctx.tool(
                     "services",
                     "./gradlew",
                     &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
                 );
-                // The build runs in the build's leaf with the stack's builds. The test run starts
-                // once the daemons they left are gone, in a leaf held to its limit; the pool it
-                // starts goes into the game's cgroup.
-                if let Some(tree) = cgroups {
-                    match step {
-                        Step::Build => tree.gradle(Gradle::Build).place(&mut command)?,
-                        Step::Test => {
-                            tree.end_build()?;
-                            tree.gradle(Gradle::Test).place(&mut command)?;
-                            command.env(cgroup::GAME, tree.game());
-                        }
-                    }
-                }
                 gradle(&mut command)
             },
             asked.suite,
@@ -328,35 +191,29 @@ fn in_turn(
 }
 
 /// A game run's turn under the heavy lock, its results folder cleared of the last run's: where its
-/// run file goes, the folder of its logs and the file of lines the change touched, if it reads any.
+/// run file goes, the folder of its logs and the file of lines the change touched.
 struct Turn {
     _lock: HeavyLock,
     file: PathBuf,
     logs: PathBuf,
-    touched: Option<PathBuf>,
+    touched: PathBuf,
 }
 
 /// Takes the heavy lock at `lock` for `holder`, clears the last run's results in `evidence` and
-/// lays out this run's: a new folder for its logs and, when it reads them, the `touched` lines.
-/// Whatever the run reads is written after the clear, so it never reads what the last run left.
-fn begin_turn(lock: &Path, holder: &str, evidence: &Path, touched: Option<&str>) -> Result<Turn> {
+/// lays out this run's: a new folder for its logs and the `touched` lines. Whatever the run reads
+/// is written after the clear, so it never reads what the last run left.
+fn begin_turn(lock: &Path, holder: &str, evidence: &Path, touched: &str) -> Result<Turn> {
     // The folders of the last runs' logs outlive the clear; `next_run_folder` keeps the newest.
     let held = take_turn(lock, holder, evidence, &[results::LOGS])?;
     fs::create_dir_all(evidence)?;
-    let touched = touched
-        .map(|lines| {
-            let file = evidence.join("touched.txt");
-            fs::write(&file, lines)
-                .with_context(|| format!("cannot write {}", file.display()))
-                .map(|()| file)
-        })
-        .transpose()?;
+    let file = evidence.join("touched.txt");
+    fs::write(&file, touched).with_context(|| format!("cannot write {}", file.display()))?;
     Ok(Turn {
         _lock: held,
         file: evidence.join("test_run.json"),
         // The pool, Paper and every client log into a folder of this run's own.
         logs: next_run_folder(&evidence.join(results::LOGS))?,
-        touched,
+        touched: file,
     })
 }
 
@@ -377,10 +234,9 @@ pub(crate) enum Step {
 }
 
 /// Builds the modules of `suite` in a Gradle of its own, then runs `run` with `gradle`. The build's
-/// Gradle exits before the suite starts; where the run has a cgroup tree, the Kotlin daemon it
-/// started ends with the build's leaf, and the test run compiles in its own Gradle, so no compiler
-/// holds memory while the clients and Paper run. It never stops other daemons (`--stop`): another
-/// worktree's build may share them.
+/// Gradle exits before the suite starts, and the test run compiles in its own Gradle, so no
+/// compiler daemon it starts holds memory while the clients and Paper run. It never stops other
+/// daemons (`--stop`): another worktree's build may share them.
 pub(crate) fn build_then_run(
     mut gradle: impl FnMut(Step, &[String]) -> Result<ExitStatus>,
     suite: GameSuite,
@@ -404,23 +260,20 @@ pub(crate) fn build_then_run(
     gradle(Step::Test, &run)
 }
 
-/// One Gradle run of a game suite as xtask plans it: the suite, the requirements a demo run reruns
-/// (none for the verdict run), its run id, where its run file and logs go, and the file of lines the
-/// change touched (none for a demo run).
+/// One Gradle run of a game suite as xtask plans it: the suite, its run id, where its run file and
+/// logs go, and the file of lines the change touched.
 pub(crate) struct Planned<'a> {
     pub suite: GameSuite,
-    pub demos: Option<&'a [String]>,
     pub run_id: &'a str,
     pub file: &'a Path,
-    pub touched: Option<&'a Path>,
+    pub touched: &'a Path,
     pub logs: &'a Path,
 }
 
 /// What Gradle runs: every `gameTest` task of the planned suite, writing the run file and its logs
-/// where `planned` says, with the file of lines the change touched. The verdict run takes the
-/// selection, the repeat count and the quarantined requirements, which the test JVMs need since they
-/// retry inside the run, and the paces a touched requirement runs at again; a demo run takes the
-/// requirements it reruns, once each with clips.
+/// where `planned` says, with the file of lines the change touched. It takes the selection, the
+/// repeat count and the quarantined requirements, which the test JVMs need since they retry inside
+/// the run, and the paces a touched requirement runs at again.
 pub(crate) fn gradle_args(
     args: &E2eArgs,
     quarantine: &Quarantine,
@@ -434,21 +287,14 @@ pub(crate) fn gradle_args(
         format!("-Pplaytest.runId={}", planned.run_id),
         format!("-Pplaytest.testRun={}", planned.file.display()),
         format!("-Pplaytest.logs={}", planned.logs.display()),
+        format!("-Pplaytest.touched={}", planned.touched.display()),
     ];
-    if let Some(touched) = planned.touched {
-        gradle.push(format!("-Pplaytest.touched={}", touched.display()));
-    }
-    let selection = planned.demos.unwrap_or(&args.only);
-    for selected in selection {
+    for selected in &args.only {
         gradle.push("--tests".to_owned());
         gradle.push(test_pattern(selected));
     }
     if let Some(clients) = args.clients {
         gradle.push(format!("-Pplaytest.clients={clients}"));
-    }
-    if planned.demos.is_some() {
-        gradle.push("-Pplaytest.demo=true".to_owned());
-        return gradle;
     }
     gradle.push(format!("-Pplaytest.paces={PACES}"));
     if args.repeat.get() > 1 {
@@ -462,7 +308,7 @@ pub(crate) fn gradle_args(
 }
 
 /// The lines `change` added to services' Kotlin and Java sources, as the game requirements read
-/// them (`playtest.touched`): one source per line, named as JaCoCo names it (`package/File.kt`),
+/// them (`playtest.touched`): one source per line, named by its package path (`package/File.kt`),
 /// then its added lines, separated by spaces.
 pub(crate) fn touched_lines(change: &Change) -> String {
     change
@@ -582,11 +428,10 @@ fn now_millis() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::results::TestCase;
     use crate::results::{AttemptPolicy, Outcome, RunEnd};
     use crate::test_support::{
         TempRoot, changed, e2e_args as parsed, exited, failed, files_below, game_run,
-        gradle_selection as selection, interrupted, quarantining, refusal,
+        gradle_selection as selection, quarantining, refusal,
     };
 
     #[test]
@@ -857,10 +702,9 @@ mod tests {
                 quarantine,
                 &Planned {
                     suite: GameSuite::Game,
-                    demos: None,
                     run_id: "run-7",
                     file,
-                    touched: Some(touched),
+                    touched,
                     logs,
                 },
             )
@@ -883,10 +727,6 @@ mod tests {
                 "{expected} in {gradle:?}"
             );
         }
-        assert!(
-            !gradle.iter().any(|arg| arg.starts_with("-Pplaytest.demo")),
-            "{gradle:?}"
-        );
         // testBalloon selects a test whose name is the id and its sentence, or the whole test id.
         assert_eq!(
             selection(&gradle),
@@ -903,73 +743,9 @@ mod tests {
     }
 
     #[test]
-    fn a_demo_run_reruns_only_the_requirements_it_names_once_with_clips_at_no_pace() {
-        let args = parsed(&["playtest", "--demos", "--only", "WINDOW-1", "--repeat", "3"]).unwrap();
-        let demos = ["TOAST-1".to_owned(), "QUIT-2".to_owned()];
-
-        let gradle = gradle_args(
-            &args,
-            &quarantining("game/LEAK-1"),
-            &Planned {
-                suite: GameSuite::Playtest,
-                demos: Some(&demos),
-                run_id: "run-8",
-                file: Path::new("/repo/.xtask/results/playtest-demos/test_run.json"),
-                touched: None,
-                logs: Path::new("/repo/.xtask/results/playtest-demos/logs/1"),
-            },
-        );
-
-        assert!(
-            gradle.contains(&"-Pplaytest.suite=playtest".to_owned()),
-            "{gradle:?}"
-        );
-        assert!(
-            gradle.contains(&"-Pplaytest.demo=true".to_owned()),
-            "{gradle:?}"
-        );
-        assert_eq!(selection(&gradle), ["/*/TOAST-1 *", "/*/QUIT-2 *"]);
-        assert!(
-            !gradle
-                .iter()
-                .any(|arg| ["repeat", "quarantine", "paces", "touched"]
-                    .iter()
-                    .any(|name| arg.starts_with(&format!("-Pplaytest.{name}=")))),
-            "{gradle:?}"
-        );
-    }
-
-    #[test]
-    fn a_demo_run_reruns_each_requirement_that_failed_was_flaky_quarantined_or_touched_once() {
-        let mut run = game_run(
-            AttemptPolicy::RerunFailures(4),
-            &[
-                ("PASS-1", &[Outcome::Passed]),
-                ("FAIL-1", &[failed("missed"), failed("missed")]),
-                ("FLAKY-1", &[failed("missed"), Outcome::Passed]),
-                ("HELD-1", &[failed("missed")]),
-                ("TOUCHED-1", &[Outcome::Passed]),
-                ("LOST-1", &[interrupted("paper")]),
-            ],
-        );
-        run.cases[4].touched = true;
-        let side_by_side = TestCase {
-            id: "FAIL-1 the requirement (attempt 2 of 2)".to_owned(),
-            ..run.cases[1].clone()
-        };
-        run.cases.push(side_by_side);
-
-        assert_eq!(
-            demo_selection(&run, &quarantining("game/HELD-1")).unwrap(),
-            ["FAIL-1", "FLAKY-1", "HELD-1", "TOUCHED-1"]
-        );
-    }
-
-    #[test]
-    fn the_framework_suite_and_a_demo_run_parse_beside_the_product_suite() {
+    fn the_framework_suite_parses_beside_the_product_suite() {
         assert!(parsed(&["playtest"]).is_ok());
-        assert!(parsed(&["playtest", "--demos"]).unwrap().demos);
-        assert!(!parsed(&["game"]).unwrap().demos);
+        assert!(parsed(&["game"]).is_ok());
     }
 
     #[test]
@@ -1009,29 +785,17 @@ mod tests {
     }
 
     #[test]
-    fn a_verdict_run_reads_the_lines_this_change_touched_not_the_last_runs_and_a_demo_run_reads_none()
-     {
+    fn a_game_run_reads_the_lines_this_change_touched_not_the_last_runs() {
         let root = TempRoot::new();
         let (lock, evidence) = (root.path("heavy.lock"), root.path("results/playtest"));
         fs::create_dir_all(&evidence).unwrap();
         fs::write(evidence.join("touched.txt"), "Old.kt 1\n").unwrap();
 
-        let verdict = begin_turn(&lock, "e2e playtest", &evidence, Some("New.kt 7\n")).unwrap();
-        let touched = verdict
-            .touched
-            .clone()
-            .expect("a verdict run reads touched lines");
-        drop(verdict);
-        let demo = begin_turn(
-            &lock,
-            "e2e playtest",
-            &root.path("results/playtest-demos"),
-            None,
-        )
-        .unwrap();
+        let turn = begin_turn(&lock, "e2e playtest", &evidence, "New.kt 7\n").unwrap();
+        let touched = turn.touched.clone();
+        drop(turn);
 
         assert_eq!(fs::read_to_string(touched).unwrap(), "New.kt 7\n");
-        assert_eq!(demo.touched, None);
     }
 
     #[test]
@@ -1094,7 +858,7 @@ mod tests {
     }
 
     #[test]
-    fn touched_lines_name_each_changed_services_source_as_jacoco_does_with_its_added_lines() {
+    fn touched_lines_name_each_changed_services_source_by_its_package_path_with_its_added_lines() {
         let change = Change {
             base: "0".repeat(40),
             files: vec![

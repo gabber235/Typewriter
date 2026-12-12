@@ -115,16 +115,6 @@ class RequirementScope internal constructor(
     suspend fun expectFact(fact: String) = attempt.expect(fact)
 
     /**
-     * Kills the attempt's Paper as a crash would, so it saves nothing, boots it again on the same world,
-     * and returns once every player's client is back and holds what Paper sends it. Each player is where
-     * Paper put it on its join, with what Paper loaded for it: what was saved survives, the rest is gone.
-     * The mark is the tick of the new Paper after which they are back; windows count from it, and nothing
-     * perceived before the kill counts for them. Fails with [PaperLost] when the Paper does not come back.
-     * Only a requirement declared with `restartsPaper = true` runs on a Paper it may kill.
-     */
-    suspend fun restartPaper(): Mark = attempt.restart().also { anchor = it }
-
-    /**
      * The player leaves Paper the way a person quits, through the pause menu, and returns once Paper saw
      * it leave. It stays the attempt's player, away until [rejoin]: Paper holds back no tick for it, the
      * other players' windows decide as usual, and a window, input or frame of it is refused meanwhile.

@@ -15,7 +15,6 @@ import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.ArtifactKind
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.test_run.WindowEnd
-import skirout.harness.v1.wire.Answer
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.Message
 import skirout.harness.v1.wire.Perception
@@ -50,22 +49,16 @@ internal interface AttemptPool {
         fact: String,
     )
 
-    /** Kills and boots again the own Paper of [attempt], which runs [submission]; returns the new Paper's tick after which every player is back. */
-    suspend fun restart(
-        attempt: Attempt,
-        submission: SubmissionId,
-    ): Int
-
     /** [player]'s client runs [steps]; returns the tick after which their first event reached the client. */
     suspend fun input(
         player: GamePlayer,
         steps: List<InputStep>,
     ): Int
 
-    /** [player]'s client leaves its Paper as a person quits; returns, once Paper saw the player leave, the tick after which it left. */
+    /** [player]'s client leaves Paper as a person quits; returns, once Paper saw the player leave, the tick after which it left. */
     suspend fun quit(player: GamePlayer): Int
 
-    /** [player]'s client joins its Paper again; returns, once it holds what Paper sends it, the tick after which it is back. */
+    /** [player]'s client joins Paper again; returns, once it holds what Paper sends it, the tick after which it is back. */
     suspend fun rejoin(player: GamePlayer): Int
 
     /** [player]'s client draws the frame it holds now and writes it as a PNG to [png]. */
@@ -73,43 +66,29 @@ internal interface AttemptPool {
         player: GamePlayer,
         png: Path,
     )
-
-    /** [player]'s client records a clip from the next tick on and writes it as an mp4 to [mp4]. */
-    suspend fun startClip(
-        player: GamePlayer,
-        mp4: Path,
-    ): Answer.ClipStarted
-
-    /** [player]'s client finishes its clip. */
-    suspend fun stopClip(player: GamePlayer): Answer.ClipWritten
 }
 
-/** What the pool leased to the attempt of [submission]: its [players], its [region] and the Paper named [paper] it runs on. */
+/** What the pool leased to the attempt of [submission]: its [players] and its [region]. */
 internal class AttemptLease(
     val submission: SubmissionId,
     val players: List<GamePlayer>,
     val region: Region,
-    val paper: String,
 )
 
 /**
  * One attempt of one requirement while it holds its [lease]: the players' perception streams in arrival
  * order, kept whole as the attempt's timeline, and the pool it talks to. Positions
  * the requirement names count from the middle of the attempt's [region]; the attempt turns them into
- * world positions on the way out and turns what the players perceive back on the way in. It runs on
- * the Paper named [paper]. The requirement's code is in [requirementCode]; with [restartsPaper] it may
- * restart its Paper.
+ * world positions on the way out and turns what the players perceive back on the way in. The
+ * requirement's code is in [requirementCode].
  */
 internal class Attempt(
     private val session: AttemptPool,
     private val lease: AttemptLease,
     private val requirementCode: RequirementCode,
-    private val restartsPaper: Boolean,
 ) {
-    private val submission get() = lease.submission
     val players: List<GamePlayer> get() = lease.players
     val region: Region get() = lease.region
-    val paper: String get() = lease.paper
 
     /** One event of a leased player's stream. */
     sealed interface Event {
@@ -127,7 +106,7 @@ internal class Attempt(
 
         /**
          * The attempt fails because of [player], wherever the body waits: its counted work hung
-         * ([WorkHung]) or failed ([WorkFailed]), its client or Paper was lost ([ClientLost], [PaperLost]), or its lease ran out
+         * ([WorkHung]) or failed ([WorkFailed]), its client was lost ([ClientLost]), or its lease ran out
          * ([LeaseExpired]).
          */
         data class Failed(
@@ -162,11 +141,11 @@ internal class Attempt(
     }
 
     /**
-     * Whether the body met work reported hung or a lost client or Paper: neither holds back a tick, so
-     * from then on the tick a window holds at measures wall clock.
+     * Whether the body met work reported hung or a lost client: neither holds back a tick, so from then
+     * on the tick a window holds at measures wall clock.
      */
     val metWallClock: Boolean
-        get() = received.any { it is Event.Failed && (it.failure is WorkHung || it.failure is ClientLost || it.failure is PaperLost) }
+        get() = received.any { it is Event.Failed && (it.failure is WorkHung || it.failure is ClientLost) }
 
     /** The requirement's own frame that last called into the attempt, while it was still on the stack. */
     private var calledFrom: StackTraceElement? = null
@@ -194,7 +173,7 @@ internal class Attempt(
     var proved = false
 
     /**
-     * [failure], an outcome the framework observed (a missed window, hung work, a lost client or Paper),
+     * [failure], an outcome the framework observed (a missed window, hung work, a lost client),
      * as it reaches the body: a body that expects it and catches it has made a positive check.
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
@@ -246,20 +225,8 @@ internal class Attempt(
     /** Hands an event of one of [players] to the attempt; called by the session's reader. */
     fun deliver(event: Event) {
         incoming.trySend(if (event is Event.Perceived) event.copy(perception = region.local(event.perception)) else event)
-        // A lost client or Paper, or a lease that ran out, never answers what the body waits for.
-        (event as? Event.Failed)?.failure?.takeIf { it is ClientLost || it is PaperLost || it is LeaseExpired }?.let(lost::complete)
-    }
-
-    /**
-     * The attempt's Paper is back, as the session reads its answer: every record that arrived until now
-     * shows the killed Paper, which the body never took while it restarted, so it is dropped; any other
-     * event stays. Called by the session's reader, the stream's only writer, so what arrives later stays behind.
-     */
-    fun restarted() {
-        generateSequence { incoming.tryReceive().getOrNull() }
-            .toList()
-            .filter { it !is Event.Perceived }
-            .forEach { incoming.trySend(it) }
+        // A lost client, or a lease that ran out, never answers what the body waits for.
+        (event as? Event.Failed)?.failure?.takeIf { it is ClientLost || it is LeaseExpired }?.let(lost::complete)
     }
 
     /** Ends the streams: the connection to the pool broke with [cause]. */
@@ -304,25 +271,6 @@ internal class Attempt(
     /** The ticks of every player of the attempt wait from now until a plugin on Paper reports [fact]. */
     suspend fun expect(fact: String) = step("expect $fact") { unlessLost { session.expect(players, fact) } }
 
-    /**
-     * Kills the attempt's own Paper and boots it again; the mark is the new Paper's tick after which every
-     * player is back. What the players perceived before is gone from the timeline: its ticks are the
-     * killed Paper's, which the new one counts again from the start.
-     */
-    suspend fun restart(): Mark {
-        if (!restartsPaper) {
-            called()
-            throw RequirementRefused(
-                "restartPaper needs restartsPaper = true on the requirement: a kill drops every client on a Paper, so only an attempt on a Paper of its own may restart it",
-            )
-        }
-        players.forEach { onPaper(it, "restartPaper, as the restarted Paper waits for every player of the attempt") }
-        val mark = step("restart Paper") { Mark(unlessLost { session.restart(this, submission) }) }
-        received.clear()
-        ranUntil = mark.tick
-        return mark
-    }
-
     /** [player]'s client runs [steps], which [says] describes; the mark is the tick after which its first event reached the client. */
     suspend fun input(
         player: GamePlayer,
@@ -334,7 +282,7 @@ internal class Attempt(
     }
 
     /**
-     * [player]'s client leaves its Paper as a person quits and stays away until [rejoin]; the mark is the
+     * [player]'s client leaves Paper as a person quits and stays away until [rejoin]; the mark is the
      * tick after which Paper saw it leave. It stays the attempt's player meanwhile.
      */
     suspend fun quit(player: GamePlayer): Mark {
@@ -347,7 +295,7 @@ internal class Attempt(
         return step("quit ${player.name}") { Mark(unlessLost { session.quit(player) }) }.also { ran(it.tick) }
     }
 
-    /** [player], away since its [quit], joins its Paper again; the mark is the tick after which its client is back. */
+    /** [player], away since its [quit], joins Paper again; the mark is the tick after which its client is back. */
     suspend fun rejoin(player: GamePlayer): Mark {
         if (player !in away) {
             called()
@@ -392,53 +340,7 @@ internal class Attempt(
         took(at, "frame $name of ${player.name} captured")
     }
 
-    private val clips = linkedMapOf<GamePlayer, String>()
-
-    /**
-     * Every player's client records a clip from the next tick on, into the evidence as
-     * `clips/<player><suffix>.mp4`; returns why one did not start, a lost client included, or null.
-     */
-    suspend fun startClips(suffix: String): Throwable? {
-        for (player in players) {
-            val clip = "clips/${player.name}$suffix.mp4"
-            val answer =
-                try {
-                    unlessLost { session.startClip(player, evidence.file(clip)) }
-                } catch (lost: AssertionError) {
-                    return lost
-                }
-            answer.failure?.let { return ClipFailed("${player.name}'s clip did not start: $it") }
-            clips[player] = clip
-        }
-        return null
-    }
-
-    /**
-     * Each client that records a clip finishes it, and the clip joins the evidence unless no tick ran
-     * while it recorded; returns why one could not be written, or null. Once a client of the attempt is
-     * lost no clip is asked for: the loss is the attempt's own to report or expect, and a lost client
-     * answers nothing.
-     */
-    suspend fun stopClips(): Throwable? {
-        var failed: Throwable? = null
-        for ((player, clip) in clips) {
-            val written =
-                try {
-                    unlessLost { session.stopClip(player) }
-                } catch (_: AssertionError) {
-                    break
-                }
-            val failure = written.failure
-            when {
-                failure != null -> failed = failed ?: ClipFailed("${player.name}'s clip was not written: $failure")
-                written.frames > 0 -> evidence.artifacts += Artifact(kind = ArtifactKind.CLIP, path = clip)
-            }
-        }
-        clips.clear()
-        return failed
-    }
-
-    /** The answer of [call], unless a client or the Paper of the attempt is lost first: neither answers then. */
+    /** The answer of [call], unless a client of the attempt is lost first: it answers nothing then. */
     private suspend fun <T> unlessLost(call: suspend () -> T): T =
         coroutineScope {
             val answer = async { call() }

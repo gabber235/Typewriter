@@ -95,18 +95,4 @@ val QuitRequirements by testSuite(compartment = { GameCompartment }) {
             }
         },
     )
-
-    requirement(
-        "QUIT-6",
-        "a player who quits a Paper of its own and rejoins holds the item Paper kept for it",
-        restartsPaper = true,
-    ) {
-        probe.give(player, slot = 0, item = "diamond")
-        probe.selectSlot(player, 0)
-        player.quit()
-
-        player.rejoin()
-
-        within(20.ticks) { player sees held("diamond") }
-    }
 }

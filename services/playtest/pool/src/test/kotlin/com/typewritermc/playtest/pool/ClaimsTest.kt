@@ -1,6 +1,5 @@
 package com.typewritermc.playtest.pool
 
-import com.typewritermc.playtest.launch.PartLimit
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -210,55 +209,6 @@ val ClaimsTest by testSuite {
         claims.grants() shouldContainExactly listOf(Grant("module", 2L, listOf("gv-1")))
     }
 
-    test("a third restart attempt waits while two own Papers have not fully exited, and is claimed once one is gone") {
-        val claims = Claims<String, String>(pool)
-        (1L..3L).forEach { claims.submit("module", Claim(it, count(1), restarts = true)) }
-
-        claims.grants().map { it.submission } shouldContainExactly listOf(1L, 2L)
-        claims.release(listOf("gv-1"))
-        claims.grants().shouldBeEmpty()
-        claims.ownPaperGone()
-        claims.grants() shouldContainExactly listOf(Grant("module", 3L, listOf("gv-1")))
-    }
-
-    test("an own Paper that does not fit in what is left of the budget waits until another one ends, then is claimed to boot") {
-        val ownPaper = PartLimit.OWN_PAPER.limitBytes
-        val claims = Claims<String, String>(pool, OwnPaperRoom(leftBytes = ownPaper * 3 / 2, slots = 2))
-        claims.submit("module", Claim(1L, count(1), restarts = true))
-        claims.submit("module", Claim(2L, count(1), restarts = true))
-
-        claims.grants().map { it.submission } shouldContainExactly listOf(1L)
-        // The attempt ended, but its own Paper still takes its memory while it stops.
-        claims.release(listOf("gv-1"))
-        claims.grants().shouldBeEmpty()
-        claims.ownPaperGone()
-        claims.grants() shouldContainExactly listOf(Grant("module", 2L, listOf("gv-1")))
-    }
-
-    test("attempts side by side that need more own Papers than the budget holds at once are refused with both numbers") {
-        val claims = Claims<String, String>(pool, OwnPaperRoom(leftBytes = PartLimit.OWN_PAPER.limitBytes, slots = 2))
-
-        val refused =
-            shouldThrow<IllegalArgumentException> {
-                claims.submit("module", *(1L..2L).map { Claim(it, count(1), restarts = true) }.toTypedArray())
-            }
-
-        refused.message shouldContain "2 Papers of their own"
-        refused.message shouldContain "at most 1"
-    }
-
-    test("attempts side by side that need more own Papers than may run at once are refused with both numbers") {
-        val claims = Claims<String, String>(pool)
-
-        val refused =
-            shouldThrow<IllegalArgumentException> {
-                claims.submit("module", *(1L..3L).map { Claim(it, count(1), restarts = true) }.toTypedArray())
-            }
-
-        refused.message shouldContain "3 Papers of their own"
-        refused.message shouldContain "at most 2"
-    }
-
     test("the shared Paper runs one pace at a time: a claim at another pace waits until none at the current pace runs or waits") {
         val claims = Claims<String, String>(pool)
         claims.submit("module", Claim(1L, count(1)))
@@ -272,13 +222,5 @@ val ClaimsTest by testSuite {
 
         claims.release(listOf("gv-2"))
         claims.grants() shouldContainExactly listOf(Grant("module", 2L, listOf("gv-1")))
-    }
-
-    test("a restart attempt runs at its own pace on its own Paper, beside the shared Paper's attempts at theirs") {
-        val claims = Claims<String, String>(pool)
-        claims.submit("module", Claim(1L, count(1)))
-        claims.submit("module", Claim(2L, count(1), restarts = true, pace = 50))
-
-        claims.grants().map { it.submission } shouldContainExactly listOf(1L, 2L)
     }
 }

@@ -1,5 +1,4 @@
 import com.typewritermc.buildlogic.realmDatabaseCredentials
-import com.typewritermc.playtest.launch.PartLimit
 import xyz.jpenilla.runpaper.task.RunServer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -53,11 +52,22 @@ val stagePaperArtifacts =
 
 // The module targets Java 21 and runs on Paper's Java 25. Paper publishes its API for Java 25 only, so compilation
 // asks for libraries that run on Java 25; every other library on the classpath runs on 21 and so on 25 as well. The
-// game requirements compile against the module's classes, Paper's API among them.
-listOf("compileClasspath", "gameTestCompileClasspath").forEach { classpath ->
+// game requirements compile against the module's classes, Paper's API among them, and see the test fixtures and
+// their Paper API. The unit tests load Paper's classes, so they run on Java 25 like the server.
+listOf(
+    "compileClasspath",
+    "gameTestCompileClasspath",
+    "gameTestRuntimeClasspath",
+    "testFixturesCompileClasspath",
+    "testCompileClasspath",
+    "testRuntimeClasspath",
+).forEach { classpath ->
     configurations.named(classpath) {
         attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
     }
+}
+tasks.test {
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
 }
 
 repositories {
@@ -74,26 +84,19 @@ dependencies {
     loaderPlugin(project(":loader-distribution"))
     playtestTypewriterPlugin(project(":playtest-typewriter", "playtestTypewriterPlugin"))
     "gameTestImplementation"(project(":playtest"))
-    // The stack observer the game requirements read the topology and the sessions bucket through.
-    testFixturesImplementation(project(":messaging"))
-    testFixturesImplementation(project(":protocol-transport"))
+    // The Paper fakes the unit tests hand the engine's listeners.
+    testFixturesApi(libs.paper.api)
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
 }
 
-// Every game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
-// suite in, which publishes these values in the suite's environment. Each slot's loader writes its
-// registration token where the stack's engine binder waits for that slot, and keeps the identity it
-// was bound with, so every own Paper of a slot is the same engine host.
+// The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
+// suite in, which publishes these values in the suite's environment. The loader writes its
+// registration token where the stack's engine binder waits for the first engine.
 gamePaper {
     pluginJars.from(loaderPlugin, playtestTypewriterPlugin)
     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
-    (0..PartLimit.OWN_PAPER_SLOTS).forEach { slot ->
-        slot(slot) {
-            environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINES")}/$slot/registration-token")
-        }
-    }
-    keptPerSlot.add("plugins/Typewriter/state")
+    environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINES")}/0/registration-token")
 }
 
 // The engine still waits on session writes no tick waits for, so a window that holds at another

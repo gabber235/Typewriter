@@ -10,15 +10,8 @@ import skirout.harness.v1.wire.Perception
 import skirout.harness.v1.wire.Text
 import java.util.UUID
 
-/**
- * A perception record of [tick], perceived at its end unless [partial] says otherwise, that shows
- * nothing yet; a case adds what it shows with `copy`.
- */
-fun perception(
-    tick: Int,
-    partial: Float = 1f,
-    frame: Int = -1,
-): Perception = Perception.partial(tick = tick, partial = partial, frame = frame)
+/** A perception record of [tick], perceived at its end, that shows nothing yet; a case adds what it shows with `copy`. */
+fun perception(tick: Int): Perception = Perception.partial(tick = tick)
 
 /** A camera at this eye position, looking south and level with a 70 degree view, without the spyglass. */
 fun camera(

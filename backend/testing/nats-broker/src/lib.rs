@@ -268,20 +268,6 @@ impl Credentials {
         Ok(self.options()?.connect(endpoint).await?)
     }
 
-    /// Connects as this user with its reply inboxes below `prefix`, as a user whose permissions
-    /// allow replies only there must.
-    pub async fn connect_with_inbox(
-        &self,
-        endpoint: &str,
-        prefix: &str,
-    ) -> Result<async_nats::Client> {
-        Ok(self
-            .options()?
-            .custom_inbox_prefix(prefix)
-            .connect(endpoint)
-            .await?)
-    }
-
     fn options(&self) -> Result<async_nats::ConnectOptions> {
         let key = KeyPair::from_seed(&self.seed)?;
         Ok(async_nats::ConnectOptions::with_jwt(

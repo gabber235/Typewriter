@@ -17,28 +17,15 @@ internal class ServedRun(
 )
 
 /**
- * What the pool launches: Paper from [paperDir] with [pluginJar], every Paper with the playtest agent
- * [agentJar] and the JaCoCo agent [coverageAgentJar] (so each attempt's coverage can be read), clients as
- * [clientLaunch] describes, all on [java].
+ * What the pool launches: Paper from [paperDir] with [pluginJar] and the playtest agent [agentJar],
+ * clients as [clientLaunch] describes, all on [java].
  */
 internal class Launched(
     val java: Path,
     val paperDir: Path,
     val agentJar: Path,
-    val coverageAgentJar: Path,
     val pluginJar: Path,
     val clientLaunch: Path,
-)
-
-/**
- * The game's parts: the pool keeps [clients] warm clients, each with a player of its own; [cgroup] is the cgroup the
- * run's tree gives the game, where each part runs in a leaf of its own (null where there is none), and [budget] is the
- * memory the parts may take together, the game cgroup's limit or half the machine.
- */
-internal class GameParts(
-    val clients: Int,
-    val cgroup: Path? = null,
-    val budget: MemoryBudget = cgroup?.let { PartLeaves(it).budget() } ?: MemoryBudget.halfTheMachine(),
 )
 
 /**
@@ -49,16 +36,11 @@ internal class PoolSettings(
     val poolDir: Path,
     val run: ServedRun,
     val launched: Launched,
-    /** How many clients the game runs, where its parts run and the memory they share. */
-    val parts: GameParts,
-    /** The packages of the build's own code, the only classes coverage counts. */
-    val coveredPackages: List<String> = listOf("com.typewritermc"),
-    /** What the build's game modules add to every Paper. */
+    /** How many warm clients the pool keeps, each with a player of its own. */
+    val clients: Int,
+    /** What the build's game modules add to Paper. */
     val paperAdditions: PaperAdditions = PaperAdditions(listOf()),
 ) {
-    /** Where the ahead of time caches for the restart Papers' boots stay across runs. */
-    val aotDir: Path get() = poolDir.resolve("aot")
-
     /** The pool's own log, which the build appends the pool's output to. */
     val poolLog: Path get() = run.logs.resolve("pool.log")
 
@@ -78,16 +60,10 @@ internal class PoolSettings(
                         java = path("playtest.java"),
                         paperDir = path("playtest.paper"),
                         agentJar = path("playtest.agent"),
-                        coverageAgentJar = path("playtest.coverageAgent"),
                         pluginJar = path("playtest.plugin"),
                         clientLaunch = path("playtest.clientLaunch"),
                     ),
-                parts =
-                    GameParts(
-                        clients = System.getProperty("playtest.clients", "3").toInt(),
-                        cgroup = System.getProperty("playtest.cgroup")?.takeIf(String::isNotEmpty)?.let(Path::of),
-                    ),
-                coveredPackages = required("playtest.coveredPackages").split(",").filter(String::isNotEmpty),
+                clients = System.getProperty("playtest.clients", "3").toInt(),
                 paperAdditions =
                     PaperAdditions(
                         System
