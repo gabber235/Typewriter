@@ -1,6 +1,6 @@
 package com.typewritermc.playtest.pool
 
-import com.typewritermc.playtest.pool.PaperRules.Do
+import com.typewritermc.playtest.pool.PaperLife.Do
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -10,9 +10,9 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.harness.v1.test_run.LossCause
 
-val SharedPaperTest by testSuite {
-    test("once its plugin connected, the shared Paper hears the regions ahead; only once it is ready is every client told to join it") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
+val PaperLifeTest by testSuite {
+    test("once its plugin connected, the Paper hears the regions ahead; only once it is ready is every client told to join it") {
+        val paper = PaperLife("paper", setOf("gv-1", "gv-2"))
 
         val todo = paper.connected()
 
@@ -23,16 +23,16 @@ val SharedPaperTest by testSuite {
         paper.paperReady() shouldContainExactly listOf(Do.Connect)
     }
 
-    test("a shared Paper that is not ready fails the game, naming what it still waited for") {
-        val paper = SharedPaper("paper", setOf("gv-1"))
+    test("a Paper that is not ready fails the game, naming what it still waited for") {
+        val paper = PaperLife("paper", setOf("gv-1"))
         paper.connected()
 
-        paper.paperNotReady("it still waited for Typewriter's first rollout to reach active") shouldContainExactly
-            listOf(Do.Fail("paper was not ready: it still waited for Typewriter's first rollout to reach active", LossCause.NEVER_READY))
+        paper.paperNotReady("it still awaited the engine to be active") shouldContainExactly
+            listOf(Do.Fail("paper was not ready: it still awaited the engine to be active", LossCause.NEVER_READY))
     }
 
     test("each ready client's player serves claims, and the game boots once every client was ready") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
+        val paper = PaperLife("paper", setOf("gv-1", "gv-2"))
 
         paper.ready("gv-1") shouldContainExactly listOf(Do.Free("gv-1"))
         paper.ready("gv-2") shouldContainExactly listOf(Do.Free("gv-2"), Do.Booted)
@@ -40,7 +40,7 @@ val SharedPaperTest by testSuite {
     }
 
     test("a client that comes anew before the boot holds the boot until it is ready again") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
+        val paper = PaperLife("paper", setOf("gv-1", "gv-2"))
         paper.ready("gv-1")
 
         paper.arriving("gv-1")
@@ -49,8 +49,8 @@ val SharedPaperTest by testSuite {
         paper.ready("gv-1") shouldContainExactly listOf(Do.Free("gv-1"), Do.Booted)
     }
 
-    test("a client that drops off the shared Paper is lost, and must be ready again before the game boots") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
+    test("a client that drops off the Paper is lost, and must be ready again before the game boots") {
+        val paper = PaperLife("paper", setOf("gv-1", "gv-2"))
         paper.ready("gv-1")
 
         paper.dropped("gv-1", "Disconnected") shouldContainExactly
@@ -60,7 +60,7 @@ val SharedPaperTest by testSuite {
     }
 
     test("each attempt stands in a region no earlier attempt got, and Paper hears the regions the next claims get") {
-        val paper = SharedPaper("paper", setOf("gv-1", "gv-2"))
+        val paper = PaperLife("paper", setOf("gv-1", "gv-2"))
         val ahead =
             paper
                 .connected()
@@ -81,12 +81,12 @@ val SharedPaperTest by testSuite {
     }
 
     test(
-        "the game fails when the shared Paper misses its boot limit, exits, closes its pool connection or cannot claim, each loss with its cause",
+        "the game fails when the Paper misses its boot limit, exits, closes its pool connection or cannot claim, each loss with its cause",
     ) {
-        val paper = SharedPaper("paper", setOf("gv-1"))
+        val paper = PaperLife("paper", setOf("gv-1"))
 
         paper.bootTimedOut() shouldContainExactly
-            listOf(Do.Fail("the game was not ready within ${SharedPaper.BOOT_SECONDS} s", LossCause.NEVER_READY))
+            listOf(Do.Fail("the game was not ready within ${PaperLife.BOOT_SECONDS} s", LossCause.NEVER_READY))
         paper.exited(137) shouldContainExactly listOf(Do.Fail("paper exited with code 137", LossCause.ExitedWrapper(137)))
         paper.closed() shouldContainExactly
             listOf(Do.Fail("paper closed its pool connection", LossCause.LeftWrapper("it closed its pool connection")))
@@ -97,7 +97,7 @@ val SharedPaperTest by testSuite {
     }
 
     test("a booted game outlives the boot limit") {
-        val paper = SharedPaper("paper", setOf("gv-1"))
+        val paper = PaperLife("paper", setOf("gv-1"))
         paper.ready("gv-1")
 
         paper.bootTimedOut().shouldBeEmpty()

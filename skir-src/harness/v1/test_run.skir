@@ -156,7 +156,7 @@ struct Part(85010014) {
 
 enum PartKind(85010015) {
   // The Paper every attempt runs on.
-  shared_paper;
+  paper;
   // A Minecraft client that serves one player.
   client;
   // The virtual display a client draws on (Linux).
@@ -168,7 +168,7 @@ enum PartKind(85010015) {
 enum PartEnd(85010016) {
   // It ran until the run stopped it.
   ran_to_end;
-  // It ended before the run stopped it, other than when an attempt asked for it.
+  // It ended before the run stopped it.
   lost: PartLoss;
 }
 

@@ -150,7 +150,7 @@ pub fn run_trouble(run: &TestRun) -> Option<String> {
 fn lost_part(run: &TestRun, stopped: &RunLost) -> String {
     let part = run.parts.iter().find(|part| part.name == stopped.part);
     let kind = match part.map(|part| &part.kind) {
-        Some(PartKind::SharedPaper) => "the shared Paper",
+        Some(PartKind::Paper) => "the Paper",
         Some(PartKind::Client) => "the client",
         Some(PartKind::Display) => "the display",
         Some(PartKind::Pool) => "the pool",
@@ -930,7 +930,7 @@ mod tests {
         run.parts = vec![
             part(
                 "paper",
-                PartKind::SharedPaper,
+                PartKind::Paper,
                 "paper.log",
                 lost(LossCause::Exited(137)),
             ),
@@ -954,7 +954,7 @@ mod tests {
 
         assert_eq!(
             result.unwrap_err().to_string(),
-            "the run stopped: the shared Paper paper was lost, it exited with status 137 (signal 9); \
+            "the run stopped: the Paper paper was lost, it exited with status 137 (signal 9); \
              2 attempts were interrupted (A-1 the requirement, C-1 the requirement) and 2 cases never ran \
              (D-1 the requirement, E-1 the requirement); its log is results/panel/logs/7/paper.log"
         );

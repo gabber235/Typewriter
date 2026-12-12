@@ -5,8 +5,8 @@ package com.typewritermc.playtest.launch;
  * playtest suite with on the 16 GB CI runner, so every part of the game fits on it at once.
  */
 public enum PartLimit {
-    /** The shared Paper. */
-    SHARED_PAPER(2576),
+    /** The Paper every attempt runs on. */
+    PAPER(2576),
     /** One warm client. */
     CLIENT(745),
     /** The pool. */

@@ -74,7 +74,7 @@ val RunRecordsTest by testSuite {
         val file = Files.createTempDirectory("run-records").resolve("results/test_run.json")
         val logs = file.resolveSibling("logs/1")
         val records = RunRecords("run-1", file, logs, retries, clock = { 7_000 })
-        records.started("paper", PartKind.SHARED_PAPER, logs.resolve("paper.log"))
+        records.started("paper", PartKind.PAPER, logs.resolve("paper.log"))
         records.started("client-gv-1", PartKind.CLIENT, logs.resolve("client-gv-1.log"))
         records.started("display-gv-1", PartKind.DISPLAY, logs.resolve("display-gv-1.log"))
 
@@ -86,7 +86,7 @@ val RunRecordsTest by testSuite {
             listOf(
                 Part(
                     name = "paper",
-                    kind = PartKind.SHARED_PAPER,
+                    kind = PartKind.PAPER,
                     log = "paper.log",
                     end = PartEnd.RAN_TO_END,
                 ),
@@ -121,7 +121,7 @@ val RunRecordsTest by testSuite {
         val ran = submitted(1, "PROBE-1 a chat line reaches the player")
         val running = submitted(2, "MOVE-1 a player walks to a block")
         val waiting = submitted(3, "GROUP-1 a line sent to a group reaches each member")
-        records.started("paper", PartKind.SHARED_PAPER, logs.resolve("paper.log"))
+        records.started("paper", PartKind.PAPER, logs.resolve("paper.log"))
         records.record(ran, Result.partial(submission = 1, durationMillis = 420))
 
         records.lost("paper", LossCause.ExitedWrapper(137))

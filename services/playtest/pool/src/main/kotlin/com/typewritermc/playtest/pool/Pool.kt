@@ -1,7 +1,7 @@
 package com.typewritermc.playtest.pool
 
 import com.typewritermc.playtest.launch.PoolFile
-import com.typewritermc.playtest.pool.PaperRules.Do
+import com.typewritermc.playtest.pool.PaperLife.Do
 import com.typewritermc.playtest.wire.Wire
 import skirout.harness.v1.test_run.LossCause
 import skirout.harness.v1.test_run.PartKind
@@ -201,7 +201,7 @@ internal class Pool(
     private var running: Attempt? = null
     private val requests = Routes<Peer, Long>()
     private lateinit var game: Game
-    private lateinit var shared: Server
+    private lateinit var paper: Server
     private lateinit var readiness: PaperReadiness
     private var failure: String? = null
 
@@ -232,9 +232,9 @@ internal class Pool(
                 throw couldNotStart(cannot)
             }
         runs.started("pool", PartKind.POOL, settings.poolLog)
-        shared = Server(game.paper, SharedPaper(game.paper.name, clients.map { it.player.name }.toSet()))
-        shared.part = game.paperPart
-        shared.bootedAt = startedAt
+        paper = Server(game.paper, PaperLife(game.paper.name, clients.map { it.player.name }.toSet()))
+        paper.part = game.paperPart
+        paper.bootedAt = startedAt
         game.parts.forEach { part ->
             watch(part)
             clients.firstOrNull { it.player.name == part.player }?.part = part
@@ -272,7 +272,7 @@ internal class Pool(
             }
 
             Event.BootTimedOut -> {
-                act(shared.rules.bootTimedOut())
+                act(paper.rules.bootTimedOut())
             }
 
             is Event.PaperReady -> {
@@ -293,10 +293,10 @@ internal class Pool(
             }
 
             Role.PAPER -> {
-                if (peer.hello.name != shared.name) return peer.close()
-                shared.peer = peer
-                PoolLog.line("${shared.name} connected after ${seconds(shared.bootedAt)}")
-                act(shared.rules.connected())
+                if (peer.hello.name != paper.name) return peer.close()
+                paper.peer = peer
+                PoolLog.line("${paper.name} connected after ${seconds(paper.bootedAt)}")
+                act(paper.rules.connected())
                 awaitReady()
             }
 
@@ -313,8 +313,8 @@ internal class Pool(
 
     /** Sends [client] to Paper once both are connected to the pool. */
     private fun connect(client: Client) {
-        if (shared.peer == null) return
-        client.peer?.send(Message.createConnect(host = "127.0.0.1", port = shared.port))
+        if (paper.peer == null) return
+        client.peer?.send(Message.createConnect(host = "127.0.0.1", port = paper.port))
     }
 
     private fun received(
@@ -328,7 +328,7 @@ internal class Pool(
             }
 
             Role.PAPER -> {
-                if (peer == shared.peer) fromPaper(message)
+                if (peer == paper.peer) fromPaper(message)
             }
 
             Role.CLIENT -> {
@@ -419,12 +419,11 @@ internal class Pool(
         val named = playersNamedBy(message)
         if (named == null) return PoolLog.line("$session sent ${message.kind}, which a session never sends")
         if (named.isEmpty() || !named.all { holds(session, it) }) return
-        val paper = shared.peer
         when (message) {
             is Message.RequestWrapper -> {
                 val request = message.value
                 val ask = request.ask
-                if (ask is Ask.ClientWrapper) route(clientOf(ask.value.player)?.peer, session, request) else route(paper, session, request)
+                if (ask is Ask.ClientWrapper) route(clientOf(ask.value.player)?.peer, session, request) else route(paper.peer, session, request)
             }
 
             // playersNamedBy turned every other message away above.
@@ -580,7 +579,7 @@ internal class Pool(
     private fun aboutPlayers(message: Message) {
         when (message) {
             is Message.PlayerLeftWrapper -> playerLeft(message.value)
-            else -> PoolLog.line("${shared.name} sent ${message.kind}, which Paper never sends")
+            else -> PoolLog.line("${paper.name} sent ${message.kind}, which Paper never sends")
         }
     }
 
@@ -590,7 +589,7 @@ internal class Pool(
         val client = attempt.players.mapNotNull { clientOf(it.uuid) }.firstOrNull { it.away is Away.Joining } ?: return
         val joining = client.away as Away.Joining
         client.away = null
-        val failure = message.failure?.let { "${shared.name} could not take it back: $it" }
+        val failure = message.failure?.let { "${paper.name} could not take it back: $it" }
         val answer = Answer.createRejoined(failure = failure)
         attempt.session.send(Message.createReply(request = joining.request, answer = answer))
     }
@@ -648,8 +647,8 @@ internal class Pool(
         client: Client,
         message: Message.Disconnected,
     ) {
-        PoolLog.line("The client of ${client.player.name} dropped off ${shared.name}: ${message.reason}")
-        act(shared.rules.dropped(client.player.name, message.reason))
+        PoolLog.line("The client of ${client.player.name} dropped off ${paper.name}: ${message.reason}")
+        act(paper.rules.dropped(client.player.name, message.reason))
     }
 
     /** A record, the player event [message], reaches the attempt's session once it holds the lease; until then only each player's latest waits. */
@@ -668,8 +667,8 @@ internal class Pool(
     ) {
         val names = attempt.players.joinToString { it.name }
         if (failure != null) {
-            val cause = "${shared.name} could not claim $names: $failure"
-            return act(shared.rules.failed(cause))
+            val cause = "${paper.name} could not claim $names: $failure"
+            return act(paper.rules.failed(cause))
         }
         attempt.players.forEach { clientOf(it.uuid)?.peer?.send(Message.RESET) }
     }
@@ -719,9 +718,9 @@ internal class Pool(
             }
 
             Role.PAPER -> {
-                if (peer != shared.peer) return
-                shared.peer = null
-                act(shared.rules.closed())
+                if (peer != paper.peer) return
+                paper.peer = null
+                act(paper.rules.closed())
             }
 
             // serve takes no hello of a role this build does not know.
@@ -760,13 +759,13 @@ internal class Pool(
         players: List<Player>,
     ) {
         val id = AttemptId(++nextAttempt)
-        val claiming = shared.rules.claim(id.value)
+        val claiming = paper.rules.claim(id.value)
         val attempt = Attempt(id, submission, players, claiming.region)
         running = attempt
         val names = players.joinToString { it.name }
-        submission.timing.took("claim $names on ${shared.name}")
+        submission.timing.took("claim $names on ${paper.name}")
         PoolLog.line(
-            "Attempt $id: ${submission.submit.testId} on $names on ${shared.name} in region (${attempt.region.x}, ${attempt.region.z})",
+            "Attempt $id: ${submission.submit.testId} on $names on ${paper.name} in region (${attempt.region.x}, ${attempt.region.z})",
         )
         act(claiming.todo)
     }
@@ -795,7 +794,7 @@ internal class Pool(
                     }
                 }
             }
-        message?.let { shared.peer?.send(it) }
+        message?.let { paper.peer?.send(it) }
     }
 
     private fun toPlayers(next: Do.ToPlayers) {
@@ -815,8 +814,8 @@ internal class Pool(
 
             // Paper's own log leads, also once its process ended and left the game's parts.
             is Do.Fail -> {
-                val logs = (listOfNotNull(shared.part) + game.parts).distinct().joinToString { it.log.toString() }
-                fail("${next.cause}; see $logs", shared.part, next.loss)
+                val logs = (listOfNotNull(paper.part) + game.parts).distinct().joinToString { it.log.toString() }
+                fail("${next.cause}; see $logs", paper.part, next.loss)
             }
         }
     }
@@ -824,7 +823,7 @@ internal class Pool(
     /** [client]'s player serves claims again: a new client in place of a lost one frees it, as does one back from a quit. */
     private fun free(client: Client) {
         if (client.lost) {
-            PoolLog.line("The new client of ${client.player.name} is ready on ${shared.name}; its player serves claims again.")
+            PoolLog.line("The new client of ${client.player.name} is ready on ${paper.name}; its player serves claims again.")
             client.lost = false
             claims.letBack(client.player, Out.LOST_CLIENT)
         }
@@ -834,14 +833,14 @@ internal class Pool(
 
     /** [client] joins Paper anew: Paper's rules count it once it is ready again. */
     private fun arrive(client: Client) {
-        act(shared.rules.arriving(client.player.name))
+        act(paper.rules.arriving(client.player.name))
         connect(client)
     }
 
     /** Reports into the loop once Paper's boot may have outlived its limit. */
     private fun bootLimit() {
         thread(name = "playtest-pool-paper-boot", isDaemon = true) {
-            Thread.sleep(TimeUnit.SECONDS.toMillis(shared.rules.bootSeconds))
+            Thread.sleep(TimeUnit.SECONDS.toMillis(PaperLife.BOOT_SECONDS))
             events.put(Event.BootTimedOut)
         }
     }
@@ -877,11 +876,11 @@ internal class Pool(
     /** Paper is ready to serve attempts, or, with [failure], was not ready within its readiness limit. */
     private fun paperReady(failure: String?) {
         if (failure != null) {
-            PoolLog.line("${shared.name} was not ready after ${seconds(shared.bootedAt)}: $failure")
-            return act(shared.rules.paperNotReady(failure))
+            PoolLog.line("${paper.name} was not ready after ${seconds(paper.bootedAt)}: $failure")
+            return act(paper.rules.paperNotReady(failure))
         }
-        PoolLog.line("${shared.name} is ready after ${seconds(shared.bootedAt)}")
-        act(shared.rules.paperReady())
+        PoolLog.line("${paper.name} is ready after ${seconds(paper.bootedAt)}")
+        act(paper.rules.paperReady())
     }
 
     /** A failed result of [submit] the session never sent: [reason] after [durationMillis]. */
@@ -914,7 +913,7 @@ internal class Pool(
         attempt: Attempt,
         why: String,
     ) {
-        shared.peer?.send(Message.createRelease(attempt = attempt.id.value))
+        paper.peer?.send(Message.createRelease(attempt = attempt.id.value))
         bringBack(attempt)
         if (running === attempt) running = null
         PoolLog.line("Attempt ${attempt.id} ended: $why")
@@ -926,7 +925,7 @@ internal class Pool(
      */
     private fun exited(part: Part) {
         val code = part.process.exitValue()
-        if (part === shared.part) return act(shared.rules.exited(code))
+        if (part === paper.part) return act(paper.rules.exited(code))
         val reason = "${part.name} exited with code $code; see ${part.log}"
         if (part.player == null) return fail(reason, part, LossCause.ExitedWrapper(code))
         clientNamed(part.player)?.takeIf { it.part === part }?.let {
@@ -954,7 +953,7 @@ internal class Pool(
         client.peer?.close()
         client.peer = null
         // The new client joins Paper.
-        act(shared.rules.arriving(name))
+        act(paper.rules.arriving(name))
         claims.holdOut(client.player, Out.LOST_CLIENT)
         val replaced = game.replaceClient(name)
         client.part?.let { runs.lost(partName(it), lossCause, kept = replaced.lostLog) }
@@ -983,11 +982,11 @@ internal class Pool(
 
     /** [client] is ready on Paper; one that rejoined belongs to its attempt again there. */
     private fun ready(client: Client) {
-        act(shared.rules.ready(client.player.name))
+        act(paper.rules.ready(client.player.name))
         when (client.away) {
             is Away.Joining -> {
                 val attempt = attemptHolding(client.player.name) ?: return
-                shared.peer?.send(Message.createResume(attempt = attempt.id.value, players = listOf(client.player.uuid)))
+                paper.peer?.send(Message.createResume(attempt = attempt.id.value, players = listOf(client.player.uuid)))
             }
 
             // It is ready on Paper again before Paper reported it leaving.
@@ -1032,7 +1031,7 @@ internal class Pool(
 
     private fun partKind(part: Part): PartKind =
         when {
-            part === game.paperPart -> PartKind.SHARED_PAPER
+            part === game.paperPart -> PartKind.PAPER
             part.player != null -> PartKind.CLIENT
             else -> PartKind.DISPLAY
         }

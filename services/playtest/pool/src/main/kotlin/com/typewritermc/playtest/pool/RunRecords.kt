@@ -124,7 +124,7 @@ internal class RunRecords(
     }
 
     /**
-     * The part [name] was lost for [cause], other than when an attempt asked for it. A part whose log was
+     * The part [name] was lost for [cause], before the run stopped it. A part whose log was
      * [kept] under another name, as a replaced client's, is listed under that name from now on.
      */
     fun lost(
