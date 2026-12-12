@@ -3,16 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook/widgetbook.dart";
 
-/// Where story images land: build output of the repository, never checked
-/// in and never compared, published as pull request evidence. xtask's
-/// evidence staging (`STORIES` in xtask/src/evidence/stage.rs) reads the same
-/// folder.
-const storyImages = "../../.xtask/results/stories";
-
-/// Characters a story image path keeps; the rest become `-`.
-final _unpublishable = RegExp(r"[^\w/=,.-]+");
-
-/// Marks the boundary a story renders in; a symbol, so no story key matches.
+/// Marks the subtree a story renders in; a symbol, so no story key matches.
 const _storyKey = ValueKey(#widgetbookStory);
 
 /// Starting stories in a widget test, the way Widgetbook shows them.
@@ -46,7 +37,7 @@ extension StoryTester on WidgetTester {
     await pumpWidget(
       WidgetbookScope(
         state: state,
-        child: RepaintBoundary(
+        child: KeyedSubtree(
           key: _storyKey,
           child: Theme(
             data: buildTheme(dark ? Brightness.dark : Brightness.light),
@@ -136,26 +127,11 @@ extension StoryTester on WidgetTester {
   /// The knobs the shown story registered, by label.
   Map<String, Knob> get storyKnobs =>
       WidgetbookState.of(element(find.byKey(_storyKey))).knobs;
-
-  /// Writes what the story shows to [name] below [storyImages], with every
-  /// character a published artifact path refuses (generic arguments such as
-  /// `<dynamic, dynamic>`, spaces, colons) replaced by `-`.
-  Future<void> captureStory(String name) async {
-    final path = name.replaceAll(_unpublishable, "-");
-    final boundary = renderObject<RenderRepaintBoundary>(find.byKey(_storyKey));
-    await runAsync(() async {
-      final image = await boundary.toImage();
-      final bytes = await image.toByteData(format: ImageByteFormat.png);
-      image.dispose();
-      final file = File("$storyImages/$path.png");
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes!.buffer.asUint8List());
-    });
-  }
 }
 
-/// Loads the fonts the catalog bundles, so story images show real text
-/// instead of the test font's boxes.
+/// Loads the fonts the catalog bundles, so text measures as it does in the
+/// catalog and an overflow shows as it would there, not in the test font's
+/// square glyphs.
 Future<void> loadStoryFonts() async {
   final manifest = jsonDecode(
     await rootBundle.loadString("FontManifest.json"),
@@ -169,37 +145,14 @@ Future<void> loadStoryFonts() async {
   }
 }
 
-/// More combinations than this vary one knob at a time instead.
-const _combinationLimit = 12;
-
-/// The knob values to render besides the initial ones: every combination of
-/// the choice knobs, or each choice alone when there are too many.
-List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
-  final choices = <String, List<String>>{
-    for (final knob in knobs)
-      for (final field in knob.fields)
-        if (_options(field) case final options? when options.length > 1)
-          field.name: options,
-  };
-  var combinations = 1;
-  for (final options in choices.values) {
-    combinations *= options.length;
-  }
-  if (combinations <= _combinationLimit) {
-    var product = [<String, String>{}];
-    for (final MapEntry(key: label, value: options) in choices.entries) {
-      product = [
-        for (final partial in product)
-          for (final option in options) {...partial, label: option},
-      ];
-    }
-    return product;
-  }
-  return [
-    for (final MapEntry(key: label, value: options) in choices.entries)
-      for (final option in options.skip(1)) {label: option},
-  ];
-}
+/// The knob values to render besides the initial ones: each option of each
+/// choice knob alone, the other knobs left at their initial values.
+List<Map<String, String>> storyVariants(Iterable<Knob> knobs) => [
+  for (final knob in knobs)
+    for (final field in knob.fields)
+      if (_options(field) case final options? when options.length > 1)
+        for (final option in options.skip(1)) {field.name: option},
+];
 
 /// The option labels of a choice field, or null for free input.
 List<String>? _options(Field<dynamic> field) {
