@@ -20,11 +20,8 @@ public final class PoolProcess implements AutoCloseable {
     /** The pool's main class. */
     public static final String MAIN = "com.typewritermc.playtest.pool.PoolKt";
 
-    /** How long the pool waits, once its run ended, for its own Papers to exit; a training one assembles its cache meanwhile. */
-    public static final long OWN_EXIT_SECONDS = 60;
-
-    /** How long the pool may take to stop its game beyond its own Papers' exits: it asks every part, then forces it. */
-    static final long STOP_MARGIN_SECONDS = 30;
+    /** How long the pool may take to stop its game once its run ended: it asks every part, then forces it. */
+    static final long STOP_SECONDS = 30;
 
     /** How long a pool that started may take to listen; it listens before it boots its game. */
     static final Duration LISTEN = Duration.ofMinutes(1);
@@ -64,7 +61,7 @@ public final class PoolProcess implements AutoCloseable {
                 .start();
         long deadline = System.nanoTime() + LISTEN.toNanos();
         while (process.isAlive() && System.nanoTime() < deadline && !listens(poolFile, run, process)) Thread.sleep(POLL_MILLIS);
-        return new PoolProcess(process, Duration.ofSeconds(OWN_EXIT_SECONDS + STOP_MARGIN_SECONDS));
+        return new PoolProcess(process, Duration.ofSeconds(STOP_SECONDS));
     }
 
     /** Whether {@code poolFile} names {@code process} as listening for {@code run}. */

@@ -37,7 +37,6 @@ val paperPart = gamePart("playtestPaper", ":playtest-paper", "patchedPaper")
 val agentPart = gamePart("playtestAgent", ":playtest-agent", "runtimeElements")
 val pluginPart = gamePart("playtestPlugin", ":playtest-plugin", "playtestPlugin")
 val clientLaunchPart = gamePart("playtestClientLaunch", ":playtest-client", "playtestClientLaunch")
-val coverageAgentPart = gamePart("playtestCoverageAgent", ":playtest-plugin", "playtestCoverageAgent")
 
 /**
  * The game suite a module's requirements belong to: `playtest` for the framework's own modules (under
@@ -73,16 +72,11 @@ abstract class GameRequirements {
 val gameRequirements = extensions.create<GameRequirements>("gameRequirements").apply { pacing.convention("gates") }
 
 /**
- * What this module adds to every Paper the pool boots: [pluginJars] go into `plugins/`, [files] into
+ * What this module adds to the Paper the pool boots: [pluginJars] go into `plugins/`, [files] into
  * Paper's folder at the paths it names, and [environment] is set for Paper's process. Every module's
- * gameTest shares the build's pool and its Papers, so the pool takes the union of the additions of every
+ * gameTest shares the build's pool and its Paper, so the pool takes the union of the additions of every
  * module of the suite the build runs; two modules that disagree on a file or a variable fail before
  * Paper starts.
- *
- * Each Paper runs in a slot, which it finds in `PLAYTEST_PAPER_SLOT`: the shared Paper in 0, the own
- * Papers of restart requirements in 1 and 2, each taking a free slot and freeing it when it ends.
- * [slot] adds environment for one slot's Paper only, and [keptPerSlot] names paths in Paper's folder a
- * slot keeps: what one own Paper wrote there is in the slot's next own Paper too.
  *
  * A value only the run knows, such as a path the running stack publishes, comes from the environment the
  * game suite runs in through [fromRun]: the build never reads it, so the game build needs no stack.
@@ -91,8 +85,6 @@ val gameRequirements = extensions.create<GameRequirements>("gameRequirements").a
  * gamePaper {
  *     pluginJars.from(project(":loader-distribution"))
  *     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
- *     slot(0) { environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("ENGINES")}/0/registration-token") }
- *     keptPerSlot.add("plugins/Typewriter/state")
  * }
  * ```
  */
@@ -105,31 +97,14 @@ abstract class GamePaper
 
         abstract val environment: MapProperty<String, String>
 
-        /** Paths in Paper's folder each slot keeps across its own Papers. */
-        abstract val keptPerSlot: ListProperty<String>
-
         /** The files that go into Paper's folder, by their path in it. */
         val files: CopySpec = project.copySpec()
 
-        /** What only the Paper of each slot adds, by slot. */
-        val slots: MutableMap<Int, GamePaperSlot> = mutableMapOf()
-
         fun files(action: Action<CopySpec>) = action.execute(files)
 
-        /** The variable [name] of the environment the game suite runs in, which the pool fills in as each Paper boots. */
+        /** The variable [name] of the environment the game suite runs in, which the pool fills in as Paper boots. */
         fun fromRun(name: String): String = "\${$name}"
-
-        /** Adds to the Paper of slot [slot] only. */
-        fun slot(
-            slot: Int,
-            action: Action<GamePaperSlot>,
-        ) = action.execute(slots.getOrPut(slot) { project.objects.newInstance(GamePaperSlot::class.java) })
     }
-
-/** What one slot's Paper adds to the environment every Paper of the build starts with. */
-abstract class GamePaperSlot {
-    abstract val environment: MapProperty<String, String>
-}
 
 val gamePaper = extensions.create<GamePaper>("gamePaper", project)
 
@@ -138,59 +113,30 @@ val paperAdditionsDir = layout.buildDirectory.dir("playtest/paper-additions")
 /** This module's files for Paper's folder, as the pool reads them: `files/` of its additions. */
 val paperAdditionFiles =
     tasks.register<Sync>("playtestPaperFiles") {
-        description = "Collects the files this module adds to every Paper of the game pool."
+        description = "Collects the files this module adds to the Paper of the game pool."
         into(paperAdditionsDir.map { it.dir("files") })
         into("plugins") { from(gamePaper.pluginJars) }
         with(gamePaper.files)
     }
 
-/**
- * This module's environment and kept paths for Paper, as the pool reads them from its additions:
- * `env.properties` for every Paper, `slots/<n>/env.properties` for slot n's, and `kept.txt`.
- */
+/** This module's environment for Paper, as the pool reads it from its additions: `env.properties`. */
 abstract class WritePaperEnvironment : DefaultTask() {
     @get:Input abstract val environment: MapProperty<String, String>
 
-    /** Each slot's environment, by slot. */
-    @get:Input abstract val slotEnvironments: MapProperty<Int, Map<String, String>>
-
-    @get:Input abstract val kept: ListProperty<String>
-
     @get:OutputFile abstract val file: RegularFileProperty
-
-    @get:OutputDirectory abstract val slots: DirectoryProperty
-
-    @get:OutputFile abstract val keptFile: RegularFileProperty
 
     @TaskAction
     fun write() {
-        write(file.get().asFile, environment.get())
-        slots.get().asFile.apply { deleteRecursively() }
-        slotEnvironments.get().forEach { (slot, environment) ->
-            write(slots.get().dir(slot.toString()).file("env.properties").asFile.also { it.parentFile.mkdirs() }, environment)
-        }
-        slots.get().asFile.mkdirs()
-        keptFile.get().asFile.writeText(kept.get().joinToString("\n"))
-    }
-
-    private fun write(
-        file: File,
-        environment: Map<String, String>,
-    ) {
-        val properties = Properties().apply { putAll(environment) }
-        file.outputStream().use { properties.store(it, null) }
+        val properties = Properties().apply { putAll(environment.get()) }
+        file.get().asFile.outputStream().use { properties.store(it, null) }
     }
 }
 
 val paperAdditionEnvironment =
     tasks.register<WritePaperEnvironment>("playtestPaperEnvironment") {
-        description = "Writes the environment and the kept paths this module sets for the Papers of the game pool."
+        description = "Writes the environment this module sets for the Paper of the game pool."
         environment.set(gamePaper.environment)
-        slotEnvironments.set(provider { gamePaper.slots.mapValues { (_, slot) -> slot.environment.get() } })
-        kept.set(gamePaper.keptPerSlot)
         file.set(paperAdditionsDir.map { it.file("env.properties") })
-        slots.set(paperAdditionsDir.map { it.dir("slots") })
-        keptFile.set(paperAdditionsDir.map { it.file("kept.txt") })
     }
 
 configurations.consumable("playtestPaperAdditions") {
@@ -267,17 +213,12 @@ abstract class GameParts : CommandLineArgumentProvider {
 
     @get:Classpath abstract val plugin: ConfigurableFileCollection
 
-    @get:Classpath abstract val coverageAgent: ConfigurableFileCollection
-
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val clientLaunch: ConfigurableFileCollection
 
     /** Every game module's additions to Paper, one folder each. */
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val paperAdditions: ConfigurableFileCollection
 
     @get:Input abstract val java: Property<String>
-
-    /** The packages of the build's own code, the only classes coverage counts. */
-    @get:Input abstract val coveredPackages: ListProperty<String>
 
     /** How many warm clients the pool keeps. */
     @get:Input abstract val clients: Property<Int>
@@ -306,12 +247,6 @@ abstract class GameParts : CommandLineArgumentProvider {
     /** Whether a window held at another tick at another pace gates or reports, as the module's [GameRequirements] say. */
     @get:Internal abstract val pacing: Property<String>
 
-    /** Whether the run is a demo: each requirement runs once, its clients recording clips. */
-    @get:Internal abstract val demo: Property<String>
-
-    /** The cgroup the run's tree gives the game, where the pool runs each part in a leaf of its own. */
-    @get:Internal abstract val cgroup: Property<String>
-
     override fun asArguments() = properties().map { (name, value) -> "-D$name=$value" }
 
     /** Every property by its full name. */
@@ -323,11 +258,9 @@ abstract class GameParts : CommandLineArgumentProvider {
                 "paper" to paper.singleFile.path,
                 "agent" to agent.singleFile.path,
                 "plugin" to plugin.singleFile.path,
-                "coverageAgent" to coverageAgent.singleFile.path,
                 "clientLaunch" to clientLaunch.singleFile.path,
                 "paperAdditions" to paperAdditions.files.joinToString(File.pathSeparator) { it.path },
                 "clients" to clients.get().toString(),
-                "coveredPackages" to coveredPackages.get().joinToString(","),
                 "run" to runId.get(),
                 "testRun" to testRun.get(),
                 "logs" to logs.get(),
@@ -338,8 +271,6 @@ abstract class GameParts : CommandLineArgumentProvider {
                     "touched" to touched,
                     "paces" to paces,
                     "pacing" to pacing,
-                    "demo" to demo,
-                    "cgroup" to cgroup,
                 )
                     .mapNotNull { (name, value) -> value.orNull?.let { name to it } }
         ).mapKeys { (name, _) -> "playtest.$name" }
@@ -364,8 +295,8 @@ tasks.register<Test>("gameTest") {
     // the selected requirements. Whether a selected id matched nothing is the whole run's question,
     // and xtask's selection check (`results::selection_matches`) answers it from the run file.
     filter.isFailOnNoMatchingTests = false
-    // The test JVM only drives the game and compares what it reports; the clients and Papers hold the
-    // game's memory. Its heap counts toward Gradle's test run limit (`cgroup::GRADLE_TEST_MIB`).
+    // The test JVM only drives the game and compares what it reports; the clients and Paper hold the
+    // game's memory.
     maxHeapSize = "512m"
     usesService(gameRun)
     val parts =
@@ -374,11 +305,8 @@ tasks.register<Test>("gameTest") {
             paper.from(paperPart)
             agent.from(agentPart)
             plugin.from(pluginPart)
-            coverageAgent.from(coverageAgentPart)
             clientLaunch.from(clientLaunchPart)
             paperAdditions.from(allPaperAdditions)
-            // Libraries the plugins bundle stay out: two plugins can bundle one in different versions.
-            coveredPackages.set(listOf("com.typewritermc"))
             java.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }.map { it.executablePath.asFile.path })
             // `cargo xtask e2e game --clients 1` passes `-Pplaytest.clients=1`: a pool of one client.
             clients.set(providers.gradleProperty("playtest.clients").map(String::toInt).orElse(3))
@@ -392,12 +320,9 @@ tasks.register<Test>("gameTest") {
             quarantine.set(providers.gradleProperty("playtest.quarantine"))
             // `cargo xtask e2e game` writes it against the merge base with the default branch.
             touched.set(providers.gradleProperty("playtest.touched"))
-            // `cargo xtask e2e` names the paces a touched requirement runs at again, and a demo run.
+            // `cargo xtask e2e` names the paces a touched requirement runs at again.
             paces.set(providers.gradleProperty("playtest.paces"))
             pacing.set(gameRequirements.pacing)
-            demo.set(providers.gradleProperty("playtest.demo"))
-            // `cargo xtask e2e` names it where the machine delegates a cgroup to the run (Linux CI).
-            cgroup.set(providers.environmentVariable("PLAYTEST_CGROUP"))
         }
     jvmArgumentProviders += parts
     // The build's pool runs before the first test JVM starts, which only connects to it.
@@ -411,7 +336,7 @@ val gameTestBuild =
         description = "Builds everything gameTest runs, and runs nothing."
         group = "build"
         if (inRun) {
-            dependsOn(gameTest.output, gameTest.runtimeClasspath, poolPart, paperPart, agentPart, pluginPart, coverageAgentPart, clientLaunchPart, allPaperAdditions)
+            dependsOn(gameTest.output, gameTest.runtimeClasspath, poolPart, paperPart, agentPart, pluginPart, clientLaunchPart, allPaperAdditions)
         }
     }
 

@@ -1,15 +1,12 @@
 package com.typewritermc.playtest.pool
 
 import build.skir.JsonFlavor
-import com.typewritermc.playtest.launch.PartLimit
 import com.typewritermc.playtest.wire.paceMillis
 import skirout.harness.v1.test_run.Artifact
 import skirout.harness.v1.test_run.Attempt
 import skirout.harness.v1.test_run.AttemptPolicy
 import skirout.harness.v1.test_run.Conclusion
-import skirout.harness.v1.test_run.CoveredClass
 import skirout.harness.v1.test_run.LossCause
-import skirout.harness.v1.test_run.MemoryKill
 import skirout.harness.v1.test_run.Outcome
 import skirout.harness.v1.test_run.Pacing
 import skirout.harness.v1.test_run.Part
@@ -27,7 +24,6 @@ import skirout.harness.v1.wire.Submit
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import skirout.harness.v1.test_run.MemoryBudget as RunBudget
 
 /**
  * The attempts of [run], the one run the pool serves, written into its [file] under its [policy], naming
@@ -77,25 +73,18 @@ internal class RunRecords(
     /** Whether the pool ended the run, as the build's last tests ended. */
     private var finished = false
 
-    /** The game's memory budget; null until the pool names it. */
-    private var memoryBudget: RunBudget? = null
-
-    /** The most the planned limits of the parts that ran at once added up to so far. */
-    private var plannedAtOnce = 0L
-
     init {
         write()
     }
 
     /**
      * One attempt of [submit] ended with [result]. Its steps are the pool's own, [claimed] (waiting for
-     * its players, their wipe), then what its bodies did; [covered] is the plugin code it ran.
+     * its players, their wipe), then what its bodies did.
      */
     fun record(
         submit: Submit,
         result: Result,
         claimed: List<Step> = listOf(),
-        covered: List<CoveredClass> = listOf(),
     ) {
         if (submit.submission in interrupted) return
         val outcome = result.failure?.let { Outcome.createFailed(message = it, firstBroken = result.firstBroken) } ?: Outcome.PASSED
@@ -109,7 +98,6 @@ internal class RunRecords(
                 folder = result.folder,
                 steps = (claimed + result.steps).sortedBy { it.atMillis },
                 taps = listOf(),
-                covered = covered,
                 paceMillis = submit.kind.paceMillis,
                 windows = result.windows,
             ),
@@ -132,10 +120,7 @@ internal class RunRecords(
         write()
     }
 
-    /**
-     * The game started the part [name] of [kind], logging into [log], with its kind's memory limit; a part of
-     * that name already listed keeps its place.
-     */
+    /** The game started the part [name] of [kind], logging into [log]; a part of that name already listed keeps its place. */
     fun started(
         name: String,
         kind: PartKind,
@@ -148,57 +133,7 @@ internal class RunRecords(
                 kind = kind,
                 log = logName(log),
                 end = PartEnd.RAN_TO_END,
-                limitBytes = kind.limit?.limitBytes ?: 0,
-                peakBytes = null,
             )
-        write()
-    }
-
-    /** The run's game parts may take [bytes] of memory together, as [source] says. */
-    fun budget(
-        bytes: Long,
-        source: String,
-    ) {
-        memoryBudget = RunBudget(bytes = bytes, source = source, plannedAtOnceBytes = plannedAtOnce)
-        write()
-    }
-
-    /** The planned limits of the parts that run now add up to [bytes]. */
-    fun planned(bytes: Long) {
-        if (bytes <= plannedAtOnce) return
-        plannedAtOnce = bytes
-        memoryBudget = memoryBudget?.copy(plannedAtOnceBytes = bytes)
-        write()
-    }
-
-    /**
-     * A process of the part [name] took at most [bytes] of memory, while it ran or once it ended: the part's
-     * peak is the most any of its processes took, also when its loss was heard first.
-     */
-    fun peak(
-        name: String,
-        bytes: Long,
-    ) {
-        val index = parts.indexOfLast { it.name == name }
-        if (index < 0) return
-        val part = parts[index]
-        parts[index] = part.copy(peakBytes = maxOf(part.peakBytes ?: bytes, bytes))
-        write()
-    }
-
-    /**
-     * The kernel killed the part [name] for memory, as [kill] says why. That is how it was lost, whatever its
-     * loss looked like when the pool heard of it, as its connection closing; it was lost when first heard.
-     */
-    fun killedForMemory(
-        name: String,
-        kill: MemoryKill,
-    ) {
-        val index = parts.indexOfLast { it.name == name }
-        if (index < 0) return
-        val part = parts[index]
-        val at = (part.end as? PartEnd.LostWrapper)?.value?.atMillis ?: clock()
-        parts[index] = part.copy(end = PartEnd.createLost(cause = LossCause.KilledForMemoryWrapper(kill), atMillis = at))
         write()
     }
 
@@ -277,7 +212,6 @@ internal class RunRecords(
         folder = "",
         steps = listOf(),
         taps = listOf(),
-        covered = listOf(),
         paceMillis = submit.kind.paceMillis,
         windows = listOf(),
     )
@@ -328,9 +262,6 @@ internal class RunRecords(
                 logs = logsFolder,
                 end = end,
                 parts = parts.toList(),
-                // `cargo xtask e2e --demos` marks its demo run once the run is over.
-                evidenceOnly = false,
-                memoryBudget = memoryBudget,
             )
         Files.createDirectories(file.toAbsolutePath().parent)
         val partial = file.resolveSibling("${file.fileName}.partial")
@@ -355,15 +286,3 @@ internal class RunRecords(
                 },
         )
 }
-
-/** The memory limit of a part of this kind; null for a kind this build does not know. */
-internal val PartKind.limit: PartLimit?
-    get() =
-        when (this) {
-            PartKind.SHARED_PAPER -> PartLimit.SHARED_PAPER
-            PartKind.OWN_PAPER -> PartLimit.OWN_PAPER
-            PartKind.CLIENT -> PartLimit.CLIENT
-            PartKind.DISPLAY -> PartLimit.DISPLAY
-            PartKind.POOL -> PartLimit.POOL
-            else -> null
-        }

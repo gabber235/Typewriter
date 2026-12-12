@@ -1,6 +1,5 @@
 package com.typewritermc.playtest.pool
 
-import com.typewritermc.playtest.launch.PartLimit
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.harness.v1.test_run.Artifact
@@ -9,8 +8,6 @@ import skirout.harness.v1.test_run.AttemptPolicy
 import skirout.harness.v1.test_run.Conclusion
 import skirout.harness.v1.test_run.Demonstrates
 import skirout.harness.v1.test_run.LossCause
-import skirout.harness.v1.test_run.MemoryBudget
-import skirout.harness.v1.test_run.MemoryKill
 import skirout.harness.v1.test_run.Outcome
 import skirout.harness.v1.test_run.Pacing
 import skirout.harness.v1.test_run.Part
@@ -58,7 +55,7 @@ val RunRecordsTest by testSuite {
             listOf(Outcome.createFailed(message = "gv-1 did not see chat \"Goodbye\"", firstBroken = "WindowRequirements.kt:17"))
     }
 
-    test("the frames and clips an attempt wrote land in the run file as its artifacts in its folder") {
+    test("the screenshots and spans an attempt wrote land in the run file as its artifacts in its folder") {
         val file = Files.createTempDirectory("run-records").resolve("test_run.json")
         val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
         records.record(
@@ -71,7 +68,7 @@ val RunRecordsTest by testSuite {
                 artifacts =
                     listOf(
                         Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
-                        Artifact(kind = ArtifactKind.CLIP, path = "clips/gv-1.mp4"),
+                        Artifact(kind = ArtifactKind.SPANS, path = "spans.json"),
                     ),
             ),
         )
@@ -89,7 +86,7 @@ val RunRecordsTest by testSuite {
         attempt.artifacts shouldBe
             listOf(
                 Artifact(kind = ArtifactKind.SCREENSHOT, path = "night.png"),
-                Artifact(kind = ArtifactKind.CLIP, path = "clips/gv-1.mp4"),
+                Artifact(kind = ArtifactKind.SPANS, path = "spans.json"),
             )
     }
 
@@ -120,13 +117,13 @@ val RunRecordsTest by testSuite {
         val file = Files.createTempDirectory("run-records").resolve("test_run.json")
         val records = RunRecords("run-1", file, file.resolveSibling("logs/1"), retries, clock = { 1_000 })
         val probe = "PROBE-1 a chat line reaches the player"
-        val session = "GAME-S1 a joined player's session is listed"
+        val quit = "QUIT-1 a player who quits leaves the player list"
         records.record(submitted(1, probe), Result.partial(submission = 1, durationMillis = 420))
-        records.record(submitted(2, session), Result.partial(submission = 2, durationMillis = 420))
+        records.record(submitted(2, quit), Result.partial(submission = 2, durationMillis = 420))
 
         val ticks = "attempt 1 at 0 ms held ProbeRequirements.kt:12 at tick 2; at 50 ms held ProbeRequirements.kt:12 at tick 3"
         records.concluded(probe, touched = true, pacing = Pacing.GATES, conclusion = Conclusion.UnsteadyWrapper(ticks))
-        records.concluded(session, touched = false, pacing = Pacing.REPORTS, conclusion = Conclusion.PASSED)
+        records.concluded(quit, touched = false, pacing = Pacing.REPORTS, conclusion = Conclusion.PASSED)
         records.finished()
 
         TestRun.serializer
@@ -135,12 +132,12 @@ val RunRecordsTest by testSuite {
             .map { listOf(it.id, it.touched, it.pacing, it.conclusion) } shouldBe
             listOf(
                 listOf(probe, true, Pacing.GATES, Conclusion.UnsteadyWrapper(ticks)),
-                listOf(session, false, Pacing.REPORTS, Conclusion.PASSED),
+                listOf(quit, false, Pacing.REPORTS, Conclusion.PASSED),
             )
     }
 
     test(
-        "every part the run started is listed with its log, its kind's memory limit and how it ended; a lost client keeps its kept log's name",
+        "every part the run started is listed with its log, its kind and how it ended; a lost client keeps its kept log's name",
     ) {
         val file = Files.createTempDirectory("run-records").resolve("results/test_run.json")
         val logs = file.resolveSibling("logs/1")
@@ -160,96 +157,25 @@ val RunRecordsTest by testSuite {
                     kind = PartKind.SHARED_PAPER,
                     log = "paper.log",
                     end = PartEnd.RAN_TO_END,
-                    limitBytes = PartLimit.SHARED_PAPER.limitBytes,
-                    peakBytes = null,
                 ),
                 Part(
                     name = "client-gv-1-lost-1",
                     kind = PartKind.CLIENT,
                     log = "client-gv-1-lost-1.log",
                     end = PartEnd.createLost(cause = LossCause.ExitedWrapper(137), atMillis = 7_000),
-                    limitBytes = PartLimit.CLIENT.limitBytes,
-                    peakBytes = null,
                 ),
                 Part(
                     name = "display-gv-1",
                     kind = PartKind.DISPLAY,
                     log = "display-gv-1.log",
                     end = PartEnd.RAN_TO_END,
-                    limitBytes = PartLimit.DISPLAY.limitBytes,
-                    peakBytes = null,
                 ),
                 Part(
                     name = "client-gv-1",
                     kind = PartKind.CLIENT,
                     log = "client-gv-1.log",
                     end = PartEnd.RAN_TO_END,
-                    limitBytes = PartLimit.CLIENT.limitBytes,
-                    peakBytes = null,
                 ),
-            )
-    }
-
-    test("the run file says the game's memory budget and the most the planned limits of the parts that ran at once added up to") {
-        val file = Files.createTempDirectory("run-records").resolve("results/test_run.json")
-        val logs = file.resolveSibling("logs/1")
-        val records = RunRecords("run-1", file, logs, retries)
-        val gib = 1024L * 1024 * 1024
-        records.budget(16 * gib, "the game's cgroup")
-
-        records.planned(10 * gib)
-        records.planned(17 * gib)
-        records.planned(12 * gib)
-        records.finished()
-
-        TestRun.serializer.fromJsonCode(Files.readString(file)).memoryBudget shouldBe
-            MemoryBudget(bytes = 16 * gib, source = "the game's cgroup", plannedAtOnceBytes = 17 * gib)
-    }
-
-    test("a part's peak is the most any of its processes took, also when it is read after the part was lost") {
-        val file = Files.createTempDirectory("run-records").resolve("results/test_run.json")
-        val logs = file.resolveSibling("logs/1")
-        val records = RunRecords("run-1", file, logs, retries, clock = { 8_000 })
-        records.started("paper", PartKind.SHARED_PAPER, logs.resolve("paper.log"))
-        records.started("paper-a29", PartKind.OWN_PAPER, logs.resolve("paper-a29.log"))
-
-        // The shared Paper's loss is heard before its process ends and its peak is read.
-        records.lost("paper", LossCause.LeftWrapper("it closed its pool connection"))
-        records.peak("paper", 3_100_000_000)
-        // An own Paper's first boot took more than the boot killed while it started.
-        records.peak("paper-a29", 800_000_000)
-        records.lost("paper-a29", LossCause.ExitedWrapper(137))
-        records.peak("paper-a29", 0)
-        records.finished()
-
-        TestRun.serializer
-            .fromJsonCode(Files.readString(file))
-            .parts
-            .map { it.name to it.peakBytes } shouldBe
-            listOf("paper" to 3_100_000_000L, "paper-a29" to 800_000_000L)
-    }
-
-    test("a part the kernel killed for memory reads as killed for memory, whatever its loss looked like first") {
-        val file = Files.createTempDirectory("run-records").resolve("results/test_run.json")
-        val logs = file.resolveSibling("logs/1")
-        var now = 8_000L
-        val records = RunRecords("run-1", file, logs, retries, clock = { now })
-        records.started("paper", PartKind.SHARED_PAPER, logs.resolve("paper.log"))
-        records.started("client-gv-1", PartKind.CLIENT, logs.resolve("client-gv-1.log"))
-
-        records.lost("paper", LossCause.LeftWrapper("it closed its pool connection"))
-        now = 8_400
-        records.killedForMemory("paper", MemoryKill.MACHINE_OUT_OF_MEMORY)
-        records.killedForMemory("client-gv-1", MemoryKill.OWN_LIMIT)
-        records.finished()
-
-        TestRun.serializer
-            .fromJsonCode(Files.readString(file))
-            .parts
-            .map { it.name to it.end } shouldBe
-            listOf(
-                "paper" to PartEnd.createLost(cause = LossCause.KilledForMemoryWrapper(MemoryKill.MACHINE_OUT_OF_MEMORY), atMillis = 8_000),
-                "client-gv-1" to PartEnd.createLost(cause = LossCause.KilledForMemoryWrapper(MemoryKill.OWN_LIMIT), atMillis = 8_400),
             )
     }
 

@@ -15,10 +15,7 @@ import skirout.harness.v1.wire.StepAck;
  * the first one on, the client's clock stands still and moves exactly one tick for each step ping, so
  * the client runs one tick per server tick. The frame right after the tick records it; once the
  * client's own work for the tick is done too ({@link ClientWork}), the client acks it, and Paper runs
- * the next one. While a clip records, the frames it draws between ticks follow the tick first, each
- * with its record ({@link Clips}); the tick's own record, its ack, the packets after its step ping and
- * the input's next events wait for the last of them, at the tick's end.
- * Render thread only, except {@link #wake()}.
+ * the next one. Render thread only, except {@link #wake()}.
  */
 final class Stepper {
     /** Step pings carry the server tick plus this; smaller ids are barriers. */
@@ -111,7 +108,6 @@ final class Stepper {
         perceiveDue = false;
         ackDue = false;
         guiUpdate.reset();
-        Clips.leftPaper();
     }
 
     /** Head of {@code Minecraft.runTick}, before it reads the clock. */
@@ -126,16 +122,10 @@ final class Stepper {
             LockSupport.parkNanos(PARK_NANOS);
             processPackets(mc);
         }
-        // A clip's passes after the tick that ran come first; no tick runs until the last of them.
-        Integer next = Clips.recordsEveryPass() ? null : granted.poll();
+        Integer next = granted.poll();
         if (next != null) {
             running = next;
             virtualNanos += TICK_NANOS;
-        } else if (Clips.recordsEveryPass()) {
-            // The game takes the events an input sends at the head of the next loop pass, so they move
-            // on in the pass of the tick's last record and show only after it, as right after a tick
-            // without a clip.
-            if (!Clips.morePassesDue()) Inputs.betweenTicks(mc, true);
         } else {
             // No tick runs in this pass: an input that waits to start asks Paper for a tick here.
             Inputs.betweenTicks(mc, false);
@@ -162,9 +152,8 @@ final class Stepper {
         running = null;
         perceiveDue = true;
         guiUpdate.ticked();
-        Clips.ticked();
-        // The tick's last record is taken in this loop pass unless a clip draws more frames after it.
-        if (!Clips.morePassesDue()) Inputs.betweenTicks(mc, true);
+        // The tick's record is taken in this loop pass.
+        Inputs.betweenTicks(mc, true);
     }
 
     /**
@@ -180,15 +169,9 @@ final class Stepper {
         return perceiveDue || Perceiver.forced();
     }
 
-    /**
-     * After a perceived frame: the tick it recorded is acked once the client's own work for it is done;
-     * while a clip records, after the last of its passes.
-     */
+    /** After a perceived frame: the tick it recorded is acked once the client's own work for it is done. */
     static void perceived() {
         if (!perceiveDue) return;
-        boolean more = Clips.morePassesDue();
-        Clips.passed();
-        if (more) return;
         perceiveDue = false;
         ackDue = true;
         ack();

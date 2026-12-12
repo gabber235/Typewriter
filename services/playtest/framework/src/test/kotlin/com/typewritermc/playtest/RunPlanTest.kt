@@ -4,7 +4,6 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import skirout.harness.v1.test_run.AttemptPolicy
-import skirout.harness.v1.test_run.CoveredClass
 import skirout.harness.v1.test_run.Pacing
 
 val RunPlanTest by testSuite {
@@ -24,26 +23,17 @@ val RunPlanTest by testSuite {
         RunPlan.of(mapOf()).quarantines("LEAK-1", "LEAK-1 hung work") shouldBe false
     }
 
-    test("a requirement is touched when the change added a line in its own code or its last attempt ran an added line") {
+    test("a requirement is touched when the change added a line in its own code") {
         val plan =
             RunPlan.of(mapOf("playtest.touched" to "/repo/build/touched.txt")) {
                 "com/typewritermc/playtest/plugin/Probes.java 12\ncom/typewritermc/playtest/ToastRequirements.kt 44\n"
             }
         val toast = RequirementLines("com/typewritermc/playtest/ToastRequirements.kt", 40..52)
         val chat = RequirementLines("com/typewritermc/playtest/ToastRequirements.kt", 53..70)
-        val probes =
-            listOf(
-                CoveredClass(
-                    name = "com/typewritermc/playtest/plugin/Probes",
-                    source = "com/typewritermc/playtest/plugin/Probes.java",
-                    lines = listOf(12),
-                ),
-            )
 
-        plan.touches(toast, listOf()) shouldBe true
-        plan.touches(chat, listOf()) shouldBe false
-        plan.touches(chat, probes) shouldBe true
-        RunPlan.of(mapOf()).touches(toast, probes) shouldBe false
+        plan.touches(toast) shouldBe true
+        plan.touches(chat) shouldBe false
+        RunPlan.of(mapOf()).touches(toast) shouldBe false
     }
 
     test("a run paces attempts only at the paces it names, and a window held at another tick gates unless it asks to report") {
@@ -53,10 +43,5 @@ val RunPlanTest by testSuite {
         RunPlan.of(mapOf("playtest.pacing" to "reports")).pacing shouldBe Pacing.REPORTS
         shouldThrow<IllegalArgumentException> { RunPlan.of(mapOf("playtest.pacing" to "warns")) }
         shouldThrow<IllegalArgumentException> { RunPlan.of(mapOf("playtest.paces" to "0")) }
-    }
-
-    test("a demo run runs each requirement once, its clients recording clips; any other run records none") {
-        RunPlan.of(mapOf("playtest.demo" to "true")).demo shouldBe true
-        RunPlan.of(mapOf()).demo shouldBe false
     }
 }

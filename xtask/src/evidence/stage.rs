@@ -2,9 +2,8 @@
 //! of this public repository are downloadable, so the full tier uploads only what this writes to
 //! [`PUBLIC`]: each `TestRun` with only its published artifacts ([`ArtifactKind::published`]: clips
 //! and the frames an attempt captured, whatever its outcome), their files with a clip's preview,
-//! and the pool and Paper logs of a game run that did not pass, a demo run's included
-//! ([`results::public_log`]). Nothing is written while any public text holds a known secret or any
-//! run lists a file missing on disk.
+//! and the pool and Paper logs of a game run that did not pass ([`results::public_log`]). Nothing
+//! is written while any public text holds a known secret or any run lists a file missing on disk.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -231,37 +230,6 @@ mod tests {
     }
 
     #[test]
-    fn a_demo_run_publishes_its_clips_beside_the_run_it_demonstrates() {
-        let root = TempRoot::new();
-        root.write("results/game-demos/PROBE-1/demo/clips/gv-1.mp4", "clip");
-        let mut demo = crate::test_support::passed_attempt((0, 1));
-        demo.folder = "PROBE-1/demo".to_owned();
-        demo.artifacts = vec![results::Artifact {
-            kind: ArtifactKind::Clip,
-            path: "clips/gv-1.mp4".to_owned(),
-            _unrecognized: None,
-        }];
-        let verdict = run_of("PROBE-1", vec![crate::test_support::passed_attempt((0, 1))]);
-        results::write(&verdict, &root.path("results/game/test_run.json")).unwrap();
-        results::write(
-            &run_of("PROBE-1", vec![demo]),
-            &root.path("results/game-demos/test_run.json"),
-        )
-        .unwrap();
-
-        staged(&root.path(""), Path::new("results"), &[]).unwrap();
-
-        assert_eq!(
-            files_below(&root.path(PUBLIC)),
-            [
-                "game-demos/PROBE-1/demo/clips/gv-1.mp4",
-                "game-demos/test_run.json",
-                "game/test_run.json"
-            ]
-        );
-    }
-
-    #[test]
     fn a_failed_attempt_publishes_the_frames_the_run_names_and_no_other_file() {
         let root = TempRoot::new();
         let folder = "results/game/FRAME-1-a-night-floor/attempt-1";
@@ -316,8 +284,7 @@ mod tests {
     }
 
     /// What a game run that did not pass publishes from its logs folder, beside its run file.
-    const PUBLIC_GAME_LOGS: [&str; 4] = [
-        "game/logs/1/paper-a2.log",
+    const PUBLIC_GAME_LOGS: [&str; 3] = [
         "game/logs/1/paper.log",
         "game/logs/1/pool.log",
         "game/test_run.json",
@@ -346,22 +313,6 @@ mod tests {
         staged(&root.path(""), Path::new("results"), &[]).unwrap();
 
         assert_eq!(files_below(&root.path(PUBLIC)), PUBLIC_GAME_LOGS);
-    }
-
-    #[test]
-    fn a_demo_run_whose_demo_failed_publishes_its_pool_and_paper_logs_though_it_never_gates() {
-        let mut run = run_of("PROBE-1", vec![failed_attempt((2, 3), &[])]);
-        run.evidence_only = true;
-
-        let root = TempRoot::new();
-        raw_game_run(&root, "results/game-demos", run);
-
-        staged(&root.path(""), Path::new("results"), &[]).unwrap();
-
-        assert_eq!(
-            files_below(&root.path(PUBLIC)),
-            PUBLIC_GAME_LOGS.map(|file| file.replacen("game/", "game-demos/", 1))
-        );
     }
 
     #[test]

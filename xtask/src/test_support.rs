@@ -157,7 +157,7 @@ pub fn stack_context(root: &TempRoot) -> StackContext<'_> {
         base: 20000,
         record: root.path("registry/stack.json"),
     };
-    let ctx = StackContext::new(&root.ctx, ports, None);
+    let ctx = StackContext::new(&root.ctx, ports);
     fs::create_dir_all(ctx.state()).unwrap();
     ctx
 }
@@ -416,13 +416,11 @@ pub fn raw_failed_run(root: &TempRoot, at: &str) {
 
 /// Writes game `run`'s raw results under `<root>/<at>/`, as the game suite leaves them: the run
 /// file pointing at its logs folder `logs/1`, which holds every log the game pool can leave there
-/// (its own, the shared Paper's, a restart attempt's own Paper's, a client's, a lost client's and a
-/// display's).
+/// (its own, Paper's, a client's, a lost client's and a display's).
 pub fn raw_game_run(root: &TempRoot, at: &str, mut run: TestRun) {
     for file in [
         "pool.log",
         "paper.log",
-        "paper-a2.log",
         "client-gv-1.log",
         "client-gv-1-lost-1.log",
         "display-gv-1.log",
@@ -593,8 +591,8 @@ pub fn scopes(scopes: &[&str]) -> Scopes {
 
 /// Declares a fake stack service `$name` that only names the services it needs, optionally
 /// followed by `; provides ROLE, ...`, `; needs_roles ROLE, ...` and `; builds BUILD, ...` (each a
-/// `static` [`crate::stack::spec::Build`]): its command does nothing, it may take 64 MiB and it is
-/// ready once that command exits.
+/// `static` [`crate::stack::spec::Build`]): its command does nothing and it is ready once that
+/// command exits.
 macro_rules! fake_service {
     ($name:ident, $($need:ident),*
         $(; provides $($provided:path),+)?
@@ -604,7 +602,6 @@ macro_rules! fake_service {
         impl $crate::stack::spec::Service for $name {
             const ID: $crate::stack::spec::ServiceId =
                 $crate::stack::spec::ServiceId(stringify!($name));
-            const MEMORY_MIB: u64 = 64;
             fn needs(&self) -> &'static [$crate::stack::spec::ServiceId] {
                 &[$(<$need as $crate::stack::spec::Service>::ID),*]
             }
@@ -984,17 +981,4 @@ pub fn changed(path: &str, added: &[u32]) -> crate::review::change::FileChange {
         status: crate::review::change::Status::Modified,
         added: added.to_vec(),
     }
-}
-
-/// A folder that stands in for the cgroup the machine delegates, offering the memory controller. The
-/// kernel makes a cgroup's control files as the cgroup is made and counts into `memory.peak` and
-/// `memory.events`; a test writes those itself.
-pub(crate) fn delegated_cgroup() -> tempfile::TempDir {
-    let root = tempfile::tempdir().unwrap();
-    std::fs::write(
-        root.path().join("cgroup.controllers"),
-        "cpuset cpu io memory pids\n",
-    )
-    .unwrap();
-    root
 }

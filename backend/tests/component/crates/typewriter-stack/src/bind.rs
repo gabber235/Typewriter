@@ -5,7 +5,7 @@
 //! `--as-engine`, `bind` serves the game suite's Paper slots instead: each slot's loader writes its
 //! token to `<work-dir>/<slot>/registration-token` when its Paper first boots, and `bind` names that
 //! service `game_paper_<slot>` and attaches it to the stack's Realm as the Paper engine. It keeps
-//! running, since own Papers boot only when a restart requirement runs.
+//! running, since a Paper boots only once the game suite starts, after the stack is up.
 
 use std::path::PathBuf;
 use std::time::Duration;

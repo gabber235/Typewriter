@@ -32,27 +32,6 @@ val WindowTest by testSuite {
             Passed(103)
     }
 
-    test("a frame a clip draws between two ticks judges nothing: a fact holds from the tick whose end shows it") {
-        val window =
-            Window(
-                anchor = 100,
-                length = 10.ticks,
-                barrier = 1,
-                declared = WindowChecks(checks = listOf(Check(steve, chat("Hello"))), nevers = listOf(alexHearsNothing)),
-            )
-        val hello = listOf(text("chat", "Hello"))
-
-        window.perceived(
-            steve,
-            perception(103, partial = 2f / 3, frame = 4).copy(texts = hello, chat = listOf(chatLine(103, "Hello"))),
-        ) shouldBe
-            Open
-        window.perceived(alex, perception(104, partial = 1f / 3, frame = 5).copy(chat = listOf(chatLine(104, "Psst")))) shouldBe Open
-        window.perceived(steve, perception(105).copy(texts = hello, chat = listOf(chatLine(103, "Hello")))) shouldBe Open
-        window.barrierSeen(alex, 1) shouldBe Open
-        window.barrierSeen(steve, 1) shouldBe Passed(105)
-    }
-
     test("a chat line on the last tick of the window passes") {
         val window =
             Window(anchor = 100, length = 10.ticks, barrier = 1, declared = WindowChecks(checks = listOf(Check(steve, chat("Hello")))))

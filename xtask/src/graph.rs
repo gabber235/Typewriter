@@ -608,16 +608,14 @@ pub fn suites() -> Vec<&'static E2eSuite> {
     SUITES.iter().collect()
 }
 
-/// `suites` as the CI matrix of the end to end jobs reads them: each one's name, whether its runner
-/// runs the game (and so delegates a cgroup), the caches it keeps and the job
-/// whose Gradle outputs it restores, if any.
+/// `suites` as the CI matrix of the end to end jobs reads them: each one's name, the caches it keeps
+/// and the job whose Gradle outputs it restores, if any.
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
         .iter()
         .map(|suite| {
             serde_json::json!({
                 "suite": suite.name(),
-                "game": suite.suite.runs_game(),
                 "caches": suite.caches.join(" "),
                 "gradle-outputs-from": suite.gradle_outputs_from,
             })
@@ -933,12 +931,10 @@ mod tests {
     }
 
     #[test]
-    fn the_ci_plan_lists_each_suite_with_its_game_its_caches_and_the_job_whose_outputs_it_restores()
-    {
+    fn the_ci_plan_lists_each_suite_with_its_caches_and_the_job_whose_outputs_it_restores() {
         let panel = |suite: &str| {
             serde_json::json!({
                 "suite": suite,
-                "game": false,
                 "caches": "gradle flutter frame-vectors gradle-outputs",
                 "gradle-outputs-from": "check-services",
             })
@@ -946,7 +942,6 @@ mod tests {
         let game = |suite: &str| {
             serde_json::json!({
                 "suite": suite,
-                "game": true,
                 "caches": "gradle gradle-outputs game",
                 "gradle-outputs-from": null,
             })

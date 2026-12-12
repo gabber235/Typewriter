@@ -6,7 +6,7 @@ import skirout.harness.v1.test_run.LossCause
 
 /**
  * The life of the shared Paper [name], which the client of every one of [players] joins and every
- * attempt without a restart runs on. The clients join only once it is ready: what its plugins bring up,
+ * attempt runs on. The clients join only once it is ready: what its plugins bring up,
  * such as Typewriter's first rollout, is up and no counted work is open. It steps once every client is
  * in its world, since a stepped client draws no frame and would never leave the loading screen. The game
  * boots once every client stepped with it; from then on each ready client's player serves claims. Each
@@ -63,29 +63,18 @@ internal class SharedPaper(
     override fun dropped(
         player: String,
         reason: String,
-        paperAlive: Boolean,
     ): List<Do> {
         joinedPlayers -= player
         readyPlayers -= player
         return listOf(Do.Lose(player, "it lost its Paper: $reason"))
     }
 
-    override fun resumed(tick: Int): List<Do> = listOf()
-
-    override fun restart(request: Long): List<Do> =
-        listOf(Do.Note("an attempt asked to restart $name, which only an attempt with a Paper of its own may restart"))
-
     // The shared Paper serves the whole game, so whatever it could not do ends the game.
     override fun failed(cause: String): List<Do> = listOf(Do.Fail(cause, LossCause.BrokeWrapper(cause)))
 
-    override fun ended(
-        attempt: Long,
-        why: String,
-    ): List<Do> = listOf()
-
     override fun exited(code: Int): List<Do> = listOf(Do.Fail("$name exited with code $code", LossCause.ExitedWrapper(code)))
 
-    override fun bootTimedOut(boot: Int): List<Do> =
+    override fun bootTimedOut(): List<Do> =
         if (booted) listOf() else listOf(Do.Fail("the game was not ready within $BOOT_SECONDS s", LossCause.NEVER_READY))
 
     companion object {

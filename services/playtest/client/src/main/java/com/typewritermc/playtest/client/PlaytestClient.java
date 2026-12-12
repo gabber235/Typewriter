@@ -63,7 +63,6 @@ public final class PlaytestClient implements ClientModInitializer {
             case Message.RESET reset -> mc.execute(() -> {
                 Inputs.reset(mc);
                 Looks.reset();
-                Clips.reset();
                 Blends.reset(mc);
                 Cooldowns.reset(mc);
                 Perceiver.reset(mc);
@@ -82,8 +81,6 @@ public final class PlaytestClient implements ClientModInitializer {
                 Looks.capture(request, capture.getValue());
                 Perceiver.force();
             });
-            case ClientTask.StartClipWrapper start -> mc.execute(() -> Clips.start(request, start.getValue()));
-            case ClientTask.STOP_CLIP stop -> mc.execute(() -> Clips.stop(request));
             case ClientTask.InputWrapper input -> Inputs.arrive(request, input.getValue());
             default -> LOG.error("The game pool sent request {} for {}, which the client never serves", request, task);
         }

@@ -41,9 +41,7 @@ private var currentSession: Result<PoolSession>? = null
  * test JVM once the pool has the [players] it claims free, each wiped and standing in a region of the world that is
  * the attempt's own. A failed attempt goes to the end of the pool's line and runs again on warm
  * clients, up to 4 attempts in total; a pass after a failure is flaky and fails the test like a
- * failure. [demonstrates] says what the case shows, in the run file. With [restartsPaper] the attempt
- * runs on a Paper of its own, which the body may kill and boot again with
- * [RequirementScope.restartPaper]; the shared Paper and every other attempt never notice.
+ * failure. [demonstrates] says what the case shows, in the run file.
  */
 @TestRegistering
 fun TestSuiteScope.requirement(
@@ -51,9 +49,8 @@ fun TestSuiteScope.requirement(
     sentence: String,
     players: PlayerClaim = Players.count(1),
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
-    restartsPaper: Boolean = false,
     body: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, players, demonstrates, listOf(body), restartsPaper)
+) = attempts(id, sentence, players, demonstrates, listOf(body))
 
 /**
  * Registers one requirement whose attempt runs [bodies] in order; before each body after the first the
@@ -67,7 +64,6 @@ internal fun TestSuiteScope.attempts(
     players: PlayerClaim,
     demonstrates: Demonstrates,
     bodies: List<suspend RequirementScope.() -> Unit>,
-    restartsPaper: Boolean = false,
 ) {
     (players as? PlayerClaim.CountWrapper)?.let {
         require(
@@ -75,7 +71,7 @@ internal fun TestSuiteScope.attempts(
         ) { "$id claims ${it.value} players; a requirement claims at least 1" }
     }
     register(id, sentence, RequirementCode.of(bodies.first())) { session, kind ->
-        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, PoolSession.Claim(players, restartsPaper), bodies, kind))
+        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, players, bodies, kind))
     }
 }
 
@@ -107,7 +103,7 @@ internal fun TestSuiteScope.sideBySide(
             "$id $sentence (attempt $number of $count)",
             id,
             demonstrates,
-            PoolSession.Claim(players),
+            players,
             listOf(body),
             kind,
         )
@@ -124,7 +120,6 @@ internal fun TestSuiteScope.sideBySide(
  * each with [attempt], which returns how it ended. When they passed and the change under test is new
  * to the requirement or touched it, it runs once more at each of the plan's paces; every window must
  * hold at the same tick in every passing run, or the requirement is unsteady. It ends as the verdict
- * says. In a demo run it makes one attempt, its clients recording clips, and ends as that attempt did.
  * Which tests a run runs is testBalloon's selection (`cargo xtask e2e game --only`).
  */
 private fun TestSuiteScope.register(
@@ -141,13 +136,9 @@ private fun TestSuiteScope.register(
             ?: { RequirementLines("", IntRange.EMPTY) }
     test(testId) {
         val session = session(id)
-        if (plan.demo) {
-            attempt(session, AttemptKind.DEMO).failure?.let { throw it }
-            return@test
-        }
         val ends = mutableListOf<PoolSession.AttemptEnd>()
         val verdict = plan.policy.attempt(plan.quarantines(id, testId)) { attempt(session, AttemptKind.VERDICT).also(ends::add).failure }
-        val touched = plan.touches(lines(), ends.last().covered)
+        val touched = plan.touches(lines())
         val paced =
             if (verdict == Verdict.Passed &&
                 touched

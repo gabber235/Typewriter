@@ -31,7 +31,7 @@ in
     # xtask's secretspec crate, and the 1Password CLI its vault provider calls.
     pkgs.secretspec
     pkgs._1password-cli
-    # The game clients encode demo clips with it, and `cargo xtask evidence` records with it on Linux.
+    # `cargo xtask evidence` records with it on Linux.
     # The full build: the default one leaves out the x11grab input the recorder captures with.
     pkgs.ffmpeg-full
   ];

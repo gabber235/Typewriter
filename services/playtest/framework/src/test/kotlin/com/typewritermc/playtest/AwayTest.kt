@@ -63,14 +63,4 @@ val AwayTest by testSuite {
         ended.shouldBeInstanceOf<WindowMissed>().report shouldContain
             "did not see chat \"Hello\" within 10 ticks (ticks ${game.rejoinedAfter + 1} to ${game.rejoinedAfter + 10})"
     }
-
-    test("a restart while a player is away is refused, as the restarted Paper would wait for that player") {
-        val refused =
-            StandInGame(restartsPaper = true).attempt.outcome {
-                player.quit()
-                restartPaper()
-            }
-
-        refused.shouldBeInstanceOf<RequirementRefused>().message shouldContain "rejoin it before restartPaper"
-    }
 }

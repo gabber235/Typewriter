@@ -48,11 +48,10 @@ pub fn panel() -> StackSpec {
     with_realm(backend())
 }
 
-/// The panel stack plus what the game suite needs: an engine binder that binds each game Paper's
-/// loader as the Realm's Paper engine, and observer credentials the game requirements read the
-/// topology and the Realm's session keys with.
+/// The panel stack plus what the game suite needs: an engine binder that binds the game Paper's
+/// loader as the Realm's Paper engine.
 pub fn game() -> StackSpec {
-    panel().with(Observer).with(BindEngines)
+    panel().with(BindEngines)
 }
 
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
@@ -106,8 +105,6 @@ pub struct Toxiproxy;
 
 impl Service for Toxiproxy {
     const ID: ServiceId = ServiceId("toxiproxy");
-    // Peaked at 23 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn command(&self, ctx: &StackContext, _: &Built) -> Result<Command> {
         let mut command = Command::new("toxiproxy-server");
         command
@@ -126,8 +123,6 @@ pub struct Faults;
 
 impl Service for Faults {
     const ID: ServiceId = ServiceId("faults");
-    // Peaked at 22 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -153,8 +148,6 @@ pub struct Collector;
 
 impl Service for Collector {
     const ID: ServiceId = ServiceId("collector");
-    // Peaked at 199 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 229;
     fn command(&self, ctx: &StackContext, _: &Built) -> Result<Command> {
         let telemetry = ctx.state().join("telemetry");
         fs::create_dir_all(&telemetry)
@@ -224,8 +217,6 @@ pub struct Broker;
 
 impl Service for Broker {
     const ID: ServiceId = ServiceId("broker");
-    // Peaked at 47 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -247,8 +238,6 @@ pub struct Identity;
 
 impl Service for Identity {
     const ID: ServiceId = ServiceId("identity");
-    // Peaked at 12 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -273,8 +262,6 @@ pub struct Backend;
 
 impl Service for Backend {
     const ID: ServiceId = ServiceId("backend");
-    // Peaked at 307 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 354;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY, &COMPONENTS] }
     }
@@ -323,8 +310,6 @@ pub struct BackendRoutes;
 
 impl Service for BackendRoutes {
     const ID: ServiceId = ServiceId("backend-routes");
-    // Peaked at 12 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -369,7 +354,6 @@ const CI_USERS: &str = "users.json";
 impl Service for CiClusterBackend {
     const ID: ServiceId = ServiceId("ci-cluster");
     // A command that waits on the cluster; never measured.
-    const MEMORY_MIB: u64 = 64;
     /// The organization and the Realm host start after it, as after the worktree's routes.
     fn provides(&self) -> &'static [Role] {
         &[BACKEND]
@@ -434,8 +418,6 @@ pub struct Provision;
 
 impl Service for Provision {
     const ID: ServiceId = ServiceId("provision");
-    // Peaked at 12 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -472,20 +454,12 @@ const REALM_HOST_INSTALL: &str =
     "services/runtime/loader/standalone/build/install/loader-standalone/bin/loader-standalone";
 
 impl RealmHost {
-    /// The share of its limit the Realm's heap may take, in percent; the rest is for what the JVM
-    /// keeps beside its heap. Its heap ran its 1156 MiB peak at 800 MiB.
-    const HEAP_PERCENT: u64 = 60;
-}
-
-/// The JVM flag that caps a heap at `percent` of a `limit_mib` limit, in whole MiB.
-fn heap_flag(limit_mib: u64, percent: u64) -> String {
-    format!("-Xmx{}m", limit_mib * percent / 100)
+    /// The JVM flag that caps the Realm's heap; it ran its 1156 MiB peak with a heap of 800 MiB.
+    const HEAP: &str = "-Xmx798m";
 }
 
 impl Service for RealmHost {
     const ID: ServiceId = ServiceId("realm");
-    // Peaked at 1156 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 1_330;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&REALM_HOST_BUILD] }
     }
@@ -504,8 +478,8 @@ impl Service for RealmHost {
                 "TYPEWRITER_CONFIG_FILE",
                 ctx.state().join("realm.properties"),
             )
-            // A heap that is a share of its limit, as each game part's is.
-            .env("JAVA_OPTS", heap_flag(Self::MEMORY_MIB, Self::HEAP_PERCENT))
+            // A capped heap, as each game part's is.
+            .env("JAVA_OPTS", Self::HEAP)
             // Opts in to the token file `ready` waits for and `bind` reads.
             .env(
                 "TYPEWRITER_REGISTRATION_TOKEN_FILE",
@@ -528,8 +502,6 @@ pub struct BindRealmHost;
 
 impl Service for BindRealmHost {
     const ID: ServiceId = ServiceId("bind-realm-host");
-    // Peaked at 19 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -568,14 +540,11 @@ impl Service for BindRealmHost {
 /// Binds the loader of each game Paper slot as the Paper engine of the stack's Realm, through the
 /// real routes, the first time the slot's loader writes its registration token to
 /// `<STACK_GAME_ENGINES>/<slot>/registration-token`. It names each slot's service
-/// `game_paper_<slot>`, so the game requirements find their engine in the topology. It keeps
-/// running for the slots whose Papers boot later.
+/// `game_paper_<slot>`. It keeps running, since the game's Paper boots once the stack is up.
 pub struct BindEngines;
 
 impl Service for BindEngines {
     const ID: ServiceId = ServiceId("bind-engines");
-    // Peaked at 14 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         const { &[&STACK_BINARY] }
     }
@@ -610,42 +579,6 @@ impl Service for BindEngines {
 /// Where each game Paper slot writes its registration token, one folder per slot.
 fn game_engines_dir(ctx: &StackContext) -> PathBuf {
     ctx.state().join("game-engines")
-}
-
-/// Read only NATS credentials in the TYPEWRITER account for the game requirements: the owner's
-/// topology snapshot request, and reads of the Realm's `sessions_<realm>` key value bucket.
-pub struct Observer;
-
-impl Service for Observer {
-    const ID: ServiceId = ServiceId("observer");
-    // Peaked at 11 MiB in CI's game runs.
-    const MEMORY_MIB: u64 = 64;
-    fn builds(&self) -> &'static [&'static dyn AnyBuild] {
-        const { &[&STACK_BINARY] }
-    }
-    fn needs(&self) -> &'static [ServiceId] {
-        &[BindRealmHost::ID]
-    }
-    fn command(&self, ctx: &StackContext, built: &Built) -> Result<Command> {
-        let mut command = stack_binary(ctx, built, "observer")?;
-        command.arg("--state").arg(ctx.state());
-        Ok(command)
-    }
-    fn ready(&self, _: &StackContext) -> Probe {
-        Probe::ExitSuccess
-    }
-    fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
-        let observer = read_json(&ctx.state().join("observer.json"))?;
-        out.values.extend([
-            ("STACK_OBSERVER_CREDS".into(), field(&observer, "creds")?),
-            ("STACK_OBSERVER_INBOX".into(), field(&observer, "inbox")?),
-            (
-                "STACK_OBSERVER_TOPOLOGY".into(),
-                field(&observer, "topology")?,
-            ),
-        ]);
-        Ok(())
-    }
 }
 
 /// The work directory of the standalone Realm host, cleared with the rest of the run's state.
@@ -728,7 +661,7 @@ mod tests {
     use crate::test_support::{TempRoot, ci_cluster, ids, runs_build, stack_context};
 
     #[test]
-    fn the_realm_runs_with_a_heap_that_is_its_share_of_its_memory_limit() {
+    fn the_realm_runs_with_a_capped_heap() {
         let root = TempRoot::new();
         let ctx = stack_context(&root);
         let built = Built::of(&REALM_HOST_BUILD, root.path("loader-standalone"));
@@ -739,7 +672,6 @@ mod tests {
             .get_envs()
             .find(|(key, _)| *key == "JAVA_OPTS")
             .and_then(|(_, value)| value);
-        // 60% of 1330 MiB.
         assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx798m")));
     }
 
@@ -751,10 +683,9 @@ mod tests {
     }
 
     #[test]
-    fn the_game_stack_attaches_its_engines_and_observer_to_the_bound_realm() {
+    fn the_game_stack_attaches_its_engines_to_the_bound_realm() {
         let order = ids(&game().ordered().unwrap());
         let position = |id: &str| order.iter().position(|ordered| *ordered == id).unwrap();
-        assert!(position("bind-realm-host") < position("observer"));
         assert!(position("bind-realm-host") < position("bind-engines"));
     }
 

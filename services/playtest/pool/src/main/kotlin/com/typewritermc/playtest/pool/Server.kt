@@ -1,9 +1,8 @@
 package com.typewritermc.playtest.pool
 
 /**
- * A Paper the pool runs, in its [folder]: the shared one, or a restart attempt's own. Its [rules] say
- * what the pool does at each thing it hears about it. It keeps its process now, the boot it is in, the
- * cache that boot trains, and when its last boot and kill happened.
+ * The Paper the pool runs, in its [folder]. Its [rules] say what the pool does at each thing it hears
+ * about it. It keeps its connection, its process and when it booted.
  */
 internal class Server(
     val folder: PaperFolder,
@@ -13,8 +12,5 @@ internal class Server(
     val port: Int get() = folder.port
     var peer: Peer? = null
     var part: Part? = null
-    var boots = 0
-    var training: AotCache.Boot.Train? = null
-    var killedAt = 0L
     var bootedAt = 0L
 }

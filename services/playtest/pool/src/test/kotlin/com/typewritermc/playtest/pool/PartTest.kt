@@ -7,20 +7,16 @@ import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 
 val PartTest by testSuite {
-    test("a part names its process in its folder, and the next boot in that folder names the new process") {
-        val dir = Files.createTempDirectory("paper")
-        val log = dir.resolve("paper.log")
-        val first = Part.launch("Paper", PartCommand(listOf("sleep", "30"), dir, mapOf()), log)
-        first.process.destroyForcibly().waitFor()
-
-        val again = Part.launch("Paper", PartCommand(listOf("sleep", "30"), dir, mapOf()), log, append = true)
+    test("a part names its process in its folder") {
+        val dir = Files.createTempDirectory("client-gv-1")
+        val part = Part.launch("Client gv-1", PartCommand(listOf("sleep", "30"), dir, mapOf()), dir.resolve("client-gv-1.log"))
 
         try {
             PartFile.read(dir.resolve(PartFile.NAME)).flatMap(PartFile::running) shouldBePresent {
-                it.pid() shouldBe again.process.pid()
+                it.pid() shouldBe part.process.pid()
             }
         } finally {
-            again.process.destroyForcibly()
+            part.process.destroyForcibly()
         }
     }
 }

@@ -25,9 +25,8 @@ internal fun poolSettings(
             java = dir.resolve("java"),
             paperDir = dir.resolve("paper"),
             agentJar = dir.resolve("agent.jar"),
-            coverageAgentJar = dir.resolve("coverage-agent.jar"),
             pluginJar = dir.resolve("plugin.jar"),
             clientLaunch = dir.resolve("client-launch.json"),
         ),
-    parts = GameParts(clients),
+    clients = clients,
 )

@@ -1,6 +1,5 @@
 package com.typewritermc.playtest
 
-import skirout.harness.v1.wire.Answer
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.Message
 import skirout.harness.v1.wire.Perception
@@ -17,11 +16,9 @@ import java.util.UUID
  * ran; a window's ticks run at once, and at the end of each the player perceives [shows]. A query finds
  * the player carrying [marks], and a capture writes a stand in frame. A quit runs between ticks
  * too; a rejoin lets 5 ticks run first, as a client takes ticks to join, and is back after
- * [rejoinedAfter]. The attempt's evidence lives in a folder of its own. With [restartsPaper] the attempt may ask for a restart, which a stand in game never runs.
+ * [rejoinedAfter]. The attempt's evidence lives in a folder of its own.
  */
-internal class StandInGame(
-    restartsPaper: Boolean = false,
-) : AttemptPool {
+internal class StandInGame : AttemptPool {
     private val folder: Path = Files.createTempDirectory("stand-in-game")
     private var tick = 100
     private var barriers = 0
@@ -46,15 +43,14 @@ internal class StandInGame(
     val attempt =
         Attempt(
             this,
-            AttemptLease(SubmissionId(1), listOf(player), Region(x = 0, z = 0), "paper-1"),
+            AttemptLease(SubmissionId(1), listOf(player), Region(x = 0, z = 0)),
             RequirementCode.of(this),
-            restartsPaper,
         ).also { it.evidence = Evidence(folder, "stand-in", "attempt-1") }
 
     override fun send(message: Message) {
         val step = (message as? Message.StepUntilWrapper)?.value ?: return
         stepped = true
-        while (tick < step.tick) attempt.deliver(Attempt.Event.Perceived(player, shows.copy(tick = ++tick, partial = 1f)))
+        while (tick < step.tick) attempt.deliver(Attempt.Event.Perceived(player, shows.copy(tick = ++tick)))
         attempt.deliver(Attempt.Event.Barrier(player, step.barrier))
     }
 
@@ -71,11 +67,6 @@ internal class StandInGame(
         players: List<GamePlayer>,
         fact: String,
     ) = Unit
-
-    override suspend fun restart(
-        attempt: Attempt,
-        submission: SubmissionId,
-    ): Int = throw UnsupportedOperationException("a stand in game never restarts its Paper")
 
     override suspend fun quit(player: GamePlayer): Int = tick
 
@@ -98,16 +89,8 @@ internal class StandInGame(
         Files.write(png, STAND_IN_FRAME)
     }
 
-    override suspend fun startClip(
-        player: GamePlayer,
-        mp4: Path,
-    ): Answer.ClipStarted = throw UnsupportedOperationException("a stand in game records no clip")
-
-    override suspend fun stopClip(player: GamePlayer): Answer.ClipWritten =
-        throw UnsupportedOperationException("a stand in game records no clip")
-
     companion object {
-        /** The ticks a stand in client takes to join its Paper again. */
+        /** The ticks a stand in client takes to join Paper again. */
         private const val REJOIN_TICKS = 5
 
         /** What a stand in capture writes: the bytes stand for a PNG, which nothing reads back. */

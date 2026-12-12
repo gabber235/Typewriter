@@ -1,10 +1,9 @@
 package com.typewritermc.playtest
 
-import skirout.harness.v1.test_run.CoveredClass
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The lines the change under test added, by source file as JaCoCo names it (`package/path/File.kt`).
+ * The lines the change under test added, by source file under its package path (`package/path/File.kt`).
  * `cargo xtask e2e game` writes them against the merge base with the default branch, one file per line:
  * its source, then its added lines, separated by spaces.
  */
@@ -13,10 +12,6 @@ internal class Touched private constructor(
 ) {
     /** Whether the change added a line to [code], a requirement's own code. */
     fun touches(code: RequirementLines): Boolean = lines[code.source]?.any { it in code.lines } == true
-
-    /** Whether [covered], the plugin code a requirement ran, holds a line the change added. */
-    fun touches(covered: List<CoveredClass>): Boolean =
-        covered.any { covering -> lines[covering.source]?.let { added -> covering.lines.any(added::contains) } == true }
 
     companion object {
         /** No change: a run outside `cargo xtask e2e game` touches nothing. */
@@ -34,7 +29,7 @@ internal class Touched private constructor(
     }
 }
 
-/** Where a requirement's own code is written: its source file as JaCoCo names it, and the lines it spans. */
+/** Where a requirement's own code is written: its source file under its package path, and the lines it spans. */
 internal data class RequirementLines(
     val source: String,
     val lines: IntRange,
