@@ -4,7 +4,7 @@
 # file operations on the host's counted io, and its own messaging through counted sessions. The service
 # SDK's registrar runs as the host's own work too: on the host's scope, through the HTTP transport,
 # messaging and file io the loader hands it counted.
-# A stepped game test holds its ticks with that count, so work that escapes it makes windows race.
+# A drain waits on that count, so work that escapes it outlives the drain.
 # The engine instances check engine main sources, the loader instances loader and service SDK main sources.
 style:
   ForbiddenImport/engineThreads:
