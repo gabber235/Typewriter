@@ -590,8 +590,8 @@ pub fn stack_record(registry: &Path, name: &str, owner: u32, groups: Vec<u32>) -
     record
 }
 
-/// A step of the xtask area running `sh -c script` within `budget`.
-pub fn shell(name: &'static str, script: &'static str, budget: Duration) -> Step {
+/// A step of the xtask area running `sh -c script`.
+pub fn shell(name: &'static str, script: &'static str) -> Step {
     Step {
         name,
         area: Area::Xtask,
@@ -601,9 +601,7 @@ pub fn shell(name: &'static str, script: &'static str, budget: Duration) -> Step
             args: Box::leak(Box::new(["-c", script])),
         },
         heavy: false,
-        budget,
-        needs_generate: false,
-        coverage: None,
+        generates: &[],
         junit: None,
     }
 }

@@ -314,9 +314,11 @@ impl Leaf {
     }
 }
 
-/// Delegates a cgroup to this user, the way CI's game job needs it: the job's container mounts
-/// cgroup2 read only, so it is remounted read write; every process of the job moves into a leaf,
-/// since a cgroup holding processes cannot enable controllers for its children; the delegated
+/// Delegates a cgroup to this user, the way CI's game job needs it: cgroup2 may be mounted read
+/// only, so it is remounted read write; every process of the cgroup the job runs in (the root in a
+/// container, the runner's service on a hosted virtual machine) moves into a leaf below the
+/// delegated cgroup, so a part can later move into a leaf of its own without writing outside it,
+/// and since a cgroup holding processes cannot enable controllers for its children; the delegated
 /// cgroup is handed to this user, and `TYPEWRITER_CGROUP` names it for the job's later steps.
 pub fn delegate() -> Result<()> {
     let root = Path::new(DELEGATE_ROOT);
@@ -324,8 +326,11 @@ pub fn delegate() -> Result<()> {
     let job = delegated.join("job");
     sudo(&["mount", "-o", "remount,rw", DELEGATE_ROOT])?;
     sudo(&["mkdir", "-p", &job.to_string_lossy()])?;
-    let procs = fs::read_to_string(root.join("cgroup.procs"))
-        .with_context(|| format!("cannot read {}/cgroup.procs", root.display()))?;
+    let own = own_cgroup(
+        &fs::read_to_string("/proc/self/cgroup").context("cannot read /proc/self/cgroup")?,
+    )?;
+    let procs = fs::read_to_string(own.join("cgroup.procs"))
+        .with_context(|| format!("cannot read {}/cgroup.procs", own.display()))?;
     for pid in procs.split_whitespace() {
         // A process that is gone, or one the kernel keeps in place, stays where it is.
         let _ = sudo_write(&job.join("cgroup.procs"), pid);
@@ -350,6 +355,14 @@ pub fn delegate() -> Result<()> {
     }
     println!("cgroup: delegated {} to {owner}", delegated.display());
     Ok(())
+}
+
+/// The cgroup2 directory `/proc/self/cgroup` (its contents in `listing`) places this process in.
+fn own_cgroup(listing: &str) -> Result<PathBuf> {
+    let Some(path) = listing.lines().find_map(|line| line.strip_prefix("0::")) else {
+        bail!("this process is in no cgroup2 hierarchy: {listing}");
+    };
+    Ok(Path::new(DELEGATE_ROOT).join(path.trim_start_matches('/')))
 }
 
 fn sudo(args: &[&str]) -> Result<()> {
@@ -416,6 +429,17 @@ mod tests {
     use super::*;
     use crate::results::TestRun;
     use crate::test_support::delegated_cgroup;
+
+    #[test]
+    fn the_job_moves_out_of_the_cgroup_it_runs_in_on_a_virtual_machine_or_in_a_container() {
+        // A hosted runner's job runs below the runner's service; a container's at the root.
+        assert_eq!(
+            own_cgroup("0::/system.slice/runner-provisioner.service\n").unwrap(),
+            Path::new("/sys/fs/cgroup/system.slice/runner-provisioner.service")
+        );
+        assert_eq!(own_cgroup("0::/\n").unwrap(), Path::new("/sys/fs/cgroup/"));
+        assert!(own_cgroup("1:name=systemd:/\n").is_err());
+    }
 
     const MIB: u64 = 1024 * 1024;
     const MACHINE: u64 = 16_053 * MIB;

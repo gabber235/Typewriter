@@ -19,10 +19,6 @@ configurations.named(gameTest.implementationConfigurationName) { extendsFrom(con
 configurations.named(gameTest.runtimeOnlyConfigurationName) { extendsFrom(configurations.getByName("testRuntimeOnly")) }
 kotlin.target.compilations.named("gameTest") { associateWith(kotlin.target.compilations.getByName("main")) }
 
-kover {
-    currentProject { instrumentation { disabledForTestTasks.add("gameTest") } }
-}
-
 /** A resolvable path to one part of the game another project builds. */
 fun gamePart(
     name: String,

@@ -10,11 +10,3 @@ val Project.servicesDirectory: File
     get() =
         generateSequence(rootProject.projectDir) { it.parentFile }
             .first { File(it, "build-logic").isDirectory && File(it, "libs.versions.toml").isFile }
-
-/** The repository root that contains `services/`. */
-val Project.repositoryRoot: File
-    get() = servicesDirectory.parentFile
-
-/** Where `cargo xtask` reads the results it reports; Git ignores it. */
-val Project.xtaskResults: File
-    get() = repositoryRoot.resolve(".xtask/results")

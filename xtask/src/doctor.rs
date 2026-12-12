@@ -76,7 +76,7 @@ fn tools_on_path(_: &Context) -> Option<String> {
                 ..
             } => Some("java"),
             Run::Program { program, .. } => Some(program),
-            Run::Native { .. } => None,
+            Run::Native { .. } | Run::Generate(_) => None,
         })
         .chain(NATIVE_TOOLS.iter().copied())
         .chain(deploy::TOOLS.iter().copied())

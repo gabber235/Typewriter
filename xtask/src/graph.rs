@@ -1,13 +1,14 @@
 //! The pull request gate as data. Each step is one program invocation (or one native function),
 //! so `--print` can show the plain command and anyone can run it by hand.
 //!
-//! [`GENERATE`] runs first whenever a selected step needs generated sources and one is stale; the
-//! other steps then run in parallel and heavy steps queue on the machine wide [`HeavyLock`]. Every step runs as a
-//! process in its own group, native steps as `xtask step <name>`, so an interrupt or a budget
-//! overrun stops everything the step started. Every step writes its output to
-//! `.xtask/logs/<step>.log` and its `TestRun` to `.xtask/results/steps/<step>.json`, and has a time
-//! budget that fails it when exceeded and becomes the CI job timeout (`--list`). On failure the
-//! terminal shows only the step, why it failed and the last lines of its log.
+//! A `generate` step runs first whenever a selected step reads generated sources and one of the
+//! generators they need is stale; the other steps then run in parallel and heavy steps queue on
+//! the machine wide [`HeavyLock`]. Every step runs as a
+//! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
+//! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
+//! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
+//! failure, and CI gives each job one timeout. On failure the terminal shows only the step, why it
+//! failed and the last lines of its log.
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -17,7 +18,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use clap::ValueEnum;
 
 use crate::e2e::Suite;
@@ -38,7 +39,7 @@ const FAILURE_TAIL: usize = 20;
 pub enum Area {
     /// Kotlin services, including the imprint build, tests and ktlint.
     Services,
-    /// The seeded realm measurement and the realm's scale gates, minutes on their own.
+    /// The seeded realm measurement and the realm's scale gates, minutes on their own; nightly.
     RealmScale,
     /// Backend clippy, unit tests, the component test support crates and the database suites.
     Backend,
@@ -74,35 +75,45 @@ impl Area {
         }
     }
 
+    /// The CI job that runs this area in a pull request, or `None` for an area only the nightly
+    /// run proves. Each job sets up its own shell and caches first, so the areas that take seconds
+    /// share one.
+    fn job(self) -> Option<&'static Job> {
+        match self {
+            Self::Services => Some(&Job {
+                name: "services",
+                // Flutter writes the Realm's creation fixtures.
+                caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
+            }),
+            Self::Backend => Some(&Job {
+                name: "backend",
+                caches: &["frame-vectors"],
+            }),
+            Self::Components => Some(&Job {
+                name: "components",
+                caches: &[],
+            }),
+            // Gradle writes the SDK fixtures the panel embeds.
+            Self::Panel => Some(&Job {
+                name: "panel",
+                caches: &["gradle", "flutter", "frame-vectors"],
+            }),
+            Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
+                Some(&Job {
+                    name: "fast",
+                    caches: &[],
+                })
+            }
+            Self::RealmScale => None,
+        }
+    }
+
     /// The path prefixes whose changes this area checks, beyond [`EVERY_AREA`].
     fn paths(self) -> &'static [&'static str] {
         match self {
             Self::Services => &["services/"],
-            // The Gradle closure of the realm's tests: every project `:realm` reaches through its
-            // dependencies and test fixtures (the engine core and route fixtures the measurement
-            // loads among them), the build's plugins, its version catalog and the Gradle wrapper that
-            // runs it. A test keeps the list in step with the build files.
-            Self::RealmScale => &[
-                "services/runtime/realm/",
-                "services/runtime/formula/",
-                "services/runtime/engine/api/",
-                "services/runtime/engine/core/",
-                "services/runtime/loader/api/",
-                "services/sdk/typewriter-api/",
-                "services/sdk/typewriter-contracts/",
-                "services/sdk/typewriter-codegen/",
-                "services/platform/",
-                "services/testing/typewriter-test-kit/",
-                "services/testing/realm-route-fixtures/",
-                "services/build-logic/",
-                "services/imprint/",
-                "services/gradle/wrapper/",
-                "services/gradlew",
-                "services/build.gradle.kts",
-                "services/settings.gradle.kts",
-                "services/gradle.properties",
-                "services/libs.versions.toml",
-            ],
+            // Only the nightly run measures it (see [`Area::job`]).
+            Self::RealmScale => &[],
             Self::Backend | Self::Components | Self::Gitops => &["backend/"],
             Self::Panel => &["panel/"],
             Self::Docs => &[DOCS_SITE],
@@ -142,17 +153,38 @@ const EVERY_AREA: &[&str] = &[
     "services/protocol/",
 ];
 
+/// One CI job of the check graph: a runner of its own for one or more areas.
+struct Job {
+    name: &'static str,
+    /// The tool caches its runner restores and saves (`caches` in .github/actions/devenv).
+    caches: &'static [&'static str],
+}
+
+/// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
+/// vectors the messaging tests assemble.
+const SERVICES_SOURCES: &[&str] = &[
+    "protocol",
+    "sdk-fixtures",
+    "creation-fixtures",
+    "frame-vectors",
+];
+
+/// What the backend steps read: the Skir types and the frame vectors the framer is checked
+/// against.
+const BACKEND_SOURCES: &[&str] = &["protocol", "frame-vectors"];
+
+/// What the panel steps read: the widgetbook's sources, which build on the testkit's, the panel's,
+/// the SDK fixtures and the Skir types, and the frame vectors the panel's framing tests read.
+const PANEL_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
+
 /// One program invocation in the graph.
 pub struct Step {
     pub name: &'static str,
     pub area: Area,
     pub run: Run,
     pub heavy: bool,
-    pub budget: Duration,
-    /// Reads generated sources, so [`GENERATE`] runs before it.
-    pub needs_generate: bool,
-    /// The coverage file the step writes into [`review::COVERAGE_DIR`] while it tests.
-    pub coverage: Option<&'static str>,
+    /// The generators whose output it reads, so they run before it, with those they build on.
+    pub generates: &'static [&'static str],
     /// The folder, relative to the repository root, below which the step's test tasks write
     /// JUnit XML; its tests become the cases of a second run next to the step's.
     pub junit: Option<&'static str>,
@@ -170,12 +202,13 @@ pub enum Run {
         describe: &'static str,
         run: fn(&Context, &File) -> Result<()>,
     },
+    /// The named generators and those they build on, `xtask step generate <generator>...`.
+    Generate(Vec<&'static str>),
 }
 
 const fn program(
     name: &'static str,
     area: Area,
-    minutes: u64,
     cwd: &'static str,
     program: &'static str,
     args: &'static [&'static str],
@@ -185,88 +218,71 @@ const fn program(
         area,
         run: Run::Program { cwd, program, args },
         heavy: false,
-        budget: mins(minutes),
-        needs_generate: true,
-        coverage: None,
+        generates: &[],
         junit: None,
     }
 }
 
-const fn mins(minutes: u64) -> Duration {
-    Duration::from_secs(minutes * 60)
-}
-
 impl Step {
     /// Compiles or otherwise saturates the machine, so it waits for the heavy lock.
-    const fn heavy(self) -> Self {
-        Self {
-            heavy: true,
-            ..self
-        }
+    const fn heavy(mut self) -> Self {
+        self.heavy = true;
+        self
     }
 
-    /// Measures coverage while it tests, writing `file` into [`review::COVERAGE_DIR`].
-    const fn coverage(self, file: &'static str) -> Self {
-        Self {
-            coverage: Some(file),
-            ..self
-        }
+    const fn junit(mut self, root: &'static str) -> Self {
+        self.junit = Some(root);
+        self
     }
 
-    const fn junit(self, root: &'static str) -> Self {
-        Self {
-            junit: Some(root),
-            ..self
-        }
+    const fn reads(mut self, generates: &'static [&'static str]) -> Self {
+        self.generates = generates;
+        self
     }
 }
 
-/// Brings the generated sources up to date. Heavy, so waiting for the lock never counts against
-/// its budget; the graph skips it when every generator is current, so a warm run never queues.
-pub const GENERATE: Step = Step {
-    name: "generate",
-    area: Area::Protocol,
-    run: Run::Native {
-        describe: generate::DESCRIBE,
-        run: generate::step,
-    },
-    heavy: true,
-    // A cold CI runner builds every generator from scratch.
-    budget: mins(20),
-    needs_generate: false,
-    coverage: None,
-    junit: None,
-};
+/// Brings the generated sources `generators` read up to date. Heavy; the graph skips it when
+/// every generator they need is current, so a warm run never queues.
+fn generate_step(generators: Vec<&'static str>) -> Step {
+    Step {
+        name: GENERATE,
+        area: Area::Protocol,
+        run: Run::Generate(generators),
+        heavy: true,
+        generates: &[],
+        junit: None,
+    }
+}
+
+/// The name of the step that generates sources, `xtask step generate <generator>...`.
+const GENERATE: &str = "generate";
 
 pub const CHECKS: &[Step] = &[
     // The root `check` includes the imprint build and every project's ktlintCheck.
-    // `coverageReport` merges the Kover coverage of the same test run, so tests run once.
     program(
         "services",
         Area::Services,
-        15,
         "services",
         "./gradlew",
-        &["check", "coverageReport"],
+        &["check"],
     )
     .heavy()
-    .coverage("services.xml")
+    .reads(SERVICES_SOURCES)
     .junit("services"),
     // `:realm:test` leaves the realm measurements out, so they run here alone.
     program(
         "realm-scale",
         Area::RealmScale,
-        15,
         "services",
         "./gradlew",
         &[":realm:realmScaleTest"],
     )
     .heavy()
+    .reads(SERVICES_SOURCES)
     .junit("services/runtime/realm"),
     program(
         "backend:lint",
         Area::Backend,
-        10,
         "backend",
         "cargo",
         &[
@@ -279,37 +295,25 @@ pub const CHECKS: &[Step] = &[
             "warnings",
         ],
     )
-    .heavy(),
-    // cargo llvm-cov runs the tests instrumented, so one run gives results and coverage.
+    .heavy()
+    .reads(BACKEND_SOURCES),
     program(
         "backend:test",
         Area::Backend,
-        // A CI runner with no Cargo cache compiles the workspace first, past 15 minutes.
-        30,
         "backend",
         "cargo",
-        &[
-            "llvm-cov",
-            "--locked",
-            "--workspace",
-            "--no-fail-fast",
-            "--lcov",
-            "--output-path",
-            "../.xtask/results/coverage/backend.lcov",
-        ],
+        &["test", "--locked", "--workspace", "--no-fail-fast"],
     )
     .heavy()
-    .coverage("backend.lcov"),
+    .reads(BACKEND_SOURCES),
     // The component test framework is its own workspace; its suite crate is the `components` area.
-    // Its wasmtime host takes most of the budget on a cold build.
     program(
         "backend:support",
         Area::Backend,
-        25,
         "backend",
         "cargo",
         &[
-            "llvm-cov",
+            "test",
             "--locked",
             "--manifest-path",
             "tests/component/Cargo.toml",
@@ -317,13 +321,10 @@ pub const CHECKS: &[Step] = &[
             "--exclude",
             "typewriter-component-tests",
             "--no-fail-fast",
-            "--lcov",
-            "--output-path",
-            "../.xtask/results/coverage/backend-support.lcov",
         ],
     )
     .heavy()
-    .coverage("backend-support.lcov"),
+    .reads(BACKEND_SOURCES),
     // Light and independent of generated sources: a server starts, the suites take seconds.
     Step {
         name: "backend:database",
@@ -333,9 +334,7 @@ pub const CHECKS: &[Step] = &[
             run: database::step,
         },
         heavy: false,
-        budget: mins(3),
-        needs_generate: false,
-        coverage: None,
+        generates: &[],
         junit: None,
     },
     Step {
@@ -346,99 +345,73 @@ pub const CHECKS: &[Step] = &[
             run: components::step,
         },
         heavy: true,
-        budget: mins(30),
-        needs_generate: true,
-        coverage: None,
+        generates: &["protocol"],
         junit: None,
     },
     program(
         "protocol",
         Area::Protocol,
-        5,
         ".",
         "bun",
         &["run", "check:protocol"],
-    ),
+    )
+    .reads(&["protocol"]),
     // `flutter analyze`, not `dart analyze`: the panel lints need the Flutter SDK. Analysis is heavy
     // too, so no two Flutter commands resolve the same package's dependencies at once.
     program(
         "panel:analyze",
         Area::Panel,
-        5,
         "panel",
         "flutter",
         &["analyze"],
     )
-    .heavy(),
+    .heavy()
+    .reads(PANEL_SOURCES),
     program(
         "panel:testkit:analyze",
         Area::Panel,
-        3,
         "panel/testkit",
         "flutter",
         &["analyze"],
     )
-    .heavy(),
+    .heavy()
+    .reads(PANEL_SOURCES),
     program(
         "panel:widgetbook:analyze",
         Area::Panel,
-        3,
         "panel/widgetbook",
         "flutter",
         &["analyze"],
     )
-    .heavy(),
+    .heavy()
+    .reads(PANEL_SOURCES),
     program(
         "panel:app",
         Area::Panel,
-        // Coverage instrumentation takes the suite from about 7 to about 11 minutes; a CI runner
-        // with no pub or build cache needs past 15.
-        30,
         "panel",
         "flutter",
-        &[
-            "test",
-            "--concurrency=2",
-            "--coverage",
-            "--coverage-path",
-            "../.xtask/results/coverage/panel.lcov",
-        ],
+        &["test", "--concurrency=2"],
     )
     .heavy()
-    .coverage("panel.lcov"),
+    .reads(PANEL_SOURCES),
     program(
         "panel:testkit",
         Area::Panel,
-        5,
         "panel/testkit",
         "flutter",
-        &[
-            "test",
-            "--concurrency=2",
-            "--coverage",
-            "--coverage-path",
-            "../../.xtask/results/coverage/panel-testkit.lcov",
-        ],
+        &["test", "--concurrency=2"],
     )
     .heavy()
-    .coverage("panel-testkit.lcov"),
+    .reads(PANEL_SOURCES),
     program(
         "panel:widgetbook",
         Area::Panel,
-        // Every story variant renders and is captured; a cold CI runner took 286 seconds.
-        10,
         "panel/widgetbook",
         "flutter",
-        &[
-            "test",
-            "--concurrency=2",
-            "--coverage",
-            "--coverage-path",
-            "../../.xtask/results/coverage/panel-widgetbook.lcov",
-        ],
+        &["test", "--concurrency=2"],
     )
     .heavy()
-    .coverage("panel-widgetbook.lcov"),
+    .reads(PANEL_SOURCES),
     Step {
         name: "gitops",
         area: Area::Gitops,
@@ -447,10 +420,8 @@ pub const CHECKS: &[Step] = &[
             run: gitops::gitops,
         },
         heavy: false,
-        budget: mins(3),
         // The subscription ConfigMaps it validates are tracked deployment manifests.
-        needs_generate: false,
-        coverage: None,
+        generates: &[],
         junit: None,
     },
     // One native step: the install must finish before validate and build, and steps run in
@@ -463,10 +434,8 @@ pub const CHECKS: &[Step] = &[
             run: docs::check,
         },
         heavy: false,
-        budget: mins(10),
         // The site reads only its own sources.
-        needs_generate: false,
-        coverage: None,
+        generates: &[],
         junit: None,
     },
     Step {
@@ -477,67 +446,53 @@ pub const CHECKS: &[Step] = &[
             run: review::gate,
         },
         heavy: false,
-        budget: mins(5),
         // The detectors read tracked sources only; generated output is ignored.
-        needs_generate: false,
-        coverage: None,
+        generates: &[],
         junit: None,
     },
     // Building the harness already needs its own generated types, so these never wait for
     // generate.
-    Step {
-        needs_generate: false,
-        ..program(
-            "xtask:lint",
-            Area::Xtask,
-            5,
-            ".",
-            "cargo",
-            &[
-                "clippy",
-                "--locked",
-                "--manifest-path",
-                "xtask/Cargo.toml",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        )
-        .heavy()
-    },
-    Step {
-        needs_generate: false,
-        ..program(
-            "xtask:format",
-            Area::Xtask,
-            1,
-            ".",
-            "cargo",
-            &["fmt", "--check", "--manifest-path", "xtask/Cargo.toml"],
-        )
-    },
+    program(
+        "xtask:lint",
+        Area::Xtask,
+        ".",
+        "cargo",
+        &[
+            "clippy",
+            "--locked",
+            "--manifest-path",
+            "xtask/Cargo.toml",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )
+    .heavy(),
+    program(
+        "xtask:format",
+        Area::Xtask,
+        ".",
+        "cargo",
+        &["fmt", "--check", "--manifest-path", "xtask/Cargo.toml"],
+    ),
     // The harness's own tests; temp dirs, `sh` children and the database step's server only,
     // never a stack.
-    Step {
-        needs_generate: false,
-        ..program(
-            "xtask:test",
-            Area::Xtask,
-            3,
-            ".",
-            "cargo",
-            &["test", "--locked", "--manifest-path", "xtask/Cargo.toml"],
-        )
-        .heavy()
-    },
+    program(
+        "xtask:test",
+        Area::Xtask,
+        ".",
+        "cargo",
+        &["test", "--locked", "--manifest-path", "xtask/Cargo.toml"],
+    )
+    .heavy(),
 ];
 
-/// The steps of `area`, or every step.
-pub fn select(area: Option<Area>) -> Vec<&'static Step> {
+/// The steps of `areas`, or every step when `areas` is empty.
+pub fn select(areas: &[Area]) -> Vec<&'static Step> {
     CHECKS
         .iter()
-        .filter(|step| area.is_none_or(|area| step.area == area))
+        .filter(|step| areas.is_empty() || areas.contains(&step.area))
         .collect()
 }
 
@@ -593,14 +548,10 @@ const PANEL_CACHES: &[&str] = &["gradle", "flutter", "frame-vectors", "gradle-ou
 /// downloads. It generates only the protocol's sources, so it needs no Flutter or frame vectors.
 const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "game"];
 
-/// The end to end suites CI runs, in the order the plan lists them.
+/// The end to end suites a ready pull request runs, in the order the plan lists them. The desktop
+/// panel suite proves the web suite's scenarios over another transport, so only the
+/// nightly run (full.yml) runs it.
 const SUITES: &[E2eSuite] = &[
-    E2eSuite {
-        suite: Suite::Panel,
-        paths: None,
-        caches: PANEL_CACHES,
-        gradle_outputs_from: Some("check-services"),
-    },
     E2eSuite {
         suite: Suite::PanelWeb,
         paths: None,
@@ -637,7 +588,7 @@ const SUITES: &[E2eSuite] = &[
 /// paths of its own once any area is affected, and every other one whose paths, or [`EVERY_AREA`],
 /// the change touches.
 pub fn affected_suites(paths: &[std::path::PathBuf]) -> Vec<&'static E2eSuite> {
-    let any_area = !affected(select(None), paths).is_empty();
+    let any_area = !affected(select(&[]), paths).is_empty();
     SUITES
         .iter()
         .filter(|suite| match suite.paths {
@@ -679,44 +630,56 @@ pub fn list_suites(suites: &[&E2eSuite]) {
     println!("{}", suites_json(suites));
 }
 
-/// Whether any of `steps` reads generated sources.
-fn needs_generate(steps: &[&Step]) -> bool {
-    steps.iter().any(|step| step.needs_generate)
-}
-
-/// Prints each area of `steps` with its budget as JSON: the sum of its steps' budgets, plus
-/// [`GENERATE`] when the area needs it, since each CI job generates for itself.
-pub fn list(steps: &[&Step]) {
-    let mut areas: Vec<(Area, Duration, bool)> = Vec::new();
-    for step in steps {
-        match areas.iter_mut().find(|(area, ..)| *area == step.area) {
-            Some((_, budget, generates)) => {
-                *budget += step.budget;
-                *generates |= step.needs_generate;
-            }
-            None => areas.push((step.area, step.budget, step.needs_generate)),
+/// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
+/// steps list them, leaving out the areas only the nightly run proves.
+fn jobs_json(steps: &[&Step]) -> serde_json::Value {
+    let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
+    for area in steps.iter().map(|step| step.area) {
+        let Some(job) = area.job() else { continue };
+        match jobs.iter_mut().find(|(it, _)| it.name == job.name) {
+            Some((_, areas)) if areas.contains(&area) => {}
+            Some((_, areas)) => areas.push(area),
+            None => jobs.push((job, vec![area])),
         }
     }
-    let areas = areas.into_iter().map(|(area, budget, generates)| {
-        (
-            area,
-            if generates {
-                budget + GENERATE.budget
-            } else {
-                budget
-            },
-        )
-    });
-    let areas = areas
-        .map(|(area, budget)| serde_json::json!({ "area": area.name(), "budget_minutes": budget.as_secs() / 60 }))
-        .collect::<Vec<_>>();
-    println!("{}", serde_json::Value::Array(areas));
+    jobs.into_iter()
+        .map(|(job, areas)| {
+            let areas: Vec<_> = areas.into_iter().map(Area::name).collect();
+            serde_json::json!({
+                "job": job.name,
+                "areas": areas,
+                "caches": job.caches.join(" "),
+            })
+        })
+        .collect()
+}
+
+/// The generators whose output `steps` read, each once, in the order the steps name them.
+fn generators(steps: &[&Step]) -> Vec<&'static str> {
+    let mut generators = Vec::new();
+    for generator in steps.iter().flat_map(|step| step.generates) {
+        if !generators.contains(generator) {
+            generators.push(*generator);
+        }
+    }
+    generators
+}
+
+/// The step generating what `steps` read, or `None` when they read no generated source.
+fn generate_for(steps: &[&Step]) -> Option<Step> {
+    let generators = generators(steps);
+    (!generators.is_empty()).then(|| generate_step(generators))
+}
+
+/// Prints the CI jobs of `steps` as JSON (the CI matrix of the check jobs).
+pub fn list(steps: &[&Step]) {
+    println!("{}", jobs_json(steps));
 }
 
 /// Prints the command each step runs, one per line.
 pub fn print(ctx: &Context, steps: &[&Step]) {
-    let generate = needs_generate(steps).then_some(&GENERATE);
-    for step in generate.into_iter().chain(steps.iter().copied()) {
+    let generate = generate_for(steps);
+    for step in generate.iter().chain(steps.iter().copied()) {
         match &step.run {
             Run::Program { cwd, program, args } => {
                 let command = display(&ctx.tool(cwd, program, args));
@@ -726,6 +689,12 @@ pub fn print(ctx: &Context, steps: &[&Step]) {
                 }
             }
             Run::Native { describe, .. } => println!("{}: {describe}", step.name),
+            Run::Generate(generators) => println!(
+                "{}: {}; only {} and the generators they build on",
+                step.name,
+                generate::DESCRIBE,
+                generators.join(", ")
+            ),
         }
     }
 }
@@ -736,17 +705,17 @@ pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
     process::install_interrupt_handler();
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
-    // Coverage tools write their file but not its folder.
-    let coverage = ctx.root.join(review::COVERAGE_DIR);
-    fs::create_dir_all(&coverage)
-        .with_context(|| format!("cannot create {}", coverage.display()))?;
     let commit = ctx
         .tool(".", "git", &["rev-parse", "HEAD"])
         .output_text()?
         .trim()
         .to_owned();
     let run = |step: &Step| run_step(ctx, step, &logs, &commit);
-    if needs_generate(steps) && !generate::is_up_to_date(ctx)? && !run(&GENERATE) {
+    let generators = generators(steps);
+    if !generators.is_empty()
+        && !generate::is_up_to_date(ctx, &generators)?
+        && !run(&generate_step(generators))
+    {
         bail!("generate failed, so no step ran");
     }
     let failed = thread::scope(|scope| {
@@ -788,9 +757,6 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
     let started = Instant::now();
     let outcome = lock.and_then(|_lock| execute(ctx, step, &log));
     let elapsed = started.elapsed();
-    let stamped = step.coverage.map_or(Ok(()), |file| {
-        review::stamp_coverage(ctx, file, started_at, outcome.is_ok(), commit)
-    });
     let run = TestRun {
         runner: Runner::Step,
         commit: commit.to_owned(),
@@ -828,12 +794,12 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
                 .join(format!(".xtask/results/steps/{name}-tests.json")),
         )
     });
-    let outcome = outcome.and(written).and(stamped).and(tests);
+    let outcome = outcome.and(written).and(tests);
     report(step, outcome, elapsed, &log)
 }
 
-/// Runs the step as a process in its own group and stops the whole group when the step exits,
-/// exceeds its budget or the harness is interrupted.
+/// Runs the step as a process in its own group and stops the whole group when the step exits or
+/// the harness is interrupted.
 fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
     let mut file = File::create(log).with_context(|| format!("cannot create {}", log.display()))?;
     let mut command = match &step.run {
@@ -847,6 +813,14 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
             command.args(["step", step.name]).current_dir(&ctx.root);
             command
         }
+        Run::Generate(generators) => {
+            let mut command = Command::new(std::env::current_exe()?);
+            command
+                .args(["step", step.name])
+                .args(generators)
+                .current_dir(&ctx.root);
+            command
+        }
     };
     command
         .stdin(Stdio::null())
@@ -854,15 +828,7 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
         .stderr(file);
     let mut group = Group::spawn(&mut command)
         .with_context(|| format!("{} did not start; is the devenv shell active?", step.name))?;
-    let status = group
-        .wait(Some(Instant::now() + step.budget))
-        .map_err(|error| {
-            if process::interrupted() {
-                error
-            } else {
-                anyhow!("exceeded its {} minute budget", step.budget.as_secs() / 60)
-            }
-        })?;
+    let status = group.wait(None)?;
     if !status.success() {
         bail!("exited with {status}");
     }
@@ -870,16 +836,20 @@ fn execute(ctx: &Context, step: &Step, log: &Path) -> Result<()> {
 }
 
 /// Runs the native step `name` in this process, writing to the log the graph opened as standard
-/// output. `xtask step <name>` calls this.
-pub fn run_native(ctx: &Context, name: &str) -> Result<()> {
-    let Some(Run::Native { run, .. }) = std::iter::once(&GENERATE)
-        .chain(CHECKS)
+/// output; `generators` names what the generate step generates. `xtask step <name>` calls this.
+pub fn run_native(ctx: &Context, name: &str, generators: &[String]) -> Result<()> {
+    let log = File::from(std::io::stdout().as_fd().try_clone_to_owned()?);
+    if name == GENERATE {
+        let generators: Vec<&str> = generators.iter().map(String::as_str).collect();
+        return generate::step(ctx, &log, &generators);
+    }
+    let Some(Run::Native { run, .. }) = CHECKS
+        .iter()
         .find(|step| step.name == name)
         .map(|step| &step.run)
     else {
         bail!("{name} is not a native step");
     };
-    let log = File::from(std::io::stdout().as_fd().try_clone_to_owned()?);
     run(ctx, &log)
 }
 
@@ -927,25 +897,39 @@ mod tests {
 
         assert_eq!(
             suites(&["services/runtime/engine/core/src/main/kotlin/Engine.kt"]),
-            ["panel", "panel-web", "game"]
+            ["panel-web", "game"]
         );
         assert_eq!(
             suites(&["services/playtest/plugin/src/main/java/StepPolicy.java"]),
-            ["panel", "panel-web", "game", "playtest"]
+            ["panel-web", "game", "playtest"]
         );
         assert_eq!(
             suites(&["services/build-logic/src/main/kotlin/game-test.gradle.kts"]),
-            ["panel", "panel-web", "game", "playtest"]
+            ["panel-web", "game", "playtest"]
         );
         assert_eq!(
             suites(&["xtask/src/main.rs"]),
-            ["panel", "panel-web", "game", "playtest"]
+            ["panel-web", "game", "playtest"]
         );
-        assert_eq!(
-            suites(&["panel/lib/main.dart"]),
-            ["panel", "panel-web", "game"]
-        );
+        assert_eq!(suites(&["panel/lib/main.dart"]), ["panel-web", "game"]);
         assert!(suites(&["docs/design/game-verification/README.md"]).is_empty());
+    }
+
+    /// The desktop panel suite proves the same scenarios as the web one over another transport, so
+    /// the nightly run proves it and no pull request waits for it.
+    #[test]
+    fn the_desktop_panel_suite_runs_nightly_and_never_in_a_pull_request() {
+        let everything = [
+            "xtask/src/main.rs",
+            "panel/lib/main.dart",
+            "services/playtest/plugin/src/main/java/StepPolicy.java",
+        ]
+        .map(PathBuf::from);
+        assert!(
+            affected_suites(&everything)
+                .iter()
+                .all(|suite| suite.name() != "panel")
+        );
     }
 
     #[test]
@@ -968,93 +952,115 @@ mod tests {
             })
         };
         assert_eq!(
-            suites_json(&suites()),
+            suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
+            serde_json::json!([panel("panel-web"), game("game"), game("playtest")])
+        );
+    }
+
+    /// Every CI job sets up its own shell and caches first, so the areas that take seconds share
+    /// one job and each area that compiles a stack of its own gets a job.
+    #[test]
+    fn the_ci_plan_runs_the_light_areas_in_one_fast_job_and_each_heavy_area_in_its_own() {
+        let everything = affected(select(&[]), &[PathBuf::from("xtask/src/graph.rs")]);
+        assert_eq!(
+            jobs_json(&everything),
             serde_json::json!([
-                panel("panel"),
-                panel("panel-web"),
-                game("game"),
-                game("playtest")
+                {
+                    "job": "services",
+                    "areas": ["services"],
+                    "caches": "gradle gradle-outputs flutter frame-vectors",
+                },
+                {"job": "backend", "areas": ["backend"], "caches": "frame-vectors"},
+                {"job": "components", "areas": ["components"], "caches": ""},
+                {
+                    "job": "fast",
+                    "areas": ["protocol", "gitops", "docs", "quality", "xtask"],
+                    "caches": "",
+                },
+                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
             ])
+        );
+    }
+
+    /// A job generates only what its steps read, so a backend or harness job never waits for
+    /// Flutter or Gradle to write the panel's and the SDK's sources.
+    #[test]
+    fn each_check_generates_only_the_sources_its_steps_read() {
+        let generators_of = |areas: &[Area]| generators(&select(areas));
+        assert_eq!(
+            generators_of(&[Area::Backend]),
+            ["protocol", "frame-vectors"]
+        );
+        assert_eq!(generators_of(&[Area::Components]), ["protocol"]);
+        assert_eq!(
+            generators_of(&[Area::Protocol, Area::Gitops, Area::Docs, Area::Quality]),
+            ["protocol"]
+        );
+        assert!(generators_of(&[Area::Xtask, Area::Gitops, Area::Docs, Area::Quality]).is_empty());
+        assert_eq!(
+            generators_of(&[Area::Panel]),
+            ["panel/widgetbook", "frame-vectors"]
+        );
+        assert_eq!(
+            generators_of(&[Area::Services, Area::Backend]),
+            [
+                "protocol",
+                "sdk-fixtures",
+                "creation-fixtures",
+                "frame-vectors"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_change_lists_only_the_jobs_of_the_areas_it_affects() {
+        let panel = affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")]);
+        assert_eq!(
+            jobs_json(&panel),
+            serde_json::json!([
+                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {"job": "fast", "areas": ["quality"], "caches": ""},
+            ])
+        );
+    }
+
+    /// The realm's scale gates take minutes on their own; the nightly run measures them on every
+    /// realm, so no pull request lists them.
+    #[test]
+    fn a_realm_change_leaves_the_realm_scale_gates_to_the_nightly_run() {
+        let realm = affected(
+            select(&[]),
+            &[PathBuf::from("services/runtime/realm/src/main/kotlin/A.kt")],
+        );
+        assert!(jobs_json(&realm).as_array().unwrap().iter().all(|job| {
+            job["areas"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|area| area != "realm-scale")
+        }));
+        assert_eq!(
+            select(&[Area::RealmScale])
+                .iter()
+                .map(|step| step.name)
+                .collect::<Vec<_>>(),
+            ["realm-scale"]
         );
     }
 
     #[test]
     fn a_panel_change_runs_the_panel_and_the_project_rules_only() {
         assert_eq!(
-            area_names(&affected(
-                select(None),
-                &[PathBuf::from("panel/lib/a.dart")]
-            )),
+            area_names(&affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")])),
             BTreeSet::from(["panel", "quality"].map(String::from))
         );
-    }
-
-    #[test]
-    fn a_realm_change_runs_the_realm_scale_gates_and_another_service_change_does_not() {
-        let areas = |path: &str| area_names(&affected(select(None), &[PathBuf::from(path)]));
-        assert!(areas("services/runtime/realm/src/main/kotlin/A.kt").contains("realm-scale"));
-        assert!(
-            areas("services/sdk/typewriter-contracts/src/main/kotlin/A.kt").contains("realm-scale")
-        );
-        assert!(areas("services/runtime/engine/core/src/main/kotlin/A.kt").contains("realm-scale"));
-        assert!(
-            !areas("services/runtime/loader/core/src/main/kotlin/A.kt").contains("realm-scale")
-        );
-    }
-
-    #[test]
-    fn a_gradle_wrapper_change_runs_the_realm_scale_gates() {
-        let areas = |path: &str| area_names(&affected(select(None), &[PathBuf::from(path)]));
-        assert!(areas("services/gradle/wrapper/gradle-wrapper.properties").contains("realm-scale"));
-        assert!(areas("services/gradlew").contains("realm-scale"));
-    }
-
-    /// Every project the realm's tests reach in Gradle, read from the build files, lies under a
-    /// realm scale path, so a change the measurement runs cannot skip its gate.
-    #[test]
-    fn the_realm_scale_paths_cover_the_realm_tests_gradle_closure() {
-        let services = Path::new(env!("CARGO_MANIFEST_DIR")).join("../services");
-        let settings = fs::read_to_string(services.join("settings.gradle.kts")).unwrap();
-        let directory_of = |name: &str| {
-            let call = format!("includeProject(\"{name}\", \"");
-            let start = settings.find(&call).map(|at| at + call.len());
-            start.map(|start| &settings[start..start + settings[start..].find('"').unwrap()])
-        };
-        let mut pending = vec!["realm".to_owned()];
-        let mut closure = BTreeSet::new();
-        while let Some(name) = pending.pop() {
-            if !closure.insert(name.clone()) {
-                continue;
-            }
-            let directory = directory_of(&name).unwrap_or_else(|| panic!(":{name} is no project"));
-            let build = fs::read_to_string(services.join(directory).join("build.gradle.kts"));
-            let build = build.unwrap();
-            pending.extend(
-                build
-                    .split("project(\":")
-                    .skip(1)
-                    .map(|rest| rest[..rest.find('"').unwrap()].to_owned()),
-            );
-        }
-        assert!(closure.contains("engine-core") && closure.contains("realm-route-fixtures"));
-        let uncovered: Vec<_> = closure
-            .iter()
-            .map(|name| format!("services/{}/build.gradle.kts", directory_of(name).unwrap()))
-            .filter(|path| {
-                !EVERY_AREA
-                    .iter()
-                    .chain(Area::RealmScale.paths())
-                    .any(|prefix| path.starts_with(prefix))
-            })
-            .collect();
-        assert!(uncovered.is_empty(), "realm scale misses {uncovered:?}");
     }
 
     #[test]
     fn a_documentation_change_runs_nothing() {
         assert!(
             area_names(&affected(
-                select(None),
+                select(&[]),
                 &[PathBuf::from("README.md"), PathBuf::from("panel/AGENTS.md")]
             ))
             .is_empty()
@@ -1065,7 +1071,7 @@ mod tests {
     fn markdown_of_the_documentation_site_runs_the_docs() {
         assert_eq!(
             area_names(&affected(
-                select(None),
+                select(&[]),
                 &[PathBuf::from("documentation/src/content/docs/index.md")]
             )),
             BTreeSet::from(["docs"].map(String::from))
@@ -1076,10 +1082,10 @@ mod tests {
     fn a_quarantine_change_runs_every_area() {
         assert_eq!(
             area_names(&affected(
-                select(None),
+                select(&[]),
                 &[PathBuf::from("harness/quarantine.toml")]
             )),
-            area_names(&select(None))
+            area_names(&select(&[]))
         );
     }
 
@@ -1087,10 +1093,10 @@ mod tests {
     fn a_harness_change_runs_every_area() {
         assert_eq!(
             area_names(&affected(
-                select(None),
+                select(&[]),
                 &[PathBuf::from("xtask/src/graph.rs")]
             )),
-            area_names(&select(None))
+            area_names(&select(&[]))
         );
     }
 
@@ -1098,7 +1104,7 @@ mod tests {
     fn a_commit_scope_change_runs_the_harness_checks() {
         assert_eq!(
             area_names(&affected(
-                select(None),
+                select(&[]),
                 &[PathBuf::from("commit-scopes.json")]
             )),
             BTreeSet::from(["xtask"].map(String::from))
@@ -1110,7 +1116,7 @@ mod tests {
         let root = TempRoot::new();
         let passed = run_step(
             &root.ctx,
-            &shell("test:fails", "exit 3", mins(1)),
+            &shell("test:fails", "exit 3"),
             &root.dir("logs"),
             "commit",
         );
@@ -1121,25 +1127,11 @@ mod tests {
     }
 
     #[test]
-    fn a_step_over_its_budget_fails_and_records_its_failure() {
-        let root = TempRoot::new();
-        let passed = run_step(
-            &root.ctx,
-            &shell("test:slow", "sleep 30", Duration::from_millis(300)),
-            &root.dir("logs"),
-            "commit",
-        );
-        let run = results::read(&root.path(".xtask/results/steps/test-slow.json")).unwrap();
-        assert!(!passed);
-        assert!(failure_message(&run.cases[0].attempts[0].outcome).contains("budget"));
-    }
-
-    #[test]
     fn a_passing_step_records_its_pass() {
         let root = TempRoot::new();
         let passed = run_step(
             &root.ctx,
-            &shell("test:passes", "true", mins(1)),
+            &shell("test:passes", "true"),
             &root.dir("logs"),
             "commit",
         );

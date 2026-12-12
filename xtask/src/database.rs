@@ -25,7 +25,7 @@ const ROOT: &str = "root";
 const STARTUP: Duration = Duration::from_secs(30);
 
 /// The server, killed when the step ends. It stays in the step's process group, so the graph
-/// stops it with the step on an interrupt or a budget overrun.
+/// stops it with the step on an interrupt.
 struct Server(Child);
 
 impl Drop for Server {

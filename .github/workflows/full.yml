@@ -1,18 +1,22 @@
-# The full tier: a fresh k3d cluster from the pinned Infrastructure CI overlay, this commit's
-# backend deployed to it, and the panel web scenarios against the real Authentik, operator mode
-# NATS and runtime operator. Trusted events only, never fork pull requests, because it reads the
-# `ci` secrets (secretspec.toml) from the Typewriter 1Password vault.
-name: Full tier
+# The nightly run: what proves the same behaviour as a pull request's checks over another
+# transport or at another scale, too slow to run on every ready pull request.
+#
+# - The full tier: a fresh k3d cluster from the pinned Infrastructure CI overlay, this commit's
+#   backend deployed to it, and the panel web scenarios against the real Authentik, operator mode
+#   NATS and runtime operator. It reads the `ci` secrets (secretspec.toml) from the Typewriter
+#   1Password vault, so only scheduled and dispatched runs start it.
+# - The desktop panel suite: the web suite's scenarios in the desktop app.
+# - The realm's scale gates.
+#
+# A failed scheduled job opens an issue, since no pull request shows it.
+name: Nightly
 
-# TODO: once features/v1 merges into develop, run on develop only: drop features/v1 from the push
-# branches and the scheduled checkout ref below.
+# TODO: once features/v1 merges into develop, drop the scheduled checkout ref below.
 on:
   # GitHub starts scheduled runs from the default branch's copy of this file, so the nightly run
   # begins only once this workflow is on develop; until then it checks out features/v1.
   schedule:
     - cron: "17 3 * * *"
-  push:
-    branches: [develop, features/v1]
   workflow_dispatch:
 
 permissions:
@@ -20,24 +24,10 @@ permissions:
   issues: write
 
 concurrency:
-  group: full-tier-${{ github.ref }}
+  group: nightly-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Commits pushed to develop and features/v1 follow the commit rules too. A brand new branch has no previous
-  # commit to start the range from, so it is skipped.
-  commits:
-    if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/devenv
-        with:
-          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-      - run: devenv shell -- cargo xtask hook commit-msg --range ${{ github.event.before }}..${{ github.sha }}
-
   full:
     runs-on: ubuntu-latest
     # Infrastructure's ci:up may take 55 minutes, the tenant release 20 and the scenarios 30, on
@@ -74,5 +64,59 @@ jobs:
         uses: ./.github/actions/devenv-save
       - if: failure() && github.event_name == 'schedule'
         run: gh issue create --title "Full tier failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  panel-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle flutter frame-vectors
+          profile: e2e
+          cache-scope: e2e-panel
+      - run: devenv --profile e2e shell -- cargo xtask e2e panel
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-panel-desktop
+          path: .xtask/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Desktop panel suite failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  realm-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle gradle-outputs flutter frame-vectors
+          cache-scope: realm-scale
+          gradle-outputs-from: check-services
+      - run: devenv shell -- cargo xtask check realm-scale
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-realm-scale
+          path: .xtask/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Realm scale gates failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
         env:
           GH_TOKEN: ${{ github.token }}

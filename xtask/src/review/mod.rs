@@ -11,8 +11,8 @@ mod sarif;
 mod tests;
 pub mod verdict;
 
+pub use self::coverage::COVERAGE_DIR;
 pub(crate) use self::coverage::walk as files_in;
-pub use self::coverage::{COVERAGE_DIR, stamp as stamp_coverage};
 
 use std::fs::{self, File};
 use std::io::Write as _;
