@@ -5,7 +5,6 @@ plugins {
     id("de.infix.testBalloon")
     id("org.jlleitschuh.gradle.ktlint")
     id("dev.detekt")
-    id("org.jetbrains.kotlinx.kover")
 }
 
 group = "com.typewritermc"

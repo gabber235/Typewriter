@@ -171,10 +171,3 @@ tasks.register<Test>("realmScaleTest") {
     // past the shared 2 GB. Fewer results per resource (a recorded follow-up) should bring this back to the shared heap.
     maxHeapSize = "3g"
 }
-
-// Coverage comes from `test`; the merged report must not run the measurement.
-kover {
-    currentProject {
-        instrumentation { disabledForTestTasks.add("realmScaleTest") }
-    }
-}
