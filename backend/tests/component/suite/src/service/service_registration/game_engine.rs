@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use typewriter_component_test::{
-    binder::{MemberRoutes, ScratchEngine, expect_game_engine, paper_engine},
+    binder::{ScratchEngine, expect_game_engine, paper_engine},
     prelude::*,
     service::{
         register_once_bound, report_engine_once_configured, seed_realm_host,
@@ -58,25 +58,15 @@ async fn the_game_paper_binds_as_the_realms_engine_and_is_marked_active_once_its
         Ok::<_, anyhow::Error>(marked_early)
     };
 
-    let (bound, loader) = tokio::join!(
-        tokio::time::timeout(
-            PATIENCE,
-            engine.0.serve(|| async {
-                Ok(MemberRoutes {
-                    context: &*context,
-                    user: ada(),
-                    organization: acme(),
-                })
-            })
-        ),
-        loader,
-    );
+    let (bound, loader) = engine
+        .serve_beside(context, ada(), acme(), PATIENCE, loader)
+        .await;
 
     assert!(
         !loader?,
         "the binder marked the engine active before it reported active"
     );
-    let change = bound??;
+    let change = bound?;
     assert!(engine.0.active_file().exists());
     assert_eq!(
         change.host.service_id,
@@ -133,23 +123,13 @@ async fn a_game_paper_whose_token_is_bound_already_waits_for_its_next_token(
             .await
     };
 
-    let (bound, loader) = tokio::join!(
-        tokio::time::timeout(
-            PATIENCE,
-            engine.0.serve(|| async {
-                Ok(MemberRoutes {
-                    context: &*context,
-                    user: ada(),
-                    organization: acme(),
-                })
-            })
-        ),
-        loader,
-    );
+    let (bound, loader) = engine
+        .serve_beside(context, ada(), acme(), PATIENCE, loader)
+        .await;
 
     loader?;
     assert_eq!(
-        bound??.host.service_id,
+        bound?.host.service_id,
         skir_record_id("service", GAME_PAPER)
     );
     assert_eq!(
@@ -181,22 +161,12 @@ async fn a_game_paper_whose_engine_fails_stops_the_binder_naming_why(
             .await
     };
 
-    let (bound, loader) = tokio::join!(
-        tokio::time::timeout(
-            PATIENCE,
-            engine.0.serve(|| async {
-                Ok(MemberRoutes {
-                    context: &*context,
-                    user: ada(),
-                    organization: acme(),
-                })
-            })
-        ),
-        loader,
-    );
+    let (bound, loader) = engine
+        .serve_beside(context, ada(), acme(), PATIENCE, loader)
+        .await;
 
     loader?;
-    let failure = bound?.expect_err("a failed engine is never marked active");
+    let failure = bound.expect_err("a failed engine is never marked active");
     assert!(
         failure
             .to_string()

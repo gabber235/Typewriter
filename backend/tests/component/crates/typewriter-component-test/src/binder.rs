@@ -309,6 +309,36 @@ impl ScratchEngine {
         let file = self.0.token_file();
         std::fs::write(&file, token).with_context(|| format!("cannot write {}", file.display()))
     }
+
+    /// Runs the binder as `user` of `organization` beside `loader`, which plays the game Paper's
+    /// loader, for at most `patience`; answers what the binder ended with and what the loader did.
+    pub async fn serve_beside<F, T>(
+        &self,
+        context: &component_test::TestContext<F>,
+        user: &crate::StackUser,
+        organization: crate::Organization,
+        patience: Duration,
+        loader: impl Future<Output = Result<T>>,
+    ) -> (Result<HostConfigurationChange>, Result<T>)
+    where
+        component_test::TestContext<F>: Sync,
+        F: Sync,
+    {
+        let serve = self.0.serve(|| async {
+            Ok(MemberRoutes {
+                context,
+                user,
+                organization,
+            })
+        });
+        let (bound, loader) = tokio::join!(tokio::time::timeout(patience, serve), loader);
+        let bound = bound.unwrap_or_else(|_| {
+            Err(anyhow::anyhow!(
+                "the binder did not end within {patience:?}"
+            ))
+        });
+        (bound, loader)
+    }
 }
 
 impl Drop for ScratchEngine {
