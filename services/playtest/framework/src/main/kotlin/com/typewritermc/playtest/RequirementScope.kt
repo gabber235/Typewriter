@@ -41,6 +41,12 @@ class RequirementScope internal constructor(
     /** Arrangements and stimuli that run inside Paper. */
     val probe: Probe = Probe(attempt)
 
+    /**
+     * The content the requirement declared, as this attempt wrote it, in declaration order: `content.single().change()`
+     * writes its changed form, and `remove()` takes it away, each returning once the game runs it.
+     */
+    val content: List<LiveContent> get() = attempt.content
+
     /** Opens the chat with its key when it is closed and types [text] one character per client tick, as a person types. */
     suspend fun GamePlayer.typeInChat(text: String) = input("types \"$text\" in chat", InputStep.createTypeInChat(text = text))
 

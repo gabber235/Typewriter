@@ -16,6 +16,7 @@ import com.typewritermc.formula.Var
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 
 /** The core event entries: one starts its chain on its event, the other may also cancel it. */
 val EventEntriesTest by testSuite {
@@ -43,6 +44,45 @@ val EventEntriesTest by testSuite {
             said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
+            reached.names shouldContainExactly listOf("reward")
+        }
+    }
+
+    test("a publication that changes a cancelable entry to no longer cancel allows the next occurrence, and its chain still starts") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached()
+        EventHarness(said, CancelableEvent_ruleHandler(), reached.handler).use { events ->
+            val guard = { cancel: Boolean -> cancelableSaidEntry("guard", cancel = Var.Value(cancel), next = listOf("warning")) }
+            events.publish(FormulaPublication(guard(true), saidEntry("warning", never)).content())
+            val before = said.fire(Said(alex, "hello"))
+            events.tick()
+            events.tick()
+
+            events.publish(FormulaPublication(guard(false), saidEntry("warning", never)).content())
+            val after = said.fire(Said(alex, "hello"))
+            events.tick()
+            events.tick()
+
+            before.shouldBeInstanceOf<Outcome.Denied<*>>()
+            after.shouldBeInstanceOf<Outcome.Allowed<*>>()
+            reached.names shouldContainExactly listOf("warning", "warning")
+        }
+    }
+
+    test("a publication that removes an event entry starts no more of its chains") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached()
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            events.publish(FormulaPublication(saidEntry("on said", next = listOf("reward")), saidEntry("reward", never)).content())
+            said.fire(Said(alex, "hello"))
+            events.tick()
+            events.tick()
+
+            events.publish(FormulaPublication(saidEntry("reward", never)).content())
+            said.fire(Said(alex, "hello"))
+            events.tick()
+            events.tick()
+
             reached.names shouldContainExactly listOf("reward")
         }
     }

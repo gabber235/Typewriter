@@ -51,17 +51,22 @@ internal class StackAuthor private constructor(
     /** Saves [setup] in the stack's Realm as one author edit, and returns once the game Paper's engine applied it. */
     suspend fun write(setup: Setup<*>) = published { SetupApplier(editor).apply(setup) }
 
+    /** Changes what [from] created into [to] as one author edit, and returns once the game Paper's engine applied it. */
+    suspend fun change(
+        from: Setup<*>,
+        to: Setup<*>,
+    ) = published { SetupApplier(editor).change(from, to) }
+
     /** Deletes what [setup] created as one author edit, and returns once the game Paper's engine applied the removal. */
     suspend fun remove(setup: Setup<*>) = published { SetupApplier(editor).remove(setup) }
 
     /**
      * Runs [edit], then publishes until the Realm's selected publication carries every saved change: the review, read
-     * after the edit committed, is current or empty. That holds only while the Realm never serves a review it judged
-     * before this edit's save: this relies on `RealmPublicationCoordinator` serving a review read right after a save as
-     * checking until it judged that save, which the event runtime slice brings to the Realm; before it, a stale current
-     * review can end this wait early. Several authors share the Realm's one publication gate,
-     * so another author's publication may carry this edit first, and an edit that changes no runtime content leaves the
-     * selected publication as it was: the Realm's review decides, never this author's publish reply.
+     * after the edit committed, is current or empty. A review read right after a save cannot be one judged before it:
+     * `RealmPublicationCoordinator` serves it as checking until it judged that save. Several authors share the Realm's
+     * one publication gate, so another author's publication may carry this edit first, and an edit that changes no
+     * runtime content leaves the selected publication as it was: the Realm's review decides, never this author's
+     * publish reply.
      *
      * This is where content counts as live for the game requirements: once the review is current, it waits until the game
      * Paper's engine applied the selected publication, which the game bridge reports in [appliedPublications]. An empty

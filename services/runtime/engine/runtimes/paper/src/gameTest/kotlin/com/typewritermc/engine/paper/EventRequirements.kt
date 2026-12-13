@@ -6,6 +6,7 @@ import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
 import com.typewritermc.extensions.basic.events.PlayerChat
@@ -80,8 +81,8 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 triggers = emptySet()
                                 message = Var.Value("This block stays")
                             }
-                        // Only hay: the entry applies to every player until book conditions exist, and its copy may
-                        // still be live on the engine while later requirements break other blocks.
+                        // Only hay: the copy's book applies to this attempt's player alone, and the condition keeps
+                        // the guard to the block the requirement is about.
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
                             name = "guard"
                             triggers = setOf(kept)
@@ -104,6 +105,51 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) {
             player sees chat("This block stays")
             player sees block(hay).becomes("hay_block")
+        }
+    }
+
+    requirement(
+        "GAME-E3",
+        "publishing a cancelable event entry that no longer cancels lets the block break, without a restart, and its message still shows",
+        content =
+            listOf(
+                content("e3-released-block") { copy ->
+                    pages.sequencePage("break") {
+                        val noticed =
+                            elements.simpleMessageActionEntry("noticed") {
+                                name = "noticed"
+                                triggers = emptySet()
+                                message = Var.Value("A break was noticed")
+                            }
+                        elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
+                            name = "guard"
+                            triggers = setOf(noticed)
+                            cancel = Var.Value(!copy.changed)
+                        }
+                    }
+                },
+            ),
+    ) {
+        probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 8), "stone")
+        probe.teleport(player, Position(0.5, 100.0, 0.5))
+        probe.gameMode(player, GameMode.SURVIVAL)
+        val leaves = probe.block(BlockPos(0, 101, 2), "oak_leaves[persistent=true]")
+        player.aimAt(leaves)
+        player.hold(Button.LEFT, 30.ticks)
+        eventually(5.seconds) {
+            player sees chat("A break was noticed")
+            player sees block(leaves).becomes("oak_leaves")
+        }
+
+        content.single().change()
+
+        player.hold(Button.LEFT, 30.ticks)
+        eventually(5.seconds) {
+            player sees chat("A break was noticed")
+            player sees block(leaves).gone()
+            // The client shows its own break at once, so the gap alone could be its guess; a break the server still
+            // cancelled would come back as the resent block, which this window watches for.
+            player.never sees block(leaves).becomes("oak_leaves")
         }
     }
 
@@ -139,5 +185,57 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         player.typeInChat("hello there")
         player.press(KeyboardKey.ENTER)
         eventually(5.seconds) { player sees chat("Hello to you too") }
+    }
+
+    requirement(
+        "GAME-E5",
+        "an interval entry's message repeats while the entry is published, and stops once it is removed, without a restart",
+        content =
+            listOf(
+                content("e5-interval-beat") { copy ->
+                    pages.sequencePage("ticks") {
+                        // The keeper stays when the changed form removes the beat. Both go live in one publication with
+                        // one interval, so they come due at the same ticks: a beat still running would show beside
+                        // the keeper's message.
+                        val kept =
+                            elements.simpleMessageActionEntry("kept") {
+                                name = "kept"
+                                triggers = emptySet()
+                                message = Var.Value("Keeper beat")
+                            }
+                        elements.intervalEventEntry("keeper") {
+                            name = "keeper"
+                            triggers = setOf(kept)
+                            interval = 20
+                        }
+                        if (!copy.changed) {
+                            val beat =
+                                elements.simpleMessageActionEntry("beat") {
+                                    name = "beat"
+                                    triggers = emptySet()
+                                    message = Var.Value("Interval beat")
+                                }
+                            elements.intervalEventEntry("every") {
+                                name = "every"
+                                triggers = setOf(beat)
+                                interval = 20
+                            }
+                        }
+                    }
+                },
+            ),
+    ) {
+        probe.chat(player, "Watching the interval")
+        eventually(5.seconds) { player sees chat("Interval beat") }
+        probe.chat(player, "Watching it again")
+        eventually(5.seconds) { player sees chat("Interval beat") }
+
+        content.single().change()
+
+        probe.chat(player, "The interval is gone")
+        eventually(5.seconds) {
+            player sees chat("Keeper beat")
+            player.never sees chat("Interval beat")
+        }
     }
 }
