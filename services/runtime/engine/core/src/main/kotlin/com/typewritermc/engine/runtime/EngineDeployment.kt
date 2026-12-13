@@ -92,7 +92,7 @@ class EngineDeployment(
                         ResourceGraphContentGateway(assembly.checked, assembly.bindings, assembly.relations) { admitted ->
                             engine.events.publish(CompiledContent(admitted.graph, admitted.values(formulas)))
                         },
-                    contentDelivery = MessagingEngineContentDelivery(context.host, context.identity.realmId, deploymentScope),
+                    contentDelivery = engine.contentDelivery,
                 )
             ScopedEngineRuntime(runtime, engine, deploymentScope)
         } catch (failure: Throwable) {

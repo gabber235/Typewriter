@@ -53,6 +53,9 @@ internal class EngineWiring(
     /** The event runtime of this deployment, which each applied publication is handed to. */
     val events: EventRuntime get() = application.koin.get()
 
+    /** How this deployment follows the Realm's selected publication; an engine part may watch its health. */
+    val contentDelivery: EngineContentDelivery get() = application.koin.get()
+
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
 
@@ -67,6 +70,7 @@ private fun engineCoreModule(
     // the deployment.
     single { scope }
     single { context.identity }
+    single<EngineContentDelivery> { MessagingEngineContentDelivery(context.host, context.identity.realmId, scope) }
     single { context.host }
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
     single(createdAtStart = true) {
