@@ -48,10 +48,10 @@ private class StackContent(
         } catch (
             @Suppress("TooGenericExceptionCaught") unpublished: Throwable,
         ) {
-            // A copy saved but never published would reach the next publication of any attempt, so one that cannot be
-            // discarded is left live.
-            val discarded = withContext(NonCancellable) { runCatching { author.discard(content) } }
-            discarded.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(unpublished) } }
+            // The copy saved, and its publication may have gone through after the wait gave up: it is removed and the
+            // removal published, so no later publication carries it; one that cannot be removed is left live.
+            val removed = withContext(NonCancellable) { runCatching { author.remove(content) } }
+            removed.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(unpublished) } }
             throw unpublished
         }
         return WrittenCopy(author, content)

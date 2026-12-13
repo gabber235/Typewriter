@@ -43,9 +43,6 @@ internal class StackAuthor private constructor(
     /** Saves [setup] in the stack's Realm as one author edit, and returns once the Realm's selected publication carries it. */
     suspend fun write(setup: Setup<*>) = published { SetupApplier(editor).apply(setup) }
 
-    /** Deletes what [setup] created from the stack's Realm as one author edit, without publishing. */
-    suspend fun discard(setup: Setup<*>) = editing.withLock { SetupApplier(editor).remove(setup) }
-
     /** Deletes what [setup] created as one author edit, and returns once the Realm's selected publication carries it. */
     suspend fun remove(setup: Setup<*>) = published { SetupApplier(editor).remove(setup) }
 

@@ -164,19 +164,28 @@ internal class PoolSession private constructor(
             if (failure != null) break
         }
         attempt.players.forEach { attempts.remove(it.name) }
-        send(
-            Message.ResultWrapper(
-                Result(
-                    submission = submission.value,
-                    durationMillis = (System.nanoTime() - started) / 1_000_000,
-                    failure = failure?.described,
-                    firstBroken = failure?.let { attempt.requirementLine(it.stackTrace) ?: (it as? WindowMissed)?.at },
-                    steps = steps,
-                ),
-            ),
-        )
+        report(submission, attempt, (System.nanoTime() - started) / 1_000_000, failure, steps)
         return failure
     }
+
+    /** Tells the pool how [submission] ended: after [durationMillis], with [failure] or none, and its [steps]. */
+    private fun report(
+        submission: SubmissionId,
+        attempt: Attempt,
+        durationMillis: Long,
+        failure: Throwable?,
+        steps: List<Step>,
+    ) = send(
+        Message.ResultWrapper(
+            Result(
+                submission = submission.value,
+                durationMillis = durationMillis,
+                failure = failure?.described,
+                firstBroken = failure?.let { attempt.requirementLine(it.stackTrace) ?: (it as? WindowMissed)?.at },
+                steps = steps,
+            ),
+        ),
+    )
 
     /**
      * Runs [body] on [attempt] with [content] written around it; returns why it failed: by a lost client
