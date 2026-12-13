@@ -5,14 +5,17 @@ import com.typewritermc.protocol.transport.generated.authoringCompiledChanged
 import com.typewritermc.protocol.transport.generated.authoringCompiledQuery
 import com.typewritermc.protocol.transport.generated.authoringCompiledStatusQuery
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
+import com.typewritermc.protocol.transport.generated.authoringPublicationWatch
 import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
 import com.typewritermc.realm.publication.CompiledRootStatuses
 import com.typewritermc.realm.publication.PublicationFixture
+import com.typewritermc.realm.publication.PublicationResult
 import com.typewritermc.realm.publication.ResourceGraphArtifactProducer
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.test.runTest
 import skirout.editor.v1.compilation_root.CompilationProjectionId
@@ -27,10 +30,13 @@ import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationCandidateId
+import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
+import skirout.editor.v1.publication.WatchPublicationRequest
+import skirout.editor.v1.publication.WatchPublicationResponse
 import skirout.editor.v1.type_catalog.InputToken
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -54,6 +60,72 @@ val PublicationRoutesTest by testSuite {
                     .value.current shouldBe publication.publisher.views.value.id
                 publication.results.latestReport() shouldBe null
                 publication.blobRequests shouldBe 0
+            }
+        }
+    }
+
+    test("a query after a save the review has not judged yet answers checking, never the settled view before it") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                publication.release()
+                publication.publisher.refresh()
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.CurrentWrapper>()
+
+                publication.update("Later saved content")
+
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.CheckingWrapper>()
+                publication.publisher.refresh()
+                wire.served().status.shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+            }
+        }
+    }
+
+    test("after a save the review has not judged yet, a refused publish and the watch name the view the query serves") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                publication.publisher.refresh()
+                val reviewed = publication.ready().candidate
+                publication.release()
+                publication.publisher.refresh()
+
+                publication.update("Later saved content")
+
+                val served = wire.served().id
+                for (candidate in listOf(PublicationCandidateId(value = ""), reviewed)) {
+                    wire
+                        .call(RealmRouteScope::authoringPublish, PublishAuthoringRequest(candidate = candidate))
+                        .shouldBeInstanceOf<PublishAuthoringResponse.CandidateChangedErrorWrapper>()
+                        .value.current shouldBe served
+                }
+                wire
+                    .watch(RealmRouteScope::authoringPublicationWatch, WatchPublicationRequest())
+                    .shouldBeInstanceOf<WatchPublicationResponse.ViewChangedWrapper>()
+                    .value.current shouldBe served
+            }
+        }
+    }
+
+    test("another author's publication between an author's read and its save never reads as current for that save") {
+        runTest {
+            withPublicationRoutes { publication, wire ->
+                val before = publication.results.selected()?.publication
+                publication.update("Another author's content")
+                val other = publication.release().publication
+                publication.publisher.refresh()
+
+                publication.update("This author's content")
+
+                val served = wire.served().status
+                served.shouldBeInstanceOf<PublicationStatus.CheckingWrapper>()
+                other shouldNotBe before
+                publication.publisher.refresh()
+                publication.publisher.publish(publication.ready().candidate).shouldBeInstanceOf<PublicationResult.Activated>()
+                publication.publisher.refresh()
+                wire
+                    .served()
+                    .status
+                    .shouldBeInstanceOf<PublicationStatus.CurrentWrapper>()
+                    .value.selected shouldNotBe other
             }
         }
     }

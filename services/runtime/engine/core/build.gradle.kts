@@ -15,6 +15,8 @@ dependencies {
     // Engine kinds reach messaging, its key value buckets and the generated contracts through engine-core.
     api(project(":messaging"))
     api(project(":protocol-transport"))
+    // The engine graph: entry values, formulas and demand over the shared value queries.
+    api(project(":formula"))
     implementation(libs.kotlin.serialize.json)
     testFixturesApi(project(":loader-api"))
     testFixturesApi(testFixtures(project(":loader-api")))

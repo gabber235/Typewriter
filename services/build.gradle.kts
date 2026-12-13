@@ -71,18 +71,36 @@ tasks.register("assembleDevelopmentArtifacts") {
     dependsOn(developmentArtifactTasks)
     inputs.files(developmentArtifactFiles)
     outputs.files(publishedArtifactFiles)
-    doLast {
-        val sources = developmentArtifactFiles.map { it.get().asFile }
-        val target = manualArtifactTarget.get().also(File::mkdirs)
-        sources.forEach { source ->
-            val temporary = target.resolve(".${source.name}.partial")
-            source.copyTo(temporary, overwrite = true)
-            java.nio.file.Files.move(
-                temporary.toPath(),
-                target.resolve(source.name).toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            )
-        }
+    doLast { publishInto(manualArtifactTarget.get(), developmentArtifactFiles.map { it.get().asFile }) }
+}
+
+// The test only extensions only the game stack's Realm host deploys: `cargo xtask e2e game` runs this into that host's
+// inbox before the host starts, so no other stack or Paper ever runs them.
+tasks.register("installGameExtensions") {
+    val gameExtensionTasks = listOf(project(":game-bridge").tasks.named<Jar>("jar"))
+    val gameExtensionFiles = gameExtensionTasks.map { it.flatMap(Jar::getArchiveFile) }
+
+    group = "typewriter"
+    description = "Publishes the test only extensions of the game stack into an artifact inbox."
+    dependsOn(gameExtensionTasks)
+    inputs.files(gameExtensionFiles)
+    doLast { publishInto(manualArtifactTarget.get(), gameExtensionFiles.map { it.get().asFile }) }
+}
+
+/** Copies each of [sources] into [target], each replacing its earlier copy at once, so a reader never sees half a JAR. */
+fun publishInto(
+    target: File,
+    sources: List<File>,
+) {
+    target.mkdirs()
+    sources.forEach { source ->
+        val temporary = target.resolve(".${source.name}.partial")
+        source.copyTo(temporary, overwrite = true)
+        java.nio.file.Files.move(
+            temporary.toPath(),
+            target.resolve(source.name).toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
     }
 }

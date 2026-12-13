@@ -2,6 +2,7 @@ package com.typewritermc.playtest
 
 import com.typewritermc.playtest.wire.Wire
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.harness.v1.test_run.Conclusion
 import skirout.harness.v1.test_run.Demonstrates
 import skirout.harness.v1.test_run.Step
@@ -29,6 +30,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** The game could not run a requirement; [message] says why and where the logs are. */
 class GameUnavailable(
@@ -64,6 +67,7 @@ class InputFailed(
 internal class PoolSession private constructor(
     private val socket: Socket,
     private val settings: PlaytestSettings,
+    private val leaseLimit: Duration,
 ) : AttemptPool {
     private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
     private val submissions = AtomicLong()
@@ -76,6 +80,11 @@ internal class PoolSession private constructor(
 
     @Volatile
     private var broken: GameUnavailable? = null
+
+    // Set once an attempt could not remove its content: no later attempt is submitted, and none already submitted runs
+    // a body once leased, as each would run on top of it. The attempts already running go on, so they end as usual.
+    @Volatile
+    private var leftLive: GameUnavailable? = null
 
     /**
      * A submission waiting for its lease. The reader thread starts its [Attempt] as the lease arrives,
@@ -94,7 +103,7 @@ internal class PoolSession private constructor(
 
     /**
      * One attempt of a requirement to run, reported as case [testId] of [requirement]: [bodies] in order
-     * on the [players] it claims.
+     * on the [players] it claims, each with [content] written for those players around it.
      */
     class Planned(
         val testId: String,
@@ -102,6 +111,7 @@ internal class PoolSession private constructor(
         val demonstrates: Demonstrates,
         val players: PlayerClaim,
         val bodies: List<suspend RequirementScope.() -> Unit>,
+        val content: List<AttemptContent> = emptyList(),
     )
 
     /** The case [testId] made its last attempt: the pool notes in its entry what this session concluded of it. */
@@ -114,8 +124,11 @@ internal class PoolSession private constructor(
      * Runs one attempt of a requirement: waits for its lease and runs its bodies in order, then reports
      * the outcome. Before each body after the first, the pool releases and claims the same players
      * again, as the next attempt would get them: wiped and in a new region. Returns why it failed, or null.
+     * Once an attempt of this session left content live, every later one fails with that: unsubmitted, or once leased
+     * without running a body, so the pool frees its players.
      */
     suspend fun attempt(planned: Planned): Throwable? {
+        leftLive?.let { return it }
         val submission = SubmissionId(submissions.incrementAndGet())
         val code = RequirementCode.of(planned.bodies.first())
         var attempt =
@@ -144,38 +157,67 @@ internal class PoolSession private constructor(
                 attempt.players.forEach { attempts.remove(it.name) }
                 attempt = lease(submission, code) { send(Message.createReclaim(submission = submission.value)) }
             }
-            failure = runBody(attempt, body)
+            // Content another attempt left live while this one waited for its lease: its body would run on top of it.
+            leftLive?.let {
+                failure = it
+                break
+            }
+            failure = runBody(attempt, planned.content, body)
             steps += attempt.steps
+            attempt.leftLive?.let { left -> failure = leftLive(left, failure) }
             if (failure != null) break
         }
         attempt.players.forEach { attempts.remove(it.name) }
-        send(
-            Message.ResultWrapper(
-                Result(
-                    submission = submission.value,
-                    durationMillis = (System.nanoTime() - started) / 1_000_000,
-                    failure = failure?.described,
-                    firstBroken = failure?.let { attempt.requirementLine(it.stackTrace) ?: (it as? WindowMissed)?.at },
-                    steps = steps,
-                ),
-            ),
-        )
+        report(submission, attempt, (System.nanoTime() - started) / 1_000_000, failure, steps)
         return failure
     }
 
+    /** Tells the pool how [submission] ended: after [durationMillis], with [failure] or none, and its [steps]. */
+    private fun report(
+        submission: SubmissionId,
+        attempt: Attempt,
+        durationMillis: Long,
+        failure: Throwable?,
+        steps: List<Step>,
+    ) = send(
+        Message.ResultWrapper(
+            Result(
+                submission = submission.value,
+                durationMillis = durationMillis,
+                failure = failure?.described,
+                firstBroken = failure?.let { attempt.requirementLine(it.stackTrace) ?: (it as? WindowMissed)?.at },
+                steps = steps,
+            ),
+        ),
+    )
+
     /**
-     * Runs [body] on [attempt]; returns why it failed: by a lost client the body never met first, else by
-     * the body's own failure, or null.
+     * Runs [body] on [attempt] with [content] written around it; returns why it failed: by a lost client
+     * the body never met first, else by the body's own failure, or null.
      */
     private suspend fun runBody(
         attempt: Attempt,
+        content: List<AttemptContent>,
         body: suspend RequirementScope.() -> Unit,
     ): Throwable? {
-        val failure = attempt.outcome(body)
+        val failure = attempt.outcome(content, body)
         val untaken = attempt.untakenFailures().firstOrNull() ?: return failure?.let(attempt::located)
         failure?.let(untaken::addSuppressed)
         return attempt.located(untaken)
     }
+
+    /**
+     * Content [left] is still live: the attempt that wrote it, which ended with [failure], fails with what this returns
+     * instead, and so does every attempt the session would submit after it, without the pool hearing of them.
+     */
+    private fun leftLive(
+        left: ContentLeftLive,
+        failure: Throwable?,
+    ): GameUnavailable =
+        GameUnavailable("${left.message}; no later attempt of this session runs, as each would run on top of it", left).also {
+            if (failure != null && failure !== left) it.addSuppressed(failure)
+            leftLive = leftLive ?: it
+        }
 
     /** Waits for the lease of [submission] that [ask] asks the pool for. */
     private suspend fun lease(
@@ -188,7 +230,13 @@ internal class PoolSession private constructor(
         broken?.let { leasing.attempt.completeExceptionally(it) }
         return try {
             ask()
-            leasing.attempt.await()
+            withTimeoutOrNull(leaseLimit) { leasing.attempt.await() }
+                ?: GameUnavailable(
+                    "submission ${submission.value} got no lease of its players within $leaseLimit: the game pool hangs; see ${settings.poolLog}",
+                ).let { hung ->
+                    fail(hung)
+                    throw hung
+                }
         } finally {
             leases.remove(submission)
         }
@@ -375,9 +423,12 @@ internal class PoolSession private constructor(
 
     companion object {
         /** Connects to the game pool of this run, which the build started. */
-        fun open(settings: PlaytestSettings = PlaytestSettings.fromSystemProperties()): PoolSession {
+        fun open(
+            settings: PlaytestSettings = PlaytestSettings.fromSystemProperties(),
+            leaseLimit: Duration = LEASE_LIMIT,
+        ): PoolSession {
             val socket = connectToPool(settings)
-            val session = PoolSession(socket, settings)
+            val session = PoolSession(socket, settings, leaseLimit)
             session.send(Message.HelloWrapper(Hello(role = Role.SESSION, name = "pid ${ProcessHandle.current().pid()}")))
             session.send(Message.createJoin(run = settings.run))
             thread(name = "playtest-session", isDaemon = true) { session.read() }
@@ -385,3 +436,9 @@ internal class PoolSession private constructor(
         }
     }
 }
+
+/**
+ * How long an attempt waits for the pool to lease it its players. The pool runs one attempt at a time and each step of
+ * one is bounded, so the attempts queued before it and the game's boot end well within it; past it the pool hangs.
+ */
+internal val LEASE_LIMIT: Duration = 10.minutes

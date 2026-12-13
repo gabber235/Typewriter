@@ -7,6 +7,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.withTimeout
 import skirout.harness.v1.wire.KeyboardKey
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -45,6 +46,14 @@ val AwayTest by testSuite {
 
         twice.shouldBeInstanceOf<RequirementRefused>().message shouldContain "already quit"
         unquit.shouldBeInstanceOf<RequirementRefused>().message shouldContain "is on Paper; only a player who quit can rejoin"
+    }
+
+    test("a step the game never answers fails the attempt once its limit ran out, naming the step and what it waited for") {
+        val game = StandInGame(answerLimit = 200.milliseconds).apply { silent = true }
+
+        val hung = withTimeout(10.seconds) { game.attempt.outcome { player.quit() } }
+
+        hung.shouldBeInstanceOf<StepUnanswered>().message shouldContain "quit ${game.player.name}: no answer within 200ms"
     }
 
     test("a player who rejoined is checked again, counting only what it perceives after the rejoin") {

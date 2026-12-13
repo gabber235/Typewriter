@@ -19,7 +19,7 @@ val SessionListenerTest by testSuite {
 
         listener.onJoin(PlayerJoinEvent(loggedIn(steve, login), Component.empty()))
 
-        listener.sessions.value shouldBe mapOf(minecraftSession(steve) to login)
+        listener.sessions shouldBe mapOf(minecraftSession(steve) to login)
     }
 
     test("a player who quits is no session any more, and every other player keeps theirs") {
@@ -29,7 +29,7 @@ val SessionListenerTest by testSuite {
 
         listener.onQuit(PlayerQuitEvent(loggedIn(steve, login), Component.empty(), PlayerQuitEvent.QuitReason.DISCONNECTED))
 
-        listener.sessions.value shouldBe mapOf(minecraftSession(alex) to login)
+        listener.sessions shouldBe mapOf(minecraftSession(alex) to login)
     }
 
     test("a player who rejoins is the same session, since its new login") {
@@ -40,6 +40,6 @@ val SessionListenerTest by testSuite {
 
         listener.onJoin(PlayerJoinEvent(loggedIn(steve, again), Component.empty()))
 
-        listener.sessions.value shouldBe mapOf(minecraftSession(steve) to again)
+        listener.sessions shouldBe mapOf(minecraftSession(steve) to again)
     }
 }

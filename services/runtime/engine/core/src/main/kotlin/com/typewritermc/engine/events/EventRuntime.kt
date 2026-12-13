@@ -1,0 +1,494 @@
+package com.typewritermc.engine.events
+
+import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.events.AfterHandler
+import com.typewritermc.events.Candidate
+import com.typewritermc.events.Context
+import com.typewritermc.events.Emitter
+import com.typewritermc.events.Event
+import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
+import com.typewritermc.events.HandlerPlan
+import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.Origin
+import com.typewritermc.events.Outcome
+import com.typewritermc.events.Param
+import com.typewritermc.events.Serving
+import com.typewritermc.events.Sink
+import com.typewritermc.events.Source
+import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.Triggered
+import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.events.VerdictHandler
+import com.typewritermc.events.pass
+import com.typewritermc.formula.graph.DemandListener
+import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.identity.Identity
+import com.typewritermc.types.ResourceId
+import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.logging.Level
+import java.util.logging.Logger
+
+/** The engine parts the event runtime is built from, as the engine's Koin finds them. */
+class EventParts(
+    val handlers: List<HandlerPlan<*>>,
+    val shapes: List<EventShape<*>>,
+    val sources: List<Source<*, *>>,
+    val live: List<LiveResolver<*>>,
+)
+
+/**
+ * Runs handlers for every occurrence on one engine. A source's occurrence is decided inline: each verdict handler runs
+ * once per combination of its resolved parameters, the verdicts merge into one outcome, and the source applies it
+ * before [Sink.decide] returns. Its follow ups and after handlers run as one chain of its subject on [chains]; an event
+ * they emit through [Emitter] is decided and handled in a chain of its own, and a start fired into an entry merges with
+ * an equal start still parked.
+ *
+ * An occurrence about a subject this engine does not hold ([holding]), from a source or emitted, runs no handler here
+ * and is dropped until cross engine delivery forwards it; [DroppedEvents] logs and counts each on the runtime's
+ * telemetry. Occurrences without a subject, or about an engine, always run.
+ *
+ * Each source is served the keys some handler could run for ([Source]): a subject this engine holds whose kind the
+ * event is about, or none for an event without a subject, with each subscription a runnable handler uses (every
+ * published entry of an entry subscription type). The keys are the source's demand in the engine graph: they are
+ * found at once and again on each [publish] and each change of what this engine holds, a key opens as soon as it is
+ * found, and a key no longer found closes only once it stayed unfound for the [grace], so a player who leaves and
+ * returns within it costs the source nothing. A source opens before its first key, is told each net change, and
+ * closes once no key is left.
+ *
+ * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
+ * into a query: the handler runs once for every subject of that kind this engine holds, each as the run's subject; a
+ * handler that asks for no player runs once.
+ */
+class EventRuntime(
+    private val parts: EventParts,
+    private val chains: Chains,
+    private val holding: Holding,
+    openTelemetry: OpenTelemetry,
+    scope: CoroutineScope,
+    grace: DemandGrace,
+) : AutoCloseable {
+    private val dropped = DroppedEvents(openTelemetry)
+    private val shapes = parts.shapes.associateBy { it.event }
+    private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
+    private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
+    private val served = LinkedHashMap<Source<*, *>, Served>()
+
+    /** The engine graph this runtime reads entries, values and its sources' keys from. */
+    val graph = EngineGraph(holding.engine, holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
+    private val content: EngineContent get() = graph.state.content
+
+    /** Each source's keys, observed so the keys it reads stay demanded. */
+    private val keys =
+        parts.sources.map { source ->
+            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
+        }
+    private val observers = keys.map(graph::observe)
+
+    // What the engine holds reaches the graph on the thread that changed it, so the source events of the same platform
+    // event decide with it.
+    private val following: AutoCloseable = holding.observeHeld { change { graph.hold(holding.held) } }
+
+    init {
+        // A session held between the graph's start and the observing above arrives now.
+        change { graph.hold(holding.held) }
+    }
+
+    private val expiring: Job =
+        scope.launch {
+            while (true) {
+                // An idle timer: waiting out the grace does no work.
+                @Suppress("ForbiddenMethodCall/engineWaits")
+                delay(grace.grace)
+                expire()
+            }
+        }
+
+    /**
+     * Makes [published] the content every following occurrence sees, in one advance of the engine graph, and finds each
+     * source's keys again.
+     */
+    fun publish(published: EngineContent) = change { graph.publish(published) }
+
+    @Synchronized
+    private fun change(advance: () -> Unit) {
+        advance()
+        keys.forEach(graph::read)
+    }
+
+    /**
+     * Ends the grace of every key no longer demanded since longer than the grace: its source is told it closed. The
+     * runtime calls it on its own once per grace.
+     */
+    @Synchronized
+    fun expire() = graph.expire()
+
+    /** Tells each source the keys that opened and closed in the graph, opening and closing sources to match. */
+    private fun demandChanged(
+        opened: Set<InputKey<*, *>>,
+        closed: Set<InputKey<*, *>>,
+    ) {
+        val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
+        sources.forEach { source ->
+            val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
+            val lost = closed.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
+            val open = served[source] ?: source.serveWith().also { served[source] = it }
+            open.change(gained, lost)
+            if (open.keys.isEmpty()) served.remove(source)?.serving?.close()
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        following.close()
+        expiring.cancel()
+        observers.forEach(AutoCloseable::close)
+        served.values.forEach { it.serving.close() }
+        served.clear()
+    }
+
+    /** An open source and the keys it serves. */
+    private class Served(
+        val serving: Serving<Any>,
+    ) {
+        val keys = linkedSetOf<EventKey<Any>>()
+
+        fun change(
+            opened: Set<EventKey<Any>>,
+            closed: Set<EventKey<Any>>,
+        ) {
+            keys += opened
+            keys -= closed
+            if (opened.isNotEmpty() || closed.isNotEmpty()) serving.changed(opened, closed)
+        }
+    }
+
+    private fun <E : Event, S : Any> Source<E, S>.serveWith(): Served {
+        @Suppress("UNCHECKED_CAST")
+        return Served(open(sink()) as Serving<Any>)
+    }
+
+    /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
+    private fun HandlerPlan<*>.serves(source: Source<*, *>): Boolean {
+        if (!event.java.isAssignableFrom(source.event.java)) return false
+        val type = subscription?.type ?: Unit::class
+        return source.subscription.java.isAssignableFrom(type.java)
+    }
+
+    /**
+     * Queues [event] as a chain: it is decided on the chain's worker, then its follow ups and after handlers run there.
+     * An event about a subject this engine does not hold is dropped.
+     */
+    fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0)
+
+    /**
+     * Queues [event] with the chain's [context] beside it, as [emit] does. A start fired into an entry merges into an
+     * equal start with an equal context still parked, except that [repeat], the count of earlier equal starts in the
+     * same fire, keeps each repeat a run of its own.
+     */
+    internal fun start(
+        event: Event,
+        context: Context,
+        repeat: Int,
+    ) {
+        val subject = subjectOf(event)
+        if (subject != null && !holding.holds(subject)) {
+            dropped.unheld(event, subject)
+            return
+        }
+        val key = if (event is TriggeredEvent<*>) Triple(event, context, repeat) else null
+        chains.start(subject, nameOf(event), key) {
+            val published = content
+            after(event, null, context, decideOn(event, null, context, published), published)
+        }
+    }
+
+    private fun <E : Event> sink(): Sink<E> =
+        object : Sink<E> {
+            override fun decide(
+                event: E,
+                origin: Origin?,
+                apply: (Outcome<E>) -> Unit,
+            ) {
+                val subject = subjectOf(event)
+                if (subject != null && !holding.holds(subject)) {
+                    dropped.unheld(event, subject)
+                    return
+                }
+                val published = content
+                val context = Context.EMPTY.with(event)
+                val decision = decideOn(event, origin, context, published)
+                apply(decision.outcome)
+                if (decision.followUps.isEmpty() && afters.none { it.accepts(decision.outcome.event) }) return
+                chains.start(subject, nameOf(event)) { after(event, origin, context, decision, published) }
+            }
+        }
+
+    private fun <E : Event> decideOn(
+        event: E,
+        origin: Origin?,
+        context: Context,
+        published: EngineContent,
+    ): Decision<E> {
+        val ranked =
+            verdicts.filter { it.accepts(event) }.flatMap { plan ->
+                @Suppress("UNCHECKED_CAST")
+                plan as VerdictHandler<Event>
+                runs(plan, Handling(event, origin, null, context, published)).map { run ->
+                    val verdict =
+                        try {
+                            plan.run(event, run.values)
+                        } catch (
+                            @Suppress("TooGenericExceptionCaught") failure: Exception,
+                        ) {
+                            log.log(Level.WARNING, "A verdict handler failed and counts as a pass.", failure)
+                            pass()
+                        }
+                    Ranked(verdict, run.priority)
+                }
+            }
+        return merge(event, ranked)
+    }
+
+    private suspend fun <E : Event> after(
+        source: E,
+        origin: Origin?,
+        context: Context,
+        decision: Decision<E>,
+        published: EngineContent,
+    ) = withContext(ChainEmitter(published)) {
+        decision.followUps.forEach { followUp ->
+            try {
+                followUp()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                log.log(Level.WARNING, "A follow up of ${source::class.simpleName} failed.", failure)
+            }
+        }
+        val event = decision.outcome.event
+        afters
+            .filter { it.accepts(event) && (decision.outcome is Outcome.Allowed || Param.Outcome in it.params) }
+            .forEach { plan ->
+                @Suppress("UNCHECKED_CAST")
+                plan as AfterHandler<Event>
+                runs(plan, Handling(event, origin, decision.outcome, context, published)).forEach { run ->
+                    try {
+                        plan.run(event, run.values)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") failure: Exception,
+                    ) {
+                        log.log(Level.WARNING, "An after handler on ${source::class.simpleName} failed.", failure)
+                    }
+                }
+            }
+    }
+
+    /**
+     * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
+     * the publication the chain started with.
+     */
+    internal inner class ChainEmitter(
+        val published: EngineContent,
+    ) : Emitter {
+        override fun emit(event: Event) = this@EventRuntime.emit(event)
+
+        /**
+         * Starts each entry of [targets] that [published] holds for [subject], with [context]; a target listed several
+         * times starts that many times.
+         */
+        fun fire(
+            targets: List<ResourceId>,
+            context: Context,
+            subject: Identity,
+        ) {
+            val repeats = HashMap<ResourceId, Int>()
+            targets.mapNotNull(published::entry).forEach { linked ->
+                val repeat = repeats.getOrDefault(linked.id, 0)
+                repeats[linked.id] = repeat + 1
+                start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat)
+            }
+        }
+    }
+
+    private class Run(
+        val values: List<Any?>,
+        val priority: Int,
+    )
+
+    /** One occurrence the handlers run for: the [event], what raised it, its outcome once decided, and the chain's state. */
+    private class Handling(
+        val event: Event,
+        val origin: Origin?,
+        val outcome: Outcome<*>?,
+        val context: Context,
+        val published: EngineContent,
+    )
+
+    /**
+     * Every run of [plan] for [event]: one per subject (the event's own, or each queried identity for an event without
+     * one), and per subject one per combination of resolved parameters.
+     */
+    private fun runs(
+        plan: HandlerPlan<*>,
+        handling: Handling,
+    ): List<Run> {
+        val subjects = subjectOf(handling.event)?.let(::listOf) ?: queried(plan, handling.event) ?: listOf(null)
+        return subjects.flatMap { runs(plan, handling, it) }
+    }
+
+    /**
+     * The identities a handler on an event without a subject runs for: the subjects this engine holds (the held set the
+     * sources read) of its first required identity parameter that no event field fills; null when it asks for none, so
+     * it runs once. A live trait it also asks for narrows each run to a subject live on this host.
+     */
+    private fun queried(
+        plan: HandlerPlan<*>,
+        event: Event,
+    ): List<Identity>? {
+        val fields = identitiesOf(event)
+        val param =
+            plan.params.filterIsInstance<Param.Identity>().firstOrNull { param ->
+                !param.optional && fields.none { param.type.isInstance(it) }
+            } ?: return null
+        return graph.read(HeldSubjects).filter { param.type.isInstance(it) }
+    }
+
+    /** The published entries [param] offers for [subject]: of the event's class or subscription when it asks for one. */
+    private fun candidates(
+        param: Param.Candidate,
+        handling: Handling,
+        subject: Identity?,
+    ): List<Candidate<*>> {
+        val about = if (param.ofEvent) handling.event::class else null
+        val subscription = if (param.ofSubscription) (handling.event as? SubscribedEvent<*>)?.subscription else null
+        return handling.published
+            .entries(param.entry, about)
+            .filter { !param.ofSubscription || it.entry == subscription }
+            .map { Candidate(it.id, it.entry, it.priority, subject, handling.context, graph.reader) }
+    }
+
+    /** Every combination of resolved parameters for [subject]: one run per candidate, none when a required one is missing. */
+    private fun runs(
+        plan: HandlerPlan<*>,
+        handling: Handling,
+        subject: Identity?,
+    ): List<Run> {
+        val options =
+            plan.params.map { param ->
+                when (param) {
+                    is Param.Candidate -> {
+                        val found = candidates(param, handling, subject)
+                        if (found.isEmpty() && param.optional) listOf(null) else found
+                    }
+
+                    else -> {
+                        val value = resolve(param, handling, subject)
+                        if (value == null && !param.optional) emptyList() else listOf(value)
+                    }
+                }
+            }
+        val combinations = options.fold(listOf(emptyList<Any?>())) { acc, values -> acc.flatMap { prefix -> values.map { prefix + it } } }
+        return combinations.map { values ->
+            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY)
+        }
+    }
+
+    private fun resolve(
+        param: Param,
+        handling: Handling,
+        subject: Identity?,
+    ): Any? =
+        when (param) {
+            is Param.Identity -> {
+                subject?.takeIf { param.type.isInstance(it) }
+                    ?: identitiesOf(handling.event).firstOrNull { param.type.isInstance(it) }
+            }
+
+            is Param.Trait -> {
+                subject?.let { liveOf(it) }?.takeIf { param.type.isInstance(it) }
+            }
+
+            is Param.Triggered -> {
+                // The entry as the publication applied now holds it: a start whose entry it no longer holds runs no
+                // handler, never one against the publication it fired in.
+                (handling.event as? TriggeredEvent<*>)?.let { fired ->
+                    handling.published.entry(fired.resource)?.let { now ->
+                        Triggered(fired.copy(entry = now.entry), handling.context, graph.reader)
+                    }
+                }
+            }
+
+            is Param.Origin -> {
+                handling.origin
+            }
+
+            is Param.Outcome -> {
+                handling.outcome
+            }
+
+            is Param.Subscription -> {
+                (handling.event as? SubscribedEvent<*>)?.subscription?.takeIf { param.type.isInstance(it) }
+            }
+
+            is Param.Candidate -> {
+                error("Candidates resolve as runs.")
+            }
+        }
+
+    private fun HandlerPlan<*>.accepts(event: Event): Boolean {
+        if (!this.event.isInstance(event)) return false
+        val subscription = subscription
+        if (subscription != null && !subscription.type.isInstance((event as? SubscribedEvent<*>)?.subscription)) return false
+        val entry = entry ?: return true
+        return event is TriggeredEvent<*> && entry.isInstance(event.entry)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun subjectOf(event: Event): Identity? =
+        when (event) {
+            is TriggeredEvent<*> -> event.identity
+            else -> (shapes[event::class] as EventShape<Event>?)?.subject(event)
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun identitiesOf(event: Event): List<Identity> = (shapes[event::class] as EventShape<Event>?)?.identities(event).orEmpty()
+
+    /** The live object of [identity] on this host; a resolver that fails counts as none, so the occurrence goes on. */
+    @Suppress("UNCHECKED_CAST")
+    private fun liveOf(identity: Identity): Any? {
+        val resolver = parts.live.firstOrNull { it.identity.isInstance(identity) } ?: return null
+        return try {
+            (resolver as LiveResolver<Identity>).live(identity)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
+            log.log(Level.WARNING, "Resolving what is live of $identity failed.", failure)
+            null
+        }
+    }
+
+    private fun nameOf(event: Event): String =
+        when (event) {
+            is TriggeredEvent<*> -> event.entry.name
+            else -> event::class.simpleName ?: "event"
+        }
+
+    private companion object {
+        /** The priority of a handler's verdict when no entry gave it: below every page. */
+        const val EXTENSION_PRIORITY = Int.MIN_VALUE
+
+        val log: Logger = Logger.getLogger(EventRuntime::class.java.name)
+    }
+}

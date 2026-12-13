@@ -1,0 +1,262 @@
+package com.typewritermc.engine.events.testing
+
+import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.DemandGrace
+import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.events.EventParts
+import com.typewritermc.engine.events.EventRuntime
+import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.PublishedEntry
+import com.typewritermc.events.AfterHandler
+import com.typewritermc.events.EnginePart
+import com.typewritermc.events.Event
+import com.typewritermc.events.EventKey
+import com.typewritermc.events.HandlerPlan
+import com.typewritermc.events.HasChat
+import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.Origin
+import com.typewritermc.events.Outcome
+import com.typewritermc.events.Param
+import com.typewritermc.events.Serving
+import com.typewritermc.events.Sink
+import com.typewritermc.events.Source
+import com.typewritermc.events.Verdict
+import com.typewritermc.events.VerdictHandler
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
+import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import com.typewritermc.types.ResourceId
+import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+
+/**
+ * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
+ * session of each protagonist in [held] (alex by default); [join] and [leave] change it, as an engine kind's sessions
+ * would. Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand
+ * that ended closes only once the test lets its grace pass with [afterGrace].
+ */
+class EventHarness(
+    vararg parts: EnginePart,
+    held: Set<Protagonist> = setOf(protagonist("alex")),
+) : AutoCloseable {
+    val chains = ChainKit()
+    private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
+
+    /** The telemetry the runtime records dropped occurrences into. */
+    val telemetry = TelemetryTestHarness.create()
+
+    /** The clock demand grace is measured on, which moves only when the test says so. */
+    private val time = TestTimeSource()
+    private val runtime =
+        EventRuntime(
+            EventParts(
+                handlers = parts.filterIsInstance<HandlerPlan<*>>(),
+                shapes = testShapes,
+                sources = parts.filterIsInstance<Source<*, *>>(),
+                live = parts.filterIsInstance<LiveResolver<*>>(),
+            ),
+            chains.chains,
+            holding,
+            telemetry.openTelemetry,
+            chains.scope,
+            DemandGrace(GRACE, time),
+        )
+
+    fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
+
+    /** Makes [content] the applied publication, such as a compiled one with stored values. */
+    fun publish(content: EngineContent) = runtime.publish(content)
+
+    /** Emits [event] as an after handler would. */
+    fun emit(event: Event) = runtime.emit(event)
+
+    /** The engine holds a session of [protagonist] from now on, as a join adds it. */
+    fun join(protagonist: Protagonist) = holding.change { it + sessionOf(protagonist) }
+
+    /** The engine no longer holds [protagonist]'s session, as a quit removes it. */
+    fun leave(protagonist: Protagonist) = holding.change { it - sessionOf(protagonist) }
+
+    /** Ends a tick and waits until every chain it started, and the chains those started, ran or parked again. */
+    suspend fun tick() {
+        chains.tickEnds()
+        chains.settled()
+    }
+
+    /** Lets the demand grace pass: every key no longer demanded since before now is closed. */
+    fun afterGrace() {
+        time += GRACE
+        runtime.expire()
+    }
+
+    override fun close() {
+        runtime.close()
+        chains.close()
+        telemetry.close()
+    }
+}
+
+/** The demand grace of a harness engine. */
+private val GRACE = 10.seconds
+
+/** The one session the harness gives [protagonist]. */
+fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
+
+/** The sessions a harness engine holds, which a test changes on its own thread as an engine kind's set changes. */
+private class TestHolding(
+    initial: Set<Session>,
+) : Holding {
+    override val engine: Engine = Engine(EngineId("harness"))
+
+    @Volatile
+    override var held: Set<Session> = initial
+        private set
+    private val observers = CopyOnWriteArrayList<() -> Unit>()
+
+    override fun observeHeld(changed: () -> Unit): AutoCloseable {
+        observers += changed
+        return AutoCloseable { observers -= changed }
+    }
+
+    fun change(by: (Set<Session>) -> Set<Session>) {
+        held = by(held)
+        observers.forEach { it() }
+    }
+}
+
+/** Published entries in memory. */
+private class TestContent(
+    private val published: List<PublishedEntry<*>>,
+) : EngineContent {
+    @Suppress("UNCHECKED_CAST")
+    override fun <E : Entry> entries(
+        type: KClass<E>,
+        about: KClass<out Event>?,
+    ): List<PublishedEntry<E>> =
+        published.filter {
+            type.isInstance(it.entry) && (about == null || it.about == about)
+        } as List<PublishedEntry<E>>
+
+    override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
+}
+
+/** [entry] as published on a page of [priority], about [about]. */
+fun <E : Entry> published(
+    entry: E,
+    about: KClass<out Event>? = null,
+    priority: Int = 0,
+): PublishedEntry<E> = PublishedEntry(ResourceId(entry.name), entry, priority, about)
+
+/** A verdict handler on [event] with [params]. */
+fun <E : Event> verdict(
+    event: KClass<E>,
+    vararg params: Param,
+    run: (E, List<Any?>) -> Verdict,
+): VerdictHandler<E> =
+    object : VerdictHandler<E> {
+        override val event = event
+        override val params = params.toList()
+
+        override fun run(
+            event: E,
+            values: List<Any?>,
+        ): Verdict = run(event, values)
+    }
+
+/** An after handler on [event] with [params]. */
+fun <E : Event> after(
+    event: KClass<E>,
+    vararg params: Param,
+    run: suspend (E, List<Any?>) -> Unit,
+): AfterHandler<E> =
+    object : AfterHandler<E> {
+        override val event = event
+        override val params = params.toList()
+
+        override suspend fun run(
+            event: E,
+            values: List<Any?>,
+        ) = run(event, values)
+    }
+
+/**
+ * A plain source the test fires by hand: [keys] are the keys it serves now, [opens] how often it was opened and
+ * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
+ */
+class TestSource<E : Event>(
+    override val event: KClass<E>,
+) : Source<E, Unit> {
+    override val subscription: KClass<Unit> = Unit::class
+    private var sink: Sink<E>? = null
+    var opens: Int = 0
+        private set
+    val open: Boolean get() = sink != null
+    val keys: MutableSet<EventKey<Unit>> = linkedSetOf()
+    val changes: MutableList<Pair<Set<EventKey<Unit>>, Set<EventKey<Unit>>>> = mutableListOf()
+
+    override fun open(sink: Sink<E>): Serving<Unit> {
+        opens++
+        this.sink = sink
+        return object : Serving<Unit> {
+            override fun changed(
+                opened: Set<EventKey<Unit>>,
+                closed: Set<EventKey<Unit>>,
+            ) {
+                changes += opened to closed
+                keys += opened
+                keys -= closed
+            }
+
+            override fun close() {
+                this@TestSource.sink = null
+                keys.clear()
+            }
+        }
+    }
+
+    fun fire(
+        event: E,
+        origin: Origin? = null,
+    ): Outcome<E>? {
+        var applied: Outcome<E>? = null
+        sink?.decide(event, origin) { applied = it }
+        return applied
+    }
+}
+
+/** A plain source of [event]: its keys are the subjects a handler could run for. */
+fun <E : Event> plainSource(event: KClass<E>): TestSource<E> = TestSource(event)
+
+/** The protagonists live on this test engine, each with a chat that keeps what it was sent. */
+class LivePlayers(
+    vararg protagonists: Protagonist,
+) : LiveResolver<Protagonist> {
+    override val identity = Protagonist::class
+    private val chats = protagonists.associateWith { TestChat() }
+
+    override fun live(identity: Protagonist): TestChat? = chats[identity]
+
+    /** The lines [protagonist] was sent, in order. */
+    fun lines(protagonist: Protagonist): List<String> = chats.getValue(protagonist).lines.toList()
+}
+
+/** A live resolver of protagonists that fails on every lookup, as an extension's broken bridge would. */
+class BrokenLive : LiveResolver<Protagonist> {
+    override val identity = Protagonist::class
+
+    override fun live(identity: Protagonist): Any = error("broken bridge")
+}
+
+/** A chat that keeps every line it was sent. */
+class TestChat : HasChat {
+    val lines: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    override fun send(message: String) {
+        lines += message
+    }
+}

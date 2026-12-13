@@ -202,6 +202,13 @@ internal interface ViewAnswers {
         work: GraphWork,
     ): Boolean
 
+    /** Where the value naming [resource] gives sits, as its hooks export it, or null when naming it gives a reference. */
+    fun exportOf(
+        view: AuthoringView,
+        resource: ResourceId,
+        work: GraphWork,
+    ): ValueLocation?
+
     companion object {
         val NONE: ViewAnswers =
             object : ViewAnswers {
@@ -231,6 +238,12 @@ internal interface ViewAnswers {
                     relation: RelationId,
                     work: GraphWork,
                 ): Boolean = throw IllegalStateException("Only a view of the realm's store can judge whether a resource sits on a cycle.")
+
+                override fun exportOf(
+                    view: AuthoringView,
+                    resource: ResourceId,
+                    work: GraphWork,
+                ): ValueLocation? = throw IllegalStateException("Only a view of the realm's store can say what a resource exports.")
             }
     }
 }
@@ -380,6 +393,12 @@ class InMemoryAuthoringViewStore(
                 relation: RelationId,
                 work: GraphWork,
             ): Boolean = reading(view, work) { it.read(OnCycle(resource, relation)) }
+
+            override fun exportOf(
+                view: AuthoringView,
+                resource: ResourceId,
+                work: GraphWork,
+            ): ValueLocation? = reading(view, work) { services.values.of(it).export(resource) }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)

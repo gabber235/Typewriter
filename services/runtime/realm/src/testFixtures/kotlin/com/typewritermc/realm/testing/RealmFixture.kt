@@ -256,6 +256,9 @@ class RealmFixture private constructor(
         return setup.handles
     }
 
+    /** Deletes what [setup] created as one author edit, as [SetupApplier.remove] does. */
+    suspend fun withoutSetup(setup: Setup<*>) = SetupApplier(FixtureSetupEditor(this)).remove(setup)
+
     /** Commits [edit] as the save attempt [submission] through the Realm's admission, as the commit route does. */
     suspend fun commit(
         edit: PreparedEdit,

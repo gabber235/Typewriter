@@ -1,0 +1,84 @@
+package com.typewritermc.engine.events
+
+import com.typewritermc.engine.events.testing.EventHarness
+import com.typewritermc.engine.events.testing.RuleCase
+import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.plainSource
+import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.cancelableSaidEntry
+import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.events.EventContext
+import com.typewritermc.events.Outcome
+import com.typewritermc.formula.Var
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+
+/** The core event entries: one starts its chain on its event, the other may also cancel it. */
+val EventEntriesTest by testSuite {
+    val alex = protagonist("alex")
+    val never = Var.Value<Boolean, EventContext<Said>>(false)
+
+    test("an event entry starts its chain only while its condition, a formula over the event, holds") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached()
+        EventHarness(
+            said,
+            Event_startHandler(),
+            reached.handler,
+        ).use { events ->
+            val greeting = Var.Computed<Boolean, EventContext<Said>>(formula("event.message == \"hello\""))
+            events.publish(
+                FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), saidEntry("reward", never)).content(),
+            )
+
+            said.fire(Said(alex, "bye"))
+            events.tick()
+            events.tick()
+            reached.names shouldBe emptyList()
+
+            said.fire(Said(alex, "hello"))
+            events.tick()
+            events.tick()
+            reached.names shouldContainExactly listOf("reward")
+        }
+    }
+
+    listOf(
+        RuleCase(
+            "a cancelable event entry denies its event while cancel holds, and starts its chain",
+            Var.Value(true),
+            true,
+            true,
+            listOf("warning"),
+        ),
+        RuleCase(
+            "a cancelable event entry allows its event while cancel does not hold, and starts its chain",
+            Var.Value(true),
+            false,
+            false,
+            listOf("warning"),
+        ),
+        RuleCase("a cancelable event entry whose condition fails neither decides nor starts its chain", never, true, false, emptyList()),
+    ).forEach { case ->
+        test(case.name) {
+            val said = plainSource(Said::class)
+            val reached = StepsReached()
+            EventHarness(said, CancelableEvent_ruleHandler(), reached.handler).use { events ->
+                val guard =
+                    cancelableSaidEntry("guard", condition = case.condition, cancel = Var.Value(case.cancel), next = listOf("warning"))
+                events.publish(FormulaPublication(guard, saidEntry("warning", never)).content())
+
+                val outcome = said.fire(Said(alex, "hello"))
+                events.tick()
+                events.tick()
+
+                (outcome is Outcome.Denied<*>) shouldBe case.denied
+                reached.names shouldContainExactly case.steps
+            }
+        }
+    }
+}

@@ -32,11 +32,12 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 
 /**
- * What a test Realm loads: the core typewriter artifact, the extension [artifacts], and test only [declarations],
- * [operations], [configurations] and [dynamics] added with the core artifact's origin before assembly, as an
- * extension's own registrations are.
+ * What a test Realm loads: the [realm] artifacts it loads itself, the extension [artifacts], and test only
+ * [declarations], [operations], [configurations] and [dynamics] added with the first loaded declaration's origin before
+ * assembly, as an extension's own registrations are.
  */
 data class RealmCatalog(
+    val realm: List<GeneratedProviderArtifact> = listOf(typewriterApi),
     val artifacts: List<GeneratedProviderArtifact> = emptyList(),
     val declarations: (CatalogContributions) -> List<OwnedTypeDeclaration> = { emptyList() },
     val operations: (ProviderOrigin) -> List<OperationDeclaration> = { emptyList() },
@@ -52,7 +53,7 @@ data class RealmCatalog(
     fun incarnation(generation: String): RealmCatalogIncarnation {
         val deployment =
             GeneratedProviderLoader().load(
-                listOf(GeneratedProviderArtifact(ArtifactId("typewriter"), Book::class.codeSource())) + artifacts,
+                realm + artifacts,
                 DeploymentFacts(),
                 DiscoveryDomains.Realm,
                 runtimeServices = mapOf(PresentationRuntime::class.java to DefaultPresentationRuntime()),
@@ -80,6 +81,9 @@ data class RealmCatalog(
     }
 
     companion object {
+        /** The typewriter API artifact, which declares the core types. */
+        val typewriterApi = GeneratedProviderArtifact(ArtifactId("typewriter"), Book::class.codeSource())
+
         /** The engine core artifact, which declares the core pages. */
         val engineCore = GeneratedProviderArtifact(ArtifactId("engine-core"), StaticPage::class.codeSource())
 

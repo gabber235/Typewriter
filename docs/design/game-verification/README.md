@@ -65,7 +65,34 @@ requirement("GROUP-1", "a line sent to the members of a group reaches each membe
    `WindowMissed` after its wall clock timeout, naming each missed check and what the player last saw.
 
 `player.quit()` leaves Paper the way a person quits; `player.rejoin()` joins the same Paper again,
-unwiped. A window or input of an away player is refused.
+unwiped. A window or input of an away player is refused. Paper sends an away player no marker, so a
+rejoin anchors the rejoining player at the last record its client sent before it.
+
+Nothing the harness waits for is unbounded. Each answer a step waits for (an anchor, a probe, an
+input, a quit, a rejoin) comes within 60 s, or the attempt fails with `StepUnanswered` naming the step
+and what it waited for. An attempt's lease comes within 10 minutes, or the session fails as the pool
+hanging. The author's Realm requests carry their contract's timeout.
+
+A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
+content("key") { pages.sequencePage("join") { ... } })`. Each attempt writes its own copy into the
+stack's Realm, as a book with a key and title no other attempt uses (a book needs a title to publish;
+`StackContentTest` proves the attempt book alone blocks nothing), as an author over the Realm's routes,
+and starts its body once
+the game Paper's engine applied the publication that carries it; it deletes the copy once the body ends,
+and waits the same way for the publication of that removal. Content stays narrow (`GAME-E2` cancels only
+hay) so a copy a failed removal leaves live touches no other requirement.
+
+The engine reports what it applied to no one yet (engine reports arrive as `ContentDelivery`, see
+[panel-engine-communication.md](../panel-engine-communication.md) question 10a), so the game stack
+deploys a test only extension, the game bridge (`services/testing/game-bridge`). Its engine part follows
+the engine's local `EngineContentDeliveryHealth` and appends the id of each publication the engine
+applied (`Active`) to the file `TYPEWRITER_APPLIED_PUBLICATIONS_FILE` names, which the game Paper sets to
+`$STACK_GAME_ENGINE/applied-publications`; a failure or a wait appends nothing. The author reads the
+`current` review's `selected` publication and waits until that id is a line of the file; an `empty`
+review selects none and waits for nothing. Only the game stack's Realm host deploys the bridge
+(`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs it, and
+the playtest plugin and pool stay free of Typewriter code. Once engines report `ContentDelivery` (layer 8), the
+author reads it and the bridge is deleted.
 
 ## Perception and windows
 
@@ -126,7 +153,9 @@ entity hurt (`ENTITY-1`), a block broken (`BREAK-1`), an inventory click (`INV-1
 (`HOTBAR-1`), the sneak key (`MOVE-1`), input right after a far teleport (`PROBE-2`), a quit seen by
 another player (`QUIT-1`), a wipe between attempts (`WIPE-INVENTORY`, `TOAST-1`), a requirement from a
 second module (`SIBLING-1`), and `GAME-1`, a player on the Paper running Typewriter against the stack
-who breaks a block and sees it go.
+who breaks a block and sees it go. Event entries keep three: a join trigger's linked message with a
+computed formula (`GAME-E1`), a cancelled block break that stays and shows its message (`GAME-E2`),
+and a chat event entry whose condition reads the line (`GAME-E4`).
 
 ## What moved down the ladder
 
@@ -136,6 +165,9 @@ who breaks a block and sees it go.
 - **Client loss and quit.** How the pool treats a client that leaves without a quit, a quit that
   races the end of its attempt and a rejoin seen leaving moved to the pool's `AwayTest`; the
   framework's refusals of an away player to its own `AwayTest`.
+- **Event timing.** That chains start at the tick end and a trigger loop runs one hop per tick
+  (formerly `GAME-H1` and the loop safety check) are `ChainsTest` and `EventRuntimeTest`; the
+  check that the engine called its handlers in order (`C1`) proved no player outcome and went.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
 
 ## Obligations on Typewriter

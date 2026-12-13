@@ -90,6 +90,7 @@ fun admissionFacts(
                                 DataValue.StringValueWrapper("value"),
                             ) as DataValue.NamedWrapper
                         ).value,
+                    export = null,
                 ),
             ),
         edges = emptyList(),

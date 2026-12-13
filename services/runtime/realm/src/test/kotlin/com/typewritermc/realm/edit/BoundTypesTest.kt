@@ -448,7 +448,7 @@ val BoundTypesTest by testSuite {
         withSetup(staticPage, catalog = routeFixtureCatalog) {
             val (board, _, holder) = commitScoredRow(7)
 
-            val published = publishToEngine()
+            val published = publishToEngine().resources
 
             published.keys shouldContain board
             published

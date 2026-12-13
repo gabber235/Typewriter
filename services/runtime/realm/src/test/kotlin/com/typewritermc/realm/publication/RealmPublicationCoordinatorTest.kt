@@ -1,5 +1,6 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.authoring.links
 import com.typewritermc.engine.CompilationResult
 import com.typewritermc.engine.ContentDigest
 import com.typewritermc.realm.authoring.AuthoringViewDelta
@@ -12,9 +13,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.checking.FindingStatus
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
@@ -31,9 +35,42 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.InputToken
 import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.kernel.v1.resource_id.ResourceId
+import java.lang.management.ManagementFactory
+import kotlin.concurrent.thread
 
 val RealmPublicationCoordinatorTest by testSuite {
+    test("reading the served view while refreshes judge findings on saved content never leaves either waiting on the other") {
+        val fixture = PublicationFixture()
+        // Judging a link witness reads the saved view's graph, which a refresh does while it holds its own state.
+        val links =
+            EditExpectation.links(
+                PUBLICATION_PAGE_ID,
+                RelationId(value = "ownership"),
+                TraversalDirection.FORWARD,
+                emptyList<LinkProjection>(),
+            )
+        fixture.findings = listOf(fixture.findingSet(rule = 0, listOf(links), FindingStatus.CURRENT))
+
+        val refreshing =
+            thread(isDaemon = true) {
+                runBlocking {
+                    repeat(100) { round ->
+                        fixture.update("Saved content $round")
+                        fixture.publisher.refresh()
+                    }
+                }
+            }
+        val serving = thread(isDaemon = true) { while (refreshing.isAlive) fixture.publisher.served() }
+        refreshing.join(30_000)
+        serving.join(1_000)
+
+        ManagementFactory.getThreadMXBean().findDeadlockedThreads() shouldBe null
+        refreshing.isAlive shouldBe false
+        fixture.close()
+    }
+
     test("an outdated finding stays outdated while checking even when its authored witnesses still match") {
         val fixture = PublicationFixture()
         try {

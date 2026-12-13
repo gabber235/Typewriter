@@ -78,21 +78,42 @@ dependencies {
     imprintPlatformApi(project(":typewriter-api"))
     loaderPlugin(project(":loader-distribution"))
     "gameTestImplementation"(project(":playtest"))
+    // The content a game requirement owns in the stack's Realm.
+    "gameTestImplementation"(testFixtures(project))
+    // The event requirements write entries and events of the basic extension: its JAR, since its classes live in its
+    // source parts rather than in main, and formulas bound to the definitions they read.
+    "gameTestImplementation"(project(":basic-extension")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
+    "gameTestImplementation"(testFixtures(project(":realm")))
     // The Paper fakes the unit tests hand the engine's listeners.
     testFixturesApi(libs.paper.api)
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
+    // The stack author writes and publishes a requirement's content over the Realm's routes, planning its setups with
+    // the Realm's own planner over the artifacts the stack's Realm host committed.
+    testFixturesApi(project(":playtest"))
+    testFixturesImplementation(testFixtures(project(":realm")))
+    testFixturesImplementation(project(":loader-core"))
+    testFixturesImplementation("com.typewritermc:imprint-archive")
+    testFixturesImplementation(project(":messaging"))
+    testFixturesImplementation(project(":protocol-transport"))
+    testFixturesImplementation(project(":telemetry"))
+    // The unit tests check what an attempt writes on a Realm without the network.
+    testImplementation(testFixtures(project(":realm")))
 }
 
 // The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
 // suite in, which publishes these values in the suite's environment. The loader writes its
 // registration token where the stack's engine binder waits for it. The binder binds the loader as the
 // Paper engine of the stack's Realm and marks it active once the backend reports that engine active,
-// which the operator's topology shows too; no player joins before.
+// which the operator's topology shows too; no player joins before. The game bridge, which only the game
+// stack deploys, appends each publication the engine applied where the game requirements wait for theirs.
 gamePaper {
     pluginJars.from(loaderPlugin)
     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
     environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINE")}/registration-token")
+    environment.put("TYPEWRITER_APPLIED_PUBLICATIONS_FILE", "${fromRun("STACK_GAME_ENGINE")}/applied-publications")
     awaits.put("the backend to report Typewriter's engine on this Paper active", "${fromRun("STACK_GAME_ENGINE")}/active")
 }
 
