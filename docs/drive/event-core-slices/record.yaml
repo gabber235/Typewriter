@@ -82,8 +82,14 @@ slices:
       missing text contains formula, PAGE-1 typing into the old message field, and a harness rejoin that waited for
       an anchor of the away player forever; each step that waits on the game now fails after 60 s naming the step.
   - id: live-content
-    what: republish without restart, interval and random actions, book conditions, engine formulas; E3, E5
+    what: republish without restart, interval and random actions, book conditions; E3, E5
+    tests: [EventEntriesTest republish, BookConditionTest, TickScheduleTest, IntervalEventEntryTest, random and
+      simple action tests, SetupApplierTest change, ContentTest, StackContentTest, GAME-E3, GAME-E5]
     status: building
+    evidence: [commits a0274a6511 to cfb5562920, services quality and gameTest compile green; game checks unrun locally]
+    taught: >
+      Engine formulas already landed with events run. GAME-F1 drops: every first window and the applied publication
+      wait prove it. The new chain tests exposed an InFlightWork.items race on a concurrent end, fixed at the root.
   - id: sessions
     what: presence rows, claim at join, the three session events, natskt watchEvents
     status: todo
@@ -91,4 +97,4 @@ slices:
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: build the live content slice on feat/live-content.
+next: open the slice 4 PR, let CI prove E3 and E5, and ask the user to merge and to accept its record changes.
