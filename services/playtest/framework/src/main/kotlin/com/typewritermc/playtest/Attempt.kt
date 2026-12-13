@@ -8,12 +8,14 @@ import build.skir.reflection.TypeDescriptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import skirout.harness.v1.test_run.Step
 import skirout.harness.v1.wire.InputStep
 import skirout.harness.v1.wire.Perception
@@ -148,11 +150,47 @@ internal class Attempt(
      */
     fun observed(failure: AssertionError): AssertionError = failure.also { proved = true }
 
-    /** Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. */
-    suspend fun outcome(body: suspend RequirementScope.() -> Unit): Throwable? =
+    /** The first content this attempt could not remove, which every later attempt would run on top of; null when none. */
+    var leftLive: ContentLeftLive? = null
+        private set
+
+    /**
+     * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
+     * [content] is written for the players before the body, in order, and removed once the body ended, however it
+     * ended, the last written first, so the players go back to the pool without it. A write that fails fails the
+     * attempt with its cause before the body runs. The body's own failure comes first; a failed removal fails an attempt
+     * that passed, and [leftLive] holds it.
+     */
+    suspend fun outcome(
+        content: List<AttemptContent> = emptyList(),
+        body: suspend RequirementScope.() -> Unit,
+    ): Throwable? {
+        val written = mutableListOf<Pair<String, WrittenContent>>()
+        val failure =
+            caught {
+                for (each in content) {
+                    written += each.key to step("write content ${each.key}") { each.write(players) }
+                }
+                RequirementScope(this).body()
+                bodyEnded(proved)
+            }
+        // A cancelled body still removes its content, so no later attempt runs on top of it.
+        val removals =
+            withContext(NonCancellable) {
+                written.asReversed().mapNotNull { (key, each) ->
+                    caught { step("remove content $key") { each.remove() }.let { null } }?.let { ContentLeftLive(key, it) }
+                }
+            }
+        leftLive = removals.firstOrNull()
+        val first = failure ?: removals.firstOrNull() ?: return null
+        (removals - first).forEach(first::addSuppressed)
+        return first
+    }
+
+    /** What [block] returned as its failure, or what it threw. */
+    private suspend fun caught(block: suspend () -> Throwable?): Throwable? =
         try {
-            RequirementScope(this).body()
-            bodyEnded(proved)
+            block()
         } catch (cancelled: CancellationException) {
             cancelled
         } catch (

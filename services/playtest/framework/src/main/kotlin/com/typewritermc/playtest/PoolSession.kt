@@ -77,6 +77,11 @@ internal class PoolSession private constructor(
     @Volatile
     private var broken: GameUnavailable? = null
 
+    // Set once an attempt could not remove its content: no later attempt is submitted, as it would run on top of it.
+    // The attempts already running go on, so they end as usual.
+    @Volatile
+    private var leftLive: GameUnavailable? = null
+
     /**
      * A submission waiting for its lease. The reader thread starts its [Attempt] as the lease arrives,
      * so the records that follow the lease find it.
@@ -94,7 +99,7 @@ internal class PoolSession private constructor(
 
     /**
      * One attempt of a requirement to run, reported as case [testId] of [requirement]: [bodies] in order
-     * on the [players] it claims.
+     * on the [players] it claims, each with [content] written for those players around it.
      */
     class Planned(
         val testId: String,
@@ -102,6 +107,7 @@ internal class PoolSession private constructor(
         val demonstrates: Demonstrates,
         val players: PlayerClaim,
         val bodies: List<suspend RequirementScope.() -> Unit>,
+        val content: List<AttemptContent> = emptyList(),
     )
 
     /** The case [testId] made its last attempt: the pool notes in its entry what this session concluded of it. */
@@ -114,8 +120,10 @@ internal class PoolSession private constructor(
      * Runs one attempt of a requirement: waits for its lease and runs its bodies in order, then reports
      * the outcome. Before each body after the first, the pool releases and claims the same players
      * again, as the next attempt would get them: wiped and in a new region. Returns why it failed, or null.
+     * Once an attempt of this session left content live, every later one fails with that, unsubmitted.
      */
     suspend fun attempt(planned: Planned): Throwable? {
+        leftLive?.let { return it }
         val submission = SubmissionId(submissions.incrementAndGet())
         val code = RequirementCode.of(planned.bodies.first())
         var attempt =
@@ -144,8 +152,9 @@ internal class PoolSession private constructor(
                 attempt.players.forEach { attempts.remove(it.name) }
                 attempt = lease(submission, code) { send(Message.createReclaim(submission = submission.value)) }
             }
-            failure = runBody(attempt, body)
+            failure = runBody(attempt, planned.content, body)
             steps += attempt.steps
+            attempt.leftLive?.let { left -> failure = leftLive(left, failure) }
             if (failure != null) break
         }
         attempt.players.forEach { attempts.remove(it.name) }
@@ -164,18 +173,32 @@ internal class PoolSession private constructor(
     }
 
     /**
-     * Runs [body] on [attempt]; returns why it failed: by a lost client the body never met first, else by
-     * the body's own failure, or null.
+     * Runs [body] on [attempt] with [content] written around it; returns why it failed: by a lost client
+     * the body never met first, else by the body's own failure, or null.
      */
     private suspend fun runBody(
         attempt: Attempt,
+        content: List<AttemptContent>,
         body: suspend RequirementScope.() -> Unit,
     ): Throwable? {
-        val failure = attempt.outcome(body)
+        val failure = attempt.outcome(content, body)
         val untaken = attempt.untakenFailures().firstOrNull() ?: return failure?.let(attempt::located)
         failure?.let(untaken::addSuppressed)
         return attempt.located(untaken)
     }
+
+    /**
+     * Content [left] is still live: the attempt that wrote it, which ended with [failure], fails with what this returns
+     * instead, and so does every attempt the session would submit after it, without the pool hearing of them.
+     */
+    private fun leftLive(
+        left: ContentLeftLive,
+        failure: Throwable?,
+    ): GameUnavailable =
+        GameUnavailable("${left.message}; no later attempt of this session runs, as each would run on top of it", left).also {
+            if (failure != null && failure !== left) it.addSuppressed(failure)
+            leftLive = leftLive ?: it
+        }
 
     /** Waits for the lease of [submission] that [ask] asks the pool for. */
     private suspend fun lease(

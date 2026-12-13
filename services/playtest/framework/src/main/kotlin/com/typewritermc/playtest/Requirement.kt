@@ -39,7 +39,9 @@ private var currentSession: Result<PoolSession>? = null
  * test JVM once the pool has the [players] it claims free, each wiped and standing in a region of the world that is
  * the attempt's own. A failed attempt goes to the end of the pool's queue and runs again on warm
  * clients, up to 4 attempts in total; a pass after a failure is flaky and fails the test like a
- * failure. [demonstrates] says what the case shows, in the run file.
+ * failure. [demonstrates] says what the case shows, in the run file. Each of [content] is written for the
+ * attempt's players before the body and removed once the body ended, however it ended; an attempt that
+ * cannot remove its content fails, and so does every attempt after it in this test JVM, without running.
  */
 @TestRegistering
 fun TestSuiteScope.requirement(
@@ -47,11 +49,12 @@ fun TestSuiteScope.requirement(
     sentence: String,
     players: PlayerClaim = Players.count(1),
     demonstrates: Demonstrates = Demonstrates.HAPPY_PATH,
+    content: List<AttemptContent> = emptyList(),
     body: suspend RequirementScope.() -> Unit,
-) = attempts(id, sentence, players, demonstrates, listOf(body))
+) = attempts(id, sentence, players, demonstrates, listOf(body), content)
 
 /**
- * Registers one requirement whose attempt runs [bodies] in order; before each body after the first the
+ * Registers one requirement whose attempt runs [bodies] in order, each with [content] written around it; before each body after the first the
  * pool releases and claims the same players again, as the next attempt would get them. Only the
  * framework's own test kit runs more than one body, to prove the wipe.
  */
@@ -62,6 +65,7 @@ internal fun TestSuiteScope.attempts(
     players: PlayerClaim,
     demonstrates: Demonstrates,
     bodies: List<suspend RequirementScope.() -> Unit>,
+    content: List<AttemptContent> = emptyList(),
 ) {
     (players as? PlayerClaim.CountWrapper)?.let {
         require(
@@ -69,7 +73,7 @@ internal fun TestSuiteScope.attempts(
         ) { "$id claims ${it.value} players; a requirement claims at least 1" }
     }
     register(id, sentence, RequirementCode.of(bodies.first())) { session ->
-        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, players, bodies))
+        session.attempt(PoolSession.Planned("$id $sentence", id, demonstrates, players, bodies, content))
     }
 }
 
