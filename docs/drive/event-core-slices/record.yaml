@@ -49,6 +49,12 @@ decided:
       Accepted: a session subject's book condition is asked about its protagonist; a missing book or failing condition
       applies to nobody; each game attempt's book applies only to its players, through an audience book.
     why: the user accepted the three record changes beyond 597, 2026-12-13
+  - id: sessions-record
+    what: >
+      Accepted: follow demand from a CouldRun graph query; a chain a session event starts runs where it was seen;
+      the earlier of two first sessions joins, the session id breaks a tie; follows report Opened and Closed; the
+      keeper's known map becomes byKey.
+    why: the user accepted the five record changes beyond 597, 2026-12-13
   - id: no-tick-holding
     what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
 
@@ -99,13 +105,13 @@ slices:
     what: presence rows, claim at join, the three session events, natskt watchEvents
     tests: [SessionEventsTest SESSIONEV-1 to 8, PresenceTest PRESENCE-1 to 5, EventEntriesTest leave chain, LeasesTest,
       NATS watch tests, SessionKeeperTest]
-    status: building
-    evidence: [commits 8134983ed4 and b9a8be45ba, services protocol backend panel components quality green]
+    status: done
+    evidence: [PR 606 merged as 7a241b164a, all 12 checks green on 629ea1e]
     taught: >
       No game check: every rule is proven at the engine and messaging layers. Follow demand comes from a CouldRun graph
       query instead of following every held player; a chain a session event starts runs where it was seen.
   - id: plugin-integrations
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
-    status: todo
+    status: building
 
-next: open the slice 5 PR, ask the user to merge and to accept its record changes; then plugin integrations.
+next: map 597's plugin integrations code onto features/v1, brief the build, then open the slice 6 PR.
