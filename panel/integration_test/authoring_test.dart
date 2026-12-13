@@ -61,7 +61,9 @@ void main() {
       await panel.press("New Element");
       await panel.press("Simple Message Action Entry");
       await panel.submit("name", "Greeting $run");
-      await panel.submit("message", "Welcome");
+      // The message is a Var: the inspector edits its plain value in the
+      // field "value" under "message".
+      await panel.submit("value", "Welcome");
       await panel.submit("X coordinate", "2");
       await panel.restart();
       await panel.open("Acme", "Realm");
