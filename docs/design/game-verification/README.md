@@ -70,10 +70,21 @@ unwiped. A window or input of an away player is refused.
 A requirement that needs Typewriter content declares it with `content = listOf(content("key") { copy ->
 library { books.book(copy.book) { ... } } })`. Each attempt writes its own copy into the stack's Realm,
 under a book key no other attempt uses, as an author over the Realm's routes, and starts its body once
-the Realm's selected publication carries it; it deletes the copy once the body ends. The engine reports
-no signal yet for when it applied that publication, so a body can start before the engine runs the copy,
-and a stimulus at its start can meet the content of before; content stays narrow (`GAME-E2` cancels only
-hay) so a copy still live on the engine after its removal touches no other requirement.
+the game Paper's engine applied the publication that carries it; it deletes the copy once the body ends,
+and waits the same way for the publication of that removal. Content stays narrow (`GAME-E2` cancels only
+hay) so a copy a failed removal leaves live touches no other requirement.
+
+The engine reports what it applied to no one yet (engine reports arrive as `ContentDelivery`, see
+[panel-engine-communication.md](../panel-engine-communication.md) question 10a), so the game stack
+deploys a test only extension, the game bridge (`services/testing/game-bridge`). Its engine part follows
+the engine's local `EngineContentDeliveryHealth` and appends the id of each publication the engine
+applied (`Active`) to the file `TYPEWRITER_APPLIED_PUBLICATIONS_FILE` names, which the game Paper sets to
+`$STACK_GAME_ENGINE/applied-publications`; a failure or a wait appends nothing. The author reads the
+`current` review's `selected` publication and waits until that id is a line of the file; an `empty`
+review selects none and waits for nothing. Only the game stack's Realm host deploys the bridge
+(`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs it, and
+the playtest plugin and pool stay free of Typewriter code. Once engines report `ContentDelivery` (layer 8), the
+author reads it and the bridge is deleted.
 
 ## Perception and windows
 

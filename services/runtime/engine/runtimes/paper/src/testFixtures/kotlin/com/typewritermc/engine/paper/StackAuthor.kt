@@ -19,9 +19,14 @@ import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
+import skirout.editor.v1.type_catalog.PublicationId
+import java.nio.file.Path
+import kotlin.io.path.exists
+import kotlin.io.path.readLines
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -40,10 +45,13 @@ internal class StackAuthor private constructor(
     /** Edits run one at a time: the editor keeps one activated catalog, which a change of generation replaces. */
     private val editing = Mutex()
 
-    /** Saves [setup] in the stack's Realm as one author edit, and returns once the Realm's selected publication carries it. */
+    /** Where the game bridge appends each publication the game Paper's engine applied, one id per line. */
+    private val appliedPublications: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "applied-publications")
+
+    /** Saves [setup] in the stack's Realm as one author edit, and returns once the game Paper's engine applied it. */
     suspend fun write(setup: Setup<*>) = published { SetupApplier(editor).apply(setup) }
 
-    /** Deletes what [setup] created as one author edit, and returns once the Realm's selected publication carries it. */
+    /** Deletes what [setup] created as one author edit, and returns once the game Paper's engine applied the removal. */
     suspend fun remove(setup: Setup<*>) = published { SetupApplier(editor).remove(setup) }
 
     /**
@@ -55,13 +63,27 @@ internal class StackAuthor private constructor(
      * so another author's publication may carry this edit first, and an edit that changes no runtime content leaves the
      * selected publication as it was: the Realm's review decides, never this author's publish reply.
      *
-     * This is where content counts as live for the game requirements. It does not wait for the Paper's engine to apply
-     * the selected publication, since the engine reports nothing about what it applied yet; once it does, the wait for
-     * that signal belongs here, and the framework's write and removal need no change.
+     * This is where content counts as live for the game requirements: once the review is current, it waits until the game
+     * Paper's engine applied the selected publication, which the game bridge reports in [appliedPublications]. An empty
+     * review selects no publication, so there is nothing for the engine to apply.
      */
     private suspend fun published(edit: suspend () -> Unit) {
         editing.withLock { edit() }
         val started = TimeSource.Monotonic.markNow()
+        val selected = selected(started) ?: return
+        while (started.elapsedNow() < PUBLISH_LIMIT) {
+            if (applied(selected)) return
+            delay(POLL)
+        }
+        error("after $PUBLISH_LIMIT the game Paper's engine has not applied publication ${selected.value}")
+    }
+
+    /** Whether the game Paper's engine applied [publication]; the bridge only ever appends, so a later one hides none. */
+    private fun applied(publication: PublicationId): Boolean =
+        appliedPublications.exists() && publication.value in appliedPublications.readLines()
+
+    /** Publishes until the Realm's review settles, and returns the publication it selected, or null when it selects none. */
+    private suspend fun selected(started: TimeMark): PublicationId? {
         var last: PublicationView? = null
         while (started.elapsedNow() < PUBLISH_LIMIT) {
             // While the Realm checks, compiles or releases, the review is not settled, so the author reads it again
@@ -73,8 +95,12 @@ internal class StackAuthor private constructor(
             }
             last = view
             when (val status = view.status) {
-                is PublicationStatus.CurrentWrapper, is PublicationStatus.EmptyWrapper -> {
-                    return
+                is PublicationStatus.CurrentWrapper -> {
+                    return status.value.selected
+                }
+
+                is PublicationStatus.EmptyWrapper -> {
+                    return null
                 }
 
                 is PublicationStatus.ReadyWrapper -> {
@@ -139,7 +165,7 @@ internal class StackAuthor private constructor(
                 stackRealmArtifacts(),
             )
 
-        /** How long publishing may take before it fails, the Realm checking and compiling meanwhile. */
+        /** How long publishing and the engine applying it may take before it fails, the Realm checking and compiling meanwhile. */
         private val PUBLISH_LIMIT: Duration = 2.minutes
 
         /** How long publishing waits before it reads the review again. */
