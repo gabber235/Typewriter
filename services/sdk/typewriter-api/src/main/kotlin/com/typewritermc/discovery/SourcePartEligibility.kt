@@ -59,7 +59,7 @@ object SourcePartEligibilityResolver {
         }
         val ownEligibility =
             when (sourcePart) {
-                CommonExtensionSourcePart -> {
+                is CommonExtensionSourcePart -> {
                     Eligibility.Eligible
                 }
 
