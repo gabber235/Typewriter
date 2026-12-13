@@ -282,19 +282,22 @@ private fun DeploymentSnapshot.eligibilityByPlacement(
 
 /**
  * Which entry types the engines of the Realm run in this deployment: the panel engine on the Realm's host and every
- * primary engine host of [selection], each judged with the plugins it reports. An entry type runs nowhere when every
+ * primary engine host of [selection] among [members], the hosts that run it, each judged with the plugins it reports. An entry type runs nowhere when every
  * source part whose handlers run it, as the extension manifests declare, runs on no engine; it then names every distinct
- * thing those parts need. An engine of the wrong kind is no reason while one of the part's kind exists, and without one
- * the part needs that kind once. An entry type no part handles is pure data and is not named.
+ * thing those parts need. An engine that fails a part's engine or capability requirement is no reason while another
+ * meets it, and without one the part needs that engine once. An entry type no part handles is pure data and is not
+ * named.
  */
 fun DeploymentSnapshot.engineCoverage(
     selection: RealmDeploymentSelection,
+    members: Set<ServiceId>,
     manifests: Map<ArtifactId, ImprintManifest>,
 ): EngineCoverage {
     val selected = content.extensions.mapTo(hashSetOf()) { it.coordinate.id }
     val onEngines =
         selection
             .selectedServices()
+            .filter { it in members }
             .flatMap { service ->
                 eligibilityByPlacement(
                     projectedRuntimes(selection, service),
@@ -321,15 +324,20 @@ fun DeploymentSnapshot.engineCoverage(
 
 /**
  * What one part needs from its eligibility on each engine of the Realm, or null when some engine runs it or no engine
- * judged it, so nothing is known.
+ * judged it, so nothing is known. While some engine meets the part's engine or capability requirement, the engines
+ * that do not are no reason.
  */
 private fun List<Eligibility>.needs(): List<String>? {
     if (isEmpty() || any { it is Eligibility.Eligible }) return null
     val perEngine = map { (it as Eligibility.Ineligible).reasons }
-    val ofItsKind = perEngine.any { reasons -> reasons.none { it is IneligibleReason.EngineMismatch } }
-    return perEngine
+    val fitting = perEngine.filter { reasons -> reasons.none(IneligibleReason::judgesEngine) }
+    return fitting
+        .ifEmpty { perEngine }
         .flatten()
-        .filterNot { ofItsKind && it is IneligibleReason.EngineMismatch }
         .map(IneligibleReason::need)
         .distinct()
 }
+
+/** Whether this reason is about the engine itself rather than what the host or the deployment gives it. */
+private val IneligibleReason.judgesEngine: Boolean
+    get() = this is IneligibleReason.EngineMismatch || this is IneligibleReason.MissingCapabilities

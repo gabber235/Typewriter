@@ -4,6 +4,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.EngineManifest
+import com.typewritermc.imprint.ResolvedArtifact
 import com.typewritermc.imprint.VersionConstraint
 import com.typewritermc.loader.artifact.ArtifactCoordinate
 import com.typewritermc.loader.artifact.DeploymentArtifact
@@ -22,15 +23,18 @@ fun deploymentArtifact(
     return DeploymentArtifact(ArtifactCoordinate(ArtifactId(id), FIXTURE_VERSION), kind, ArtifactDigest.sha256(bytes), bytes.size.toLong())
 }
 
-/** The manifest of an engine [artifact] with no capabilities, components or contributions. */
-fun engineManifest(artifact: DeploymentArtifact): EngineManifest =
+/** The manifest of an engine [artifact] that resolves [capabilities], with no components or contributions. */
+fun engineManifest(
+    artifact: DeploymentArtifact,
+    capabilities: List<ArtifactId> = emptyList(),
+): EngineManifest =
     EngineManifest(
         id = artifact.coordinate.id,
         version = artifact.coordinate.version,
         hostApi = VersionConstraint("^1"),
         runtimeEntrypointClass = "fixture.Runtime",
         directCapabilities = emptyList(),
-        resolvedCapabilities = emptyList(),
+        resolvedCapabilities = capabilities.map { ResolvedArtifact(it, FIXTURE_VERSION, ArtifactKind.CAPABILITY) },
         bundledComponents = emptyList(),
         contributions = emptyList(),
     )

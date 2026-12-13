@@ -83,6 +83,26 @@ val RealmRolloutTest by testSuite {
         }
     }
 
+    test("an engine host whose host API cannot run the deployment runs no entry type for the Realm") {
+        runTest {
+            val fixture = RealmRolloutFixture(this, extensions = listOf(vaultIntegration))
+            fixture.host("realm-service", realmAndPanel)
+            val withVault = fixture.host("with-vault", engine).apply { plugins = vault }
+            fixture.start()
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            withVault.hostApi = "2.0.0"
+            withVault.restart()
+
+            fixture
+                .until(1.minutes) {
+                    fixture.coverage.value.unrun.isNotEmpty()
+                }.shouldNotBeNull()
+            fixture.coverage.value.unrun shouldBe
+                mapOf(EntryTypeId(giveMoney) to listOf("needs a typewritermc:paper engine", "needs the Vault plugin"))
+        }
+    }
+
     test("a combined host is staged and committed once, as one participant") {
         runTest {
             val fixture = RealmRolloutFixture(this)

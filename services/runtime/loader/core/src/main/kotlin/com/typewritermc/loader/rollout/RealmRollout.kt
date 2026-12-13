@@ -186,8 +186,8 @@ class RealmRollout(
         val selection = presences.deploymentSelectionOrNull()
         val target = selection?.let { targetFor(it) }
         if (selection == null || target == null) return forgetAll()
-        cover(target, selection)
         val eligible = admit(presences, selection, target)
+        cover(target, selection, eligible)
         val statuses = messenger.statuses(QueryParticipantStatusRequest(attempt = target.attempt), eligible, timings.request)
         members.forEach { (host, member) -> member.observe(statuses[host]?.takeIf { host in eligible }) }
         val settled =
@@ -239,16 +239,18 @@ class RealmRollout(
     }
 
     /**
-     * Reports which entry types the present members run in [target]: the hosts of [selection], each with the plugins it
-     * reports. Without the target's manifests the last coverage stands, since nothing newer is known.
+     * Reports which entry types the present members run in [target]: the [eligible] hosts of [selection], each with the
+     * plugins it reports. A host the target leaves out runs none of it. Without the target's manifests the last coverage
+     * stands, since nothing newer is known.
      */
     private fun cover(
         target: RealmTarget,
         selection: RealmDeploymentSelection,
+        eligible: Set<ServiceId>,
     ) {
         val deployment = target.deployment ?: return
         val manifests = deployment.manifests ?: return
-        coverage.value = deployment.snapshot.engineCoverage(selection, manifests)
+        coverage.value = deployment.snapshot.engineCoverage(selection, eligible, manifests)
     }
 
     /** Commits or reverts [candidate] when its members decide it, and reports whether it did. */
@@ -400,7 +402,8 @@ class RealmRollout(
                 ErrorSlug.of("artifact-rollout-host-unprojectable"),
                 IllegalStateException(
                     "Host ${host.value} has no projection of deployment ${target.generation.value} recorded for host API " +
-                        "${basis.hostApi.value} and roles ${basis.roles.sorted()}, and the deployment can no longer be projected " +
+                        "${basis.hostApi.value}, roles ${basis.roles.sorted()} and plugins " +
+                        "${basis.plugins.sortedBy { it.name }.map { "${it.name} ${it.version}" }}, and the deployment can no longer be projected " +
                         "because one of its artifacts is no longer accepted.",
                 ),
             )

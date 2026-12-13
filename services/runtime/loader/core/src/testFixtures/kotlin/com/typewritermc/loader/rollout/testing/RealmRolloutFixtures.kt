@@ -3,6 +3,7 @@ package com.typewritermc.loader.rollout.testing
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.ArtifactRequirement
+import com.typewritermc.imprint.CapabilityExtensionSourcePart
 import com.typewritermc.imprint.CommonExtensionSourcePart
 import com.typewritermc.imprint.EngineExtensionSourcePart
 import com.typewritermc.imprint.EntryTypeId
@@ -518,6 +519,9 @@ fun deploymentSnapshot(extensions: List<FixtureExtension> = emptyList()): Deploy
     return DeploymentSnapshot(DeploymentGeneration(1), DeploymentContentCodec.digest(content), content)
 }
 
+/** The capability the primary engine of every [deploymentManifests] resolves and the panel engine lacks. */
+val PRIMARY_ENGINE_CAPABILITY = ArtifactId("typewritermc:minecraft")
+
 /** The manifests of every [deploymentContent] with [extensions]: its artifacts share identities and versions. */
 fun deploymentManifests(extensions: List<FixtureExtension> = emptyList()): Map<ArtifactId, ImprintManifest> {
     val primary = deploymentContent().primaryEngine
@@ -532,7 +536,7 @@ fun deploymentManifests(extensions: List<FixtureExtension> = emptyList()): Map<A
                     contributions = emptyList(),
                 ),
             panelArtifact.coordinate.id to engineManifest(panelArtifact),
-            primary.coordinate.id to engineManifest(primary),
+            primary.coordinate.id to engineManifest(primary, listOf(PRIMARY_ENGINE_CAPABILITY)),
         )
 }
 
@@ -555,17 +559,18 @@ class FixtureExtension(
 )
 
 /**
- * One source part of extension [integrations] for the engine [engine]: the Paper plugins it uses and the entry types
- * its handlers run, by canonical text.
+ * One source part of extension [integrations] for the engine [engine], or for any engine with [capability] when one is
+ * given: the Paper plugins it uses and the entry types its handlers run, by canonical text.
  */
 data class FixturePart(
     val name: String,
     val plugins: List<String> = emptyList(),
     val handles: List<String> = emptyList(),
     val engine: String = "typewritermc:paper",
+    val capability: String? = null,
 )
 
-/** Extension `fixture:integrations` with a common part and one engine part for each of [parts]. */
+/** Extension `fixture:integrations` with a common part and one targeted part for each of [parts]. */
 fun integrations(vararg parts: FixturePart): FixtureExtension {
     val id = ArtifactId("fixture:integrations")
     return FixtureExtension(
@@ -576,14 +581,27 @@ fun integrations(vararg parts: FixturePart): FixtureExtension {
             sourceParts =
                 listOf(CommonExtensionSourcePart()) +
                     parts.map { part ->
-                        val engine = ResolvedArtifact(ArtifactId(part.engine), FIXTURE_VERSION, ArtifactKind.ENGINE)
-                        EngineExtensionSourcePart(
-                            name = part.name,
-                            requirement = ArtifactRequirement(engine.id, VersionConstraint("^1")),
-                            resolved = engine,
-                            plugins = part.plugins.map(::PluginRequirement),
-                            handledEntries = part.handles.map(::EntryTypeId),
-                        )
+                        val plugins = part.plugins.map(::PluginRequirement)
+                        val handled = part.handles.map(::EntryTypeId)
+                        if (part.capability != null) {
+                            val capability = ResolvedArtifact(ArtifactId(part.capability), FIXTURE_VERSION, ArtifactKind.CAPABILITY)
+                            CapabilityExtensionSourcePart(
+                                name = part.name,
+                                requirements = listOf(ArtifactRequirement(capability.id, VersionConstraint("^1"))),
+                                resolved = listOf(capability),
+                                plugins = plugins,
+                                handledEntries = handled,
+                            )
+                        } else {
+                            val engine = ResolvedArtifact(ArtifactId(part.engine), FIXTURE_VERSION, ArtifactKind.ENGINE)
+                            EngineExtensionSourcePart(
+                                name = part.name,
+                                requirement = ArtifactRequirement(engine.id, VersionConstraint("^1")),
+                                resolved = engine,
+                                plugins = plugins,
+                                handledEntries = handled,
+                            )
+                        }
                     },
             buildProvenance = emptyList(),
             contributions = emptyList(),
@@ -611,5 +629,7 @@ fun coverageOf(
             serviceApis = mapOf(realm to FIXTURE_VERSION, paper to FIXTURE_VERSION),
             pluginsByService = mapOf(paper to plugins),
         )
-    return deploymentSnapshot(listOf(extension)).engineCoverage(selection, deploymentManifests(listOf(extension))).unrun
+    return deploymentSnapshot(listOf(extension))
+        .engineCoverage(selection, selection.selectedServices(), deploymentManifests(listOf(extension)))
+        .unrun
 }
