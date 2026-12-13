@@ -78,10 +78,21 @@ dependencies {
     imprintPlatformApi(project(":typewriter-api"))
     loaderPlugin(project(":loader-distribution"))
     "gameTestImplementation"(project(":playtest"))
+    // The content a game requirement owns in the stack's Realm.
+    "gameTestImplementation"(testFixtures(project))
     // The Paper fakes the unit tests hand the engine's listeners.
     testFixturesApi(libs.paper.api)
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
+    // The stack author writes and publishes a requirement's content over the Realm's routes, planning its setups with
+    // the Realm's own planner over the artifacts the stack's Realm host committed.
+    testFixturesApi(project(":playtest"))
+    testFixturesImplementation(testFixtures(project(":realm")))
+    testFixturesImplementation(project(":loader-core"))
+    testFixturesImplementation("com.typewritermc:imprint-archive")
+    testFixturesImplementation(project(":messaging"))
+    testFixturesImplementation(project(":protocol-transport"))
+    testFixturesImplementation(project(":telemetry"))
 }
 
 // The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game

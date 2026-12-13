@@ -1,0 +1,69 @@
+package com.typewritermc.engine.paper
+
+import com.typewritermc.playtest.AttemptContent
+import com.typewritermc.playtest.GamePlayer
+import com.typewritermc.playtest.WrittenContent
+import com.typewritermc.setup.Setup
+import com.typewritermc.setup.SetupRoot
+import com.typewritermc.setup.setup
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/**
+ * Content a game requirement owns in the stack's Realm, declared with the setup DSL:
+ * `content("e1-join-reward") { copy -> library { books.book(copy.book) { ... } } }`. Each attempt writes a copy of its
+ * own and returns once the Realm's selected publication carries it; once the body ended it deletes the copy and returns
+ * once the selected publication carries that too.
+ */
+fun content(
+    key: String,
+    block: SetupRoot.(AttemptCopy) -> Unit,
+): AttemptContent = StackContent(key, block)
+
+/**
+ * One attempt's copy of a requirement's content: the [players] it is for, and the [book] key its books use, which no
+ * other attempt's copy uses. Setup ids derive from keys, so a copy keyed with [book] never meets another attempt's.
+ */
+class AttemptCopy internal constructor(
+    val players: List<GamePlayer>,
+    val book: String,
+)
+
+private class StackContent(
+    override val key: String,
+    private val block: SetupRoot.(AttemptCopy) -> Unit,
+) : AttemptContent {
+    override suspend fun write(players: List<GamePlayer>): WrittenContent {
+        val copy = AttemptCopy(players, "$key-${UUID.randomUUID().toString().take(COPY_SUFFIX)}")
+        val content: Setup<*> = setup(copy.book) { block(copy) }
+        val author = StackAuthor.shared()
+        try {
+            author.write(content)
+        } catch (
+            @Suppress("TooGenericExceptionCaught") unpublished: Throwable,
+        ) {
+            // A copy saved but never published would reach the next publication of any attempt.
+            withContext(NonCancellable) { runCatching { author.discard(content) }.exceptionOrNull()?.let(unpublished::addSuppressed) }
+            throw unpublished
+        }
+        return WrittenCopy(author, content)
+    }
+}
+
+/** A copy one attempt wrote, which it removes once. */
+private class WrittenCopy(
+    private val author: StackAuthor,
+    private val content: Setup<*>,
+) : WrittenContent {
+    private var removed = false
+
+    override suspend fun remove() {
+        if (removed) return
+        author.remove(content)
+        removed = true
+    }
+}
+
+/** How many characters of a random id set one attempt's copy apart. */
+private const val COPY_SUFFIX = 8
