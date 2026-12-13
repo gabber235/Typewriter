@@ -58,8 +58,8 @@ typewriter {
 ## Classloading
 
 - When a part eligible on a runtime uses plugins, the loader puts a plugin bridge (`PluginBridge`) under that runtime's
-  classloader: it resolves the engine classloader first, then the classloader of each plugin such a part uses, found
-  through the host's plugins. Engine core is untouched. The compiler keeps the per part boundary; at runtime the
+  classloader: a class resolves from the host API's classloader first, then from the classloader of each plugin such a
+  part uses, found through the host's plugins, and only then from the runtime's own artifacts. Engine core is untouched. The compiler keeps the per part boundary; at runtime the
   boundary is the runtime.
 - A plugin that is no longer enabled while a loaded part uses it refuses staging with a reason naming the part and the
   plugin. The host's next presence answer projects it again without the part.
@@ -71,8 +71,9 @@ typewriter {
 - Engine coverage is computed by the loader at entry type level (`EngineCoverage`): each entry type no present engine
   runs, with what its handling parts need, from the target deployment's manifests and their handled entries, on every
   rollout pass. An entry type runs when any part that handles it runs on some engine of the Realm: the panel engine on
-  the Realm's host, or a primary engine with the plugins its host reports. An entry type no part handles is pure data
-  and is never named.
+  the Realm's host, or a primary engine with the plugins its host reports. Only hosts the target admits count; a host
+  whose API cannot run the target runs none of it. An engine that fails a part's engine or capability requirement is no
+  reason while another engine meets it. An entry type no part handles is pure data and is never named.
 - The Realm's host hands coverage to the Realm (`HostedRuntimeHost.engineCoverage`). The Realm installs it as the
   authoring view's coverage through an authoring view delta under the authoring admission, never through a store side
   path, exactly as a catalog change enters. Each entry type's coverage is a graph input that a check's evidence holds
@@ -85,9 +86,11 @@ typewriter {
 
 ## Proof and first user
 
-The model is proven at the unit and Realm layers: eligibility, the plugin bridge, Paper's plugin snapshot, coverage per
-entry type, the rollout's plugin aware projections and coverage, the manifest's plugins and handled entries, and the
-`no_engine_runs` warning through admission. No game check covers it.
+The model is proven at the unit and Realm layers: eligibility, the plugin bridge, the plugin snapshot's bookkeeping,
+coverage per entry type, the rollout's plugin aware projections and coverage, the manifest's plugins and handled
+entries, and the `no_engine_runs` warning once coverage enters through admission. No game check covers it, and no
+automated check yet covers the wiring between them: Paper's enable and disable events, the host's presence answer and
+runtime loader, and the Realm following its host's coverage.
 
 No in repository extension uses a plugin yet. The game test bridge keeps writing applied publications to its file and
 does not use the Playtest plugin; the Playtest plugin and pool stay free of Typewriter code. The first real user is an
@@ -96,7 +99,12 @@ extension that integrates with a plugin such as Vault.
 ## Open
 
 - During an outage of every engine of a kind, each entry type handled only by parts of that kind warns, since coverage
-  follows present hosts. Whether coverage should follow assigned hosts instead is open.
+  follows present hosts. Whether coverage should follow assigned hosts instead is open. Engine facts
+  (panel-engine-communication, 10a and 10c) settle the same question for facts an engine reports: stored per engine,
+  kept while it is offline, with a warning before any engine reported and an error after. Whether coverage moves onto
+  them once stored reads land is open.
+- The bridge asks a plugin's classloader before the runtime's own artifacts, so a class both carry unrelocated
+  resolves to the plugin's copy. Whether the runtime's artifacts should come first is open.
 - Coverage matches an entry type by its exact id. A handler on a supertype of entries (a `Triggered<T>` whose bound is
   a shared interface) names that supertype, which no resource's type matches, so such entries never warn.
 - An entry type is covered when any handling part runs. Parts that are alternatives (Vault or another economy) and
