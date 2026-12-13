@@ -18,6 +18,7 @@ import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
 import com.google.devtools.ksp.symbol.Variance
 import com.google.devtools.ksp.validate
+import com.squareup.kotlinpoet.ANY
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.TypeName
@@ -36,6 +37,7 @@ import com.typewritermc.codegen.TypeParameterBindings
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.annotation
 import com.typewritermc.codegen.argument
+import com.typewritermc.codegen.boundToAny
 import com.typewritermc.codegen.classes
 import com.typewritermc.codegen.compiledBounds
 import com.typewritermc.codegen.enumArgumentOrNull
@@ -452,12 +454,14 @@ private class TypewriterTypeProcessor(
     }
 
     /**
-     * Reports every field whose accessor a scope member would hide; true when there is none. Every record is read on
-     * `RecordScope`; an entry is also read at its root through `EntryScope`, `Candidate` and `Triggered`.
+     * Reports every field whose accessor a member of a generated scope would hide; true when there is none. Every record
+     * is read on `RecordScope` and presented on its presentation scope, a `Layout`; an entry is also read at its root
+     * through `EntryScope`, `Candidate` and `Triggered`.
      */
     context(resolver: Resolver)
     private fun SdkDeclaration.accessorsReachable(): Boolean {
-        val members = scopeMembers(if (source.implements(TypewriterApi.Entry)) ScopeEmitter.ENTRY_SCOPES else ScopeEmitter.RECORD_SCOPES)
+        val readScopes = if (source.implements(TypewriterApi.Entry)) ScopeEmitter.ENTRY_SCOPES else ScopeEmitter.RECORD_SCOPES
+        val members = scopeMembers(readScopes + TypewriterApi.Layout)
         val hidden = fields.filter { it.property in members }
         val properties = source.getAllProperties().associateBy { it.simpleName.asString() }
         hidden.forEach { field ->
@@ -486,7 +490,10 @@ private class TypewriterTypeProcessor(
     private fun KspTypeConversionResult.Success.casesWithoutDeclaration(owner: TypeDefinition): List<TypeDefinition> =
         definitions.filter { case -> case.id.memberOwner == owner.id && case.id !in declarations }
 
-    /** The declaration's type variables without their variance and without `Any` bounds, as every emitted type uses them. */
+    /**
+     * The declaration's type variables without their variance, as every emitted type uses them: their compiled bounds,
+     * or `Any` alone for a parameter declared non null, so an emitted type applied to its own parameter stays in bounds.
+     */
     context(parameters: TypeParameterResolver)
     private fun KSClassDeclaration.typeVariables(): List<TypeVariableName> =
         typeParameters.map { parameter ->
@@ -495,7 +502,8 @@ private class TypewriterTypeProcessor(
                 parameter
                     .compiledBounds()
                     .map { it.toTypeName(parameters) }
-                    .toList(),
+                    .toList()
+                    .ifEmpty { listOfNotNull(ANY.takeIf { parameter.boundToAny() }) },
             )
         }
 

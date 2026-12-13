@@ -1,6 +1,7 @@
 package com.typewritermc.events
 
 import com.typewritermc.identity.Identity
+import com.typewritermc.types.TypewriterRecordContract
 import kotlin.reflect.KClass
 
 /**
@@ -59,7 +60,11 @@ interface Sink<E : Event> {
     )
 }
 
-/** An event of a subscribed source: [subscription] is the subscription it was emitted for. */
+/**
+ * An event of a subscribed source: [subscription] is the subscription it was emitted for. The event carries it, so a
+ * subscription is a catalog value like the event: an object that is a Typewriter type, or an entry.
+ */
+@TypewriterRecordContract
 interface SubscribedEvent<S : Any> : Event {
     val subscription: S
 }

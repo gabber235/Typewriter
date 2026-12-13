@@ -79,19 +79,19 @@ interface EntryReader {
 }
 
 /**
- * A step a chain fired into, as its handler reads it: the [event] that triggered it, read through the engine's entry
- * reader. The engine builds it when it runs a handler for the event, so every Triggered can read its entry; the event
- * itself carries no reader and is what chains merge on.
+ * A step a chain fired into, as its handler reads it: the [event] that triggered it and the chain's [context] that came
+ * beside it, read through the engine's entry reader. The engine builds it when it runs a handler for the event, so every
+ * Triggered can read its entry; the event itself carries neither the reader nor the context.
  */
 class Triggered<out E : Entry>(
     val event: TriggeredEvent<E>,
+    override val context: Context,
     @property:GeneratedSdkApi
     override val reader: EntryReader,
 ) : EntryScope<E> {
     override val entry: E get() = event.entry
     override val resource: ResourceId get() = event.resource
-    override val subject: Identity get() = event.subject
-    override val context: Context get() = event.context
+    override val subject: Identity get() = event.identity
 
     override fun toString(): String = "Triggered(${event.entry.name}, $subject)"
 }

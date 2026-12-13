@@ -35,7 +35,7 @@ val TriggeredEventTest by testSuite {
                 override val name = "greeting"
                 override val placement = GraphPlacement()
             }
-        val fired = TriggeredEvent(ResourceId("greeting"), greeting, steve, Context.EMPTY)
+        val fired = TriggeredEvent(ResourceId("greeting"), greeting, steve)
 
         shapes.getValue(TriggeredEvent::class).subject(fired) shouldBe steve
     }

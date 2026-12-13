@@ -20,13 +20,15 @@ import com.squareup.kotlinpoet.ksp.toClassName
 import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.types.TypewriterType
 import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
- * Emits an `EventShape` engine part for each concrete event class or object of this compilation, found by its `Event` supertype
- * whether or not it is a Typewriter type, so the runtime knows the subject of every event it can receive without
- * reflection.
+ * Emits an `EventShape` engine part for each concrete event class or object of this compilation, found by its `Event`
+ * supertype, so the runtime knows the subject of every event it can receive without reflection. Every event is a
+ * Typewriter type, so it crosses engines as its catalog value; a concrete event that is not one is a build error.
  */
 internal class EventShapeEmitter(
     private val output: GeneratedOutput,
@@ -35,13 +37,22 @@ internal class EventShapeEmitter(
 ) {
     private val seen = mutableSetOf<String>()
 
-    /** Emits the shape of [declaration] when it is a concrete event whose fields resolve. */
+    /** Emits the shape of [declaration] when it is a concrete event whose fields resolve; rejects an event that is no Typewriter type. */
     fun emit(declaration: KSClassDeclaration) {
         if (!declaration.isEvent() || !declaration.isConcrete()) return
         // A field of a type generated in a later round resolves then; the event is shaped in that round.
         if (declaration.getAllProperties().any { it.type.resolve().isError }) return
         val name = declaration.qualifiedName?.asString() ?: return
-        if (seen.add(name)) shape(declaration)
+        if (!seen.add(name)) return
+        if (declaration.rawAnnotation(TypewriterType::class) == null) {
+            logger.error(
+                "An event is a Typewriter type, so it crosses engines as its catalog value; " +
+                    "annotate `${declaration.simpleName.asString()}` with @TypewriterType.",
+                declaration,
+            )
+            return
+        }
+        shape(declaration)
     }
 
     private fun KSClassDeclaration.isConcrete(): Boolean =

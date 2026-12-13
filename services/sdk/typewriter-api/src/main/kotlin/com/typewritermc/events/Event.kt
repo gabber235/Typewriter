@@ -5,10 +5,10 @@ import com.typewritermc.identity.Session
 import com.typewritermc.types.TypewriterRecordContract
 
 /**
- * Something that happened, once. An event content reacts to is a plain Typewriter type: every field is a Typewriter
- * type, so formulas read it as `event` and it can cross engines. Its subject is its only identity field (a
+ * Something that happened, once. Every event is a Typewriter type, which KSP enforces: every field is a Typewriter type,
+ * so formulas read it as `event` and it crosses engines as its catalog value. Its subject is its only identity field (a
  * [com.typewritermc.identity.Protagonist] for most); an event with no identity field has no subject, such as a tick. KSP
- * generates an [EventShape] for every concrete event, Typewriter type or not, so the runtime always finds its subject.
+ * generates an [EventShape] for every concrete event, so the runtime finds its subject without reflection.
  *
  * What a delivery of the event may do (decide, change) is typed on its [Source], not on the event.
  */

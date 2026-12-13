@@ -36,6 +36,8 @@ import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.isPlatform
+import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.types.TypewriterType
 import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
 
@@ -105,7 +107,7 @@ internal class HandlerPlanProcessor(
         val rejection =
             when {
                 subscribed && subscription == null -> {
-                    "A subscribed event's subscription must be a Kotlin object or an entry type."
+                    "A subscribed event's subscription must be a Typewriter type object or an entry type."
                 }
 
                 receiver.triggeredEntry() != null && !receiver.triggeredArgumentsOpen() -> {
@@ -501,8 +503,9 @@ internal class HandlerPlanProcessor(
 
     /**
      * The subscription type of this subscribed event receiver: its type argument that the event is subscribed by,
-     * when that argument is a Kotlin object or an entry class. Null for a type parameter or any other class, which
-     * publication could not turn into subscriptions.
+     * when that argument is an object that is a Typewriter type or an entry class. Null for a type parameter or any
+     * other class, which publication could not turn into subscriptions, and for an object that is no Typewriter type,
+     * which the event carrying it could not hold as a catalog value.
      */
     context(resolver: Resolver)
     private fun KSType.subscription(): Subscription? {
@@ -512,9 +515,17 @@ internal class HandlerPlanProcessor(
                 .firstOrNull { isSubscribedBy(it) } ?: return null
         val declaration = argument.declaration as? KSClassDeclaration ?: return null
         return when {
-            declaration.classKind == ClassKind.OBJECT -> Subscription.Object(declaration)
-            declaration.classKind == ClassKind.CLASS && declaration.implements(Api.Entry) -> Subscription.Entries(declaration)
-            else -> null
+            declaration.classKind == ClassKind.OBJECT && declaration.rawAnnotation(TypewriterType::class) != null -> {
+                Subscription.Object(declaration)
+            }
+
+            declaration.classKind == ClassKind.CLASS && declaration.implements(Api.Entry) -> {
+                Subscription.Entries(declaration)
+            }
+
+            else -> {
+                null
+            }
         }
     }
 

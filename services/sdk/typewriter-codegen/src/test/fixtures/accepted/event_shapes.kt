@@ -37,12 +37,8 @@ data class Ticked(
 ) : Event
 
 // An event without fields is an object, and has a shape like any event.
+@TypewriterType(id = "a0000000000000000000000000000944")
 data object Started : Event
-
-// An event that is no Typewriter type still has a shape, so the runtime finds its subject.
-data class Nudged(
-    val player: Protagonist,
-) : Event
 
 fun main(args: Array<String>) {
     val deployment =
@@ -63,7 +59,7 @@ fun main(args: Array<String>) {
                 .filter { part -> EventShape::class in part.binds }
                 .map { part -> part.create(noDependencies) as EventShape<*> }
                 .associateBy { shape -> shape.event }
-        check(shapes.keys == setOf(Waved::class, Reconnected::class, Ticked::class, Nudged::class, Started::class)) { shapes.keys.toString() }
+        check(shapes.keys == setOf(Waved::class, Reconnected::class, Ticked::class, Started::class)) { shapes.keys.toString() }
 
         val steve = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "steve"))
         val session = Session(steve, SessionId("first"))
@@ -88,10 +84,6 @@ fun main(args: Array<String>) {
         check(ticked.subject(Ticked(1)) == null) { "a tick has no subject" }
         check(ticked.identities(Ticked(1)).isEmpty()) { "a tick has no identities" }
         check(ticked.subjectType == null) { "a tick is served without a subject" }
-
-        @Suppress("UNCHECKED_CAST")
-        val nudged = shapes.getValue(Nudged::class) as EventShape<Nudged>
-        check(nudged.subject(Nudged(steve)) == steve) { "a plain Kotlin event finds its subject too" }
 
         @Suppress("UNCHECKED_CAST")
         val started = shapes.getValue(Started::class) as EventShape<Started>

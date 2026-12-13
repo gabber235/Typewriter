@@ -124,6 +124,13 @@ val KSDeclaration.serialName: String?
 fun KSTypeParameter.compiledBounds(): Sequence<KSType> =
     bounds.map { it.resolve() }.filter { it.declaration.qualifiedName?.asString() != "kotlin.Any" }
 
+/**
+ * Whether this type parameter is declared non null (`T : Any`). [compiledBounds] leaves `Any` out, so generated code
+ * that declares or erases the parameter asks this to keep it non null.
+ */
+fun KSTypeParameter.boundToAny(): Boolean =
+    bounds.map { it.resolve() }.any { it.declaration.qualifiedName?.asString() == "kotlin.Any" && !it.isMarkedNullable }
+
 /** The portable scalar kind of a value class whose single property is a portable scalar, otherwise null. */
 fun KSClassDeclaration.valueClassScalarKind(): ScalarKind? = valueClassStoredType()?.portableScalarKind()
 

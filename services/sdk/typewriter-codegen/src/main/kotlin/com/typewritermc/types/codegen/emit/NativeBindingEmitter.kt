@@ -21,6 +21,7 @@ import com.typewritermc.codegen.DefinitionReferences
 import com.typewritermc.codegen.TypeParameterBindings
 import com.typewritermc.codegen.annotation
 import com.typewritermc.codegen.appliedUseCode
+import com.typewritermc.codegen.boundToAny
 import com.typewritermc.codegen.compiledBounds
 import com.typewritermc.codegen.kotlinCode
 import com.typewritermc.codegen.listCode
@@ -103,7 +104,7 @@ internal object NativeBindingEmitter : SdkEmitter {
                         .compiledBounds()
                         .firstOrNull()
                         ?.erasedTypeName()
-                        ?: ANY.copy(nullable = true)
+                        ?: ANY.copy(nullable = !parameter.boundToAny())
                 },
             )
 

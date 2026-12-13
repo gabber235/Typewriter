@@ -14,6 +14,7 @@ import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 import com.typewritermc.codegen.KnownTypes
 import com.typewritermc.codegen.annotation
+import com.typewritermc.codegen.boundToAny
 import com.typewritermc.codegen.compiledBounds
 import com.typewritermc.codegen.isOneOf
 import com.typewritermc.codegen.isType
@@ -247,7 +248,7 @@ internal val KSClassDeclaration.isAbstractDeclaration: Boolean
     get() = classKind == ClassKind.INTERFACE || Modifier.ABSTRACT in modifiers || Modifier.SEALED in modifiers
 
 /**
- * This type with every type parameter replaced by its first non Any bound, or `Any?` without one.
+ * This type with every type parameter replaced by its first non Any bound, or `Any` (`Any?` unless declared non null) without one.
  * Native bindings cast through erased types because the declaration's own type variables are not in scope there.
  */
 internal fun KSType.erasedTypeName(): TypeName {
@@ -258,7 +259,7 @@ internal fun KSType.erasedTypeName(): TypeName {
                 .compiledBounds()
                 .firstOrNull()
                 ?.erasedTypeName()
-                ?: ANY.copy(nullable = true)
+                ?: ANY.copy(nullable = !declaration.boundToAny())
         } else {
             val raw = (declaration as KSClassDeclaration).toClassName()
             raw.parameterizedOrSelf(arguments.map { it.type?.resolve()?.erasedTypeName() ?: ANY.copy(nullable = true) })

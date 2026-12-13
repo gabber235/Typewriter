@@ -16,6 +16,7 @@ import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
 
+@TypewriterType(id = "a0000000000000000000000000000955")
 class Poked : Event
 
 @Handler suspend fun Poked.slowly(): Verdict = pass() // error: A verdict handler decides inline and never suspends.
@@ -30,15 +31,21 @@ fun Poked.count(
 ) {
 }
 
+@TypewriterType(id = "a0000000000000000000000000000956")
 data class Ticked<S : Any>(
     override val subscription: S,
 ) : SubscribedEvent<S>
 
 class Loose
 
-@Handler fun Ticked<Loose>.loose() {} // error: A subscribed event's subscription must be a Kotlin object or an entry type.
+// The event carries its subscription, so an object subscription is a Typewriter type like the event.
+object Plain
 
-@Handler fun <S : Any> Ticked<S>.anySubscription() {} // error: A subscribed event's subscription must be a Kotlin object or an entry type.
+@Handler fun Ticked<Loose>.loose() {} // error: A subscribed event's subscription must be a Typewriter type object or an entry type.
+
+@Handler fun Ticked<Plain>.plain() {} // error: A subscribed event's subscription must be a Typewriter type object or an entry type.
+
+@Handler fun <S : Any> Ticked<S>.anySubscription() {} // error: A subscribed event's subscription must be a Typewriter type object or an entry type.
 
 @TypewriterType(id = "a0000000000000000000000000000951")
 class NoteEntry(
@@ -64,8 +71,10 @@ fun Poked.check(
 @TypewriterType(id = "a0000000000000000000000000000952")
 class Reply(
     val text: String,
-    val context: String,
     val recordPath: Int, // error: A record field cannot be named `recordPath`: `RecordScope.recordPath` hides its accessor; rename the field.
+    val role: String, // error: A record field cannot be named `role`: `Layout.role` hides its accessor; rename the field.
+    val subject: String, // error: A record field cannot be named `subject`: `Layout.subject` hides its accessor; rename the field.
+    val context: String, // error: A record field cannot be named `context`: `Layout.context` hides its accessor; rename the field.
 )
 
 @TypewriterType(id = "a0000000000000000000000000000953")

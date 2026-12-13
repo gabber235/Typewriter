@@ -38,6 +38,7 @@ import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
@@ -94,10 +95,14 @@ data class Choice(
 )
 
 /** What every tick subscription is; a handler may take its subscription by this supertype. */
+@TypewriterRecordContract
 interface Rhythm
 
-object EveryTick : Rhythm
+// A tick carries its subscription, so the subscription object is a Typewriter type like the tick.
+@TypewriterType(id = "a0000000000000000000000000000936")
+data object EveryTick : Rhythm
 
+@TypewriterType(id = "a0000000000000000000000000000937")
 data class Tick<S : Any>(
     override val subscription: S,
 ) : SubscribedEvent<S>
@@ -278,8 +283,8 @@ fun main(args: Array<String>) {
         check(listed.lines == listOf("one", "two")) { "a list of formulas reads each item as its value" }
         check(listed.extras?.single()?.text == "more") { "an optional list of records gives each record its scope" }
         check(listed.labels == mapOf("door" to "open")) { "a map of formulas reads each value as its value" }
-        val event = TriggeredEvent(ResourceId("vault"), vault, steve, Context.EMPTY)
-        val triggered = Triggered(event, written)
+        val event = TriggeredEvent(ResourceId("vault"), vault, steve)
+        val triggered = Triggered(event, Context.EMPTY, written)
         val shouted = mutableListOf<String>()
         val shouts =
             object : Shouts {
