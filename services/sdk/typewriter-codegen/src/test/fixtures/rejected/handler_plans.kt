@@ -1,0 +1,125 @@
+package fixture
+
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.elements.Entry
+import com.typewritermc.events.Candidate
+import com.typewritermc.events.Event
+import com.typewritermc.events.Handler
+import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.Triggered
+import com.typewritermc.events.Verdict
+import com.typewritermc.events.pass
+import com.typewritermc.formula.DefinitionScope
+import com.typewritermc.formula.Var
+import com.typewritermc.library.Page
+import com.typewritermc.library.PageElements
+import com.typewritermc.types.Ref
+import com.typewritermc.types.TypewriterType
+
+class Poked : Event
+
+@Handler suspend fun Poked.slowly(): Verdict = pass() // error: A verdict handler decides inline and never suspends.
+
+@Handler fun String.notAnEvent() {} // error: A handler's receiver must be an event or a Triggered step.
+
+@Handler fun Poked.answer(): Int = 1 // error: A handler returns a Verdict to decide or Unit to run after the outcome.
+
+@Handler
+fun Poked.count(
+    times: Int, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
+) {
+}
+
+data class Ticked<S : Any>(
+    override val subscription: S,
+) : SubscribedEvent<S>
+
+class Loose
+
+@Handler fun Ticked<Loose>.loose() {} // error: A subscribed event's subscription must be a Kotlin object or an entry type.
+
+@Handler fun <S : Any> Ticked<S>.anySubscription() {} // error: A subscribed event's subscription must be a Kotlin object or an entry type.
+
+@TypewriterType(id = "a0000000000000000000000000000951")
+class NoteEntry(
+    override val page: Ref<PageElements.Element, Page>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    val message: Var<String, DefinitionScope>,
+) : Entry
+
+@Handler
+fun Triggered<NoteEntry>.note(
+    message: String, // error: A handler reads entry values through accessors: read `message` in the body instead of a parameter.
+) {
+}
+
+@Handler
+fun Poked.check(
+    note: Candidate<NoteEntry>,
+    message: String, // error: A handler reads entry values through accessors: read `note.message` in the body instead of a parameter.
+) {
+}
+
+@TypewriterType(id = "a0000000000000000000000000000952")
+class Reply(
+    val text: String,
+    val context: String,
+    val recordPath: Int, // error: A record field cannot be named `recordPath`: `RecordScope.recordPath` hides its accessor; rename the field.
+)
+
+@TypewriterType(id = "a0000000000000000000000000000953")
+class ClashEntry(
+    override val page: Ref<PageElements.Element, Page>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    val context: String, // error: A record field cannot be named `context`: `EntryScope.context` hides its accessor; rename the field.
+    val reader: Int, // error: A record field cannot be named `reader`: `EntryScope.reader` hides its accessor; rename the field.
+    val priority: Int, // error: A record field cannot be named `priority`: `Candidate.priority` hides its accessor; rename the field.
+    val event: String, // error: A record field cannot be named `event`: `Triggered.event` hides its accessor; rename the field.
+) : Entry
+
+// Overloads on one receiver would share one plan, so the second is named apart.
+@Handler fun Poked.react(origin: com.typewritermc.events.Origin) {}
+
+@Handler
+fun Poked.react(outcome: com.typewritermc.events.Outcome<Poked>) {} // error: Handler `react` would share the plan Poked_reactHandler with another handler on the same receiver; rename one of them.
+
+@Handler
+fun Poked.decideLate(
+    outcome: com.typewritermc.events.Outcome<Poked>, // error: A verdict handler decides the outcome, so only an after handler takes it.
+): Verdict = pass()
+
+@Handler
+fun Poked.everyone(
+    players: List<com.typewritermc.identity.Protagonist>, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
+) {
+}
+
+@Handler
+fun Poked.another(
+    other: Event, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
+) {
+}
+
+@TypewriterType(id = "a0000000000000000000000000000954")
+class WatchEntry<E : Event>(
+    override val page: Ref<PageElements.Element, Page>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    val armed: Var<Boolean, DefinitionScope>,
+) : Entry
+
+@Handler
+fun Poked.watched(
+    watch: Candidate<WatchEntry<Ticked<Loose>>>, // error: A Candidate's entry type arguments must be `*` or the handler's event.
+) {
+}
+
+@Handler fun Triggered<WatchEntry<Poked>>.armed() {} // error: A Triggered step's entry type arguments must be `*` or type parameters of the handler.
+
+object Rules {
+    @Handler fun Poked.inside() {} // error: A handler must be a top level function, so its plan can call it.
+}
+
+@Handler private fun Poked.hidden() {} // error: A handler must not be private, so its plan can call it.

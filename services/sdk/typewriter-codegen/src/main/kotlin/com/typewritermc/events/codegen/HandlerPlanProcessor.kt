@@ -1,0 +1,640 @@
+package com.typewritermc.events.codegen
+
+import com.google.devtools.ksp.isPrivate
+import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.ClassKind
+import com.google.devtools.ksp.symbol.KSAnnotated
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
+import com.google.devtools.ksp.symbol.KSTypeParameter
+import com.google.devtools.ksp.symbol.KSValueParameter
+import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Variance
+import com.google.devtools.ksp.validate
+import com.squareup.kotlinpoet.ANY
+import com.squareup.kotlinpoet.ClassName
+import com.squareup.kotlinpoet.CodeBlock
+import com.squareup.kotlinpoet.FunSpec
+import com.squareup.kotlinpoet.KModifier
+import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.ParameterizedTypeName
+import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.STAR
+import com.squareup.kotlinpoet.TypeName
+import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.WildcardTypeName
+import com.squareup.kotlinpoet.asClassName
+import com.squareup.kotlinpoet.joinToCode
+import com.squareup.kotlinpoet.ksp.toClassName
+import com.squareup.kotlinpoet.ksp.toTypeName
+import com.typewritermc.codegen.GeneratedFile
+import com.typewritermc.codegen.GeneratedOutput
+import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.isPlatform
+import kotlin.reflect.KClass
+import com.typewritermc.codegen.TypewriterApi as Api
+
+/**
+ * Emits a handler plan for each top level `@Handler` function: an engine part that names the event it takes, describes
+ * each parameter as a `Param`, and calls the function with the values the runtime resolved. A `Verdict` return makes a
+ * `VerdictHandler`, a `Unit` return an `AfterHandler`. A handler on a subscribed event (`Tick<EveryTick>`) records its
+ * subscription type as the plan's `HandlerSubscription`, the (event, subscription type) pair the runtime builds demand from:
+ * a Kotlin object is one subscription, an entry type one per published entry; any other subscription type is rejected.
+ * A handler on a `Triggered<X>` step takes `TriggeredEvent<X>`, and its plan's first `Param.Triggered` asks the runtime
+ * for the step to call it on. A parameter named like a field of the entries it reads is rejected: entry values are read
+ * through the generated accessors.
+ *
+ * A plan is named by its handler's whole receiver and the function, such as `TriggeredVaultEntry_greetHandler`, so
+ * handlers named alike on different receivers each get their own plan; overloads on one receiver are rejected.
+ */
+internal class HandlerPlanProcessor(
+    private val output: GeneratedOutput,
+    private val engineParts: EnginePartProviderProcessor,
+    private val logger: KSPLogger,
+) {
+    private val seen = mutableSetOf<String>()
+
+    /** Each plan name with the handler it was generated for, so two handlers never share one plan. */
+    private val plans = mutableMapOf<String, String>()
+
+    fun process(resolver: Resolver): List<KSAnnotated> {
+        val deferred = mutableListOf<KSAnnotated>()
+        resolver
+            .getSymbolsWithAnnotation(Api.Handler.canonicalName)
+            .filterIsInstance<KSFunctionDeclaration>()
+            .forEach { function ->
+                if (!function.validate()) {
+                    deferred += function
+                    return@forEach
+                }
+                if (seen.add(function.signature())) context(resolver) { plan(function) }
+            }
+        return deferred
+    }
+
+    context(resolver: Resolver)
+    private fun plan(function: KSFunctionDeclaration) {
+        val site = site(function) ?: return
+        val receiver = site.receiver
+        val declared = params(function, site) ?: return
+        val triggered = receiver.triggeredEntry()
+        val params = listOfNotNull(triggered?.let { CodeBlock.of("%T.Triggered(%T::class)", Api.Param, it.toClassName()) }) + declared
+        val plan = planName(function) ?: return
+        val kind = if (site.verdict) Api.VerdictHandler else Api.AfterHandler
+        val eventType = eventType(receiver, checkNotNull(receiver.boundClass()), site.generic)
+        val type = planType(PlanShape(plan, kind, eventType, params, site.subscription), function, receiver)
+        if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
+            engineParts.provideGenerated(plan, listOf(kind, Api.HandlerPlan, Api.EnginePart), function)
+        }
+    }
+
+    /** What [function]'s declaration says of its plan: its receiver, phase and subscription; null, reported, when the plan cannot run it. */
+    context(resolver: Resolver)
+    private fun site(function: KSFunctionDeclaration): HandlerSite? {
+        if (!callable(function)) return null
+        val receiver = eventReceiver(function) ?: return null
+        val verdict = returnsVerdict(function) ?: return null
+        val generic = receiver.declaration as? KSTypeParameter
+        val subscribed = generic == null && checkNotNull(receiver.boundClass()).implements(Api.SubscribedEvent)
+        val subscription = if (subscribed) receiver.subscription() else null
+        val rejection =
+            when {
+                subscribed && subscription == null -> {
+                    "A subscribed event's subscription must be a Kotlin object or an entry type."
+                }
+
+                receiver.triggeredEntry() != null && !receiver.triggeredArgumentsOpen() -> {
+                    "A Triggered step's entry type arguments must be `*` or type parameters of the handler."
+                }
+
+                else -> {
+                    return HandlerSite(receiver, generic, subscription, verdict)
+                }
+            }
+        logger.error(rejection, function)
+        return null
+    }
+
+    /** The plan class of [function], named by its whole receiver; null, reported, when another handler already has it. */
+    private fun planName(function: KSFunctionDeclaration): ClassName? {
+        val receiver = checkNotNull(function.extensionReceiver).resolve()
+        val plan = ClassName(function.packageName.asString(), "${receiver.planPrefix()}_${function.simpleName.asString()}Handler")
+        val claimed = plans.putIfAbsent(plan.canonicalName, function.signature())
+        if (claimed == null || claimed == function.signature()) return plan
+        logger.error(
+            "Handler `${function.simpleName.asString()}` would share the plan ${plan.simpleName} with another handler on the same " +
+                "receiver; rename one of them.",
+            function,
+        )
+        return null
+    }
+
+    /** The handler's identity across rounds: its name, receiver and parameter types, so overloads differ. */
+    private fun KSFunctionDeclaration.signature(): String =
+        "${qualifiedName?.asString()}(${extensionReceiver?.resolve()?.planPrefix()}; " +
+            "${parameters.joinToString {
+                it.type
+                    .resolve()
+                    .declaration.qualifiedName
+                    ?.asString()
+                    .orEmpty()
+            }})"
+
+    /**
+     * The receiver's part of a plan name: its class, or a type parameter's bound, followed by each type argument's own
+     * prefix, so `Triggered<VaultEntry>` gives `TriggeredVaultEntry` and `Tick<EveryTick>` gives `TickEveryTick`.
+     */
+    private fun KSType.planPrefix(): String {
+        val own = boundClass()?.simpleName?.asString().orEmpty()
+        if (declaration !is KSClassDeclaration) return own
+        return own +
+            arguments.joinToString("") { argument ->
+                argument.type
+                    ?.resolve()
+                    ?.planPrefix()
+                    .orEmpty()
+            }
+    }
+
+    /** The event a plan takes: `TriggeredEvent<X>` for a `Triggered<X>` receiver, the event class of a generic one, else the receiver. */
+    private fun eventType(
+        receiver: KSType,
+        event: KSClassDeclaration,
+        generic: KSTypeParameter?,
+    ): TypeName =
+        when {
+            receiver.triggeredEntry() != null -> {
+                Api.TriggeredEvent.parameterizedBy((receiver.bounded() as ParameterizedTypeName).typeArguments.single())
+            }
+
+            generic != null -> {
+                event.starred()
+            }
+
+            else -> {
+                receiver.bounded().copy(nullable = false)
+            }
+        }
+
+    /** Whether the plan can call [function]: a top level function that is not private; reported otherwise. */
+    private fun callable(function: KSFunctionDeclaration): Boolean {
+        val reason =
+            when {
+                function.parentDeclaration != null -> "A handler must be a top level function, so its plan can call it."
+                function.isPrivate() -> "A handler must not be private, so its plan can call it."
+                else -> return true
+            }
+        logger.error(reason, function)
+        return false
+    }
+
+    /** Whether every type argument of this `Triggered<X<...>>` receiver's entry is `*` or a type parameter. */
+    private fun KSType.triggeredArgumentsOpen(): Boolean =
+        arguments
+            .single()
+            .type
+            ?.resolve()
+            ?.arguments
+            .orEmpty()
+            .all { it.variance == Variance.STAR || it.type?.resolve()?.declaration is KSTypeParameter }
+
+    /** [function]'s receiver type when it is an event or a `Triggered` step; null, reported, otherwise. */
+    private fun eventReceiver(function: KSFunctionDeclaration): KSType? {
+        val receiver = function.extensionReceiver?.resolve()
+        if (receiver?.boundClass()?.isEvent() != true && receiver?.triggeredEntry() == null) {
+            logger.error("A handler's receiver must be an event or a Triggered step.", function)
+            return null
+        }
+        return receiver
+    }
+
+    /**
+     * Whether [function] is a verdict handler (returns a `Verdict`, never suspends) rather than an after handler (returns
+     * `Unit`); null, reported, otherwise.
+     */
+    private fun returnsVerdict(function: KSFunctionDeclaration): Boolean? =
+        when (
+            function.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString()
+        ) {
+            Api.Verdict.canonicalName -> {
+                if (Modifier.SUSPEND in function.modifiers) {
+                    logger.error("A verdict handler decides inline and never suspends.", function)
+                    null
+                } else {
+                    true
+                }
+            }
+
+            "kotlin.Unit" -> {
+                false
+            }
+
+            else -> {
+                logger.error("A handler returns a Verdict to decide or Unit to run after the outcome.", function)
+                null
+            }
+        }
+
+    /** The receiver of a handler and what follows from it: its type parameter, subscription and phase. */
+    private data class HandlerSite(
+        val receiver: KSType,
+        val generic: KSTypeParameter?,
+        val subscription: Subscription?,
+        val verdict: Boolean,
+    )
+
+    /** The `Param` of each of [function]'s parameters; null, each rejected one reported, when any is rejected. */
+    private fun params(
+        function: KSFunctionDeclaration,
+        site: HandlerSite,
+    ): List<CodeBlock>? {
+        val accessors = accessorsOf(function, site.receiver)
+        val params =
+            function.parameters.map { parameter ->
+                val accessor = accessors[parameter.name?.asString()]
+                val planned =
+                    if (accessor != null) {
+                        ParamPlan.Rejected(
+                            "A handler reads entry values through accessors: read `$accessor` in the body instead of a parameter.",
+                        )
+                    } else {
+                        classify(parameter, site)
+                    }
+                when (planned) {
+                    is ParamPlan.Planned -> {
+                        planned.code
+                    }
+
+                    is ParamPlan.Rejected -> {
+                        logger.error(planned.reason, parameter)
+                        null
+                    }
+                }
+            }
+        return if (null in params) null else params.filterNotNull()
+    }
+
+    /** One parameter's `Param`, or why it cannot be one. */
+    private sealed interface ParamPlan {
+        data class Planned(
+            val code: CodeBlock,
+        ) : ParamPlan
+
+        data class Rejected(
+            val reason: String,
+        ) : ParamPlan
+    }
+
+    /**
+     * The accessor that reads each field a handler could mean by a parameter's name: a field of the triggered entry reads
+     * bare, a field of a candidate's entry on that candidate.
+     */
+    private fun accessorsOf(
+        function: KSFunctionDeclaration,
+        receiver: KSType,
+    ): Map<String, String> {
+        val candidates =
+            function.parameters.mapNotNull { parameter ->
+                val type = parameter.type.resolve()
+                if (type.declaration.qualifiedName?.asString() != Api.Candidate.canonicalName) return@mapNotNull null
+                val entry =
+                    type.arguments
+                        .singleOrNull()
+                        ?.type
+                        ?.resolve()
+                        ?.boundClass() ?: return@mapNotNull null
+                parameter.name?.asString()?.let { name -> entry to "$name." }
+            }
+        return (listOfNotNull(receiver.triggeredEntry()?.let { it to "" }) + candidates)
+            .flatMap { (entry, prefix) ->
+                entry.getAllProperties().map { it.simpleName.asString() to "$prefix${it.simpleName.asString()}" }
+            }.reversed()
+            .toMap()
+    }
+
+    /** What a generated plan class declares: its name, handler kind, event type, parameters and subscription. */
+    private data class PlanShape(
+        val name: ClassName,
+        val kind: ClassName,
+        val eventType: TypeName,
+        val params: List<CodeBlock>,
+        val subscription: Subscription?,
+    )
+
+    /** The generated plan class of [shape] for [function]: its event, parameters, subscription and run. */
+    private fun planType(
+        shape: PlanShape,
+        function: KSFunctionDeclaration,
+        receiver: KSType,
+    ): TypeSpec {
+        val (plan, kind, eventType, params, subscription) = shape
+        val verdict = kind == Api.VerdictHandler
+        val kClass = KClass::class.asClassName()
+        val eventKClass =
+            if (eventType is ParameterizedTypeName) {
+                CodeBlock.of("%T::class as %T", eventType.rawType, kClass.parameterizedBy(eventType))
+            } else {
+                CodeBlock.of("%T::class", eventType)
+            }
+        // A Triggered receiver is the scope the runtime built for the event, resolved as the first value.
+        val triggered = receiver.triggeredEntry() != null
+        val offset = if (triggered) 1 else 0
+        val arguments =
+            function.parameters
+                .mapIndexed { index, parameter -> CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded()) }
+                .joinToCode(", ")
+        val target = if (triggered) CodeBlock.of("(values[0] as %T)", receiver.bounded().copy(nullable = false)) else CodeBlock.of("event")
+        val call = CodeBlock.of("%L.%M(%L)", target, MemberName(function.packageName.asString(), function.simpleName.asString()), arguments)
+        val run =
+            FunSpec
+                .builder("run")
+                .addModifiers(KModifier.OVERRIDE)
+                .addParameter("event", eventType)
+                .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
+        if (verdict) {
+            run.returns(Api.Verdict).addStatement("return %L", call)
+        } else {
+            run.addModifiers(KModifier.SUSPEND).addStatement("%L", call)
+        }
+        return TypeSpec
+            .classBuilder(plan)
+            .addSuperinterface(kind.parameterizedBy(eventType))
+            .addProperty(
+                PropertySpec
+                    .builder("event", kClass.parameterizedBy(eventType), KModifier.OVERRIDE)
+                    .initializer(eventKClass)
+                    .build(),
+            ).addProperty(
+                PropertySpec
+                    .builder("params", LIST.parameterizedBy(Api.Param), KModifier.OVERRIDE)
+                    .initializer("listOf(\n⇥%L\n⇤)", params.joinToCode(",\n"))
+                    .build(),
+            ).apply {
+                if (subscription != null) {
+                    addProperty(
+                        PropertySpec
+                            .builder("subscription", Api.HandlerSubscription.copy(nullable = true), KModifier.OVERRIDE)
+                            .initializer(subscription.plan())
+                            .build(),
+                    )
+                }
+            }.addFunction(run.build())
+            .build()
+    }
+
+    /**
+     * The `Param.Candidate` of a `Candidate<E>` parameter of [type]. Each type argument of its entry is `*`, or the
+     * handler's event, which narrows the candidates to entries about the occurring event; any other argument is rejected,
+     * since the plan names the entry by its class and could not narrow to it.
+     */
+    private fun candidateParam(
+        type: KSType,
+        site: HandlerSite,
+        optional: Boolean,
+    ): ParamPlan {
+        val entry =
+            type.arguments
+                .singleOrNull()
+                ?.type
+                ?.resolve()
+        val entryClass = entry?.boundClass() ?: return ParamPlan.Rejected("A Candidate names the entry type it runs for.")
+        val ofEvent =
+            entry.arguments.map { argument ->
+                val argumentType = argument.type?.resolve()
+                when {
+                    argument.variance == Variance.STAR || argumentType == null -> false
+                    site.isEvent(argumentType) -> true
+                    else -> return ParamPlan.Rejected("A Candidate's entry type arguments must be `*` or the handler's event.")
+                }
+            }
+        val ofSubscription = (site.subscription as? Subscription.Entries)?.declaration?.qualifiedName == entryClass.qualifiedName
+        return ParamPlan.Planned(
+            CodeBlock.of(
+                "%T.Candidate(%T::class, ofEvent = %L, ofSubscription = %L, optional = %L)",
+                Api.Param,
+                entryClass.toClassName(),
+                true in ofEvent,
+                ofSubscription,
+                optional,
+            ),
+        )
+    }
+
+    /** Whether [type] is this handler's event: its type parameter for a generic handler, its receiver otherwise. */
+    private fun HandlerSite.isEvent(type: KSType): Boolean =
+        if (generic != null) {
+            (type.declaration as? KSTypeParameter)?.name?.asString() == generic.name.asString()
+        } else {
+            type.bounded().copy(nullable = false) == receiver.bounded().copy(nullable = false)
+        }
+
+    /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
+    private fun classify(
+        parameter: KSValueParameter,
+        site: HandlerSite,
+    ): ParamPlan {
+        val type = parameter.type.resolve()
+        val optional = type.isMarkedNullable
+        val declaration = type.declaration
+        val name = declaration.qualifiedName?.asString()
+        val classDeclaration = declaration as? KSClassDeclaration
+        return when {
+            name == Api.Candidate.canonicalName -> {
+                candidateParam(type, site, optional)
+            }
+
+            name == Api.EventOrigin.canonicalName -> {
+                ParamPlan.Planned(CodeBlock.of("%T.Origin(optional = %L)", Api.Param, optional))
+            }
+
+            name == Api.Outcome.canonicalName && site.verdict -> {
+                ParamPlan.Rejected("A verdict handler decides the outcome, so only an after handler takes it.")
+            }
+
+            name == Api.Outcome.canonicalName -> {
+                ParamPlan.Planned(CodeBlock.of("%T.Outcome", Api.Param))
+            }
+
+            classDeclaration == null -> {
+                ParamPlan.Rejected(UNMATCHED)
+            }
+
+            name == Api.Identity.canonicalName || classDeclaration.implements(Api.Identity) -> {
+                ParamPlan.Planned(
+                    CodeBlock.of("%T.Identity(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional),
+                )
+            }
+
+            site.subscription?.isA(classDeclaration) == true -> {
+                ParamPlan.Planned(
+                    CodeBlock.of("%T.Subscription(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional),
+                )
+            }
+
+            classDeclaration.isTrait() -> {
+                ParamPlan.Planned(CodeBlock.of("%T.Trait(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional))
+            }
+
+            else -> {
+                ParamPlan.Rejected(UNMATCHED)
+            }
+        }
+    }
+
+    /**
+     * Whether [declaration] is an interface a live engine object can implement: not a platform type such as a collection,
+     * and not an event or entry, which a handler reaches through its receiver or a candidate.
+     */
+    private fun KSClassDeclaration.isTrait(): Boolean =
+        classKind == ClassKind.INTERFACE &&
+            !isPlatform() &&
+            listOf(Api.Event, Api.Entry).none { model -> qualifiedName?.asString() == model.canonicalName || implements(model) }
+
+    /**
+     * The subscription type of this subscribed event receiver: its type argument that the event is subscribed by,
+     * when that argument is a Kotlin object or an entry class. Null for a type parameter or any other class, which
+     * publication could not turn into subscriptions.
+     */
+    context(resolver: Resolver)
+    private fun KSType.subscription(): Subscription? {
+        val argument =
+            arguments
+                .mapNotNull { it.type?.resolve() }
+                .firstOrNull { isSubscribedBy(it) } ?: return null
+        val declaration = argument.declaration as? KSClassDeclaration ?: return null
+        return when {
+            declaration.classKind == ClassKind.OBJECT -> Subscription.Object(declaration)
+            declaration.classKind == ClassKind.CLASS && declaration.implements(Api.Entry) -> Subscription.Entries(declaration)
+            else -> null
+        }
+    }
+
+    /** The subscription type of a subscribed event handler, as KSP found it. */
+    private sealed interface Subscription {
+        /** The subscription's own class. */
+        val declaration: KSClassDeclaration
+
+        /** The `HandlerSubscription` the plan carries. */
+        fun plan(): CodeBlock
+
+        /** Whether a value of this subscription is a [type], so a parameter of that type receives it. */
+        fun isA(type: KSClassDeclaration): Boolean =
+            declaration.qualifiedName?.asString() == type.qualifiedName?.asString() ||
+                declaration.implements(type.toClassName())
+
+        data class Object(
+            override val declaration: KSClassDeclaration,
+        ) : Subscription {
+            override fun plan(): CodeBlock = CodeBlock.of("%T.Object(%T)", Api.HandlerSubscription, declaration.toClassName())
+        }
+
+        data class Entries(
+            override val declaration: KSClassDeclaration,
+        ) : Subscription {
+            override fun plan(): CodeBlock = CodeBlock.of("%T.Entries(%T::class)", Api.HandlerSubscription, declaration.toClassName())
+        }
+    }
+
+    /** Whether this receiver is a `SubscribedEvent` whose subscription is [type]. */
+    context(resolver: Resolver)
+    private fun KSType.isSubscribedBy(type: KSType): Boolean {
+        val subscribed = resolver.getClassDeclarationByName(resolver.getKSNameFromString(Api.SubscribedEvent.canonicalName)) ?: return false
+        if (declaration !is KSClassDeclaration) return false
+        val argument = resolver.getTypeArgument(resolver.createKSTypeReferenceFromKSType(type.makeNotNullable()), Variance.INVARIANT)
+        return subscribed.asType(listOf(argument)).isAssignableFrom(this)
+    }
+
+    /** The entry class of a `Triggered<X>` receiver: X, or X's bound when X is a type parameter. */
+    private fun KSType.triggeredEntry(): KSClassDeclaration? {
+        if (declaration.qualifiedName?.asString() != Api.Triggered.canonicalName) return null
+        return arguments
+            .singleOrNull()
+            ?.type
+            ?.resolve()
+            ?.boundClass()
+    }
+}
+
+/** Whether this class is an event: `Event` itself or any of its subtypes. */
+internal fun KSClassDeclaration.isEvent(): Boolean = qualifiedName?.asString() == Api.Event.canonicalName || implements(Api.Event)
+
+/** The class of this type, or the class bound of a type parameter. */
+internal fun KSType.boundClass(): KSClassDeclaration? =
+    when (val declaration = declaration) {
+        is KSClassDeclaration -> {
+            declaration
+        }
+
+        is KSTypeParameter -> {
+            declaration.bounds
+                .firstOrNull()
+                ?.resolve()
+                ?.boundClass()
+        }
+
+        is KSTypeAlias -> {
+            declaration.type.resolve().boundClass()
+        }
+
+        else -> {
+            null
+        }
+    }
+
+/** This class with every type parameter star projected, so a generic class can be named without its arguments. */
+internal fun KSClassDeclaration.starred(): TypeName {
+    val name = toClassName()
+    return if (typeParameters.isEmpty()) name else name.parameterizedBy(typeParameters.map { STAR })
+}
+
+/** This type with each type parameter replaced by its bound, so a generic handler can be called from a plain class. */
+internal fun KSType.bounded(): TypeName {
+    val name: TypeName =
+        when (val declaration = declaration) {
+            is KSTypeParameter -> {
+                declaration.bounds
+                    .firstOrNull()
+                    ?.resolve()
+                    ?.bounded() ?: ANY.copy(nullable = true)
+            }
+
+            is KSClassDeclaration -> {
+                val raw = declaration.toClassName()
+                if (arguments.isEmpty()) {
+                    raw
+                } else {
+                    raw.parameterizedBy(
+                        arguments.map { argument ->
+                            val argumentType = argument.type?.resolve()
+                            if (argument.variance == Variance.STAR || argumentType == null) {
+                                STAR
+                            } else {
+                                val bounded = argumentType.bounded()
+                                when (argument.variance) {
+                                    Variance.COVARIANT -> WildcardTypeName.producerOf(bounded)
+                                    Variance.CONTRAVARIANT -> WildcardTypeName.consumerOf(bounded)
+                                    else -> bounded
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+
+            else -> {
+                toTypeName()
+            }
+        }
+    return name.copy(nullable = name.isNullable || isMarkedNullable)
+}
+
+private const val UNMATCHED = "A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface."

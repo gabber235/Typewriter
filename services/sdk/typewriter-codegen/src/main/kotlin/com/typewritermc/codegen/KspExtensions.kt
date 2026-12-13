@@ -25,6 +25,10 @@ import kotlin.reflect.KClass
 fun Resolver.getSymbolsWithAnnotation(annotation: KClass<out Annotation>): Sequence<KSAnnotated> =
     getSymbolsWithAnnotation(requireNotNull(annotation.qualifiedName))
 
+/** Every class among [declarations] and the classes nested in them, at any depth. */
+fun classes(declarations: Sequence<KSDeclaration>): Sequence<KSClassDeclaration> =
+    declarations.filterIsInstance<KSClassDeclaration>().flatMap { sequenceOf(it) + classes(it.declarations) }
+
 /** Returns whether this declaration transitively implements the supplied Kotlin type. */
 fun KSClassDeclaration.implements(type: KClass<*>): Boolean {
     val qualifiedName = requireNotNull(type.qualifiedName)
@@ -132,3 +136,11 @@ fun KSClassDeclaration.valueClassStoredType(): KSType? {
         ?.type
         ?.resolve()
 }
+
+/** Whether this declaration belongs to the Kotlin or Java platform rather than to any Typewriter compilation. */
+fun KSDeclaration.isPlatform(): Boolean {
+    val name = packageName.asString()
+    return PLATFORM_PACKAGES.any { name == it || name.startsWith("$it.") }
+}
+
+private val PLATFORM_PACKAGES = listOf("kotlin", "java", "javax")

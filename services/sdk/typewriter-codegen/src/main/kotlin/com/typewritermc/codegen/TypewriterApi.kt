@@ -16,8 +16,11 @@ internal object TypewriterApi {
     private const val CHECKING = "com.typewritermc.checking"
     private const val CONFIGURATION = "com.typewritermc.configuration"
     private const val DISCOVERY = "com.typewritermc.discovery"
+    private const val ELEMENTS = "com.typewritermc.elements"
+    private const val EVENTS = "com.typewritermc.events"
     private const val EXPRESSION = "com.typewritermc.expression"
     private const val FORMULA = "com.typewritermc.formula"
+    private const val IDENTITY = "com.typewritermc.identity"
     private const val OPERATIONS = "com.typewritermc.operations"
     private const val PRESENTATION = "com.typewritermc.presentation"
     private const val SETUP = "com.typewritermc.setup"
@@ -153,6 +156,37 @@ internal object TypewriterApi {
     val ProviderOrigin = ClassName(DISCOVERY, "ProviderOrigin")
     val RuntimeRegistrar = ClassName(DISCOVERY, "RuntimeRegistrar")
     val RuntimeRegistrarDescriptor = ClassName(DISCOVERY, "RuntimeRegistrarDescriptor")
+
+    // Events
+    val AfterHandler = ClassName(EVENTS, "AfterHandler")
+    val Candidate = ClassName(EVENTS, "Candidate")
+    val EnginePart = ClassName(EVENTS, "EnginePart")
+    val EnginePartDependencies = ClassName(EVENTS, "EnginePartDependencies")
+    val EnginePartProvider = ClassName(EVENTS, "EnginePartProvider")
+    val EntryScope = ClassName(EVENTS, "EntryScope")
+    val Event = ClassName(EVENTS, "Event")
+    val EventOrigin = ClassName(EVENTS, "Origin")
+    val EventShape = ClassName(EVENTS, "EventShape")
+    val Handler = ClassName(EVENTS, "Handler")
+    val HandlerPlan = ClassName(EVENTS, "HandlerPlan")
+    val HandlerSubscription = ClassName(EVENTS, "HandlerSubscription")
+    val Outcome = ClassName(EVENTS, "Outcome")
+    val Param = ClassName(EVENTS, "Param")
+    val RecordScope = ClassName(EVENTS, "RecordScope")
+    val SubscribedEvent = ClassName(EVENTS, "SubscribedEvent")
+    val Triggered = ClassName(EVENTS, "Triggered")
+    val TriggeredEvent = ClassName(EVENTS, "TriggeredEvent")
+    val Verdict = ClassName(EVENTS, "Verdict")
+    val VerdictHandler = ClassName(EVENTS, "VerdictHandler")
+    val hasAt = MemberName(EVENTS, "hasAt", isExtension = true)
+    val itemsAt = MemberName(EVENTS, "itemsAt", isExtension = true)
+    val pathOf = MemberName(EVENTS, "pathOf", isExtension = true)
+    val readAt = MemberName(EVENTS, "readAt", isExtension = true)
+    val recordAt = MemberName(EVENTS, "recordAt", isExtension = true)
+    val mapKey = MemberName(AUTHORING, "mapKey", isExtension = true)
+    val mapValue = MemberName(AUTHORING, "mapValue", isExtension = true)
+    val Entry = ClassName(ELEMENTS, "Entry")
+    val Identity = ClassName(IDENTITY, "Identity")
 
     // Expression
     val Expr = ClassName(EXPRESSION, "Expr")

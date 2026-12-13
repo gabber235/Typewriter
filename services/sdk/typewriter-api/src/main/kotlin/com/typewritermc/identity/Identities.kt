@@ -1,16 +1,19 @@
 package com.typewritermc.identity
 
+import com.typewritermc.types.TypewriterType
 import java.util.UUID
 
 /**
  * Something Typewriter tracks across engines by a stable id: values keyed by an identity end when it ends.
  */
+@TypewriterType(id = IDENTITY_TYPE_ID)
 sealed interface Identity
 
 /**
  * Who an identity acts for: a Minecraft player is `PrincipalId("minecraft", <uuid>)`, a panel user
  * `PrincipalId("user", <user id>)`.
  */
+@TypewriterType(id = PRINCIPAL_ID_TYPE_ID)
 data class PrincipalId(
     val kind: String,
     val id: String,
@@ -32,6 +35,7 @@ data class PrincipalId(
 }
 
 /** The one actor a protagonist is, across every engine and connection it has. */
+@TypewriterType(id = PROTAGONIST_TYPE_ID)
 data class Protagonist(
     val principal: PrincipalId,
 ) : Identity
@@ -42,6 +46,7 @@ data class Protagonist(
  * leaves the topology. Engine ids order by their text, so two engines claiming a session at the same instant agree on
  * which one holds it.
  */
+@TypewriterType(id = ENGINE_ID_TYPE_ID)
 @JvmInline
 value class EngineId(
     val value: String,
@@ -56,6 +61,7 @@ value class EngineId(
 }
 
 /** One engine as an identity. */
+@TypewriterType(id = ENGINE_TYPE_ID)
 data class Engine(
     val id: EngineId,
 ) : Identity
@@ -64,6 +70,7 @@ data class Engine(
  * One connection of a protagonist, chosen by its engine kind: the player UUID for Minecraft, which survives server
  * moves, or a per tab id for the panel, which survives reloads.
  */
+@TypewriterType(id = SESSION_ID_TYPE_ID)
 @JvmInline
 value class SessionId(
     val value: String,
@@ -76,6 +83,7 @@ value class SessionId(
 }
 
 /** One connection of a protagonist as an identity. A protagonist is online while it has at least one. */
+@TypewriterType(id = SESSION_TYPE_ID)
 data class Session(
     val protagonist: Protagonist,
     val id: SessionId,
@@ -87,3 +95,11 @@ data class Session(
  */
 fun minecraftSession(uuid: UUID): Session =
     Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uuid.toString())), SessionId(uuid.toString()))
+
+const val IDENTITY_TYPE_ID = "99b0ffad447d402f92548db846b1d189"
+const val PRINCIPAL_ID_TYPE_ID = "60a703e94ff44e5caf8fadef597476a1"
+const val PROTAGONIST_TYPE_ID = "81f43d035dbf4f93b6f01d2e7148b692"
+const val ENGINE_ID_TYPE_ID = "1964edcd729c4036a064eb4c6694b16e"
+const val ENGINE_TYPE_ID = "179cbcba5fa841c4b5e87930c86da314"
+const val SESSION_ID_TYPE_ID = "2e7e1e1e39a5446da1b54971bd5c8d12"
+const val SESSION_TYPE_ID = "201965904cb9466a86f62273c1113abe"
