@@ -23,7 +23,9 @@ import skirout.harness.v1.wire.PlayerAction
 import skirout.harness.v1.wire.ProbeAction
 import skirout.harness.v1.wire.Region
 import skirout.harness.v1.wire.WorldAction
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What an attempt asks of the pool it runs in. [PoolSession] answers over its connection to the pool;
@@ -71,12 +73,14 @@ internal class AttemptLease(
  * order, kept whole as the attempt's timeline, the anchor of the latest stimulus, and the pool it talks
  * to. Positions the requirement names count from the middle of the attempt's [region]; the attempt turns
  * them into world positions on the way out and turns what the players perceive back on the way in. The
- * requirement's code is in [requirementCode].
+ * requirement's code is in [requirementCode]. Each answer the game owes a step comes within [answerLimit], or the
+ * step fails with [StepUnanswered].
  */
 internal class Attempt(
     private val session: AttemptPool,
     private val lease: AttemptLease,
     private val requirementCode: RequirementCode,
+    private val answerLimit: Duration = ANSWER_LIMIT,
 ) {
     val players: List<GamePlayer> get() = lease.players
     val region: Region get() = lease.region
@@ -105,6 +109,12 @@ internal class Attempt(
 
     /** The players who quit and have not rejoined: no window or input can reach their clients. */
     private val away = mutableSetOf<GamePlayer>()
+
+    /** Per player, the number of the latest record its client sent; the session's reader writes it. */
+    private val lastSent = ConcurrentHashMap<GamePlayer, Long>()
+
+    /** The step the body runs now, which a step left unanswered names. */
+    private var stepping: String? = null
 
     /** Every event the body has taken so far, in arrival order. */
     val timeline: List<Event> get() = received
@@ -215,15 +225,18 @@ internal class Attempt(
     ): T {
         called()
         val at = System.currentTimeMillis()
+        stepping = says
         try {
             return action()
         } finally {
+            stepping = null
             took(at, says)
         }
     }
 
     /** Hands an event of one of [players] to the attempt; called by the session's reader. */
     fun deliver(event: Event) {
+        if (event is Event.Perceived) lastSent.merge(event.player, event.perception.sequence, ::maxOf)
         incoming.trySend(if (event is Event.Perceived) event.copy(perception = region.local(event.perception)) else event)
         // A lost client never answers what the body waits for.
         (event as? Event.Failed)?.failure?.let(lost::complete)
@@ -263,10 +276,8 @@ internal class Attempt(
         players: List<GamePlayer>,
         action: ProbeAction,
     ) = step("probe ${players.joinToString { it.name }}: ${action.says}") {
-        unlessLost {
-            anchor(present)
-            session.probe(players, action)
-        }
+        unlessLost("the anchors of ${present.names}") { anchor(present) }
+        unlessLost("Paper to run the probe") { session.probe(players, action) }
     }
 
     /** [player]'s client runs [steps], which [says] describes; it is the latest stimulus from its first step on. */
@@ -277,11 +288,9 @@ internal class Attempt(
     ) {
         onPaper(player, "an input")
         step("input ${player.name} $says") {
-            unlessLost {
-                // Its own anchor comes first too, so what Paper sent before shows in records up to the input's sequence.
-                val before = anchor(present)
-                anchors = before + (player to session.input(player, steps))
-            }
+            // Its own anchor comes first too, so what Paper sent before shows in records up to the input's sequence.
+            val before = unlessLost("the anchors of ${present.names}") { anchor(present) }
+            anchors = before + (player to unlessLost("${player.name}'s client to run the input") { session.input(player, steps) })
         }
     }
 
@@ -298,10 +307,8 @@ internal class Attempt(
         // The client leaves even when no answer comes, so nothing may wait for it from here on.
         away += player
         step("quit ${player.name}") {
-            unlessLost {
-                anchor(stayers)
-                session.quit(player)
-            }
+            unlessLost("the anchors of ${stayers.names}") { anchor(stayers) }
+            unlessLost("Paper to see ${player.name} leave") { session.quit(player) }
         }
     }
 
@@ -312,10 +319,11 @@ internal class Attempt(
             throw RequirementRefused("${player.name} is on Paper; only a player who quit can rejoin")
         }
         step("rejoin ${player.name}") {
-            unlessLost {
-                anchor(present + player)
-                session.rejoin(player)
-            }
+            // Paper sends a player who left no marker, so the one rejoining counts what its client sends after its
+            // last record before the rejoin; it sent none since Paper saw it leave.
+            val stayers = unlessLost("the anchors of ${present.names}") { marked(present) }
+            anchors = stayers + (player to (lastSent[player] ?: 0L))
+            unlessLost("Paper to take ${player.name} back") { session.rejoin(player) }
         }
         away -= player
     }
@@ -327,7 +335,8 @@ internal class Attempt(
      * The record covering a marker Paper sends each of [players] now, by its sequence number, without
      * moving the latest stimulus: a window that held reads it to judge its never checks up to it.
      */
-    suspend fun covers(players: Collection<GamePlayer>): Map<GamePlayer, Long> = unlessLost { marked(players) }
+    suspend fun covers(players: Collection<GamePlayer>): Map<GamePlayer, Long> =
+        unlessLost("the markers covering ${players.names}") { marked(players) }
 
     private suspend fun marked(players: Collection<GamePlayer>): Map<GamePlayer, Long> =
         coroutineScope { players.map { async { it to session.anchor(it) } }.awaitAll().toMap() }
@@ -346,7 +355,10 @@ internal class Attempt(
     }
 
     /** The answer of [call], unless a client of the attempt is lost first: it answers nothing then. */
-    private suspend fun <T> unlessLost(call: suspend () -> T): T =
+    private suspend fun <T> unlessLost(
+        waitingFor: String,
+        call: suspend () -> T,
+    ): T =
         coroutineScope {
             val answer = async { call() }
             select {
@@ -355,6 +367,10 @@ internal class Attempt(
                     answer.cancel()
                     thrown += failure
                     throw observed(failure)
+                }
+                onTimeout(answerLimit) {
+                    answer.cancel()
+                    throw StepUnanswered("${stepping ?: "a window"}: no answer within $answerLimit for $waitingFor; the game hangs")
                 }
             }
         }
@@ -408,3 +424,12 @@ private fun said(
         "$name=${said(field.type, (field as StructField.Reflective<Any?, *, *>).get(value))}"
     }
 }
+
+/**
+ * How long a step waits for one answer of the game: an anchor, a probe, an input, a quit or a rejoin. A player
+ * joining Paper again takes the longest, some seconds; past this the game hangs.
+ */
+internal val ANSWER_LIMIT: Duration = 60.seconds
+
+/** The names of [this] players, as a step names them. */
+private val Collection<GamePlayer>.names: String get() = if (isEmpty()) "no player" else joinToString { it.name }

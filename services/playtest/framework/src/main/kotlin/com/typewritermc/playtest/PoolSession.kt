@@ -2,6 +2,7 @@ package com.typewritermc.playtest
 
 import com.typewritermc.playtest.wire.Wire
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.harness.v1.test_run.Conclusion
 import skirout.harness.v1.test_run.Demonstrates
 import skirout.harness.v1.test_run.Step
@@ -29,6 +30,8 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** The game could not run a requirement; [message] says why and where the logs are. */
 class GameUnavailable(
@@ -64,6 +67,7 @@ class InputFailed(
 internal class PoolSession private constructor(
     private val socket: Socket,
     private val settings: PlaytestSettings,
+    private val leaseLimit: Duration,
 ) : AttemptPool {
     private val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
     private val submissions = AtomicLong()
@@ -226,7 +230,13 @@ internal class PoolSession private constructor(
         broken?.let { leasing.attempt.completeExceptionally(it) }
         return try {
             ask()
-            leasing.attempt.await()
+            withTimeoutOrNull(leaseLimit) { leasing.attempt.await() }
+                ?: GameUnavailable(
+                    "submission ${submission.value} got no lease of its players within $leaseLimit: the game pool hangs; see ${settings.poolLog}",
+                ).let { hung ->
+                    fail(hung)
+                    throw hung
+                }
         } finally {
             leases.remove(submission)
         }
@@ -413,9 +423,12 @@ internal class PoolSession private constructor(
 
     companion object {
         /** Connects to the game pool of this run, which the build started. */
-        fun open(settings: PlaytestSettings = PlaytestSettings.fromSystemProperties()): PoolSession {
+        fun open(
+            settings: PlaytestSettings = PlaytestSettings.fromSystemProperties(),
+            leaseLimit: Duration = LEASE_LIMIT,
+        ): PoolSession {
             val socket = connectToPool(settings)
-            val session = PoolSession(socket, settings)
+            val session = PoolSession(socket, settings, leaseLimit)
             session.send(Message.HelloWrapper(Hello(role = Role.SESSION, name = "pid ${ProcessHandle.current().pid()}")))
             session.send(Message.createJoin(run = settings.run))
             thread(name = "playtest-session", isDaemon = true) { session.read() }
@@ -423,3 +436,9 @@ internal class PoolSession private constructor(
         }
     }
 }
+
+/**
+ * How long an attempt waits for the pool to lease it its players. The pool runs one attempt at a time and each step of
+ * one is bounded, so the attempts queued before it and the game's boot end well within it; past it the pool hangs.
+ */
+internal val LEASE_LIMIT: Duration = 10.minutes

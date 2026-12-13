@@ -65,7 +65,13 @@ requirement("GROUP-1", "a line sent to the members of a group reaches each membe
    `WindowMissed` after its wall clock timeout, naming each missed check and what the player last saw.
 
 `player.quit()` leaves Paper the way a person quits; `player.rejoin()` joins the same Paper again,
-unwiped. A window or input of an away player is refused.
+unwiped. A window or input of an away player is refused. Paper sends an away player no marker, so a
+rejoin anchors the rejoining player at the last record its client sent before it.
+
+Nothing the harness waits for is unbounded. Each answer a step waits for (an anchor, a probe, an
+input, a quit, a rejoin) comes within 60 s, or the attempt fails with `StepUnanswered` naming the step
+and what it waited for. An attempt's lease comes within 10 minutes, or the session fails as the pool
+hanging. The author's Realm requests carry their contract's timeout.
 
 A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
 content("key") { pages.sequencePage("join") { ... } })`. Each attempt writes its own copy into the
