@@ -5,6 +5,7 @@ import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
 import com.typewritermc.failures.findExceptional
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewDelta
@@ -81,6 +82,15 @@ internal class RealmAuthoringOwner(
             }
         }
     }
+
+    /**
+     * Installs a view that holds [coverage] when the current view holds another, under admission like [activateCatalog],
+     * so a commit sees one coverage from its checks to its reply. It refuses no save: edits read no coverage.
+     */
+    suspend fun cover(coverage: EngineCoverage) =
+        admission.withLock {
+            if (views.read { it.coverage } != coverage) views.install(views.prepare(AuthoringViewDelta(coverage = coverage)))
+        }
 
     override suspend fun commit(
         edit: PreparedEdit,

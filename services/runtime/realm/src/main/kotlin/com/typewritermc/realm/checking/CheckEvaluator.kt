@@ -92,7 +92,7 @@ internal class CheckEvaluator(
                 contentFindings(subject.location).forEach { finding ->
                     // A finding about the realm as a whole points at no resource.
                     val at = finding.at.takeUnless { it.realmWide }
-                    report(diagnostics.error(plan.rule.origin, finding.code, finding.message, at, finding.related))
+                    report(diagnostics.diagnostic(finding.severity, plan.rule.origin, finding.code, finding.message, at, finding.related))
                 }
                 null
             }

@@ -108,6 +108,7 @@ internal class Realm(
     private var routerSession: Long? = null
     private var serviceMonitor: Job? = null
     private var sessionsBucket: Job? = null
+    private var coverageFollower: Job? = null
 
     context(main: MainSpanScope)
     suspend fun start(realmId: String) {
@@ -182,6 +183,8 @@ internal class Realm(
                     capabilityInvocations = RealmCapabilityInvocationSource(catalogs),
                     editorUpdates = editorUpdates,
                 )
+            // Which entry types no engine runs comes from the deployment, and the view holds it under admission.
+            coverageFollower = scope.launch { host.engineCoverage.collect { authoring.cover(it) } }
             val bucket = RealmSessionsBucket(realmId, telemetry, retryPolicy)
             sessionsBucket = scope.launch { host.messaging.collectLatest { session -> session?.let { bucket.ensure(it) } } }
             val routesReady = CompletableDeferred<Unit>()
@@ -202,7 +205,7 @@ internal class Realm(
     }
 
     suspend fun shutdown() {
-        if (database == null && router == null && serviceMonitor == null && sessionsBucket == null) return
+        if (database == null && router == null && serviceMonitor == null && sessionsBucket == null && coverageFollower == null) return
         telemetry.mainSpan(
             name = "realm.routes.shutdown",
             unhandledFailureSlug = ErrorSlug.of("realm-routes-shutdown-failed"),
@@ -219,6 +222,8 @@ internal class Realm(
             serviceMonitor = null
             attempt { sessionsBucket?.cancelAndJoin() }
             sessionsBucket = null
+            attempt { coverageFollower?.cancelAndJoin() }
+            coverageFollower = null
             attempt { catalogInvalidations.stop() }
             attempt {
                 lifecycle.withLock {

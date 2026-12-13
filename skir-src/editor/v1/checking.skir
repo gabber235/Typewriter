@@ -8,6 +8,7 @@ import {
   CatalogGeneration,
   RelationId,
   RuleId,
+  TypeDefinitionId,
   ValueLocation,
 } from "editor/v1/type_catalog.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
@@ -38,8 +39,9 @@ struct CheckTicket(84080004) {
 }
 
 /// One thing a check read. An editor judges a fact against its working values. What a name means
-/// comes from extension hooks, and a cycle answer climbs links far from the check, so only a realm
-/// judges a scope or a cycle; an editor keeps them as they are.
+/// comes from extension hooks, a cycle answer climbs links far from the check, and which engines run
+/// an entry type comes from the realm's deployment, so only a realm judges a scope, a cycle or a
+/// coverage; an editor keeps them as they are.
 enum CheckEvidence(84080005) {
   fact: EditExpectation = 1;
   /// What `name` means where the formula at `at` looks it up: the resources at the nearest scope
@@ -57,6 +59,13 @@ enum CheckEvidence(84080005) {
     relation: RelationId = 1;
     expected: bool = 2;
   } = 3;
+  /// Why no engine of the realm runs entries of `entry_type`: what its handling source parts need,
+  /// each phrased to follow "it". Empty when an engine runs it, nothing handles it, or nothing is
+  /// known yet.
+  coverage: struct {
+    entry_type: TypeDefinitionId = 0;
+    unrun: [string] = 1;
+  } = 4;
 }
 
 /// Findings with the run and original facts they describe. Status records freshness;
