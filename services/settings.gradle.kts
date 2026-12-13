@@ -82,6 +82,7 @@ includeProject("conformance-extension", "extensions/conformance")
 
 includeProject("typewriter-test-kit", "testing/typewriter-test-kit")
 includeProject("realm-route-fixtures", "testing/realm-route-fixtures")
+includeProject("game-bridge", "testing/game-bridge")
 
 includeProject("playtest", "playtest/framework")
 includeProject("playtest-wire", "playtest/wire")
