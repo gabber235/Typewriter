@@ -148,6 +148,8 @@ Nothing outside a book names an entry inside it: renaming `wait_for_item` never 
 
 ### 6. Conditions
 
+The event core builds conditions over one book (decided 2026-11-22, built in the live content slice): `Book.condition`, `BookContext` (`protagonist`, `engine`), and applies-to over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, so it publishes as its own shard and an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, and kept for every held protagonist (`HeldBookConditions`). A book with no condition applies to everyone. It fails closed: a condition that fails to evaluate, or a book missing from the publication, applies to nobody. A read with no answer yet is no failure; it fails the query until the input arrives and reruns it. A session subject is asked about its protagonist; an engine subject, or none, gets every entry. Instance paths below stay in 31a.
+
 An element applies to a protagonist when every book on its instance path applies: `ask_line@["fetch_iron"]` needs both Village's and Fetch quest's conditions. Each copy knows its books, set at publish.
 
 ```kotlin
@@ -156,7 +158,8 @@ fun Element.appliesTo(who: Protagonist): Boolean   // every book on the path, Bo
 fun Element.appliesTo(subject: Holder): Boolean = when (subject) {
     is Protagonist -> appliesTo(subject)
     is GroupIdentity -> subject.members().any { appliesTo(it) }   // members from Membership (layer 11)
-    else -> true   // Session, Engine: content without a protagonist always runs
+    is Session -> appliesTo(subject.protagonist)   // a connection gets what its protagonist gets
+    else -> true   // Engine: content without a protagonist always runs
 }
 ```
 

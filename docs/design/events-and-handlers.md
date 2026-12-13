@@ -123,6 +123,8 @@ How it works:
 3. The source receives only the keys that currently have a runnable handler, through `Serving.changed(opened, closed)` on the `Source<E, S>` it is, and indexes them its own way (a timing wheel, a map by region). The engine closes it once its last key's grace passed.
 4. An occurrence reaches only the handlers of its subscription. A `Candidate<C>` of the subscription's own entry type is that entry only (`Param.Candidate.ofSubscription`), with its book condition.
 
+The basic extension's `Tick<S : TickSubscription>` is the first subscribed event. A subscription names its `interval`; `EveryTick` is 1, and `IntervalEventEntry` is an entry subscription that starts its links for every held player its book applies to. The Paper tick source counts each key's interval from the tick its key opened (`TickSchedule`), not from `tickNumber % interval`: it is first due one whole interval later, then every interval, so intervals that open at different ticks spread their load, and a key that stays open across a publication keeps its phase.
+
 Subscriptions a source cannot index are not subscribed events. Use `Candidate<E>` plus an `if` in the handler instead; entries stay pure data.
 
 Appearing and disappearing state (being in a region, being near an NPC) is not an event. It is `Added` and `Removed` of a `Live` value; see [live-data.md](live-data.md).
@@ -487,7 +489,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 
 One shared entry serves almost every event (decided 2026-11-04 in the layer 10 rough design). An extension writes the event and its source; the entry, its editor, the filter, cancel, and the chain record come along. The filter is one boolean formula over the event, which is what the vision asks in place of criteria and how [items are already recognized](minecraft-types.md#recognizing-items). Filter fields generated from an event's fields do not work: only 13 of the 30 legacy events have no filter or a plain equal.
 
-`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension and its `SimpleMessageActionEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
+`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry`, `RandomTriggerGateEntry` and `WeightedRandomTriggerGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
 
 ### End to end
 
@@ -646,7 +648,7 @@ event.to.distance(spot) < 5 and event.from.distance(spot) >= 5   // walked near 
 - **Generic context** runs: `EventContext<E>` inside a `Var` evaluates with the occurring event as `event` and the chain's protagonist as `protagonist` (`EngineEvaluationTest`).
 - **Palette.** "On block break" must appear as its own choice when creating an entry. `resource_creation.dart` does not mention type arguments.
 - **Cost.** Both hand items convert on every event while the source is open. Not measured; `Interact` is the frequent one.
-- **Not built yet.** Book conditions (every published entry applies to every subject until then), mirrors and stored data (layers 6 and 8). A publication applies without a restart, but no game check proves it yet.
+- **Not built yet.** Mirrors and stored data (layers 6 and 8).
 
 ### Open
 
