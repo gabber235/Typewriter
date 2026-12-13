@@ -321,7 +321,7 @@ inline fun <T> AuthoringViewStore.counting(
 class InMemoryAuthoringViewStore(
     catalog: AuthoringCatalogLease,
     seed: AuthoringSeed,
-    private val services: RealmServices = RealmServices(),
+    private val services: RealmServices,
     private val recorder: GraphWorkRecorder,
     private val graphLimits: GraphLimits = GraphLimits(),
 ) : AuthoringViewStore {

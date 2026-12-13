@@ -103,6 +103,17 @@ sealed interface Signal {
     ) : Signal
 }
 
+/** What a formula of a [Chained] reads from where it runs: a number only a reader that runs it can give. */
+interface ChainContext {
+    val chain: Int
+}
+
+/** A resource whose value may be computed from a context its source of records cannot fill. */
+@TypewriterType(id = "f000000000000000000000000000000e")
+data class Chained(
+    val chained: Var<Int, ChainContext>,
+) : Resource
+
 /** Providers the interpreter tests call, each stating what a provider receives or returns. */
 @TypewriterFormulaProvider
 object EvaluationFormulas {

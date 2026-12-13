@@ -125,6 +125,7 @@ private val codeCatalog: DefaultCheckedCatalog =
                 SignalDefinition.definition,
                 SignalQuietDefinition.definition,
                 SignalTunedDefinition.definition,
+                ChainedDefinition.definition,
             ) + SeasonDefinition.cases,
     )
 
@@ -187,6 +188,7 @@ val evaluationBindings: NativeBindingRegistry =
             SmithNativeBindingFactory,
             SignalQuietNativeBindingFactory,
             SignalTunedNativeBindingFactory,
+            ChainedNativeBindingFactory,
         ),
     ).over(evaluationCatalog)
 

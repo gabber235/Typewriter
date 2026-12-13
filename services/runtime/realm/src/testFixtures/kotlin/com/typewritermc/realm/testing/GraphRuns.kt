@@ -3,14 +3,14 @@ package com.typewritermc.realm.testing
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.RowOf
+import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.GraphWorkRecorder
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.LinksAt
 import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.checking.CheckRun
-import com.typewritermc.realm.formula.CheckFormula
-import com.typewritermc.realm.formula.Evaluate
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckInstanceId
 import skirout.editor.v1.type_catalog.ValueLocation

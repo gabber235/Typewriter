@@ -1,0 +1,65 @@
+# docs/drive/event-core-slices/record.yaml: the working state of landing the event core in slices.
+goal: >
+  Land the event core (step 4 of the harness reset plan): rebuild PR 597 on the slim normal time harness on
+  features/v1, move its timing checks down the test ladder, split the rest into slices, merge the first.
+
+pieces:
+  - id: slice-shape
+    status: done
+    tries:
+      - id: inventory-597
+        what: group 597's product code by topic and map its game checks to the normal time harness
+        taught: >
+          8.8k product lines: events and handlers 3.0k, shared value queries 2.4k (850 moved), sessions 1.2k, Paper
+          sources and actions 0.65k, plugin integrations and coverage 0.57k, exports follow bind 0.25k. The engine
+          on features/v1 applies content but runs no entry, so the first player outcome needs values, handlers,
+          codegen, a Paper source and an action together (about 5k). The engine graph reads through the SDK's
+          EntryReader, so it lands with the first engine slice, not with the formula move.
+        state: picked
+        evidence: [597 head 2b2f992, merge base aaa0095fdf, "Event core slice plan" page in the thread]
+
+decided:
+  - id: foundations-first
+    what: "Foundations first: two foundation PRs of about 2k each, then the first player outcome."
+    why: the user picked it over one 5k vertical PR, 2026-12-12
+  - id: rebuild-not-rebase
+    what: each slice is rebuilt on features/v1 with 597 as the reference; 597 stays open until the last slice
+  - id: game-checks
+    what: >
+      E1, E2, E4 stay as eventually checks (slice 3); E3 stays (slice 4); E5 and F1 split (tick spacing to a unit
+      test, repeats and stops in game); H1 and E6 move to ChainsTest and OpenSourcesTest; C1 drops (hung work was a
+      stepping concept), loop safety as an engine unit test; S1 to S4 already moved.
+  - id: no-tick-holding
+    what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
+
+slices:
+  - id: shared-value-queries
+    what: >
+      The realm's value table and evaluation queries move to runtime/formula over any source of records; the tracked
+      graph gains observe, demand with a grace, forgetting, and inline reads. The realm keeps no eviction.
+    tests: [DemandTest (15), ValueQueriesTest (2) over a non realm RecordSource, realm suites green]
+    status: done
+    evidence: [commits 685c02f4dc to 26324a556f, cargo xtask check services and quality green]
+    taught: >
+      597's reference counted demand let a cycle keep itself demanded forever; a cycle group now counts as one
+      (a record change beyond 597). The 10 s grace and NotLoaded land with the engine slice, which first builds
+      an engine graph.
+  - id: handler-sdk-codegen
+    what: the SDK events package (events, handlers, scopes, sources, verdicts, EntryReader) and its codegen
+    status: todo
+  - id: events-run
+    what: >
+      Engine graph and entry reader, event runtime and chains, chat and block sources, the message action, exports
+      follow bind; game checks E1, E2, E4
+    status: todo
+  - id: live-content
+    what: republish without restart, interval and random actions, book conditions, engine formulas; E3, E5
+    status: todo
+  - id: sessions
+    what: presence rows, claim at join, the three session events, natskt watchEvents
+    status: todo
+  - id: plugin-integrations
+    what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
+    status: todo
+
+next: open the slice 1 PR, let CI prove it, and ask the user to merge; then build the handler SDK and codegen slice.

@@ -1,4 +1,4 @@
-package com.typewritermc.realm.formula
+package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.ValueVisitor
@@ -42,7 +42,7 @@ data class FormulaSite(
  * Every formula [record] stores on [owner], found by the one schema walk. A value under a type that is gone holds no
  * fields in the error type, so a formula inside it is not found until the type returns.
  */
-internal fun AuthoringRecord.formulaSites(
+fun AuthoringRecord.formulaSites(
     owner: ResourceId,
     catalog: CheckedCatalog,
 ): List<FormulaSite> {

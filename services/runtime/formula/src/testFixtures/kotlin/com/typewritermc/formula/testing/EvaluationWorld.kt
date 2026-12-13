@@ -170,7 +170,8 @@ val evaluationDeferred: Map<Deferred, Any?> =
         deferredItem("brokenScores", "value", "b") to FormulaFailure.DivisionByZero,
     )
 
-private val evaluationFunctions: Map<String, List<FormulaFunction>> =
+/** The provider functions formulas of this world call, by source name. */
+internal val evaluationFunctions: Map<String, List<FormulaFunction>> =
     (
         CollectionFormulasGeneratedFormulaProvider().functions +
             NumberFormulasGeneratedFormulaProvider().functions +
@@ -180,7 +181,7 @@ private val evaluationFunctions: Map<String, List<FormulaFunction>> =
     ).groupBy(FormulaFunction::name)
 
 /** The one extension that declares the evaluation world's code types. */
-private val EVALUATION_EXTENSION = ExtensionName.of("formula-test:evaluation")
+internal val EVALUATION_EXTENSION = ExtensionName.of("formula-test:evaluation")
 
 private val typeNames: Map<String, TypeDefinitionId> =
     mapOf(
@@ -198,6 +199,10 @@ private val typeNames: Map<String, TypeDefinitionId> =
         "Smith" to SmithDefinition.id,
         "Signal" to SignalDefinition.id,
     )
+
+/** The code types formulas of this world name, by their source name, each with its extension. */
+internal val evaluationTypeNames: Map<String, List<CatalogType>> =
+    typeNames.mapValues { (_, id) -> listOf(CatalogType(id.use(), EVALUATION_EXTENSION)) }
 
 private val prizeDefinition: TypeDefinitionId = (prizeUse as TypeUse.NamedWrapper).value.definition
 
@@ -223,8 +228,7 @@ class EvaluationWorld(
 
             override fun reference(target: ResourceId): TypeUse? = resources.firstOrNull { it.id == target }?.naming
 
-            override fun catalogTypeNamed(name: String): List<CatalogType> =
-                listOfNotNull(typeNames[name]?.let { CatalogType(it.use(), EVALUATION_EXTENSION) })
+            override fun catalogTypeNamed(name: String): List<CatalogType> = evaluationTypeNames[name].orEmpty()
 
             override fun extensions(): Set<ExtensionName> = setOf(EVALUATION_EXTENSION)
 
