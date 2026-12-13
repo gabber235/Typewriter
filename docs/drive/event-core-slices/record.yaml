@@ -97,9 +97,15 @@ slices:
       wait prove it. The new chain tests exposed an InFlightWork.items race on a concurrent end, fixed at the root.
   - id: sessions
     what: presence rows, claim at join, the three session events, natskt watchEvents
+    tests: [SessionEventsTest SESSIONEV-1 to 8, PresenceTest PRESENCE-1 to 5, EventEntriesTest leave chain, LeasesTest,
+      NATS watch tests, SessionKeeperTest]
     status: building
+    evidence: [commits 8134983ed4 and b9a8be45ba, services protocol backend panel components quality green]
+    taught: >
+      No game check: every rule is proven at the engine and messaging layers. Follow demand comes from a CouldRun graph
+      query instead of following every held player; a chain a session event starts runs where it was seen.
   - id: plugin-integrations
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: build the sessions slice on feat/session-events.
+next: open the slice 5 PR, ask the user to merge and to accept its record changes; then plugin integrations.
