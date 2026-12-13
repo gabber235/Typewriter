@@ -44,6 +44,11 @@ decided:
       this repository". A Typewriter test bridge module on the game Paper logs each applied publication to a file
       the game suite waits on; layer 8's ContentDelivery replaces it.
     why: the user rejected the test plugin reading it and picked the bridge module, 2026-12-13
+  - id: live-content-record
+    what: >
+      Accepted: a session subject's book condition is asked about its protagonist; a missing book or failing condition
+      applies to nobody; each game attempt's book applies only to its players, through an audience book.
+    why: the user accepted the three record changes beyond 597, 2026-12-13
   - id: no-tick-holding
     what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
 
@@ -85,16 +90,16 @@ slices:
     what: republish without restart, interval and random actions, book conditions; E3, E5
     tests: [EventEntriesTest republish, BookConditionTest, TickScheduleTest, IntervalEventEntryTest, random and
       simple action tests, SetupApplierTest change, ContentTest, StackContentTest, GAME-E3, GAME-E5]
-    status: building
-    evidence: [commits a0274a6511 to cfb5562920, services quality and gameTest compile green; game checks unrun locally]
+    status: done
+    evidence: [PR 605 merged, CI run 49107771701: game 6 requirements passed, all 9 checks green]
     taught: >
       Engine formulas already landed with events run. GAME-F1 drops: every first window and the applied publication
       wait prove it. The new chain tests exposed an InFlightWork.items race on a concurrent end, fixed at the root.
   - id: sessions
     what: presence rows, claim at join, the three session events, natskt watchEvents
-    status: todo
+    status: building
   - id: plugin-integrations
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: open the slice 4 PR, let CI prove E3 and E5, and ask the user to merge and to accept its record changes.
+next: build the sessions slice on feat/session-events.
