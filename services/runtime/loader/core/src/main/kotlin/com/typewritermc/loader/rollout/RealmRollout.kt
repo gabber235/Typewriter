@@ -5,6 +5,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.HostedArtifactManifest
 import com.typewritermc.imprint.ImprintManifest
+import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.artifact.DeploymentArtifact
@@ -402,8 +403,8 @@ class RealmRollout(
                 ErrorSlug.of("artifact-rollout-host-unprojectable"),
                 IllegalStateException(
                     "Host ${host.value} has no projection of deployment ${target.generation.value} recorded for host API " +
-                        "${basis.hostApi.value}, roles ${basis.roles.sorted()} and plugins " +
-                        "${basis.plugins.sortedBy { it.name }.map { "${it.name} ${it.version}" }}, and the deployment can no longer be projected " +
+                        "${basis.hostApi.value}, roles ${basis.roles.sorted()} and plugins ${basis.plugins.described()}, " +
+                        "and the deployment can no longer be projected " +
                         "because one of its artifacts is no longer accepted.",
                 ),
             )
@@ -563,6 +564,9 @@ class RealmRollout(
         }
     }
 }
+
+/** These plugins by name and version, in name order. */
+private fun Set<EnabledPlugin>.described(): List<String> = sortedBy(EnabledPlugin::name).map { "${it.name} ${it.version}" }
 
 /** How a target treats a present host with a selected role. */
 private enum class Admission {
