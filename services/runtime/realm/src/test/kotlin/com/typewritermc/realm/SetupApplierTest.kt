@@ -86,6 +86,17 @@ val SetupApplierTest by testSuite {
         }
     }
 
+    test("a removed setup leaves none of its resources, and the realm as it was before") {
+        RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
+            val before = realm.resources
+            realm.withSetup(greeting)
+
+            realm.withoutSetup(greeting)
+
+            realm.resources shouldBe before
+        }
+    }
+
     test("two setups that share a part create it once") {
         withSetup(greeting + greeting, catalog = routeFixtureCatalog) { _ ->
             resources.values.count { it.configuration.definition == BookDefinition.id } shouldBe 1
