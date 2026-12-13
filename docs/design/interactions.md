@@ -382,7 +382,7 @@ suspend fun Running<*>.complete(
     context: ChainContext = this.context,
 ) {
     when (CompleteStep(step).ensure()) {
-        Committed -> links.forEach { it.complete(context) }
+        Committed -> links.forEach { it.complete() }
         is Refused -> Unit
     }
 }
@@ -661,7 +661,7 @@ data class LeaveAsked(val who: Holder, val way: Triggerable, val interactions: S
 @Handler
 fun LeaveAsked.leave() {
     val _ = Leave(interactions).attempt()
-    way.complete(context)   // as in E.fire
+    way.complete()   // as in E.fire
 }
 
 @Transaction context(tx: Transaction)
@@ -784,7 +784,7 @@ fun Triggered<LeaveEntry>.leave(steps: InSteps, of: Set<Ref<LeaveSteps.Leave, St
     val chosen = steps.steps.values.filter { of.isEmpty() || of.points(it.entry) }
     if (chosen.isEmpty()) return
     if (chosen.all { it.leavable }) emit(LeaveAsked(subject, entry, chosen.map { it.interaction }.toSet()))
-    else entry.refused.fire(context)   // "You cannot leave now."
+    else entry.refused.fire()   // "You cannot leave now."
 }
 ```
 
@@ -986,7 +986,7 @@ Not proven: `dynamic()` is built with `scope` and `exports` only (layer 1), and 
 Chains start for one protagonist; widening is explicit and makes one shared interaction, not one copy per member.
 
 ```kotlin
-entry.triggers.fire(context, for = group)   // default: the current subject
+entry.triggers.fire(for = group)   // default: the current subject
 ```
 
 | Action entry | Effect | `group` in formulas |

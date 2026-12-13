@@ -206,4 +206,4 @@ struct NullableControl {
 - **A record's own look.** A presentation written for `T` must also work over `Partial<T>`.
 - **`group`.** `PresentationDescriptor` has no such field yet, and the renderer must resolve each field's presentation first.
 - **Cards grouped by type.** Not checked against the grid layout.
-- **Name clash.** "Configuration" already means something in code (`AuthoringRecord.configuration`, `ConfigurationProvider`) and in `Tick<Config>`. One of them needs renaming in the plan.
+- **Name clash.** "Configuration" already means something in code (`AuthoringRecord.configuration`, `ConfigurationProvider`). The event side was renamed: configured events are subscribed events (`Tick<S : TickSubscription>`, decided 2026-11-23).
