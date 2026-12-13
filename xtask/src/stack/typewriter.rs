@@ -49,9 +49,10 @@ pub fn panel() -> StackSpec {
 }
 
 /// The panel stack plus what the game suite needs: an engine binder that binds the game Paper's
-/// loader as the Realm's Paper engine.
+/// loader as the Realm's Paper engine, and author credentials the game requirements write and
+/// publish the Realm's content with.
 pub fn game() -> StackSpec {
-    panel().with(BindEngine)
+    panel().with(Author).with(BindEngine)
 }
 
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
@@ -493,6 +494,18 @@ impl Service for RealmHost {
     fn startup(&self) -> Duration {
         Duration::from_secs(180)
     }
+    /// Where the host keeps the artifacts of its Realm's committed deployment, so the game
+    /// requirements author with the catalog the Realm loads from them.
+    fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
+        out.values.insert(
+            "STACK_REALM_HOST_ARTIFACTS".into(),
+            realm_host_dir(ctx.ctx)
+                .join("artifacts")
+                .display()
+                .to_string(),
+        );
+        Ok(())
+    }
 }
 
 /// Binds the standalone loader to the stack's organization through the real routes and assigns
@@ -530,6 +543,38 @@ impl Service for BindRealmHost {
         out.values.extend([
             ("STACK_SERVICE".into(), field(&bound, "service")?),
             ("STACK_HOST".into(), field(&bound, "host")?),
+            ("STACK_REALM".into(), field(&bound, "realm")?),
+        ]);
+        Ok(())
+    }
+}
+
+/// NATS credentials in the TYPEWRITER account for the game requirements to author with: the stack
+/// owner's calls of the Realm routes that edit, commit and publish content and read what was
+/// published (`typewriter-stack author`).
+pub struct Author;
+
+impl Service for Author {
+    const ID: ServiceId = ServiceId("author");
+    fn builds(&self) -> &'static [&'static dyn AnyBuild] {
+        const { &[&STACK_BINARY] }
+    }
+    fn needs(&self) -> &'static [ServiceId] {
+        &[BindRealmHost::ID]
+    }
+    fn command(&self, ctx: &StackContext, built: &Built) -> Result<Command> {
+        let mut command = stack_binary(ctx, built, "author")?;
+        command.arg("--state").arg(ctx.state());
+        Ok(command)
+    }
+    fn ready(&self, _: &StackContext) -> Probe {
+        Probe::ExitSuccess
+    }
+    fn publish(&self, ctx: &StackContext, out: &mut Published) -> Result<()> {
+        let author = read_json(&ctx.state().join("author.json"))?;
+        out.values.extend([
+            ("STACK_AUTHOR_CREDS".into(), field(&author, "creds")?),
+            ("STACK_AUTHOR_INBOX".into(), field(&author, "inbox")?),
         ]);
         Ok(())
     }
@@ -683,10 +728,46 @@ mod tests {
     }
 
     #[test]
-    fn the_game_stack_attaches_its_engine_to_the_bound_realm() {
+    fn the_game_stack_attaches_its_engine_and_author_to_the_bound_realm() {
         let order = ids(&game().ordered().unwrap());
         let position = |id: &str| order.iter().position(|ordered| *ordered == id).unwrap();
         assert!(position("bind-realm-host") < position("bind-engine"));
+        assert!(position("bind-realm-host") < position("author"));
+    }
+
+    #[test]
+    fn the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let mut published = Published::default();
+
+        RealmHost.publish(&ctx, &mut published).unwrap();
+
+        assert_eq!(
+            published.values.get("STACK_REALM_HOST_ARTIFACTS"),
+            Some(
+                &ctx.state()
+                    .join("realm-host/artifacts")
+                    .display()
+                    .to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn the_bound_realm_is_handed_on_for_the_game_requirements_to_author_in() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        fs::write(
+            ctx.state().join("bound.json"),
+            r#"{"organization":"acme","service":"s1","host":"h1","realm":"r1"}"#,
+        )
+        .unwrap();
+        let mut published = Published::default();
+
+        BindRealmHost.publish(&ctx, &mut published).unwrap();
+
+        assert_eq!(published.values.get("STACK_REALM"), Some(&"r1".to_owned()));
     }
 
     #[test]

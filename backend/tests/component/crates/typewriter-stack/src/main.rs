@@ -4,12 +4,15 @@
 //! run once and record what they created in the stack's state directory.
 
 mod authentik;
+mod author;
 mod bind;
 mod broker;
 mod front;
 mod host;
 mod provision;
 mod session;
+#[cfg(test)]
+mod test_support;
 
 use std::path::PathBuf;
 
@@ -32,6 +35,9 @@ enum Command {
     /// Binds a host to the stack's organization and assigns it a Realm, then exits; with
     /// `--as-engine`, binds the game Paper as the Realm's Paper engine and keeps running.
     Bind(bind::BindArgs),
+    /// Mints author credentials for the game requirements, which commit and publish in the stack
+    /// Realm, then exits.
+    Author(author::AuthorArgs),
 }
 
 fn main() -> Result<()> {
@@ -64,6 +70,7 @@ async fn run(command: Command) -> Result<()> {
         Command::Host(args) => host::run(args).await,
         Command::Provision(args) => provision::run(args).await,
         Command::Bind(args) => bind::run(args).await,
+        Command::Author(args) => author::run(args).await,
     }
 }
 
