@@ -20,7 +20,6 @@ dependencies {
     implementation(project(":protocol-transport"))
     implementation("com.typewritermc:imprint-archive")
     api("com.typewritermc:imprint-model")
-    implementation(project(":typewriter-api"))
     api(libs.kotlin.coroutines.core)
     api(project(":service-sdk"))
     api(project(":telemetry"))
