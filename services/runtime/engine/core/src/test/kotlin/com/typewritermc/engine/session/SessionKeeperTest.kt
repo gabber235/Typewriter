@@ -1,5 +1,6 @@
 package com.typewritermc.engine.session
 
+import com.typewritermc.engine.events.holds
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.identity.EngineId
 import com.typewritermc.loader.api.work.WorkSubject
@@ -261,5 +262,21 @@ val SessionKeeperTest by testSuite {
         engine.writes.size shouldBeGreaterThan 3
         engine.writes.map { it.element?.subjects }.toSet() shouldBe
             setOf(setOf(WorkSubject(session.protagonist.principal.kind, session.protagonist.principal.id)))
+    }
+
+    test("SESSION-15 an engine holds a session from the moment its engine kind adds it until it removes it, before any write") {
+        val sessions = SessionHarness(KeyValueStore.Memory(testScope)).apply { createBucket() }
+        val engine = sessions.engine("engine-a")
+        val session = sessions.player()
+        val seen = mutableListOf<Boolean>()
+        engine.keeper.observeHeld { seen += engine.keeper.holds(session) }
+
+        engine.online.join(session)
+        val heldAtJoin = engine.keeper.holds(session) to engine.keeper.holds(session.protagonist)
+        engine.online.quit(session)
+
+        heldAtJoin shouldBe (true to true)
+        engine.keeper.holds(session) shouldBe false
+        seen shouldBe listOf(true, false)
     }
 }

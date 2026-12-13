@@ -356,14 +356,15 @@ JetStream is right here though it was rejected for `Changed<T>` (see Lost pushes
 
 ```kotlin
 interface OnlineSessions {
-    val sessions: StateFlow<Map<Session, Instant>>
+    fun observe(changed: (Map<Session, Instant>) -> Unit): AutoCloseable
 }
 ```
 
 - The set is the one source of an engine's sessions: a session added is claimed at once, a session removed is left vacant at once, and each refresh writes exactly the sessions in the set, so a missed quit cannot keep a session alive.
-- Paper keeps it from its online players, starting from `onlinePlayers` and changed by join and quit on the main thread; the panel engine keeps it from its open tabs. The engine reads it from any thread, so nothing asks Bukkit off the main thread.
+- A session is held from its join (decided 2026-12-05). The keeper applies each change of the set on the thread that made it, before that thread goes on (`SessionSet`), and the held set reaches the engine's graph on that same thread, so a platform event of the join already finds the session held and a source of it has its key. Holding only records the session; its write goes out later on the leases' own scope, off the tick.
+- Paper keeps it from its online players, starting from `onlinePlayers` and changed by join and quit on the main thread: the session listener reports the join at `LOWEST`, before any source of the join decides, and the quit at `MONITOR`, after every other listener of it, so a quit handler still finds the player held. The panel engine keeps it from its open tabs, and the conformance engine uses the same set.
 - The engine kind stamps each connection where it happens: Paper with the player's own login instant (`Player.getLastLogin()`, which Paper sets at each login before the join event), at the join and for players already online when the listener starts, so a reloaded engine never claims as newer than a connection made elsewhere since; the panel engine at a tab's first heartbeat. The session's claim carries that instant, so an engine that sees a join late never displaces a newer connection.
-- A session added and removed again before the engine read the set is never written.
+- A session added and removed again before its claim wrote anything is never written.
 
 | Engine kind | Session id | Survives |
 | --- | --- | --- |

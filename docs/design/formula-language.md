@@ -643,9 +643,9 @@ Shape:
 - **Cancellation:** a new revision cancels running queries; each query call checks the revision and stops when stale.
 - **Memory:** the realm's graph keeps every result it computed; it forgets none ([query-graph.md](query-graph.md#no-eviction)). An engine's graph forgets a result once nothing demands it, after the demand grace (decided 2026-12-04), since engine results are keyed per player and would grow with everyone who ever joined.
 
-The engine runs every `dynamic()` once at load, in dependency order, with the same code and no tracking.
+Exports follow bind (decided 2026-12-05): the engine runs no `dynamic()` hook. The realm compiler asks the view what each ready resource exports during the capture evaluation and publishes it with the compiled resource (`CompiledResource.export`, one value case holding a value path inside the resource, open to `stored()` values and bound types later), and includes it in the input fingerprint. Each copy of a resource points at its own copy. The engine reads a named `Definition`'s export from the published content (one input per resource beside its record), so a hot publish that changes only an export reruns only the readers that name the resource.
 
-Compiled content carries each formula in its stored form (`Formula(source, references)` inside the `Var`), not a bound tree. At load the engine parses, binds and checks it with the same `runtime/formula` code against the published content and its catalog, the inputs the realm checked at publish, and caches the result. A formula that fails to bind at load is a load error; the publish checks make that unreachable in normal operation.
+Compiled content carries each formula in its stored form (`Formula(source, references)` inside the `Var`), not a bound tree. The engine parses, binds and checks it with the same `runtime/formula` queries (`FormulasOf`, `CheckFormula`) against the published content, its catalog and its exports, the inputs the realm checked at publish, and its graph keeps the result. A formula that fails to bind at load is a load error; the publish checks make that unreachable in normal operation.
 
 ### WatchFormula
 

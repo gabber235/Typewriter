@@ -108,7 +108,7 @@ val AliasedTypesTest by testSuite {
             val board = commitBoard("scores", column("gold", number = true)).created()
             val alias = commitAlias("alias", board) { row -> listOf(recordValue(row, "gold" to DataValue.integer(7))) }.created()
 
-            val published = publishToEngine()
+            val published = publishToEngine().resources
 
             published
                 .getValue(alias)

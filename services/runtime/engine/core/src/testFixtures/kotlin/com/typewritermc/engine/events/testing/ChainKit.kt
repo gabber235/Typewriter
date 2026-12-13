@@ -1,0 +1,74 @@
+package com.typewritermc.engine.events.testing
+
+import com.typewritermc.engine.events.Chains
+import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.loader.api.work.InFlightWork
+import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.loader.api.work.countedIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** The work subject of [protagonist], as the engine counts its chains. */
+fun subjectOf(protagonist: Protagonist): WorkSubject = WorkSubject(protagonist.principal.kind, protagonist.principal.id)
+
+/**
+ * [Chains] on an engine scope whose tasks count in [work], as a host counts a staged engine's. With [ticked] the engine
+ * kind ends its ticks only when the test calls [tickEnds]; without, it has no ticks and chains start at once.
+ */
+class ChainKit(
+    ticked: Boolean = true,
+) : AutoCloseable {
+    val work = InFlightWork()
+    private val ticks = ManualTicks()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(work.of(WorkRuntime("engine")), "engine task"))
+    val chains = Chains(work.of(WorkRuntime("engine")), scope, if (ticked) ticks else null)
+
+    /** Ends the current tick on the engine kind's thread, as Paper's tick end does. */
+    fun tickEnds() = ticks.end()
+
+    /** Waits, on the wall clock, until no engine task is left: every chain ran or is parked. */
+    suspend fun settled() =
+        withContext(Dispatchers.Default) {
+            withTimeout(5.seconds) {
+                while (work.items.any { !it.name.startsWith(PARKED) }) delay(1.milliseconds)
+            }
+        }
+
+    /** The names of the chains parked now that are work of [subject]: its own, and work for every subject. */
+    fun parked(subject: WorkSubject): List<String> =
+        work.items
+            .filter { it.name.startsWith(PARKED) && it.subjects?.contains(subject) ?: true }
+            .map { it.name.removePrefix(PARKED) }
+
+    override fun close() {
+        chains.close()
+        scope.cancel()
+    }
+
+    private companion object {
+        /** What the work item of a parked chain is named before the chain's own name. */
+        const val PARKED = "chain "
+    }
+}
+
+/** An engine kind's ticks that end only when the test calls [end], on the test's thread. */
+class ManualTicks : TickEnds {
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    override fun each(ended: () -> Unit): AutoCloseable {
+        listeners += ended
+        return AutoCloseable { listeners -= ended }
+    }
+
+    fun end() = listeners.forEach { it() }
+}

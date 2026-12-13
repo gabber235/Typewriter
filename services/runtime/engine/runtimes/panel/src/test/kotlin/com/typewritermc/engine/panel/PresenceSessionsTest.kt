@@ -76,10 +76,10 @@ val PresenceSessionsTest by testSuite {
 
         panel.connect()
         panel.sessions.store.advance(ttl - 1.milliseconds)
-        panel.presence.sessions.value.keys shouldBe setOf(tab)
+        panel.online shouldBe setOf(tab)
 
         panel.sessions.store.advance(1.milliseconds)
-        panel.presence.sessions.value.keys shouldBe emptySet()
+        panel.online shouldBe emptySet()
         panel.sessions
             .entry(tab.protagonist, tab.id)
             .shouldNotBeNull()

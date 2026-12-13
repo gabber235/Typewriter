@@ -27,7 +27,7 @@ internal class PublicationRoutes(
                 if (call.request.candidate.value
                         .isBlank()
                 ) {
-                    return@unary PublishAuthoringResponse.CandidateChangedErrorWrapper(publisher.views.value.changed())
+                    return@unary PublishAuthoringResponse.CandidateChangedErrorWrapper(publisher.served().changed())
                 }
                 val result =
                     publisher.publish(call.request.candidate) { attempt ->
@@ -42,9 +42,9 @@ internal class PublicationRoutes(
                     }
                 result.toWire()
             }
-            watch(address.authoringPublicationWatch) { WatchPublicationResponse.ViewChangedWrapper(publisher.views.value.changed()) }
+            watch(address.authoringPublicationWatch) { WatchPublicationResponse.ViewChangedWrapper(publisher.served().changed()) }
             unary(address.authoringPublicationQuery) { call ->
-                val view = publisher.views.value
+                val view = publisher.served()
                 if (view.id.value != call.request.expected.value) {
                     QueryPublicationViewResponse.ViewChangedErrorWrapper(view.changed())
                 } else {

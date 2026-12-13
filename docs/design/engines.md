@@ -84,6 +84,8 @@ Paper engine code loads outside Paper's plugin system, so one line in the Paper 
 val paperModule = module {
     single<Plugin> { JavaPlugin.getPlugin(TypewriterLoaderPlugin::class.java) }
     single { SessionListener(get()) } binds arrayOf(OnlineSessions::class, RuntimeRegistrar::class)
+    single { PaperEvents(get()) } onClose { it?.close() }
+    single { PaperTickEnds(get()) } bind TickEnds::class
 }
 ```
 

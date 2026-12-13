@@ -20,7 +20,7 @@ Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `R
 
 Events without a source are emitted by handlers. `emit()` queues: the emitted event is decided after the current event finishes. There is no nesting.
 
-An emitted event runs locally when this engine holds a session of the subject, and is published to the protagonist subject only when another engine holds one too (decided 2026-11-03). Each engine keeps a local copy of the `sessions` bucket through a KV watch to know this. A normal chain therefore never touches NATS and keeps working while NATS is down. An engine that holds no session of the subject only publishes, and runs none of its own handlers for it. An offline subject drops the event. An engine skips its own published events. Source events follow the same rule: a source event decides inline, and when another engine also holds the subject it is forwarded as an ordinary delivery, which that engine decides for itself. Events without a subject are always local.
+An emitted event runs locally when this engine holds a session of the subject, and is published to the protagonist subject only when another engine holds one too (decided 2026-11-03). Each engine keeps a local copy of the `sessions` bucket through a KV watch to know this. A normal chain therefore never touches NATS and keeps working while NATS is down. An engine that holds no session of the subject only publishes, and runs none of its own handlers for it. An offline subject drops the event. An engine skips its own published events. Source events follow the same rule: a source event decides inline, and when another engine also holds the subject it is forwarded as an ordinary delivery, which that engine decides for itself. Events without a subject are always local. Built so far: an engine holds exactly the sessions its engine kind has online (`Holding`, from `OnlineSessions`, a join held before any source of the same platform event decides), and an occurrence about a subject it does not hold runs no handler and is counted on `typewriter.event.dropped` until cross engine delivery is built.
 
 ```kotlin
 @Handler
@@ -396,6 +396,8 @@ Accepted costs: a chain starts up to one tick after its event, while the verdict
 
 Open for the plan: the real names and shapes of the worker and the effect queue (the design so far only sketched them, and they must not become magic types); and how a handler's live reads reach step 2: KSP knows its parameters, and `FormulaReads` knows its fields at publish, so writers can run before the chain ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
+Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context, and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers and the effect queue are not built.
+
 Folia (decided 2026-11-03): the first version targets Paper's server wide tick end. Picking up queued chain starts stays one small piece of the Paper engine, so the design does not block Folia. Folia later replaces only that piece, with a next tick task per active player, because no per region tick end hook was found. Expected cost there, not measured: one post per active player per tick, and chains start up to one tick later.
 
 ### In flight work
@@ -485,7 +487,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 
 One shared entry serves almost every event (decided 2026-11-04 in the layer 10 rough design). An extension writes the event and its source; the entry, its editor, the filter, cancel, and the chain record come along. The filter is one boolean formula over the event, which is what the vision asks in place of criteria and how [items are already recognized](minecraft-types.md#recognizing-items). Filter fields generated from an event's fields do not work: only 13 of the 30 legacy events have no filter or a plain equal.
 
-Nothing here is built yet. See [Event entries not proven](#event-entries-not-proven).
+`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension and its `SimpleMessageActionEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
 
 ### End to end
 
@@ -617,7 +619,7 @@ Of the 30 legacy events, 24 use the shared entry. `PlayerDamaged`, `PlayerKillPl
 
 | Layer | Events | Actions |
 | --- | --- | --- |
-| 4 Events | `PlayerJoin`, `PlayerQuit`, `ChatContainsText`, `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomTriggerGate`, `WeightedRandomTriggerGate` |
+| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomTriggerGate`, `WeightedRandomTriggerGate` |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
 | 6 Stored data | | `BulkFactsReset`, `FactsPreset` |
 | 7 Time | | `Delayed`, `Repeat` |
@@ -640,11 +642,11 @@ event.to.distance(spot) < 5 and event.from.distance(spot) >= 5   // walked near 
 
 ### Event entries not proven
 
-- **Generic handlers.** KSP builds the plan of `fun <E : CancelableEvent> E.rule`: its event is the bound, and a `Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event (`Param.Candidate.ofEvent`). Instantiating it per published event class within the bound, with demand per type argument, is the event runtime's and not proven yet.
-- **Generic context.** `EventContext<E>` inside a `Var` compiles to a formula whose `event` is the entry's own type argument.
+- **Generic handlers** run: KSP builds the plan of `fun <E : CancelableEvent> E.rule` with the bound as its event, and the engine reads each published entry's type argument from its compiled resource (`CompiledResourceGraph.typeArguments`), so a `Candidate<CancelableEventEntry<E>>` finds only the entries about the occurring event and a source is served only while such an entry is published (`EventEntriesTest`, `SourceKeysTest`).
+- **Generic context** runs: `EventContext<E>` inside a `Var` evaluates with the occurring event as `event` and the chain's protagonist as `protagonist` (`EngineEvaluationTest`).
 - **Palette.** "On block break" must appear as its own choice when creating an entry. `resource_creation.dart` does not mention type arguments.
 - **Cost.** Both hand items convert on every event while the source is open. Not measured; `Interact` is the frequent one.
-- **Not run yet.** Nothing here ran in an engine; it rests on the event runtime (layer 4) and on layers 6 and 8.
+- **Not built yet.** Book conditions (every published entry applies to every subject until then), mirrors and stored data (layers 6 and 8). A publication applies without a restart, but no game check proves it yet.
 
 ### Open
 

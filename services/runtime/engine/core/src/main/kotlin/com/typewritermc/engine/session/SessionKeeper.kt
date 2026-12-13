@@ -1,5 +1,7 @@
 package com.typewritermc.engine.session
 
+import com.typewritermc.engine.events.Holding
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
@@ -10,12 +12,9 @@ import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -39,58 +38,71 @@ data class SessionTimings(
 
 /**
  * Keeps this engine's sessions on [leases], this engine's leases in the Realm's sessions bucket, exactly the sessions
- * its engine kind has in [online], one lease per session. A session added to the set claims its key with the instant it connected, as its engine kind
- * stamped it, however late this keeper sees it, and a new session begins at that instant; one whose key expired while
- * it stayed in the set begins again when it is written back, and an existing entry keeps when it began; a session whose instant changed connected again and claims again; of two engines
- * claiming one session, the later connection holds it, so a server move works in either order of join and quit and a
- * late write of an engine the protagonist left never displaces the engine it moved to. A session removed from the set
- * is left vacant at once: alive for the vacancy so another engine or a rejoin takes it over, but held by nobody, and
- * this engine never refreshes it again. Closing stops every write and leaves the keys, so a reloaded engine takes over
- * the sessions it starts with and a crashed one lets them expire.
+ * its engine kind has in [online], one lease per session. A session added to the set claims its key with the instant it
+ * connected, as its engine kind stamped it, and a new session begins at that instant; one whose key expired while it
+ * stayed in the set begins again when it is written back, and an existing entry keeps when it began; a session whose
+ * instant changed connected again and claims again; of two engines claiming one session, the later connection holds it,
+ * so a server move works in either order of join and quit and a late write of an engine the protagonist left never
+ * displaces the engine it moved to. A session removed from the set is left vacant at once: alive for the vacancy so
+ * another engine or a rejoin takes it over, but held by nobody, and this engine never refreshes it again. Closing stops
+ * every write and leaves the keys, so a reloaded engine takes over the sessions it starts with and a crashed one lets
+ * them expire.
  *
- * The set may change on any thread; the keeper follows it on [parent], and the writes run on the dispatcher of the
- * [leases]' own scope, per session in the order the set changed.
- * A session added and removed again before the keeper saw the set is never written. Every write runs as work for the
- * session's protagonist, so a drain waits for a write still in flight and names that player when one stalls.
+ * The set may change on any thread; the keeper claims and releases on the thread that changed it, before that thread
+ * goes on, so the session is [held] at once, and the writes run on the dispatcher of the [leases]' own scope, per
+ * session in the order the set changed. Every write runs as work for the session's protagonist, so a drain waits for a
+ * write still in flight and names that player when one stalls.
  */
 class SessionKeeper(
+    override val engine: Engine,
     private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
-    parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
 ) : Sessions,
+    Holding,
     AutoCloseable {
-    private val keeping: Job =
-        parent.launch(start = CoroutineStart.UNDISPATCHED) {
-            var kept = emptyMap<Session, Instant>()
-            online.sessions.collect { current ->
-                (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
-                current.forEach { (session, connected) ->
-                    if (kept[session] != connected) {
-                        leases.claim(session.key, connected, session.protagonist.work) { previous ->
-                            val since =
-                                when (previous) {
-                                    is LeasePrevious.Kept -> previous.value.since
+    @Volatile
+    private var kept = emptyMap<Session, Instant>()
+    private val observers = CopyOnWriteArrayList<() -> Unit>()
 
-                                    // The key's expiry ended the session it kept, so the session begins again now.
-                                    LeasePrevious.Expired -> clock.instant()
+    // Each change of the set is kept on the thread that made it, so a session is held before that thread goes on.
+    private val observing: AutoCloseable = online.observe(::keep)
 
-                                    LeasePrevious.None -> connected
-                                }
-                            SessionValue(session.protagonist, since)
+    override val held: Set<Session> get() = kept.keys
+
+    override fun observeHeld(changed: () -> Unit): AutoCloseable {
+        observers += changed
+        return AutoCloseable { observers -= changed }
+    }
+
+    private fun keep(current: Map<Session, Instant>) {
+        (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
+        current.forEach { (session, connected) ->
+            if (kept[session] != connected) {
+                leases.claim(session.key, connected, session.protagonist.work) { previous ->
+                    val since =
+                        when (previous) {
+                            is LeasePrevious.Kept -> previous.value.since
+
+                            // The key's expiry ended the session it kept, so the session begins again now.
+                            LeasePrevious.Expired -> clock.instant()
+
+                            LeasePrevious.None -> connected
                         }
-                    }
+                    SessionValue(session.protagonist, since)
                 }
-                kept = current
             }
         }
+        kept = current
+        observers.forEach { it() }
+    }
 
     override suspend fun holders(protagonist: Protagonist): Set<EngineId> =
         leases.entries(protagonistKeys(protagonist)).mapNotNullTo(linkedSetOf()) { it.holder }
 
     /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {
-        keeping.cancel()
+        observing.close()
         leases.close()
     }
 }

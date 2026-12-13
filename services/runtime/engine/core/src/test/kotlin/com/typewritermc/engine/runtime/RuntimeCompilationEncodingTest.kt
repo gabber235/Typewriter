@@ -121,6 +121,7 @@ val RuntimeCompilationEncodingTest by testSuite {
                             bindingProvider = NativeBindingId(value = "test"),
                             bindingSignature = "test:v1",
                             value = NamedValue(actualType = definition.id.namedUse(), payload = DataValue.StringValueWrapper("value")),
+                            export = null,
                         ),
                     ),
                 edges = emptyList(),

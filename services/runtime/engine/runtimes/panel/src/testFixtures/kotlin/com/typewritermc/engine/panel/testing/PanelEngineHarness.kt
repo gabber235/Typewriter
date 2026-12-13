@@ -5,6 +5,7 @@ import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.OrganizationActorRouteScope
 import com.typewritermc.protocol.transport.generated.organizationPresence
@@ -33,6 +34,14 @@ class PanelEngineHarness(
 
     /** The panel engine's sessions. */
     val presence: PresenceSessions = PresenceSessions(sessions.realm, timings, store.scope, store.time, store.clock())
+
+    /** The sessions the panel engine hands its keeper now, read through [com.typewritermc.identity.OnlineSessions] as the keeper reads them. */
+    val online: Set<Session>
+        get() {
+            var now: Set<Session> = emptySet()
+            presence.observe { now = it.keys }.close()
+            return now
+        }
 
     /** The protagonist every tab belongs to. */
     val user: Protagonist = Protagonist(PrincipalId(PrincipalId.USER, "user"))
