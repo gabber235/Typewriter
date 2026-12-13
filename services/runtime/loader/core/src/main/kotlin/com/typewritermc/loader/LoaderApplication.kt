@@ -40,6 +40,7 @@ internal class ArtifactLoaderBootstrap(
     override suspend fun start(
         entrypoint: HostEntrypoint,
         workDirectory: Path,
+        plugins: HostPlugins,
         scope: CoroutineScope,
     ): RunningHost {
         val work = InFlightWork()
@@ -58,6 +59,7 @@ internal class ArtifactLoaderBootstrap(
                 service,
                 assignments(entrypoint, service, work),
                 hostWork,
+                plugins,
                 scope,
             )
         try {

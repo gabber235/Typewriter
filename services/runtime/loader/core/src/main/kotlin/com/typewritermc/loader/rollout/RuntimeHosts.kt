@@ -1,5 +1,6 @@
 package com.typewritermc.loader.rollout
 
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.artifact.PublicationBlobRetention
@@ -34,13 +35,14 @@ interface RuntimeHost :
 /**
  * The views of one assignment's host: each takes its own session from the current connection and its own
  * [sharedArtifacts], given its runtime's work and the host's [connection], so both count in [work] as its runtime's; it
- * follows every connection [follow] hands it until it closes.
+ * follows every connection [follow] hands it until it closes. Every view sees the same [engineCoverage].
  */
 internal class SessionRuntimeHosts(
     override val work: HostWork,
     private val sharedArtifacts: (WorkSource, StateFlow<HostedConnection?>) -> SharedArtifactAccess,
     private val openTelemetry: OpenTelemetry,
     private val publicationRetention: PublicationBlobRetention?,
+    private val engineCoverage: StateFlow<EngineCoverage> = EngineCoverage.unknown,
 ) : RuntimeHosts {
     // One lock orders follow against open and close, so no view keeps a session the host already replaced.
     private val lock = Any()
@@ -74,6 +76,7 @@ internal class SessionRuntimeHosts(
         override val sharedArtifacts: SharedArtifactAccess = this@SessionRuntimeHosts.sharedArtifacts(work, connection)
         override val openTelemetry: OpenTelemetry get() = this@SessionRuntimeHosts.openTelemetry
         override val publicationRetention get() = this@SessionRuntimeHosts.publicationRetention
+        override val engineCoverage get() = this@SessionRuntimeHosts.engineCoverage
 
         fun follow(current: HostedConnection?) {
             session.value = current?.session(work)
