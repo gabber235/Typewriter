@@ -57,10 +57,12 @@ typewriter {
 
 ## Classloading
 
-- When a part eligible on a runtime uses plugins, the loader puts a plugin bridge (`PluginBridge`) under that runtime's
-  classloader: a class resolves from the host API's classloader first, then from the classloader of each plugin such a
-  part uses, found through the host's plugins, and only then from the runtime's own artifacts. Engine core is untouched. The compiler keeps the per part boundary; at runtime the
-  boundary is the runtime.
+- When a part eligible on a runtime uses plugins, the runtime's classloader bridges to them (`PluginBridge`): a class or
+  resource resolves from the host API's classloader first, then from the runtime's own artifact, and only for one the
+  artifact lacks, from the classloader of each plugin such a part uses, found through the host's plugins. The runtime's
+  artifact comes before every plugin so that a library a plugin bundles never replaces the engine's own copy. This
+  changes 597's order, which asked the plugins before the runtime's artifact. Engine core is untouched. The compiler
+  keeps the per part boundary; at runtime the boundary is the runtime.
 - A plugin that is no longer enabled while a loaded part uses it refuses staging with a reason naming the part and the
   plugin. The host's next presence answer projects it again without the part.
 - Typewriter's own `paper-plugin.yml` lists no plugins. Any extension can integrate with any plugin.
@@ -103,8 +105,6 @@ extension that integrates with a plugin such as Vault.
   (panel-engine-communication, 10a and 10c) settle the same question for facts an engine reports: stored per engine,
   kept while it is offline, with a warning before any engine reported and an error after. Whether coverage moves onto
   them once stored reads land is open.
-- The bridge asks a plugin's classloader before the runtime's own artifacts, so a class both carry unrelocated
-  resolves to the plugin's copy. Whether the runtime's artifacts should come first is open.
 - Coverage matches an entry type by its exact id. A handler on a supertype of entries (a `Triggered<T>` whose bound is
   a shared interface) names that supertype, which no resource's type matches, so such entries never warn.
 - An entry type is covered when any handling part runs. Parts that are alternatives (Vault or another economy) and

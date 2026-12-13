@@ -16,6 +16,7 @@ import com.typewritermc.loader.api.HostedExtensionArtifact
 import com.typewritermc.loader.api.HostedSourcePart
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
+import java.net.URL
 import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,15 +24,22 @@ import java.nio.file.Path
 /** Stands in for a class of a plugin's API: [pluginClassLoader] holds it apart from the test class path. */
 class PluginApiStandIn
 
-/** A class loader of a plugin whose only class is [PluginApiStandIn], seen by no other class loader of the test. */
-fun pluginClassLoader(): ClassLoader {
-    val path = PluginApiStandIn::class.java.name.replace('.', '/') + ".class"
-    val root = Files.createTempDirectory("plugin-classes")
-    val target = root.resolve(path)
-    Files.createDirectories(target.parent)
-    requireNotNull(PluginApiStandIn::class.java.getResourceAsStream("/$path")).use { Files.copy(it, target) }
-    return URLClassLoader(arrayOf(root.toUri().toURL()), ClassLoader.getPlatformClassLoader())
+/** The resource path of [PluginApiStandIn]'s class file. */
+val PLUGIN_API_STAND_IN_PATH = PluginApiStandIn::class.java.name.replace('.', '/') + ".class"
+
+/** A new class directory, as a runtime artifact or a plugin JAR, holding [PluginApiStandIn] when [withStandIn]. */
+fun classDirectory(withStandIn: Boolean): URL {
+    val root = Files.createTempDirectory("classes")
+    if (withStandIn) {
+        val target = root.resolve(PLUGIN_API_STAND_IN_PATH)
+        Files.createDirectories(target.parent)
+        requireNotNull(PluginApiStandIn::class.java.getResourceAsStream("/$PLUGIN_API_STAND_IN_PATH")).use { Files.copy(it, target) }
+    }
+    return root.toUri().toURL()
 }
+
+/** A class loader of a plugin whose only class is [PluginApiStandIn], seen by no other class loader of the test. */
+fun pluginClassLoader(): ClassLoader = URLClassLoader(arrayOf(classDirectory(withStandIn = true)), ClassLoader.getPlatformClassLoader())
 
 /**
  * Extension `fixture:integrations` as a primary engine host stages it: its part `vault` uses the `Vault` plugin and

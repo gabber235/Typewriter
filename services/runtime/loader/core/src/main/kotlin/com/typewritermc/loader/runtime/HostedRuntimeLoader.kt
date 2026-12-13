@@ -20,9 +20,10 @@ fun interface HostedRuntimeStager {
 /**
  * Loads the manifest selected hosted entrypoint in a new URL class loader containing only the runtime artifact.
  *
- * The parent supplies shared API types, then the classes of each Paper plugin a source part loaded here uses, found
- * through [plugins], so the runtime and the extension code it loads reach the plugins they compiled against while
- * Typewriter's own plugin declares none. Staging failure closes the loader with cleanup causes preserved; success
+ * The parent supplies shared API types first, then the runtime artifact its own classes, and only for a class the
+ * artifact lacks, each Paper plugin a source part loaded here uses, found through [plugins]. So the runtime and the
+ * extension code it loads reach the plugins they compiled against while Typewriter's own plugin declares none, and a
+ * plugin's bundled library never replaces the engine's. Staging failure closes the loader with cleanup causes preserved; success
  * must be released through [LoadedHostedRuntime].
  */
 class HostedRuntimeLoader(
@@ -31,15 +32,14 @@ class HostedRuntimeLoader(
 ) : HostedRuntimeStager {
     override suspend fun stage(context: HostedDeploymentContext): LoadedHostedRuntime {
         val runtimeManifest = context.artifacts.runtimeArtifact.manifest
-        val parent = plugins.bridge(parentClassLoader, context.identity.placement, context.artifacts.extensions)
         val classLoader =
-            URLClassLoader(
-                arrayOf(
-                    context.artifacts.runtimeArtifact.path
-                        .toUri()
-                        .toURL(),
-                ),
-                parent,
+            plugins.runtimeClassLoader(
+                context.artifacts.runtimeArtifact.path
+                    .toUri()
+                    .toURL(),
+                parentClassLoader,
+                context.identity.placement,
+                context.artifacts.extensions,
             )
         try {
             val entrypointClass =

@@ -5,21 +5,25 @@ import com.typewritermc.loader.api.HostedExtensionArtifact
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import java.net.URL
+import java.net.URLClassLoader
 import java.util.Collections
 import java.util.Enumeration
 
 /**
- * The class loader a runtime at [placement] loads under: [parent] first, then the class loader of each Paper plugin a
- * source part of [extensions] eligible at [placement] uses. Without such parts it is [parent] itself.
+ * The class loader of a runtime at [placement] whose artifact is [runtime]: [parent] first, then the runtime artifact,
+ * then, for a class or resource the artifact lacks, the class loader of each Paper plugin a source part of [extensions]
+ * eligible at [placement] uses. The artifact comes before every plugin, so a library a plugin bundles never replaces
+ * the engine's own copy.
  *
  * A loaded part whose plugin the host no longer enables refuses staging: the Realm projected it while the plugin was
  * enabled, and the host's next presence answer, which no longer reports it, projects the host again without the part.
  */
-internal fun HostPlugins.bridge(
+internal fun HostPlugins.runtimeClassLoader(
+    runtime: URL,
     parent: ClassLoader,
     placement: RuntimePlacement,
     extensions: List<HostedExtensionArtifact>,
-): ClassLoader {
+): URLClassLoader {
     val loaders = linkedMapOf<String, ClassLoader>()
     extensions.forEach { extension ->
         val loaded = extension.eligibleParts(placement)
@@ -36,7 +40,7 @@ internal fun HostPlugins.bridge(
                 }
             }
     }
-    return if (loaders.isEmpty()) parent else PluginBridgeClassLoader(parent, loaders.values.toList())
+    return PluginBridgeClassLoader(runtime, parent, loaders.values.toList())
 }
 
 /** The names of this extension's source parts the Realm made eligible at [placement]. */
@@ -46,13 +50,19 @@ private fun HostedExtensionArtifact.eligibleParts(placement: RuntimePlacement): 
         part.name.takeIf { eligible != null && placement in eligible.placements }
     }
 
-/** Resolves classes and resources from its parent first, then from each of [plugins] in order. */
+/** Resolves classes and resources from its parent first, then from [runtime], then from each of [plugins] in order. */
 private class PluginBridgeClassLoader(
+    runtime: URL,
     parent: ClassLoader,
     private val plugins: List<ClassLoader>,
-) : ClassLoader(parent) {
+) : URLClassLoader(arrayOf(runtime), parent) {
     override fun findClass(name: String): Class<*> {
-        val missing = ClassNotFoundException(name)
+        val missing =
+            try {
+                return super.findClass(name)
+            } catch (miss: ClassNotFoundException) {
+                miss
+            }
         plugins.forEach { plugin ->
             try {
                 return plugin.loadClass(name)
@@ -63,12 +73,13 @@ private class PluginBridgeClassLoader(
         throw missing
     }
 
-    override fun findResource(name: String): URL? = plugins.firstNotNullOfOrNull { it.getResource(name) }
+    override fun findResource(name: String): URL? = super.findResource(name) ?: plugins.firstNotNullOfOrNull { it.getResource(name) }
 
     override fun findResources(name: String): Enumeration<URL> =
         Collections.enumeration(
-            plugins.flatMap {
-                Collections.list(it.getResources(name))
-            },
+            Collections.list(super.findResources(name)) +
+                plugins.flatMap {
+                    Collections.list(it.getResources(name))
+                },
         )
 }
