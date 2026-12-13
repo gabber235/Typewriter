@@ -531,6 +531,8 @@ pub struct E2eSuite {
     caches: &'static [&'static str],
     /// The CI job whose Gradle outputs its runner restores instead of building them itself.
     gradle_outputs_from: Option<&'static str>,
+    /// The minutes its CI step may run, below the job's limit so a hung suite still saves its logs.
+    step_minutes: u32,
 }
 
 impl E2eSuite {
@@ -557,6 +559,8 @@ const SUITES: &[E2eSuite] = &[
         paths: None,
         caches: PANEL_CACHES,
         gradle_outputs_from: Some("check-services"),
+        // It takes 31 to 37 minutes today; the target is under 20, then this limit drops to match.
+        step_minutes: 55,
     },
     // The game suite runs Minecraft clients against Paper inside the stack's game spec.
     E2eSuite {
@@ -564,6 +568,7 @@ const SUITES: &[E2eSuite] = &[
         paths: None,
         caches: GAME_CACHES,
         gradle_outputs_from: None,
+        step_minutes: 40,
     },
     // The framework's own requirements run without the stack, so only the framework and the build
     // that starts its game reach them.
@@ -581,6 +586,7 @@ const SUITES: &[E2eSuite] = &[
         ]),
         caches: GAME_CACHES,
         gradle_outputs_from: None,
+        step_minutes: 40,
     },
 ];
 
@@ -608,8 +614,8 @@ pub fn suites() -> Vec<&'static E2eSuite> {
     SUITES.iter().collect()
 }
 
-/// `suites` as the CI matrix of the end to end jobs reads them: each one's name, the caches it keeps
-/// and the job whose Gradle outputs it restores, if any.
+/// `suites` as the CI matrix of the end to end jobs reads them: each one's name, the caches it keeps,
+/// the job whose Gradle outputs it restores, if any, and the minutes its step may run.
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
         .iter()
@@ -618,6 +624,7 @@ fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
                 "suite": suite.name(),
                 "caches": suite.caches.join(" "),
                 "gradle-outputs-from": suite.gradle_outputs_from,
+                "timeout": suite.step_minutes,
             })
         })
         .collect()
@@ -931,12 +938,13 @@ mod tests {
     }
 
     #[test]
-    fn the_ci_plan_lists_each_suite_with_its_caches_and_the_job_whose_outputs_it_restores() {
+    fn the_ci_plan_lists_each_suite_with_its_caches_outputs_and_step_limit() {
         let panel = |suite: &str| {
             serde_json::json!({
                 "suite": suite,
                 "caches": "gradle flutter frame-vectors gradle-outputs",
                 "gradle-outputs-from": "check-services",
+                "timeout": 55,
             })
         };
         let game = |suite: &str| {
@@ -944,6 +952,7 @@ mod tests {
                 "suite": suite,
                 "caches": "gradle gradle-outputs game",
                 "gradle-outputs-from": null,
+                "timeout": 40,
             })
         };
         assert_eq!(
