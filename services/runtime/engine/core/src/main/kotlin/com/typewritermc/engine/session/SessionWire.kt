@@ -27,7 +27,8 @@ import skirout.service.v1.session.SessionState as WireSessionState
 /**
  * One session's entry in the Realm's sessions bucket, a lease of engines: held by an engine since its connection began
  * on that engine's clock, or vacant. A vacant session is alive, so a server move or a rejoin takes it over and nothing
- * it owns ends, but nobody holds it: its engine released it when the protagonist left, and nothing is sent there.
+ * it owns ends, but nobody holds it: its engine, which it still names, released it when the protagonist left, and
+ * nothing is sent there.
  */
 typealias SessionEntry = LeaseEntry<EngineId, SessionValue>
 
@@ -54,6 +55,10 @@ fun sessionLeaseStore(
 
 /** The key filter matching every session of [protagonist]. */
 internal fun protagonistKeys(protagonist: Protagonist): String = "${protagonist.principal.kind}.${protagonist.principal.id}.*"
+
+/** The protagonist whose sessions [filter] follows, as [protagonistKeys] wrote it; a key token holds no dot. */
+internal fun protagonistOfKeys(filter: String): Protagonist =
+    filter.removeSuffix(".*").let { Protagonist(PrincipalId(it.substringBefore('.'), it.substringAfter('.'))) }
 
 /**
  * Session entries as the sessions bucket stores them. A value no engine can read, damaged or cut off, is logged and
@@ -83,8 +88,8 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
                                 )
                             }
 
-                            LeaseState.Vacant -> {
-                                WireSessionState.VACANT
+                            is LeaseState.Vacant -> {
+                                WireSessionState.VacantWrapper(WireEngineId(value = state.last.value))
                             }
                         },
                 ),
@@ -96,7 +101,7 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
             val state =
                 when (val state = wire.state) {
                     is WireSessionState.HeldWrapper -> LeaseState.Held(EngineId(state.value.holder.value), state.value.connected)
-                    WireSessionState.VACANT -> LeaseState.Vacant
+                    is WireSessionState.VacantWrapper -> LeaseState.Vacant(EngineId(state.value.value))
                     else -> return unreadable("a session state no engine knows: $state")
                 }
             LeaseEntry(

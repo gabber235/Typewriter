@@ -33,6 +33,7 @@ import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.CancelableEventDefinition
+import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
@@ -237,10 +238,22 @@ fun saidEntry(
     condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
     next: List<String> = emptyList(),
     page: String = "sequence",
+): PublishedResource = eventEntry(id, SaidDefinition.id, condition, next, page)
+
+/**
+ * An event entry named [id] about the event type [about] on the page [page], whose chain starts while [condition] holds
+ * and links to [next].
+ */
+fun <E : Event> eventEntry(
+    id: String,
+    about: TypeDefinitionId,
+    condition: Var<Boolean, EventContext<E>> = Var.Value(true),
+    next: List<String> = emptyList(),
+    page: String = "sequence",
 ): PublishedResource =
     PublishedResource(
         id,
-        EventEntryDefinition.id.use(listOf(SaidDefinition.id.use())),
+        EventEntryDefinition.id.use(listOf(about.use())),
         EventEntry(
             page = Ref(ResourceId(page)),
             name = id,

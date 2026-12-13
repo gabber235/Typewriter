@@ -174,7 +174,7 @@ When a book does not apply, its content acts as if it does not exist for that pr
 
 A group is never rewritten. The `who` filter narrows what each member sees and takes; `group` in formulas stays the whole group. Stored data of a book that does not apply is kept, unused.
 
-Demand: every conditional book's condition is watched for every online protagonist from `SessionArrived` ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
+Demand: every conditional book's condition is watched for every protagonist this engine holds, from the moment its session is claimed ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
 
 ### 7. Stopping
 

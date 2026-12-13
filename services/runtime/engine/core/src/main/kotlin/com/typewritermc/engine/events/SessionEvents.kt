@@ -1,0 +1,146 @@
+package com.typewritermc.engine.events
+
+import com.typewritermc.engine.session.FollowedRows
+import com.typewritermc.engine.session.Online
+import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.session.names
+import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.FollowedSessions
+import com.typewritermc.events.Event
+import com.typewritermc.events.HandlerPlan
+import com.typewritermc.events.ProtagonistJoined
+import com.typewritermc.events.ProtagonistLeft
+import com.typewritermc.events.SessionArrived
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
+import java.time.Instant
+import kotlin.reflect.KClass
+
+/**
+ * The core session events of one engine, from the two halves of the sessions bucket in its [graph].
+ *
+ * [SessionArrived] comes from the holder half, at the claim: a session claimed, claimed again with a new connection, or
+ * whose key expired under the claim and was written back, which begins a new session. [ProtagonistJoined] follows it
+ * once the claim's first write landed finding no entry under the key and the protagonist's followed sessions hold none
+ * that began before it, so of two first sessions that begin at once on two engines the earlier one joins.
+ * [ProtagonistLeft] fires once a protagonist this engine no longer claims is offline and the last entry this engine saw
+ * of it named this engine. A key that expired under a live claim never makes its protagonist leave, since it never left
+ * this engine.
+ *
+ * The reader half is followed only where a handler of [plans] could run ([CouldRun]): each protagonist this engine
+ * claims while one could run for its [ProtagonistLeft], and each that left until its leave is decided; each whose join
+ * waits for its sessions while one could run for its [ProtagonistJoined]. What could run changes with each publication
+ * and book condition, so the runtime [settle]s after every change of the graph. Each event is handed to [fire].
+ */
+internal class SessionEvents(
+    private val graph: EngineGraph,
+    plans: List<HandlerPlan<*>>,
+    private val fire: (Event) -> Unit,
+) : AutoCloseable {
+    private val joinPlans = plans.filter { it.event.java.isAssignableFrom(ProtagonistJoined::class.java) }
+    private val leavePlans = plans.filter { it.event.java.isAssignableFrom(ProtagonistLeft::class.java) }
+
+    /** Sessions whose first write found no entry, by the instant they began, until their protagonist's sessions load. */
+    private val joining = LinkedHashMap<Session, Instant>()
+    private val leaving = LinkedHashSet<Protagonist>()
+    private val named = HashSet<Protagonist>()
+    private val watches = HashMap<Protagonist, AutoCloseable>()
+    private val engine get() = graph.state.engine.id
+
+    /** The claims went from [before] to [after]; the graph holds [after] already. The runtime [settle]s next. */
+    @Synchronized
+    fun claimed(
+        before: Map<Session, SessionClaim>,
+        after: Map<Session, SessionClaim>,
+    ) {
+        after.forEach { (session, claim) ->
+            val was = before[session]
+            val renewed = was == null || was.claimed != claim.claimed
+            val beganAgain = claim.landed == LeasePrevious.Expired && claim.lives > (was?.lives ?: 0)
+            if (renewed || beganAgain) fire(SessionArrived(session))
+            // A new session begins at the instant its claim carries.
+            if (claim.landed == LeasePrevious.None && (renewed || was.landed == null) &&
+                could(joinPlans, ProtagonistJoined::class, session.protagonist)
+            ) {
+                joining[session] = claim.claimed
+            }
+        }
+        joining.keys.retainAll(after.keys)
+        val claimed = after.keys.mapTo(hashSetOf()) { it.protagonist }
+        leaving += before.keys.map { it.protagonist }.filter { it !in claimed && could(leavePlans, ProtagonistLeft::class, it) }
+        leaving -= claimed
+        named -= claimed
+    }
+
+    /** Decides each join and leave whose sessions loaded, and follows exactly what the rest still needs. */
+    @Synchronized
+    fun settle() {
+        joining.entries.toList().forEach { (session, began) ->
+            val rows = loaded(session.protagonist) ?: return@forEach
+            joining -= session
+            if (rows.none { (id, entry) -> id != session.id && entry.value.since.beganBefore(id.value, began, session.id.value) }) {
+                fire(ProtagonistJoined(session.protagonist))
+            }
+        }
+        leaving.toList().forEach { protagonist ->
+            val rows = loaded(protagonist) ?: return@forEach
+            when {
+                !graph.read(Online(protagonist)) && protagonist in named -> {
+                    leaving -= protagonist
+                    named -= protagonist
+                    fire(ProtagonistLeft(protagonist))
+                }
+
+                rows.values.any { it.names(engine) } -> {
+                    named += protagonist
+                }
+
+                // Another engine holds it last, or its sessions ended before this engine saw them: not this engine's leave.
+                else -> {
+                    leaving -= protagonist
+                    named -= protagonist
+                }
+            }
+        }
+        watch()
+    }
+
+    /**
+     * The followed sessions of [protagonist] in the graph's state, or null while its follow has not caught up. Read from
+     * the state, not through the graph: this part reacts to each change rather than deriving a value.
+     */
+    private fun loaded(protagonist: Protagonist): FollowedRows? = graph.state.followed[protagonist]
+
+    /** Whether a handler of [plans] could run for [event] about [protagonist] now. */
+    private fun could(
+        plans: List<HandlerPlan<*>>,
+        event: KClass<out Event>,
+        protagonist: Protagonist,
+    ): Boolean = plans.isNotEmpty() && graph.read(CouldRun(plans, event, protagonist))
+
+    /** Keeps exactly the protagonists a handler could need followed demanded. */
+    private fun watch() {
+        val wanted = LinkedHashSet<Protagonist>()
+        joining.keys.mapTo(wanted) { it.protagonist }
+        graph.state.held
+            .map { it.protagonist }
+            .filterTo(wanted) { could(leavePlans, ProtagonistLeft::class, it) }
+        wanted += leaving
+        (watches.keys - wanted).forEach { watches.remove(it)?.close() }
+        (wanted - watches.keys).forEach { watches[it] = graph.observe(FollowedSessions(it)) }
+    }
+
+    @Synchronized
+    override fun close() {
+        watches.values.forEach(AutoCloseable::close)
+        watches.clear()
+    }
+}
+
+/** Whether a session with id [id] that began at [this] began before the session [own] that began at [began]. */
+private fun Instant.beganBefore(
+    id: String,
+    began: Instant,
+    own: String,
+): Boolean = this < began || (this == began && id < own)

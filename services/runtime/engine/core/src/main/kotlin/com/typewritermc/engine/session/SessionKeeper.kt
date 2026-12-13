@@ -6,15 +6,18 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import com.typewritermc.identity.Sessions
+import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.work.WorkSubject
 import com.typewritermc.loader.api.work.WorkSubjects
+import com.typewritermc.services.libs.communicator.kv.LeaseChange
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.communicator.kv.LeaseTimings
 import com.typewritermc.services.libs.communicator.kv.Leases
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -49,36 +52,63 @@ data class SessionTimings(
  * them expire.
  *
  * The set may change on any thread; the keeper claims and releases on the thread that changed it, before that thread
- * goes on, so the session is [held] at once, and the writes run on the dispatcher of the [leases]' own scope, per
+ * goes on, so the session is in [claims] at once, and the writes run on the dispatcher of the [leases]' own scope, per
  * session in the order the set changed. Every write runs as work for the session's protagonist, so a drain waits for a
  * write still in flight and names that player when one stalls.
+ *
+ * It is the engine's [Holding]: its claims are the lease's holder half, and [follow] its reader half.
  */
 class SessionKeeper(
     override val engine: Engine,
     private val leases: Leases<EngineId, SessionValue>,
     online: OnlineSessions,
     private val clock: Clock = Clock.systemUTC(),
-) : Sessions,
-    Holding,
+) : Holding,
     AutoCloseable {
     @Volatile
     private var kept = emptyMap<Session, Instant>()
-    private val observers = CopyOnWriteArrayList<() -> Unit>()
 
-    // Each change of the set is kept on the thread that made it, so a session is held before that thread goes on.
+    /** The sessions in the set by their key, so a claimed key names its session. */
+    @Volatile
+    private var byKey = emptyMap<String, Session>()
+
+    // Each change of the set is kept on the thread that made it, so a session is claimed before that thread goes on.
     private val observing: AutoCloseable = online.observe(::keep)
 
-    override val held: Set<Session> get() = kept.keys
+    /** The sessions this engine claims now, from the lease's holder half. */
+    override val claims: Map<Session, SessionClaim>
+        get() {
+            val sessions = byKey
+            return leases.claims.value.entries
+                .mapNotNull { (key, claim) -> sessions[key]?.let { it to claim } }
+                .toMap(linkedMapOf())
+        }
 
-    override fun observeHeld(changed: () -> Unit): AutoCloseable {
-        observers += changed
-        return AutoCloseable { observers -= changed }
-    }
+    override fun observeClaims(changed: () -> Unit): AutoCloseable = leases.observeClaims(changed)
+
+    /**
+     * The lease's reader half over the sessions of [protagonists], each followed under its key prefix: a followed newer
+     * claim of another engine makes this engine's claim lose at once.
+     */
+    override fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange> =
+        leases.follow(protagonists.map { wanted -> wanted.mapTo(linkedSetOf(), ::protagonistKeys) }).map { change ->
+            when (change) {
+                is LeaseChange.Put -> PresenceChange.Put(sessionOf(change.key, change.entry), change.entry)
+                is LeaseChange.Expired -> PresenceChange.Ended(sessionOf(change.key, change.last), change.last)
+                is LeaseChange.Opened -> PresenceChange.Opened(protagonistOfKeys(change.filter))
+                is LeaseChange.Closed -> PresenceChange.Closed(protagonistOfKeys(change.filter))
+                is LeaseChange.Caught -> PresenceChange.Caught(protagonistOfKeys(change.filter))
+            }
+        }
 
     private fun keep(current: Map<Session, Instant>) {
-        (kept.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
+        val before = kept
+        // The keys name the new set before any claim or release, so each change of the claims reads it.
+        kept = current
+        byKey = current.keys.associateBy { it.key }
+        (before.keys - current.keys).forEach { leases.release(it.key, it.protagonist.work) }
         current.forEach { (session, connected) ->
-            if (kept[session] != connected) {
+            if (before[session] != connected) {
                 leases.claim(session.key, connected, session.protagonist.work) { previous ->
                     val since =
                         when (previous) {
@@ -93,12 +123,7 @@ class SessionKeeper(
                 }
             }
         }
-        kept = current
-        observers.forEach { it() }
     }
-
-    override suspend fun holders(protagonist: Protagonist): Set<EngineId> =
-        leases.entries(protagonistKeys(protagonist)).mapNotNullTo(linkedSetOf()) { it.holder }
 
     /** Stops every write and leaves the keys as they are; the keeper's [leases] close with it. */
     override fun close() {
@@ -108,6 +133,12 @@ class SessionKeeper(
 }
 
 private val Session.key: String get() = sessionKey(protagonist, id)
+
+/** The session [key] names, of the protagonist its [entry] names. */
+private fun sessionOf(
+    key: String,
+    entry: SessionEntry,
+): Session = Session(entry.value.protagonist, SessionId(key.substringAfterLast('.')))
 
 /** Work for [this] protagonist, whose stall or failure is reported to it. */
 private val Protagonist.work: WorkSubjects get() = WorkSubjects(setOf(WorkSubject(principal.kind, principal.id)))

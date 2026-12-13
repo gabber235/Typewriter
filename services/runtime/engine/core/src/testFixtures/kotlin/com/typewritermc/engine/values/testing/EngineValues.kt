@@ -18,7 +18,7 @@ import kotlin.time.TestTimeSource
  * through its one entry reader.
  */
 class EngineValues {
-    val graph = EngineGraph(Engine(EngineId("lobby")), emptySet(), 10.seconds, time = TestTimeSource())
+    val graph = EngineGraph(Engine(EngineId("lobby")), emptyMap(), 10.seconds, time = TestTimeSource())
     private var content: EngineContent? = null
 
     /** Applies [publication]. */

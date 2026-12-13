@@ -382,6 +382,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Holder**: an identity that can run a step or hold a Hold: `Protagonist`, `Session`, `GroupIdentity`, or `Engine`. A Hold has exactly one as a `@Key`. See [interactions.md](interactions.md#the-holder-is-a-key).
 
+**`HoldersOf`**: engine graph query naming the engines that hold a subject now, from this engine's claims and the sessions it follows; a vacant session has no holder, and `Online` says whether a subject has a live session. See [live-data.md](live-data.md#session-presence).
+
 **`HoldType`**: the id of a Hold's type, the unit clashes compare. See [interactions.md](interactions.md#clashes).
 
 **Hot publish**: publishing content while things run; content is a tracked input, so whatever read it reruns. See [live-data.md](live-data.md#hot-publish).
@@ -541,6 +543,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 **`Once`**: core `Schedule` for one fixed time; a time in the past means never. See [stored-data.md](stored-data.md#due).
 
 **`OnClash`**: step rule for a start that meets a running step: `Drop`, `Queue`, or `Replace`. See [interactions.md](interactions.md#steps).
+
+**`Online`**: engine graph query saying whether a subject has a live session, held or vacant, from this engine's claims and the sessions it follows. See [live-data.md](live-data.md#session-presence).
 
 **`OnlinePlayer`**: `Live` mirror in the Minecraft capability with an online protagonist's name and its `Engine`, read by the panel's target list. See [panel-engine-communication.md](panel-engine-communication.md) question 9.
 
@@ -712,7 +716,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Session`**: identity for one connection of a protagonist, `Session(protagonist, id: SessionId)`. See [live-data.md](live-data.md#session).
 
-**`SessionArrived`**: fired by the engine that takes a session, each time it takes one. See [live-data.md](live-data.md#session).
+**`SessionArrived`**: fired by the engine that takes a session, at its claim, each time it takes one. See [live-data.md](live-data.md#session).
 
 **Session subject**: `typewriter.session.<id>`, subscribed by the engine holding that session; used only for targets that are one connection, such as the tab that started a capture, and for event results. See [live-data.md](live-data.md#routing).
 
@@ -828,7 +832,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 
-**Vacant session**, **vacancy**: a session its engine released when the protagonist left. It stays alive for the vacancy set per engine kind (about 10 seconds for Minecraft), so a server move or a rejoin takes it over and nothing it owns ends, but nobody holds it: nothing is sent to the engine the protagonist left, and `Sessions.holders` skips it. See [live-data.md](live-data.md#session).
+**Vacant session**, **vacancy**: a session its engine released when the protagonist left. It stays alive for the vacancy set per engine kind (about 10 seconds for Minecraft), so a server move or a rejoin takes it over and nothing it owns ends, but nobody holds it: nothing is sent to the engine the protagonist left, and `HoldersOf` skips it. Its entry still names the engine that left it. See [live-data.md](live-data.md#session).
 
 **Variants**: different behaviour (Java chat versus a Bedrock form) picked by the step at start through a different stored value. See [interactions.md](interactions.md#variants).
 

@@ -5,18 +5,28 @@ import com.typewritermc.engine.events.testing.RuleCase
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.events.testing.sessionOf
+import com.typewritermc.engine.session.PresenceChange
+import com.typewritermc.engine.session.SessionEntry
+import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.cancelableSaidEntry
+import com.typewritermc.engine.values.testing.eventEntry
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.Outcome
+import com.typewritermc.events.ProtagonistLeft
+import com.typewritermc.events.ProtagonistLeftDefinition
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.EngineId
+import com.typewritermc.services.libs.communicator.kv.LeaseState
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import java.time.Instant
 
 /** The core event entries: one starts its chain on its event, the other may also cancel it. */
 val EventEntriesTest by testSuite {
@@ -84,6 +94,28 @@ val EventEntriesTest by testSuite {
             events.tick()
 
             reached.names shouldContainExactly listOf("reward")
+        }
+    }
+
+    test("a leave entry's chain runs on the engine the protagonist left, though it no longer holds them") {
+        val reached = StepsReached()
+        EventHarness(Event_startHandler(), reached.handler).use { events ->
+            events.publish(
+                FormulaPublication(
+                    eventEntry<ProtagonistLeft>("on leave", ProtagonistLeftDefinition.id, next = listOf("farewell")),
+                    saidEntry("farewell", never),
+                ).content(),
+            )
+            val session = sessionOf(alex)
+            val row = SessionEntry(LeaseState.Held(EngineId("harness"), Instant.EPOCH), SessionValue(alex, Instant.EPOCH))
+            events.report(PresenceChange.Opened(alex), PresenceChange.Caught(alex), PresenceChange.Put(session, row))
+
+            events.leave(alex)
+            events.report(PresenceChange.Ended(session, row.copy(state = LeaseState.Vacant(EngineId("harness")))))
+            events.tick()
+            events.tick()
+
+            reached.names shouldContainExactly listOf("farewell")
         }
     }
 
