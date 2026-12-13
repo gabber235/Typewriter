@@ -20,10 +20,10 @@ A new concept is only added when it is useful in several unrelated scenarios and
 
 ## Event and Source
 
-An event is one type per meaning (`PlayerMove`, `ArmSwing`, `Confirm`, `Tick`). What a delivery can do (decide, change, run on which thread) is typed on the source, not on the event. Sources receive `Demand<Config>`, so they only work for events some handler can actually run for.
+An event is one type per meaning (`PlayerMove`, `ArmSwing`, `Confirm`, `Tick`). What a delivery can do (decide, change, run on which thread) is typed on the source, not on the event. A source is told the keys some handler could run for (subject and subscription), so it only works for events some handler can actually run for.
 
 ```kotlin
-ConfiguredSource<E, Config>.open(demand: Demand<Config>, sink: Sink<E>)
+Source<E, S>.open(sink: Sink<E>): Serving<S>   // Serving.changed(opened, closed) per net change of keys
 ```
 
 `emit()` queues an event; it is decided after the current one finishes. See [events-and-handlers.md](events-and-handlers.md).
@@ -105,11 +105,11 @@ Entries are linked by triggers. Links always fire explicitly; nothing follows li
 
 ```kotlin
 fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete(context)
+    if (entry.condition) entry.complete()
 }
 ```
 
-Entries with the `Triggerable` trait use `entry.complete(context)`: apply changes, then fire triggers. See [events-and-handlers.md](events-and-handlers.md).
+Entries with the `Triggerable` trait use `entry.complete()`: apply changes, then fire triggers. See [events-and-handlers.md](events-and-handlers.md).
 
 ## How they fit together
 
@@ -119,7 +119,7 @@ A typical dialogue, end to end:
 2. The **chain** fires into a `StepEntry`. Core starts it: a step inside an **interaction**, stored as a `Running<SpokenDialogueEntry>` row (a **stored** value keyed by the step).
 3. A **derive** over `Running` returns a `ChatHold`, which blocks other chat. Another returns a `Live` view, and handlers on `Added` and `Changed` of that view draw it.
 4. The dialogue text is a **formula** read as a tracked parameter of the view derive, so it stays live through value changes and hot publish.
-5. A `Confirm` event reaches `fun Confirm.advance(running: Running<SpokenDialogueEntry>)`, which calls `running.complete()`: it ends the step and then runs `entry.complete(context)`: the option's `Changes` commit in one transaction and the next links fire.
+5. A `Confirm` event reaches `fun Confirm.advance(running: Running<SpokenDialogueEntry>)`, which calls `running.complete()`: it ends the step and then runs `entry.complete()`: the option's `Changes` commit in one transaction and the next links fire.
 6. The derive stops returning the hold; once the chain has settled and a short grace passed, `Removed<ChatHold>` restores the chat, unless the next step adopts the same hold.
 
 Interactions, steps, groups, and holds are covered in [interactions.md](interactions.md); chat and input in [dialogue.md](dialogue.md). Changing content that existing data depends on goes through [migrations.md](migrations.md). Every type and term is listed in [glossary.md](glossary.md).

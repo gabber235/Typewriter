@@ -25,6 +25,10 @@ import kotlin.reflect.KClass
 fun Resolver.getSymbolsWithAnnotation(annotation: KClass<out Annotation>): Sequence<KSAnnotated> =
     getSymbolsWithAnnotation(requireNotNull(annotation.qualifiedName))
 
+/** Every class among [declarations] and the classes nested in them, at any depth. */
+fun classes(declarations: Sequence<KSDeclaration>): Sequence<KSClassDeclaration> =
+    declarations.filterIsInstance<KSClassDeclaration>().flatMap { sequenceOf(it) + classes(it.declarations) }
+
 /** Returns whether this declaration transitively implements the supplied Kotlin type. */
 fun KSClassDeclaration.implements(type: KClass<*>): Boolean {
     val qualifiedName = requireNotNull(type.qualifiedName)
@@ -120,6 +124,13 @@ val KSDeclaration.serialName: String?
 fun KSTypeParameter.compiledBounds(): Sequence<KSType> =
     bounds.map { it.resolve() }.filter { it.declaration.qualifiedName?.asString() != "kotlin.Any" }
 
+/**
+ * Whether this type parameter is declared non null (`T : Any`). [compiledBounds] leaves `Any` out, so generated code
+ * that declares or erases the parameter asks this to keep it non null.
+ */
+fun KSTypeParameter.boundToAny(): Boolean =
+    bounds.map { it.resolve() }.any { it.declaration.qualifiedName?.asString() == "kotlin.Any" && !it.isMarkedNullable }
+
 /** The portable scalar kind of a value class whose single property is a portable scalar, otherwise null. */
 fun KSClassDeclaration.valueClassScalarKind(): ScalarKind? = valueClassStoredType()?.portableScalarKind()
 
@@ -132,3 +143,11 @@ fun KSClassDeclaration.valueClassStoredType(): KSType? {
         ?.type
         ?.resolve()
 }
+
+/** Whether this declaration belongs to the Kotlin or Java platform rather than to any Typewriter compilation. */
+fun KSDeclaration.isPlatform(): Boolean {
+    val name = packageName.asString()
+    return PLATFORM_PACKAGES.any { name == it || name.startsWith("$it.") }
+}
+
+private val PLATFORM_PACKAGES = listOf("kotlin", "java", "javax")

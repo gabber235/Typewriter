@@ -5,11 +5,17 @@ import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.elements.Entry
 import com.typewritermc.elements.Keyframe
 import com.typewritermc.elements.Segment
+import com.typewritermc.events.CancelableEvent
+import com.typewritermc.events.Event
+import com.typewritermc.events.SubscribedEvent
 
 @TypewriterTypeImports(
     Color::class,
     CompilationUnit::class,
     Entry::class,
+    Event::class,
+    CancelableEvent::class,
+    SubscribedEvent::class,
     GraphLayout::class,
     Icon::class,
     Icon.Iconify::class,

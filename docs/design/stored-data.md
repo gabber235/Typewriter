@@ -177,11 +177,11 @@ An update field has the type `Var<Changes, C>`. Its syntax (change lines, their 
 `Changes` are committed with `attempt()`. One call is one transaction: all of its operations commit, or none do.
 
 ```kotlin
-entry.changes(context).attempt()
-entry.triggers.fire(context)
+entry.changes.attempt()
+entry.triggers.fire()
 ```
 
-Most entries use the `Triggerable` shortcut `entry.complete(context)`, which applies the changes and then fires the triggers, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes(context).attempt()`.
+Most entries use the `Triggerable` shortcut `entry.complete()`, which applies the changes and then fires the triggers, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes.attempt()`.
 
 The engine predicts and the realm decides (decided 2026-11-04):
 
@@ -381,16 +381,18 @@ Kotlin entries see plain lists without item ids; the runtime gets the ids from `
 
 A timer is a stored value, so a formula can read when it elapses, through the exports of `stored()` ([formula-language.md](formula-language.md#scope-and-exports)). Time left and next reset read the same way, which keeps what legacy offers as `time.expires` (`TimedFactEntry`, `CronFactEntry`, `CountdownFact`). How a formula names a reaction's timer is for the layer 7 plan.
 
-`Every` is a configured source, like `Tick<Config>` (decided 2026-11-04). Nothing writes to the value when a creator publishes an `Every`, so the source arms its timer. It compares every published `Every` with its timer at startup and after each publish, and writes only differences, so a lost row heals and a schedule edit applies. The core event runtime already recomputes `Demand<Config>` on publish ([events-and-handlers.md](events-and-handlers.md#configured-events)). An extension's own timed reaction can reuse `ReactionTimer` and the handler: a type, a way to arm, and nothing else.
+`Every` is a subscribed source, like `Tick<S>` (decided 2026-11-04). Nothing writes to the value when a creator publishes an `Every`, so the source arms its timer. It compares every published `Every` with its timer at startup and after each publish, and writes only differences, so a lost row heals and a schedule edit applies. The core event runtime already recomputes a source's keys on publish, one key per published `Every` ([events-and-handlers.md](events-and-handlers.md#subscribed-events)). An extension's own timed reaction can reuse `ReactionTimer` and the handler: a type, a way to arm, and nothing else.
 
 ```kotlin
-class EverySource : ConfiguredSource<Elapsed<ReactionTimer<*, *>>, Every<*, *>> {
-    override fun open(demand: Demand<Every<*, *>>, sink: Sink<Elapsed<ReactionTimer<*, *>>>) =
-        demand.watch { reactions -> // at startup, and after each publish
-            reactions.forEach { (place, every) ->
+class EverySource : Source<Elapsed<ReactionTimer<*, *>>, Every<*, *>> {
+    override fun open(sink: Sink<Elapsed<ReactionTimer<*, *>>>) = object : Serving<Every<*, *>> {
+        override fun changed(opened: Set<EventKey<Every<*, *>>>, closed: Set<EventKey<Every<*, *>>>) =
+            opened.forEach { key -> // at startup, and after each publish
+                val (place, every) = key.subscription
                 val _ = ArmEvery(place, every.schedule).attempt()
             }
-        }
+        override fun close() {}
+    }
 }
 
 @Transaction
@@ -403,7 +405,7 @@ fun armEvery(place: BoundPath<Every<*, *>>, schedule: Schedule) {
 }
 ```
 
-The `Demand<Config>` API (`watch`, `(place, every)`) and how the event names its configuration are for the layer 7 plan. A midnight between the content switch and the arming is skipped once. `AfterWrite` needs no source: it arms on the next write, and a schedule edit leaves armed timers at their old time.
+How a key names an `Every`'s place (`(place, every)`) and how the event names its subscription are for the layer 7 plan. A midnight between the content switch and the arming is skipped once. `AfterWrite` needs no source: it arms on the next write, and a schedule edit leaves armed timers at their old time.
 
 Each key is its own transaction, so a refusal or conflict affects only that key. The run is not one moment: at many keys, values change a little apart.
 

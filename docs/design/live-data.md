@@ -166,15 +166,21 @@ fun PlayerPosition.inRegion(region: RegionEntry): InRegion? =
 
 The check runs on the worker and reruns only when the position changes. Entering and leaving a region is `Added<InRegion>` and `Removed<InRegion>`; there are no separate enter and exit events.
 
-### Demand for configured sources
+### Demand for subscribed sources
 
-Configured events (`Tick<Config>` and other real events with a configuration, see [events-and-handlers.md](events-and-handlers.md)) use the same demand. A source receives `Demand<Config>`, the configurations that currently have a runnable handler, so only those are active:
+Every source, plain or subscribed (`Tick<S>` and other real events with a subscription, see [events-and-handlers.md](events-and-handlers.md#writing-a-source)), uses the same demand, per key (decided 2026-12-04). A key is the event's subject and subscription (`EventKey`), so only the keys that currently have a runnable handler are active. The engine opens a source before its first wanted key, tells it each net change in graph order, and closes it after the last key's grace:
 
 ```kotlin
-interface ConfiguredSource<E, Config> : EnginePart {
-    fun open(demand: Demand<Config>, sink: Sink<E>): AutoCloseable
+interface Source<E : Event, S : Any> : EnginePart {
+    fun open(sink: Sink<E>): Serving<S>
+}
+
+interface Serving<S : Any> : AutoCloseable {
+    fun changed(opened: Set<EventKey<S>>, closed: Set<EventKey<S>>)
 }
 ```
+
+The same key is the row of the cross engine demand bucket ([Demand across engines](#demand-across-engines)).
 
 ## Finders are mirrors
 
@@ -488,7 +494,7 @@ A lease is one key of a KV bucket that one holder keeps alive (decided 2026-11-2
 Content is a tracked input. Publishing new content reruns whatever read it; there is no `Republished` event.
 
 - Step data the protagonist sees is a derive over the `Running` row plus the entry. The row stores only moments (`startedAt`), so text is live and a publish updates it in place.
-- Configured event configurations and `Candidate<E>` entries are live across hot publish.
+- Subscribed event subscriptions and `Candidate<E>` entries are live across hot publish.
 - An identity defined by an entry ends when that entry is removed, and with it every value keyed by it.
 
 ```kotlin

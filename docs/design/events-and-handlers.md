@@ -6,7 +6,7 @@ The seven primitives are summarized in [overview.md](overview.md). Stored values
 
 ## Event
 
-An event is a plain Kotlin type that says one thing happened. Extensions declare their own events next to the types they use (common code, or the capability that owns those types). Every event is a Typewriter type, `@TypewriterType(id = ...)` like any value type, so it crosses engines as its catalog value and an engine with the class decodes it through its binding; every field must therefore be a Typewriter type, which KSP enforces.
+An event is a plain Kotlin type that says one thing happened. Extensions declare their own events next to the types they use (common code, or the capability that owns those types). Every event is a Typewriter type, `@TypewriterType(id = ...)` like any value type, so it crosses engines as its catalog value and an engine with the class decodes it through its binding; every field must therefore be a Typewriter type, which KSP enforces, and an event that is no Typewriter type is a build error.
 
 - **One event type per meaning.** What a particular delivery may do (decide, change, which thread it is on) is typed on the source, not on the event.
 - **Meaning decides how many events exist.** A change with a different effect at the packet than at the Paper event is two events: `ClientPosition` is a fake view on the wire, `PlayerMove` really moves the player. The same effect (`ArmSwing`) is one event: the first source starts the occurrence, the others join it. Nothing may rely on the packet arriving before the Paper event.
@@ -24,12 +24,12 @@ An emitted event runs locally when this engine holds a session of the subject, a
 
 ```kotlin
 @Handler
-fun PlayerChat.detectGreeting() {
+suspend fun PlayerChat.detectGreeting() {
     if (message.startsWith("hello")) emit(Greeted(protagonist))
 }
 ```
 
-A handler that emits a narrower event is a filter. Together with configured events this covers filtering without a separate filter concept.
+A handler that emits a narrower event is a filter. Together with subscribed events this covers filtering without a separate filter concept.
 
 ### Order
 
@@ -43,10 +43,20 @@ A source turns something outside Typewriter (a Paper event, a packet, a timer) i
 
 A source is a class implementing an engine neutral interface; the engine it runs on supplies a helper for its own event system (decided 2026-11-03). No generator knows Paper.
 
+One keyed source serves every event (decided 2026-12-04): its demand is the set of keys some handler could run for, and a key follows the event's key shape, the subject and the subscription (`EventKey(subject, subscription)`); other identity fields join the key once a parameter can narrow them, like a mirror's `@Key` fields. A plain event is the case whose subscription is `Unit`, so its keys are the subjects a handler could run for; a subscribed event such as `Tick<S>` has one key per subscription and no subject. The engine opens a source before its first wanted key, tells the returned `Serving` each net change of its keys in graph order, and closes it after the last key's grace. The same key is the row of the cross engine demand bucket ([live-data.md](live-data.md#demand-across-engines)).
+
 ```kotlin
-fun interface Source<E : Event> : EnginePart {
-    fun open(sink: Sink<E>): AutoCloseable
+interface Source<E : Event, S : Any> : EnginePart {
+    val event: KClass<E>
+    val subscription: KClass<S>      // Unit for a plain event
+    fun open(sink: Sink<E>): Serving<S>
 }
+
+interface Serving<S : Any> : AutoCloseable {
+    fun changed(opened: Set<EventKey<S>>, closed: Set<EventKey<S>>)
+}
+
+data class EventKey<out S : Any>(val subject: Identity?, val subscription: S)
 
 interface Sink<E : Event> {
     fun decide(event: E, origin: Origin?, apply: (Outcome<E>) -> Unit = {})
@@ -56,8 +66,8 @@ interface Sink<E : Event> {
 The Paper engine's `PaperEvents` turns most Paper events into a source with only the conversion left to write:
 
 ```kotlin
-class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak> by
-    paper.source<BlockBreakEvent, BlockBreak> { BlockBreak(player.protagonist) }
+class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
+    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
 ```
 
 - `source` listens, decides, and cancels the Paper event on deny. It defaults to `ignoreCancelled = true`. The conversion returns `null` when the event does not apply. A deny on an event Paper cannot cancel logs a warning once.
@@ -68,7 +78,7 @@ class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak> by
 
 | Detail | Who does it |
 | --- | --- |
-| Opening on the first runnable handler, closing after the last, recomputed on publish | event runtime |
+| Opening before the first wanted key, telling each net change of keys, closing after the last key's grace, recomputed on publish | event runtime |
 | Occurrence id, running verdicts inline, merging the outcome | `Sink` |
 | Applying the outcome | the `apply` block; follow ups and after handlers run once it ends |
 | Forwarding to other holders, dropping when the subject has no session | `Sink` |
@@ -79,12 +89,12 @@ A verdict handler that throws counts as `pass` and is logged. Packet sources and
 
 `EnginePart` is a marker for a class an engine builds and runs (decided 2026-11-03). Implementing it is the registration: there is no list to write and no annotation to forget.
 
-1. KSP finds every concrete class implementing `EnginePart`, generates a provider, and adds a row to the provider index. This is the first processor searching by supertype instead of annotation.
+1. KSP finds every concrete class or object implementing `EnginePart`, generates a provider, and adds a row to the provider index (`enginePart`). This is the first processor searching by supertype instead of annotation. The provider asks for each constructor parameter by its class, or hands out the object itself; a part that is not visible, has more or less than one public constructor, or takes a parameter with no class of its own (a type parameter) is a build error.
 2. On start, the engine reads the index for the source parts it loaded, so a Paper part only reaches Paper, and adds each class to its deployment Koin ([engines.md](engines.md#wiring-inside-an-engine)).
-3. Koin builds the classes from their constructors, so an extension reaches `PaperEvents` by asking for it.
+3. The generated provider builds each class from its constructor, asking the deployment for each parameter by its class, so an extension reaches `PaperEvents` by asking for it and never depends on Koin; the deployment turns each provider row into one Koin single (decided 2026-11-22).
 4. The event runtime asks for every `Source` and opens them by demand. The Koin closes with the deployment.
 
-A missing constructor dependency fails at engine start, naming the class and the type, because KSP cannot see what Koin provides. `ConfiguredSource` extends `EnginePart` and others may follow. `RuntimeRegistrar` stays for imperative setup.
+A missing constructor dependency fails at engine start, naming the class and the type, because KSP cannot see what Koin provides. `Source` extends `EnginePart` and others may follow. `RuntimeRegistrar` stays for imperative setup.
 
 ### Occurrences and dedupe
 
@@ -92,32 +102,34 @@ One occurrence can reach several sources (packet and Paper event can both decide
 
 The occurrence dedupe key is (connection, kind, client sequence number) when the packet has one, otherwise per connection order. Never timing or same tick guesses.
 
-### Configured events
+### Subscribed events
 
-An event type may take a configuration type parameter: `Tick<Config : TickConfig>`. The source only emits for matching configurations and passes the configuration to the handler as `config`.
+An event type may take a subscription type parameter: `Tick<S : TickSubscription>`. The source only emits for the subscriptions in its keys and passes the subscription to the handler as `subscription`.
 
 ```kotlin
-object EveryTick : TickConfig
+@TypewriterType(id = "...")
+data object EveryTick : TickSubscription
 
 @Handler
 fun Tick<EveryTick>.animate(animating: Animating, chat: HasChat, history: ChatHistory) = ...
 ```
 
-A configuration is either a Kotlin object (code), an entry type (content: one configuration per published entry), or a list item type inside an entry (content: one configuration per published item, such as `Every`).
+A subscription is either a Kotlin object that is a Typewriter type (code; the event carries its subscription, so it is a catalog value like the event), an entry type (content: one subscription per published entry), or a list item type inside an entry (content: one subscription per published item, such as `Every`).
 
 How it works:
 
-1. KSP indexes every (event, configuration type) pair used by a handler.
-2. Publication turns each pair into configuration instances: one for an object, one per published entry or item for a content type. These stay live across hot publish.
-3. The source receives only the configurations that currently have a runnable handler, through `ConfiguredSource<E, Config>.open(demand: Demand<Config>, sink: Sink<E>)`, and indexes them its own way (a timing wheel, a map by region).
+1. KSP indexes every (event, subscription type) pair used by a handler: the plan's `subscription` is `HandlerSubscription.Object(EveryTick)` or `HandlerSubscription.Entries(IntervalEventEntry::class)`. Any other subscription type (a plain class, an object that is no Typewriter type, a type parameter) is rejected at build time. Item types inside an entry are not built yet.
+2. Publication turns each pair into subscription instances: one for an object, one per published entry or item for a content type. These stay live across hot publish.
+3. The source receives only the keys that currently have a runnable handler, through `Serving.changed(opened, closed)` on the `Source<E, S>` it is, and indexes them its own way (a timing wheel, a map by region). The engine closes it once its last key's grace passed.
+4. An occurrence reaches only the handlers of its subscription. A `Candidate<C>` of the subscription's own entry type is that entry only (`Param.Candidate.ofSubscription`), with its book condition.
 
-Configurations a source cannot index are not configured events. Use `Candidate<E>` plus an `if` in the handler instead; entries stay pure data.
+Subscriptions a source cannot index are not subscribed events. Use `Candidate<E>` plus an `if` in the handler instead; entries stay pure data.
 
 Appearing and disappearing state (being in a region, being near an NPC) is not an event. It is `Added` and `Removed` of a `Live` value; see [live-data.md](live-data.md).
 
 ## Demand
 
-`Demand<Config>` is the source input for configured events: the configurations that currently have a handler whose other parameters are satisfiable. Demand is computed from handler parameters, so a source never runs work no handler could use. Demand for mirrors (`Demanded<T>`) follows the same rule and is described in [live-data.md](live-data.md).
+A source's demand is the set of its keys that currently have a handler whose other parameters are satisfiable. Demand is computed from handler parameters, so a source never runs work no handler could use. Demand for mirrors (`Demanded<T>`) follows the same rule and is described in [live-data.md](live-data.md).
 
 ## Handler
 
@@ -132,7 +144,7 @@ This runs when an NPC is clicked, only if the clicking protagonist is in a spoke
 
 ### Parameters
 
-Parameters take plain types. A type as a parameter is the requirement; nullable means optional. There are no wrapper types such as `Present<P>` or `Held<H>`.
+Parameters take plain types. A type as a parameter is the requirement; nullable means optional. There are no wrapper types such as `Present<P>` or `Held<H>`. An entry value is never a parameter: it is read in the body through an accessor ([Reading entry values](#reading-entry-values), decided 2026-11-23), and a parameter named like a field of the entries the handler reads is a build error that names the accessor to use.
 
 ```kotlin
 fun Tick<EveryTick>.animate(
@@ -151,14 +163,13 @@ Core resolution is a small fixed set. Extensions add value types, not resolution
 | A live capability trait (`HasChat`, `HasInventory`, `HasHealth`) | The engine object for that identity; for a group subject, one per member. |
 | `List<T>` | One run with the values that exist at these keys, filled like `T` from a list field or by `@From`; missing keys drop out. |
 | `All<T>` | Every value of type `T`; for a mirror, on every engine ([live-data.md](live-data.md#demand-across-engines)). |
-| `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#6-conditions)). |
-| A plain value named like a `Var` field of the receiver's entry | That field's current value, context filled from the subject; reruns when its `Watched<T>` changes ([formula-language.md](formula-language.md#the-formula-primitive-in-kotlin)). |
-| `Outcome` | The final outcome; lets an after handler also see denied events. |
+| `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#6-conditions)). Each type argument of `E` is `*` or the handler's event (`Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event); any other argument is a build error, since the plan names the entry by its class. |
+| `Outcome` | The final outcome; lets an after handler also see denied events. A verdict handler decides the outcome, so taking it there is a build error. |
 | `Origin` | Who caused this occurrence: the session and its `PrincipalId`. Absent for events without a cause (`Tick`), which skips the handler; `Origin?` makes it optional. |
 | A hold's snapshot type (`LeashCenter`) | That hold's stored snapshot at the hold's keys ([interactions.md](interactions.md#snapshot-and-restore)). |
 | `Snapshot<H>` | A hold's stored snapshot, readable and writable ([interactions.md](interactions.md)). |
 
-Live capability traits are provided by the engine (`PaperProtagonist : Player, HasChat, ...`). Optional capabilities are plain Kotlin type checks.
+Live capability traits are provided by the engine (`PaperProtagonist : Player, HasChat, ...`). Optional capabilities are plain Kotlin type checks. A trait is any interface that is neither a platform type (a collection) nor an event or entry; any other parameter type is a build error until its kind exists, so `List<T>` keeps its later meaning.
 
 ### What KSP generates
 
@@ -166,7 +177,7 @@ KSP generates a thin `EnginePart` per handler whose parameters are described as 
 
 ```kotlin
 // generated
-class BlockBreak_vault : VerdictHandler<BlockBreak>, EnginePart {
+class BlockBreak_vaultHandler : VerdictHandler<BlockBreak>, EnginePart {
     override val event = BlockBreak::class
     override val params = listOf(Param.Candidate(VaultEntry::class))
 
@@ -175,7 +186,11 @@ class BlockBreak_vault : VerdictHandler<BlockBreak>, EnginePart {
 }
 ```
 
-The plan is the one source for resolution, demand, and placement, and later for debug output. Later layers add a `Param` kind and its resolver. Layer 4 has `Identity`, `Trait`, `Candidate`, `Field`, `Origin`, and `Outcome`.
+The plan is the one source for resolution, demand, and placement, and later for debug output. Later layers add a `Param` kind and its resolver. Layer 4 has `Identity`, `Trait`, `Candidate`, `Triggered`, `Subscription`, `Origin`, and `Outcome`.
+
+A plan is named by its handler's whole receiver and the function (`BlockBreak_vaultHandler`, `TriggeredVaultEntry_greetHandler`, `TickEveryTick_animateHandler`), so handlers named alike on different receivers each get their own plan; two overloads on one receiver would share a plan and are a build error. A `Verdict` return makes a `VerdictHandler` and must not suspend; `Unit` makes an `AfterHandler`; any other return, or a receiver that is neither an event nor a `Triggered` step, is a build error. A handler is a top level function that is not private, since its plan calls it, and a `Triggered<X<...>>` receiver's type arguments are `*` or the handler's type parameters.
+
+KSP also generates an `EventShape` engine part for every concrete event class or object: the event's subject (its only identity field, or none), the kind of that subject, and every identity field. The runtime reads subjects through it without reflection. An event names one field per identity kind until typed roles arrive; two fields of one kind are a build error.
 
 Live objects come from the engine, which is what keeps handlers engine neutral:
 
@@ -187,15 +202,35 @@ interface LiveResolver<I : Identity> : EnginePart {
 
 The runtime checks the result against the requested trait; `null` or the wrong type means the handler does not apply.
 
-KSP also generates one accessor per `Var` field of an entry, so a handler reads a candidate's field as a plain value:
+### Reading entry values
+
+One way to read entry values (decided 2026-11-23): handlers and derives read them in the body, by name, at any depth. `EntryScope<E : Entry>` is what a body reads through. It carries `entry`, `resource`, `subject`, and `context`; `Candidate<E>`, `Triggered<E>`, and `Running<E>` all implement it. `RecordScope<T>` is a scope positioned at a record value inside an entry; an entry is itself a record, so `EntryScope<E>` is a `RecordScope<E>` at the root.
+
+KSP generates one typed accessor per field of every record type, on `RecordScope<ThatRecord>`. A `Var<T, C>` field reads as a plain `T`, and context is filled from the scope (subject and chain context), so nobody passes it by hand:
 
 ```kotlin
 // generated
-val Candidate<VaultEntry>.locked: Boolean
-    get() = read(entry.locked)
+val RecordScope<VaultEntry>.locked: Boolean get() = readField(VaultEntryFields.locked)
+val RecordScope<WeightedRandomTriggerGateEntry>.links: List<RecordScope<WeightedLink>>
+    get() = recordList(WeightedRandomTriggerGateEntryFields.links)
 ```
 
-`read` evaluates with `runtime/formula`. A formula that fails counts as a failed handler and is logged; for a verdict that means `pass`. Check in the plan that KSP can generate this for entries from another extension.
+```kotlin
+@Handler suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
+    chat.send(message)
+    complete()
+}
+
+@Derive fun Running<SpokenDialogueEntry>.view() =
+    SpokenView(step, text.wrap(spoken.maxLineLength, spoken.minLines))
+```
+
+On `Triggered<E>` and `Running<E>` the receiver is the scope, so accessors read bare (`message`, `spoken.minLines`). On a `Candidate<E>` parameter they are reached on the candidate (`entry.condition`). Nested records read the same way at any depth, with no segment limit. A record field gives the record's own scope one level deeper (an optional record gives `RecordScope<R>?`, and whether one is stored is its own read). Lists, sets and maps of records give `List<RecordScope<R>>`, `Set<RecordScope<R>>` and `Map<K, RecordScope<V>>` in stored order, so `options[i].text` reads the `text` field of the i-th option record, and a list or map of `Var`s reads each item as its value; an accessor composes the reader's primitives (a value, its presence, its items, a record's scope) by the field's shape, to any depth; inside the engine a path addresses an item by its stable item id, not its index. There is no whole value read: a helper that needs a record is written on its scope (`fun RecordScope<Spoken>.wrapLines(text: RichText)`). A derive on an entry that is not a running step takes `EntryScope<ThatEntry>` as its receiver. One rule covers every generated scope: a record field named like a member of a scope KSP generates for it is a build error, since the member would hide its accessor. The members are read from the scope declarations: `entryScope` and `recordPath` on every record's `RecordScope`, `role`, `subject` and `context` on every record's presentation scope (a `Layout`), and `entry`, `resource`, `subject`, `context`, `reader`, `priority` and `event` on an entry.
+
+- **The entry reader.** Every accessor resolves through one reader (`EntryReader`: `read`, `has` and `items` at a path from the entry's root). A stored value, a `Var` (value or formula) and a nested record field all resolve through it; where a value is stored is the reader's own concern. The engine's reader reads through the value queries the engine and the realm share (decided 2026-12-04, [formula-language.md](formula-language.md#interpreter)). An entry scope carries its entry's resource identity, since a decoded entry has no id and a scope that outlives its publication reads the one applied now. Check in the plan that KSP can generate accessors for entries from another extension.
+- **Accessors only.** The accessors are the only path to entry values, and derives stay pure. A lambda that runs later (a callback) runs as a handler with its own scope.
+
+A formula that fails counts as a failed handler and is logged; for a verdict that means `pass`.
 
 ### Resolution
 
@@ -293,8 +328,8 @@ fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
     !entry.condition -> pass()
-    entry.cancel -> deny { entry.complete(context) }
-    else -> pass { entry.complete(context) }
+    entry.cancel -> deny { entry.complete() }
+    else -> pass { entry.complete() }
 }
 ```
 
@@ -383,12 +418,12 @@ A chain is how entries lead to entries. Links fire, entries do not: nothing foll
 
 ### Firing and `Triggered`
 
-Firing a link emits an ordinary `Triggered<E>(entry, subject, context)` event per linked entry, queued like `emit`. The entry is a field of the event. The subject is the identity the chain is for: a protagonist, or a group after widening ([interactions.md](interactions.md#widening)).
+Firing a link emits an ordinary `TriggeredEvent<E>(resource, entry, identity)` event per linked entry, queued like `emit`, with the chain's context beside it the way an origin travels beside an event. The context belongs to the chain, not to one event: a running step keeps adding to it after the event, and the event that started the chain is one of its records, so the event holds only catalog values. Chains merge on the event and its context. A handler's receiver is `Triggered<E>`, the scope the engine builds from that event, the chain's context and its own entry reader when it runs the handler, so a `Triggered<E>` can always read its entry and an engine that receives the event binds its own reader. An `outcome` parameter on such a handler is `Outcome<TriggeredEvent<E>>`. `Triggered<E>` is the scope its handler reads through ([Reading entry values](#reading-entry-values)), so `complete()` and `fire()` take the context from it. Its `identity` field is the identity the chain is for and the event's subject: a protagonist, or a group after widening ([interactions.md](interactions.md#widening)). The field is not named `subject`, since every record's presentation scope has a `subject` member.
 
 ```kotlin
-entry.triggers.fire(context)
-entry.triggers.random(seed).fire(context)
-chosen.link.fire(context)
+entry.triggers.fire()
+entry.triggers.random(seed).fire()
+chosen.link.fire()
 ```
 
 Actions, steps, and triggers share this one flow:
@@ -400,11 +435,11 @@ Actions, steps, and triggers share this one flow:
 ```kotlin
 @Handler
 fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete(context)
+    if (entry.condition) entry.complete()
 }
 ```
 
-That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own trigger the same way. Extra needs are extra parameters (traits, stored values, formulas). Entries stay plain data; trigger code only says it fired, the core follows the links. Book narrowing happens inside `fire`: a link into an entry whose book does not apply to the subject is skipped ([book-composition.md](book-composition.md#6-conditions)). Firing for a group instead of the current subject (`fire(context, for = group)`) is described in [interactions.md](interactions.md).
+That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own trigger the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; trigger code only says it fired, the core follows the links. Book narrowing happens inside `fire`: a link into an entry whose book does not apply to the subject is skipped ([book-composition.md](book-composition.md#6-conditions)). Firing for a group instead of the current subject (`fire(for = group)`) is described in [interactions.md](interactions.md).
 
 Forwarding is declared by the trigger type: the extension marks it forwardable.
 
@@ -437,14 +472,14 @@ interface Triggerable {
 
 ```kotlin
 // Shortcut: apply changes, then fire triggers (legacy order; the next entry sees the changes).
-entry.complete(context)
+entry.complete()
 
 // Manual, when an entry needs another order or timing.
-entry.changes(context).attempt()
-entry.triggers.fire(context)
+entry.changes.attempt()
+entry.triggers.fire()
 ```
 
-Extra update fields (dialogue options) are applied the same way: `option.changes(context).attempt()`, then `option.triggers.fire(context)` unless refused. What `attempt()` commits and how the realm handles conflicts is in [stored-data.md](stored-data.md).
+Extra update fields (dialogue options) are applied the same way: `option.changes.attempt()`, then `option.triggers.fire()` unless refused. What `attempt()` commits and how the realm handles conflicts is in [stored-data.md](stored-data.md).
 
 ## Event entries
 
@@ -510,13 +545,13 @@ fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
     !entry.condition -> pass()
-    entry.cancel -> deny { entry.complete(context) }
-    else -> pass { entry.complete(context) }
+    entry.cancel -> deny { entry.complete() }
+    else -> pass { entry.complete() }
 }
 
 @Handler
 fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete(context)
+    if (entry.condition) entry.complete()
 }
 ```
 
@@ -537,13 +572,13 @@ produces { use(E) }
 "You cannot break this at ${on_block_break.location}"
 ```
 
-**The action runs on the player.** Actions stay hand written: their fields are their parameters, so nothing can be derived.
+**The action runs on the player.** Actions stay hand written: the handler reads their fields in its body through accessors, so nothing can be derived.
 
 ```kotlin
 @Handler
-fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat, message: RichText) {
+fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
     chat.send(message)
-    entry.complete(context)
+    complete()
 }
 ```
 
@@ -561,8 +596,8 @@ class PlayerKillPlayerEventEntry(
 @Handler
 fun PlayerKillPlayer.fire(entry: Candidate<PlayerKillPlayerEventEntry>) {
     if (!entry.condition) return
-    entry.complete(context)
-    entry.killedTriggers.fire(context, for = killed)
+    entry.complete()
+    entry.killedTriggers.fire(for = killed)
 }
 ```
 
@@ -605,11 +640,11 @@ event.to.distance(spot) < 5 and event.from.distance(spot) >= 5   // walked near 
 
 ### Event entries not proven
 
-- **Generic handlers.** A handler plan names one event class today. `fun <E> E.rule` needs demand per type argument. If that fails, KSP generates one handler per event instead.
-- **Generic context.** `EventContext<E>` inside a `Var` is new; `Definition<T>` only has `T` as the value.
+- **Generic handlers.** KSP builds the plan of `fun <E : CancelableEvent> E.rule`: its event is the bound, and a `Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event (`Param.Candidate.ofEvent`). Instantiating it per published event class within the bound, with demand per type argument, is the event runtime's and not proven yet.
+- **Generic context.** `EventContext<E>` inside a `Var` compiles to a formula whose `event` is the entry's own type argument.
 - **Palette.** "On block break" must appear as its own choice when creating an entry. `resource_creation.dart` does not mention type arguments.
 - **Cost.** Both hand items convert on every event while the source is open. Not measured; `Interact` is the frequent one.
-- **Nothing here ran.** It rests on layers 1, 4, and 8, none of which are built.
+- **Not run yet.** Nothing here ran in an engine; it rests on the event runtime (layer 4) and on layers 6 and 8.
 
 ### Open
 

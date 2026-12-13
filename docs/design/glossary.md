@@ -28,6 +28,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 ## A
 
+**Accessor (generated)**: the typed reader KSP generates for every field of every record type, on `RecordScope<ThatRecord>`; a `Var<T, C>` field reads as a plain `T`, at any depth, with context filled from the scope (decided 2026-11-23). A field named like a member of any scope KSP generates for the record (its `RecordScope`, its presentation scope, an entry's scopes) is a build error. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+
 **`ActionBarSent`**: event for an action bar packet the server sends to a player, with the player and the message. See [packets.md](packets.md#1-a-typed-event-with-no-paper-in-it).
 
 **`ActionBarSource`**: source that turns outgoing action bar packets into `ActionBarSent` through the wire. See [packets.md](packets.md#2-a-source-the-same-shape-as-a-paper-event-source).
@@ -120,7 +122,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`CancelableEventEntry<E>`**: the shared entry for a cancelable event: `condition` and `cancel` formulas plus links. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
-**`Candidate<E>`**: handler parameter that runs once per published entry of type `E` whose book applies to the subject. See [events-and-handlers.md](events-and-handlers.md#parameters).
+**`Candidate<E>`**: handler parameter that runs once per published entry of type `E` whose book applies to the subject; it is an `EntryScope<E>`, so its fields are read on it (`entry.condition`). See [events-and-handlers.md](events-and-handlers.md#parameters).
 
 **Capability**: an engine specific feature set (such as `Tick` or the Minecraft traits) kept out of the engine neutral core. See [live-data.md](live-data.md#engines-and-traits).
 
@@ -164,7 +166,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Command node**: a `literal`, `argument`, or `runs<Event>()` element of a command contribution; contributions merge into one tree per player. See [commands.md](commands.md).
 
-**`complete(context)`**: the `Triggerable` shortcut that applies the entry's changes and then fires its triggers. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+**`complete()`**: the `Triggerable` shortcut that applies the entry's changes and then fires its triggers. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
 **`Confirm`**: intent event for advancing, naming the step whose key offer took the press. See [dialogue.md](dialogue.md#6-the-key).
 
@@ -173,10 +175,6 @@ Every type, annotation, and term used in the design set, one line each, with the
 **`Configured<T>`**: entry field that selects a `Configuration<T>` and overrides single values; its `value` is the full `T`, worked out at publish. See [configurations.md](configurations.md).
 
 **`ConfigurationHolder`**: a resource in the owner chain that selects configurations: `Book`, `Page`, `RealmRoot`. The root's selection is the default. See [configurations.md](configurations.md).
-
-**Configured event**: an event with a configuration type parameter (`Tick<Config : TickConfig>`) whose source only emits for configurations some handler can run for. See [events-and-handlers.md](events-and-handlers.md#configured-events).
-
-**`ConfiguredSource<E, Config>`**: source interface whose `open(demand: Demand<Config>, sink: Sink<E>)` receives the configurations that currently have a runnable handler. See [events-and-handlers.md](events-and-handlers.md#configured-events).
 
 **`ConfirmationKey`**: the key a protagonist presses to confirm: jump, sneak, swap hands, left click, or right click. See [dialogue.md](dialogue.md#6-the-key).
 
@@ -224,8 +222,6 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`demand` and `mirrors` KV buckets**: per realm NATS KV buckets through which a reader on one engine demands a mirror and producers on other engines publish its values. See [live-data.md](live-data.md#demand-across-engines).
 
-**`Demand<Config>`**: source input for configured events: the configurations that currently have a handler whose other parameters are satisfiable. See [events-and-handlers.md](events-and-handlers.md#demand).
-
 **Derive**: a pure function over tracked inputs whose result type decides what it maintains. See [overview.md](overview.md#derive).
 
 **Derived type**: a type built by `bind`, with a content id like a declaration's (`derived(resource, key)`, revision 1), reached through a query and never saved. See [formula-language.md](formula-language.md#bind).
@@ -266,9 +262,13 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Engine kind**: the engine artifact an engine runs (`EngineKind`, the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Bridges register per kind, each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
 
-**`EnginePart`**: marker for a class an extension adds to an engine; KSP finds it by supertype and it joins the deployment's Koin. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
+**`EnginePart`**: marker for a class or object an extension adds to an engine; KSP finds it by supertype and generates its `EnginePartProvider`, which asks for each constructor parameter by its class. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
+
+**Entry reader** (`EntryReader`): the one reader every accessor resolves through (`read`, `has`, `items` at a path from the entry's root): a plain stored value, a `Var`, and a nested record field. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **Entry record**: a chain context record keyed by producing entry plus type, add only. See [events-and-handlers.md](events-and-handlers.md#context).
+
+**`EntryScope<E : Entry>`**: what a handler or derive reads through; it carries `entry`, `resource`, `subject`, and `context`, and `Candidate<E>`, `Triggered<E>`, and `Running<E>` implement it. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **`Evaluation`**: result of evaluating a formula: a `Value`, or `Failed` with the location and a `FormulaFailure`. See [formula-language.md](formula-language.md#exceptions).
 
@@ -276,7 +276,11 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`EventContext<E>`**: formula context of an event entry's fields, adding `event: E`. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
+**`EventKey<S>`**: one key of a source, the subject an occurrence is for and the subscription it was emitted for (`Unit` for a plain event); a source's demand is the set of keys some handler could run for. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
+
 **`EventEntry<E>`**: the shared entry for an event that cannot be denied: a `condition` formula plus links. An extension writes only the event and its source. See [events-and-handlers.md](events-and-handlers.md#event-entries).
+
+**`EventShape<E>`**: the engine part KSP generates for every concrete event class: its subject, the kind of that subject, and every identity field, so the runtime reads them without reflection. See [events-and-handlers.md](events-and-handlers.md#what-ksp-generates).
 
 **Event result**: what an event emitted from a session reports back to that session: `Done`, `Denied(reason)`, `Failed(reason)`, or `NotHandled`. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
 
@@ -284,9 +288,9 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Every<K, T>`**: variable reaction that runs for every stored key on a `Schedule`. See [stored-data.md](stored-data.md#reactions).
 
-**`EverySource`**: core configured source that arms the `ReactionTimer` of every published `Every`, at startup and after each publish. See [stored-data.md](stored-data.md#how-timed-reactions-fire).
+**`EverySource`**: core subscribed source that arms the `ReactionTimer` of every published `Every`, at startup and after each publish. See [stored-data.md](stored-data.md#how-timed-reactions-fire).
 
-**`EveryTick`**: core `TickConfig` object for a handler that runs every tick. See [events-and-handlers.md](events-and-handlers.md#configured-events).
+**`EveryTick`**: core `TickSubscription` object for a handler that runs every tick. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
 **`Exits`**: core `Live` per member and way out: which interactions it may end and whether leaving is allowed now. See [interactions.md](interactions.md#gesture-ways-out).
 
@@ -300,7 +304,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Finder**: a `Live` type plus producing handlers that finds a value for a handler, such as the nearest NPC. See [live-data.md](live-data.md#finders-are-mirrors).
 
-**`fire(context)`**: fires a link set, emitting one `Triggered<E>` per linked entry; `for = group` widens it. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`fire()`**: fires a link set, emitting one `TriggeredEvent<E>` per linked entry; `for = group` widens it. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`FixedCameraSegment`**: camera segment for a still shot at one position; with an aim of `At` it pans to follow a spot. See [scenes.md](scenes.md#3-camera-kinds).
 
@@ -642,6 +646,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`random(...)`**: formula randomness seeded by (run, place), so rechecking agrees and a new run rolls again; the run is the chain's seed record, the write, or the event, depending on the context. See [formula-language.md](formula-language.md#time-and-randomness).
 
+**`RecordScope<T>`**: a scope positioned at a record value inside an entry; an entry is a record, so `EntryScope<E>` is a `RecordScope<E>` at the root. Accessors are generated on it. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+
 **`Readiness`**: the result of a preparation wait: `Ready`, `Failed(reason)`, or `TimedOut`. See [scenes.md](scenes.md#7-preparation-waits).
 
 **`RealmAuthoring`**: one realm seen by one principal, with catalog, scoped read, prepare, and commit; routed or in process. See [authoring-writes.md](authoring-writes.md#kotlin-api).
@@ -680,7 +686,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Routing**: an event goes where a handler can run; realm owned data goes through the realm; events and live effects about a protagonist go to its protagonist subject, and session subjects serve only targets that are one connection. See [live-data.md](live-data.md#routing).
 
-**`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter. See [interactions.md](interactions.md#steps).
+**`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter or receiver; it is an `EntryScope<E>`. See [interactions.md](interactions.md#steps).
 
 **`RunningAudienceEntry`**: audience a protagonist is in while one of its `during` steps runs. See [interactions.md](interactions.md#lifetime-running-audiences).
 
@@ -701,6 +707,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 **`Selected`**: live value for the option a protagonist has selected: its index among the options shown. See [dialogue.md](dialogue.md#4-what-the-option-dialogue-asks-for).
 
 **Server move**: a leave plus a rejoin; the session is kept and everything else follows its own rule. See [live-data.md](live-data.md#multiple-servers).
+
+**`Serving<S>`**: an open source as the engine keeps it, told each net change of its keys through `changed(opened, closed)` and closed when none is left. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`Session`**: identity for one connection of a protagonist, `Session(protagonist, id: SessionId)`. See [live-data.md](live-data.md#session).
 
@@ -752,6 +760,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Subject**: the identity an event is about, usually a protagonist; chain events have a group. See [events-and-handlers.md](events-and-handlers.md#event).
 
+**Subscribed event**: an event with a subscription type parameter (`Tick<S : TickSubscription>`) whose source only emits for subscriptions some handler can run for; a subscription is a Kotlin object that is a Typewriter type, or an entry type. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
+
 **Suspending handler**: an after handler that suspends; it is cancelled when any value it resolved is removed, never on `Changed`. See [events-and-handlers.md](events-and-handlers.md#suspending-handlers).
 
 ## T
@@ -770,7 +780,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Tick pipeline**: how chains run: starts queue and merge during a tick, one worker runs them at tick end, world changes share one owner visit, and only `require` guards wait for the realm. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
-**`Tick<Config : TickConfig>`**: configured capability event for timed work; it accepts only after handlers. See [events-and-handlers.md](events-and-handlers.md#configured-events).
+**`Tick<S : TickSubscription>`**: subscribed capability event for timed work; it accepts only after handlers. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
 **`TrackedGraph`**: the shared query graph of inputs and memoized queries that records reads, cuts off early, and drives observers. See [formula-language.md](formula-language.md#interpreter).
 
@@ -782,7 +792,9 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Triggerable`**: core trait for entries with `triggers` and a `changes: Var<Changes, InteractionContext>` field. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
-**`Triggered<E>`**: event emitted per linked entry when a link fires, with the entry, the group subject, and the context. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is an `EntryScope<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+
+**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` the chain runs for (its subject); the chain's context travels beside it, and chains merge on the event and its context. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`Type`**: the value type of a type field; a `TypeUse` stored as `DataValue.type_use`, whose declarations sit on the resource's `types` list. `Var<Type, TypeScope>` holds a type picked or written as text. See [formula-language.md](formula-language.md#type-fields).
 
