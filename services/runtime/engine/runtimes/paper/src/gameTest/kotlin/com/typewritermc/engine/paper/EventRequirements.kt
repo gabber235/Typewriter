@@ -1,0 +1,157 @@
+package com.typewritermc.engine.paper
+
+import com.typewritermc.engine.events.cancelableEventEntry
+import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.events.BlockBreak
+import com.typewritermc.extensions.basic.events.BlockBreakDefinition
+import com.typewritermc.extensions.basic.events.PlayerChat
+import com.typewritermc.extensions.basic.events.PlayerChatDefinition
+import com.typewritermc.extensions.basic.events.PlayerJoin
+import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Var
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.playtest.BlockPos
+import com.typewritermc.playtest.Button
+import com.typewritermc.playtest.GameCompartment
+import com.typewritermc.playtest.Position
+import com.typewritermc.playtest.block
+import com.typewritermc.playtest.chat
+import com.typewritermc.playtest.requirement
+import com.typewritermc.playtest.ticks
+import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.types.integerScalar
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.harness.v1.wire.GameMode
+import skirout.harness.v1.wire.KeyboardKey
+import kotlin.time.Duration.Companion.seconds
+
+// Each requirement's content is live on the shared Paper's Realm before its body begins.
+val EventRequirements by testSuite(compartment = { GameCompartment }) {
+    requirement(
+        "GAME-E1",
+        "a player who joins sees the message a join trigger's linked action sends, computed from a definition",
+        content =
+            listOf(
+                content("e1-join-reward") { copy ->
+                    library {
+                        books.book(copy.book) {
+                            val total =
+                                pages.staticPage("values") {
+                                    elements.definition<Int>("total", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                                        name = "total"
+                                        value = Var.Value(3)
+                                    }
+                                }
+                            pages.sequencePage("join") {
+                                val reward =
+                                    elements.simpleMessageActionEntry("reward") {
+                                        name = "reward"
+                                        triggers = emptySet()
+                                        message = Var.Computed(boundFormula("\"Reward: \${total}\"", mapOf("total" to total.id.toSkir())))
+                                    }
+                                elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
+                                    name = "joined"
+                                    triggers = setOf(reward)
+                                }
+                            }
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.quit()
+        player.rejoin()
+        eventually(5.seconds) { player sees chat("Reward: 3") }
+    }
+
+    requirement(
+        "GAME-E2",
+        "a block whose break a cancelable event entry cancels stays, and the entry's linked message shows",
+        content =
+            listOf(
+                content("e2-kept-block") { copy ->
+                    library {
+                        books.book(copy.book) {
+                            pages.sequencePage("break") {
+                                val kept =
+                                    elements.simpleMessageActionEntry("kept") {
+                                        name = "kept"
+                                        triggers = emptySet()
+                                        message = Var.Value("This block stays")
+                                    }
+                                // Only hay: the entry applies to every player until book conditions exist, and its copy may
+                                // still be live on the engine while later requirements break other blocks.
+                                elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
+                                    name = "guard"
+                                    triggers = setOf(kept)
+                                    condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
+                                    cancel = Var.Value(true)
+                                }
+                            }
+                        }
+                    }
+                },
+            ),
+    ) {
+        probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 8), "stone")
+        probe.teleport(player, Position(0.5, 100.0, 0.5))
+        probe.gameMode(player, GameMode.SURVIVAL)
+        val hay = probe.block(BlockPos(0, 101, 2), "hay_block")
+
+        player.aimAt(hay)
+        player.hold(Button.LEFT, 30.ticks)
+
+        // The client shows its own break at once; a break the server cancelled comes back as the server resends the block.
+        eventually(5.seconds) {
+            player sees chat("This block stays")
+            player sees block(hay).becomes("hay_block")
+        }
+    }
+
+    requirement(
+        "GAME-E4",
+        "a chat event entry whose condition reads the message sends its linked message only on a matching line",
+        content =
+            listOf(
+                content("e4-heard-hello") { copy ->
+                    library {
+                        books.book(copy.book) {
+                            pages.sequencePage("chat") {
+                                val heard =
+                                    elements.simpleMessageActionEntry("heard") {
+                                        name = "heard"
+                                        triggers = emptySet()
+                                        message = Var.Value("Hello to you too")
+                                    }
+                                elements.eventEntry<PlayerChat>("greeting", PlayerChatDefinition.id.use()) {
+                                    name = "greeting"
+                                    triggers = setOf(heard)
+                                    condition = Var.Computed(Formula("event.message.contains(\"hello\")"))
+                                }
+                            }
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.typeInChat("bye")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) {
+            player sees chat("<${player.name}> bye")
+            player.never sees chat("Hello to you too")
+        }
+
+        player.typeInChat("hello there")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) { player sees chat("Hello to you too") }
+    }
+}

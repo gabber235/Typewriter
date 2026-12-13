@@ -67,6 +67,14 @@ requirement("GROUP-1", "a line sent to the members of a group reaches each membe
 `player.quit()` leaves Paper the way a person quits; `player.rejoin()` joins the same Paper again,
 unwiped. A window or input of an away player is refused.
 
+A requirement that needs Typewriter content declares it with `content = listOf(content("key") { copy ->
+library { books.book(copy.book) { ... } } })`. Each attempt writes its own copy into the stack's Realm,
+under a book key no other attempt uses, as an author over the Realm's routes, and starts its body once
+the Realm's selected publication carries it; it deletes the copy once the body ends. The engine reports
+no signal yet for when it applied that publication, so a body can start before the engine runs the copy,
+and a stimulus at its start can meet the content of before; content stays narrow (`GAME-E2` cancels only
+hay) so a copy still live on the engine after its removal touches no other requirement.
+
 ## Perception and windows
 
 A client draws as any client does, capped at 20 frames a second (one per game tick), and the end of
@@ -126,7 +134,9 @@ entity hurt (`ENTITY-1`), a block broken (`BREAK-1`), an inventory click (`INV-1
 (`HOTBAR-1`), the sneak key (`MOVE-1`), input right after a far teleport (`PROBE-2`), a quit seen by
 another player (`QUIT-1`), a wipe between attempts (`WIPE-INVENTORY`, `TOAST-1`), a requirement from a
 second module (`SIBLING-1`), and `GAME-1`, a player on the Paper running Typewriter against the stack
-who breaks a block and sees it go.
+who breaks a block and sees it go. Event entries keep three: a join trigger's linked message with a
+computed formula (`GAME-E1`), a cancelled block break that stays and shows its message (`GAME-E2`),
+and a chat event entry whose condition reads the line (`GAME-E4`).
 
 ## What moved down the ladder
 
@@ -136,6 +146,9 @@ who breaks a block and sees it go.
 - **Client loss and quit.** How the pool treats a client that leaves without a quit, a quit that
   races the end of its attempt and a rejoin seen leaving moved to the pool's `AwayTest`; the
   framework's refusals of an away player to its own `AwayTest`.
+- **Event timing.** That chains start at the tick end and a trigger loop runs one hop per tick
+  (formerly `GAME-H1` and the loop safety check) are `ChainsTest` and `EventRuntimeTest`; the
+  check that the engine called its handlers in order (`C1`) proved no player outcome and went.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
 
 ## Obligations on Typewriter
