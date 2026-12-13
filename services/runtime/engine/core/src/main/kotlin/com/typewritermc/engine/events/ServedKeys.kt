@@ -2,6 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.AppliedContent
+import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.events.Event
@@ -13,7 +14,11 @@ import com.typewritermc.events.Source
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
+import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 
 /**
@@ -37,6 +42,29 @@ internal data class EntriesOf(
 }
 
 /**
+ * Whether the published entry [entry] applies to [subject]: its book's condition holds for the subject's protagonist, a
+ * session asking about its own. An entry the publication no longer holds applies to nobody; one whose book is not known,
+ * and any subject without a protagonist, such as an engine or none, gets it.
+ */
+internal data class AppliesTo(
+    val entry: ResourceId,
+    val subject: Identity?,
+) : Query<EngineState, Boolean> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Boolean {
+        val published = reads.read(AppliedContent).entry(entry) ?: return false
+        val book = published.book ?: return true
+        val protagonist =
+            when (subject) {
+                is Protagonist -> subject
+                is Session -> subject.protagonist
+                is Engine, null -> return true
+            }
+        return reads.read(BookApplies(book, protagonist))
+    }
+}
+
+/**
  * The keys some handler of [plans] could run for on [source]: per handler, each subscription it uses with each held
  * subject of [subjectType] (or none for an event without a subject) it could run for. Each key it finds is read as
  * [Serves], so the keys are the source's demand in the graph.
@@ -57,17 +85,24 @@ internal data class ServedKeys(
                         is HandlerSubscription.Object -> listOf(subscription.instance)
                         is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
                     }
-                if (!plan.couldRun(source.event)) return@flatMapTo emptyList()
-                subjects.flatMap { subject -> subscriptions.map { EventKey(subject, it) } }
+                subjects
+                    .filter { plan.couldRun(source.event, it) }
+                    .flatMap { subject -> subscriptions.map { EventKey(subject, it) } }
             }
         keys.forEach { reads.read(Serves(source, it)) }
         return keys
     }
 }
 
-/** Whether this handler could run for an occurrence of [event]: each required candidate has a published entry. */
+/**
+ * Whether this handler could run for an occurrence of [event] about [subject]: each required candidate has a published
+ * entry that applies to it.
+ */
 context(reads: QueryReads<EngineState>)
-private fun HandlerPlan<*>.couldRun(event: KClass<out Event>): Boolean =
+private fun HandlerPlan<*>.couldRun(
+    event: KClass<out Event>,
+    subject: Identity?,
+): Boolean =
     params.filterIsInstance<Param.Candidate>().filterNot { it.optional || it.ofSubscription }.all { param ->
-        reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).isNotEmpty()
+        reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any { reads.read(AppliesTo(it.id, subject)) }
     }

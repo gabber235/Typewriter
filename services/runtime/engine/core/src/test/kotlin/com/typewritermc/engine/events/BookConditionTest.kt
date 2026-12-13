@@ -1,0 +1,139 @@
+package com.typewritermc.engine.events
+
+import com.typewritermc.engine.events.testing.CandidatesRan
+import com.typewritermc.engine.events.testing.EventHarness
+import com.typewritermc.engine.events.testing.Knock
+import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.plainSource
+import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.events.testing.sessionOf
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.pagedBook
+import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.sequencePage
+import com.typewritermc.formula.Var
+import com.typewritermc.identity.Identity
+import com.typewritermc.library.BookContext
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldContainExactly
+
+/** Content of a book whose condition does not hold for a protagonist acts as if it did not exist for that protagonist. */
+val BookConditionTest by testSuite {
+    val alex = protagonist("alex")
+    val sam = protagonist("sam")
+    val samOnly = Var.Computed<Boolean, BookContext>(formula("protagonist.principal.id == \"sam\""))
+
+    listOf(
+        Triple("an entry runs as a candidate only for the protagonists its book applies to", samOnly, listOf<Identity>(sam)),
+        Triple("an entry of a book with the default condition runs for everyone", Var.Value(true), listOf<Identity>(alex, sam)),
+        Triple("an entry of a book whose condition fails to evaluate runs for nobody", Var.Computed(formula("missing")), emptyList()),
+    ).forEach { (name, condition, expected) ->
+        test(name) {
+            val said = plainSource(Said::class)
+            val ran = CandidatesRan(Said::class)
+            EventHarness(said, ran.handler, held = setOf(alex, sam)).use { events ->
+                events.publish(FormulaPublication(*pagedBook("quests", condition), saidEntry("greeting", page = "quests page")).content())
+
+                said.fire(Said(alex, "hello"))
+                said.fire(Said(sam, "hello"))
+
+                ran.subjects shouldContainExactly expected
+            }
+        }
+    }
+
+    test("an entry whose book the publication does not hold runs for nobody") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        EventHarness(said, ran.handler).use { events ->
+            events.publish(
+                FormulaPublication(sequencePage("orphan page", book = "gone"), saidEntry("greeting", page = "orphan page")).content(),
+            )
+
+            said.fire(Said(alex, "hello"))
+
+            ran.subjects shouldContainExactly emptyList()
+        }
+    }
+
+    test("a link into an entry whose book does not apply to the subject is skipped") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached()
+        EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, sam)).use { events ->
+            events.publish(
+                FormulaPublication(
+                    *pagedBook("open", Var.Value(true)),
+                    saidEntry("start", page = "open page", next = listOf("gated step")),
+                    *pagedBook("gated", samOnly),
+                    saidEntry("gated step", condition = Var.Value(false), page = "gated page"),
+                ).content(),
+            )
+
+            said.fire(Said(alex, "hello"))
+            said.fire(Said(sam, "hello"))
+            // The start runs at the first tick end; the step its link starts, at the next.
+            events.tick()
+            events.tick()
+
+            reached.runs shouldContainExactly listOf("gated step" to sam)
+        }
+    }
+
+    test("an occurrence about a session gets the entries of the books that apply to the session's protagonist") {
+        val knocks = plainSource(Knock::class)
+        val ran = CandidatesRan(Knock::class, ofEvent = false)
+        EventHarness(knocks, ran.handler, held = setOf(alex, sam)).use { events ->
+            events.publish(FormulaPublication(*pagedBook("quests", samOnly), saidEntry("greeting", page = "quests page")).content())
+
+            knocks.fire(Knock(sessionOf(alex)))
+            knocks.fire(Knock(sessionOf(sam)))
+
+            ran.subjects shouldContainExactly listOf(sessionOf(sam))
+        }
+    }
+
+    test("a book's condition reads the engine asking") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        EventHarness(said, ran.handler).use { events ->
+            val readsEngine = Var.Computed<Boolean, BookContext>(formula("engine == engine"))
+            events.publish(FormulaPublication(*pagedBook("engine", readsEngine), saidEntry("greeting", page = "engine page")).content())
+
+            said.fire(Said(alex, "hello"))
+
+            ran.subjects shouldContainExactly listOf(alex)
+        }
+    }
+
+    test("a protagonist who arrives while the book is published gets its content once its condition holds, and others still do not") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        EventHarness(said, ran.handler).use { events ->
+            events.publish(FormulaPublication(*pagedBook("quests", samOnly), saidEntry("greeting", page = "quests page")).content())
+            events.join(sam)
+
+            said.fire(Said(alex, "hello"))
+            said.fire(Said(sam, "hello"))
+
+            ran.subjects shouldContainExactly listOf(sam)
+        }
+    }
+
+    test("a publication that changes a book's condition decides whom the next occurrence reaches") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        EventHarness(said, ran.handler, held = setOf(alex, sam)).use { events ->
+            events.publish(FormulaPublication(*pagedBook("quests", samOnly), saidEntry("greeting", page = "quests page")).content())
+            said.fire(Said(alex, "hello"))
+
+            val alexOnly = Var.Computed<Boolean, BookContext>(formula("protagonist.principal.id == \"alex\""))
+            events.publish(FormulaPublication(*pagedBook("quests", alexOnly), saidEntry("greeting", page = "quests page")).content())
+            said.fire(Said(alex, "hello"))
+            said.fire(Said(sam, "hello"))
+
+            ran.subjects shouldContainExactly listOf(alex)
+        }
+    }
+}

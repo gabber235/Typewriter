@@ -14,8 +14,8 @@ import skirout.editor.v1.compiled_content.CompiledResourceKey
 import kotlin.reflect.KClass
 
 /**
- * The content of one applied publication: every published entry of [graph] with its page's priority and the event its
- * type argument names, and the [values] the engine graph reads entry values from.
+ * The content of one applied publication: every published entry of [graph] with its page's priority and book and the
+ * event its type argument names, and the [values] the engine graph reads entry values from.
  */
 class CompiledContent(
     graph: CompiledResourceGraph,
@@ -28,7 +28,7 @@ class CompiledContent(
 
             @Suppress("UNCHECKED_CAST")
             val about = graph.typeArguments[key].orEmpty().firstOrNull { Event::class.java.isAssignableFrom(it.java) } as KClass<out Event>?
-            PublishedEntry(key.source.toResourceId(), entry, page?.priority ?: 0, about)
+            PublishedEntry(key.source.toResourceId(), entry, page?.priority ?: 0, about, page?.book?.target)
         }
     private val byId = published.associateBy { it.id }
 
