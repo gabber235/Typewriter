@@ -12,7 +12,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`@Key`**: marks the fields of a Kotlin `Stored`, `Live`, or `Hold` type that are its keys; KSP turns a stored type into a `stored(...)` call. See [stored-data.md](stored-data.md#kotlin-form).
 
-**`@TypewriterType`**: the v1 type annotation; on a developer defined stored type it carries an id and a revision so the migrator can convert its data, and every event that can cross engines carries it, so it crosses engines as its catalog value. See [migrations.md](migrations.md#developer-migrator) and [events-and-handlers.md](events-and-handlers.md#event).
+**`@TypewriterType`**: the v1 type annotation; on a developer defined stored type it carries an id and a revision so the migrator can convert its data, and every event carries it, so an event crosses engines as its catalog value. See [migrations.md](migrations.md#developer-migrator) and [events-and-handlers.md](events-and-handlers.md#event).
 
 **`ArgumentEntry<T>`**: the one generic content command argument, with `T` picked and optional `choices`; its value reaches formulas as `name.value`. See [commands.md](commands.md#end-to-end-in-content).
 
@@ -28,7 +28,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 ## A
 
-**Accessor (generated)**: the typed reader KSP generates for every field of every record type, on `RecordScope<ThatRecord>`; a `Var<T, C>` field reads as a plain `T`, at any depth, with context filled from the scope (decided 2026-11-23). See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+**Accessor (generated)**: the typed reader KSP generates for every field of every record type, on `RecordScope<ThatRecord>`; a `Var<T, C>` field reads as a plain `T`, at any depth, with context filled from the scope (decided 2026-11-23). A field named like a member of any scope KSP generates for the record (its `RecordScope`, its presentation scope, an entry's scopes) is a build error. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **`ActionBarSent`**: event for an action bar packet the server sends to a player, with the player and the message. See [packets.md](packets.md#1-a-typed-event-with-no-paper-in-it).
 
@@ -272,7 +272,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Evaluation`**: result of evaluating a formula: a `Value`, or `Failed` with the location and a `FormulaFailure`. See [formula-language.md](formula-language.md#exceptions).
 
-**Event**: a plain Kotlin type saying one thing happened, one type per meaning; every event that can cross engines is a `@TypewriterType`, so it crosses engines as its catalog value. See [events-and-handlers.md](events-and-handlers.md#event).
+**Event**: a plain Kotlin type saying one thing happened, one type per meaning; every event is a `@TypewriterType`, so it crosses engines as its catalog value. See [events-and-handlers.md](events-and-handlers.md#event).
 
 **`EventContext<E>`**: formula context of an event entry's fields, adding `event: E`. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
@@ -760,7 +760,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Subject**: the identity an event is about, usually a protagonist; chain events have a group. See [events-and-handlers.md](events-and-handlers.md#event).
 
-**Subscribed event**: an event with a subscription type parameter (`Tick<S : TickSubscription>`) whose source only emits for subscriptions some handler can run for; a subscription is a Kotlin object or an entry type. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
+**Subscribed event**: an event with a subscription type parameter (`Tick<S : TickSubscription>`) whose source only emits for subscriptions some handler can run for; a subscription is a Kotlin object that is a Typewriter type, or an entry type. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
 **Suspending handler**: an after handler that suspends; it is cancelled when any value it resolved is removed, never on `Changed`. See [events-and-handlers.md](events-and-handlers.md#suspending-handlers).
 
@@ -792,9 +792,9 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Triggerable`**: core trait for entries with `triggers` and a `changes: Var<Changes, InteractionContext>` field. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
-**`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>` and its own entry reader. It is an `EntryScope<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is an `EntryScope<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
-**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, the group subject, and the context; chains merge on it. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` the chain runs for (its subject); the chain's context travels beside it, and chains merge on the event and its context. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`Type`**: the value type of a type field; a `TypeUse` stored as `DataValue.type_use`, whose declarations sit on the resource's `types` list. `Var<Type, TypeScope>` holds a type picked or written as text. See [formula-language.md](formula-language.md#type-fields).
 
