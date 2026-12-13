@@ -2,7 +2,9 @@ package com.typewritermc.extensions.basic.events
 
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 
 /**
@@ -28,6 +30,39 @@ data class BlockBreak(
     val material: String,
 ) : CancelableEvent
 
+/**
+ * One server tick, emitted for [subscription] each time its interval comes round, counted from the tick its demand
+ * opened ([TickSchedule]). A tick has no subject, so a handler asking for a protagonist runs once for every player this
+ * engine holds; it takes only after handlers.
+ *
+ * ```kotlin
+ * @Handler
+ * fun Tick<EveryTick>.animate(protagonist: Protagonist, chat: HasChat) = ...
+ * ```
+ */
+@TypewriterType(id = TICK_TYPE_ID)
+data class Tick<S : TickSubscription>(
+    override val subscription: S,
+) : SubscribedEvent<S>
+
+/**
+ * A subscription of [Tick]: a Kotlin object for a handler written in code, or an entry type for content, one
+ * subscription per published entry. The tick source fires each once every [interval] ticks from the tick it went live.
+ */
+@TypewriterRecordContract
+interface TickSubscription {
+    /** How many server ticks lie between two ticks of this subscription; below 1 counts as 1. */
+    val interval: Int
+}
+
+/** Every server tick. */
+@TypewriterType(id = EVERY_TICK_TYPE_ID)
+data object EveryTick : TickSubscription {
+    override val interval: Int get() = 1
+}
+
 const val PLAYER_JOIN_TYPE_ID = "12c1bb17453f4be0a31bad22de504af0"
 const val PLAYER_CHAT_TYPE_ID = "8f1c608a1bb147cea41747249b76b13a"
 const val BLOCK_BREAK_TYPE_ID = "475e1dc22530469b8eed295a8581f03e"
+const val TICK_TYPE_ID = "5af7fbec5e5041f7b7db935cc7c6f2c2"
+const val EVERY_TICK_TYPE_ID = "ff1edd4d9eda4492ba8938f8b80a1bdb"
