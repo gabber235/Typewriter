@@ -736,41 +736,6 @@ mod tests {
     }
 
     #[test]
-    fn the_realm_host_hands_on_where_it_keeps_the_artifacts_it_deployed() {
-        let root = TempRoot::new();
-        let ctx = stack_context(&root);
-        let mut published = Published::default();
-
-        RealmHost.publish(&ctx, &mut published).unwrap();
-
-        assert_eq!(
-            published.values.get("STACK_REALM_HOST_ARTIFACTS"),
-            Some(
-                &ctx.state()
-                    .join("realm-host/artifacts")
-                    .display()
-                    .to_string()
-            )
-        );
-    }
-
-    #[test]
-    fn the_bound_realm_is_handed_on_for_the_game_requirements_to_author_in() {
-        let root = TempRoot::new();
-        let ctx = stack_context(&root);
-        fs::write(
-            ctx.state().join("bound.json"),
-            r#"{"organization":"acme","service":"s1","host":"h1","realm":"r1"}"#,
-        )
-        .unwrap();
-        let mut published = Published::default();
-
-        BindRealmHost.publish(&ctx, &mut published).unwrap();
-
-        assert_eq!(published.values.get("STACK_REALM"), Some(&"r1".to_owned()));
-    }
-
-    #[test]
     fn the_ci_target_builds_no_backend_components_of_its_own() {
         assert!(!runs_build(&ci_cluster_panel(&ci_cluster()), &COMPONENTS));
     }

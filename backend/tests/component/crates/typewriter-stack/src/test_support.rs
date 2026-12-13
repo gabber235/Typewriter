@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use futures_util::StreamExt as _;
-use nats_broker::{Account, Broker};
+use nats_broker::{Account, Broker, Credentials};
 use nkeys::KeyPair;
 
 use crate::author::Author;
@@ -40,13 +40,17 @@ impl AuthoredBroker {
         }
     }
 
+    /// A user holding the author's permissions.
+    pub fn author_credentials(&self) -> Credentials {
+        self.account
+            .user(&self.author.permissions().unwrap())
+            .unwrap()
+    }
+
     /// A connection with the author's permissions, receiving replies below its inbox, as the
     /// game requirements connect with the minted credentials.
     pub async fn author(&self) -> async_nats::Client {
-        let user = self
-            .account
-            .user(&self.author.permissions().unwrap())
-            .unwrap();
+        let user = self.author_credentials();
         let key = Arc::new(KeyPair::from_seed(user.seed()).unwrap());
         async_nats::ConnectOptions::with_jwt(user.jwt().to_owned(), move |nonce| {
             let key = key.clone();

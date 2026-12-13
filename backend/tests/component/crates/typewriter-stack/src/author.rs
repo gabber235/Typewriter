@@ -18,14 +18,13 @@ use crate::provision::Provisioned;
 use crate::session::connection_session;
 
 /// The request addresses of the Realm routes the author calls: the authored state a setup edits
-/// over, the commit of that edit, the publication review whose candidate it publishes, the publish,
-/// and the read of what the selected publication holds.
+/// over, the commit of that edit, the publication review whose candidate it publishes, and the
+/// publish.
 const AUTHORED_ROUTES: &[&str] = &[
     "editor.authoring.state.query",
     "editor.authoring.edit.commit",
     "editor.authoring.publication.query",
     "editor.authoring.publish",
-    "editor.authoring.compiled.query",
 ];
 
 #[derive(clap::Args)]
@@ -149,7 +148,7 @@ fn write_minted(state: &Path, minted: &Minted) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use typewriter_component_test::broker::Connection;
 
     use crate::test_support::AuthoredBroker;
 
@@ -162,7 +161,6 @@ mod tests {
             format!("{realm}.edit.commit"),
             format!("{realm}.publication.query"),
             format!("{realm}.publish"),
-            format!("{realm}.compiled.query"),
         ];
         for subject in &subjects {
             stack.answer(subject).await;
@@ -176,25 +174,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_author_calls_no_other_route_and_no_other_organizations_realm() {
+    async fn the_broker_refuses_the_author_any_other_route_and_any_other_organizations_realm() {
         let stack = AuthoredBroker::start().await;
         let forbidden = [
             "service.to.r1.organization.acme.realm.editor.authoring.type.commit",
+            "service.to.r1.organization.acme.realm.editor.authoring.compiled.query",
             "service.to.r1.organization.globex.realm.editor.authoring.edit.commit",
             "cloud.to.user.user_ada.organization.acme.topology.configure",
         ];
-        for subject in forbidden {
-            stack.answer(subject).await;
-        }
-        let author = stack.author().await;
 
         for subject in forbidden {
-            let reply =
-                tokio::time::timeout(Duration::from_secs(5), author.request(subject, "".into()))
-                    .await;
+            let mut author = Connection::open(&stack.account, &stack.author_credentials())
+                .await
+                .unwrap();
+            author.publish(subject, None, "").await.unwrap();
             assert!(
-                !matches!(reply, Ok(Ok(_))),
-                "the author requested {subject}"
+                author.publish_was_refused().await,
+                "the broker let the author publish {subject}"
             );
         }
     }
