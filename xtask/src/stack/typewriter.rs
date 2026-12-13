@@ -48,11 +48,13 @@ pub fn panel() -> StackSpec {
     with_realm(backend())
 }
 
-/// The panel stack plus what the game suite needs: an engine binder that binds the game Paper's
-/// loader as the Realm's Paper engine, and author credentials the game requirements write and
-/// publish the Realm's content with.
+/// The panel stack, with a Realm host that also deploys the game extensions, plus what the game
+/// suite needs: an engine binder that binds the game Paper's loader as the Realm's Paper engine,
+/// and author credentials the game requirements write and publish the Realm's content with.
 pub fn game() -> StackSpec {
-    panel().with(Author).with(BindEngine)
+    with_realm_host(backend(), RealmHost::GAME)
+        .with(Author)
+        .with(BindEngine)
 }
 
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
@@ -74,11 +76,26 @@ pub static COMPONENTS: Build<BTreeMap<String, PathBuf>> = Build {
 /// inbox.
 pub static REALM_HOST_BUILD: Build<PathBuf> = Build {
     name: "the standalone Realm host",
-    how: How::Gradle(|ctx| GradleBuild {
-        tasks: vec![
-            format!("{REALM_HOST_PROJECT}:installDist"),
-            "assembleDevelopmentArtifacts".to_owned(),
-        ],
+    how: How::Gradle(|ctx| realm_host_build(ctx, &[])),
+};
+
+/// [`REALM_HOST_BUILD`] plus the test only extensions of the game suite (`installGameExtensions`),
+/// published into the inbox before the host starts, so its first deployment already holds them.
+pub static GAME_REALM_HOST_BUILD: Build<PathBuf> = Build {
+    name: "the standalone Realm host with the game extensions",
+    how: How::Gradle(|ctx| realm_host_build(ctx, &["installGameExtensions"])),
+};
+
+/// The Realm host's Gradle build: its loader, the artifacts its inbox starts with, and `extra`
+/// tasks that publish into the same inbox.
+fn realm_host_build(ctx: &Context, extra: &[&str]) -> GradleBuild<PathBuf> {
+    let mut tasks = vec![
+        format!("{REALM_HOST_PROJECT}:installDist"),
+        "assembleDevelopmentArtifacts".to_owned(),
+    ];
+    tasks.extend(extra.iter().map(|task| (*task).to_owned()));
+    GradleBuild {
+        tasks,
         properties: vec![(
             "typewriterArtifactInbox".to_owned(),
             realm_host_dir(ctx)
@@ -87,8 +104,8 @@ pub static REALM_HOST_BUILD: Build<PathBuf> = Build {
                 .to_string(),
         )],
         artifacts: ctx.root.join(REALM_HOST_INSTALL),
-    }),
-};
+    }
+}
 
 /// `ci`'s backend, which `cargo xtask deploy ci` released, plus the same organization and Realm
 /// host [`panel`] adds, for the full suite.
@@ -97,7 +114,11 @@ pub fn ci_cluster_panel(ci: &CiCluster) -> StackSpec {
 }
 
 fn with_realm(backend: StackSpec) -> StackSpec {
-    backend.with(Provision).with(RealmHost).with(BindRealmHost)
+    with_realm_host(backend, RealmHost::PANEL)
+}
+
+fn with_realm_host(backend: StackSpec, host: RealmHost) -> StackSpec {
+    backend.with(Provision).with(host).with(BindRealmHost)
 }
 
 /// The toxiproxy server the desktop panel's, the web panel's and the Realm host's NATS links go
@@ -445,8 +466,10 @@ impl Service for Provision {
     }
 }
 
-/// The standalone loader, the host the provisioned organization's Realm runs on.
-pub struct RealmHost;
+/// The standalone loader, the host the provisioned organization's Realm runs on, from `build`.
+pub struct RealmHost {
+    build: &'static Build<PathBuf>,
+}
 
 /// The Gradle project of the standalone loader, and where `installDist` puts it.
 const REALM_HOST_PROJECT: &str = ":loader-standalone";
@@ -454,6 +477,15 @@ const REALM_HOST_INSTALL: &str =
     "services/runtime/loader/standalone/build/install/loader-standalone/bin/loader-standalone";
 
 impl RealmHost {
+    /// The panel stacks' Realm host.
+    pub const PANEL: RealmHost = RealmHost {
+        build: &REALM_HOST_BUILD,
+    };
+    /// The game stack's Realm host, which also deploys the game extensions.
+    pub const GAME: RealmHost = RealmHost {
+        build: &GAME_REALM_HOST_BUILD,
+    };
+
     /// The JVM flag that caps the Realm's heap; it ran its 1156 MiB peak with a heap of 800 MiB.
     const HEAP: &str = "-Xmx798m";
 }
@@ -461,7 +493,11 @@ impl RealmHost {
 impl Service for RealmHost {
     const ID: ServiceId = ServiceId("realm");
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
-        const { &[&REALM_HOST_BUILD] }
+        if std::ptr::eq(self.build, &GAME_REALM_HOST_BUILD) {
+            const { &[&GAME_REALM_HOST_BUILD] }
+        } else {
+            const { &[&REALM_HOST_BUILD] }
+        }
     }
     fn needs(&self) -> &'static [ServiceId] {
         &[Provision::ID]
@@ -470,7 +506,7 @@ impl Service for RealmHost {
         let work_dir = realm_host_dir(ctx.ctx);
         fs::create_dir_all(&work_dir)
             .with_context(|| format!("cannot create {}", work_dir.display()))?;
-        let mut command = Command::new(built.get(&REALM_HOST_BUILD)?);
+        let mut command = Command::new(built.get(self.build)?);
         command
             .arg(&work_dir)
             .current_dir(&work_dir)
@@ -711,13 +747,31 @@ mod tests {
         let ctx = stack_context(&root);
         let built = Built::of(&REALM_HOST_BUILD, root.path("loader-standalone"));
 
-        let command = RealmHost.command(&ctx, &built).unwrap();
+        let command = RealmHost::PANEL.command(&ctx, &built).unwrap();
 
         let java_opts = command
             .get_envs()
             .find(|(key, _)| *key == "JAVA_OPTS")
             .and_then(|(_, value)| value);
         assert_eq!(java_opts, Some(std::ffi::OsStr::new("-Xmx798m")));
+    }
+
+    #[test]
+    fn only_the_game_stack_deploys_the_game_extensions_to_its_realm() {
+        assert!(runs_build(&game(), &GAME_REALM_HOST_BUILD));
+        assert!(!runs_build(&game(), &REALM_HOST_BUILD));
+        assert!(!runs_build(&panel(), &GAME_REALM_HOST_BUILD));
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let How::Gradle(game_build) = GAME_REALM_HOST_BUILD.how else {
+            panic!("the game Realm host is a Gradle build")
+        };
+        let How::Gradle(panel_build) = REALM_HOST_BUILD.how else {
+            panic!("the Realm host is a Gradle build")
+        };
+        let installs = |tasks: Vec<String>| tasks.contains(&"installGameExtensions".to_owned());
+        assert!(installs(game_build(ctx.ctx).tasks));
+        assert!(!installs(panel_build(ctx.ctx).tasks));
     }
 
     #[test]
