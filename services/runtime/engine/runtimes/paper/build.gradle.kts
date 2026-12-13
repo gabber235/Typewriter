@@ -80,6 +80,12 @@ dependencies {
     "gameTestImplementation"(project(":playtest"))
     // The content a game requirement owns in the stack's Realm.
     "gameTestImplementation"(testFixtures(project))
+    // The event requirements write entries and events of the basic extension: its JAR, since its classes live in its
+    // source parts rather than in main, and formulas bound to the definitions they read.
+    "gameTestImplementation"(project(":basic-extension")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
+    "gameTestImplementation"(testFixtures(project(":realm")))
     // The Paper fakes the unit tests hand the engine's listeners.
     testFixturesApi(libs.paper.api)
     testFixturesApi(project(":engine-core"))

@@ -19,10 +19,12 @@ import com.typewritermc.imprint.gradle.testing.fixture
 import com.typewritermc.imprint.gradle.testing.javaLibraryBuild
 import com.typewritermc.imprint.gradle.testing.javaType
 import com.typewritermc.imprint.gradle.testing.readManifest
+import com.typewritermc.imprint.gradle.testing.text
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -244,13 +246,14 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
             "must declare exactly one runtime entrypoint, but found 2"
     }
 
-    test("engine Shadow JAR bundles core capabilities and one merged manifest") {
+    test("engine Shadow JAR bundles core capabilities, one merged manifest, and one provider index of every bundled project") {
         val fixture = fixture("platform", "engineCore", "base", "capability", "engine")
         fixture.writeBuild("platform", javaLibraryBuild())
         fixture.write(
             "platform/src/main/resources/$IMPRINT_CONTRIBUTIONS_PATH/types/book.cbor",
             "platform book",
         )
+        fixture.write("platform/src/main/resources/META-INF/typewriter/generated-providers", "type\tfixture.PlatformProvider\tmain\n")
         fixture.writeBuild(
             "engineCore",
             """
@@ -259,6 +262,7 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
             """.trimIndent(),
         )
         fixture.write("engineCore/src/main/java/fixture/core/CoreType.java", javaType("fixture.core", "CoreType"))
+        fixture.write("engineCore/src/main/resources/META-INF/typewriter/generated-providers", "enginePart\tfixture.CoreProvider\tmain\n")
         fixture.write(
             "engineCore/src/main/resources/$IMPRINT_CONTRIBUTIONS_PATH/types/pages.cbor",
             "core pages",
@@ -298,6 +302,7 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
             """.trimIndent(),
         )
         fixture.write("engine/src/main/java/fixture/paper/PaperEngine.java", javaType("fixture.paper", "PaperEngine"))
+        fixture.write("engine/src/main/resources/META-INF/typewriter/generated-providers", "enginePart\tfixture.PaperProvider\tmain\n")
         fixture.writeBytes(
             "engineCore/src/main/resources/$IMPRINT_RUNTIME_ENTRYPOINTS_PATH",
             HostedRuntimeEntrypointMetadataCodec.encode(
@@ -315,6 +320,17 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
         jar.entries().contains("fixture/paper/PaperEngine.class") shouldBe true
         jar.entries().count { it == IMPRINT_MANIFEST_PATH } shouldBe 1
         jar.entries().contains(IMPRINT_RUNTIME_ENTRYPOINTS_PATH) shouldBe false
+        jar.entries().count { it == "META-INF/typewriter/generated-providers" } shouldBe 1
+        jar
+            .text("META-INF/typewriter/generated-providers")
+            .orEmpty()
+            .lines()
+            .filter(String::isNotBlank) shouldContainExactlyInAnyOrder
+            listOf(
+                "type\tfixture.PlatformProvider\tmain",
+                "enginePart\tfixture.CoreProvider\tmain",
+                "enginePart\tfixture.PaperProvider\tmain",
+            )
         manifest.resolvedCapabilities.map { it.id.value } shouldContainExactly
             listOf("typewritermc:base", "typewritermc:items")
         val coreContribution = manifest.contributions.single { it.name.value == "core/pages.cbor" }
@@ -369,6 +385,29 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
         manifest.buildProvenance.single().kind shouldBe ArtifactKind.CAPABILITY
         jar.entries().contains("fixture/ItemsExtension.class") shouldBe true
         jar.entries().contains("fixture/items/ItemType.class") shouldBe false
+    }
+
+    test("an extension JAR carries one provider index holding every source part's rows") {
+        val fixture = fixture("capability", "extension")
+        fixture.writeBuild("capability", capabilityBuild("typewritermc:items"))
+        fixture.write("capability/src/main/java/fixture/items/ItemType.java", javaType("fixture.items", "ItemType"))
+        fixture.writeBuild("extension", extensionWithCapability("project(\":capability\")"))
+        fixture.write("extension/src/common/resources/META-INF/typewriter/generated-providers", "type\tfixture.CommonProvider\tcommon\n")
+        fixture.write(
+            "extension/src/target/resources/META-INF/typewriter/generated-providers",
+            "enginePart\tfixture.TargetProvider\ttarget\n",
+        )
+
+        fixture.run(":extension:jar")
+        val jar = fixture.singleJar("extension/build/libs")
+
+        jar.entries().count { it == "META-INF/typewriter/generated-providers" } shouldBe 1
+        jar
+            .text("META-INF/typewriter/generated-providers")
+            .orEmpty()
+            .lines()
+            .filter(String::isNotBlank) shouldContainExactlyInAnyOrder
+            listOf("type\tfixture.CommonProvider\tcommon", "enginePart\tfixture.TargetProvider\ttarget")
     }
 
     test("external Maven artifacts use the same descriptor and constraint path") {
