@@ -202,7 +202,8 @@ private class CountedBucket(
         revision: Long,
     ) = work.awaiting("kv update $name $key") { bucket.update(key, value, ttl, revision) }
 
-    override suspend fun keys(filter: String) = work.awaiting("kv keys $name $filter") { bucket.keys(filter) }
+    /** Counts starting the watch, as a subscribe is counted; the changes it follows afterwards are no request. */
+    override suspend fun watch(filter: String) = work.awaiting("kv watch $name $filter") { bucket.watch(filter) }
 }
 
 private class CountedSharedArtifacts(

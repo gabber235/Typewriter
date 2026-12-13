@@ -106,3 +106,17 @@ private fun HandlerPlan<*>.couldRun(
     params.filterIsInstance<Param.Candidate>().filterNot { it.optional || it.ofSubscription }.all { param ->
         reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any { reads.read(AppliesTo(it.id, subject)) }
     }
+
+/**
+ * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each
+ * of its required candidates has a published entry that applies to the subject. What an engine follows for an event it
+ * raises itself, such as a protagonist's leave, is demanded only while this holds.
+ */
+internal data class CouldRun(
+    val plans: List<HandlerPlan<*>>,
+    val event: KClass<out Event>,
+    val subject: Identity,
+) : Query<EngineState, Boolean> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Boolean = plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject) }
+}

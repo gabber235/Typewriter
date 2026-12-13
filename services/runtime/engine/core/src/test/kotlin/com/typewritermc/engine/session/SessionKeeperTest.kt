@@ -83,7 +83,7 @@ val SessionKeeperTest by testSuite {
             val entry = sessions.entry(session.protagonist, session.id).shouldNotBeNull()
             entry.holder shouldBe EngineId("engine-b")
             entry.value.since shouldBe began
-            old.keeper.holders(session.protagonist) shouldBe setOf(EngineId("engine-b"))
+            sessions.holders(old, session.protagonist) shouldBe setOf(EngineId("engine-b"))
         }
     }
 
@@ -149,7 +149,7 @@ val SessionKeeperTest by testSuite {
         panel.online.join(tab)
         sessions.store.settle()
 
-        minecraft.keeper.holders(session.protagonist) shouldContainExactlyInAnyOrder setOf(EngineId("engine-a"), EngineId("panel.realm"))
+        sessions.holders(minecraft, session.protagonist) shouldContainExactlyInAnyOrder setOf(EngineId("engine-a"), EngineId("panel.realm"))
     }
 
     test("SESSION-8 a damaged or cut off value under a joining session's key is written over, and holders skip such values") {
@@ -165,7 +165,7 @@ val SessionKeeperTest by testSuite {
         sessions.store.advance(1.milliseconds)
 
         sessions.entry(session.protagonist, session.id).shouldNotBeNull().holder shouldBe EngineId("engine-a")
-        engine.keeper.holders(session.protagonist) shouldBe setOf(EngineId("engine-a"))
+        sessions.holders(engine, session.protagonist) shouldBe setOf(EngineId("engine-a"))
     }
 
     test("SESSION-9 right after a quit the session has no holder, while it stays alive and keeps when it began") {
@@ -178,9 +178,9 @@ val SessionKeeperTest by testSuite {
         engine.online.quit(session)
         sessions.store.settle()
 
-        engine.keeper.holders(session.protagonist) shouldBe emptySet()
+        sessions.holders(engine, session.protagonist) shouldBe emptySet()
         sessions.entry(session.protagonist, session.id) shouldBe
-            SessionEntry(LeaseState.Vacant, SessionValue(session.protagonist, KeyValueStore.Memory.START))
+            SessionEntry(LeaseState.Vacant(EngineId("engine-a")), SessionValue(session.protagonist, KeyValueStore.Memory.START))
     }
 
     test("SESSION-10 a quit keeps refreshing the sessions still in the set") {
@@ -206,7 +206,7 @@ val SessionKeeperTest by testSuite {
 
         engine.online.quit(session)
         sessions.store.settle()
-        sessions.entry(session.protagonist, session.id).shouldNotBeNull().state shouldBe LeaseState.Vacant
+        sessions.entry(session.protagonist, session.id).shouldNotBeNull().state shouldBe LeaseState.Vacant(EngineId("engine-a"))
 
         sessions.store.advance(sessions.timings.lease.vacancy)
         sessions.entry(session.protagonist, session.id).shouldBeNull()
@@ -230,7 +230,7 @@ val SessionKeeperTest by testSuite {
         sessions.store.settle()
 
         sessions.entry(session.protagonist, session.id).shouldNotBeNull().holder shouldBe EngineId("engine-b")
-        old.keeper.holders(session.protagonist) shouldBe setOf(EngineId("engine-b"))
+        sessions.holders(old, session.protagonist) shouldBe setOf(EngineId("engine-b"))
     }
 
     test("SESSION-13 a new session begins at the instant it connected, however late its engine sees the join") {
@@ -269,7 +269,8 @@ val SessionKeeperTest by testSuite {
         val engine = sessions.engine("engine-a")
         val session = sessions.player()
         val seen = mutableListOf<Boolean>()
-        engine.keeper.observeHeld { seen += engine.keeper.holds(session) }
+        // A claim also changes when its first write lands; what matters is when holding it changed.
+        engine.keeper.observeClaims { engine.keeper.holds(session).let { if (seen.lastOrNull() != it) seen += it } }
 
         engine.online.join(session)
         val heldAtJoin = engine.keeper.holds(session) to engine.keeper.holds(session.protagonist)

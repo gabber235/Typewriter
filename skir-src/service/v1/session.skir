@@ -39,8 +39,8 @@ enum SessionState(83080006) {
   // An engine holds the connection now and keeps the entry alive.
   held: SessionHold;
   // The holder released the session when its protagonist left; it stays alive for its engine kind's
-  // vacancy and ends unless an engine takes it over.
-  vacant;
+  // vacancy and ends unless an engine takes it over. Names the engine that left it, the last holder.
+  vacant: EngineId;
 }
 
 // The engine holding a session and when its connection began.

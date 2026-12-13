@@ -3,12 +3,19 @@ package com.typewritermc.services.libs.communicator.testing
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
-import com.typewritermc.services.libs.communicator.kv.KeyValueKeys
+import com.typewritermc.services.libs.communicator.kv.KeyValueChange
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
+import com.typewritermc.services.libs.communicator.kv.KeyValueWatch
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.takeWhile
 import java.io.IOException
 import kotlin.time.Duration
 
@@ -18,7 +25,8 @@ import kotlin.time.Duration
  *
  * [holdNext] holds the next request of one kind; [holdEvery] holds every request in [pending] until the test resolves
  * it, so a test can deliver the requests of several engines in any order. While [unreachable], every request fails at
- * once, as while the broker cannot be reached.
+ * once, as while the broker cannot be reached. A watch passes through untouched; [dropWatches] ends every running one,
+ * as a broken connection does, and [watching] names the filters of the watches that run.
  */
 class ScriptedBuckets(
     private val inner: KeyValueBuckets,
@@ -41,6 +49,17 @@ class ScriptedBuckets(
 
     /** Every request that reached the broker, oldest first; one that failed on its way is not among them. */
     val sent: List<SentRequest> get() = synchronized(reachedBroker) { reachedBroker.toList() }
+
+    private val drops = MutableStateFlow(0)
+    private val running = mutableListOf<String>()
+
+    /** The filters of the watches running now, in the order they started. */
+    val watching: List<String> get() = synchronized(running) { running.toList() }
+
+    /** Ends every running watch, as a broken connection does; the watcher starts a new one. */
+    fun dropWatches() {
+        drops.value++
+    }
 
     /** Holds the next request of [kind]; its [HeldRequest.reached] completes once that request arrives. */
     fun holdNext(kind: RequestKind): HeldRequest = HeldRequest(kind).also { synchronized(waiting) { armed += it } }
@@ -95,8 +114,41 @@ class ScriptedBuckets(
             revision: Long,
         ): KeyValueWrite = request(RequestKind.WRITE, key, { KeyValueWrite.Failed(it) }) { bucket.update(key, value, ttl, revision) }
 
-        override suspend fun keys(filter: String): KeyValueKeys =
-            request(RequestKind.LIST, filter, { KeyValueKeys.Failed(it) }) { bucket.keys(filter) }
+        override suspend fun watch(filter: String): KeyValueWatch {
+            if (unreachable) return KeyValueWatch.Failed(unreachableFailure())
+            val generation = drops.value
+            return when (val started = bucket.watch(filter)) {
+                is KeyValueWatch.Watching -> KeyValueWatch.Watching(droppable(filter, generation, started.changes))
+                is KeyValueWatch.Failed -> started
+            }
+        }
+
+        /** [changes] until [dropWatches] is called after the watch started at drop [generation]. */
+        private fun droppable(
+            filter: String,
+            generation: Int,
+            changes: Flow<KeyValueChange>,
+        ) = flow {
+            synchronized(running) { running += filter }
+            try {
+                val dropped =
+                    flow {
+                        drops.first { it != generation }
+                        emit(Watched.Dropped)
+                    }
+                // The inner watch ending ends this one too, as its own connection broke.
+                val ended =
+                    flow {
+                        changes.collect { emit(Watched.Change(it)) }
+                        emit(Watched.Dropped)
+                    }
+                merge(ended, dropped)
+                    .takeWhile { it is Watched.Change }
+                    .collect { emit((it as Watched.Change).change) }
+            } finally {
+                synchronized(running) { running.remove(filter) }
+            }
+        }
 
         private suspend fun <T> request(
             kind: RequestKind,
@@ -134,10 +186,18 @@ class ScriptedBuckets(
     private fun unreachableFailure() = IOException("The broker cannot be reached")
 }
 
-/** What a scripted request does at the broker. */
-enum class RequestKind { READ, WRITE, LIST }
+private sealed interface Watched {
+    data class Change(
+        val change: KeyValueChange,
+    ) : Watched
 
-/** One request of [kind] about [key], or the filter of a listing, that reached the broker. */
+    data object Dropped : Watched
+}
+
+/** What a scripted request does at the broker. */
+enum class RequestKind { READ, WRITE }
+
+/** One request of [kind] about [key] that reached the broker. */
 data class SentRequest(
     val kind: RequestKind,
     val key: String,
@@ -150,7 +210,7 @@ class HeldRequest internal constructor(
     /** Completes once the request arrived and waits for the test. */
     val reached = CompletableDeferred<Unit>()
 
-    /** The key the request is about, or the filter of a listing; set once it [reached]. */
+    /** The key the request is about; set once it [reached]. */
     @Volatile
     var key: String? = null
         internal set

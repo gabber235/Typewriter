@@ -61,12 +61,3 @@ open class SessionSet(
         return AutoCloseable { synchronized(this) { observers -= changed } }
     }
 }
-
-/** Reads which engines hold a protagonist's sessions now, across the Realm. */
-interface Sessions {
-    /**
-     * The engines holding at least one session of [protagonist] now. A vacant session, alive but left by its protagonist
-     * and awaiting a takeover, has no holder, so an engine the protagonist left is never listed.
-     */
-    suspend fun holders(protagonist: Protagonist): Set<EngineId>
-}

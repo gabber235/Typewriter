@@ -1,6 +1,8 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.events.AfterHandler
@@ -54,7 +56,9 @@ class EventParts(
  *
  * An occurrence about a subject this engine does not hold ([holding]), from a source or emitted, runs no handler here
  * and is dropped until cross engine delivery forwards it; [DroppedEvents] logs and counts each on the runtime's
- * telemetry. Occurrences without a subject, or about an engine, always run.
+ * telemetry. Occurrences without a subject, or about an engine, always run. A core session event runs where its lease
+ * fact was seen whatever this engine holds, so a protagonist's leave runs on the engine it left, and what its chain
+ * starts about the same subject runs there too.
  *
  * Each source is served the keys some handler could run for ([Source]): a subject this engine holds whose kind the
  * event is about, or none for an event without a subject, with each subscription a runnable handler uses (every
@@ -85,9 +89,14 @@ class EventRuntime(
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = LinkedHashMap<Source<*, *>, Served>()
 
-    /** The engine graph this runtime reads entries, values and its sources' keys from. */
-    val graph = EngineGraph(holding.engine, holding.held, grace.grace, DemandListener(::demandChanged), grace.time)
+    /**
+     * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no
+     * claims: the first hold brings them, so each session arrives once.
+     */
+    val graph = EngineGraph(holding.engine, emptyMap(), grace.grace, DemandListener(::demandChanged), grace.time)
     private val content: EngineContent get() = graph.state.content
+    private val presence = PresenceFollow()
+    private val sessions = SessionEvents(graph, parts.handlers, fire = ::startHere)
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
@@ -96,13 +105,31 @@ class EventRuntime(
         }
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
 
-    // What the engine holds reaches the graph on the thread that changed it, so the source events of the same platform
-    // event decide with it.
-    private val following: AutoCloseable = holding.observeHeld { change { graph.hold(holding.held) } }
+    // A claim reaches the graph on the thread that made it, so the source events of the same platform event decide with it.
+    private val following: AutoCloseable = holding.observeClaims { change(::holdClaims) }
+
+    // The reader half follows what the graph demands of the sessions bucket.
+    private val reading: Job =
+        holding.follow(presence.followed).let { changes ->
+            scope.launch {
+                changes.collect { followed ->
+                    change { graph.follow(presence.apply(followed, graph.state.followed)) }
+                }
+            }
+        }
 
     init {
-        // A session held between the graph's start and the observing above arrives now.
-        change { graph.hold(holding.held) }
+        // The sessions claimed before the runtime started arrive with it, as a reloaded engine takes its sessions over.
+        change(::holdClaims)
+    }
+
+    /** Brings the graph to the claims the engine holds now; unchanged claims start no revision. */
+    private fun holdClaims() {
+        val claims = holding.claims
+        val before = graph.state.claims
+        if (claims == before) return
+        graph.hold(claims)
+        sessions.claimed(before, claims)
     }
 
     private val expiring: Job =
@@ -126,6 +153,7 @@ class EventRuntime(
         advance()
         keys.forEach(graph::read)
         graph.read(HeldBookConditions)
+        sessions.settle()
     }
 
     /**
@@ -135,11 +163,17 @@ class EventRuntime(
     @Synchronized
     fun expire() = graph.expire()
 
-    /** Tells each source the keys that opened and closed in the graph, opening and closing sources to match. */
+    /**
+     * Tells each source the keys that opened and closed in the graph, opening and closing sources to match, and follows
+     * the sessions of each protagonist the graph demands.
+     */
     private fun demandChanged(
         opened: Set<InputKey<*, *>>,
         closed: Set<InputKey<*, *>>,
     ) {
+        // The rows of a follow that closes go once the reader half reports it closed, in order with what it reported.
+        presence.open(opened.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
+        presence.close(closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
             val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
@@ -153,6 +187,8 @@ class EventRuntime(
     @Synchronized
     override fun close() {
         following.close()
+        reading.cancel()
+        sessions.close()
         expiring.cancel()
         observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
@@ -191,27 +227,35 @@ class EventRuntime(
      * Queues [event] as a chain: it is decided on the chain's worker, then its follow ups and after handlers run there.
      * An event about a subject this engine does not hold is dropped.
      */
-    fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0)
+    fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = null)
+
+    /**
+     * Queues a session [event] as a chain on this engine whatever it holds: it runs where its lease fact was seen, so a
+     * protagonist's leave runs on the engine that held it last, which no longer holds it.
+     */
+    private fun startHere(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = subjectOf(event))
 
     /**
      * Queues [event] with the chain's [context] beside it, as [emit] does. A start fired into an entry merges into an
      * equal start with an equal context still parked, except that [repeat], the count of earlier equal starts in the
-     * same fire, keeps each repeat a run of its own.
+     * same fire, keeps each repeat a run of its own. An event about [here], the subject of a chain that runs here
+     * whatever this engine holds, runs here too, so what such a chain fires and emits for its subject follows it.
      */
     internal fun start(
         event: Event,
         context: Context,
         repeat: Int,
+        here: Identity?,
     ) {
         val subject = subjectOf(event)
-        if (subject != null && !holding.holds(subject)) {
+        if (subject != null && subject != here && !holding.holds(subject)) {
             dropped.unheld(event, subject)
             return
         }
         val key = if (event is TriggeredEvent<*>) Triple(event, context, repeat) else null
         chains.start(subject, nameOf(event), key) {
             val published = content
-            after(event, null, context, decideOn(event, null, context, published), published)
+            after(event, null, context, decideOn(event, null, context, published), published, subject.takeIf { it == here })
         }
     }
 
@@ -268,7 +312,8 @@ class EventRuntime(
         context: Context,
         decision: Decision<E>,
         published: EngineContent,
-    ) = withContext(ChainEmitter(published)) {
+        here: Identity? = null,
+    ) = withContext(ChainEmitter(published, here)) {
         decision.followUps.forEach { followUp ->
             try {
                 followUp()
@@ -302,12 +347,14 @@ class EventRuntime(
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
-     * the publication the chain started with.
+     * the publication the chain started with. A chain that runs here whatever this engine holds keeps [here], its
+     * subject, so what it starts for that subject runs here too.
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
+        private val here: Identity?,
     ) : Emitter {
-        override fun emit(event: Event) = this@EventRuntime.emit(event)
+        override fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = here)
 
         /**
          * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
@@ -322,7 +369,7 @@ class EventRuntime(
             targets.mapNotNull(published::entry).filter { graph.read(AppliesTo(it.id, subject)) }.forEach { linked ->
                 val repeat = repeats.getOrDefault(linked.id, 0)
                 repeats[linked.id] = repeat + 1
-                start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat)
+                start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
             }
         }
     }

@@ -7,6 +7,8 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
+import com.typewritermc.engine.session.PresenceChange
+import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
@@ -22,13 +24,22 @@ import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
+import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.services.libs.communicator.kv.LeaseClaim
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.types.ResourceId
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
@@ -76,11 +87,26 @@ class EventHarness(
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
 
-    /** The engine holds a session of [protagonist] from now on, as a join adds it. */
+    /** The engine claims a session of [protagonist] from now on, as a join adds it, and its first write found none. */
     fun join(protagonist: Protagonist) = holding.change { it + sessionOf(protagonist) }
 
-    /** The engine no longer holds [protagonist]'s session, as a quit removes it. */
+    /** The engine lets [protagonist]'s session go, as a quit removes it. */
     fun leave(protagonist: Protagonist) = holding.change { it - sessionOf(protagonist) }
+
+    /** The protagonists whose sessions the runtime follows now, as its graph demands them. */
+    val followed: Set<Protagonist> get() = holding.following.value
+
+    /** The follow reports [changes] about followed sessions, in order; returns once the runtime applied each. */
+    suspend fun report(vararg changes: PresenceChange) = changes.forEach { holding.report(it) }
+
+    /** Reads [key] in the runtime's engine graph, as the engine's own queries do. */
+    fun <T> read(key: GraphKey<T>): T = runtime.graph.read(key)
+
+    /**
+     * Keeps [key] demanded in the runtime's engine graph until the handle closes, and reads it once, as a derive's reader
+     * does, so what it reads is demanded with it; a read with no answer yet still demands what it reached.
+     */
+    fun observe(key: GraphKey<*>): AutoCloseable = runtime.graph.observe(key).also { runCatching { runtime.graph.read(key) } }
 
     /** Ends a tick and waits until every chain it started, and the chains those started, ran or parked again. */
     suspend fun tick() {
@@ -107,25 +133,56 @@ private val GRACE = 10.seconds
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
 
-/** The sessions a harness engine holds, which a test changes on its own thread as an engine kind's set changes. */
+/**
+ * The sessions bucket of a harness engine without a broker. Each session it holds was claimed and its first write found
+ * no entry; what the runtime follows is kept in [following], and the follow reports only what a test [report]s.
+ */
 private class TestHolding(
     initial: Set<Session>,
 ) : Holding {
     override val engine: Engine = Engine(EngineId("harness"))
 
     @Volatile
-    override var held: Set<Session> = initial
+    override var claims: Map<Session, SessionClaim> = initial.associateWith { FIRST_WRITE }
         private set
     private val observers = CopyOnWriteArrayList<() -> Unit>()
+    private val reports = Channel<PresenceChange>(Channel.UNLIMITED)
+    private val applied = Channel<Unit>(Channel.UNLIMITED)
 
-    override fun observeHeld(changed: () -> Unit): AutoCloseable {
+    override fun observeClaims(changed: () -> Unit): AutoCloseable {
         observers += changed
         return AutoCloseable { observers -= changed }
     }
 
+    /** The protagonists the runtime follows now. */
+    var following: StateFlow<Set<Protagonist>> = MutableStateFlow(emptySet())
+        private set
+
+    override fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange> {
+        following = protagonists
+        return flow {
+            for (change in reports) {
+                emit(change)
+                applied.send(Unit)
+            }
+        }
+    }
+
+    /** Reports [change] to the runtime's follow; returns once the runtime applied it. */
+    suspend fun report(change: PresenceChange) {
+        reports.send(change)
+        applied.receive()
+    }
+
     fun change(by: (Set<Session>) -> Set<Session>) {
-        held = by(held)
+        val before = claims
+        claims = by(before.keys).associateWith { before[it] ?: FIRST_WRITE }
         observers.forEach { it() }
+    }
+
+    private companion object {
+        /** A claim whose first write landed and found no entry under its key. */
+        val FIRST_WRITE: SessionClaim = LeaseClaim(Instant.EPOCH, LeasePrevious.None, lives = 1)
     }
 }
 

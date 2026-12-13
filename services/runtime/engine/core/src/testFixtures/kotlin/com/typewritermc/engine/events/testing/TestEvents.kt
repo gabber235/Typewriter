@@ -7,6 +7,9 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.ProtagonistJoinedEventShape
+import com.typewritermc.events.ProtagonistLeftEventShape
+import com.typewritermc.events.SessionArrivedEventShape
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -46,14 +49,17 @@ class GuardEntry<E : CancelableEvent>(
 /** A deny reason named [code]. */
 fun reason(code: String): EventReason = EventReason(code = code, message = code)
 
-/** The shapes of the test events, as KSP generates them for real events. */
+/** The core session events' generated shapes, as every engine loads them. */
+val sessionShapes: List<EventShape<*>> = listOf(SessionArrivedEventShape(), ProtagonistJoinedEventShape(), ProtagonistLeftEventShape())
+
+/** The shapes of the test events, as KSP generates them for real events, and the core session events'. */
 val testShapes: List<EventShape<*>> =
     listOf(
         shape<Poke>(Protagonist::class) { it.protagonist },
         shape<Shove>(Protagonist::class) { it.protagonist },
         shape<Said>(Protagonist::class) { it.protagonist },
         shape<Knock>(Session::class) { it.session },
-    )
+    ) + sessionShapes
 
 private inline fun <reified E : Event> shape(
     kind: KClass<out Identity>?,

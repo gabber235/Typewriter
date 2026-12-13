@@ -44,7 +44,7 @@ val PresenceSessionsTest by testSuite {
         panel.sessions
             .entry(panel.user, SessionId("tab"))
             .shouldNotBeNull()
-            .state shouldBe LeaseState.Vacant
+            .state shouldBe LeaseState.Vacant(EngineId(PanelEngineHarness.ENGINE))
         panel.sessions.store.advance(timings.lease.vacancy)
         panel.sessions.entry(panel.user, SessionId("tab")).shouldBeNull()
     }
@@ -83,6 +83,6 @@ val PresenceSessionsTest by testSuite {
         panel.sessions
             .entry(tab.protagonist, tab.id)
             .shouldNotBeNull()
-            .state shouldBe LeaseState.Vacant
+            .state shouldBe LeaseState.Vacant(EngineId(PanelEngineHarness.ENGINE))
     }
 }
