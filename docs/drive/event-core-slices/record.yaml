@@ -29,6 +29,12 @@ decided:
       E1, E2, E4 stay as eventually checks (slice 3); E3 stays (slice 4); E5 and F1 split (tick spacing to a unit
       test, repeats and stops in game); H1 and E6 move to ChainsTest and OpenSourcesTest; C1 drops (hung work was a
       stepping concept), loop safety as an engine unit test; S1 to S4 already moved.
+  - id: every-event-typed
+    what: "Keep every event typed": every event stays a @TypewriterType; the chain context travels beside TriggeredEvent.
+    why: the user rejected limiting the rule to events that can cross engines, 2026-12-13
+  - id: layout-names-build-error
+    what: a record field named after a Layout member (role, subject, context) is a build error, as for scope members
+    why: the user picked one rule for every generated scope over renaming in the view, 2026-12-13
   - id: no-tick-holding
     what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
 
@@ -46,7 +52,12 @@ slices:
       an engine graph.
   - id: handler-sdk-codegen
     what: the SDK events package (events, handlers, scopes, sources, verdicts, EntryReader) and its codegen
-    status: todo
+    tests: [CodegenFixtureTest (73 fixtures), TriggeredEventTest]
+    status: done
+    evidence: [commits 16d0fff1ca to 464bc8ed49, cargo xtask check services and quality green]
+    taught: >
+      Making every event a Typewriter type exposed two existing codegen bugs: an explicit Any bound was dropped,
+      and a field named after a Layout member hid it in the generated presentation scope.
   - id: events-run
     what: >
       Engine graph and entry reader, event runtime and chains, chat and block sources, the message action, exports
@@ -62,4 +73,4 @@ slices:
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: open the slice 1 PR, let CI prove it, and ask the user to merge; then build the handler SDK and codegen slice.
+next: open the slice 2 PR, let CI prove it, and ask the user to merge; then build the events run slice.
