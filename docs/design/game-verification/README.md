@@ -67,9 +67,11 @@ requirement("GROUP-1", "a line sent to the members of a group reaches each membe
 `player.quit()` leaves Paper the way a person quits; `player.rejoin()` joins the same Paper again,
 unwiped. A window or input of an away player is refused.
 
-A requirement that needs Typewriter content declares it with `content = listOf(content("key") { copy ->
-library { books.book(copy.book) { ... } } })`. Each attempt writes its own copy into the stack's Realm,
-under a book key no other attempt uses, as an author over the Realm's routes, and starts its body once
+A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
+content("key") { pages.sequencePage("join") { ... } })`. Each attempt writes its own copy into the
+stack's Realm, as a book with a key and title no other attempt uses (a book needs a title to publish;
+`StackContentTest` proves the attempt book alone blocks nothing), as an author over the Realm's routes,
+and starts its body once
 the game Paper's engine applied the publication that carries it; it deletes the copy once the body ends,
 and waits the same way for the publication of that removal. Content stays narrow (`GAME-E2` cancels only
 hay) so a copy a failed removal leaves live touches no other requirement.

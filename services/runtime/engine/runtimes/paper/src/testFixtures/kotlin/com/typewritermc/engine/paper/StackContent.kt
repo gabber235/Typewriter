@@ -1,11 +1,13 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.library.BookSetup
+import com.typewritermc.library.book
+import com.typewritermc.library.library
 import com.typewritermc.playtest.AttemptContent
 import com.typewritermc.playtest.ContentLeftLive
 import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.playtest.WrittenContent
 import com.typewritermc.setup.Setup
-import com.typewritermc.setup.SetupRoot
 import com.typewritermc.setup.setup
 import com.typewritermc.testkit.setup.SetupRejected
 import kotlinx.coroutines.NonCancellable
@@ -13,15 +15,29 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Content a game requirement owns in the stack's Realm, declared with the setup DSL:
- * `content("e1-join-reward") { copy -> library { books.book(copy.book) { ... } } }`. Each attempt writes a copy of its
- * own and returns once the Realm's selected publication carries it; once the body ended it deletes the copy and returns
- * once the selected publication carries that too.
+ * Content a game requirement owns in the stack's Realm: the pages of one book, declared with the setup DSL as
+ * `content("e1-join-reward") { copy -> pages.sequencePage("join") { ... } }`. Each attempt writes a copy of its own
+ * book and returns once the game Paper's engine applied it; once the body ended it deletes the copy and returns once
+ * the engine applied that too.
  */
 fun content(
     key: String,
-    block: SetupRoot.(AttemptCopy) -> Unit,
+    block: BookSetup.(AttemptCopy) -> Unit,
 ): AttemptContent = StackContent(key, block)
+
+/** The setup of [copy]: its own book in the Realm's library, titled with its key as a book needs, holding what [block] declares. */
+internal fun attemptSetup(
+    copy: AttemptCopy,
+    block: BookSetup.(AttemptCopy) -> Unit,
+): Setup<*> =
+    setup(copy.book) {
+        library {
+            books.book(copy.book) {
+                title = copy.book
+                block(copy)
+            }
+        }
+    }
 
 /**
  * One attempt's copy of a requirement's content: the [players] it is for, and the [book] key its books use, which no
@@ -34,11 +50,11 @@ class AttemptCopy internal constructor(
 
 private class StackContent(
     override val key: String,
-    private val block: SetupRoot.(AttemptCopy) -> Unit,
+    private val block: BookSetup.(AttemptCopy) -> Unit,
 ) : AttemptContent {
     override suspend fun write(players: List<GamePlayer>): WrittenContent {
         val copy = AttemptCopy(players, "$key-${UUID.randomUUID().toString().take(COPY_SUFFIX)}")
-        val content: Setup<*> = setup(copy.book) { block(copy) }
+        val content = attemptSetup(copy, block)
         val author = StackAuthor.shared()
         try {
             author.write(content)
