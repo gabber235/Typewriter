@@ -16,8 +16,40 @@ interface AttemptContent {
 
 /** Content one attempt wrote. */
 interface WrittenContent {
+    /**
+     * Writes the changed form the content's declaration names in place of what it wrote; returns once the system under
+     * test runs the change.
+     */
+    suspend fun change()
+
     /** Removes the content; returns once the system under test runs without it. */
     suspend fun remove()
+}
+
+/**
+ * Content an attempt wrote, as its body sees it: [change] and [remove] return once the system under test runs what
+ * they wrote, so a stimulus after them meets it. Content the body removed is not removed again once the body ended.
+ */
+class LiveContent internal constructor(
+    val key: String,
+    private val written: WrittenContent,
+    private val step: suspend (String, suspend () -> Unit) -> Unit,
+) {
+    /** Whether the body or the attempt removed it. */
+    private var removed = false
+
+    /** Writes the content's changed form; refused once it was removed. */
+    suspend fun change() {
+        if (removed) throw RequirementRefused("content $key was removed, so it cannot change")
+        step("change content $key") { written.change() }
+    }
+
+    /** Removes the content; removing it again changes nothing. */
+    suspend fun remove() {
+        if (removed) return
+        step("remove content $key") { written.remove() }
+        removed = true
+    }
 }
 
 /**

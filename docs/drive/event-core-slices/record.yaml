@@ -73,15 +73,23 @@ slices:
       follow bind; game checks E1, E2, E4
     tests: [EventRuntimeTest, ChainsTest, SourceKeysTest, TriggerableTest, EventEntriesTest, VerdictMergeTest,
       EngineEvaluationTest, ImprintPluginTest index merge, AppliedPublicationLogTest, GAME-E1, GAME-E2, GAME-E4]
-    status: building
-    evidence: [commits 4148fe1eb4 to 2c46bf9fba, services quality xtask checks green; game checks unrun locally]
+    status: done
+    evidence: [PR 604 merged as df86aea356, CI run 49094015661: game 4 requirements passed, all 12 checks green]
     taught: >
       Two parts with provider indexes broke the extension jar, and the hosted engine-paper jar kept one index of
       many (1 row of 226). The engine had no way to say it applied content: the record routes that through a Live
-      ContentDelivery at layer 8, so a test bridge stands in until then.
+      ContentDelivery at layer 8, so a test bridge stands in until then. CI then showed a blank test book title, the
+      missing text contains formula, PAGE-1 typing into the old message field, and a harness rejoin that waited for
+      an anchor of the away player forever; each step that waits on the game now fails after 60 s naming the step.
   - id: live-content
-    what: republish without restart, interval and random actions, book conditions, engine formulas; E3, E5
-    status: todo
+    what: republish without restart, interval and random actions, book conditions; E3, E5
+    tests: [EventEntriesTest republish, BookConditionTest, TickScheduleTest, IntervalEventEntryTest, random and
+      simple action tests, SetupApplierTest change, ContentTest, StackContentTest, GAME-E3, GAME-E5]
+    status: building
+    evidence: [commits a0274a6511 to cfb5562920, services quality and gameTest compile green; game checks unrun locally]
+    taught: >
+      Engine formulas already landed with events run. GAME-F1 drops: every first window and the applied publication
+      wait prove it. The new chain tests exposed an InFlightWork.items race on a concurrent end, fixed at the root.
   - id: sessions
     what: presence rows, claim at join, the three session events, natskt watchEvents
     status: todo
@@ -89,4 +97,4 @@ slices:
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: open the slice 3 PR; CI runs E1, E2 and E4 for the first time.
+next: open the slice 4 PR, let CI prove E3 and E5, and ask the user to merge and to accept its record changes.

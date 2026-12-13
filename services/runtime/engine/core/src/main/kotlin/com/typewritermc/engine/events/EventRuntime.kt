@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
@@ -63,6 +64,9 @@ class EventParts(
  * returns within it costs the source nothing. A source opens before its first key, is told each net change, and
  * closes once no key is left.
  *
+ * An entry runs as a candidate, and a link starts it, only for a subject its book applies to ([AppliesTo]): a book's
+ * condition is read through the engine graph and kept for every held protagonist ([HeldBookConditions]).
+ *
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
  * into a query: the handler runs once for every subject of that kind this engine holds, each as the run's subject; a
  * handler that asks for no player runs once.
@@ -90,7 +94,7 @@ class EventRuntime(
         parts.sources.map { source ->
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
         }
-    private val observers = keys.map(graph::observe)
+    private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
 
     // What the engine holds reaches the graph on the thread that changed it, so the source events of the same platform
     // event decide with it.
@@ -121,6 +125,7 @@ class EventRuntime(
     private fun change(advance: () -> Unit) {
         advance()
         keys.forEach(graph::read)
+        graph.read(HeldBookConditions)
     }
 
     /**
@@ -305,8 +310,8 @@ class EventRuntime(
         override fun emit(event: Event) = this@EventRuntime.emit(event)
 
         /**
-         * Starts each entry of [targets] that [published] holds for [subject], with [context]; a target listed several
-         * times starts that many times.
+         * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
+         * listed several times starts that many times.
          */
         fun fire(
             targets: List<ResourceId>,
@@ -314,7 +319,7 @@ class EventRuntime(
             subject: Identity,
         ) {
             val repeats = HashMap<ResourceId, Int>()
-            targets.mapNotNull(published::entry).forEach { linked ->
+            targets.mapNotNull(published::entry).filter { graph.read(AppliesTo(it.id, subject)) }.forEach { linked ->
                 val repeat = repeats.getOrDefault(linked.id, 0)
                 repeats[linked.id] = repeat + 1
                 start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat)
@@ -365,7 +370,10 @@ class EventRuntime(
         return graph.read(HeldSubjects).filter { param.type.isInstance(it) }
     }
 
-    /** The published entries [param] offers for [subject]: of the event's class or subscription when it asks for one. */
+    /**
+     * The published entries [param] offers for [subject]: of the event's class or subscription when it asks for one, and
+     * only those that apply to [subject].
+     */
     private fun candidates(
         param: Param.Candidate,
         handling: Handling,
@@ -375,7 +383,7 @@ class EventRuntime(
         val subscription = if (param.ofSubscription) (handling.event as? SubscribedEvent<*>)?.subscription else null
         return handling.published
             .entries(param.entry, about)
-            .filter { !param.ofSubscription || it.entry == subscription }
+            .filter { (!param.ofSubscription || it.entry == subscription) && graph.read(AppliesTo(it.id, subject)) }
             .map { Candidate(it.id, it.entry, it.priority, subject, handling.context, graph.reader) }
     }
 

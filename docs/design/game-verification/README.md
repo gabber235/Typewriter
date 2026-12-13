@@ -79,8 +79,14 @@ stack's Realm, as a book with a key and title no other attempt uses (a book need
 `StackContentTest` proves the attempt book alone blocks nothing), as an author over the Realm's routes,
 and starts its body once
 the game Paper's engine applied the publication that carries it; it deletes the copy once the body ends,
-and waits the same way for the publication of that removal. Content stays narrow (`GAME-E2` cancels only
-hay) so a copy a failed removal leaves live touches no other requirement.
+and waits the same way for the publication of that removal. Each copy's book applies only to the
+attempt's players: an audience book holds a `Definition` of each player's Protagonist, and the copy's
+book condition names them, so content an attempt writes never reaches a player of another attempt.
+
+A body changes its content with `content.single().change()`, which writes the changed form the
+declaration names (`copy.changed`) as one author edit, and takes it away with `remove()`; each returns
+once the game Paper's engine applied that publication, so a stimulus after it meets the new content.
+Content the body removed is not removed again.
 
 The engine reports what it applied to no one yet (engine reports arrive as `ContentDelivery`, see
 [panel-engine-communication.md](../panel-engine-communication.md) question 10a), so the game stack
@@ -153,9 +159,11 @@ entity hurt (`ENTITY-1`), a block broken (`BREAK-1`), an inventory click (`INV-1
 (`HOTBAR-1`), the sneak key (`MOVE-1`), input right after a far teleport (`PROBE-2`), a quit seen by
 another player (`QUIT-1`), a wipe between attempts (`WIPE-INVENTORY`, `TOAST-1`), a requirement from a
 second module (`SIBLING-1`), and `GAME-1`, a player on the Paper running Typewriter against the stack
-who breaks a block and sees it go. Event entries keep three: a join trigger's linked message with a
+who breaks a block and sees it go. Event entries keep five: a join trigger's linked message with a
 computed formula (`GAME-E1`), a cancelled block break that stays and shows its message (`GAME-E2`),
-and a chat event entry whose condition reads the line (`GAME-E4`).
+a chat event entry whose condition reads the line (`GAME-E4`), a cancelable entry republished to no
+longer cancel that lets the block break without a restart (`GAME-E3`), and an interval entry whose
+message repeats while published and stops once removed (`GAME-E5`).
 
 ## What moved down the ladder
 
@@ -168,6 +176,10 @@ and a chat event entry whose condition reads the line (`GAME-E4`).
 - **Event timing.** That chains start at the tick end and a trigger loop runs one hop per tick
   (formerly `GAME-H1` and the loop safety check) are `ChainsTest` and `EventRuntimeTest`; the
   check that the engine called its handlers in order (`C1`) proved no player outcome and went.
+- **Tick spacing.** That an interval comes due one whole interval after the tick its demand opened,
+  then every interval (formerly `GAME-E5`'s cadence), is `TickScheduleTest`; the game keeps only that
+  the message repeats and stops. `GAME-F1` (content runs when the body begins) went: the applied
+  publication wait (`AppliedPublicationLogTest`) and every event requirement's first window prove it.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
 
 ## Obligations on Typewriter

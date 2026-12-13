@@ -4,11 +4,13 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.events.CancelableEvent
+import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
@@ -29,6 +31,11 @@ data class Shove(
     val protagonist: Protagonist = protagonist("alex"),
 ) : CancelableEvent
 
+/** A test event about one session rather than a protagonist, as a connection's own events are. */
+data class Knock(
+    val session: Session,
+) : Event
+
 /** A rule entry about one cancelable event, as an extension's own entry would be. */
 class GuardEntry<E : CancelableEvent>(
     override val name: String = "guard",
@@ -45,9 +52,10 @@ val testShapes: List<EventShape<*>> =
         shape<Poke>(Protagonist::class) { it.protagonist },
         shape<Shove>(Protagonist::class) { it.protagonist },
         shape<Said>(Protagonist::class) { it.protagonist },
+        shape<Knock>(Session::class) { it.session },
     )
 
-private inline fun <reified E : CancelableEvent> shape(
+private inline fun <reified E : Event> shape(
     kind: KClass<out Identity>?,
     crossinline subject: (E) -> Identity?,
 ): EventShape<E> =

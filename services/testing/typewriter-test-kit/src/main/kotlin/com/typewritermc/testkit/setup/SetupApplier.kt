@@ -2,6 +2,7 @@
 
 package com.typewritermc.testkit.setup
 
+import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.SubmissionKey
@@ -98,6 +99,43 @@ class SetupApplier(
                 lastItem[slot] = insert(boundCollectionPath(ValueLocation.of(owner, part.list)), lastItem[slot], ownerLink(part))
             }
         }
+
+    /**
+     * Changes what [from] created into what [to] describes, the way an author edits, in one edit and one commit: each
+     * part [to] drops is deleted with the parts it owns, on each part both keep every field whose value differs is
+     * written, and each part [to] adds is created and linked into its owner's list after the siblings [to] puts before
+     * it.
+     */
+    suspend fun change(
+        from: Setup<*>,
+        to: Setup<*>,
+    ) {
+        val before = from.parts.associateBy { it.id }
+        val after = to.parts.mapTo(hashSetOf()) { it.id }
+        commit(to, "change") {
+            // Deleting a part deletes the parts it owns, so only the topmost dropped parts are deleted.
+            from.parts
+                .filter { it.id !in after }
+                .filterNot { part -> (part.owner as? SetupOwner.Part)?.id?.let { it in before && it !in after } == true }
+                .forEach { delete(it.id) }
+            to.parts.forEachIndexed { index, part ->
+                val was = before[part.id]
+                if (was == null) {
+                    val owner = ownerOf(part)
+                    create(part.id, record(part))
+                    val siblings = to.parts.take(index).count { ownerOf(it) == owner && it.list == part.list }
+                    val list = boundCollectionPath(ValueLocation.of(owner, part.list))
+                    insert(list, members(list).getOrNull(siblings - 1), ownerLink(part))
+                } else {
+                    val written = record(was).fields.associateBy { it.name }
+                    record(part).fields.filter { it != written[it.name] }.forEach { field ->
+                        val result = checkedSet(ValueLocation.of(part.id, ValuePath.root.field(field.name)), field.value)
+                        if (result is CheckedWriteResult.Rejected) throw EditRefused(result.problems)
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Deletes what [setup] created, the way an author deletes content, in one edit and one commit: each part a section

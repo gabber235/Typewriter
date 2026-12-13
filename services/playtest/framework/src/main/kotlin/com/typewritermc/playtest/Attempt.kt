@@ -164,10 +164,15 @@ internal class Attempt(
     var leftLive: ContentLeftLive? = null
         private set
 
+    /** The content this attempt wrote, in the order it was written, which the body may change or remove. */
+    var content: List<LiveContent> = emptyList()
+        private set
+
     /**
      * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
      * [content] is written for the players before the body, in order, and removed once the body ended, however it
-     * ended, the last written first, so the players go back to the pool without it. A write that fails fails the
+     * ended, the last written first, so the players go back to the pool without it; content the body removed stays
+     * removed. A write that fails fails the
      * attempt with its cause before the body runs; a write that could not take back what it wrote throws
      * [ContentLeftLive], which [leftLive] holds too. The body's own failure comes first; a failed removal fails an
      * attempt that passed, and [leftLive] holds it.
@@ -176,11 +181,16 @@ internal class Attempt(
         content: List<AttemptContent> = emptyList(),
         body: suspend RequirementScope.() -> Unit,
     ): Throwable? {
-        val written = mutableListOf<Pair<String, WrittenContent>>()
+        val written = mutableListOf<LiveContent>()
+        this.content = written
         val failure =
             caught {
                 for (each in content) {
-                    written += each.key to step("write content ${each.key}") { each.write(players) }
+                    written +=
+                        LiveContent(
+                            each.key,
+                            step("write content ${each.key}") { each.write(players) },
+                        ) { says, action -> step(says, action) }
                 }
                 RequirementScope(this).body()
                 bodyEnded(proved)
@@ -188,8 +198,8 @@ internal class Attempt(
         // A cancelled body still removes its content, so no later attempt runs on top of it.
         val removals =
             withContext(NonCancellable) {
-                written.asReversed().mapNotNull { (key, each) ->
-                    caught { step("remove content $key") { each.remove() }.let { null } }?.let { ContentLeftLive(key, it) }
+                written.asReversed().mapNotNull { each ->
+                    caught { each.remove().let { null } }?.let { ContentLeftLive(each.key, it) }
                 }
             }
         leftLive = failure as? ContentLeftLive ?: removals.firstOrNull()

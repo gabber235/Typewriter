@@ -25,6 +25,8 @@ import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionFields
 import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.pages.SequencePage
+import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.values.EngineFormulas
@@ -43,6 +45,8 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.Book
+import com.typewritermc.library.BookContext
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingFactory
@@ -224,17 +228,21 @@ fun definition(
 /** Links to the entries [ids], as a triggerable entry stores them. */
 fun links(ids: List<String>): Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = ids.mapTo(linkedSetOf()) { Ref(ResourceId(it)) }
 
-/** An event entry named [id] about [Said], whose chain starts while [condition] holds and links to [next]. */
+/**
+ * An event entry named [id] about [Said] on the page [page], whose chain starts while [condition] holds and links to
+ * [next].
+ */
 fun saidEntry(
     id: String,
     condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
     next: List<String> = emptyList(),
+    page: String = "sequence",
 ): PublishedResource =
     PublishedResource(
         id,
         EventEntryDefinition.id.use(listOf(SaidDefinition.id.use())),
         EventEntry(
-            page = Ref(ResourceId("sequence")),
+            page = Ref(ResourceId(page)),
             name = id,
             placement = GraphPlacement(),
             triggers = links(next),
@@ -261,6 +269,25 @@ fun cancelableSaidEntry(
             cancel = cancel,
         ),
     )
+
+/** A book named [id] whose content applies to whom [condition] holds for. */
+fun book(
+    id: String,
+    condition: Var<Boolean, BookContext>,
+): PublishedResource =
+    PublishedResource(id, BookDefinition.id.use(), Book(library = Ref(ResourceId("library")), title = id, condition = condition))
+
+/** A sequence page named [id] in the book [book]. */
+fun sequencePage(
+    id: String,
+    book: String,
+): PublishedResource = PublishedResource(id, SequencePageDefinition.id.use(), SequencePage(book = Ref(ResourceId(book)), name = id))
+
+/** A book named [id] that [condition] guards, with one sequence page named `<id> page` for its entries. */
+fun pagedBook(
+    id: String,
+    condition: Var<Boolean, BookContext>,
+): Array<PublishedResource> = arrayOf(book(id, condition), sequencePage("$id page", book = id))
 
 /** The formula functions and code type names of the fixture catalog, as an engine deployment collects them. */
 val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }

@@ -5,6 +5,7 @@ import com.typewritermc.loader.api.work.RuntimeWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import kotlin.concurrent.thread
 
 /** The host's work in flight names each item's runtime, so a drain picks a runtime's items and the gauge counts them all. */
 val InFlightWorkTest by testSuite {
@@ -29,5 +30,18 @@ val InFlightWorkTest by testSuite {
         item.end()
 
         work.count shouldBe 1
+    }
+
+    test("listing the work while its only item ends on another thread never fails") {
+        val work = InFlightWork()
+        val churn =
+            thread {
+                repeat(200_000) { work.begin("engine task join", null).end() }
+            }
+
+        while (churn.isAlive) work.items
+
+        churn.join()
+        work.count shouldBe 0
     }
 }

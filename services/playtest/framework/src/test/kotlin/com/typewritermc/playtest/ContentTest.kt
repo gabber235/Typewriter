@@ -22,6 +22,49 @@ val ContentTest by testSuite {
         events shouldBe listOf("write first for gv-1", "write second for gv-1", "body", "remove second", "remove first")
     }
 
+    test("a body that changed its content still has it removed once the body ended") {
+        val game = StandInGame().apply { reacts = { said(it, "Hello") } }
+        val events = mutableListOf<String>()
+
+        val failure =
+            game.attempt.outcome(listOf(StandInContent(events))) {
+                content.single().change()
+                probe.chat(player, "Hello")
+                eventually(5.seconds) { player sees chat("Hello") }
+            }
+
+        failure shouldBe null
+        events shouldBe listOf("write stand-in for gv-1", "change stand-in", "remove stand-in")
+    }
+
+    test("content the body removed is not removed again once the body ended") {
+        val game = StandInGame().apply { reacts = { said(it, "Hello") } }
+        val events = mutableListOf<String>()
+
+        val failure =
+            game.attempt.outcome(listOf(StandInContent(events))) {
+                content.single().remove()
+                probe.chat(player, "Hello")
+                eventually(5.seconds) { player sees chat("Hello") }
+            }
+
+        failure shouldBe null
+        events shouldBe listOf("write stand-in for gv-1", "remove stand-in")
+    }
+
+    test("a change of content the body already removed is refused and writes nothing") {
+        val events = mutableListOf<String>()
+
+        val failure =
+            StandInGame().attempt.outcome(listOf(StandInContent(events))) {
+                content.single().remove()
+                content.single().change()
+            }
+
+        failure.shouldBeInstanceOf<RequirementRefused>().message shouldBe "content stand-in was removed, so it cannot change"
+        events shouldBe listOf("write stand-in for gv-1", "remove stand-in")
+    }
+
     test("a body that fails still has its content removed, and the attempt fails for the body's own reason") {
         val events = mutableListOf<String>()
 
