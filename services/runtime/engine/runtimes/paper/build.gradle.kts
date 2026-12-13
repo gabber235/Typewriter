@@ -99,6 +99,8 @@ dependencies {
     testFixturesImplementation(project(":messaging"))
     testFixturesImplementation(project(":protocol-transport"))
     testFixturesImplementation(project(":telemetry"))
+    // The unit tests check what an attempt writes on a Realm without the network.
+    testImplementation(testFixtures(project(":realm")))
 }
 
 // The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game
