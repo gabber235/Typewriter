@@ -96,7 +96,8 @@ val RealmRolloutTest by testSuite {
 
             fixture
                 .until(1.minutes) {
-                    fixture.coverage.value.unrun.isNotEmpty()
+                    fixture.coverage.value.unrun
+                        .isNotEmpty()
                 }.shouldNotBeNull()
             fixture.coverage.value.unrun shouldBe
                 mapOf(EntryTypeId(giveMoney) to listOf("needs a typewritermc:paper engine", "needs the Vault plugin"))
