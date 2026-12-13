@@ -35,6 +35,15 @@ decided:
   - id: layout-names-build-error
     what: a record field named after a Layout member (role, subject, context) is a build error, as for scope members
     why: the user picked one rule for every generated scope over renaming in the view, 2026-12-13
+  - id: index-merge
+    what: approve the imprint provider index merge and basic compiling its Paper part against the Paper API
+    why: the user approved the build changes, 2026-12-13
+  - id: applied-signal
+    what: >
+      The playtest plugin must not read Typewriter internals, "because we want it to be able to be separable from
+      this repository". A Typewriter test bridge module on the game Paper logs each applied publication to a file
+      the game suite waits on; layer 8's ContentDelivery replaces it.
+    why: the user rejected the test plugin reading it and picked the bridge module, 2026-12-13
   - id: no-tick-holding
     what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
 
@@ -62,7 +71,14 @@ slices:
     what: >
       Engine graph and entry reader, event runtime and chains, chat and block sources, the message action, exports
       follow bind; game checks E1, E2, E4
-    status: todo
+    tests: [EventRuntimeTest, ChainsTest, SourceKeysTest, TriggerableTest, EventEntriesTest, VerdictMergeTest,
+      EngineEvaluationTest, ImprintPluginTest index merge, AppliedPublicationLogTest, GAME-E1, GAME-E2, GAME-E4]
+    status: building
+    evidence: [commits 4148fe1eb4 to 2c46bf9fba, services quality xtask checks green; game checks unrun locally]
+    taught: >
+      Two parts with provider indexes broke the extension jar, and the hosted engine-paper jar kept one index of
+      many (1 row of 226). The engine had no way to say it applied content: the record routes that through a Live
+      ContentDelivery at layer 8, so a test bridge stands in until then.
   - id: live-content
     what: republish without restart, interval and random actions, book conditions, engine formulas; E3, E5
     status: todo
@@ -73,4 +89,4 @@ slices:
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     status: todo
 
-next: open the slice 2 PR, let CI prove it, and ask the user to merge; then build the events run slice.
+next: open the slice 3 PR; CI runs E1, E2 and E4 for the first time.
