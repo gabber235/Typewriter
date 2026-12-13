@@ -158,8 +158,9 @@ internal class Attempt(
      * Runs [body] on the attempt; returns why it failed, or null. A body that made no positive check fails. Each of
      * [content] is written for the players before the body, in order, and removed once the body ended, however it
      * ended, the last written first, so the players go back to the pool without it. A write that fails fails the
-     * attempt with its cause before the body runs. The body's own failure comes first; a failed removal fails an attempt
-     * that passed, and [leftLive] holds it.
+     * attempt with its cause before the body runs; a write that could not take back what it wrote throws
+     * [ContentLeftLive], which [leftLive] holds too. The body's own failure comes first; a failed removal fails an
+     * attempt that passed, and [leftLive] holds it.
      */
     suspend fun outcome(
         content: List<AttemptContent> = emptyList(),
@@ -181,7 +182,7 @@ internal class Attempt(
                     caught { step("remove content $key") { each.remove() }.let { null } }?.let { ContentLeftLive(key, it) }
                 }
             }
-        leftLive = removals.firstOrNull()
+        leftLive = failure as? ContentLeftLive ?: removals.firstOrNull()
         val first = failure ?: removals.firstOrNull() ?: return null
         (removals - first).forEach(first::addSuppressed)
         return first

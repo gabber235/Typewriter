@@ -77,8 +77,8 @@ internal class PoolSession private constructor(
     @Volatile
     private var broken: GameUnavailable? = null
 
-    // Set once an attempt could not remove its content: no later attempt is submitted, as it would run on top of it.
-    // The attempts already running go on, so they end as usual.
+    // Set once an attempt could not remove its content: no later attempt is submitted, and none already submitted runs
+    // a body once leased, as each would run on top of it. The attempts already running go on, so they end as usual.
     @Volatile
     private var leftLive: GameUnavailable? = null
 
@@ -120,7 +120,8 @@ internal class PoolSession private constructor(
      * Runs one attempt of a requirement: waits for its lease and runs its bodies in order, then reports
      * the outcome. Before each body after the first, the pool releases and claims the same players
      * again, as the next attempt would get them: wiped and in a new region. Returns why it failed, or null.
-     * Once an attempt of this session left content live, every later one fails with that, unsubmitted.
+     * Once an attempt of this session left content live, every later one fails with that: unsubmitted, or once leased
+     * without running a body, so the pool frees its players.
      */
     suspend fun attempt(planned: Planned): Throwable? {
         leftLive?.let { return it }
@@ -151,6 +152,11 @@ internal class PoolSession private constructor(
             if (index > 0) {
                 attempt.players.forEach { attempts.remove(it.name) }
                 attempt = lease(submission, code) { send(Message.createReclaim(submission = submission.value)) }
+            }
+            // Content another attempt left live while this one waited for its lease: its body would run on top of it.
+            leftLive?.let {
+                failure = it
+                break
             }
             failure = runBody(attempt, planned.content, body)
             steps += attempt.steps

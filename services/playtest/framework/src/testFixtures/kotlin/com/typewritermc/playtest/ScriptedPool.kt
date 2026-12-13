@@ -43,8 +43,13 @@ class ScriptedPool(
     fun send(message: Message) = synchronized(output) { Wire.write(output, message) }
 
     /** Leases the next submission the session sends to [players], each named; returns the submission's id. */
-    fun lease(vararg players: String): Long {
-        val submission = receive<Message.SubmitWrapper>().value.submission
+    fun lease(vararg players: String): Long = receive<Message.SubmitWrapper>().value.submission.also { lease(it, *players) }
+
+    /** Leases [submission] to [players], each named. */
+    fun lease(
+        submission: Long,
+        vararg players: String,
+    ) {
         send(
             Message.LeaseWrapper(
                 Lease(
@@ -54,7 +59,6 @@ class ScriptedPool(
                 ),
             ),
         )
-        return submission
     }
 
     override fun close() {

@@ -50,4 +50,41 @@ val ContentLeftLiveTest by testSuite {
             }
         }
     }
+
+    test("an attempt already submitted when content was left live fails once leased without running its body, and frees its players") {
+        withContext(Dispatchers.IO) {
+            ScriptedPool(Files.createTempDirectory("pool"), "this run").use { pool ->
+                val session = PoolSession.open(pool.settings)
+                val events = mutableListOf<String>()
+                val planned = { id: String, content: List<AttemptContent> ->
+                    PoolSession.Planned(
+                        testId = id,
+                        requirement = id,
+                        demonstrates = Demonstrates.FAILURE,
+                        players = Players.count(1),
+                        bodies = listOf { events += "body of $id" },
+                        content = content,
+                    )
+                }
+                val first =
+                    CoroutineScope(Dispatchers.IO).async {
+                        session.attempt(planned("LEFT-1", listOf(StandInContent(events, removalFails = true))))
+                    }
+                val firstSubmitted = pool.receive<Message.SubmitWrapper>().value
+                val queued = CoroutineScope(Dispatchers.IO).async { session.attempt(planned("QUEUED-1", listOf())) }
+                val queuedSubmitted = pool.receive<Message.SubmitWrapper>().value
+                pool.lease(firstSubmitted.submission, "gv-1")
+                val left = withTimeout(10.seconds) { first.await() }.shouldBeInstanceOf<GameUnavailable>()
+                pool.receive<Message.ResultWrapper>().value.submission shouldBe firstSubmitted.submission
+
+                pool.lease(queuedSubmitted.submission, "gv-1")
+
+                withTimeout(10.seconds) { queued.await() } shouldBe left
+                val result = pool.receive<Message.ResultWrapper>().value
+                result.submission shouldBe queuedSubmitted.submission
+                result.failure shouldContain "content stand-in is still live"
+                events shouldBe listOf("write stand-in for gv-1", "body of LEFT-1", "remove stand-in")
+            }
+        }
+    }
 }

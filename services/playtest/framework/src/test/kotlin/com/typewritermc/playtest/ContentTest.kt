@@ -47,6 +47,17 @@ val ContentTest by testSuite {
         events shouldBe listOf("write first for gv-1", "write second for gv-1", "remove first")
     }
 
+    test("a write that could not take back what it wrote fails the attempt before its body, and its content counts as left live") {
+        val events = mutableListOf<String>()
+        val game = StandInGame()
+
+        val failure = game.attempt.outcome(listOf(StandInContent(events, writeLeavesLive = true))) { events += "body" }
+
+        failure.shouldBeInstanceOf<ContentLeftLive>().key shouldBe "stand-in"
+        game.attempt.leftLive shouldBe failure
+        events shouldBe listOf("write stand-in for gv-1")
+    }
+
     test("content whose removal fails fails an attempt whose body passed, naming the content, and stays left live") {
         val game = StandInGame().apply { reacts = { said(it, "Hello") } }
 

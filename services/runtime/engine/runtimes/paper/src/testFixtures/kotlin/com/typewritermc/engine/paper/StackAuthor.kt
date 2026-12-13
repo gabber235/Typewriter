@@ -51,9 +51,10 @@ internal class StackAuthor private constructor(
 
     /**
      * Runs [edit], then publishes until the Realm's selected publication carries every saved change: the review, read
-     * after the edit committed, is current or empty. The Realm serves a review only once it judged the saved state it
-     * reads, so a review read after the commit carries this edit (`RealmPublicationCoordinator` serves a review read
-     * right after a save as checking until it judged that save). Several authors share the Realm's one publication gate,
+     * after the edit committed, is current or empty. That holds only while the Realm never serves a review it judged
+     * before this edit's save: this relies on `RealmPublicationCoordinator` serving a review read right after a save as
+     * checking until it judged that save, which the event runtime slice brings to the Realm; before it, a stale current
+     * review can end this wait early. Several authors share the Realm's one publication gate,
      * so another author's publication may carry this edit first, and an edit that changes no runtime content leaves the
      * selected publication as it was: the Realm's review decides, never this author's publish reply.
      *

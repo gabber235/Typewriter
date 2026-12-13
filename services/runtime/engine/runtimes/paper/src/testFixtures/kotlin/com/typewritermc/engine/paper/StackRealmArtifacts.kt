@@ -47,6 +47,7 @@ private suspend fun realmArtifacts(
                 )
             }.singleOrNull { projection -> projection.runtimes.any { it.placement == RuntimePlacement.REALM } }
             ?: error("the committed deployment of ${realm.value} at $root places its Realm on no single host")
+
     fun hosted(digest: ArtifactDigest): HostedArtifact<ImprintManifest> =
         blobs.pathFor(digest).let { path -> HostedArtifact(path, ImprintArchive.require(path)) }
     val runtimes = projection.runtimes.associateWith { hosted(it.artifact.digest) }

@@ -1,11 +1,13 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.playtest.AttemptContent
+import com.typewritermc.playtest.ContentLeftLive
 import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.playtest.WrittenContent
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupRoot
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.SetupRejected
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -40,11 +42,16 @@ private class StackContent(
         val author = StackAuthor.shared()
         try {
             author.write(content)
+        } catch (rejected: SetupRejected) {
+            // The Realm refused the edit, so it saved nothing.
+            throw rejected
         } catch (
             @Suppress("TooGenericExceptionCaught") unpublished: Throwable,
         ) {
-            // A copy saved but never published would reach the next publication of any attempt.
-            withContext(NonCancellable) { runCatching { author.discard(content) }.exceptionOrNull()?.let(unpublished::addSuppressed) }
+            // A copy saved but never published would reach the next publication of any attempt, so one that cannot be
+            // discarded is left live.
+            val discarded = withContext(NonCancellable) { runCatching { author.discard(content) } }
+            discarded.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(unpublished) } }
             throw unpublished
         }
         return WrittenCopy(author, content)
