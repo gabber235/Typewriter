@@ -230,6 +230,17 @@ pub fn generate(ctx: &Context, log: Option<&File>) -> Result<()> {
     bring_up_to_date(ctx, log, &selection(&ALL)?, Lock::BeforeFirstRun)
 }
 
+/// What the panel app and its end to end drives compile against: the Skir and build_runner
+/// sources of the panel and of the testkit the drives import, and what they build on. The
+/// creation fixtures, the widgetbook and the frame vectors feed other suites only.
+pub const PANEL_APP: [&str; 1] = ["panel/testkit"];
+
+/// Brings [`PANEL_APP`]'s generated sources up to date, taking the heavy lock as [`generate`]
+/// does.
+pub fn panel_app(ctx: &Context) -> Result<()> {
+    bring_up_to_date(ctx, None, &selection(&PANEL_APP)?, Lock::BeforeFirstRun)
+}
+
 /// Brings only the protocol's generated sources up to date: the Skir types the services and the
 /// backend compile against, all the game suite and a stack's builds need. Takes the heavy lock as
 /// [`generate`] does.
@@ -514,6 +525,19 @@ mod tests {
     use super::*;
 
     use crate::test_support::TempRoot;
+
+    #[test]
+    fn the_panel_app_generates_only_what_the_app_and_its_drives_compile_against() {
+        let names = selection(&PANEL_APP)
+            .unwrap()
+            .iter()
+            .map(|it| it.name)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            ["protocol", "sdk-fixtures", "panel", "panel/testkit"]
+        );
+    }
 
     #[test]
     fn a_selection_runs_the_generators_it_names_and_those_they_build_on_and_no_others() {
