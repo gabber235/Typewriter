@@ -1,0 +1,30 @@
+# docs/drive/e2e-under-20/record.yaml: the working state of O4 of the harness reset plan.
+goal: >
+  Every e2e suite under 20 minutes: "they can't take 40 minutes, that's just way too long. They should only take at
+  most, like, 20 minutes."
+
+pieces:
+  - id: where-time-goes
+    status: figuring-out
+    open: which builds fill the silent window before the stack starts
+    tries:
+      - id: ci-log-timestamps
+        what: read milestone timestamps of run 49191331229 (PR 608 head 5b1b777)
+        taught: >
+          panel web job 33 min: setup 4.3, generate before frame vectors 4.3, silent build 11.6 (frame vectors and the
+          stack's builds), stack start 1.7 (backend 1.5), tests 9.2, cache save 1.7. game job 28 min: setup 3.5, silent
+          build 17 (stack builds, patched Paper, clients), stack start 3.2 (backend 2.8), tests 3.9. No e2e job restores
+          a Cargo target cache, so the backend components and the stack binary compile from scratch in every job.
+        state: working
+        evidence: [run 49191331229, jobs 151328637836 and 151328637910]
+      - id: build-timings
+        parent: ci-log-timestamps
+        what: xtask prints how long each stack build and each generator took, so one CI run names the slow builds
+        state: trying
+
+decided:
+  - id: target-20
+    what: every e2e suite at most 20 minutes; the step limits drop to match once there
+    why: the user put it on the plan as O4, 2026-12-13; "start O4", 2026-12-14
+
+next: run one ready CI pass with build timings, then show where the time goes and the directions.
