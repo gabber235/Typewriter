@@ -4,6 +4,7 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import com.google.devtools.ksp.gradle.KspAATask
 import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.IMPRINT_CONTRIBUTIONS_PATH
+import com.typewritermc.imprint.IMPRINT_HANDLED_ENTRIES_PATH
 import com.typewritermc.imprint.IMPRINT_MANIFEST_PATH
 import com.typewritermc.imprint.IMPRINT_RUNTIME_ENTRYPOINTS_PATH
 import org.gradle.api.GradleException
@@ -221,6 +222,7 @@ internal fun Project.configureThinJar(
         }
         jar.exclude("$IMPRINT_CONTRIBUTIONS_PATH/**")
         jar.exclude(IMPRINT_RUNTIME_ENTRYPOINTS_PATH)
+        jar.exclude(IMPRINT_HANDLED_ENTRIES_PATH)
         jar.dependsOn(manifest)
     }
 }
@@ -239,6 +241,7 @@ private fun Project.configureHostedJar(manifest: org.gradle.api.tasks.TaskProvid
             jar.exclude(IMPRINT_MANIFEST_PATH)
             jar.exclude("$IMPRINT_CONTRIBUTIONS_PATH/**")
             jar.exclude(IMPRINT_RUNTIME_ENTRYPOINTS_PATH)
+            jar.exclude(IMPRINT_HANDLED_ENTRIES_PATH)
             jar.from(manifest.flatMap(GenerateImprintManifestTask::outputFile)) { copy ->
                 copy.into(IMPRINT_MANIFEST_PATH.substringBeforeLast('/'))
                 copy.rename { IMPRINT_MANIFEST_PATH.substringAfterLast('/') }

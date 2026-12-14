@@ -263,6 +263,7 @@ private class TypewriterTypeProcessor(
     }
 
     override fun finish() {
+        handlerPlans.finish()
         output.finish()
     }
 

@@ -5,6 +5,8 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.HostedArtifactManifest
 import com.typewritermc.imprint.ImprintManifest
+import com.typewritermc.loader.EnabledPlugin
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.artifact.DeploymentArtifact
 import com.typewritermc.loader.artifactSpan
@@ -15,6 +17,7 @@ import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.loader.deployment.HostDeploymentProjection
 import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.ResolutionResult
+import com.typewritermc.loader.deployment.engineCoverage
 import com.typewritermc.loader.deployment.projectFor
 import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
@@ -26,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import skirout.service.v1.rollout.ActiveParticipant
 import skirout.service.v1.rollout.ApplyRolloutCommandRequest
@@ -136,6 +140,9 @@ data class RolloutTimings(
  * Commands to different members run concurrently and one member never waits for another's command. Pass failures are
  * recorded and the next pass starts over from fresh observations.
  *
+ * Each pass also reports into [coverage] which entry types the present members run in the target, so the Realm learns
+ * when no engine runs an entry type and what it needs.
+ *
  * The rollout orders membership, commands, deployment contents and the Realm's records, so it holds each of those parts.
  */
 @Suppress("LongParameterList")
@@ -149,6 +156,7 @@ class RealmRollout(
     private val timings: RolloutTimings = RolloutTimings(),
     private val telemetry: ServiceTelemetry? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val coverage: MutableStateFlow<EngineCoverage> = MutableStateFlow(EngineCoverage.UNKNOWN),
 ) {
     private var target: RealmTarget? = null
     private var commitOpen = false
@@ -180,6 +188,7 @@ class RealmRollout(
         val target = selection?.let { targetFor(it) }
         if (selection == null || target == null) return forgetAll()
         val eligible = admit(presences, selection, target)
+        cover(target, selection, eligible)
         val statuses = messenger.statuses(QueryParticipantStatusRequest(attempt = target.attempt), eligible, timings.request)
         members.forEach { (host, member) -> member.observe(statuses[host]?.takeIf { host in eligible }) }
         val settled =
@@ -228,6 +237,21 @@ class RealmRollout(
             }
         eligible.forEach { (host, basis) -> if (host !in members) members[host] = join(target, selection, host, basis) }
         return eligible.keys
+    }
+
+    /**
+     * Reports which entry types the present members run in [target]: the [eligible] hosts of [selection], each with the
+     * plugins it reports. A host the target leaves out runs none of it. Without the target's manifests the last coverage
+     * stands, since nothing newer is known.
+     */
+    private fun cover(
+        target: RealmTarget,
+        selection: RealmDeploymentSelection,
+        eligible: Set<ServiceId>,
+    ) {
+        val deployment = target.deployment ?: return
+        val manifests = deployment.manifests ?: return
+        coverage.value = deployment.snapshot.engineCoverage(selection, eligible, manifests)
     }
 
     /** Commits or reverts [candidate] when its members decide it, and reports whether it did. */
@@ -379,7 +403,8 @@ class RealmRollout(
                 ErrorSlug.of("artifact-rollout-host-unprojectable"),
                 IllegalStateException(
                     "Host ${host.value} has no projection of deployment ${target.generation.value} recorded for host API " +
-                        "${basis.hostApi.value} and roles ${basis.roles.sorted()}, and the deployment can no longer be projected " +
+                        "${basis.hostApi.value}, roles ${basis.roles.sorted()} and plugins ${basis.plugins.described()}, " +
+                        "and the deployment can no longer be projected " +
                         "because one of its artifacts is no longer accepted.",
                 ),
             )
@@ -539,6 +564,9 @@ class RealmRollout(
         }
     }
 }
+
+/** These plugins by name and version, in name order. */
+private fun Set<EnabledPlugin>.described(): List<String> = sortedBy(EnabledPlugin::name).map { "${it.name} ${it.version}" }
 
 /** How a target treats a present host with a selected role. */
 private enum class Admission {

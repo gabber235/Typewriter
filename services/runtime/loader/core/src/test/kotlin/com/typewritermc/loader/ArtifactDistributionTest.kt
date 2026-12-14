@@ -257,7 +257,7 @@ val ArtifactDistributionTest by testSuite {
                         version = extension.coordinate.version,
                         sourceParts =
                             listOf(
-                                CommonExtensionSourcePart,
+                                CommonExtensionSourcePart(),
                                 EngineExtensionSourcePart(
                                     name = "paper",
                                     requirement = ArtifactRequirement(primary.coordinate.id, VersionConstraint("^1")),

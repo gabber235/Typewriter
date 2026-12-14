@@ -3,7 +3,10 @@ package com.typewritermc.loader.rollout
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ImprintManifest
+import com.typewritermc.loader.EnabledPlugin
+import com.typewritermc.loader.HostPlugins
 import com.typewritermc.loader.LoaderService
+import com.typewritermc.loader.api.EngineCoverage
 import com.typewritermc.loader.api.HOST_API_VERSION
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
@@ -23,6 +26,7 @@ import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.RealmLoaderIntent
 import com.typewritermc.loader.deployment.ResolutionResult
 import com.typewritermc.loader.deployment.resolveDeployment
+import com.typewritermc.loader.runtime.HostedRuntimeLoader
 import com.typewritermc.loader.work.HostWork
 import com.typewritermc.loader.work.HostedConnection
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -40,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,7 +104,8 @@ fun interface ArtifactHostAssignmentSource {
  * Assignment and session replacement share a lifecycle mutex. Assignment changes rotate authorization; selected
  * transient registrar states retain a valid hosted session. Background jobs and assignment resources are released
  * through [stop]. While started, the host exports its [work] in flight as a metric; it drains that work for at most
- * its bound before it closes its runtimes, as each rollout does for the runtimes it replaces.
+ * its bound before it closes its runtimes, as each rollout does for the runtimes it replaces. Each presence answer
+ * reports the host's enabled [plugins], and a runtime that loads a part using one of them reaches that plugin's classes.
  *
  * The host is the loader's composition root: each collaborator backs one of the parts it coordinates.
  */
@@ -110,6 +116,7 @@ class ArtifactHost(
     private val service: LoaderService,
     private val assignments: ArtifactHostAssignmentSource,
     private val work: HostWork,
+    private val plugins: HostPlugins,
     scope: CoroutineScope,
 ) {
     private val scope = work.scope(scope, "host")
@@ -280,8 +287,12 @@ class ArtifactHost(
         /** How this assignment reaches its Realm's shared artifacts, counted in the work that reaches them. */
         private val sharedArtifacts = realmSharedArtifacts(assignment.realmId.value, realmHost, service::sharedArtifacts)
 
+        /** What the engines of this Realm run, as this host's rollout last found it; only a Realm host learns it. */
+        private val engineCoverage = MutableStateFlow(EngineCoverage.UNKNOWN)
+
         /** The host as each staged runtime sees it, each taking its own session from the current connection. */
-        private val runtimeHosts = SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention)
+        private val runtimeHosts =
+            SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention, engineCoverage.asStateFlow())
 
         // The host's own reads of shared artifacts, to stage, serve and maintain them, count as its own work.
         private val ownSharedArtifacts = sharedArtifacts(work.inFlight, runtimeHosts.connection)
@@ -295,6 +306,7 @@ class ArtifactHost(
                         runtimeHosts,
                         projections,
                         VerifiedArtifactCache(ownSharedArtifacts, localBlobs),
+                        HostedRuntimeLoader(plugins = plugins),
                         telemetry = telemetry,
                     ),
                     ParticipantListener { changed -> status = changed },
@@ -349,6 +361,7 @@ class ArtifactHost(
                                 serviceId = serviceId.value,
                                 hostApi = HOST_API_VERSION,
                                 assignedRoles = assignment.roles.map { it.toSkir() },
+                                plugins = plugins.enabled().map { it.toSkir() },
                             )
                         },
                         participant = participant,
@@ -373,6 +386,7 @@ class ArtifactHost(
                 projections,
                 state,
                 telemetry = telemetry,
+                coverage = engineCoverage,
             ).run()
         }
 
@@ -448,7 +462,7 @@ class ArtifactHost(
 internal fun RegistrarState.invalidatesHostedMessagingSession(): Boolean =
     this is RegistrarState.DegradedAfterReady || this is RegistrarState.Failed || this is RegistrarState.Stopped
 
-/** Derives artifact selection from unambiguous responding hosts without inferring absent assignments. */
+/** Derives artifact selection, with each host's enabled plugins, from unambiguous responding hosts without inferring absent assignments. */
 internal fun List<RealmHostPresence>.deploymentSelectionOrNull(): RealmDeploymentSelection? {
     val responsesByService = groupBy { ServiceId(it.serviceId) }
     if (responsesByService.values.any { it.size != 1 }) return null
@@ -459,6 +473,7 @@ internal fun List<RealmHostPresence>.deploymentSelectionOrNull(): RealmDeploymen
         realmService = realmHosts.single(),
         primaryEngineServices = bases.filterValues { RuntimePlacement.PRIMARY_ENGINE in it.roles }.keys.toCollection(linkedSetOf()),
         serviceApis = bases.mapValues { it.value.hostApi },
+        pluginsByService = bases.mapValues { it.value.plugins.sortedBy(EnabledPlugin::name) }.filterValues { it.isNotEmpty() },
     )
 }
 

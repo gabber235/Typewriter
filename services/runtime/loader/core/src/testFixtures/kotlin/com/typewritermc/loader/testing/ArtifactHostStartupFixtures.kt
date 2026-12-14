@@ -7,6 +7,7 @@ import com.typewritermc.imprint.IMPRINT_MANIFEST_PATH
 import com.typewritermc.imprint.ImprintManifest
 import com.typewritermc.imprint.ImprintManifestCodec
 import com.typewritermc.imprint.VersionConstraint
+import com.typewritermc.loader.HostPlugins
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkSource
@@ -101,6 +102,7 @@ suspend fun TestScope.withIdleHost(
                 StartupLoaderService(workDirectory.resolve("artifacts"), openTelemetry),
                 ArtifactHostAssignmentSource { emptyFlow() },
                 HostWork(work, drain),
+                HostPlugins.None,
                 backgroundScope,
             )
         host.start()

@@ -37,7 +37,13 @@ import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.isPlatform
 import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.imprint.EntryTypeId
+import com.typewritermc.imprint.HandledEntriesMetadata
+import com.typewritermc.imprint.HandledEntriesMetadataCodec
+import com.typewritermc.imprint.IMPRINT_HANDLED_ENTRIES_PATH
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.canonicalText
+import com.typewritermc.types.ksp.typeDefinitionIdentity
 import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
 
@@ -53,6 +59,9 @@ import com.typewritermc.codegen.TypewriterApi as Api
  *
  * A plan is named by its handler's whole receiver and the function, such as `TriggeredVaultEntry_greetHandler`, so
  * handlers named alike on different receivers each get their own plan; overloads on one receiver are rejected.
+ *
+ * The entries a handler gives behaviour, its triggered entry, its entry subscription and the entries of its candidates,
+ * are recorded for the source part in [IMPRINT_HANDLED_ENTRIES_PATH], so the manifest can tell which part runs an entry.
  */
 internal class HandlerPlanProcessor(
     private val output: GeneratedOutput,
@@ -63,6 +72,9 @@ internal class HandlerPlanProcessor(
 
     /** Each plan name with the handler it was generated for, so two handlers never share one plan. */
     private val plans = mutableMapOf<String, String>()
+
+    /** The canonical type id of every entry this source part's handlers give behaviour. */
+    private val handledEntries = sortedSetOf<String>()
 
     fun process(resolver: Resolver): List<KSAnnotated> {
         val deferred = mutableListOf<KSAnnotated>()
@@ -92,7 +104,40 @@ internal class HandlerPlanProcessor(
         val type = planType(PlanShape(plan, kind, eventType, params, site.subscription), function, receiver)
         if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
             engineParts.provideGenerated(plan, listOf(kind, Api.HandlerPlan, Api.EnginePart), function)
+            handledEntries += handledEntryIds(function, site)
         }
+    }
+
+    /** Writes the entries this source part's handlers give behaviour; a part without such handlers writes nothing. */
+    fun finish() {
+        if (handledEntries.isEmpty()) return
+        output.resource(
+            IMPRINT_HANDLED_ENTRIES_PATH,
+            HandledEntriesMetadataCodec.encode(HandledEntriesMetadata(handledEntries.map(::EntryTypeId))),
+        )
+    }
+
+    /**
+     * The canonical type ids of the entries [function] gives behaviour: the triggered entry of its receiver, its entry
+     * subscription, and each candidate's entry.
+     */
+    private fun handledEntryIds(
+        function: KSFunctionDeclaration,
+        site: HandlerSite,
+    ): List<String> {
+        val candidates =
+            function.parameters.mapNotNull { parameter ->
+                val type = parameter.type.resolve()
+                if (type.declaration.qualifiedName?.asString() != Api.Candidate.canonicalName) return@mapNotNull null
+                type.arguments
+                    .singleOrNull()
+                    ?.type
+                    ?.resolve()
+                    ?.boundClass()
+            }
+        val subscribed = (site.subscription as? Subscription.Entries)?.declaration
+        return (listOfNotNull(site.receiver.triggeredEntry(), subscribed) + candidates)
+            .mapNotNull { it.typeDefinitionIdentity()?.canonicalText }
     }
 
     /** What [function]'s declaration says of its plan: its receiver, phase and subscription; null, reported, when the plan cannot run it. */

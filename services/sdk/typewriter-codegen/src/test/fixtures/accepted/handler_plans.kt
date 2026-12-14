@@ -34,16 +34,23 @@ import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.imprint.ArtifactId
+import com.typewritermc.imprint.EntryTypeId
+import com.typewritermc.imprint.HandledEntriesMetadataCodec
+import com.typewritermc.imprint.IMPRINT_HANDLED_ENTRIES_PATH
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.canonicalText
+import com.typewritermc.types.declared
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
 import java.nio.file.Path
+import kotlin.io.path.readBytes
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
@@ -218,6 +225,13 @@ private fun <T> runSuspending(block: suspend () -> T) {
 }
 
 fun main(args: Array<String>) {
+    // The part records the entries its handlers give behaviour: the triggered and subscribed vault and the guards they read.
+    val handled = HandledEntriesMetadataCodec.decode(Path.of(args.single()).resolve(IMPRINT_HANDLED_ENTRIES_PATH).readBytes()).entries
+    val expected =
+        listOf("a0000000000000000000000000000932", "a0000000000000000000000000000933")
+            .map { EntryTypeId(TypeDefinitionId.declared(it).canonicalText) }
+    check(handled == expected.sortedBy(EntryTypeId::canonicalText)) { handled.toString() }
+
     val deployment =
         GeneratedProviderLoader().load(
             artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:handler-plans"), Path.of(args.single()))),

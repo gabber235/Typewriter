@@ -49,6 +49,18 @@ decided:
       Accepted: a session subject's book condition is asked about its protagonist; a missing book or failing condition
       applies to nobody; each game attempt's book applies only to its players, through an audience book.
     why: the user accepted the three record changes beyond 597, 2026-12-13
+  - id: sessions-record
+    what: >
+      Accepted: follow demand from a CouldRun graph query; a chain a session event starts runs where it was seen;
+      the earlier of two first sessions joins, the session id breaks a tie; follows report Opened and Closed; the
+      keeper's known map becomes byKey.
+    why: the user accepted the five record changes beyond 597, 2026-12-13
+  - id: runtime-jar-first
+    what: the runtime jar resolves before plugin loaders; plugins answer only classes and resources the jar lacks
+    why: the user picked it over 597's plugins first order, 2026-12-13
+  - id: e2e-step-limits
+    what: each e2e suite has its own CI step limit (panel web 55, game suites 40) until O4 brings them under 20 minutes
+    why: the user put e2e run time on the to do list with a 20 minute target, 2026-12-13
   - id: no-tick-holding
     what: 597's decisions about holding ticks, quiet and hung work do not carry over; the rest of its record does.
 
@@ -99,13 +111,22 @@ slices:
     what: presence rows, claim at join, the three session events, natskt watchEvents
     tests: [SessionEventsTest SESSIONEV-1 to 8, PresenceTest PRESENCE-1 to 5, EventEntriesTest leave chain, LeasesTest,
       NATS watch tests, SessionKeeperTest]
-    status: building
-    evidence: [commits 8134983ed4 and b9a8be45ba, services protocol backend panel components quality green]
+    status: done
+    evidence: [PR 606 merged as 7a241b164a, all 12 checks green on 629ea1e]
     taught: >
       No game check: every rule is proven at the engine and messaging layers. Follow demand comes from a CouldRun graph
       query instead of following every held player; a chain a session event starts runs where it was seen.
   - id: plugin-integrations
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
-    status: todo
+    tests: [SourcePartEligibilityTest, PluginBridgeTest, loader EngineCoverageTest, RealmRolloutTest admitted hosts,
+      PaperHostPluginsTest, realm EngineCoverageTest, ImprintPluginTest plugin declaration, ArtifactModelTest]
+    status: building
+    evidence: [PR 607, commits 35576aa3a5 to 645aacce2a, services quality protocol docs xtask green]
+    taught: >
+      No game check: the user asked for proof below the game, so the game bridge keeps its file. The review found
+      that a capability part got a false warning and that hosts outside the target hid missing plugins; both fixed.
+      Class order changed from 597: server API, then the runtime jar, then plugins only for what the jar lacks, so
+      a plugin's bundled library never replaces the engine's. Panel web e2e hit the 40 minute step limit while
+      passing; each suite now has its own limit and the plan gained O4 (every e2e suite under 20 minutes).
 
-next: open the slice 5 PR, ask the user to merge and to accept its record changes; then plugin integrations.
+next: PR 607 green, ask the user to merge; then step 4 ends (ask before closing 597) and step 5 plus O4 wait for the user's go.
