@@ -86,7 +86,8 @@ pub(crate) struct Component {
     pub(crate) package_id: String,
     /// Its library target, which names its artifact.
     pub(crate) target: String,
-    /// The release `.wasm` the shared components build writes.
+    /// Its release `.wasm`: where Cargo writes it, from [`components`]; the copy the finished
+    /// shared build keeps, from [`build_components`].
     pub(crate) artifact: PathBuf,
     /// Whether the runtime deploys it: it has a `deploy/` folder, the predicate the component
     /// catalog check uses.
@@ -197,16 +198,16 @@ pub(crate) const COMPONENT_TARGET: &str = "wasm32-wasip2";
 pub(crate) const COMPONENT_PROFILE: &str = "release";
 
 /// Builds the release `.wasm` of every backend component in one shared build, running `jobs`
-/// jobs at once when given, and returns them with whether the build was reused. The stack,
-/// `cargo xtask deploy` and the components check all build here, so one stamp covers each artifact
-/// and none undoes another's (the job count is no input). Diagnostics go to `log`, or to the
-/// terminal. The caller holds the heavy lock.
+/// jobs at once when given, and returns them, each with the artifact the finished build keeps, and
+/// whether the build was reused. The stack, `cargo xtask deploy` and the components check all
+/// build here, so one stamp covers each artifact and none undoes another's (the job count is no
+/// input). Diagnostics go to `log`, or to the terminal. The caller holds the heavy lock.
 pub(crate) fn build_components(
     ctx: &Context,
     jobs: Option<NonZeroUsize>,
     log: Option<&File>,
 ) -> Result<(Vec<Component>, Outcome)> {
-    let components = components(ctx)?;
+    let mut components = components(ctx)?;
     let mut packages: Vec<&str> = components
         .iter()
         .map(|component| component.package.as_str())
@@ -225,6 +226,9 @@ pub(crate) fn build_components(
             .collect()
     })?;
     let outcome = build.run(ctx, &Environment::process(), log)?;
+    for component in &mut components {
+        component.artifact = build.finished(ctx, &component.artifact)?;
+    }
     Ok((components, outcome))
 }
 

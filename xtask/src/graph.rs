@@ -553,14 +553,15 @@ impl E2eSuite {
 }
 
 /// The caches a panel runner keeps: its stack generates every source, frame vectors included,
-/// restores the services check's Gradle outputs for the SDK fixtures and the Realm host, and
-/// builds its Rust through the compiler cache.
+/// restores the services check's Gradle outputs for the SDK fixtures and the Realm host, builds its
+/// Rust through the compiler cache, and keeps its finished Cargo builds, which a game runner shares.
 const PANEL_CACHES: &[&str] = &[
     "gradle",
     "flutter",
     "frame-vectors",
     "gradle-outputs",
     "sccache",
+    "cargo-builds",
 ];
 
 /// The caches a playtest runner keeps: Gradle's outputs (the patched Paper among them) and the
@@ -568,9 +569,15 @@ const PANEL_CACHES: &[&str] = &[
 /// vectors, and starts no stack, so it compiles no Rust but the harness.
 const PLAYTEST_CACHES: &[&str] = &["gradle", "gradle-outputs", "game"];
 
-/// The caches a game runner keeps: a playtest runner's, and the compiler cache its stack's Rust
-/// builds through.
-const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "game", "sccache"];
+/// The caches a game runner keeps: a playtest runner's, the compiler cache its stack's Rust builds
+/// through, and the finished Cargo builds it shares with a panel runner.
+const GAME_CACHES: &[&str] = &[
+    "gradle",
+    "gradle-outputs",
+    "game",
+    "sccache",
+    "cargo-builds",
+];
 
 /// The end to end suites a ready pull request runs, in the order the plan lists them. The desktop
 /// panel suite proves the web suite's scenarios over another transport, so only the
@@ -995,9 +1002,9 @@ mod tests {
                 "timeout": timeout,
             })
         };
-        let panel = "gradle flutter frame-vectors gradle-outputs sccache";
-        // The suites that start the stack build its Rust through the compiler cache; the
-        // framework's own suite compiles none.
+        let panel = "gradle flutter frame-vectors gradle-outputs sccache cargo-builds";
+        // The suites that start the stack build its Rust through the compiler cache and keep
+        // its finished builds; the framework's own suite compiles none.
         assert_eq!(
             suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
             serde_json::json!([
@@ -1021,7 +1028,7 @@ mod tests {
                     "game",
                     "game",
                     "1/1",
-                    "gradle gradle-outputs game sccache",
+                    "gradle gradle-outputs game sccache cargo-builds",
                     None,
                     40
                 ),

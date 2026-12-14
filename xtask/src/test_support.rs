@@ -124,6 +124,34 @@ impl TempRoot {
         ]);
         checkout
     }
+
+    /// Checks the root's last commit out again at the same path, as each CI run starts from a new
+    /// checkout: every file is written anew and everything else is gone, but the root relative
+    /// folder `kept`, as CI's cache restores it, when the root holds it.
+    pub fn check_out_again_keeping(&self, kept: &str) {
+        let aside = tempfile::tempdir().unwrap();
+        let held = self.path(kept);
+        if held.exists() {
+            fs::rename(&held, aside.path().join("kept")).unwrap();
+        }
+        let url = format!("file://{}", self.path("").display());
+        let clone = aside.path().join("clone");
+        self.git(&["clone", "--quiet", &url, &clone.display().to_string()]);
+        for entry in fs::read_dir(self.path("")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                fs::remove_dir_all(path).unwrap();
+            } else {
+                fs::remove_file(path).unwrap();
+            }
+        }
+        let url = format!("file://{}", clone.display());
+        self.git(&["clone", "--quiet", &url, "."]);
+        if aside.path().join("kept").exists() {
+            fs::create_dir_all(held.parent().unwrap()).unwrap();
+            fs::rename(aside.path().join("kept"), held).unwrap();
+        }
+    }
 }
 
 /// A complete clients.json, with values of its own, for tests to change one fact of.

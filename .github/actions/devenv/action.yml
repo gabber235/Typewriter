@@ -17,8 +17,9 @@ inputs:
       wrapper), `gradle-outputs` (Gradle's build cache, which it turns on for this job),
       `flutter` (the pub cache), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
       frame vector writer), `game` (what the game suite downloads: Loom's Minecraft files and
-      the Paper download) and `sccache` (the Rust compiler cache, for the jobs that compile the
-      backend).
+      the Paper download), `sccache` (the Rust compiler cache, for the jobs that compile the
+      backend) and `cargo-builds` (xtask's finished Cargo builds, such as the stack binary and the
+      backend components, for the jobs whose stacks build them).
     default: ""
   profile:
     description: >-
@@ -247,6 +248,34 @@ runs:
           cat "$log"
           echo "RUSTC_WRAPPER=$sccache" >> "$GITHUB_ENV"
         fi
+
+    # xtask's finished Cargo builds (.xtask/builds, xtask/src/cargo_build.rs): each build's
+    # artifacts and the stamp that names what they were built from, not Cargo's target, which takes
+    # several GB per workspace. sccache cannot serve what links (the stack binary, the wasm
+    # components), so without these a run whose backend did not change still spends minutes on
+    # both. xtask's stamp decides whether each build still fits, and builds again when not, so a
+    # run restores the newest entry it can read, whatever its inputs. Each entry is named by the
+    # stamps it holds, so identical builds share one and a run that built nothing saves none
+    # (devenv-save). The jobs of one shell profile share their entries. Only the end to end jobs
+    # keep these, and they never run on a push, so no base branch holds an entry yet: a pull
+    # request's later runs reuse what its first one built. The job's last step saves them.
+    - id: cargo-builds-cache
+      if: contains(inputs.caches, 'cargo-builds')
+      uses: actions/cache/restore@v4
+      with:
+        path: .xtask/builds
+        key: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
+        restore-keys: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
+    - if: contains(inputs.caches, 'cargo-builds')
+      shell: bash
+      env:
+        PREFIX: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
+        RESTORED: ${{ steps.cargo-builds-cache.outputs.cache-matched-key }}
+      run: |
+        {
+          echo "DEVENV_CARGO_BUILDS_PREFIX=$PREFIX"
+          echo "DEVENV_CARGO_BUILDS_RESTORED=$RESTORED"
+        } >> "$GITHUB_ENV"
 
     # The Gradle caches are only restored here; the job's last step saves them through the
     # devenv-save action with `if: always()`. A save in actions/cache's post step happens only

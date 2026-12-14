@@ -1,9 +1,16 @@
 //! Cargo builds reused while their declared inputs are unchanged. Cargo itself judges local
 //! crates by file times, so a fresh checkout recompiles every one of them even when a cached target
-//! holds what they would produce. Cargo's own content based check (`-Z checksum-freshness`) is
-//! refused on the stable toolchain the repository pins (1.100), so this module decides instead.
-//! Once checksum freshness is stable, delete the declared trees and their checks: keep only the
-//! cached target and the removal of each artifact before Cargo runs, and let Cargo decide.
+//! holds what they would produce, and it decides only with its whole target at hand: several GB per
+//! workspace, more than CI can keep between runs. So this module decides from the finished build
+//! alone. Cargo's own content based check (`-Z checksum-freshness`), refused on the stable
+//! toolchain the repository pins (1.100), would answer the first but not the second.
+//!
+//! A finished build is its artifacts and its stamp, kept apart from Cargo's target in
+//! [`FINISHED_BUILDS`]: the artifacts of the build `name` in `name/`, at the paths Cargo writes them
+//! to below its target, and the stamp `name.stamp` beside them. Callers run the kept copies, so
+//! that folder alone is every build: CI keeps it between runs, and a fresh checkout at the same
+//! path whose inputs match reuses each build without a target. A build that runs again removes its
+//! folder first, so what is kept is only what it produced last.
 //!
 //! A build declares the files and folders it reads, its trees: its workspace's manifest and lock
 //! file, the folder of every repository package reachable from the packages its [`Invocation`]
@@ -15,7 +22,7 @@
 //! inputs = ["../capabilities.toml"]
 //! ```
 //!
-//! A stamp beside the artifacts records:
+//! The stamp records:
 //!
 //! - the invocation (workspace, packages, profile, target) but its job count, which changes no
 //!   output;
@@ -30,13 +37,14 @@
 //!   ignored, so a new module counts before it is added; the listing generators use too) and of
 //!   the generated protocol sources inside them, each taken before Cargo starts, so an edit while it
 //!   runs builds again next time;
-//! - the sha256 of each artifact and of each variable outside `CARGO*` and `RUST*` a build script
-//!   watches (`rerun-if-env-changed`), taken after it ran.
+//! - the sha256 of each kept artifact and of each variable outside `CARGO*` and `RUST*` a build
+//!   script watches (`rerun-if-env-changed`), taken after it ran.
 //!
-//! While all of them match, Cargo does not run at all. Files outside the repository are not
-//! listed: the toolchain's sources change with `rustc -vV`, and a dependency from a registry or Git
-//! with `Cargo.lock`. A package with no source outside the repository (a local `[patch]`) fails the
-//! build, as neither would notice an edit to it.
+//! While all of them match, Cargo does not run at all. None of them is a file time or a variable
+//! of one CI run (its token, its id, the compiler cache's mode), so a later run reuses the build.
+//! Files outside the repository are not listed: the toolchain's sources change with `rustc -vV`,
+//! and a dependency from a registry or Git with `Cargo.lock`. A package with no source outside the
+//! repository (a local `[patch]`) fails the build, as neither would notice an edit to it.
 //!
 //! So that no input goes unseen, a build that read a repository file its stamp does not hash
 //! fails, naming it. The dependency file Cargo writes beside each artifact names what the crates
@@ -72,6 +80,11 @@ use serde::Deserialize;
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
 use crate::{CommandExt as _, Context, generate};
+
+/// The root relative folder that holds every finished build: the artifacts of the build `name` in
+/// `name/`, at the paths they have below Cargo's target directory, and its stamp `name.stamp`
+/// beside them. CI keeps this folder between runs (`cargo-builds` in .github/actions/devenv).
+pub const FINISHED_BUILDS: &str = ".xtask/builds";
 
 /// What one Cargo build compiles and how: `cargo build --locked` of `packages` in the workspace of
 /// `manifest`, run from the repository root.
@@ -152,14 +165,15 @@ impl Invocation {
 
 /// One Cargo build, the files and folders it reads and what it produces.
 pub struct CargoBuild<'a> {
-    /// Names the stamp, which lies beside the first artifact as `<name>.xtask-stamp`.
+    /// Names the finished build's folder and stamp in [`FINISHED_BUILDS`].
     pub name: &'a str,
     /// What Cargo compiles and how.
     pub invocation: Invocation,
     /// The root relative folders and files that are the build's inputs (`.` for the whole
     /// repository).
     pub trees: Vec<String>,
-    /// The absolute paths of what the build produces.
+    /// The absolute paths Cargo writes what the build produces to, below `target`; the finished
+    /// build keeps a copy of each ([`Self::finished`]), which is what its callers run.
     pub artifacts: Vec<PathBuf>,
     /// The Cargo target directory the build writes to, as `cargo metadata` names it; what a build
     /// script generates there is output, never input.
@@ -469,18 +483,26 @@ impl CargoBuild<'_> {
         env: &Environment,
     ) -> Result<Outcome> {
         let digest = self.digest(ctx, env)?;
-        let stamp = self.stamp()?;
+        let stamp = self.stamp(ctx);
+        let finished = self
+            .artifacts
+            .iter()
+            .map(|artifact| self.finished_entry(artifact))
+            .collect::<Result<Vec<_>>>()?;
+        if finished.is_empty() {
+            bail!("the build {} names no artifact", self.name);
+        }
         let files = self.files(ctx)?;
         let mut inputs: Vec<Entry> = files.iter().cloned().map(Entry::File).collect();
         inputs.extend(configs(ctx, env).into_iter().map(Entry::File));
         inputs.sort();
         inputs.dedup();
         if let Some(recorded) = stamp.entries(&ctx.root, &digest, env)
-            && self
-                .artifact_entries()
+            && finished
                 .iter()
-                .chain(&inputs)
-                .all(|entry| recorded.contains(entry))
+                .map(|file| Entry::File(file.clone()))
+                .chain(inputs.iter().cloned())
+                .all(|entry| recorded.contains(&entry))
         {
             return Ok(Outcome::Reused);
         }
@@ -491,8 +513,15 @@ impl CargoBuild<'_> {
             .map(|input| input.sum(&ctx.root, env))
             .collect::<Result<Vec<_>>>()?;
         // A build that fails leaves nothing to reuse, and an artifact Cargo does not write again
-        // (a renamed or dropped target) is not taken for one.
+        // (a renamed or dropped target) is not taken for one, nor kept.
         stamp.clear()?;
+        let folder = self.folder(ctx);
+        match fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error).with_context(|| format!("cannot remove {}", folder.display()));
+            }
+            _ => {}
+        }
         for artifact in &self.artifacts {
             for file in [artifact.clone(), artifact.with_extension("d")] {
                 match fs::remove_file(&file) {
@@ -518,12 +547,21 @@ impl CargoBuild<'_> {
                 missing.join(", ")
             );
         }
+        let watched = self.check(ctx, &messages, &files)?;
+        // Copies, not links: Cargo rewrites its target whenever it runs, through xtask or not, and
+        // a kept artifact changes only with its stamp.
+        for (artifact, kept) in self.artifacts.iter().zip(&finished) {
+            let kept = ctx.root.join(kept);
+            if let Some(dir) = kept.parent() {
+                fs::create_dir_all(dir)
+                    .with_context(|| format!("cannot create {}", dir.display()))?;
+            }
+            fs::copy(artifact, &kept).with_context(|| {
+                format!("cannot keep {} as {}", artifact.display(), kept.display())
+            })?;
+        }
         // What it produced, and the variables its scripts watch, which no run changes.
-        for entry in self
-            .artifact_entries()
-            .into_iter()
-            .chain(self.check(ctx, &messages, &files)?)
-        {
+        for entry in finished.into_iter().map(Entry::File).chain(watched) {
             sums.push(entry.sum(&ctx.root, env)?);
         }
         stamp
@@ -532,20 +570,40 @@ impl CargoBuild<'_> {
         Ok(Outcome::Compiled)
     }
 
-    fn artifact_entries(&self) -> Vec<Entry> {
-        self.artifacts
-            .iter()
-            .map(|artifact| Entry::File(artifact.display().to_string()))
-            .collect()
+    /// Where the finished build keeps `artifact`, one Cargo writes below its target directory: at
+    /// the same path below the build's folder in [`FINISHED_BUILDS`].
+    pub fn finished(&self, ctx: &Context, artifact: &Path) -> Result<PathBuf> {
+        Ok(ctx.root.join(self.finished_entry(artifact)?))
     }
 
-    fn stamp(&self) -> Result<Stamp> {
-        let first = self
-            .artifacts
-            .first()
-            .with_context(|| format!("the build {} names no artifact", self.name))?;
-        let dir = first.parent().unwrap_or(Path::new("."));
-        Ok(Stamp::at(dir.join(format!("{}.xtask-stamp", self.name))))
+    /// [`Self::finished`], root relative, as the stamp names it.
+    fn finished_entry(&self, artifact: &Path) -> Result<String> {
+        let below = artifact.strip_prefix(&self.target).with_context(|| {
+            format!(
+                "the build {} names the artifact {}, outside its target directory {}",
+                self.name,
+                artifact.display(),
+                self.target.display()
+            )
+        })?;
+        Ok(format!(
+            "{FINISHED_BUILDS}/{}/{}",
+            self.name,
+            below.display()
+        ))
+    }
+
+    /// The folder that holds the finished build's artifacts.
+    fn folder(&self, ctx: &Context) -> PathBuf {
+        ctx.root.join(FINISHED_BUILDS).join(self.name)
+    }
+
+    fn stamp(&self, ctx: &Context) -> Stamp {
+        Stamp::at(
+            ctx.root
+                .join(FINISHED_BUILDS)
+                .join(format!("{}.stamp", self.name)),
+        )
     }
 
     /// The root relative files of the trees: every one Git lists there, tracked or untracked but
@@ -884,7 +942,36 @@ mod tests {
         assert_eq!(cargo.run(&build), Outcome::Compiled);
         assert_eq!(cargo.run(&build), Outcome::Reused);
         assert_eq!(cargo.runs(), 1);
-        assert_eq!(fs::read_to_string(cargo.artifact()).unwrap(), "one");
+        let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
+        assert_eq!(fs::read_to_string(finished).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_finished_build_ci_kept_is_reused_by_the_next_runs_fresh_checkout() {
+        // CI keeps only the finished builds between runs. The next run checks the same commit out
+        // at the same path, with new file times and no Cargo target, and with variables of its own.
+        let root = cargo_workspace();
+        let cargo = FakeCargo { ctx: &root.ctx };
+        let build = cargo.build(TREES);
+        let ci_run = |id: &str, cache: &str| {
+            NONE.with("RUSTC_WRAPPER", "/nix/store/sccache/bin/sccache")
+                .with("CARGO_INCREMENTAL", "0")
+                .with("GITHUB_RUN_ID", id)
+                .with("ACTIONS_RUNTIME_TOKEN", &format!("token of run {id}"))
+                .with("SCCACHE_GHA_RW_MODE", cache)
+        };
+        let run = |env: &Environment| {
+            build
+                .run_with(&root.ctx, &mut cargo.command("one", READS), env)
+                .unwrap()
+        };
+        assert_eq!(run(&ci_run("1", "READ_WRITE")), Outcome::Compiled);
+
+        root.check_out_again_keeping(FINISHED_BUILDS);
+        assert!(!root.path("target").exists());
+        assert_eq!(run(&ci_run("2", "READ_ONLY")), Outcome::Reused);
+        let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
+        assert_eq!(fs::read_to_string(finished).unwrap(), "one");
     }
 
     #[test]
@@ -1249,17 +1336,43 @@ mod tests {
     }
 
     #[test]
-    fn an_artifact_changed_or_removed_since_its_build_builds_again() {
+    fn a_finished_artifact_changed_or_removed_since_its_build_builds_again() {
         let root = cargo_workspace();
         let cargo = FakeCargo { ctx: &root.ctx };
         let build = cargo.build(TREES);
         cargo.run(&build);
+        let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
 
-        fs::write(cargo.artifact(), "built by hand").unwrap();
+        fs::write(&finished, "built by hand").unwrap();
         assert_eq!(cargo.run(&build), Outcome::Compiled);
-        fs::remove_file(cargo.artifact()).unwrap();
+        fs::remove_file(&finished).unwrap();
         assert_eq!(cargo.run(&build), Outcome::Compiled);
-        assert_eq!(fs::read_to_string(cargo.artifact()).unwrap(), "one");
+        assert_eq!(fs::read_to_string(&finished).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_build_that_runs_again_keeps_only_what_it_produces_now() {
+        // So CI never carries a dropped component's artifact from run to run.
+        let root = cargo_workspace();
+        let cargo = FakeCargo { ctx: &root.ctx };
+        let dropped = root.path("target/dropped.wasm");
+        let before = CargoBuild {
+            artifacts: vec![dropped.clone()],
+            ..cargo.build(TREES)
+        };
+        let mut command = cargo.command("one", READS);
+        command
+            .env("ARTIFACT", &dropped)
+            .env("DEP_INFO", root.path("target/dropped.d"));
+        before.run_with(&root.ctx, &mut command, &NONE).unwrap();
+        let kept = before.finished(&root.ctx, &dropped).unwrap();
+        assert!(kept.is_file());
+
+        let after = cargo.build(TREES);
+        assert_eq!(cargo.run(&after), Outcome::Compiled);
+        assert!(!kept.exists());
+        let finished = after.finished(&root.ctx, &cargo.artifact()).unwrap();
+        assert_eq!(fs::read_to_string(finished).unwrap(), "one");
     }
 
     #[test]

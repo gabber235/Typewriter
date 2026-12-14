@@ -1,10 +1,10 @@
 name: devenv-save
 description: >-
-  Saves the Gradle caches the devenv action restored, as a job's last step with `if: always()`,
-  so a job that failed or timed out still keeps the dependencies and build cache
-  entries it downloaded and built. Runs only where the devenv action allowed saving, and skips a
-  cache whose restore already matched its key exactly. Prints the Rust compiler cache's
-  statistics in the jobs that use it.
+  Saves the Gradle caches and xtask's finished Cargo builds the devenv action restored, as a job's
+  last step with `if: always()`, so a job that failed or timed out still keeps the dependencies,
+  build cache entries and builds it downloaded and built. Runs only where the devenv action allowed
+  saving, and skips a cache whose restore already matched what it would save. Prints the Rust
+  compiler cache's statistics in the jobs that use it.
 
 runs:
   using: composite
@@ -25,6 +25,32 @@ runs:
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
+    # xtask's finished Cargo builds, named by the stamps the job leaves: the same builds make the
+    # same name, which the cache refuses to save twice. When that is the entry the job restored,
+    # it built nothing and saves nothing. A stamp is written only once its build succeeded and
+    # vouches for each artifact's contents, so what a failed job leaves is safe to keep.
+    - id: cargo-builds
+      if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_CARGO_BUILDS_PREFIX != ''
+      shell: bash
+      run: |
+        shopt -s nullglob
+        stamps=(.xtask/builds/*.stamp)
+        if (( ${#stamps[@]} == 0 )); then
+          echo "No finished Cargo build to keep"
+          exit 0
+        fi
+        key="$DEVENV_CARGO_BUILDS_PREFIX$(sha256sum "${stamps[@]}" | sha256sum | cut -c 1-32)"
+        du -sh .xtask/builds
+        if [[ $key == "$DEVENV_CARGO_BUILDS_RESTORED" ]]; then
+          echo "The finished Cargo builds are the ones restored ($key); nothing to save"
+          exit 0
+        fi
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    - if: steps.cargo-builds.outputs.key != ''
+      uses: actions/cache/save@v4
+      with:
+        path: .xtask/builds
+        key: ${{ steps.cargo-builds.outputs.key }}
     # sccache saves each compiled crate as it goes, so there is nothing to save here; its
     # statistics show in the log how many compiles the cache served, missed and could not cache.
     - if: env.RUSTC_WRAPPER != ''
