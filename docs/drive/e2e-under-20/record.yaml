@@ -34,6 +34,9 @@ decided:
   - id: sccache
     what: "A. sccache": a compiler cache in GitHub's cache, so Rust jobs reuse compiled crates instead of building from zero
     why: the user picked it over building once and sharing, or caching the target folder, 2026-12-14
+  - id: steps-1-and-3
+    what: generate while building, and one linker setup for both shells; split the tests only if still needed
+    why: the user picked it after splitting alone was shown to reach only about 29 min, 2026-12-14
 
 slices:
   - id: rust-compiler-cache
@@ -48,12 +51,20 @@ slices:
   - id: panel-generate-trim
     what: generate only what the panel web suite reads
     tests: [the_panel_app_generates_only_what_the_app_and_its_drives_compile_against]
-    status: building
+    status: done
+    evidence: [PR 611 merged as 7f8f7ecbec; panel web generate 6.2 to 4.0 min]
     taught: >
       The panel e2e ran every generator (6.2 min warm). The app and its drives need protocol, sdk-fixtures, panel and
-      panel/testkit; creation-fixtures (40 s), widgetbook (57 s) and frame-vectors (42 s) feed other suites.
+      panel/testkit; creation-fixtures (40 s), widgetbook (57 s) and frame-vectors (42 s) feed other suites. The job
+      still took 34 min: a pull request's first run reused 77% of Rust crates (9.8 min) against 100% on a rerun.
+  - id: generate-while-building
+    what: start the stack's builds while the panel generators run, instead of after them
+    status: building
+  - id: one-linker-setup
+    what: one linker environment for both shells, so procedural macro libraries hash the same and first runs are warm
+    status: building
   - id: panel-web-shards
-    what: split the panel web cases over two parallel jobs
+    what: split the panel web cases over two parallel jobs, only if panel web is still over 20 minutes
     status: todo
 
-next: open the generate trim PR and measure it; then split the panel web cases over two jobs.
+next: two slices building in parallel (generate while building, one linker setup); open both PRs and measure.
