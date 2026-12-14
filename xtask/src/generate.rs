@@ -10,10 +10,10 @@
 use std::fs::File;
 use std::time::Instant;
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
-use crate::lock::HeavyLock;
+use crate::lock::{self, HeavyLock};
 use crate::{CommandExt, Context};
 
 pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, \
@@ -235,15 +235,8 @@ pub fn generate(ctx: &Context, log: Option<&File>) -> Result<()> {
 /// creation fixtures, the widgetbook and the frame vectors feed other suites only.
 pub const PANEL_APP: [&str; 1] = ["panel/testkit"];
 
-/// Brings [`PANEL_APP`]'s generated sources up to date, taking the heavy lock as [`generate`]
-/// does.
-pub fn panel_app(ctx: &Context) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(&PANEL_APP)?, Lock::BeforeFirstRun)
-}
-
 /// Brings only the protocol's generated sources up to date: the Skir types the services and the
-/// backend compile against, all the game suite and a stack's builds need. Takes the heavy lock as
-/// [`generate`] does.
+/// backend compile against, all the game suite needs. Takes the heavy lock as [`generate`] does.
 pub fn protocol(ctx: &Context) -> Result<()> {
     bring_up_to_date(ctx, None, &selection(&["protocol"])?, Lock::BeforeFirstRun)
 }
@@ -255,7 +248,8 @@ pub fn protocol_files(ctx: &Context) -> Result<Vec<String>> {
 }
 
 /// The generators `names` and those they build on, with output in `log`, or on the terminal, for
-/// a caller that already holds the heavy lock: the graph's heavy step, a Cargo build.
+/// a caller that already holds the heavy lock: the graph's heavy step, a Cargo build, a stack's
+/// builds.
 pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
     bring_up_to_date(ctx, log, &selection(names)?, Lock::Held)
 }
@@ -317,9 +311,15 @@ fn bring_up_to_date(
         if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
             held = Some(HeavyLock::acquire("generate")?);
         }
+        // Its Gradle run takes turns with a stack's Gradle build beside it; the turn is taken
+        // before the clock starts, so the time is the generator's own.
+        let gradle = matches!(generator.tool, Tool::SdkFixtures).then(lock::services_gradle_turn);
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
-        generator.run(ctx, log)?;
+        generator
+            .run(ctx, log)
+            .with_context(|| format!("cannot generate {}", generator.name))?;
+        drop(gradle);
         say(
             log,
             &format!(
@@ -519,7 +519,70 @@ fn say(log: Option<&File>, line: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    use crate::test_support::TempRoot;
+    use std::path::PathBuf;
+
+    use crate::stack::spec::{Build, Generation, GradleBuild, How};
+    use crate::test_support::{TempRoot, fake_gradlew_written_apart, refusal, stack_context};
+
+    /// The SDK fixtures generator, building on no other.
+    const SDK_FIXTURES: Generator = Generator {
+        name: "sdk-fixtures",
+        needs: &[],
+        inputs: &["services/sdk"],
+        outputs: &[],
+        files: &[],
+        tool: Tool::SdkFixtures,
+    };
+
+    #[test]
+    fn a_generators_gradle_run_and_the_stacks_gradle_build_take_turns() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        // Fails when another Gradle run is inside it.
+        fake_gradlew_written_apart(
+            &root,
+            "mkdir ../gradle-running 2>/dev/null || { echo 'two Gradle runs at once' >&2; exit 3; }\n\
+             sleep 1\n\
+             rmdir ../gradle-running\n\
+             touch ../loader\n",
+        );
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        static REALM_HOST: Build<PathBuf> = Build {
+            name: "realm host",
+            how: How::Gradle(|ctx| GradleBuild {
+                tasks: vec![":loader:installDist".to_owned()],
+                properties: Vec::new(),
+                artifacts: ctx.root.join("loader"),
+            }),
+        };
+        let generation = Generation {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| bring_up_to_date(&root.ctx, None, &[&SDK_FIXTURES], Lock::Held)),
+        };
+        stack_context(&root)
+            .build(&[&REALM_HOST], generation)
+            .unwrap();
+        assert!(is_up_to_date_over(&root.ctx, &[&SDK_FIXTURES]).unwrap());
+    }
+
+    #[test]
+    fn a_failed_generator_is_named() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        // No services/gradlew to run.
+        assert_eq!(
+            refusal(bring_up_to_date(
+                &root.ctx,
+                None,
+                &[&SDK_FIXTURES],
+                Lock::Held
+            )),
+            "cannot generate sdk-fixtures"
+        );
+    }
 
     #[test]
     fn the_panel_app_generates_only_what_the_app_and_its_drives_compile_against() {

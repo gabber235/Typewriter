@@ -256,8 +256,6 @@ fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Resul
 /// Brings `T` up, then runs the selected cases of its drives on `device` and reports them.
 fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result<()> {
     let target = T::prepare(ctx)?;
-    // The panel compiles against the generated Skir and build_runner sources.
-    generate::panel_app(ctx)?;
     let name = format!("{}{}", T::PREFIX, device.name());
     let shown = Path::new(evidence::RESULTS).join(&name);
     let evidence = ctx.root.join(&shown);
@@ -285,29 +283,31 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
     };
     let budget = args.suite.budget() * args.repeat.get();
     let keep = ctx.root.join(STACK_EVIDENCE).join(&name);
-    let (mut run, stack) =
-        stack::run_keeping_evidence(ctx, &target.spec(), budget, &keep, |stack| {
-            let _lock = lock()?;
-            results::attempts(args.policy(), &args.only, &quarantine, |n, ids| {
-                attempt::<T>(&evidence, n, ids, |drive, out, ids| {
-                    let recorded = (drive.launch)(&launch, ids)?
-                        .in_dir("panel")
-                        .env("EVIDENCE_DIR", out.display().to_string())
-                        .log_to(out.join(failures::DRIVE_LOG))
-                        .companions_log_to(out.join(BROWSER_LOG))
-                        .reporting_as(device.runner());
-                    // Without a results file the drive never ran (the build or the launch
-                    // failed), and recording fails.
-                    evidence::record_with(ctx, out, recorded, &mut *stack)
-                })
+    // The panel compiles against the generated Skir and build_runner sources, which the stack
+    // generates while it builds.
+    let spec = target.spec().generating(&generate::PANEL_APP);
+    let (mut run, stack) = stack::run_keeping_evidence(ctx, &spec, budget, &keep, |stack| {
+        let _lock = lock()?;
+        results::attempts(args.policy(), &args.only, &quarantine, |n, ids| {
+            attempt::<T>(&evidence, n, ids, |drive, out, ids| {
+                let recorded = (drive.launch)(&launch, ids)?
+                    .in_dir("panel")
+                    .env("EVIDENCE_DIR", out.display().to_string())
+                    .log_to(out.join(failures::DRIVE_LOG))
+                    .companions_log_to(out.join(BROWSER_LOG))
+                    .reporting_as(device.runner());
+                // Without a results file the drive never ran (the build or the launch
+                // failed), and recording fails.
+                evidence::record_with(ctx, out, recorded, &mut *stack)
             })
         })
-        .inspect_err(|_| {
-            target.report_stack_failure(ctx);
-            if let Err(error) = keep_stopped_run(&evidence, &commit) {
-                eprintln!("xtask: the stopped run left no evidence: {error:#}");
-            }
-        })?;
+    })
+    .inspect_err(|_| {
+        target.report_stack_failure(ctx);
+        if let Err(error) = keep_stopped_run(&evidence, &commit) {
+            eprintln!("xtask: the stopped run left no evidence: {error:#}");
+        }
+    })?;
     failures::collect(&evidence, &mut run, &stack)?;
     let run = TestRun { commit, ..run };
     let file = evidence.join("test_run.json");
