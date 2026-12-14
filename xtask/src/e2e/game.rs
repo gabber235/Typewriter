@@ -517,6 +517,23 @@ mod tests {
     }
 
     #[test]
+    fn a_game_run_whose_cases_pass_and_gradle_succeeded_passes() {
+        let passing = game_run(
+            AttemptPolicy::RerunFailures(4),
+            &[("PROBE-1", &[Outcome::Passed])],
+        );
+        let judged = judge(
+            &passing,
+            exited(0),
+            &[],
+            &Quarantine::default(),
+            Path::new("results/game"),
+            &mut Vec::new(),
+        );
+        assert!(judged.is_ok(), "{judged:?}");
+    }
+
+    #[test]
     fn a_game_run_whose_cases_pass_while_gradle_failed_fails() {
         let passing = game_run(
             AttemptPolicy::RerunFailures(4),
