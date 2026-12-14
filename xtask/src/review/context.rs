@@ -1,5 +1,5 @@
 //! A change and both snapshots of its source: the entities it added, removed and modified, which
-//! the gating detectors and the investigation tools read.
+//! the investigation tools read.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -11,7 +11,7 @@ use super::change::{Change, Status};
 use super::index::{Entity, EntityKind, Language, Snapshot};
 use crate::Context;
 
-/// The change, its head snapshot and the entities it changed, which every detector reads.
+/// The change, its head snapshot and the entities it changed, which every investigation reads.
 pub struct ChangeContext {
     pub change: Change,
     pub head: Snapshot,
@@ -73,24 +73,6 @@ pub struct EntityChange {
     pub changed_lines: usize,
     #[serde(skip)]
     pub head: Option<usize>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Severity {
-    Gate,
-    Flag,
-}
-
-/// A detector hit on a changed line, with the hint that says what to do about it.
-#[derive(Serialize)]
-pub struct Finding {
-    pub detector: &'static str,
-    pub file: PathBuf,
-    pub line: u32,
-    pub message: String,
-    pub fix: String,
-    pub severity: Severity,
 }
 
 /// Added, removed and modified entities of every changed source file.

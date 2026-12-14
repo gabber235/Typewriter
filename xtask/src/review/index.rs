@@ -1,4 +1,4 @@
-//! The entity index the clone gate and the review tools share: the functions, types and tests
+//! The entity index the review tools share: the functions, types and tests
 //! of the Rust, Kotlin and Dart sources at one snapshot, parsed with tree-sitter, with the names
 //! each one references. References are names, not resolved symbols, narrowed by imports (see
 //! [`Snapshot::callers_of`]), so a caller can be a false one; output says so.
@@ -87,12 +87,7 @@ pub struct Entity {
     /// First and last line, 1 based.
     pub start: u32,
     pub end: u32,
-    /// Line the declaration ends on, where the body opens; `end` without a body.
-    pub signature_end: u32,
     bytes: (usize, usize),
-    /// Implements a trait method, overrides a member or overloads an operator, so callers reach
-    /// it through the parent or through syntax rather than by name.
-    pub overrides: bool,
     /// The entity's own text without nested entities, whitespace insensitive.
     pub fingerprint: u64,
     pub references: Vec<Reference>,
@@ -424,7 +419,6 @@ fn index_file(
         entities: Vec::new(),
         open: Vec::new(),
         owners: Vec::new(),
-        trait_impl: 0,
         source: &mut source,
     };
     walker.visit(tree.root_node());
@@ -490,7 +484,6 @@ struct Definition<'t> {
     name: String,
     kind: EntityKind,
     body: Option<Node<'t>>,
-    overrides: bool,
 }
 
 struct Walker<'a> {
@@ -501,8 +494,6 @@ struct Walker<'a> {
     /// Indexes of the entities enclosing the current node, innermost last.
     open: Vec<usize>,
     owners: Vec<String>,
-    /// Depth of `impl Trait for Type` blocks around the current node.
-    trait_impl: usize,
     source: &'a mut SourceFile,
 }
 
@@ -510,24 +501,18 @@ impl<'a> Walker<'a> {
     fn visit(&mut self, node: Node<'a>) {
         let mut pushed_owner = false;
         let mut opened = false;
-        let mut in_trait_impl = false;
         match self.language {
             Language::Rust => {
                 if node.kind() == "use_declaration" {
                     self.source.imports.push(self.collapse(node));
                 }
-                if node.kind() == "impl_item" {
-                    if let Some(owner) = node
+                if node.kind() == "impl_item"
+                    && let Some(owner) = node
                         .child_by_field_name("type")
                         .map(|ty| self.base_type(ty))
-                    {
-                        self.owners.push(owner);
-                        pushed_owner = true;
-                    }
-                    if node.child_by_field_name("trait").is_some() {
-                        self.trait_impl += 1;
-                        in_trait_impl = true;
-                    }
+                {
+                    self.owners.push(owner);
+                    pushed_owner = true;
                 }
             }
             Language::Kotlin => match node.kind() {
@@ -572,9 +557,6 @@ impl<'a> Walker<'a> {
         if pushed_owner {
             self.owners.pop();
         }
-        if in_trait_impl {
-            self.trait_impl -= 1;
-        }
     }
 
     fn open(&mut self, node: Node<'a>, definition: Definition<'a>) {
@@ -585,9 +567,6 @@ impl<'a> Walker<'a> {
             .chain([definition.name.as_str()])
             .collect::<Vec<_>>()
             .join(self.language.separator());
-        let signature_line = definition
-            .body
-            .map_or(node.end_position().row, |body| body.start_position().row);
         let statements = definition.body.map_or(0, |body| statements(body));
         // Everything nested is qualified by the entity it sits in.
         self.owners.push(definition.name.clone());
@@ -599,9 +578,7 @@ impl<'a> Walker<'a> {
             language: self.language,
             start: node.start_position().row as u32 + 1,
             end: node.end_position().row as u32 + 1,
-            signature_end: signature_line as u32 + 1,
             bytes: (node.start_byte(), node.end_byte()),
-            overrides: definition.overrides || self.trait_impl > 0,
             fingerprint: 0,
             references: Vec::new(),
             calls: Vec::new(),
@@ -711,12 +688,7 @@ impl<'a> Walker<'a> {
             node.child_by_field_name("name")
                 .map(|name| self.slice(name))
         };
-        let definition = |name: String, kind, body| Definition {
-            overrides: false,
-            name,
-            kind,
-            body,
-        };
+        let definition = |name: String, kind, body| Definition { name, kind, body };
         match (self.language, node.kind()) {
             (Language::Rust, "function_item" | "function_signature_item") => {
                 let attributes = self.rust_attributes(node);
@@ -737,20 +709,12 @@ impl<'a> Walker<'a> {
                 Language::Rust,
                 "struct_item" | "enum_item" | "trait_item" | "union_item" | "type_item",
             ) => Some(definition(name_of(node)?, EntityKind::Type, None)),
-            (Language::Kotlin, "function_declaration") => {
-                let modifiers = self.modifiers(node);
-                Some(Definition {
-                    overrides: modifiers
-                        .as_deref()
-                        .is_some_and(|m| m.contains("override") || m.contains("operator")),
-                    ..definition(
-                        name_of(node)?,
-                        EntityKind::Function,
-                        node.child_by_field_name("body")
-                            .or_else(|| child_of_kind(node, "function_body")),
-                    )
-                })
-            }
+            (Language::Kotlin, "function_declaration") => Some(definition(
+                name_of(node)?,
+                EntityKind::Function,
+                node.child_by_field_name("body")
+                    .or_else(|| child_of_kind(node, "function_body")),
+            )),
             (Language::Kotlin, "class_declaration" | "object_declaration") => {
                 Some(definition(name_of(node)?, EntityKind::Type, None))
             }
@@ -762,14 +726,11 @@ impl<'a> Walker<'a> {
                     signature.named_child(0)?
                 };
                 let name = name_of(named)?;
-                let mut cursor = node.walk();
-                let overrides = node.named_children(&mut cursor).any(|child| {
-                    child.kind() == "annotation" && name_of(child).as_deref() == Some("override")
-                });
-                Some(Definition {
-                    overrides,
-                    ..definition(name, EntityKind::Function, node.child_by_field_name("body"))
-                })
+                Some(definition(
+                    name,
+                    EntityKind::Function,
+                    node.child_by_field_name("body"),
+                ))
             }
             (
                 Language::Dart,
@@ -969,10 +930,6 @@ impl<'a> Walker<'a> {
             sibling = attribute.prev_named_sibling();
         }
         attributes
-    }
-
-    fn modifiers(&self, node: Node<'a>) -> Option<String> {
-        child_of_kind(node, "modifiers").map(|modifiers| self.slice(modifiers))
     }
 
     /// The first string literal argument's content.
