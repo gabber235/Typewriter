@@ -1,7 +1,7 @@
 //! Wraps an end to end run. On Linux the command runs on a virtual display that ffmpeg records,
-//! and the recording is cut into one clip and one looping preview per case from the spans in the
-//! `TestRun`. On macOS the command and its companions run unrecorded; the runner's screenshots
-//! still work.
+//! and the recording is cut into one clip and one looping preview per attempt from the spans in
+//! the `TestRun`, for every attempt or only those that did not pass ([`Clips`]). On macOS the
+//! command and its companions run unrecorded; the runner's screenshots still work.
 
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, BufReader, PipeReader, Write};
@@ -33,6 +33,28 @@ pub(crate) const SCREEN: (u32, u32) = (1280, 720);
 pub struct WindowMargins {
     pub right: u32,
     pub top: u32,
+}
+
+/// Which attempts of a recorded run get a clip and a preview cut from the recording. The whole
+/// recording is made either way, since an attempt's outcome is known only once it ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Clips {
+    /// Every attempt that took time, so whoever reads the run locally sees each scenario.
+    #[default]
+    Every,
+    /// Only the attempts that did not pass (failed or interrupted), for a run whose evidence is
+    /// kept only when it fails, such as a pull request's end to end job.
+    Failed,
+}
+
+impl Clips {
+    /// Whether `attempt` gets its clip under this policy.
+    pub fn keeps(self, attempt: &Attempt) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Failed => attempt.outcome != Outcome::Passed,
+        }
+    }
 }
 
 /// GitHub's image proxy refuses files over about 5 MB; previews stay well below.
@@ -67,6 +89,8 @@ pub struct Recorded {
     /// The runner of the run a command stopped before it reported leaves in its place: without
     /// one, such a stop leaves nothing.
     pub runner: Option<Runner>,
+    /// Which attempts get a clip; a stopped command's one failed case always does.
+    pub clips: Clips,
 }
 
 impl Recorded {
@@ -83,6 +107,7 @@ impl Recorded {
             log: None,
             companion_log: None,
             runner: None,
+            clips: Clips::Every,
         }
     }
 
@@ -132,11 +157,18 @@ impl Recorded {
         self.runner = Some(runner);
         self
     }
+
+    /// Cuts clips only of the attempts `clips` keeps.
+    pub fn clipping(mut self, clips: Clips) -> Self {
+        self.clips = clips;
+        self
+    }
 }
 
-/// Runs `recorded` and returns the `TestRun` it wrote to `out`. Clips are added to the cases'
-/// artifacts as paths relative to `out`, and the run file is rewritten with them. A failing
-/// command still yields its clips; the error is returned afterwards.
+/// Runs `recorded` and returns the `TestRun` it wrote to `out`. Clips of the attempts its
+/// [`Clips`] keeps are added to the cases' artifacts as paths relative to `out`, and the run file
+/// is rewritten with them. A failing command still yields its clips; the error is returned
+/// afterwards.
 pub fn record(ctx: &Context, out: &Path, recorded: Recorded) -> Result<TestRun> {
     let command = recorded.command.join(" ");
     let (run, status) = record_with(ctx, out, recorded, &mut Unsupervised::with_interrupts())?;
@@ -214,7 +246,11 @@ pub fn record_with(
     let mut test_run = read_run(out, &command, status)?;
     if let Some(started) = started {
         for case in &mut test_run.cases {
-            for attempt in &mut case.attempts {
+            for attempt in case
+                .attempts
+                .iter_mut()
+                .filter(|attempt| recorded.clips.keeps(attempt))
+            {
                 // A clip that cannot be cut loses that clip, never the run's results.
                 if let Err(error) = cut(out, &video, started, &case.id, attempt) {
                     eprintln!("xtask: no clip for {}: {error:#}", case.id);
@@ -640,6 +676,32 @@ mod tests {
         let log = "Input #0, x11grab, from ':9':\n  Duration: N/A, start: 1793657724.941246, bitrate: 30720 kb/s\n";
 
         assert_eq!(first_frame(log).unwrap(), 1793657724941);
+    }
+
+    #[test]
+    fn failed_clips_skip_only_the_attempts_that_passed() {
+        let attempt = |outcome| Attempt {
+            outcome,
+            ..Attempt::default()
+        };
+        let failed = attempt(Outcome::Failed(Box::default()));
+        let interrupted = attempt(Outcome::Interrupted(Box::default()));
+        let passed = attempt(Outcome::Passed);
+        let table = [
+            (Clips::Every, &passed, true),
+            (Clips::Every, &failed, true),
+            (Clips::Failed, &passed, false),
+            (Clips::Failed, &failed, true),
+            (Clips::Failed, &interrupted, true),
+        ];
+        for (clips, attempt, kept) in table {
+            assert_eq!(
+                clips.keeps(attempt),
+                kept,
+                "{clips:?} on {:?}",
+                attempt.outcome
+            );
+        }
     }
 
     #[test]

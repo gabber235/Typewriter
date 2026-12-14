@@ -115,7 +115,8 @@ jobs:
           cache-scope: e2e-${{ matrix.suite.suite }}
           gradle-outputs-from: ${{ matrix.suite['gradle-outputs-from'] }}
       # Below the job's limit, so a hung suite fails this step and the steps below still save its logs.
-      - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }}
+      # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
+      - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --clips failed
         timeout-minutes: ${{ matrix.suite.timeout }}
       # The suite's results (the panel's failure screenshots and clips, the game's pool and Paper logs) through
       # their public projection, since artifacts of this public repository are downloadable.

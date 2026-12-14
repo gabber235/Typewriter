@@ -79,7 +79,8 @@ jobs:
           caches: gradle flutter frame-vectors sccache
           profile: e2e
           cache-scope: e2e-panel
-      - run: devenv --profile e2e shell -- cargo xtask e2e panel
+      # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
+      - run: devenv --profile e2e shell -- cargo xtask e2e panel --clips failed
       # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
       # their public projection, since artifacts of this public repository are downloadable.
       - if: failure()
