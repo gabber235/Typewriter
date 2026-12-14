@@ -1,10 +1,10 @@
 //! Typewriter's component test kit: the shared people and organization, database seeds, typed
 //! Skir messaging and the NATS topology, on top of the generic `component-test` runtime.
 //!
-//! Test files hold only fixtures and cases; everything they share lives here. The prelude holds
-//! what every case uses. Each domain module holds the requests, doubles, builders and
-//! expectations of one area: [`access`], [`binder`], [`broker`], [`callout`], [`identity`],
-//! [`organization`] and [`service`].
+//! Everything test files share lives here; a test file keeps its fixture, its cases and small
+//! helpers of its own (see the typewriter-testing skill). The prelude holds what every case uses.
+//! Each domain module holds the requests, doubles, builders and expectations of one area:
+//! [`access`], [`binder`], [`broker`], [`callout`], [`identity`], [`organization`] and [`service`].
 
 #![forbid(unsafe_code)]
 

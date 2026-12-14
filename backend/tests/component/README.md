@@ -135,8 +135,8 @@ authorization requests and identity provider keys), `identity` (Authentik and se
 `organization` (founding, join codes and requests, members) and `service` (hosts and their
 execution).
 
-A test file holds its fixture declaration, its cases and at most small local helpers that make
-them read clearly; a helper several files share, or a harness piece, grows this kit instead.
+What a test file may keep and what grows this kit follows the typewriter-testing skill
+(`.agents/skills/typewriter-testing/SKILL.md`, "Watch the harness").
 
 ## Failure behavior
 

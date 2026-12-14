@@ -26,7 +26,7 @@ pub fn record_id(table: &str, key: &str) -> RecordId {
 }
 
 /// The member roles response a handler returns after validating that `ids` are users.
-pub fn validate_users<T: RecordIdTableInput + ?Sized>(
+pub fn validate_users<T: RecordIdTableInput>(
     ids: &T,
 ) -> Result<UpdateOrganizationMemberRolesResponse, otel_wasi::Error> {
     validate_record_ids!(UpdateOrganizationMemberRolesResponse, *ids, "user");
