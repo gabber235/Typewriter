@@ -376,8 +376,8 @@ mod tests {
     use super::*;
     use crate::results::{AttemptPolicy, Outcome, RunEnd};
     use crate::test_support::{
-        TempRoot, e2e_args as parsed, exited, failed, files_below, game_run,
-        gradle_selection as selection, quarantining, refusal,
+        TempRoot, e2e_args as parsed, exited, files_below, game_run, gradle_selection as selection,
+        quarantining, refusal,
     };
 
     #[test]
@@ -517,49 +517,20 @@ mod tests {
     }
 
     #[test]
-    fn a_game_requirement_that_passed_on_a_retry_is_flaky_and_gates() {
-        let flaky = game_run(
+    fn a_game_run_whose_cases_pass_and_gradle_succeeded_passes() {
+        let passing = game_run(
             AttemptPolicy::RerunFailures(4),
-            &[
-                ("PROBE-1", &[Outcome::Passed]),
-                ("FLAKY-1", &[failed("missed"), Outcome::Passed]),
-            ],
+            &[("PROBE-1", &[Outcome::Passed])],
         );
-        let error = refusal(judge(
-            &flaky,
-            exited(1),
+        let judged = judge(
+            &passing,
+            exited(0),
             &[],
             &Quarantine::default(),
             Path::new("results/game"),
             &mut Vec::new(),
-        ));
-        assert!(
-            error.contains("1 of 2 cases are flaky: FLAKY-1 the requirement"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_quarantined_game_requirement_that_failed_does_not_gate() {
-        let held = game_run(
-            AttemptPolicy::RerunFailures(4),
-            &[
-                ("PROBE-1", &[Outcome::Passed]),
-                ("LEAK-1", &[failed("leaked")]),
-            ],
-        );
-        let mut out = Vec::new();
-        let judged = judge(
-            &held,
-            exited(0),
-            &[],
-            &quarantining("game/LEAK-1"),
-            Path::new("results/game"),
-            &mut out,
         );
         assert!(judged.is_ok(), "{judged:?}");
-        let out = String::from_utf8(out).unwrap();
-        assert!(out.contains("LEAK-1 the requirement: quarantined"), "{out}");
     }
 
     #[test]

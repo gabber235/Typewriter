@@ -135,9 +135,8 @@ authorization requests and identity provider keys), `identity` (Authentik and se
 `organization` (founding, join codes and requests, members) and `service` (hosts and their
 execution).
 
-A test file holds only its fixture declaration and its cases. The ast-grep rule
-`rules/rust-test-local-helper.yml` fails `cargo xtask check quality` on any other
-function, type or impl in `suite/src`; a new helper grows this kit instead.
+What a test file may keep and what grows this kit follows the typewriter-testing skill
+(`.agents/skills/typewriter-testing/SKILL.md`, "Watch the harness").
 
 ## Failure behavior
 

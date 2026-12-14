@@ -1,0 +1,23 @@
+id: dart-test-helper-file
+language: dart
+severity: error
+# Requirement: shared test code lives in the panel test kit, where every test can find and reuse
+# it; a test folder holds only test files.
+message: A file in a test folder is not a test file.
+note: Move it into panel/testkit/lib/src/ and import it through package:typewriter_testkit/testing.dart.
+files:
+  - panel/test/**
+  - panel/testkit/test/**
+  - panel/widgetbook/test/**
+  - panel/integration_test/**
+ignores:
+  - panel/test/**/*_test.dart
+  - panel/testkit/test/**/*_test.dart
+  - panel/widgetbook/test/**/*_test.dart
+  - panel/integration_test/**/*_test.dart
+  # Widgetbook's story test support is its test kit.
+  - panel/widgetbook/test/support/**
+  # The scenario runner and the Panel driver every scenario shares.
+  - panel/integration_test/support/**
+rule:
+  kind: source_file

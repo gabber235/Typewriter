@@ -120,13 +120,15 @@ slices:
     what: plugin bridge, eligibility in loader core, coverage per entry type through admission, no_engine_runs
     tests: [SourcePartEligibilityTest, PluginBridgeTest, loader EngineCoverageTest, RealmRolloutTest admitted hosts,
       PaperHostPluginsTest, realm EngineCoverageTest, ImprintPluginTest plugin declaration, ArtifactModelTest]
-    status: building
-    evidence: [PR 607, commits 35576aa3a5 to 645aacce2a, services quality protocol docs xtask green]
+    status: done
+    evidence: [PR 607 merged as 81bbb2320a, all 12 checks green on 225900e, commits 35576aa3a5 to 645aacce2a, services quality protocol docs xtask green]
     taught: >
       No game check: the user asked for proof below the game, so the game bridge keeps its file. The review found
       that a capability part got a false warning and that hosts outside the target hid missing plugins; both fixed.
       Class order changed from 597: server API, then the runtime jar, then plugins only for what the jar lacks, so
       a plugin's bundled library never replaces the engine's. Panel web e2e hit the 40 minute step limit while
-      passing; each suite now has its own limit and the plan gained O4 (every e2e suite under 20 minutes).
+      passing; each suite now has its own limit and the plan gained O4 (every e2e suite under 20 minutes). Dropping
+      loader core's SDK dependency failed the game suite (the Realm host binder needs kotlin-reflect through it), so it
+      stays until loader core declares that directly.
 
-next: PR 607 green, ask the user to merge; then step 4 ends (ask before closing 597) and step 5 plus O4 wait for the user's go.
+next: done. Step 4 landed in PRs 602 to 607; 597 closed. Step 5 (trim duplicates) is its own drive.

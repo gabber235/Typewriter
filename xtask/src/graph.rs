@@ -53,7 +53,7 @@ pub enum Area {
     Gitops,
     /// Biome, `astro check` and the build of the documentation site.
     Docs,
-    /// Project rules and new clones on the lines a change added (`cargo xtask review gate`).
+    /// Project rules on the lines a change added (`cargo xtask review gate`).
     Quality,
     /// The harness itself: clippy, rustfmt and its tests.
     Xtask,
@@ -446,7 +446,7 @@ pub const CHECKS: &[Step] = &[
             run: review::gate,
         },
         heavy: false,
-        // The detectors read tracked sources only; generated output is ignored.
+        // The rules read tracked sources only; generated output is ignored.
         generates: &[],
         junit: None,
     },

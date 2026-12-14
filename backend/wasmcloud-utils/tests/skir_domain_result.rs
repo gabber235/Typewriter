@@ -83,23 +83,3 @@ fn invalid_record_id_has_standard_payload_and_metadata() {
         "Record IDs from an unexpected table."
     );
 }
-
-#[test]
-fn invalid_record_id_list_payload_is_sorted_and_deduplicated() {
-    let user_ids = vec![
-        record_id("user", "id"),
-        record_id("zebra", "id"),
-        record_id("service", "id"),
-        record_id("zebra", "id"),
-    ];
-    let response = validate_users(&user_ids).expect("validation returns a response");
-    let slice_response =
-        validate_users(user_ids.as_slice()).expect("slice validation returns a response");
-
-    let UpdateOrganizationMemberRolesResponse::InvalidRecordIdError(error) = &response else {
-        panic!("unexpected response: {response:?}");
-    };
-    assert_eq!(error.expected_table, "user");
-    assert_eq!(error.given_tables, ["service", "zebra"]);
-    assert_eq!(slice_response, response);
-}

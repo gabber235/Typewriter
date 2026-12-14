@@ -114,12 +114,12 @@ expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
 
 ## Watch the harness
 
-A test file holds only its entry point and its test cases; `cargo xtask check quality` fails on
-any local helper or class. Pumps, setups, fakes, drivers, page objects, assertions and data
-builders live in the stack's kit: panel testkit (end to end support in `integration_test/support`
-and, for host side journeys, `test_driver/support`), Kotlin `testFixtures`, Rust `test_support` or
-`tests/support`. Test data stays inline. A page object for one widget may have one user.
-Generated fixtures are imported from the kit, never pasted as bytes or constants.
+A test file may keep small local helpers that make its cases read clearly. Harness pieces (pumps,
+fakes, drivers, page objects, stack setup) and any helper several files share live in the stack's
+kit: panel testkit (end to end support in `integration_test/support` and, for host side journeys,
+`test_driver/support`), Kotlin `testFixtures`, Rust `test_support` or `tests/support`. Test data
+stays inline. A page object for one widget may have one user. Generated fixtures are imported from
+the kit, never pasted as bytes or constants.
 
 Grow the kit, not the test, when you see:
 
@@ -129,7 +129,7 @@ Grow the kit, not the test, when you see:
   builder would read as well.
 
 Propose the growth to the user with the duplicated places before building it; never grow a large
-harness silently, and never add one more narrow helper.
+harness silently, and never add one more narrow helper to the kit.
 
 ## Properties
 

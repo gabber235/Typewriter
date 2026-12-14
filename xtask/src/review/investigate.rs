@@ -18,8 +18,8 @@ use serde::Serialize;
 
 use super::change::{self, git};
 use super::context::{ChangeContext, EntityChange};
-use super::detectors::{concept, scan_rules, words};
 use super::index::{Entity, EntityKind, Language, Snapshot};
+use super::rules::scan_rules;
 use crate::lock::HeavyLock;
 use crate::{CommandExt, Context, Scratch, display};
 
@@ -760,4 +760,61 @@ fn missing(snapshot: &Snapshot, file: &Path, symbol: &str) -> anyhow::Error {
             names.join(", ")
         )
     }
+}
+
+/// Name parts that mark a second version of a concept rather than a new one.
+const VERSION_MARKERS: &[&str] = &[
+    "new", "old", "legacy", "next", "alt", "better", "improved", "fixed", "temp", "tmp",
+];
+
+/// A name without its version markers (`FooV2`, `NewFoo`, `legacy_foo` all give `foo`); compared
+/// case and separator insensitively.
+fn concept(name: &str) -> String {
+    let words = words(name);
+    let marker = |word: &String| {
+        VERSION_MARKERS.contains(&word.as_str())
+            || word.chars().all(|c| c.is_ascii_digit())
+            || (word.len() > 1
+                && word.starts_with('v')
+                && word[1..].chars().all(|c| c.is_ascii_digit()))
+    };
+    let mut kept: &[String] = &words;
+    while kept.len() > 1 && marker(&kept[0]) {
+        kept = &kept[1..];
+    }
+    while kept.len() > 1 && marker(&kept[kept.len() - 1]) {
+        kept = &kept[..kept.len() - 1];
+    }
+    kept.concat()
+}
+
+/// The lowercase words of a camel case or snake case name; a version suffix like `V2` is a word.
+fn words(name: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut previous: Option<char> = None;
+    for c in name.chars() {
+        let boundary = match previous {
+            None => true,
+            Some(previous) => {
+                c == '_'
+                    || previous == '_'
+                    || (c.is_uppercase() && !previous.is_uppercase())
+                    || (c.is_ascii_digit()
+                        && !previous.is_ascii_digit()
+                        && previous != 'V'
+                        && previous != 'v')
+            }
+        };
+        if c != '_' {
+            if boundary || words.is_empty() {
+                words.push(String::new());
+            }
+            if let Some(word) = words.last_mut() {
+                word.extend(c.to_lowercase());
+            }
+        }
+        previous = Some(c);
+    }
+    words.retain(|word| !word.is_empty());
+    words
 }

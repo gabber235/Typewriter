@@ -94,12 +94,6 @@ impl Change {
         self.files.iter().find(|file| file.path == path)
     }
 
-    /// Whether the change added or rewrote `line` of the working tree file `path`.
-    pub fn touches(&self, path: &Path, line: u32) -> bool {
-        self.file(path)
-            .is_some_and(|file| file.added.binary_search(&line).is_ok())
-    }
-
     /// Whether the change added or rewrote any working tree line of `path` in `from..=to`.
     pub fn touches_range(&self, path: &Path, from: u32, to: u32) -> bool {
         self.file(path)

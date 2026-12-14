@@ -1,5 +1,5 @@
-//! Builders, fakes and assertions the harness's unit tests share. Test modules hold only their
-//! test cases; every piece of setup they need lives here.
+//! Builders, fakes and assertions the harness's unit tests share: every helper several test
+//! modules use lives here, so a test module keeps only its cases and small helpers of its own.
 
 use std::collections::BTreeSet;
 use std::fs;

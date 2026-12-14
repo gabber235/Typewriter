@@ -1,12 +1,12 @@
-//! `cargo xtask review`: the gating detectors of the `quality` step, and the investigation tools
+//! `cargo xtask review`: the project rules gate of the `quality` step, and the investigation tools
 //! the review checklist in AGENTS.md names. Every command compares the working tree with a base
 //! commit.
 
 pub(crate) mod change;
 mod context;
-mod detectors;
 mod index;
 mod investigate;
+mod rules;
 
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -15,12 +15,12 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, bail};
 use clap::{Args, Subcommand};
 
-use self::context::{ChangeContext, Severity};
-use self::detectors::DETECTORS;
+use self::change::Change;
 use self::investigate::InvestigateCommand;
+use self::rules::Severity;
 use crate::{CommandExt as _, Context};
 
-pub const DESCRIBE: &str = "cargo xtask review gate: project rules and new clones on changed lines";
+pub const DESCRIBE: &str = "cargo xtask review gate: project rules on changed lines";
 
 #[derive(Args)]
 pub struct ReviewArgs {
@@ -38,7 +38,7 @@ pub struct ReviewArgs {
 
 #[derive(Subcommand)]
 pub enum ReviewCommand {
-    /// Gating detectors only (the `quality` check step).
+    /// Project rules on changed lines only (the `quality` check step).
     Gate,
     /// Questions about the change and the code around it.
     #[command(flatten)]
@@ -60,7 +60,7 @@ pub fn run(ctx: &Context, args: ReviewArgs) -> Result<()> {
 /// Every path the change from `base` touches, both ends of a move, legacy references and generated
 /// output left out: what `check --list --base` selects areas from.
 pub fn changed_paths(ctx: &Context, base: &str) -> Result<Vec<PathBuf>> {
-    let change = change::Change::load(ctx, Some(base))?;
+    let change = Change::load(ctx, Some(base))?;
     Ok(change
         .files
         .into_iter()
@@ -73,7 +73,7 @@ const RULES: &str = "rules";
 const RULE_TESTS: &str = "rule-tests";
 
 /// The `quality` step: fails when a project rule fails its tests or has none, or when a gating
-/// detector finds anything on a changed line. The rule tests run first, since a rule that does not
+/// rule matches a changed line. The rule tests run first, since a rule that does not
 /// load finds nothing and would otherwise pass silently.
 pub fn gate(ctx: &Context, log: &File) -> Result<()> {
     ctx.tool(".", "ast-grep", &["test", "--skip-snapshot-tests"])
@@ -122,31 +122,28 @@ fn every_rule_has_tests(ctx: &Context) -> Result<()> {
     Ok(())
 }
 
-/// Runs the gating detectors; the text lists their findings, and any gating one is an error
-/// that carries the list.
+/// Runs the project rules on the change; the text lists their findings, and any gating one is an
+/// error that carries the list.
 fn gate_findings(ctx: &Context, base: Option<&str>) -> Result<String> {
-    let change = ChangeContext::load(ctx, base)?;
+    let change = Change::load(ctx, base)?;
     let mut text = String::new();
     let mut gating = 0;
-    for detector in DETECTORS {
-        for finding in detector(ctx, &change)? {
-            if finding.severity == Severity::Gate {
-                gating += 1;
-            }
-            text.push_str(&format!(
-                "{} {}:{} {}\n  Fix: {}\n",
-                finding.detector,
-                finding.file.display(),
-                finding.line,
-                finding.message,
-                finding.fix
-            ));
+    for finding in rules::findings(ctx, &change)? {
+        if finding.severity == Severity::Gate {
+            gating += 1;
         }
+        text.push_str(&format!(
+            "{}:{} {}\n  Fix: {}\n",
+            finding.file.display(),
+            finding.line,
+            finding.message,
+            finding.fix
+        ));
     }
     if gating > 0 {
         bail!(
             "{gating} gating findings on changed lines against {}:\n{text}",
-            change.change.short_base()
+            change.short_base()
         );
     }
     Ok(text)
@@ -162,18 +159,15 @@ mod gate_tests {
     fn every_rule_in_a_file_needs_its_own_test_file() {
         let root = TempRoot::new();
         root.write(
-            "rules/test-local-helper.yml",
-            "id: test-local-helper\nlanguage: rust\nrule:\n  kind: function_item\n---\n\
-             id: test-file-local-helper\nlanguage: rust\nrule:\n  kind: struct_item\n",
+            "rules/two-rules.yml",
+            "id: tested-rule\nlanguage: rust\nrule:\n  kind: function_item\n---\n\
+             id: untested-rule\nlanguage: rust\nrule:\n  kind: struct_item\n",
         );
         root.write(
             "rules/test-skip-added.yml",
             "id: test-skip-added\nlanguage: rust\n",
         );
-        root.write(
-            "rule-tests/test-local-helper-test.yml",
-            "id: test-local-helper\n",
-        );
+        root.write("rule-tests/tested-rule-test.yml", "id: tested-rule\n");
         root.write(
             "rule-tests/test-skip-added-test.yml",
             "id: test-skip-added\n",
@@ -182,7 +176,7 @@ mod gate_tests {
         let error = refusal(every_rule_has_tests(&root.ctx));
 
         assert!(
-            error.contains("rules without tests: test-file-local-helper."),
+            error.contains("rules without tests: untested-rule."),
             "{error}"
         );
     }
