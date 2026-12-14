@@ -1,12 +1,12 @@
-//! `cargo xtask review`: the gating detectors of the `quality` step, and the investigation tools
+//! `cargo xtask review`: the project rules gate of the `quality` step, and the investigation tools
 //! the review checklist in AGENTS.md names. Every command compares the working tree with a base
 //! commit.
 
 pub(crate) mod change;
 mod context;
-mod detectors;
 mod index;
 mod investigate;
+mod rules;
 
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -16,8 +16,8 @@ use anyhow::{Context as _, Result, bail};
 use clap::{Args, Subcommand};
 
 use self::change::Change;
-use self::detectors::{DETECTORS, Severity};
 use self::investigate::InvestigateCommand;
+use self::rules::Severity;
 use crate::{CommandExt as _, Context};
 
 pub const DESCRIBE: &str = "cargo xtask review gate: project rules on changed lines";
@@ -38,7 +38,7 @@ pub struct ReviewArgs {
 
 #[derive(Subcommand)]
 pub enum ReviewCommand {
-    /// Gating detectors only (the `quality` check step).
+    /// Project rules on changed lines only (the `quality` check step).
     Gate,
     /// Questions about the change and the code around it.
     #[command(flatten)]
@@ -73,7 +73,7 @@ const RULES: &str = "rules";
 const RULE_TESTS: &str = "rule-tests";
 
 /// The `quality` step: fails when a project rule fails its tests or has none, or when a gating
-/// detector finds anything on a changed line. The rule tests run first, since a rule that does not
+/// rule matches a changed line. The rule tests run first, since a rule that does not
 /// load finds nothing and would otherwise pass silently.
 pub fn gate(ctx: &Context, log: &File) -> Result<()> {
     ctx.tool(".", "ast-grep", &["test", "--skip-snapshot-tests"])
@@ -122,26 +122,23 @@ fn every_rule_has_tests(ctx: &Context) -> Result<()> {
     Ok(())
 }
 
-/// Runs the gating detectors; the text lists their findings, and any gating one is an error
-/// that carries the list.
+/// Runs the project rules on the change; the text lists their findings, and any gating one is an
+/// error that carries the list.
 fn gate_findings(ctx: &Context, base: Option<&str>) -> Result<String> {
     let change = Change::load(ctx, base)?;
     let mut text = String::new();
     let mut gating = 0;
-    for detector in DETECTORS {
-        for finding in detector(ctx, &change)? {
-            if finding.severity == Severity::Gate {
-                gating += 1;
-            }
-            text.push_str(&format!(
-                "{} {}:{} {}\n  Fix: {}\n",
-                finding.detector,
-                finding.file.display(),
-                finding.line,
-                finding.message,
-                finding.fix
-            ));
+    for finding in rules::findings(ctx, &change)? {
+        if finding.severity == Severity::Gate {
+            gating += 1;
         }
+        text.push_str(&format!(
+            "{}:{} {}\n  Fix: {}\n",
+            finding.file.display(),
+            finding.line,
+            finding.message,
+            finding.fix
+        ));
     }
     if gating > 0 {
         bail!(

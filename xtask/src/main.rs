@@ -82,7 +82,7 @@ enum Cli {
     /// Shows which secret profiles are satisfied, never a value.
     #[command(subcommand)]
     Secrets(secrets::SecretsCommand),
-    /// The `quality` gate's detectors and the reviewer's investigation tools.
+    /// The `quality` gate's project rules and the reviewer's investigation tools.
     Review(review::ReviewArgs),
     /// Records end to end runs and stages their public results for the nightly upload.
     #[command(subcommand)]

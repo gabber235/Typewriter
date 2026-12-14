@@ -446,7 +446,7 @@ pub const CHECKS: &[Step] = &[
             run: review::gate,
         },
         heavy: false,
-        // The detectors read tracked sources only; generated output is ignored.
+        // The rules read tracked sources only; generated output is ignored.
         generates: &[],
         junit: None,
     },
