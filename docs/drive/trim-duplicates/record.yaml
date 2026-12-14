@@ -26,10 +26,17 @@ decided:
   - id: no-disabled-suites
     what: drop the ten disabled suites item; none are disabled today, so step 5 is the gate, the rules and true duplicates
     why: the user picked dropping it, 2026-12-14
+  - id: copy-check-everywhere
+    what: the copy check goes for product code too; review catches copies, a non-blocking copy finder is Later
+    why: the user picked removing it everywhere, 2026-12-14
 
 slices:
   - id: helpers-and-duplicates
     what: drop the clone gate and the three test local helper rules, rewrite the skill's helper rule, trim true duplicates
     status: building
+    evidence: [PR 608, commits b7db19aa70 to a488cb1c72, xtask backend quality green]
+    taught: >
+      Three duplicates removed (record id list sorting, two game judge tests), six candidates kept because each proves
+      something the other does not. The gate now reads only the change, so check quality takes about 1 s.
 
-next: build the slice (agent running), review its hand-back, open the step 5 PR.
+next: PR 608 green, ask the user to merge; then the plan's open items (O4 e2e under 20 minutes) wait for the user's go.
