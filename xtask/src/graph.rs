@@ -12,6 +12,7 @@
 
 use std::fs::{self, File};
 use std::io::Write;
+use std::num::NonZeroU32;
 use std::os::fd::AsFd as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -21,7 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Result, bail};
 use clap::ValueEnum;
 
-use crate::e2e::Suite;
+use crate::e2e::{Shard, Suite};
 use crate::junit;
 use crate::lock::HeavyLock;
 use crate::process::{self, Group};
@@ -536,7 +537,10 @@ pub struct E2eSuite {
     caches: &'static [&'static str],
     /// The CI job whose Gradle outputs its runner restores instead of building them itself.
     gradle_outputs_from: Option<&'static str>,
-    /// The minutes its CI step may run, below the job's limit so a hung suite still saves its logs.
+    /// The runners it splits over, each running one [`Shard`] of its cases.
+    shards: NonZeroU32,
+    /// The minutes each shard's CI step may run, below the job's limit so a hung suite still
+    /// saves its logs.
     step_minutes: u32,
 }
 
@@ -576,7 +580,12 @@ const SUITES: &[E2eSuite] = &[
         paths: None,
         caches: PANEL_CACHES,
         gradle_outputs_from: Some("check-services"),
-        // It takes 31 to 37 minutes today; the target is under 20, then this limit drops to match.
+        // Every runner builds and starts the stack, about 10 minutes, before its scenarios run, so
+        // a second runner halves only the scenarios' 8 minutes. A third would save under 2 minutes
+        // more until the scenarios grow.
+        shards: NonZeroU32::new(2).unwrap(),
+        // The whole suite took 23 minutes on one runner (20 in this step); this limit drops to
+        // match once the shards are measured.
         step_minutes: 55,
     },
     // The game suite runs Minecraft clients against Paper inside the stack's game spec.
@@ -585,6 +594,7 @@ const SUITES: &[E2eSuite] = &[
         paths: None,
         caches: GAME_CACHES,
         gradle_outputs_from: None,
+        shards: NonZeroU32::MIN,
         step_minutes: 40,
     },
     // The framework's own requirements run without the stack, so only the framework and the build
@@ -603,6 +613,7 @@ const SUITES: &[E2eSuite] = &[
         ]),
         caches: PLAYTEST_CACHES,
         gradle_outputs_from: None,
+        shards: NonZeroU32::MIN,
         step_minutes: 40,
     },
 ];
@@ -631,14 +642,24 @@ pub fn suites() -> Vec<&'static E2eSuite> {
     SUITES.iter().collect()
 }
 
-/// `suites` as the CI matrix of the end to end jobs reads them: each one's name, the caches it keeps,
-/// the job whose Gradle outputs it restores, if any, and the minutes its step may run.
+/// `suites` as the CI matrix of the end to end jobs reads them: one job per shard of each suite,
+/// with the name its job and logs carry (the suite's own when it runs whole), its suite and
+/// shard, the caches it keeps, the job whose Gradle outputs it restores, if any, and the minutes
+/// its step may run. The shards of a suite share its caches, since they build the same.
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
         .iter()
-        .map(|suite| {
+        .flat_map(|suite| Shard::split(suite.shards).map(move |shard| (suite, shard)))
+        .map(|(suite, shard)| {
+            let name = if shard.is_whole() {
+                suite.name().to_owned()
+            } else {
+                format!("{}-{}-of-{}", suite.name(), shard.index(), shard.count())
+            };
             serde_json::json!({
+                "name": name,
                 "suite": suite.name(),
+                "shard": shard.to_string(),
                 "caches": suite.caches.join(" "),
                 "gradle-outputs-from": suite.gradle_outputs_from,
                 "timeout": suite.step_minutes,
@@ -954,31 +975,77 @@ mod tests {
         );
     }
 
+    /// Each shard runs on a runner of its own, so its job and its uploaded logs carry its name.
     #[test]
-    fn the_ci_plan_lists_each_suite_with_its_caches_outputs_and_step_limit() {
-        let suite = |suite: &str, caches: &str, gradle_outputs_from: Option<&str>, timeout: u32| {
+    fn the_ci_plan_lists_each_shard_of_each_suite_with_its_caches_outputs_and_step_limit() {
+        let job = |name: &str,
+                   suite: &str,
+                   shard: &str,
+                   caches: &str,
+                   gradle_outputs_from: Option<&str>,
+                   timeout: u32| {
             serde_json::json!({
+                "name": name,
                 "suite": suite,
+                "shard": shard,
                 "caches": caches,
                 "gradle-outputs-from": gradle_outputs_from,
                 "timeout": timeout,
             })
         };
+        let panel = "gradle flutter frame-vectors gradle-outputs sccache";
         // The suites that start the stack build its Rust through the compiler cache; the
         // framework's own suite compiles none.
         assert_eq!(
             suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
             serde_json::json!([
-                suite(
+                job(
+                    "panel-web-1-of-2",
                     "panel-web",
-                    "gradle flutter frame-vectors gradle-outputs sccache",
+                    "1/2",
+                    panel,
                     Some("check-services"),
                     55
                 ),
-                suite("game", "gradle gradle-outputs game sccache", None, 40),
-                suite("playtest", "gradle gradle-outputs game", None, 40),
+                job(
+                    "panel-web-2-of-2",
+                    "panel-web",
+                    "2/2",
+                    panel,
+                    Some("check-services"),
+                    55
+                ),
+                job(
+                    "game",
+                    "game",
+                    "1/1",
+                    "gradle gradle-outputs game sccache",
+                    None,
+                    40
+                ),
+                job(
+                    "playtest",
+                    "playtest",
+                    "1/1",
+                    "gradle gradle-outputs game",
+                    None,
+                    40
+                ),
             ])
         );
+    }
+
+    /// CI passes each planned job's suite and shard to `cargo xtask e2e`.
+    #[test]
+    fn every_planned_shard_is_one_its_suite_runs() {
+        for job in suites_json(&suites()).as_array().unwrap() {
+            let (suite, shard) = (
+                job["suite"].as_str().unwrap(),
+                job["shard"].as_str().unwrap(),
+            );
+            let args = crate::test_support::e2e_args(&[suite, "--shard", shard]).unwrap();
+            assert!(args.shard().is_ok(), "{suite} {shard}");
+        }
     }
 
     /// Every CI job sets up its own shell and caches first, so the areas that take seconds share

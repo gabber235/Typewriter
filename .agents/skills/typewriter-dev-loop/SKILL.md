@@ -24,6 +24,9 @@ description: Run Typewriter locally: builds, the agent stack, Paper, the panel, 
 
 ## End to end failures
 - `cargo xtask e2e <suite> --only CONN-1` reruns one scenario; `--repeat <n>` hunts a flaky one.
+- CI splits the panel web suite over runners (`e2e (panel-web-2-of-2)`, its logs in
+  `logs-e2e-panel-web-2-of-2`); `--shard 2/2` runs exactly the scenarios that job ran, in its order,
+  when a failure depends on what ran before it. Locally a suite runs whole.
 - A run's results folder is `.xtask/results/<target prefix><device>/`: `panel`, `panel-web`, or
   `full-panel-web` on the CI cluster.
 - A failed attempt leaves `attempts/<n>/[<drive>/]failures/<case>/` there (a drive other than the
