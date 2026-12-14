@@ -98,13 +98,20 @@ impl E2eArgs {
         }
     }
 
-    /// The part of the suite this run makes, refused for a suite that cannot split.
+    /// The part of the suite this run makes, refused for a suite that cannot split and beside
+    /// `--only`, which names scenarios whatever shard holds them.
     pub(crate) fn shard(&self) -> Result<Shard> {
-        if !self.shard.is_whole() && !matches!(self.suite, Suite::Panel | Suite::PanelWeb) {
+        if self.shard.is_whole() {
+            return Ok(self.shard);
+        }
+        if !matches!(self.suite, Suite::Panel | Suite::PanelWeb) {
             bail!(
                 "the {} suite runs whole; only the panel suites split into shards",
                 self.suite.name()
             );
+        }
+        if !self.only.is_empty() {
+            bail!("--only names scenarios of any shard, so it runs without --shard");
         }
         Ok(self.shard)
     }
@@ -233,11 +240,11 @@ impl Device {
 
 /// Runs the selected cases of the suite and reports them.
 pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
-    args.shard()?;
+    let shard = args.shard()?;
     match args.suite {
-        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, Device::Desktop),
-        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, Device::Chrome),
-        Suite::Full => scenarios::<CiCluster>(ctx, args, Device::Chrome),
+        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, Device::Desktop),
+        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, Device::Chrome),
+        Suite::Full => scenarios::<CiCluster>(ctx, args, shard, Device::Chrome),
         Suite::Game => game::run(ctx, args, game::GameSuite::Game),
         Suite::Playtest => game::run(ctx, args, game::GameSuite::Playtest),
     }
@@ -334,9 +341,9 @@ fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Resul
     Ok(held)
 }
 
-/// Brings `T` up, then runs the selected cases of its drives on `device` and reports them.
-fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result<()> {
-    let shard = args.shard()?;
+/// Brings `T` up, then runs the selected cases of its drives' `shard` on `device` and reports
+/// them.
+fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Device) -> Result<()> {
     let target = T::prepare(ctx)?;
     let name = format!("{}{}", T::PREFIX, device.name());
     // A shard runs on a runner of its own, so its results keep the suite's folder.
@@ -1031,13 +1038,26 @@ mod tests {
             parsed(&["panel-web"]).unwrap().shard().unwrap(),
             Shard::WHOLE
         );
+    }
+
+    /// A shard holds only some scenarios, so an id of another shard would match nothing and read
+    /// as an id no scenario has.
+    #[test]
+    fn named_scenarios_run_whatever_shard_they_are_in() {
+        let error = parsed(&["panel-web", "--only", "CONN-1", "--shard", "1/2"])
+            .unwrap()
+            .shard()
+            .unwrap_err()
+            .to_string();
         assert_eq!(
-            parsed(&["panel-web", "--shard", "2/2"])
+            error,
+            "--only names scenarios of any shard, so it runs without --shard"
+        );
+        assert!(
+            parsed(&["panel-web", "--only", "CONN-1", "--shard", "1/1"])
                 .unwrap()
                 .shard()
-                .unwrap()
-                .to_string(),
-            "2/2"
+                .is_ok()
         );
     }
 

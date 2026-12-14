@@ -527,7 +527,8 @@ pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[std::path::PathBuf]) -> Vec<&
         .collect()
 }
 
-/// An end to end suite CI runs on a runner of its own (`cargo xtask e2e <suite>`).
+/// An end to end suite CI runs, each of its shards on a runner of its own
+/// (`cargo xtask e2e <suite> --shard <k>/<n>`).
 pub struct E2eSuite {
     suite: Suite,
     /// The path prefixes beyond [`EVERY_AREA`] whose changes it proves; `None` runs it whenever a
@@ -581,8 +582,9 @@ const SUITES: &[E2eSuite] = &[
         caches: PANEL_CACHES,
         gradle_outputs_from: Some("check-services"),
         // Every runner builds and starts the stack, about 10 minutes, before its scenarios run, so
-        // a second runner halves only the scenarios' 8 minutes. A third would save under 2 minutes
-        // more until the scenarios grow.
+        // a second runner splits only the scenarios' 8 minutes: by turns, the slowest scenario
+        // (CONN-1.E1, near 2 minutes) leaves one runner about 5 of them. A third would save under
+        // 2 minutes more until the scenarios grow.
         shards: NonZeroU32::new(2).unwrap(),
         // The whole suite took 23 minutes on one runner (20 in this step); this limit drops to
         // match once the shards are measured.

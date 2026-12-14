@@ -8,8 +8,8 @@ import "dart:convert";
 /// `cargo xtask e2e` splits a suite over several runners with `--shard`; each
 /// scenario belongs to exactly one shard of a split, by the order scenarios
 /// register in, so the shards together run the whole suite. The ids never
-/// move a scenario to another shard, so `--only` and a rerun of failed
-/// scenarios stay inside their shard.
+/// move a scenario to another shard, so a rerun of failed scenarios stays
+/// inside its shard.
 class ScenarioSelection {
   ScenarioSelection({this.ids = const [], this.shard = 1, this.shards = 1});
 
