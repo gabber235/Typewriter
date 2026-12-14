@@ -16,8 +16,9 @@ inputs:
       Tool caches besides xtask's Cargo build, space separated: `gradle` (dependencies and the
       wrapper), `gradle-outputs` (Gradle's build cache, which it turns on for this job),
       `flutter` (the pub cache), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
-      frame vector writer) and `game` (what the game suite downloads: Loom's Minecraft files and
-      the Paper download).
+      frame vector writer), `game` (what the game suite downloads: Loom's Minecraft files and
+      the Paper download) and `sccache` (the Rust compiler cache, for the jobs that compile the
+      backend).
     default: ""
   profile:
     description: >-
@@ -191,6 +192,61 @@ runs:
           !.xtask/frame-vectors-target/debug/deps/*wasmcloud_utils*
         key: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/Cargo.lock') }}
         restore-keys: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
+
+    # sccache, devenv's Rust compiler cache, for the jobs that compile the backend, whose targets
+    # are too large to cache whole: Cargo runs each rustc call through it, and a call whose
+    # compiler, arguments, sources and dependencies an earlier run already compiled takes its
+    # output from GitHub's cache. Each output is an entry of its own, named by those inputs, so a
+    # run reads the entries of its own branch, its base and the default branch, as actions/cache
+    # does. A run that saves no tool cache only reads. Binaries, procedural macros and
+    # `cdylib`s (the wasm components themselves) link, so sccache compiles them every time.
+    #
+    # sccache reaches the cache through the runtime URL and token GitHub gives actions but not run
+    # steps, so a script exports them to the job. Its cache client (OpenDAL's ghac) speaks the
+    # current cache service only when ACTIONS_CACHE_SERVICE_V2 is set, and GitHub retired the
+    # first one; drop the variable once a devenv sccache picks the current service by itself.
+    - if: contains(inputs.caches, 'sccache')
+      uses: actions/github-script@v9
+      with:
+        script: |
+          core.setSecret(process.env.ACTIONS_RUNTIME_TOKEN || '');
+          core.exportVariable('ACTIONS_RESULTS_URL', process.env.ACTIONS_RESULTS_URL || '');
+          core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          core.exportVariable('ACTIONS_CACHE_SERVICE_V2', 'on');
+    # The server starts here, so a cache it cannot reach costs the job its cache rather than its
+    # build: Cargo then compiles without the wrapper, as before, with a warning that names the
+    # cause. A shell without sccache is a broken devenv.nix and fails the step. It never stops when idle, so the statistics devenv-save prints at the end of the job
+    # count every build. The variables are the job's too: a Cargo call that finds no server
+    # starts one with them.
+    - if: contains(inputs.caches, 'sccache')
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        SAVE: ${{ steps.trust.outputs.save-caches }}
+      run: |
+        mode=READ_ONLY
+        if [[ $SAVE == true ]]; then
+          mode=READ_WRITE
+        fi
+        export SCCACHE_GHA_ENABLED=true SCCACHE_IDLE_TIMEOUT=0 SCCACHE_GHA_RW_MODE=$mode
+        for var in SCCACHE_GHA_ENABLED SCCACHE_IDLE_TIMEOUT SCCACHE_GHA_RW_MODE; do
+          echo "$var=${!var}" >> "$GITHUB_ENV"
+        done
+        # The last line only: the shell may print its own messages first.
+        sccache=$(devenv ${PROFILE:+--profile "$PROFILE"} shell -- bash -c 'command -v sccache' | tail -n 1)
+        log="$RUNNER_TEMP/sccache-start.log"
+        if [[ ! -x $sccache ]]; then
+          echo "::error::The devenv shell has no sccache, which devenv.nix provides"
+          exit 1
+        fi
+        if ! "$sccache" --start-server > "$log" 2>&1; then
+          cat "$log"
+          # The first error line: a failed start ends with a backtrace.
+          echo "::warning::Rust compiles without sccache in this job, so it builds every crate: $(grep -m 1 'error' "$log" || tail -n 1 "$log")"
+        else
+          cat "$log"
+          echo "RUSTC_WRAPPER=$sccache" >> "$GITHUB_ENV"
+        fi
 
     # The Gradle caches are only restored here; the job's last step saves them through the
     # devenv-save action with `if: always()`. A save in actions/cache's post step happens only

@@ -85,13 +85,18 @@ impl Area {
                 // Flutter writes the Realm's creation fixtures.
                 caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
             }),
+            // The two Rust jobs compile what the end to end stacks build: the dependencies of the
+            // component workspace (the backend's support tests and the suite; its own crates are
+            // primary packages there, so they compile again) and the release wasm components (the
+            // suite). The end to end jobs never run on a push, so these fill the compiler cache a
+            // pull request's stacks read from its base branch.
             Self::Backend => Some(&Job {
                 name: "backend",
-                caches: &["frame-vectors"],
+                caches: &["frame-vectors", "sccache"],
             }),
             Self::Components => Some(&Job {
                 name: "components",
-                caches: &[],
+                caches: &["sccache"],
             }),
             // Gradle writes the SDK fixtures the panel embeds.
             Self::Panel => Some(&Job {
@@ -542,13 +547,25 @@ impl E2eSuite {
     }
 }
 
-/// The caches a panel runner keeps: its stack generates every source, frame vectors included, and
-/// restores the services check's Gradle outputs for the SDK fixtures and the Realm host.
-const PANEL_CACHES: &[&str] = &["gradle", "flutter", "frame-vectors", "gradle-outputs"];
+/// The caches a panel runner keeps: its stack generates every source, frame vectors included,
+/// restores the services check's Gradle outputs for the SDK fixtures and the Realm host, and
+/// builds its Rust through the compiler cache.
+const PANEL_CACHES: &[&str] = &[
+    "gradle",
+    "flutter",
+    "frame-vectors",
+    "gradle-outputs",
+    "sccache",
+];
 
-/// The caches a game runner keeps: Gradle's outputs (the patched Paper among them) and the game
-/// downloads. It generates only the protocol's sources, so it needs no Flutter or frame vectors.
-const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "game"];
+/// The caches a playtest runner keeps: Gradle's outputs (the patched Paper among them) and the
+/// game downloads. It generates only the protocol's sources, so it needs no Flutter or frame
+/// vectors, and starts no stack, so it compiles no Rust but the harness.
+const PLAYTEST_CACHES: &[&str] = &["gradle", "gradle-outputs", "game"];
+
+/// The caches a game runner keeps: a playtest runner's, and the compiler cache its stack's Rust
+/// builds through.
+const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "game", "sccache"];
 
 /// The end to end suites a ready pull request runs, in the order the plan lists them. The desktop
 /// panel suite proves the web suite's scenarios over another transport, so only the
@@ -584,7 +601,7 @@ const SUITES: &[E2eSuite] = &[
             "services/gradle.properties",
             "services/libs.versions.toml",
         ]),
-        caches: GAME_CACHES,
+        caches: PLAYTEST_CACHES,
         gradle_outputs_from: None,
         step_minutes: 40,
     },
@@ -939,25 +956,28 @@ mod tests {
 
     #[test]
     fn the_ci_plan_lists_each_suite_with_its_caches_outputs_and_step_limit() {
-        let panel = |suite: &str| {
+        let suite = |suite: &str, caches: &str, gradle_outputs_from: Option<&str>, timeout: u32| {
             serde_json::json!({
                 "suite": suite,
-                "caches": "gradle flutter frame-vectors gradle-outputs",
-                "gradle-outputs-from": "check-services",
-                "timeout": 55,
+                "caches": caches,
+                "gradle-outputs-from": gradle_outputs_from,
+                "timeout": timeout,
             })
         };
-        let game = |suite: &str| {
-            serde_json::json!({
-                "suite": suite,
-                "caches": "gradle gradle-outputs game",
-                "gradle-outputs-from": null,
-                "timeout": 40,
-            })
-        };
+        // The suites that start the stack build its Rust through the compiler cache; the
+        // framework's own suite compiles none.
         assert_eq!(
             suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
-            serde_json::json!([panel("panel-web"), game("game"), game("playtest")])
+            serde_json::json!([
+                suite(
+                    "panel-web",
+                    "gradle flutter frame-vectors gradle-outputs sccache",
+                    Some("check-services"),
+                    55
+                ),
+                suite("game", "gradle gradle-outputs game sccache", None, 40),
+                suite("playtest", "gradle gradle-outputs game", None, 40),
+            ])
         );
     }
 
@@ -974,8 +994,8 @@ mod tests {
                     "areas": ["services"],
                     "caches": "gradle gradle-outputs flutter frame-vectors",
                 },
-                {"job": "backend", "areas": ["backend"], "caches": "frame-vectors"},
-                {"job": "components", "areas": ["components"], "caches": ""},
+                {"job": "backend", "areas": ["backend"], "caches": "frame-vectors sccache"},
+                {"job": "components", "areas": ["components"], "caches": "sccache"},
                 {
                     "job": "fast",
                     "areas": ["protocol", "gitops", "docs", "quality", "xtask"],

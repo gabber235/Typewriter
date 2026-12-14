@@ -40,7 +40,7 @@ jobs:
       - uses: ./.github/actions/devenv
         with:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          caches: gradle flutter frame-vectors
+          caches: gradle flutter frame-vectors sccache
           profile: e2e
       # xtask resolves the `ci` secrets through this service account and fetches the pinned
       # Infrastructure revision with the deploy key among them.
@@ -76,7 +76,7 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
       - uses: ./.github/actions/devenv
         with:
-          caches: gradle flutter frame-vectors
+          caches: gradle flutter frame-vectors sccache
           profile: e2e
           cache-scope: e2e-panel
       - run: devenv --profile e2e shell -- cargo xtask e2e panel
