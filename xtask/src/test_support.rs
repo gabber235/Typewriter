@@ -687,21 +687,10 @@ touch ../loader
 "#;
 
 /// Writes `services/gradlew` into `root`: a shell script that runs `script` in `services`, as the
-/// stack's one Gradle run.
+/// stack's one Gradle run. A child process writes it: a child another test forks while this
+/// process holds the script open for writing inherits that descriptor, and running the script
+/// then fails with "Text file busy"; written apart, this process never holds it.
 pub fn fake_gradlew(root: &TempRoot, script: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    root.write("services/gradlew", &format!("#!/bin/sh\n{script}"));
-    fs::set_permissions(
-        root.path("services/gradlew"),
-        fs::Permissions::from_mode(0o755),
-    )
-    .unwrap();
-}
-
-/// [`fake_gradlew`], written by a child process. A child another test forks while this process
-/// holds the script open for writing inherits that descriptor, and running the script then fails
-/// with "Text file busy"; written apart, this process never holds it.
-pub fn fake_gradlew_written_apart(root: &TempRoot, script: &str) {
     root.dir("services");
     let status = Command::new("sh")
         .args([

@@ -554,7 +554,7 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::stack::spec::{Build, Generation, GradleBuild, How};
-    use crate::test_support::{TempRoot, fake_gradlew_written_apart, refusal, stack_context};
+    use crate::test_support::{TempRoot, fake_gradlew, refusal, stack_context};
 
     /// The SDK fixtures generator, building on no other.
     const SDK_FIXTURES: Generator = Generator {
@@ -571,7 +571,7 @@ mod tests {
         let root = TempRoot::new();
         root.git(&["init", "--quiet"]);
         // Fails when another Gradle run is inside it.
-        fake_gradlew_written_apart(
+        fake_gradlew(
             &root,
             "mkdir ../gradle-running 2>/dev/null || { echo 'two Gradle runs at once' >&2; exit 3; }\n\
              sleep 1\n\
@@ -604,7 +604,7 @@ mod tests {
     fn a_generator_two_threads_bring_up_to_date_at_once_runs_once() {
         let root = TempRoot::new();
         root.git(&["init", "--quiet"]);
-        fake_gradlew_written_apart(&root, "sleep 0.5\necho >> ../gradle-runs\n");
+        fake_gradlew(&root, "sleep 0.5\necho >> ../gradle-runs\n");
         root.write(
             "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
             "",
