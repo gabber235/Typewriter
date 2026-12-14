@@ -23,14 +23,13 @@ decided:
   - id: plan-step-5
     what: helper rules and the clone gate go so tests can keep small helpers; trim only true duplicates
     why: the harness reset plan, approved 2026-12-12; the user said start step 5, 2026-12-14
-
-open:
-  - id: ten-disabled-suites
-    ask: the plan names ten disabled suites, but none are disabled today; which ones were meant?
+  - id: no-disabled-suites
+    what: drop the ten disabled suites item; none are disabled today, so step 5 is the gate, the rules and true duplicates
+    why: the user picked dropping it, 2026-12-14
 
 slices:
   - id: helpers-and-duplicates
     what: drop the clone gate and the three test local helper rules, rewrite the skill's helper rule, trim true duplicates
     status: building
 
-next: build the slice; ask the user which ten disabled suites the plan meant.
+next: build the slice (agent running), review its hand-back, open the step 5 PR.
