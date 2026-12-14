@@ -18,9 +18,10 @@ use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
 use crate::lock::{self, HeavyLock};
 use crate::{CommandExt, Context};
 
-pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, \
-                            ./gradlew :typewriter-api:writeSdkFixtures, dart run build_runner \
-                            build in panel and panel/testkit, flutter test \
+pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, dart run \
+                            build_runner build in panel, ./gradlew \
+                            :typewriter-api:writeSdkFixtures, build_runner in panel/testkit, \
+                            flutter test \
                             tool/write_creation_fixtures.dart in panel/testkit, then build_runner \
                             in panel/widgetbook, then the write_frame_vectors example in \
                             backend/wasmcloud-utils, each only when its inputs changed or its \
@@ -121,6 +122,18 @@ const GENERATORS: &[Generator] = &[
         files: &[],
         tool: Tool::Protocol,
     },
+    // Before the SDK fixtures, which it does not build on: while a stack's Gradle build holds the
+    // Gradle turn the SDK fixtures wait for, the panel generates.
+    build_runner(
+        "panel",
+        &["protocol"],
+        &[
+            "panel/lib",
+            "panel/build.yaml",
+            "panel/pubspec.yaml",
+            "panel/pubspec.lock",
+        ],
+    ),
     Generator {
         name: "sdk-fixtures",
         // The SDK compiles against the Skir types.
@@ -139,16 +152,6 @@ const GENERATORS: &[Generator] = &[
         ],
         tool: Tool::SdkFixtures,
     },
-    build_runner(
-        "panel",
-        &["protocol"],
-        &[
-            "panel/lib",
-            "panel/build.yaml",
-            "panel/pubspec.yaml",
-            "panel/pubspec.lock",
-        ],
-    ),
     // The testkit embeds the compiled SDK control fixture.
     build_runner(
         "panel/testkit",
@@ -223,8 +226,8 @@ const fn build_runner(
 /// Every generator's name, for a caller that needs all of their output.
 pub const ALL: [&str; 7] = [
     "protocol",
-    "sdk-fixtures",
     "panel",
+    "sdk-fixtures",
     "panel/testkit",
     "creation-fixtures",
     "panel/widgetbook",
@@ -645,7 +648,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             names,
-            ["protocol", "sdk-fixtures", "panel", "panel/testkit"]
+            ["protocol", "panel", "sdk-fixtures", "panel/testkit"]
         );
     }
 
@@ -663,8 +666,8 @@ mod tests {
             names(&selection(&["panel/widgetbook"]).unwrap()),
             [
                 "protocol",
-                "sdk-fixtures",
                 "panel",
+                "sdk-fixtures",
                 "panel/testkit",
                 "panel/widgetbook"
             ]
