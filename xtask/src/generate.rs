@@ -7,7 +7,9 @@
 //! panel. A check names only the generators whose output it reads, so a backend check never
 //! waits for Flutter.
 
+use std::collections::BTreeMap;
 use std::fs::File;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use anyhow::{Context as _, Result, bail};
@@ -66,6 +68,12 @@ impl Tool {
             Tool::CreationFixtures => ("dart", &["--version"]),
             Tool::FrameVectors => ("rustc", &["--version"]),
         }
+    }
+
+    /// Whether it runs Gradle in `services`, which takes turns with a stack's Gradle build
+    /// ([`lock::services_gradle_turn`]).
+    fn runs_gradle(&self) -> bool {
+        matches!(self, Tool::SdkFixtures)
     }
 }
 
@@ -302,6 +310,9 @@ fn bring_up_to_date(
     let mut digests = Vec::new();
     let mut held = None;
     for generator in generators {
+        // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
+        // and then finds it current.
+        let _turn = turn(generator);
         let upstream = upstream(generator, &digests);
         let before = generator.digest(ctx, &upstream)?;
         if stamp(ctx, generator).is_current(&ctx.root, &before, &Environment::process()) {
@@ -313,7 +324,11 @@ fn bring_up_to_date(
         }
         // Its Gradle run takes turns with a stack's Gradle build beside it; the turn is taken
         // before the clock starts, so the time is the generator's own.
-        let gradle = matches!(generator.tool, Tool::SdkFixtures).then(lock::services_gradle_turn);
+        let gradle = generator
+            .tool
+            .runs_gradle()
+            .then(lock::services_gradle_turn)
+            .transpose()?;
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
         generator
@@ -334,6 +349,20 @@ fn bring_up_to_date(
         digests.push((generator.name, after));
     }
     Ok(())
+}
+
+/// `generator`'s turn in this xtask. Threads of one xtask bring generators up to date at once
+/// (each Cargo build of a stack the protocol, the stack's generators beside them); two runs of one
+/// generator would write the same outputs.
+fn turn(generator: &Generator) -> MutexGuard<'static, ()> {
+    static TURNS: Mutex<BTreeMap<&str, &Mutex<()>>> = Mutex::new(BTreeMap::new());
+    let turn: &'static Mutex<()> = TURNS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(generator.name)
+        .or_insert_with(|| Box::leak(Box::default()));
+    // A generator that panicked left no run behind.
+    turn.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Whether each of `generators`, digested on those it builds on, matches its stamp.
@@ -566,6 +595,29 @@ mod tests {
             .build(&[&REALM_HOST], generation)
             .unwrap();
         assert!(is_up_to_date_over(&root.ctx, &[&SDK_FIXTURES]).unwrap());
+    }
+
+    #[test]
+    fn a_generator_two_threads_bring_up_to_date_at_once_runs_once() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        fake_gradlew_written_apart(&root, "sleep 0.5\necho >> ../gradle-runs\n");
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..2)
+                .map(|_| {
+                    scope.spawn(|| bring_up_to_date(&root.ctx, None, &[&SDK_FIXTURES], Lock::Held))
+                })
+                .collect();
+            for thread in threads {
+                thread.join().unwrap().unwrap();
+            }
+        });
+        let runs = std::fs::read_to_string(root.path("gradle-runs")).unwrap();
+        assert_eq!(runs.lines().count(), 1);
     }
 
     #[test]

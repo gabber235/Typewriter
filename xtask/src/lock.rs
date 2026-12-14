@@ -68,10 +68,15 @@ impl HeavyLock {
 /// generator's Gradle beside the stack's Gradle build ([`crate::stack::spec::Generation`]); two
 /// Gradle runs in one project would build the same modules into the same outputs and wait on each
 /// other's locks, so they take turns. Across processes the heavy lock keeps them apart.
-pub fn services_gradle_turn() -> MutexGuard<'static, ()> {
+/// Fails when the harness was interrupted while it waited, so no Gradle starts after an interrupt.
+pub fn services_gradle_turn() -> Result<MutexGuard<'static, ()>> {
     static TURN: Mutex<()> = Mutex::new(());
     // A run that panicked holds no Gradle any more.
-    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    if process::interrupted() {
+        bail!("interrupted while waiting for the other Gradle run");
+    }
+    Ok(turn)
 }
 
 /// One of a fixed number of machine wide end to end slots, so ten agents cannot start ten stacks

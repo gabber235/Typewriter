@@ -718,7 +718,7 @@ impl<'a> StackContext<'a> {
                 scope.spawn(move || {
                     let args: Vec<&str> = args.iter().map(String::as_str).collect();
                     // Taken before the clock starts, so the time is Gradle's own.
-                    let _turn = lock::services_gradle_turn();
+                    let _turn = lock::services_gradle_turn()?;
                     timed(&format!("Gradle ({})", names.join(", ")), || {
                         ctx.tool("services", "./gradlew", &args)
                             .run()

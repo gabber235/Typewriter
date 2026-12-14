@@ -66,9 +66,8 @@ use std::fs::{self, File};
 use std::num::NonZeroUsize;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
@@ -452,14 +451,8 @@ impl CargoBuild<'_> {
     /// so none starts from stale generated sources. The caller holds the heavy lock.
     pub fn run(&self, ctx: &Context, env: &Environment, log: Option<&File>) -> Result<Outcome> {
         // Builds of one stack run on threads at once; one brings the sources up to date, the
-        // others find them current.
-        static PROTOCOL: Mutex<()> = Mutex::new(());
-        {
-            let _one = PROTOCOL
-                .lock()
-                .map_err(|_| anyhow!("a build failed while it brought the protocol up to date"))?;
-            generate::step(ctx, None, &["protocol"])?;
-        }
+        // others wait for its turn and find them current.
+        generate::step(ctx, None, &["protocol"])?;
         let mut cargo = self.invocation.command(ctx);
         cargo.log_stderr(log)?;
         self.run_with(ctx, &mut cargo, env)
