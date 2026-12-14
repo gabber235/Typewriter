@@ -37,13 +37,23 @@ decided:
 
 slices:
   - id: rust-compiler-cache
-    what: sccache from devenv in every CI job that compiles Rust, backed by the GitHub Actions cache
-    status: building
+    what: sccache from devenv in the jobs that compile Rust (backend, components, panel web, game, nightly full and desktop)
+    status: done
+    evidence: [PR 610 merged, run 49213805338 attempt 2]
+    taught: >
+      Warm: panel web 43 to 32 min, game 22 to 18 min; e2e hits 100% and 99.7%. Even all hits, the two Rust builds
+      take about 6.5 min: about 260 calls per job are not cacheable (procedural macros, binaries, build scripts,
+      linking). The e2e profile had to share the base shell's CARGO_INSTALL_ROOT, since sccache hashes CARGO_*.
+      About 64 procedural macro users still miss across shells (each shell's rpath in the macro libraries).
   - id: panel-generate-trim
     what: generate only what the panel web suite reads
-    status: todo
+    tests: [the_panel_app_generates_only_what_the_app_and_its_drives_compile_against]
+    status: building
+    taught: >
+      The panel e2e ran every generator (6.2 min warm). The app and its drives need protocol, sdk-fixtures, panel and
+      panel/testkit; creation-fixtures (40 s), widgetbook (57 s) and frame-vectors (42 s) feed other suites.
   - id: panel-web-shards
     what: split the panel web cases over two parallel jobs
     status: todo
 
-next: build the sccache slice and prove it with a cold and a warm CI run.
+next: open the generate trim PR and measure it; then split the panel web cases over two jobs.

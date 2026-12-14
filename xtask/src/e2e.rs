@@ -257,7 +257,7 @@ fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Resul
 fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result<()> {
     let target = T::prepare(ctx)?;
     // The panel compiles against the generated Skir and build_runner sources.
-    generate::generate(ctx, None)?;
+    generate::panel_app(ctx)?;
     let name = format!("{}{}", T::PREFIX, device.name());
     let shown = Path::new(evidence::RESULTS).join(&name);
     let evidence = ctx.root.join(&shown);
