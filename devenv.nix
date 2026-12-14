@@ -48,6 +48,11 @@ in
 
   env = {
     NATS_SERVER_BIN = "${pins.nats-server}/bin/nats-server";
+    # stdenv puts the derivation's own `lib` folder on every link's rpath. A shell's derivation is
+    # never built, so that folder never exists, but its path names the shell: every procedural
+    # macro the base shell and the e2e profile link would differ by it, and with it the sccache
+    # key of every crate that uses one (.github/actions/devenv).
+    NIX_NO_SELF_RPATH = "1";
   };
 
   # The end to end suites on Linux (CI): `devenv --profile e2e shell`. The virtual display and
@@ -60,7 +65,8 @@ in
     # devenv's Rust module points CARGO_INSTALL_ROOT into each profile's own state folder, and
     # sccache hashes every CARGO_* variable into its keys, so the suites' Rust builds would miss
     # every entry the base shell's checks wrote (.github/actions/devenv). The base shell's folder
-    # is kept; nothing here uses `cargo install`.
+    # is kept; nothing here uses `cargo install`. What it links matches the base shell's
+    # byte for byte through NIX_NO_SELF_RPATH above.
     enterShell = pkgs.lib.mkAfter ''
       export CARGO_INSTALL_ROOT=${pkgs.lib.escapeShellArg "${config.devenv.root}/.devenv/state/cargo-install"}
     '';
