@@ -85,6 +85,7 @@ impl Area {
                 name: "services",
                 // Flutter writes the Realm's creation fixtures.
                 caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
+                seeds: false,
             }),
             // The two Rust jobs compile what the end to end stacks build: the dependencies of the
             // component workspace (the backend's support tests and the suite; its own crates are
@@ -94,20 +95,26 @@ impl Area {
             Self::Backend => Some(&Job {
                 name: "backend",
                 caches: &["frame-vectors", "sccache"],
+                seeds: false,
             }),
+            // It builds the components the stacks start from anyway, so a push's run also builds
+            // the stack binary and keeps both.
             Self::Components => Some(&Job {
                 name: "components",
                 caches: &["sccache"],
+                seeds: true,
             }),
             // Gradle writes the SDK fixtures the panel embeds.
             Self::Panel => Some(&Job {
                 name: "panel",
                 caches: &["gradle", "flutter", "frame-vectors"],
+                seeds: false,
             }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
                 Some(&Job {
                     name: "fast",
                     caches: &[],
+                    seeds: false,
                 })
             }
             Self::RealmScale => None,
@@ -164,6 +171,10 @@ struct Job {
     name: &'static str,
     /// The tool caches its runner restores and saves (`caches` in .github/actions/devenv).
     caches: &'static [&'static str],
+    /// Whether a push run of it also builds what the stacks build of their own (`cargo xtask
+    /// stack build`) and keeps it in the `cargo-builds` cache, for the end to end jobs of the pull
+    /// requests into its branch: those jobs never run on a push, so nothing else fills it there.
+    seeds: bool,
 }
 
 /// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
@@ -683,7 +694,8 @@ pub fn list_suites(suites: &[&E2eSuite]) {
 }
 
 /// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
-/// steps list them, leaving out the areas only the nightly run proves.
+/// steps list them, leaving out the areas only the nightly run proves, its caches, and `seeds` on
+/// a job that seeds the stacks' finished builds ([`Job::seeds`]).
 fn jobs_json(steps: &[&Step]) -> serde_json::Value {
     let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
     for area in steps.iter().map(|step| step.area) {
@@ -697,11 +709,16 @@ fn jobs_json(steps: &[&Step]) -> serde_json::Value {
     jobs.into_iter()
         .map(|(job, areas)| {
             let areas: Vec<_> = areas.into_iter().map(Area::name).collect();
-            serde_json::json!({
+            let mut row = serde_json::json!({
                 "job": job.name,
                 "areas": areas,
                 "caches": job.caches.join(" "),
-            })
+            });
+            // Only where true, so a workflow reads its absence as false.
+            if job.seeds {
+                row["seeds"] = serde_json::json!(true);
+            }
+            row
         })
         .collect()
 }
@@ -1071,7 +1088,15 @@ mod tests {
                     "caches": "gradle gradle-outputs flutter frame-vectors",
                 },
                 {"job": "backend", "areas": ["backend"], "caches": "frame-vectors sccache"},
-                {"job": "components", "areas": ["components"], "caches": "sccache"},
+                // The end to end suites never run on a push, so a push's components job, which
+                // builds the components the stacks start from anyway, seeds the rest; no other
+                // job does.
+                {
+                    "job": "components",
+                    "areas": ["components"],
+                    "caches": "sccache",
+                    "seeds": true,
+                },
                 {
                     "job": "fast",
                     "areas": ["protocol", "gitops", "docs", "quality", "xtask"],

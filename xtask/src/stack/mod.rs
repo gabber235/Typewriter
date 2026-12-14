@@ -94,7 +94,8 @@ fn run_then<T, U>(
     } else {
         // One turn for every build and generator, so none takes the lock again.
         let _lock = HeavyLock::acquire("stack: building")?;
-        stack_ctx.build(
+        spec::build(
+            ctx,
             &builds,
             Generation {
                 // The Gradle build (the Realm host) compiles against the protocol's generated
@@ -451,6 +452,10 @@ pub enum StackCommand {
         #[arg(last = true, required = true)]
         command: Vec<String>,
     },
+    /// Builds what every stack builds of its own (the stack binary and the backend components)
+    /// without starting one, so CI's push runs keep these finished builds for the end to end jobs
+    /// of the pull requests, which restore them instead of building.
+    Build,
     /// Kills the processes of stacks whose supervisor was killed and releases their ports.
     Gc,
 }
@@ -496,6 +501,24 @@ pub fn command(ctx: &Context, command: StackCommand) -> Result<()> {
             if !status.success() {
                 bail!("{} exited with {status}", command.join(" "));
             }
+            Ok(())
+        }
+        StackCommand::Build => {
+            use clap::ValueEnum as _;
+            // Each Cargo build brings the protocol's sources it compiles against up to date.
+            let specs: Vec<StackSpec> = Spec::value_variants()
+                .iter()
+                .map(|spec| spec.services())
+                .collect();
+            let _lock = HeavyLock::acquire("stack: building")?;
+            spec::build(
+                ctx,
+                &spec::own_builds(&specs),
+                Generation {
+                    before: Box::new(|| Ok(())),
+                    beside: Box::new(|| Ok(())),
+                },
+            )?;
             Ok(())
         }
         StackCommand::Gc => {

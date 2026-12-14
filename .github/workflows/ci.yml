@@ -75,14 +75,23 @@ jobs:
     steps:
       # One commit: the quality gate fetches the history down to the merge base itself.
       - uses: actions/checkout@v6
+      # A push's seeding job also keeps the stacks' finished builds (see below).
       - uses: ./.github/actions/devenv
         with:
-          caches: ${{ matrix.job.caches }}
+          caches: ${{ matrix.job.caches }}${{ github.event_name == 'push' && matrix.job.seeds && ' cargo-builds' || '' }}
           cache-scope: check-${{ matrix.job.job }}
       # A CI checkout has no branch for the quality gate to infer its base from.
       - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
         env:
           XTASK_BASE: ${{ env.BASE_SHA }}
+      # The end to end jobs never run on a push, so the job that seeds (the components check, which
+      # builds the components anyway) builds the rest of what their stacks build of their own. Its
+      # last step keeps them in `cargo-builds`, which a pull request's end to end jobs restore from
+      # its base branch. It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds its
+      # display and browser libraries, and the stack binary's stamp records it (aws-lc-sys
+      # watches it), so one built in the base shell would never fit.
+      - if: github.event_name == 'push' && matrix.job.seeds
+        run: devenv --profile e2e shell -- cargo xtask stack build
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

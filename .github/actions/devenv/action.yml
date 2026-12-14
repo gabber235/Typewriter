@@ -19,7 +19,8 @@ inputs:
       frame vector writer), `game` (what the game suite downloads: Loom's Minecraft files and
       the Paper download), `sccache` (the Rust compiler cache, for the jobs that compile the
       backend) and `cargo-builds` (xtask's finished Cargo builds, such as the stack binary and the
-      backend components, for the jobs whose stacks build them).
+      backend components, for the jobs whose stacks build them and the push job that seeds
+      them).
     default: ""
   profile:
     description: >-
@@ -256,20 +257,23 @@ runs:
     # both. xtask's stamp decides whether each build still fits, and builds again when not, so a
     # run restores the newest entry it can read, whatever its inputs. Each entry is named by the
     # stamps it holds, so identical builds share one and a run that built nothing saves none
-    # (devenv-save). The jobs of one shell profile share their entries. Only the end to end jobs
-    # keep these, and they never run on a push, so no base branch holds an entry yet: a pull
-    # request's later runs reuse what its first one built. The job's last step saves them.
+    # (devenv-save). The key leaves the shell profile out, so the stamp alone decides what fits:
+    # the components a base shell builds fit the e2e profile too, while the stack binary's stamp
+    # records PKG_CONFIG_PATH, which the e2e profile extends, so it fits only the shell it was
+    # built in. A push's components job seeds an entry built in the e2e profile, which its pull
+    # requests' end to end jobs restore (ci.yml); those jobs keep what they build in their pull
+    # request's scope. The job's last step saves them.
     - id: cargo-builds-cache
       if: contains(inputs.caches, 'cargo-builds')
       uses: actions/cache/restore@v4
       with:
         path: .xtask/builds
-        key: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
-        restore-keys: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
+        key: cargo-builds-${{ runner.os }}-
+        restore-keys: cargo-builds-${{ runner.os }}-
     - if: contains(inputs.caches, 'cargo-builds')
       shell: bash
       env:
-        PREFIX: cargo-builds-${{ runner.os }}-${{ inputs.profile || 'base' }}-
+        PREFIX: cargo-builds-${{ runner.os }}-
         RESTORED: ${{ steps.cargo-builds-cache.outputs.cache-matched-key }}
       run: |
         {
