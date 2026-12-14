@@ -1,0 +1,36 @@
+# docs/drive/trim-duplicates/record.yaml: the working state of step 5 of the harness reset plan.
+goal: >
+  Trim duplicates (step 5 of the harness reset plan): "Only true duplicates and the ten disabled suites; helper rules
+  and the clone gate go so tests can keep small helpers."
+
+pieces:
+  - id: inventory
+    status: done
+    tries:
+      - id: read-only-inventory
+        what: list disabled or skipped tests, the clone gate, helper rules and duplicate test candidates
+        taught: >
+          No test is disabled in services, backend, panel or xtask today, and harness/quarantine.toml is empty; only the
+          realm scale measurements are excluded from test (they run in realm-scale) and panel integration scenarios skip
+          by selection. The clone gate is review detector new_clones (8 identical meaningful lines on changed lines,
+          gating in check quality and the CI fast job, test code included). Helper rules: three ast-grep rules
+          (rust, kotlin and dart test local helper) and typewriter-testing SKILL.md:118-132. Duplicate candidates are
+          few: one high (wasmcloud-utils record id list sorting at unit and integration), a handful medium.
+        state: picked
+        evidence: [inventory hand-back 2026-12-14]
+
+decided:
+  - id: plan-step-5
+    what: helper rules and the clone gate go so tests can keep small helpers; trim only true duplicates
+    why: the harness reset plan, approved 2026-12-12; the user said start step 5, 2026-12-14
+
+open:
+  - id: ten-disabled-suites
+    ask: the plan names ten disabled suites, but none are disabled today; which ones were meant?
+
+slices:
+  - id: helpers-and-duplicates
+    what: drop the clone gate and the three test local helper rules, rewrite the skill's helper rule, trim true duplicates
+    status: building
+
+next: build the slice; ask the user which ten disabled suites the plan meant.
