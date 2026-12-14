@@ -1,5 +1,6 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.discovery.unwrapNullable
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.children
@@ -8,6 +9,7 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.apply
 import com.typewritermc.types.catalog.isNominalSubtype
 import com.typewritermc.types.catalog.resolve
+import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
@@ -68,6 +70,15 @@ internal interface PresentationTemplateCatalog {
 
     fun link(parent: TypeTemplate): PresentationLinkTemplate?
 
+    /** Whether [parent] is a record no value can be made of without choosing a type, such as a sealed interface. */
+    fun isAbstractRecord(parent: TypeTemplate): Boolean
+
+    /** Whether the constructor of [parent] gives its field [name] a default value. */
+    fun hasConstructorDefault(
+        parent: TypeTemplate,
+        name: String,
+    ): Boolean
+
     fun isNominalSubtype(
         actual: TypeDefinitionId,
         expected: TypeDefinitionId,
@@ -99,6 +110,12 @@ class CheckedPresentationTemplate internal constructor(
 
     /** The endpoint and target of this type when it is a link, otherwise null. */
     internal fun link(): PresentationLinkTemplate? = catalog.link(type)
+
+    /** Whether this type is a record no value can be made of without choosing a type, such as a sealed interface. */
+    internal fun isAbstractRecord(): Boolean = catalog.isAbstractRecord(type)
+
+    /** Whether this type's constructor gives its field [name] a default value. */
+    internal fun hasConstructorDefault(name: String): Boolean = catalog.hasConstructorDefault(type, name)
 
     internal fun isSubtype(
         actual: TypeDefinitionId,
@@ -202,6 +219,18 @@ fun CheckedType.presentationTemplate(): CheckedPresentationTemplate {
                 (resolve(parent).schema.representation as? ResolvedRepresentation.LinkWrapper)?.let { link ->
                     PresentationLinkTemplate(link.value.endpoint, link.value.target.toTemplate())
                 }
+
+            override fun isAbstractRecord(parent: TypeTemplate): Boolean =
+                !resolve(parent.unwrapNullable()).schema.representation.isInstantiable()
+
+            override fun hasConstructorDefault(
+                parent: TypeTemplate,
+                name: String,
+            ): Boolean =
+                resolve(parent.unwrapNullable())
+                    .schema.fields
+                    .singleOrNull { it.key == name }
+                    ?.hasConstructorDefault == true
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,

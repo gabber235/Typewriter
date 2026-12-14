@@ -264,10 +264,17 @@ enum PreparationTarget(84060024) {
   record: TypeSelection = 2;
 }
 
+/// Asks preparation for new editable content of [target]. [supplied_value] holds complete
+/// values only. Each preset writes its value at its path the way a resume answer does: the
+/// records on the way are made by their declared types, their other fields take their defaults,
+/// and constructor defaults run with the presets as inputs. A preset whose path the schema does
+/// not reach, or that passes through a field whose type is not one instantiable record, is
+/// refused with a finding.
 struct ValuePreparationRequest(84060025) {
   catalog: CatalogGeneration = 0;
   target: PreparationTarget = 1;
   supplied_value: DataValue? = 2;
+  presets: [InputAnswer] = 3;
 }
 
 enum PreparedContent(84060026) {
@@ -299,6 +306,7 @@ struct PreparationDraft(84060029) {
   findings: [InitializationDiagnostic] = 5;
 }
 
+/// A value for one path of prepared content: an answer to a required input, or a preset.
 struct InputAnswer(84060030) {
   path: ValuePath = 0;
   value: DataValue = 1;

@@ -482,6 +482,7 @@ void main() {
       catalog: fixture.draft.generation,
       target: skir.PreparationTarget.wrapRecord(selection),
       suppliedValue: skir.DataValue.createRecord(fields: const []),
+      presets: const [],
     );
     final prepared = skir.PreparedValue(
       content: skir.PreparedContent.wrapRecord(
@@ -945,6 +946,103 @@ void main() {
     );
   });
 
+  test("a nested write below an empty field reaches the Realm as the whole "
+      "resource with one preset at the write's full path, so the Realm finds "
+      "the empty field and builds it around the write", () async {
+    final fixture = ParentFieldFixture();
+    final requests = <skir.ValuePreparationRequest>[];
+
+    final result = await fixture.draft.setWithInitialization(
+      fixture.repetitions,
+      skir.DataValue.wrapInteger("3"),
+      (request) async {
+        requests.add(request);
+        return ParentFieldFixture.preparedStyle(request, bold: true);
+      },
+    );
+
+    expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
+    final resource = fixture.draft.resource(fixture.repetitions.resource)!;
+    expect(requests.single.recordSelection, resource.configuration);
+    expect(requests.single.recordSuppliedFields, [
+      skir.FieldValue(name: "style", value: skir.DataValue.unfilled),
+    ]);
+    expect(requests.single.presets, [
+      skir.InputAnswer(
+        path: fixture.repetitions.path,
+        value: skir.DataValue.wrapInteger("3"),
+      ),
+    ]);
+    expect(
+      fixture.draft.valueAt(fixture.repetitions),
+      skir.DataValue.wrapInteger("3"),
+    );
+    expect(
+      fixture.draft.valueAt(fixture.bold),
+      skir.DataValue.wrapBoolean(true),
+    );
+  });
+
+  test("a nested write the Realm refuses to build stages nothing", () async {
+    final fixture = ParentFieldFixture();
+
+    final result = await fixture.draft.setWithInitialization(
+      fixture.repetitions,
+      skir.DataValue.wrapInteger("3"),
+      (request) async => skir.PreparedValue(
+        content: preparedRecord(request, request.recordSuppliedFields).content,
+        findings: [
+          skir.InitializationDiagnostic(
+            field: null,
+            code: "preset_under_abstract_field",
+            message:
+                "The preset lies under a field whose type is not chosen yet.",
+            relativePath: skir.ValuePath(
+              segments: [skir.PathSegment.createField(name: "style")],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    expect(result, isA<PortablePathUnavailable<skir.AuthoringRecord>>());
+    expect(fixture.draft.intents, isEmpty);
+    expect(
+      fixture.draft
+          .resource(fixture.repetitions.resource)!
+          .authoredField("style"),
+      skir.DataValue.unfilled,
+    );
+  });
+
+  test("a nested write whose prepared answer does not hold the write stages "
+      "nothing", () async {
+    final fixture = ParentFieldFixture();
+
+    final result = await fixture.draft.setWithInitialization(
+      fixture.repetitions,
+      skir.DataValue.wrapInteger("3"),
+      (request) async => ParentFieldFixture.preparedStyle(
+        skir.ValuePreparationRequest(
+          catalog: request.catalog,
+          target: request.target,
+          suppliedValue: request.suppliedValue,
+          presets: const [],
+        ),
+        bold: true,
+      ),
+    );
+
+    expect(result, isA<PortablePathUnavailable<skir.AuthoringRecord>>());
+    expect(fixture.draft.intents, isEmpty);
+    expect(
+      fixture.draft
+          .resource(fixture.repetitions.resource)!
+          .authoredField("style"),
+      skir.DataValue.unfilled,
+    );
+  });
+
   test("nested parent uses the containing field prepared default", () async {
     final fixture = ParentFieldFixture(nullableStyle: true);
     final styleUse = skir.NamedTypeUse(
@@ -971,7 +1069,7 @@ void main() {
                   ),
                   skir.FieldValue(
                     name: "repetitions",
-                    value: skir.DataValue.unfilled,
+                    value: skir.DataValue.wrapInteger("3"),
                   ),
                 ],
               ),
@@ -983,7 +1081,9 @@ void main() {
 
     expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
     expect(requests, hasLength(1), reason: "No child fallback is prepared");
-    expect(requests.single.recordSuppliedFields, isEmpty);
+    expect(requests.single.recordSuppliedFields, [
+      skir.FieldValue(name: "style", value: skir.DataValue.unfilled),
+    ]);
     expect(
       fixture.draft.catalog!
           .completeUse(requests.single.recordSelection)!
@@ -1170,90 +1270,26 @@ void main() {
     );
   });
 
-  test("a field default that fails to capture shows its finding until the "
-      "explicit write supersedes it", () async {
+  test("a sibling default that fails to capture during a nested write shows "
+      "its finding where the Realm built it", () async {
     final fixture = ParentFieldFixture(nullableStyle: true);
-    var invocation = 0;
     final result = await fixture.draft.setWithInitialization(
       fixture.repetitions,
       skir.DataValue.wrapInteger("3"),
-      (request) async {
-        invocation++;
-        if (invocation == 1) {
-          return skir.PreparedValue(
-            content: skir.PreparedContent.wrapRecord(
-              skir.AuthoringRecord(
-                types: const [],
-                configuration: request.recordSelection,
-                fields: [
-                  skir.FieldValue(
-                    name: "style",
-                    value: skir.DataValue.unfilled,
-                  ),
-                ],
-              ),
+      (request) async => skir.PreparedValue(
+        content: ParentFieldFixture.preparedStyle(request, bold: false).content,
+        findings: [
+          skir.InitializationDiagnostic(
+            field: skir.FieldOwner(
+              definition: testTypeId("Style"),
+              name: "bold",
             ),
-            findings: [
-              skir.InitializationDiagnostic(
-                field: skir.FieldOwner(
-                  definition: testTypeId("Action"),
-                  name: "style",
-                ),
-                code: "default_capture_failed",
-                message: "The default could not be captured",
-                relativePath: skir.ValuePath(
-                  segments: [skir.PathSegment.createField(name: "style")],
-                ),
-              ),
-            ],
-          );
-        }
-        return skir.PreparedValue(
-          content: skir.PreparedContent.wrapRecord(
-            skir.AuthoringRecord(
-              types: const [],
-              configuration: request.recordSelection,
-              fields: [
-                skir.FieldValue(
-                  name: "bold",
-                  value: skir.DataValue.wrapBoolean(false),
-                ),
-                skir.FieldValue(
-                  name: "repetitions",
-                  value: skir.DataValue.unfilled,
-                ),
-                skir.FieldValue(
-                  name: "bytes",
-                  value: skir.DataValue.wrapBytes(skir.ByteString.empty),
-                ),
-                skir.FieldValue(
-                  name: "duration",
-                  value: skir.DataValue.createDuration(
-                    value: skir.Duration(milliseconds: 0),
-                  ),
-                ),
-                skir.FieldValue(
-                  name: "timestamp",
-                  value: skir.DataValue.unfilled,
-                ),
-              ],
-            ),
+            code: "default_capture_failed",
+            message: "The default could not be captured",
+            relativePath: fixture.bold.path,
           ),
-          findings: [
-            skir.InitializationDiagnostic(
-              field: skir.FieldOwner(
-                definition: testTypeId("Style"),
-                name: "repetitions",
-              ),
-              code: "default_capture_failed",
-              message: "The default could not be captured",
-              relativePath: skir.ValuePath(
-                segments: [skir.PathSegment.createField(name: "repetitions")],
-              ),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
 
     expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
@@ -1261,25 +1297,13 @@ void main() {
       fixture.draft.valueAt(fixture.repetitions),
       skir.DataValue.wrapInteger("3"),
     );
+    final finding = fixture.draft.initializationFindings.last;
+    expect(finding.location.path, fixture.bold.path);
+    expect(finding.diagnostic.message, "The default could not be captured");
     expect(
-      fixture.draft.initializationFindings.last.location.path,
-      skir.ValuePath(
-        segments: [
-          skir.PathSegment.createField(name: "style"),
-          skir.PathSegment.createField(name: "repetitions"),
-        ],
-      ),
-    );
-    expect(
-      fixture.draft.initializationFindings.last.diagnostic.message,
-      "The default could not be captured",
-    );
-    expect(
-      fixture.draft.initializationFindings.last.evidence.appliesTo(
-        fixture.draft.toDocument(),
-      ),
-      isFalse,
-      reason: "The explicit leaf write supersedes the value that preparation assessed",
+      finding.evidence.appliesTo(fixture.draft.toDocument()),
+      isTrue,
+      reason: "The bold field still holds what preparation assessed",
     );
   });
 

@@ -280,10 +280,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       return result;
     }
 
-    final materialized = _materializeParents(location);
-    if (materialized case PortablePathUnavailable<skir.AuthoringRecord>()) {
-      return rollback(materialized);
-    }
     final writableRecord = _resources[location.resource]!;
     _observeWrite(location);
     final updated = writableRecord.replaceAt(location.path, value);
@@ -295,6 +291,10 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     return rollback(updated);
   }
 
+  /// Writes [value] at [location]; when [location] cannot be read because a
+  /// field above it holds nothing yet, asks the Realm to prepare the whole
+  /// resource with the write as its one preset, so the Realm finds that
+  /// field and builds it around the write.
   Future<PortablePathResult<skir.AuthoringRecord>> _setWithInitialization(
     skir.ValueLocation location,
     skir.DataValue value,
@@ -304,84 +304,14 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     final baseline = _EditState.capture(this);
     final working = fork();
     var result = working._set(location, value);
-    while (result is PortablePathUnavailable<skir.AuthoringRecord> &&
-        result.message == "The parent field needs prepared initialization") {
-      final plan = working._parentInitialization(location);
-      if (plan == null) return result;
-      working
-        .._observePath(plan.containing)
-        .._observe(_value(at: plan.containing));
-      final containing = await prepare(plan.request);
-      if (!baseline.matches(this)) {
-        return const PortablePathUnavailable(
-          "The operation changed while the parent field was being initialized",
-        );
-      }
-      if (!working._recordIsUsable(containing, plan.request)) {
-        return const PortablePathUnavailable(
-          "The parent field initialization needs attention",
-        );
-      }
-      working._initializationFindings.addAll(
-        _locatedInitializationFindings(
-          plan.containing,
-          containing,
-          generation,
-          catalog,
-        ),
+    if (result case PortablePathUnavailable()
+        when working.read(location) is PortablePathUnavailable) {
+      result = await working._prepareWrite(
+        location,
+        value,
+        prepare,
+        stillCurrent: () => baseline.matches(this),
       );
-      var parent = containing.recordContent.fields
-          .where((field) => field.name == plan.field)
-          .firstOrNull
-          ?.value;
-      if (parent == null ||
-          parent == skir.DataValue.unfilled ||
-          parent == skir.DataValue.null_) {
-        final child = await prepare(plan.childRequest);
-        if (!baseline.matches(this)) {
-          return const PortablePathUnavailable(
-            "The operation changed while the parent field was being initialized",
-          );
-        }
-        if (!working._recordIsUsable(child, plan.childRequest)) {
-          return const PortablePathUnavailable(
-            "The parent field initialization needs attention",
-          );
-        }
-        working._initializationFindings.addAll(
-          _locatedInitializationFindings(
-            plan.location,
-            child,
-            generation,
-            catalog,
-          ),
-        );
-        final actual = catalog?.completeUse(child.recordContent.configuration);
-        if (actual == null ||
-            !(catalog?.isReadableAs(
-                  skir.TypeUse.wrapNamed(actual),
-                  skir.TypeUse.wrapNamed(plan.expected),
-                ) ??
-                false)) {
-          return const PortablePathUnavailable(
-            "The prepared parent field has an incompatible type",
-          );
-        }
-        parent = skir.DataValue.createNamed(
-          actualType: actual,
-          payload: skir.DataValue.createRecord(
-            fields: child.recordContent.fields,
-          ),
-        );
-      }
-      if (_containsLink(parent)) {
-        return const PortablePathUnavailable(
-          "The prepared parent contains relations that need explicit choices",
-        );
-      }
-      final staged = working._set(plan.location, parent);
-      if (staged case PortablePathUnavailable()) return staged;
-      result = working._set(location, value);
     }
     if (result case PortablePathValue()) {
       if (!baseline.matches(this)) {
@@ -392,6 +322,78 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       _adopt(working);
     }
     return result;
+  }
+
+  /// Stages [value] at [location] as the Realm prepares it: one
+  /// preparation of the whole resource with [value] preset at [location].
+  /// The prepared value is written at the deepest place on the way to
+  /// [location] that the resource accepts a write, which is the field the
+  /// Realm built from nothing. Refuses when [stillCurrent] turns false while
+  /// the Realm answers, or when its answer is not a whole record of the
+  /// resource's type or does not hold [value] at [location], as when the
+  /// Realm refuses the preset.
+  Future<PortablePathResult<skir.AuthoringRecord>> _prepareWrite(
+    skir.ValueLocation location,
+    skir.DataValue value,
+    Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)
+    prepare, {
+    required bool Function() stillCurrent,
+  }) async {
+    final record = _resources[location.resource];
+    if (record == null) {
+      return const PortablePathUnavailable("The resource is absent");
+    }
+    final root = _root(location.resource);
+    final request = skir.ValuePreparationRequest(
+      catalog: generation,
+      target: skir.PreparationTarget.wrapRecord(record.configuration),
+      suppliedValue: skir.DataValue.createRecord(fields: record.fields),
+      presets: [skir.InputAnswer(path: location.path, value: value)],
+    );
+    this
+      .._observePath(root)
+      .._observe(_value(at: root));
+    final prepared = await prepare(request);
+    if (!stillCurrent()) {
+      return const PortablePathUnavailable(
+        "The operation changed while the parent field was being initialized",
+      );
+    }
+    if (!_recordIsUsable(prepared, request)) {
+      return const PortablePathUnavailable(
+        "The parent field initialization needs attention",
+      );
+    }
+    _initializationFindings.addAll(
+      _locatedInitializationFindings(root, prepared, generation, catalog),
+    );
+    final segments = location.path.segments;
+    for (var length = segments.length - 1; length > 0; length--) {
+      final place = skir.ValueLocation(
+        resource: location.resource,
+        path: skir.ValuePath(segments: segments.take(length)),
+      );
+      final built = prepared.recordContent.readAt(place.path);
+      if (built is! PortablePathValue<skir.DataValue>) continue;
+      if (_containsLink(built.value)) {
+        return const PortablePathUnavailable(
+          "The prepared parent contains relations that need explicit choices",
+        );
+      }
+      final staged = _set(place, built.value);
+      if (staged case PortablePathUnavailable()) continue;
+      return switch (read(location)) {
+        PortablePathValue(value: final written)
+            when _sameExpectedValue(written, value) =>
+          staged,
+        _ => const PortablePathUnavailable(
+          "The prepared parent does not hold the written value",
+        ),
+      };
+    }
+    return const PortablePathUnavailable(
+      "The prepared parent has no place to be written",
+    );
   }
 
   bool _recordIsUsable(
@@ -886,180 +888,6 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     );
   }
 
-  PortablePathResult<skir.AuthoringRecord> _materializeParents(
-    skir.ValueLocation target,
-  ) {
-    final checked = catalog;
-    if (checked == null || target.path.segments.length < 2) {
-      return PortablePathValue(_resources[target.resource]!);
-    }
-    final record = _resources[target.resource]!;
-    var selection = record.configuration;
-    var currentPath = <skir.PathSegment>[];
-    for (final segment in target.path.segments.take(
-      target.path.segments.length - 1,
-    )) {
-      if (segment case skir.PathSegment_fieldWrapper(:final value)) {
-        final field = checked
-            .fields(selection)
-            .where((candidate) => candidate.template.key == value.name)
-            .firstOrNull;
-        if (field == null || field.type == null) {
-          return const PortablePathUnavailable(
-            "The parent field type is unavailable",
-          );
-        }
-        currentPath = [...currentPath, segment];
-        final location = skir.ValueLocation(
-          resource: target.resource,
-          path: skir.ValuePath(segments: currentPath),
-        );
-        final child = record.readAt(location.path);
-        final childValue = switch (child) {
-          PortablePathValue(:final value) => value,
-          PortablePathUnavailable() => skir.DataValue.unfilled,
-        };
-        if (childValue == skir.DataValue.unfilled ||
-            childValue == skir.DataValue.null_) {
-          final expected = _concreteNamed(field.type);
-          if (expected == null) {
-            return const PortablePathUnavailable(
-              "The parent field is not a concrete record",
-            );
-          }
-          return const PortablePathUnavailable(
-            "The parent field needs prepared initialization",
-          );
-        }
-        selection = switch (childValue) {
-          skir.DataValue_namedWrapper(:final value) => selectionOfUse(
-            value.actualType,
-          ),
-          _ => skir.TypeSelection.defaultInstance,
-        };
-      } else {
-        currentPath = [...currentPath, segment];
-        final child = record.readAt(skir.ValuePath(segments: currentPath));
-        if (child case PortablePathUnavailable()) {
-          if (_isMapRow(record, currentPath)) continue;
-          return const PortablePathUnavailable("The collection item is absent");
-        }
-        final childValue = (child as PortablePathValue<skir.DataValue>).value;
-        selection = switch (childValue) {
-          skir.DataValue_namedWrapper(:final value) => selectionOfUse(
-            value.actualType,
-          ),
-          _ => skir.TypeSelection.defaultInstance,
-        };
-      }
-    }
-    return PortablePathValue(record);
-  }
-
-  bool _isMapRow(skir.AuthoringRecord record, List<skir.PathSegment> path) {
-    if (path.lastOrNull is skir.PathSegment_itemWrapper) {
-      final parent = record.readAt(
-        skir.ValuePath(segments: path.take(path.length - 1)),
-      );
-      if (parent case PortablePathValue(value: final value)) {
-        final payload = value.authoredPayload;
-        if (payload case skir.DataValue_mapValueWrapper(value: final map)) {
-          final item = (path.last as skir.PathSegment_itemWrapper).value.id;
-          return map.rows.any((row) => row.id == item);
-        }
-      }
-    }
-    return false;
-  }
-
-  _ParentInitialization? _parentInitialization(skir.ValueLocation target) {
-    final checked = catalog;
-    final root = _resources[target.resource];
-    if (checked == null || root == null || target.path.segments.length < 2) {
-      return null;
-    }
-    var selection = root.configuration;
-    var fields = root.fields.toList(growable: false);
-    var currentPath = <skir.PathSegment>[];
-    for (final segment in target.path.segments.take(
-      target.path.segments.length - 1,
-    )) {
-      currentPath = [...currentPath, segment];
-      final child = root.readAt(skir.ValuePath(segments: currentPath));
-      if (segment case skir.PathSegment_fieldWrapper(:final value)) {
-        final field = checked
-            .fields(selection)
-            .where((candidate) => candidate.template.key == value.name)
-            .firstOrNull;
-        final expected = _concreteNamed(field?.type);
-        if (field == null || expected == null) return null;
-        final childValue = switch (child) {
-          PortablePathValue(:final value) => value,
-          PortablePathUnavailable() => skir.DataValue.unfilled,
-        };
-        if (childValue == skir.DataValue.unfilled ||
-            childValue == skir.DataValue.null_) {
-          final location = skir.ValueLocation(
-            resource: target.resource,
-            path: skir.ValuePath(segments: currentPath),
-          );
-          final supplied = fields
-              .where((candidate) => candidate.name != value.name)
-              .toList(growable: false);
-          final containingLocation = skir.ValueLocation(
-            resource: target.resource,
-            path: skir.ValuePath(
-              segments: currentPath.take(currentPath.length - 1),
-            ),
-          );
-          return _ParentInitialization(
-            location: location,
-            containing: containingLocation,
-            field: value.name,
-            expected: expected,
-            request: skir.ValuePreparationRequest(
-              catalog: generation,
-              target: skir.PreparationTarget.wrapRecord(selection),
-              suppliedValue: skir.DataValue.createRecord(fields: supplied),
-            ),
-            childRequest: skir.ValuePreparationRequest(
-              catalog: generation,
-              target: skir.PreparationTarget.wrapRecord(
-                selectionOfUse(expected),
-              ),
-              suppliedValue: skir.DataValue.createRecord(fields: const []),
-            ),
-          );
-        }
-        selection = switch (childValue) {
-          skir.DataValue_namedWrapper(:final value) => selectionOfUse(
-            value.actualType,
-          ),
-          _ => skir.TypeSelection.defaultInstance,
-        };
-        fields =
-            childValue.authoredRecord?.fields.toList(growable: false) ??
-            const [];
-      } else {
-        if (child is! PortablePathValue<skir.DataValue>) {
-          if (_isMapRow(root, currentPath)) continue;
-          return null;
-        }
-        final childValue = child.value;
-        selection = switch (childValue) {
-          skir.DataValue_namedWrapper(:final value) => selectionOfUse(
-            value.actualType,
-          ),
-          _ => skir.TypeSelection.defaultInstance,
-        };
-        fields =
-            childValue.authoredRecord?.fields.toList(growable: false) ??
-            const [];
-      }
-    }
-    return null;
-  }
-
   PortablePathResult<skir.AuthoringRecord> _updateCollection(
     skir.ValueLocation location,
     List<skir.ListItem>? Function(List<skir.ListItem> items) update,
@@ -1151,24 +979,6 @@ Iterable<LocatedInitializationFinding> _locatedInitializationFindings(
       evidence: evidence,
     );
   }
-}
-
-final class _ParentInitialization {
-  const _ParentInitialization({
-    required this.location,
-    required this.containing,
-    required this.field,
-    required this.expected,
-    required this.request,
-    required this.childRequest,
-  });
-
-  final skir.ValueLocation location;
-  final skir.ValueLocation containing;
-  final String field;
-  final skir.NamedTypeUse expected;
-  final skir.ValuePreparationRequest request;
-  final skir.ValuePreparationRequest childRequest;
 }
 
 final class _EditState {

@@ -352,7 +352,15 @@ extension CreatedResourcePlacement on AuthoringEdit {
       skir.PathSegment_fieldWrapper(:final value) => value.name,
       _ => null,
     };
-    if (request.supplied.any((field) => field.name == placementField)) return;
+    if (request.presets.any(
+      (preset) => switch (preset.path.segments.firstOrNull) {
+        skir.PathSegment_fieldWrapper(:final value) =>
+          value.name == placementField,
+        _ => false,
+      },
+    )) {
+      return;
+    }
     final original = resource(request.id)?.graphRect(checked);
     if (original == null) return;
     final document = toDocument();

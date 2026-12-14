@@ -231,6 +231,7 @@ internal class OperationRelationPreparation(
                             catalog = catalog.generation,
                             target = PreparationTarget.RecordWrapper(TypeSelection.of(itemType.value)),
                             suppliedValue = null,
+                            presets = emptyList(),
                         ),
                     )
                 val materialized = (prepared.content as? PreparedContent.RecordWrapper)?.record ?: return@forEach
