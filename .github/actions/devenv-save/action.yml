@@ -3,7 +3,8 @@ description: >-
   Saves the Gradle caches the devenv action restored, as a job's last step with `if: always()`,
   so a job that failed or timed out still keeps the dependencies and build cache
   entries it downloaded and built. Runs only where the devenv action allowed saving, and skips a
-  cache whose restore already matched its key exactly.
+  cache whose restore already matched its key exactly. Prints the Rust compiler cache's
+  statistics in the jobs that use it.
 
 runs:
   using: composite
@@ -24,3 +25,8 @@ runs:
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
+    # sccache saves each compiled crate as it goes, so there is nothing to save here; its
+    # statistics show in the log how many compiles the cache served, missed and could not cache.
+    - if: env.RUSTC_WRAPPER != ''
+      shell: bash
+      run: '"$RUSTC_WRAPPER" --show-stats'

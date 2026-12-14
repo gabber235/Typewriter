@@ -27,6 +27,7 @@ in
     pkgs.fluxcd # `cargo xtask cluster ci` bootstraps Flux
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
+    pkgs.sccache # CI's Rust compiler cache (`sccache` in .github/actions/devenv)
     # Secrets (secretspec.toml): `secretspec run` for the tools outside xtask, at the version of
     # xtask's secretspec crate, and the 1Password CLI its vault provider calls.
     pkgs.secretspec
