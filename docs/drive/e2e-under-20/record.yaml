@@ -5,8 +5,7 @@ goal: >
 
 pieces:
   - id: where-time-goes
-    status: figuring-out
-    open: which builds fill the silent window before the stack starts
+    status: done
     tries:
       - id: ci-log-timestamps
         what: read milestone timestamps of run 49191331229 (PR 608 head 5b1b777)
@@ -20,11 +19,31 @@ pieces:
       - id: build-timings
         parent: ci-log-timestamps
         what: xtask prints how long each stack build and each generator took, so one CI run names the slow builds
-        state: trying
+        taught: >
+          Run 49196416330 (PR 609): panel web 43 min, game 22 min. The builds run at once and the Rust ones are the
+          critical path: typewriter-stack 16.2 and 10.7 min, backend components 10.9 and 7.5 min, the Realm host Gradle
+          build 4.7 min. Panel web generators take 6.5 min (sdk-fixtures 75 s, panel 100 s, testkit 62 s,
+          creation-fixtures 46 s, widgetbook 62 s, frame-vectors 45 s); its tests take 11 min. Backend start 1.5 to 3 min.
+        state: picked
+        evidence: [PR 609 merged, run 49196416330]
 
 decided:
   - id: target-20
     what: every e2e suite at most 20 minutes; the step limits drop to match once there
     why: the user put it on the plan as O4, 2026-12-13; "start O4", 2026-12-14
+  - id: sccache
+    what: "A. sccache": a compiler cache in GitHub's cache, so Rust jobs reuse compiled crates instead of building from zero
+    why: the user picked it over building once and sharing, or caching the target folder, 2026-12-14
 
-next: run one ready CI pass with build timings, then show where the time goes and the directions.
+slices:
+  - id: rust-compiler-cache
+    what: sccache from devenv in every CI job that compiles Rust, backed by the GitHub Actions cache
+    status: building
+  - id: panel-generate-trim
+    what: generate only what the panel web suite reads
+    status: todo
+  - id: panel-web-shards
+    what: split the panel web cases over two parallel jobs
+    status: todo
+
+next: build the sccache slice and prove it with a cold and a warm CI run.
