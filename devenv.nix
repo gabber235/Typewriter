@@ -57,6 +57,13 @@ in
   profiles.e2e.module = pkgs.lib.mkIf pkgs.stdenv.isLinux {
     # The captions of a recording; a fixed file, so every run draws them the same.
     env.EVIDENCE_FONT = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans.ttf";
+    # devenv's Rust module points CARGO_INSTALL_ROOT into each profile's own state folder, and
+    # sccache hashes every CARGO_* variable into its keys, so the suites' Rust builds would miss
+    # every entry the base shell's checks wrote (.github/actions/devenv). The base shell's folder
+    # is kept; nothing here uses `cargo install`.
+    enterShell = pkgs.lib.mkAfter ''
+      export CARGO_INSTALL_ROOT=${pkgs.lib.escapeShellArg "${config.devenv.root}/.devenv/state/cargo-install"}
+    '';
     packages = [
       pkgs.xvfb
       pkgs.mesa
