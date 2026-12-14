@@ -107,7 +107,7 @@ impl Recorded {
             log: None,
             companion_log: None,
             runner: None,
-            clips: Clips::Every,
+            clips: Clips::default(),
         }
     }
 
