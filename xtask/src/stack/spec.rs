@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::thread::ScopedJoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use sha2::{Digest, Sha256};
@@ -661,15 +661,17 @@ impl<'a> StackContext<'a> {
         let (own_results, gradle_result) = std::thread::scope(|scope| {
             let running: Vec<_> = own_builds
                 .into_iter()
-                .map(|(build, run)| (build, scope.spawn(run)))
+                .map(|(build, run)| (build, scope.spawn(move || timed(build.name(), run))))
                 .collect();
             let gradle = gradle.map(|args| {
                 let names = &names;
                 scope.spawn(move || {
                     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                    ctx.tool("services", "./gradlew", &args)
-                        .run()
-                        .with_context(|| format!("cannot build {}", names.join(", ")))
+                    timed(&format!("Gradle ({})", names.join(", ")), || {
+                        ctx.tool("services", "./gradlew", &args)
+                            .run()
+                            .with_context(|| format!("cannot build {}", names.join(", ")))
+                    })
                 })
             });
             let own_results: Vec<_> = running
@@ -709,6 +711,18 @@ impl<'a> StackContext<'a> {
         }
         Ok(Built(built))
     }
+}
+
+/// Runs one build and says how long it took, so a run's log shows where its build time goes.
+fn timed<T>(name: &str, run: impl FnOnce() -> Result<T>) -> Result<T> {
+    let started = Instant::now();
+    let result = run();
+    let outcome = if result.is_ok() { "built" } else { "failed" };
+    eprintln!(
+        "stack: {outcome} {name} in {:.1} s",
+        started.elapsed().as_secs_f32()
+    );
+    result
 }
 
 /// What a build's thread returned, or an error when it panicked.

@@ -8,6 +8,7 @@
 //! waits for Flutter.
 
 use std::fs::File;
+use std::time::Instant;
 
 use anyhow::{Result, bail};
 
@@ -311,7 +312,16 @@ fn bring_up_to_date(
             held = Some(HeavyLock::acquire("generate")?);
         }
         say(log, &format!("generate {}", generator.name))?;
+        let started = Instant::now();
         generator.run(ctx, log)?;
+        say(
+            log,
+            &format!(
+                "generated {} in {:.1} s",
+                generator.name,
+                started.elapsed().as_secs_f32()
+            ),
+        )?;
         // Digested again: the protocol generator rewrites stale Skir numbers in its inputs.
         let after = generator.digest(ctx, &upstream)?;
         record(ctx, generator, &after)?;
