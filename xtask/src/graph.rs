@@ -863,7 +863,7 @@ pub fn run_native(ctx: &Context, name: &str, generators: &[String]) -> Result<()
     let log = File::from(std::io::stdout().as_fd().try_clone_to_owned()?);
     if name == GENERATE {
         let generators: Vec<&str> = generators.iter().map(String::as_str).collect();
-        return generate::step(ctx, &log, &generators);
+        return generate::step(ctx, Some(&log), &generators);
     }
     let Some(Run::Native { run, .. }) = CHECKS
         .iter()

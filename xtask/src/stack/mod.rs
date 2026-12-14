@@ -25,7 +25,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use self::spec::{
-    Built, DynService, PortLease, Probe, Published, Registry, StackContext, StackSpec,
+    Built, DynService, Generation, PortLease, Probe, Published, Registry, StackContext, StackSpec,
 };
 use crate::e2e::failures::StackEvidence;
 use crate::lock::{E2eSlot, HeavyLock};
@@ -88,15 +88,23 @@ fn run_then<T, U>(
     reset_state(&stack_ctx.state(), &[Keep::BrokerKeys])?;
     let mut stack = Stack::register(&stack_ctx)?;
     let builds = spec.builds();
-    let built = if builds.is_empty() {
+    let generated = spec.generated();
+    let built = if builds.is_empty() && generated.is_empty() {
         Built::default()
     } else {
-        // The Gradle build (the Realm host) compiles against the protocol's generated sources too,
-        // and starts with the Cargo builds, so they are brought up to date before any build
-        // starts; each Cargo build, which brings them up to date itself, then finds them current.
-        generate::protocol(ctx)?;
+        // One turn for every build and generator, so none takes the lock again.
         let _lock = HeavyLock::acquire("stack: building")?;
-        stack_ctx.build(&builds)?
+        stack_ctx.build(
+            &builds,
+            Generation {
+                // The Gradle build (the Realm host) compiles against the protocol's generated
+                // sources too, and starts with the Cargo builds, so they are brought up to date
+                // before any build starts; each Cargo build, which brings them up to date itself,
+                // then finds them current. The other generators feed no build.
+                before: Box::new(|| generate::step(ctx, None, &["protocol"])),
+                beside: Box::new(|| generate::step(ctx, None, generated)),
+            },
+        )?
     };
     for service in order {
         stack.start(service, &stack_ctx, &built.for_builds(service.builds()))?;

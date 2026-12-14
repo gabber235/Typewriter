@@ -7,18 +7,21 @@
 //! panel. A check names only the generators whose output it reads, so a backend check never
 //! waits for Flutter.
 
+use std::collections::BTreeMap;
 use std::fs::File;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 
 use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
-use crate::lock::HeavyLock;
+use crate::lock::{self, HeavyLock};
 use crate::{CommandExt, Context};
 
-pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, \
-                            ./gradlew :typewriter-api:writeSdkFixtures, dart run build_runner \
-                            build in panel and panel/testkit, flutter test \
+pub const DESCRIBE: &str = "cargo xtask generate: bun services/protocol/generate.ts, dart run \
+                            build_runner build in panel, ./gradlew \
+                            :typewriter-api:writeSdkFixtures, build_runner in panel/testkit, \
+                            flutter test \
                             tool/write_creation_fixtures.dart in panel/testkit, then build_runner \
                             in panel/widgetbook, then the write_frame_vectors example in \
                             backend/wasmcloud-utils, each only when its inputs changed or its \
@@ -67,6 +70,12 @@ impl Tool {
             Tool::FrameVectors => ("rustc", &["--version"]),
         }
     }
+
+    /// Whether it runs Gradle in `services`, which takes turns with a stack's Gradle build
+    /// ([`lock::services_gradle_turn`]).
+    fn runs_gradle(&self) -> bool {
+        matches!(self, Tool::SdkFixtures)
+    }
 }
 
 /// The generated expressions and the results Kotlin computed, which the panel evaluates too.
@@ -113,6 +122,18 @@ const GENERATORS: &[Generator] = &[
         files: &[],
         tool: Tool::Protocol,
     },
+    // Before the SDK fixtures, which it does not build on: while a stack's Gradle build holds the
+    // Gradle turn the SDK fixtures wait for, the panel generates.
+    build_runner(
+        "panel",
+        &["protocol"],
+        &[
+            "panel/lib",
+            "panel/build.yaml",
+            "panel/pubspec.yaml",
+            "panel/pubspec.lock",
+        ],
+    ),
     Generator {
         name: "sdk-fixtures",
         // The SDK compiles against the Skir types.
@@ -131,16 +152,6 @@ const GENERATORS: &[Generator] = &[
         ],
         tool: Tool::SdkFixtures,
     },
-    build_runner(
-        "panel",
-        &["protocol"],
-        &[
-            "panel/lib",
-            "panel/build.yaml",
-            "panel/pubspec.yaml",
-            "panel/pubspec.lock",
-        ],
-    ),
     // The testkit embeds the compiled SDK control fixture.
     build_runner(
         "panel/testkit",
@@ -215,8 +226,8 @@ const fn build_runner(
 /// Every generator's name, for a caller that needs all of their output.
 pub const ALL: [&str; 7] = [
     "protocol",
-    "sdk-fixtures",
     "panel",
+    "sdk-fixtures",
     "panel/testkit",
     "creation-fixtures",
     "panel/widgetbook",
@@ -235,15 +246,8 @@ pub fn generate(ctx: &Context, log: Option<&File>) -> Result<()> {
 /// creation fixtures, the widgetbook and the frame vectors feed other suites only.
 pub const PANEL_APP: [&str; 1] = ["panel/testkit"];
 
-/// Brings [`PANEL_APP`]'s generated sources up to date, taking the heavy lock as [`generate`]
-/// does.
-pub fn panel_app(ctx: &Context) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(&PANEL_APP)?, Lock::BeforeFirstRun)
-}
-
 /// Brings only the protocol's generated sources up to date: the Skir types the services and the
-/// backend compile against, all the game suite and a stack's builds need. Takes the heavy lock as
-/// [`generate`] does.
+/// backend compile against, all the game suite needs. Takes the heavy lock as [`generate`] does.
 pub fn protocol(ctx: &Context) -> Result<()> {
     bring_up_to_date(ctx, None, &selection(&["protocol"])?, Lock::BeforeFirstRun)
 }
@@ -254,15 +258,11 @@ pub fn protocol_files(ctx: &Context) -> Result<Vec<String>> {
     named("protocol")?.output_files(ctx)
 }
 
-/// [`protocol`] for a caller that already holds the heavy lock.
-pub fn protocol_holding_lock(ctx: &Context) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(&["protocol"])?, Lock::Held)
-}
-
-/// The graph step: the generators `names` and those they build on, with output in the step's
-/// log, run as a heavy step that already holds the lock.
-pub fn step(ctx: &Context, log: &File, names: &[&str]) -> Result<()> {
-    bring_up_to_date(ctx, Some(log), &selection(names)?, Lock::Held)
+/// The generators `names` and those they build on, with output in `log`, or on the terminal, for
+/// a caller that already holds the heavy lock: the graph's heavy step, a Cargo build, a stack's
+/// builds.
+pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
+    bring_up_to_date(ctx, log, &selection(names)?, Lock::Held)
 }
 
 /// Whether the generators `names` and those they build on are current, so [`step`] would run
@@ -313,6 +313,9 @@ fn bring_up_to_date(
     let mut digests = Vec::new();
     let mut held = None;
     for generator in generators {
+        // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
+        // and then finds it current.
+        let _turn = turn(generator);
         let upstream = upstream(generator, &digests);
         let before = generator.digest(ctx, &upstream)?;
         if stamp(ctx, generator).is_current(&ctx.root, &before, &Environment::process()) {
@@ -322,9 +325,19 @@ fn bring_up_to_date(
         if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
             held = Some(HeavyLock::acquire("generate")?);
         }
+        // Its Gradle run takes turns with a stack's Gradle build beside it; the turn is taken
+        // before the clock starts, so the time is the generator's own.
+        let gradle = generator
+            .tool
+            .runs_gradle()
+            .then(lock::services_gradle_turn)
+            .transpose()?;
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
-        generator.run(ctx, log)?;
+        generator
+            .run(ctx, log)
+            .with_context(|| format!("cannot generate {}", generator.name))?;
+        drop(gradle);
         say(
             log,
             &format!(
@@ -339,6 +352,20 @@ fn bring_up_to_date(
         digests.push((generator.name, after));
     }
     Ok(())
+}
+
+/// `generator`'s turn in this xtask. Threads of one xtask bring generators up to date at once
+/// (each Cargo build of a stack the protocol, the stack's generators beside them); two runs of one
+/// generator would write the same outputs.
+fn turn(generator: &Generator) -> MutexGuard<'static, ()> {
+    static TURNS: Mutex<BTreeMap<&str, &Mutex<()>>> = Mutex::new(BTreeMap::new());
+    let turn: &'static Mutex<()> = TURNS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(generator.name)
+        .or_insert_with(|| Box::leak(Box::default()));
+    // A generator that panicked left no run behind.
+    turn.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Whether each of `generators`, digested on those it builds on, matches its stamp.
@@ -524,7 +551,93 @@ fn say(log: Option<&File>, line: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    use crate::test_support::TempRoot;
+    use std::path::PathBuf;
+
+    use crate::stack::spec::{Build, Generation, GradleBuild, How};
+    use crate::test_support::{TempRoot, fake_gradlew, refusal, stack_context};
+
+    /// The SDK fixtures generator, building on no other.
+    const SDK_FIXTURES: Generator = Generator {
+        name: "sdk-fixtures",
+        needs: &[],
+        inputs: &["services/sdk"],
+        outputs: &[],
+        files: &[],
+        tool: Tool::SdkFixtures,
+    };
+
+    #[test]
+    fn a_generators_gradle_run_and_the_stacks_gradle_build_take_turns() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        // Fails when another Gradle run is inside it.
+        fake_gradlew(
+            &root,
+            "mkdir ../gradle-running 2>/dev/null || { echo 'two Gradle runs at once' >&2; exit 3; }\n\
+             sleep 1\n\
+             rmdir ../gradle-running\n\
+             touch ../loader\n",
+        );
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        static REALM_HOST: Build<PathBuf> = Build {
+            name: "realm host",
+            how: How::Gradle(|ctx| GradleBuild {
+                tasks: vec![":loader:installDist".to_owned()],
+                properties: Vec::new(),
+                artifacts: ctx.root.join("loader"),
+            }),
+        };
+        let generation = Generation {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| bring_up_to_date(&root.ctx, None, &[&SDK_FIXTURES], Lock::Held)),
+        };
+        stack_context(&root)
+            .build(&[&REALM_HOST], generation)
+            .unwrap();
+        assert!(is_up_to_date_over(&root.ctx, &[&SDK_FIXTURES]).unwrap());
+    }
+
+    #[test]
+    fn a_generator_two_threads_bring_up_to_date_at_once_runs_once() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        fake_gradlew(&root, "sleep 0.5\necho >> ../gradle-runs\n");
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..2)
+                .map(|_| {
+                    scope.spawn(|| bring_up_to_date(&root.ctx, None, &[&SDK_FIXTURES], Lock::Held))
+                })
+                .collect();
+            for thread in threads {
+                thread.join().unwrap().unwrap();
+            }
+        });
+        let runs = std::fs::read_to_string(root.path("gradle-runs")).unwrap();
+        assert_eq!(runs.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_failed_generator_is_named() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        // No services/gradlew to run.
+        assert_eq!(
+            refusal(bring_up_to_date(
+                &root.ctx,
+                None,
+                &[&SDK_FIXTURES],
+                Lock::Held
+            )),
+            "cannot generate sdk-fixtures"
+        );
+    }
 
     #[test]
     fn the_panel_app_generates_only_what_the_app_and_its_drives_compile_against() {
@@ -535,7 +648,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(
             names,
-            ["protocol", "sdk-fixtures", "panel", "panel/testkit"]
+            ["protocol", "panel", "sdk-fixtures", "panel/testkit"]
         );
     }
 
@@ -553,8 +666,8 @@ mod tests {
             names(&selection(&["panel/widgetbook"]).unwrap()),
             [
                 "protocol",
-                "sdk-fixtures",
                 "panel",
+                "sdk-fixtures",
                 "panel/testkit",
                 "panel/widgetbook"
             ]

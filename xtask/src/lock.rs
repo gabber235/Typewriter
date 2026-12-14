@@ -1,8 +1,10 @@
-//! Machine wide limits shared by every worktree.
+//! Limits on heavy work: machine wide ones shared by every worktree, and turns the threads of one
+//! xtask take.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -60,6 +62,21 @@ impl HeavyLock {
         Holder::current(holder).claim(&mut file)?;
         Ok(Self { _file: file })
     }
+}
+
+/// A turn for one Gradle run in `services`, held for as long as the run lasts. One xtask runs a
+/// generator's Gradle beside the stack's Gradle build ([`crate::stack::spec::Generation`]); two
+/// Gradle runs in one project would build the same modules into the same outputs and wait on each
+/// other's locks, so they take turns. Across processes the heavy lock keeps them apart.
+/// Fails when the harness was interrupted while it waited, so no Gradle starts after an interrupt.
+pub fn services_gradle_turn() -> Result<MutexGuard<'static, ()>> {
+    static TURN: Mutex<()> = Mutex::new(());
+    // A run that panicked holds no Gradle any more.
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    if process::interrupted() {
+        bail!("interrupted while waiting for the other Gradle run");
+    }
+    Ok(turn)
 }
 
 /// One of a fixed number of machine wide end to end slots, so ten agents cannot start ten stacks

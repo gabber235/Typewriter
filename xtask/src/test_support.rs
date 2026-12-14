@@ -647,26 +647,28 @@ pub fn runs_build<T: ?Sized>(spec: &crate::stack::spec::StackSpec, build: &'stat
         .any(|known| build_id(*known) == build_id(build))
 }
 
-/// A build of its own that records in the stack's root that it started, waits up to ten seconds
-/// for another build of the same stack to start, takes a moment more, then records that it
-/// finished, and returns that record. What it records lives in the root, so tests that run at once
-/// never share it.
+/// A build of its own that runs [`meet_another`].
 pub const MEETS_ANOTHER: crate::stack::spec::How<std::path::PathBuf> =
-    crate::stack::spec::How::Own(|ctx| {
-        record_build_start(ctx)?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while lines(&ctx.root.join("builds-started")) < 2 {
-            anyhow::ensure!(
-                std::time::Instant::now() < deadline,
-                "the other build never started while this one ran"
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
-        thread::sleep(Duration::from_millis(200));
-        let finished = ctx.root.join("builds-finished");
-        append_line(&finished)?;
-        Ok(finished)
-    });
+    crate::stack::spec::How::Own(meet_another);
+
+/// Records in the stack's root that a build started, waits up to ten seconds for another build of
+/// the same stack to start, takes a moment more, then records that it finished, and returns that
+/// record. What it records lives in the root, so tests that run at once never share it.
+pub fn meet_another(ctx: &Context) -> Result<PathBuf> {
+    record_build_start(ctx)?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while lines(&ctx.root.join("builds-started")) < 2 {
+        anyhow::ensure!(
+            std::time::Instant::now() < deadline,
+            "the other build never started while this one ran"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    thread::sleep(Duration::from_millis(200));
+    let finished = ctx.root.join("builds-finished");
+    append_line(&finished)?;
+    Ok(finished)
+}
 
 /// A Gradle run that, like [`MEETS_ANOTHER`], records that it started, waits up to ten seconds
 /// for another build of the same stack to start, takes a moment more, records that it finished,
@@ -685,15 +687,22 @@ touch ../loader
 "#;
 
 /// Writes `services/gradlew` into `root`: a shell script that runs `script` in `services`, as the
-/// stack's one Gradle run.
+/// stack's one Gradle run. A child process writes it: a child another test forks while this
+/// process holds the script open for writing inherits that descriptor, and running the script
+/// then fails with "Text file busy"; written apart, this process never holds it.
 pub fn fake_gradlew(root: &TempRoot, script: &str) {
-    use std::os::unix::fs::PermissionsExt as _;
-    root.write("services/gradlew", &format!("#!/bin/sh\n{script}"));
-    fs::set_permissions(
-        root.path("services/gradlew"),
-        fs::Permissions::from_mode(0o755),
-    )
-    .unwrap();
+    root.dir("services");
+    let status = Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '#!/bin/sh\n%s' "$1" > services/gradlew && chmod 755 services/gradlew"#,
+            "sh",
+            script,
+        ])
+        .current_dir(root.path(""))
+        .status()
+        .unwrap();
+    assert!(status.success(), "cannot write services/gradlew");
 }
 
 /// Records in the stack's root that a build started, as [`MEETS_ANOTHER`] waits for.

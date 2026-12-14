@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use super::client_configuration::ClientConfiguration;
 use super::{StackRecord, process_alive};
 use crate::CommandExt as _;
+use crate::lock;
 
 /// Identifies a service in a composition. Dependencies name handles, not strings, so a typo does
 /// not compile.
@@ -244,6 +245,27 @@ impl Built {
     }
 }
 
+/// The generated sources a stack brings up to date as it builds ([`StackContext::build`]).
+pub struct Generation<'a> {
+    /// Brings up to date what the builds compile against, before any build starts, so none
+    /// starts from stale sources.
+    pub before: Box<dyn FnOnce() -> Result<()> + 'a>,
+    /// Brings up to date what only the command under test reads, on a thread beside the builds,
+    /// so the time it takes hides behind theirs.
+    pub beside: Box<dyn FnOnce() -> Result<()> + Send + 'a>,
+}
+
+impl Generation<'_> {
+    /// Generates nothing, for a test of the builds alone.
+    #[cfg(test)]
+    pub fn none() -> Self {
+        Self {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| Ok(())),
+        }
+    }
+}
+
 /// The arguments of the one Gradle run that does every Gradle build of `builds`: each task once,
 /// then each property; none when no build uses Gradle. Fails naming both builds when two set one
 /// property to different values, since Gradle would silently take the last.
@@ -306,18 +328,38 @@ impl Probe {
 
 /// A composition of services; start order is derived from `needs`.
 #[derive(Default)]
-pub struct StackSpec(Vec<Box<dyn DynService>>);
+pub struct StackSpec {
+    services: Vec<Box<dyn DynService>>,
+    generated: &'static [&'static str],
+}
 
 impl StackSpec {
     pub fn with<S: Service + 'static>(mut self, service: S) -> Self {
-        self.0.push(Box::new(service));
+        self.services.push(Box::new(service));
         self
+    }
+
+    /// Generates the sources of `generators` (and of those they build on) while the stack builds,
+    /// for the command under test, which compiles against them.
+    pub fn generating(mut self, generators: &'static [&'static str]) -> Self {
+        self.generated = generators;
+        self
+    }
+
+    /// The generators [`Self::generating`] named.
+    pub fn generated(&self) -> &'static [&'static str] {
+        self.generated
     }
 
     /// The services' builds, each once, in the order the services declare them.
     pub fn builds(&self) -> Vec<&'static dyn AnyBuild> {
         let mut builds: Vec<&'static dyn AnyBuild> = Vec::new();
-        for build in self.0.iter().flat_map(|service| service.builds()).copied() {
+        for build in self
+            .services
+            .iter()
+            .flat_map(|service| service.builds())
+            .copied()
+        {
             if !builds
                 .iter()
                 .any(|known| build_id(*known) == build_id(build))
@@ -335,13 +377,13 @@ impl StackSpec {
         let needs = self.resolved_needs()?;
         let mut ordered: Vec<&dyn DynService> = Vec::new();
         let mut started = BTreeSet::new();
-        while ordered.len() < self.0.len() {
-            let next = self.0.iter().zip(&needs).find(|(service, needs)| {
+        while ordered.len() < self.services.len() {
+            let next = self.services.iter().zip(&needs).find(|(service, needs)| {
                 !started.contains(&service.id()) && needs.iter().all(|need| started.contains(need))
             });
             let Some((next, _)) = next else {
                 let waiting: Vec<&str> = self
-                    .0
+                    .services
                     .iter()
                     .filter(|service| !started.contains(&service.id()))
                     .map(|service| service.id().0)
@@ -357,7 +399,7 @@ impl StackSpec {
     /// Each service's needs with its roles replaced by their one provider, in spec order.
     fn resolved_needs(&self) -> Result<Vec<Vec<ServiceId>>> {
         let mut providers: BTreeMap<Role, ServiceId> = BTreeMap::new();
-        for service in &self.0 {
+        for service in &self.services {
             for role in service.provides() {
                 if let Some(first) = providers.insert(*role, service.id()) {
                     bail!(
@@ -369,8 +411,9 @@ impl StackSpec {
                 }
             }
         }
-        let declared: BTreeSet<ServiceId> = self.0.iter().map(|service| service.id()).collect();
-        self.0
+        let declared: BTreeSet<ServiceId> =
+            self.services.iter().map(|service| service.id()).collect();
+        self.services
             .iter()
             .map(|service| {
                 let mut needs = Vec::new();
@@ -639,11 +682,16 @@ impl<'a> StackContext<'a> {
         self.values.borrow().clone()
     }
 
-    /// Runs every one of `builds` at once, waits for all of them, and returns what they made:
-    /// each [`How::Own`] build on a thread of its own and every Gradle build in one Gradle run,
-    /// whose artifacts must exist afterwards. The caller holds the heavy lock. Fails naming each
-    /// build that failed.
-    pub fn build(&self, builds: &[&'static dyn AnyBuild]) -> Result<Built> {
+    /// Runs `generation.before`, then every one of `builds` at once and `generation.beside` with
+    /// them, waits for all of them, and returns what the builds made: each [`How::Own`] build on a
+    /// thread of its own and every Gradle build in one Gradle run, whose artifacts must exist
+    /// afterwards. The caller holds the heavy lock. Fails naming each build that failed, and the
+    /// generator when `beside` failed.
+    pub fn build(
+        &self,
+        builds: &[&'static dyn AnyBuild],
+        generation: Generation<'_>,
+    ) -> Result<Built> {
         let ctx = self.ctx;
         let gradle = gradle_args(ctx, builds)?;
         let mut gradle_builds = Vec::new();
@@ -658,7 +706,9 @@ impl<'a> StackContext<'a> {
             .iter()
             .map(|(build, _)| build.name())
             .collect();
-        let (own_results, gradle_result) = std::thread::scope(|scope| {
+        (generation.before)()?;
+        let (own_results, gradle_result, beside_result) = std::thread::scope(|scope| {
+            let beside = scope.spawn(generation.beside);
             let running: Vec<_> = own_builds
                 .into_iter()
                 .map(|(build, run)| (build, scope.spawn(move || timed(build.name(), run))))
@@ -667,6 +717,8 @@ impl<'a> StackContext<'a> {
                 let names = &names;
                 scope.spawn(move || {
                     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                    // Taken before the clock starts, so the time is Gradle's own.
+                    let _turn = lock::services_gradle_turn()?;
                     timed(&format!("Gradle ({})", names.join(", ")), || {
                         ctx.tool("services", "./gradlew", &args)
                             .run()
@@ -678,7 +730,7 @@ impl<'a> StackContext<'a> {
                 .into_iter()
                 .map(|(build, thread)| (build, joined(thread)))
                 .collect();
-            (own_results, gradle.map(joined))
+            (own_results, gradle.map(joined), joined(beside))
         });
         let mut built = BTreeMap::new();
         let mut failures = Vec::new();
@@ -692,6 +744,9 @@ impl<'a> StackContext<'a> {
         }
         if let Some(Err(error)) = gradle_result {
             failures.push(format!("Gradle: {error:#}"));
+        }
+        if let Err(error) = beside_result {
+            failures.push(format!("{error:#}"));
         }
         if !failures.is_empty() {
             bail!("the stack's builds failed; {}", failures.join("; "));
@@ -738,7 +793,8 @@ mod tests {
     use crate::stack::client_configuration::ClientConfiguration;
     use crate::test_support::{
         GRADLE_MEETS_ANOTHER, MEETS_ANOTHER, TempRoot, build_names, fake_gradlew, fake_service,
-        finished_builds, ids, record_build_start, refusal, stack_context, started_builds,
+        finished_builds, ids, meet_another, record_build_start, refusal, stack_context,
+        started_builds,
     };
 
     mod roles {
@@ -897,7 +953,10 @@ mod tests {
             name: "stack binary",
             how: How::Own(|ctx| record_build_start(ctx).map(|()| ctx.root.join("stack"))),
         };
-        let error = refusal(ctx.build(&[&REALM_HOST, &OTHER_INBOX, &RECORDS_START]));
+        let error = refusal(ctx.build(
+            &[&REALM_HOST, &OTHER_INBOX, &RECORDS_START],
+            Generation::none(),
+        ));
         assert_eq!(
             error,
             format!(
@@ -921,7 +980,8 @@ mod tests {
             name: "stack binary",
             how: MEETS_ANOTHER,
         };
-        ctx.build(&[&COMPONENTS, &STACK_BINARY]).unwrap();
+        ctx.build(&[&COMPONENTS, &STACK_BINARY], Generation::none())
+            .unwrap();
         assert_eq!(finished_builds(&root), 2);
     }
 
@@ -941,8 +1001,88 @@ mod tests {
             how: MEETS_ANOTHER,
         };
         assert_eq!(
-            refusal(ctx.build(&[&COMPONENTS, &STACK_BINARY])),
+            refusal(ctx.build(&[&COMPONENTS, &STACK_BINARY], Generation::none())),
             "the stack's builds failed; components: wasm32 failed"
+        );
+        assert_eq!(finished_builds(&root), 1);
+    }
+
+    #[test]
+    fn what_only_the_command_reads_is_generated_while_the_stack_builds() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        static COMPONENTS: Build<PathBuf> = Build {
+            name: "components",
+            how: MEETS_ANOTHER,
+        };
+        let generation = Generation {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| meet_another(&root.ctx).map(drop)),
+        };
+        ctx.build(&[&COMPONENTS], generation).unwrap();
+        assert_eq!(finished_builds(&root), 2);
+    }
+
+    #[test]
+    fn no_build_starts_before_what_the_builds_compile_against_is_generated() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        static COMPILES_AGAINST_PROTOCOL: Build<PathBuf> = Build {
+            name: "components",
+            how: How::Own(|ctx| {
+                let protocol = ctx.root.join("protocol");
+                anyhow::ensure!(protocol.exists(), "built before the protocol was generated");
+                Ok(protocol)
+            }),
+        };
+        let generation = Generation {
+            before: Box::new(|| {
+                std::thread::sleep(Duration::from_millis(200));
+                Ok(fs::write(root.path("protocol"), "")?)
+            }),
+            beside: Box::new(|| Ok(())),
+        };
+        ctx.build(&[&COMPILES_AGAINST_PROTOCOL], generation)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_failed_generation_before_the_builds_starts_no_build() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        static RECORDS_START: Build<PathBuf> = Build {
+            name: "components",
+            how: How::Own(|ctx| record_build_start(ctx).map(|()| ctx.root.join("components"))),
+        };
+        let generation = Generation {
+            before: Box::new(|| bail!("cannot generate protocol: bun failed")),
+            beside: Box::new(|| Ok(())),
+        };
+        assert_eq!(
+            refusal(ctx.build(&[&RECORDS_START], generation)),
+            "cannot generate protocol: bun failed"
+        );
+        assert_eq!(started_builds(&root), 0);
+    }
+
+    #[test]
+    fn a_failed_generator_beside_the_builds_is_named_once_they_have_finished() {
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        static COMPONENTS: Build<PathBuf> = Build {
+            name: "components",
+            how: MEETS_ANOTHER,
+        };
+        let generation = Generation {
+            before: Box::new(|| Ok(())),
+            beside: Box::new(|| {
+                record_build_start(&root.ctx)?;
+                bail!("cannot generate panel: dart failed")
+            }),
+        };
+        assert_eq!(
+            refusal(ctx.build(&[&COMPONENTS], generation)),
+            "the stack's builds failed; cannot generate panel: dart failed"
         );
         assert_eq!(finished_builds(&root), 1);
     }
@@ -958,7 +1098,9 @@ mod tests {
         let root = TempRoot::new();
         fake_gradlew(&root, GRADLE_MEETS_ANOTHER);
         let ctx = stack_context(&root);
-        let built = ctx.build(&[&CARGO_BESIDE_GRADLE, &REALM_HOST]).unwrap();
+        let built = ctx
+            .build(&[&CARGO_BESIDE_GRADLE, &REALM_HOST], Generation::none())
+            .unwrap();
         assert_eq!(finished_builds(&root), 2);
         assert_eq!(built.get(&REALM_HOST).unwrap(), &root.path("loader"));
     }
@@ -968,7 +1110,7 @@ mod tests {
         let root = TempRoot::new();
         fake_gradlew(&root, "echo >> ../builds-started\nexit 1\n");
         let ctx = stack_context(&root);
-        let error = refusal(ctx.build(&[&CARGO_BESIDE_GRADLE, &REALM_HOST]));
+        let error = refusal(ctx.build(&[&CARGO_BESIDE_GRADLE, &REALM_HOST], Generation::none()));
         assert!(
             error.starts_with("the stack's builds failed; Gradle: cannot build realm host: "),
             "{error}"
@@ -982,7 +1124,7 @@ mod tests {
         fake_gradlew(&root, "exit 0\n");
         let ctx = stack_context(&root);
         assert_eq!(
-            refusal(ctx.build(&[&REALM_HOST])),
+            refusal(ctx.build(&[&REALM_HOST], Generation::none())),
             format!("realm host left no {}", root.path("loader").display())
         );
     }
@@ -1000,7 +1142,9 @@ mod tests {
         };
         let root = TempRoot::new();
         let ctx = stack_context(&root);
-        let built = ctx.build(&[&STACK_BINARY, &COMPONENTS]).unwrap();
+        let built = ctx
+            .build(&[&STACK_BINARY, &COMPONENTS], Generation::none())
+            .unwrap();
 
         let handed = built.for_builds(&[&STACK_BINARY]);
         assert_eq!(handed.get(&STACK_BINARY).unwrap(), &root.path("stack"));
@@ -1030,7 +1174,7 @@ mod tests {
         let root = TempRoot::new();
         let ctx = stack_context(&root);
         let spec = StackSpec::default().with(twins::First).with(twins::Second);
-        let built = ctx.build(&spec.builds()).unwrap();
+        let built = ctx.build(&spec.builds(), Generation::none()).unwrap();
         assert_eq!(
             built.for_builds(&[&TWIN_ONE]).get(&TWIN_ONE).unwrap(),
             &root.path("one")
