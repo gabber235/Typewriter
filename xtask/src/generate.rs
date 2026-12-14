@@ -254,15 +254,10 @@ pub fn protocol_files(ctx: &Context) -> Result<Vec<String>> {
     named("protocol")?.output_files(ctx)
 }
 
-/// [`protocol`] for a caller that already holds the heavy lock.
-pub fn protocol_holding_lock(ctx: &Context) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(&["protocol"])?, Lock::Held)
-}
-
-/// The graph step: the generators `names` and those they build on, with output in the step's
-/// log, run as a heavy step that already holds the lock.
-pub fn step(ctx: &Context, log: &File, names: &[&str]) -> Result<()> {
-    bring_up_to_date(ctx, Some(log), &selection(names)?, Lock::Held)
+/// The generators `names` and those they build on, with output in `log`, or on the terminal, for
+/// a caller that already holds the heavy lock: the graph's heavy step, a Cargo build.
+pub fn step(ctx: &Context, log: Option<&File>, names: &[&str]) -> Result<()> {
+    bring_up_to_date(ctx, log, &selection(names)?, Lock::Held)
 }
 
 /// Whether the generators `names` and those they build on are current, so [`step`] would run

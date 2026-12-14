@@ -458,7 +458,7 @@ impl CargoBuild<'_> {
             let _one = PROTOCOL
                 .lock()
                 .map_err(|_| anyhow!("a build failed while it brought the protocol up to date"))?;
-            generate::protocol_holding_lock(ctx)?;
+            generate::step(ctx, None, &["protocol"])?;
         }
         let mut cargo = self.invocation.command(ctx);
         cargo.log_stderr(log)?;
