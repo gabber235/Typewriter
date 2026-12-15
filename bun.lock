@@ -8,7 +8,7 @@
         "skir": "1.2.26",
         "skir-dart-gen": "1.0.10",
         "skir-kotlin-gen": "1.0.13",
-        "skir-rust-gen": "0.1.6",
+        "skir-rust-gen": "github:gabber235/skir-rust-gen#cf355a1befdc982c6dfd901929aa9bb9d4b39e72",
         "typewriter-skir-gen": "workspace:*",
         "yaml": "2.9.1",
         "zod": "4.6.7",
@@ -23,6 +23,9 @@
     "services/protocol/skir-gen": {
       "name": "typewriter-skir-gen",
     },
+  },
+  "overrides": {
+    "skir-rust-gen": "github:gabber235/skir-rust-gen#cf355a1befdc982c6dfd901929aa9bb9d4b39e72",
   },
   "packages": {
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
@@ -115,7 +118,7 @@
 
     "skir-python-gen": ["skir-python-gen@1.0.9", "", { "dependencies": { "skir-internal": "^0.1.1", "zod": "^4.2.1" } }, "sha512-dJBq8+dQAZWHlUUxR0irCMOgsfmkS/AbyZYO/ihzG0kWR01NUwS22Usm/ZjivZWv9JL+fvNy8jIBW5B5/H+J8Q=="],
 
-    "skir-rust-gen": ["skir-rust-gen@0.1.6", "", { "dependencies": { "skir-internal": "^0.2.22", "zod": "^4.2.1" } }, "sha512-8CyX0WYHkQZDENkT/CuIXcOpeRFbDfmpULECEGir0HBSn1UKbcMW3SCHg982uQHL2MkkrfyV9eRjVRAAA81BcQ=="],
+    "skir-rust-gen": ["skir-rust-gen@github:gabber235/skir-rust-gen#cf355a1", { "dependencies": { "skir-internal": "^0.2.22", "zod": "^4.2.1" } }, "gabber235-skir-rust-gen-cf355a1", "sha512-cG1N0OrBzUZUm+hDfX19A0mGQVoFV+my8VU7VLyjrgRqr14SEuZr6DKJQ9eUf4TUEnp2BeXb7Pc6ZSEGOcCz8w=="],
 
     "skir-swift-gen": ["skir-swift-gen@0.1.8", "", { "dependencies": { "skir-internal": "^0.1.1", "zod": "^4.2.1" } }, "sha512-oQShiizp1+5z9zrER6qMktfIZJ9pQgACSYpxZnJiTZ+YMbLsdweyRtfrlnrbTjyWspHd7RxDMT7q+ENJoHAItA=="],
 
