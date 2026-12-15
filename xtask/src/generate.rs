@@ -554,7 +554,7 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::stack::spec::{Build, Generation, GradleBuild, How};
-    use crate::test_support::{TempRoot, fake_gradlew, refusal, stack_context};
+    use crate::test_support::{TempRoot, fake_gradlew, refusal};
 
     /// The SDK fixtures generator, building on no other.
     const SDK_FIXTURES: Generator = Generator {
@@ -594,9 +594,7 @@ mod tests {
             before: Box::new(|| Ok(())),
             beside: Box::new(|| bring_up_to_date(&root.ctx, None, &[&SDK_FIXTURES], Lock::Held)),
         };
-        stack_context(&root)
-            .build(&[&REALM_HOST], generation)
-            .unwrap();
+        crate::stack::spec::build(&root.ctx, &[&REALM_HOST], generation).unwrap();
         assert!(is_up_to_date_over(&root.ctx, &[&SDK_FIXTURES]).unwrap());
     }
 

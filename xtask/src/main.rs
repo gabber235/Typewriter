@@ -74,7 +74,8 @@ enum Cli {
     Generate,
     /// Runs an end to end suite against this worktree's stack and writes its `TestRun`.
     E2e(e2e::E2eArgs),
-    /// Runs a command with this worktree's stack up, or removes stacks left behind.
+    /// Runs a command with this worktree's stack up, builds what the stacks build of their own, or
+    /// removes stacks left behind.
     #[command(subcommand)]
     Stack(stack::StackCommand),
     /// Checks that the pinned tools are the ones on PATH, and says how to fix each problem.

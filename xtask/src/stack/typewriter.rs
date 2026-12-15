@@ -707,7 +707,7 @@ fn stack_binary(ctx: &StackContext, built: &Built, subcommand: &str) -> Result<C
 }
 
 /// Builds the `typewriter-stack` binary in the component test workspace's target, whose
-/// dependencies its suite shares, and returns it.
+/// dependencies its suite shares, and returns the copy the finished build keeps.
 fn build_stack_binary(ctx: &Context) -> Result<PathBuf> {
     let build = CargoBuild::in_workspace(
         ctx,
@@ -715,10 +715,9 @@ fn build_stack_binary(ctx: &Context) -> Result<PathBuf> {
         Invocation::new(STACK_WORKSPACE, &["typewriter-stack"]),
         |target| vec![target.join(STACK_BINARY_IN_TARGET)],
     )?;
-    let binary = build.target.join(STACK_BINARY_IN_TARGET);
     let built = build.run(ctx, &Environment::process(), None)?;
     say_reused(STACK_BINARY.name, &built);
-    Ok(binary)
+    build.finished(ctx, &build.target.join(STACK_BINARY_IN_TARGET))
 }
 
 /// Builds every deployable component, as `cargo xtask deploy` does, and returns each artifact by
