@@ -92,8 +92,14 @@ slices:
       so procedural macro libraries are byte equal across shells. Game job 15.5 min on its first run.
   - id: panel-web-shards
     what: split the panel web scenarios over two parallel jobs
+    status: done
+    evidence: [PR 615 merged; run on 375a4a5: shard 2 17.4 min, shard 1 25.9 min]
+    taught: >
+      Taking scenarios in turn put CONN-1.E1 in shard 1 (6.2 min of tests against 2.9). Shard 1 also drew a slow runner
+      twice (builds 9.8 against 7.6 min, stack start 4.1 against 2.0): runner speed varies by a third.
+  - id: balanced-shards
+    what: assign scenarios to shards by measured time, so both shards end together
     status: building
-    evidence: [PR 615]
   - id: failed-clips-only
     what: in CI, cut clips and previews only for failed scenarios; clips of passing ones were never uploaded
     status: done
