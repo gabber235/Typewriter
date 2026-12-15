@@ -6,7 +6,8 @@
 //! `attempts/<n>/` beside the run file, which the attempt records (`Attempt.folder`), and a
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
 //! them an exact number of times, to hunt a flaky scenario; `--shard 2/3` runs one part of a
-//! panel suite split over several runners ([`Shard`]); `--clips failed` cuts clips only of the
+//! panel suite split over several runners ([`Shard`]) by its scenarios' measured times, which a
+//! whole run with `--record-times` refreshes ([`times`]); `--clips failed` cuts clips only of the
 //! attempts that did not pass, for CI, which keeps a suite's evidence only when it fails. The full suite runs the panel web
 //! scenarios against a fresh CI cluster instead (`cargo xtask cluster ci`, `cargo xtask deploy ci`),
 //! with the worktree's organization and Realm host on top of the cluster's backend, plus the sign
@@ -18,6 +19,7 @@
 
 pub(crate) mod failures;
 mod game;
+mod times;
 
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
@@ -28,6 +30,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 
+use self::times::ScenarioTimes;
 use crate::cluster::CiCluster;
 use crate::deploy;
 use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
@@ -87,6 +90,10 @@ pub struct E2eArgs {
     /// whole suite (`1/1`) by default.
     #[arg(long, default_value_t = Shard::WHOLE)]
     shard: Shard,
+    /// Writes each scenario's measured seconds to `harness/scenario_times.toml`, which places the
+    /// scenarios of a split suite in its shards; only a whole run of a panel suite records them.
+    #[arg(long)]
+    record_times: bool,
 }
 
 impl E2eArgs {
@@ -104,7 +111,7 @@ impl E2eArgs {
         if self.shard.is_whole() {
             return Ok(self.shard);
         }
-        if !matches!(self.suite, Suite::Panel | Suite::PanelWeb) {
+        if !self.suite.splits() {
             bail!(
                 "the {} suite runs whole; only the panel suites split into shards",
                 self.suite.name()
@@ -115,11 +122,22 @@ impl E2eArgs {
         }
         Ok(self.shard)
     }
+
+    /// Whether this run writes its scenarios' times ([`times`]).
+    pub(crate) fn records_times(&self) -> Result<bool> {
+        if self.record_times
+            && (!self.suite.splits() || !self.shard.is_whole() || !self.only.is_empty())
+        {
+            bail!("--record-times records only a whole run of the panel or panel-web suite");
+        }
+        Ok(self.record_times)
+    }
 }
 
 /// One of `count` parts of a suite, the `index`th counted from 1. Every registered case belongs
-/// to exactly one part of a split, decided by the suite alone (never by `--only` or a rerun's
-/// selection), so the parts together run the whole suite and a rerun stays inside its part.
+/// to exactly one part of a split, decided by the suite and its committed times alone (never by
+/// `--only` or a rerun's selection), so the parts together run the whole suite and a rerun stays
+/// inside its part.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Shard {
     index: NonZeroU32,
@@ -207,6 +225,13 @@ impl Suite {
         }
     }
 
+    /// Whether it splits into shards ([`Shard`]): the panel suites, whose scenario runner places
+    /// each scenario in its shard. The game suites select their cases in Gradle and the full
+    /// suite's sign in journey owns its requirement, so neither knows its part of a split yet.
+    fn splits(self) -> bool {
+        matches!(self, Self::Panel | Self::PanelWeb)
+    }
+
     /// The whole run of one attempt once the stack is up: the app build, the scenarios and
     /// one rerun.
     fn budget(self) -> Duration {
@@ -241,6 +266,8 @@ impl Device {
 /// Runs the selected cases of the suite and reports them.
 pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
     let shard = args.shard()?;
+    // Refused before the suite runs, not once it has.
+    args.records_times()?;
     match args.suite {
         Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, Device::Desktop),
         Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, Device::Chrome),
@@ -369,6 +396,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
             &[],
         )
     };
+    let mut times = ScenarioTimes::load(&ctx.root)?;
     let defines = ctx.root.join(PANEL_DEFINES);
     let launch = Launch {
         ctx,
@@ -376,6 +404,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
         defines: &defines,
         target: &target,
         shard,
+        seconds: times.of(args.suite)?,
     };
     let budget = args.suite.budget() * args.repeat.get();
     let keep = ctx.root.join(STACK_EVIDENCE).join(&name);
@@ -409,6 +438,11 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
     let run = TestRun { commit, ..run };
     let file = evidence.join("test_run.json");
     results::write(&run, &file)?;
+    if args.record_times {
+        times.record(args.suite, &run)?;
+        times.write(&ctx.root)?;
+        println!("{label}: recorded the scenarios' times in {}", times::TIMES);
+    }
     verdict(
         &label,
         &file,
@@ -494,6 +528,9 @@ struct Launch<'a, T> {
     target: &'a T,
     /// The part of the suite the scenario drive runs.
     shard: Shard,
+    /// The suite's measured scenario times ([`ScenarioTimes::of`]), which place each scenario in
+    /// its shard.
+    seconds: String,
 }
 
 impl<T: Target> Drive<T> {
@@ -632,6 +669,7 @@ fn scenario_drive<T: Target>(launch: &Launch<'_, T>, ids: &[String]) -> Result<R
         command.extend([
             format!("--dart-define=SHARD={}", launch.shard.index()),
             format!("--dart-define=SHARDS={}", launch.shard.count()),
+            format!("--dart-define=SCENARIO_SECONDS={}", launch.seconds),
         ]);
     }
     match launch.device {
@@ -1078,6 +1116,71 @@ mod tests {
             assert_eq!(
                 error,
                 format!("the {suite} suite runs whole; only the panel suites split into shards")
+            );
+        }
+    }
+
+    /// The scenario runner splits the suite itself, so a shard's drive hands it the shard and the
+    /// measured times; a whole run splits nothing and passes neither.
+    #[test]
+    fn a_shard_s_drive_hands_the_scenario_runner_its_part_and_the_suite_s_times() {
+        let ctx = Context {
+            root: PathBuf::from("/repo"),
+        };
+        let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
+        let defines = |shard: &str| {
+            let launch = Launch {
+                ctx: &ctx,
+                device: Device::Chrome,
+                defines: Path::new("/repo/panel.json"),
+                target: &WorktreeStack,
+                shard: shard.parse().unwrap(),
+                seconds: seconds.clone(),
+            };
+            scenario_drive(&launch, &[])
+                .unwrap()
+                .command
+                .into_iter()
+                .filter(|argument| {
+                    argument.starts_with("--dart-define=SHARD")
+                        || argument.starts_with("--dart-define=SCENARIO_SECONDS")
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            defines("2/2"),
+            [
+                "--dart-define=SHARD=2",
+                "--dart-define=SHARDS=2",
+                r#"--dart-define=SCENARIO_SECONDS={"[CONN-1.E1] resumes":112}"#,
+            ]
+        );
+        assert!(defines("1/1").is_empty());
+    }
+
+    /// A whole run reports every scenario the suite registers, so its times replace the suite's
+    /// and drop those of removed scenarios; part of a suite would drop the rest.
+    #[test]
+    fn only_a_whole_run_of_a_panel_suite_records_its_times() {
+        for suite in ["panel", "panel-web"] {
+            assert!(
+                parsed(&[suite, "--record-times"])
+                    .unwrap()
+                    .records_times()
+                    .unwrap()
+            );
+            assert!(!parsed(&[suite]).unwrap().records_times().unwrap());
+        }
+        for refused in [
+            &["panel-web", "--record-times", "--shard", "1/2"][..],
+            &["panel-web", "--record-times", "--only", "CONN-1"],
+            &["full", "--record-times"],
+            &["game", "--record-times"],
+        ] {
+            let error = refusal(parsed(refused).unwrap().records_times());
+            assert_eq!(
+                error, "--record-times records only a whole run of the panel or panel-web suite",
+                "{refused:?}"
             );
         }
     }

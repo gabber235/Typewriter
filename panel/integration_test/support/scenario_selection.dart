@@ -3,24 +3,39 @@ library;
 
 import "dart:convert";
 
+/// A scenario as the suite registers it: its id and the requirement it proves.
+typedef RegisteredScenario = ({String id, String requirement});
+
 /// The scenarios one drive runs: those in its shard that its ids name.
 ///
 /// `cargo xtask e2e` splits a suite over several runners with `--shard`; each
-/// scenario belongs to exactly one shard of a split, by the order scenarios
-/// register in, so the shards together run the whole suite. The ids never
-/// move a scenario to another shard, so a rerun of failed scenarios stays
-/// inside its shard.
+/// scenario belongs to exactly one shard of a split, so the shards together run
+/// the whole suite. Which one follows from the registered scenarios and their
+/// measured [seconds] alone, so every shard of a run, given the same commit,
+/// computes the same split. The ids never move a scenario to another shard, so
+/// a rerun of failed scenarios stays inside its shard.
 class ScenarioSelection {
-  ScenarioSelection({this.ids = const [], this.shard = 1, this.shards = 1});
+  ScenarioSelection({
+    this.ids = const [],
+    this.shard = 1,
+    this.shards = 1,
+    this.seconds = const {},
+  });
 
   /// The selection `cargo xtask e2e` passes: the `SCENARIOS` define, a JSON
-  /// list of scenario or requirement ids, and the `SHARD` of `SHARDS`.
+  /// list of scenario or requirement ids, the `SHARD` of `SHARDS`, and the
+  /// `SCENARIO_SECONDS` define, a JSON object of measured seconds by scenario
+  /// id (`harness/scenario_times.toml`).
   factory ScenarioSelection.fromEnvironment() {
     const ids = String.fromEnvironment("SCENARIOS");
+    const seconds = String.fromEnvironment("SCENARIO_SECONDS");
     return ScenarioSelection(
       ids: ids.isEmpty ? const [] : (jsonDecode(ids) as List).cast<String>(),
       shard: const int.fromEnvironment("SHARD", defaultValue: 1),
       shards: const int.fromEnvironment("SHARDS", defaultValue: 1),
+      seconds: seconds.isEmpty
+          ? const {}
+          : (jsonDecode(seconds) as Map).cast<String, int>(),
     );
   }
 
@@ -33,16 +48,52 @@ class ScenarioSelection {
   /// The parts the suite is split into.
   final int shards;
 
-  /// Whether the scenario registered at [position], counted from 0 over every
-  /// scenario of the suite, with [id] and [requirement] runs.
-  ///
-  /// Scenarios deal out to the shards in turn, so each group of scenarios
-  /// spreads over every shard.
-  bool selects({
-    required int position,
-    required String id,
-    required String requirement,
-  }) =>
-      position % shards == shard - 1 &&
-      (ids.isEmpty || ids.contains(id) || ids.contains(requirement));
+  /// The seconds each scenario took when last measured, by scenario id. A
+  /// scenario it does not name weighs as the median measured one, and a time
+  /// of a scenario no longer registered weighs nothing, so stale times only
+  /// make the shards less even.
+  final Map<String, int> seconds;
+
+  /// For each scenario of [registered], every scenario of the suite in the
+  /// order they register, whether this drive runs it.
+  List<bool> selects(List<RegisteredScenario> registered) {
+    final shardOf = _split(registered);
+    return [
+      for (final (position, scenario) in registered.indexed)
+        shardOf[position] == shard &&
+            (ids.isEmpty ||
+                ids.contains(scenario.id) ||
+                ids.contains(scenario.requirement)),
+    ];
+  }
+
+  /// The shard of each scenario of [registered], counted from 1: longest
+  /// first, each onto the shard with the least time so far, ties going to the
+  /// scenario with the smaller id and to the lower shard.
+  List<int> _split(List<RegisteredScenario> registered) {
+    final measured = [for (final scenario in registered) ?seconds[scenario.id]]
+      ..sort();
+    final typical = measured.isEmpty ? 1 : measured[measured.length ~/ 2];
+    final weights = [
+      for (final scenario in registered) seconds[scenario.id] ?? typical,
+    ];
+    final longestFirst = [for (var i = 0; i < registered.length; i++) i]
+      ..sort((a, b) {
+        final byWeight = weights[b].compareTo(weights[a]);
+        if (byWeight != 0) return byWeight;
+        final byId = registered[a].id.compareTo(registered[b].id);
+        return byId != 0 ? byId : a.compareTo(b);
+      });
+    final loads = List.filled(shards, 0);
+    final shardOf = List.filled(registered.length, 0);
+    for (final position in longestFirst) {
+      var least = 0;
+      for (var index = 1; index < shards; index++) {
+        if (loads[index] < loads[least]) least = index;
+      }
+      shardOf[position] = least + 1;
+      loads[least] += weights[position];
+    }
+    return shardOf;
+  }
 }
