@@ -5,7 +5,8 @@
 //! drive of the suite's [`Target`]; a drive keeps its clips, screenshots and stamped output in its own folder of
 //! `attempts/<n>/` beside the run file, which the attempt records (`Attempt.folder`), and a
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
-//! them an exact number of times, to hunt a flaky scenario; `--clips failed` cuts clips only of the
+//! them an exact number of times, to hunt a flaky scenario; `--shard 2/3` runs one part of a
+//! panel suite split over several runners ([`Shard`]); `--clips failed` cuts clips only of the
 //! attempts that did not pass, for CI, which keeps a suite's evidence only when it fails. The full suite runs the panel web
 //! scenarios against a fresh CI cluster instead (`cargo xtask cluster ci`, `cargo xtask deploy ci`),
 //! with the worktree's organization and Realm host on top of the cluster's backend, plus the sign
@@ -82,6 +83,10 @@ pub struct E2eArgs {
     /// a suite's evidence only when it fails, so it asks for `failed`. The game suites record none.
     #[arg(long, value_enum, default_value_t)]
     clips: Clips,
+    /// The part of the suite to run when it is split over several runners, such as `2/3`; the
+    /// whole suite (`1/1`) by default.
+    #[arg(long, default_value_t = Shard::WHOLE)]
+    shard: Shard,
 }
 
 impl E2eArgs {
@@ -91,6 +96,83 @@ impl E2eArgs {
             1 => AttemptPolicy::RerunFailures(2),
             n => AttemptPolicy::Exactly(i32::try_from(n).unwrap_or(i32::MAX)),
         }
+    }
+
+    /// The part of the suite this run makes, refused for a suite that cannot split and beside
+    /// `--only`, which names scenarios whatever shard holds them.
+    pub(crate) fn shard(&self) -> Result<Shard> {
+        if self.shard.is_whole() {
+            return Ok(self.shard);
+        }
+        if !matches!(self.suite, Suite::Panel | Suite::PanelWeb) {
+            bail!(
+                "the {} suite runs whole; only the panel suites split into shards",
+                self.suite.name()
+            );
+        }
+        if !self.only.is_empty() {
+            bail!("--only names scenarios of any shard, so it runs without --shard");
+        }
+        Ok(self.shard)
+    }
+}
+
+/// One of `count` parts of a suite, the `index`th counted from 1. Every registered case belongs
+/// to exactly one part of a split, decided by the suite alone (never by `--only` or a rerun's
+/// selection), so the parts together run the whole suite and a rerun stays inside its part.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Shard {
+    index: NonZeroU32,
+    count: NonZeroU32,
+}
+
+impl Shard {
+    /// The whole suite on one runner.
+    pub const WHOLE: Self = Self {
+        index: NonZeroU32::MIN,
+        count: NonZeroU32::MIN,
+    };
+
+    /// Every part of a split into `count`, in order.
+    pub fn split(count: NonZeroU32) -> impl Iterator<Item = Self> {
+        (1..=count.get())
+            .filter_map(NonZeroU32::new)
+            .map(move |index| Self { index, count })
+    }
+
+    pub fn is_whole(self) -> bool {
+        self.count == NonZeroU32::MIN
+    }
+
+    pub fn index(self) -> NonZeroU32 {
+        self.index
+    }
+
+    pub fn count(self) -> NonZeroU32 {
+        self.count
+    }
+}
+
+impl std::str::FromStr for Shard {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> Result<Self> {
+        let parsed = text.split_once('/').and_then(|(index, count)| {
+            Some(Self {
+                index: index.parse().ok()?,
+                count: count.parse().ok()?,
+            })
+        });
+        match parsed {
+            Some(shard) if shard.index <= shard.count => Ok(shard),
+            _ => bail!("a shard is <index>/<count> with 1 <= index <= count, such as 2/3"),
+        }
+    }
+}
+
+impl std::fmt::Display for Shard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.index, self.count)
     }
 }
 
@@ -158,10 +240,11 @@ impl Device {
 
 /// Runs the selected cases of the suite and reports them.
 pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
+    let shard = args.shard()?;
     match args.suite {
-        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, Device::Desktop),
-        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, Device::Chrome),
-        Suite::Full => scenarios::<CiCluster>(ctx, args, Device::Chrome),
+        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, Device::Desktop),
+        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, Device::Chrome),
+        Suite::Full => scenarios::<CiCluster>(ctx, args, shard, Device::Chrome),
         Suite::Game => game::run(ctx, args, game::GameSuite::Game),
         Suite::Playtest => game::run(ctx, args, game::GameSuite::Playtest),
     }
@@ -258,10 +341,17 @@ fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Resul
     Ok(held)
 }
 
-/// Brings `T` up, then runs the selected cases of its drives on `device` and reports them.
-fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result<()> {
+/// Brings `T` up, then runs the selected cases of its drives' `shard` on `device` and reports
+/// them.
+fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Device) -> Result<()> {
     let target = T::prepare(ctx)?;
     let name = format!("{}{}", T::PREFIX, device.name());
+    // A shard runs on a runner of its own, so its results keep the suite's folder.
+    let label = if shard.is_whole() {
+        name.clone()
+    } else {
+        format!("{name} {shard}")
+    };
     let shown = Path::new(evidence::RESULTS).join(&name);
     let evidence = ctx.root.join(&shown);
     let commit = ctx
@@ -274,7 +364,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
     let lock = || {
         take_turn(
             Path::new(lock::HEAVY_LOCK),
-            &format!("e2e {name}"),
+            &format!("e2e {label}"),
             &evidence,
             &[],
         )
@@ -285,6 +375,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
         device,
         defines: &defines,
         target: &target,
+        shard,
     };
     let budget = args.suite.budget() * args.repeat.get();
     let keep = ctx.root.join(STACK_EVIDENCE).join(&name);
@@ -319,7 +410,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
     let file = evidence.join("test_run.json");
     results::write(&run, &file)?;
     verdict(
-        &name,
+        &label,
         &file,
         &run,
         &quarantine,
@@ -327,7 +418,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
         &mut std::io::stderr(),
     )?;
     println!(
-        "{name}: {} scenarios passed ({})",
+        "{label}: {} scenarios passed ({})",
         run.cases.len(),
         file.display()
     );
@@ -401,6 +492,8 @@ struct Launch<'a, T> {
     defines: &'a Path,
     /// The target `T::prepare` brought up for this run.
     target: &'a T,
+    /// The part of the suite the scenario drive runs.
+    shard: Shard,
 }
 
 impl<T: Target> Drive<T> {
@@ -515,8 +608,10 @@ fn run_drive<T: Target>(
     Ok(run)
 }
 
-/// The panel's `integration_test` scenarios, `ids` limiting them to those scenario or
-/// requirement ids (every scenario when empty). A failing scenario is a result, not an error.
+/// The panel's `integration_test` scenarios of the run's shard, `ids` limiting them to those
+/// scenario or requirement ids (every scenario of the shard when empty). The scenario runner
+/// decides which shard each scenario belongs to (`integration_test/support/scenario_selection.dart`). A
+/// failing scenario is a result, not an error.
 fn scenario_drive<T: Target>(launch: &Launch<'_, T>, ids: &[String]) -> Result<Recorded> {
     let mut command: Vec<String> = [
         "flutter",
@@ -532,6 +627,12 @@ fn scenario_drive<T: Target>(launch: &Launch<'_, T>, ids: &[String]) -> Result<R
             "--dart-define=SCENARIOS={}",
             serde_json::to_string(ids)?
         ));
+    }
+    if !launch.shard.is_whole() {
+        command.extend([
+            format!("--dart-define=SHARD={}", launch.shard.index()),
+            format!("--dart-define=SHARDS={}", launch.shard.count()),
+        ]);
     }
     match launch.device {
         Device::Desktop => {
@@ -919,6 +1020,66 @@ mod tests {
             out,
             "[AUTH-2] Signs in: failed 1 of 1 attempts (1); see results/panel/attempts/1/sign-in/\n"
         );
+    }
+
+    #[test]
+    fn a_shard_names_one_part_of_a_count_and_nothing_else() {
+        let shard = |text: &str| text.parse::<Shard>().map(|shard| shard.to_string());
+        assert_eq!(shard("1/2").unwrap(), "1/2");
+        assert_eq!(shard("2/2").unwrap(), "2/2");
+        for refused in ["0/2", "3/2", "1/0", "2", "a/b", "1/2/3", ""] {
+            assert!(shard(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_suite_runs_whole_unless_a_shard_is_named() {
+        assert_eq!(
+            parsed(&["panel-web"]).unwrap().shard().unwrap(),
+            Shard::WHOLE
+        );
+    }
+
+    /// A shard holds only some scenarios, so an id of another shard would match nothing and read
+    /// as an id no scenario has.
+    #[test]
+    fn named_scenarios_run_whatever_shard_they_are_in() {
+        let error = parsed(&["panel-web", "--only", "CONN-1", "--shard", "1/2"])
+            .unwrap()
+            .shard()
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            error,
+            "--only names scenarios of any shard, so it runs without --shard"
+        );
+        assert!(
+            parsed(&["panel-web", "--only", "CONN-1", "--shard", "1/1"])
+                .unwrap()
+                .shard()
+                .is_ok()
+        );
+    }
+
+    /// The game suites select their cases in Gradle and the full suite's sign in journey owns its
+    /// requirement, so neither knows which part of a split it would run yet.
+    #[test]
+    fn only_the_panel_suites_split_into_shards() {
+        for suite in ["panel", "panel-web"] {
+            assert!(parsed(&[suite, "--shard", "1/2"]).unwrap().shard().is_ok());
+        }
+        for suite in ["full", "game", "playtest"] {
+            assert!(parsed(&[suite, "--shard", "1/1"]).unwrap().shard().is_ok());
+            let error = parsed(&[suite, "--shard", "1/2"])
+                .unwrap()
+                .shard()
+                .unwrap_err()
+                .to_string();
+            assert_eq!(
+                error,
+                format!("the {suite} suite runs whole; only the panel suites split into shards")
+            );
+        }
     }
 
     #[test]

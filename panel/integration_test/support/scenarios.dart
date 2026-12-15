@@ -17,6 +17,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 import "panel.dart";
 import "reported_run.dart";
+import "scenario_selection.dart";
 import "stack.dart" as stack;
 import "wait.dart" show patience;
 
@@ -26,10 +27,12 @@ export "package:typewriter_panel/infrastructure/protocols/skir/skirout/harness/v
 
 export "panel.dart";
 
-/// The scenarios to run, as a JSON list of scenario or requirement ids; empty
-/// runs every scenario. `cargo xtask e2e` sets it for `--only` and to run
-/// failed scenarios again.
-const _selection = String.fromEnvironment("SCENARIOS");
+/// The scenarios to run. `cargo xtask e2e` sets it for `--only`, to run failed
+/// scenarios again and to run one shard of a split suite.
+final ScenarioSelection _selection = ScenarioSelection.fromEnvironment();
+
+/// How many scenarios registered so far, which places each in its shard.
+int _registered = 0;
 
 /// The longest a scenario may run. The slowest takes about two and a half
 /// minutes on a runner. A scenario that hangs fails here, naming its last step,
@@ -90,7 +93,11 @@ void scenario(
     );
   }
   final id = ReportedRun.id(requirement, title);
-  final skip = !_selected(id, requirement);
+  final skip = !_selection.selects(
+    position: _registered++,
+    id: id,
+    requirement: requirement,
+  );
   if (!skip) {
     _run.expectCase(
       requirement: requirement,
@@ -252,13 +259,6 @@ void faultScenario(
 /// The time a panel log line starts with, the RFC 3339 UTC form failure
 /// folders cut logs by.
 String _now() => DateTime.now().toUtc().toIso8601String();
-
-/// A scenario is selected by its full id or by its requirement id.
-bool _selected(String id, String requirement) {
-  if (_selection.isEmpty) return true;
-  final selection = jsonDecode(_selection) as List;
-  return selection.contains(id) || selection.contains(requirement);
-}
 
 /// Hands the driver the results so far; it writes them once the run ends.
 void _publish() {
