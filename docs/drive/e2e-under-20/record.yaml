@@ -96,12 +96,16 @@ slices:
     evidence: [PR 615]
   - id: failed-clips-only
     what: in CI, cut clips and previews only for failed scenarios; clips of passing ones were never uploaded
-    status: building
-    evidence: [PR 614]
+    status: done
+    evidence: [PR 614 merged as 65a33f3a3a; time after the tests 96 s to 2 s]
   - id: reuse-finished-builds
     what: cache the stamped stack program and components between CI runs; xtask's stamp decides reuse
     status: building
     evidence: [PR 616]
+    taught: >
+      Panel web reused both builds (15 s and 32 s instead of about 6 min), and the build block fell from 7.1 to 4.8 min,
+      now led by Gradle and the generators. The game job restored the same entry and rebuilt both: its stamps differ,
+      so the two suites would keep missing each other's entry. Being fixed in PR 616.
   - id: realm-host-gradle-time
     what: find why the Realm host Gradle build takes 3 to 5 min with its build cache restored (log kept only on failure)
     status: later
@@ -110,6 +114,14 @@ slices:
     status: later
   - id: drop-frame-vectors-cache
     what: panel web still restores the frame vector cache (180 MB) it stopped using in PR 611
+    status: later
+  - id: runner-disk-cleanup
+    what: the setup step's disk cleanup (removing preinstalled Android, .NET, GHC) took 2.4 min on PR 614's run
+    status: later
+  - id: backend-start
+    what: >
+      the stack start takes 1.8 to 3.5 min, mostly the wasm host compiling each component on start; a kept compile
+      cache could cut it
     status: later
   - id: short-realm-heartbeat
     what: a short heartbeat stale window in the test stack, so CONN-1.E1 (112 s of a 23 min job) waits seconds
