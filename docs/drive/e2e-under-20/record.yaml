@@ -100,6 +100,7 @@ slices:
   - id: balanced-shards
     what: assign scenarios to shards by measured time, so both shards end together
     status: building
+    evidence: [PR 618; expected 228 s and 227 s of scenario time per shard]
   - id: failed-clips-only
     what: in CI, cut clips and previews only for failed scenarios; clips of passing ones were never uploaded
     status: done
@@ -121,6 +122,10 @@ slices:
   - id: drop-frame-vectors-cache
     what: panel web still restores the frame vector cache (180 MB) it stopped using in PR 611
     status: later
+  - id: gradle-cache-key
+    what: the Gradle download cache key hashed a catalog path that does not exist, so jobs downloaded from Maven Central and hit 429s
+    status: building
+    evidence: [PR 617]
   - id: runner-disk-cleanup
     what: the setup step's disk cleanup (removing preinstalled Android, .NET, GHC) took 2.4 min on PR 614's run
     status: later
