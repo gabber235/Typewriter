@@ -477,7 +477,7 @@ class EntityCinematicRecording(
                 ArmSwing.RIGHT to MainHand.RIGHT -> player.swingMainHand()
                 ArmSwing.RIGHT to MainHand.LEFT -> player.swingOffHand()
                 ArmSwing.LEFT to MainHand.RIGHT -> player.swingOffHand()
-                ArmSwing.LEFT to MainHand.LEFT -> player.swingOffHand()
+                ArmSwing.LEFT to MainHand.LEFT -> player.swingMainHand()
                 ArmSwing.BOTH to MainHand.RIGHT,
                 ArmSwing.BOTH to MainHand.LEFT -> {
                     player.swingMainHand()
