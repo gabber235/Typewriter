@@ -581,10 +581,11 @@ const SUITES: &[E2eSuite] = &[
         paths: None,
         caches: PANEL_CACHES,
         gradle_outputs_from: Some("check-services"),
-        // Every runner builds and starts the stack, about 10 minutes, before its scenarios run, so
-        // a second runner splits only the scenarios' 8 minutes: by turns, the slowest scenario
-        // (CONN-1.E1, near 2 minutes) leaves one runner about 5 of them. A third would save under
-        // 2 minutes more until the scenarios grow.
+        // Every runner builds and starts the stack, about 14 minutes, before its scenarios run, so
+        // a second runner splits only the scenarios' 9 minutes: by their measured times
+        // (`panel/integration_test/scenario_times.toml`) each runner gets about 4.5 of them. A
+        // third would save about a minute more, since the slowest scenario (CONN-1.E1) alone
+        // takes 2.
         shards: NonZeroU32::new(2).unwrap(),
         // The whole suite took 23 minutes on one runner (20 in this step); this limit drops to
         // match once the shards are measured.

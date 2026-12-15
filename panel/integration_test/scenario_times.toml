@@ -1,0 +1,26 @@
+# The seconds each scenario of a panel suite took when last measured, by suite and scenario id.
+# A split suite places its scenarios in shards by these, longest first, so the shards finish
+# together. A scenario without a time weighs as the median one, and a time of a removed scenario
+# weighs nothing, so a stale file only makes the shards less even. Refresh it with a whole run:
+# `cargo xtask e2e panel-web --record-times`.
+
+[panel-web]
+"[AUTH-1] a signed in user signs out and lands on sign in with no session left" = 12
+"[BOOK-1] an author creates a book and finds it after reopening the realm" = 16
+"[BOOK-3] a deleted book disappears and the inbox lists its page as removed" = 23
+"[CONFLICT-1] an edit to a value someone else changed is refused with a comparison, and nothing is lost" = 29
+"[CONN-1.E1] a Realm that goes away pauses editing, and editing resumes with the work intact once it returns" = 112
+"[CONN-1] a dropped link shows waiting for connection, and saved work is intact once it returns" = 18
+"[GUARD-1] leaving with unsaved work asks first; staying keeps the work" = 13
+"[JOIN-1.E1] a declined request gives no access" = 26
+"[JOIN-1.E2] a revoked join code is refused" = 17
+"[JOIN-1] a user joins with a code, the owner approves, and the user reaches the realm" = 23
+"[LINK-1] a tag linked to a book shows on the book" = 26
+"[MEMBER-1] a removed member loses the organization without signing out" = 24
+"[ORG-1] a user creates an organization and becomes its owner" = 8
+"[PAGE-1] an author adds a page and an entry and places the entry on the graph" = 26
+"[PUB-1.E1] publishing broken content is blocked and names the problem" = 20
+"[PUB-1] publishing valid content reports everything published" = 17
+"[REALM-1.E1] a user outside the organization sees none of its realms" = 22
+"[REALM-1] an owner opens their organization's realm" = 8
+"[SEARCH-1] search finds a resource by name and opens it" = 15

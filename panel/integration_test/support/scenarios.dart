@@ -31,8 +31,18 @@ export "panel.dart";
 /// scenarios again and to run one shard of a split suite.
 final ScenarioSelection _selection = ScenarioSelection.fromEnvironment();
 
-/// How many scenarios registered so far, which places each in its shard.
-int _registered = 0;
+/// The scenarios the groups declared, each with how to register it. They
+/// register once every one is known, since a shard's scenarios follow from the
+/// whole suite.
+final List<_Declared> _declared = [];
+
+/// A scenario a group declared, and how to register it.
+final class _Declared {
+  _Declared(this.scenario, this.register);
+
+  final RegisteredScenario scenario;
+  final void Function({required bool skip}) register;
+}
 
 /// The longest a scenario may run. The slowest takes about two and a half
 /// minutes on a runner. A scenario that hangs fails here, naming its last step,
@@ -70,6 +80,12 @@ void runScenarios(List<void Function()> groups) {
   for (final group in groups) {
     group();
   }
+  final selected = _selection.selects([
+    for (final declared in _declared) declared.scenario,
+  ]);
+  for (final (position, declared) in _declared.indexed) {
+    declared.register(skip: !selected[position]);
+  }
 }
 
 /// A user scenario proving [requirement], a plan requirement ID such as
@@ -78,7 +94,8 @@ void runScenarios(List<void Function()> groups) {
 /// The scenario's outcome, its span in Unix milliseconds and its captures land
 /// in the `TestRun`; a failing scenario also captures the screen it failed on
 /// and keeps the panel's log, which `cargo xtask e2e` copies into the
-/// attempt's failure folder.
+/// attempt's failure folder. It registers when [runScenarios] has every group's
+/// scenarios.
 void scenario(
   String requirement,
   String title,
@@ -92,12 +109,25 @@ void scenario(
       "not a requirement ID such as REALM-1 or REALM-1.E1",
     );
   }
-  final id = ReportedRun.id(requirement, title);
-  final skip = !_selection.selects(
-    position: _registered++,
-    id: id,
-    requirement: requirement,
+  _declared.add(
+    _Declared(
+      RegisteredScenario(requirement, title),
+      ({required skip}) =>
+          _register(requirement, title, demonstrates, body, skip: skip),
+    ),
   );
+}
+
+/// Registers the scenario [title] proving [requirement], skipped when this drive does
+/// not run it.
+void _register(
+  String requirement,
+  String title,
+  results.Demonstrates demonstrates,
+  Future<void> Function(Panel panel) body, {
+  required bool skip,
+}) {
+  final id = ReportedRun.id(requirement, title);
   if (!skip) {
     _run.expectCase(
       requirement: requirement,
