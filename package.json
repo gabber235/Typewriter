@@ -11,7 +11,7 @@
   "dependencies": {
     "skir": "1.2.26",
     "skir-kotlin-gen": "1.0.13",
-    "skir-rust-gen": "0.1.6",
+    "skir-rust-gen": "github:gabber235/skir-rust-gen#cf355a1befdc982c6dfd901929aa9bb9d4b39e72",
     "skir-dart-gen": "1.0.10",
     "zod": "4.6.7",
     "yaml": "2.9.1",
@@ -24,5 +24,8 @@
   },
   "workspaces": [
     "services/protocol/skir-gen"
-  ]
+  ],
+  "overrides": {
+    "skir-rust-gen": "github:gabber235/skir-rust-gen#cf355a1befdc982c6dfd901929aa9bb9d4b39e72"
+  }
 }

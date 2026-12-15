@@ -40,7 +40,7 @@ fn main() {
     )
     .unwrap();
 
-    // The generator is a pinned, patched npm package; scripts stay off as in `cargo xtask generate`.
+    // The generator is pinned in bun.lock; scripts stay off as in `cargo xtask generate`.
     bun(
         &repository,
         &["install", "--frozen-lockfile", "--ignore-scripts"],
