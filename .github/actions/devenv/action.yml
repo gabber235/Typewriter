@@ -254,26 +254,31 @@ runs:
     # artifacts and the stamp that names what they were built from, not Cargo's target, which takes
     # several GB per workspace. sccache cannot serve what links (the stack binary, the wasm
     # components), so without these a run whose backend did not change still spends minutes on
-    # both. xtask's stamp decides whether each build still fits, and builds again when not, so a
-    # run restores the newest entry it can read, whatever its inputs. Each entry is named by the
-    # stamps it holds, so identical builds share one and a run that built nothing saves none
-    # (devenv-save). The key leaves the shell profile out, so the stamp alone decides what fits:
-    # the components a base shell builds fit the e2e profile too, while the stack binary's stamp
-    # records PKG_CONFIG_PATH, which the e2e profile extends, so it fits only the shell it was
-    # built in. A push's components job seeds an entry built in the e2e profile, which its pull
-    # requests' end to end jobs restore (ci.yml); those jobs keep what they build in their pull
-    # request's scope. The job's last step saves them.
+    # both. xtask's stamp decides whether each build still fits, and builds again when not, naming
+    # what changed in the log, so a restored entry that does not fit costs a download, never a
+    # wrong build.
+    #
+    # Each job kind (`cache-scope`) saves its own entries, named by the stamps they hold, and
+    # restores its own newest first, then any kind's: the panel and game suites built different
+    # stamps from one commit and the same shell, so with one shared name each restored the other's
+    # entry and rebuilt in turn. A job that built nothing saves nothing (devenv-save). A push's
+    # components job seeds an entry built in the e2e profile, which its pull requests' end to end
+    # jobs fall back to (ci.yml). The key leaves the shell profile out: the components a base
+    # shell builds fit the e2e profile too, while the stack binary's stamp records
+    # PKG_CONFIG_PATH, which the e2e profile extends. The job's last step saves them.
     - id: cargo-builds-cache
       if: contains(inputs.caches, 'cargo-builds')
       uses: actions/cache/restore@v4
       with:
         path: .xtask/builds
-        key: cargo-builds-${{ runner.os }}-
-        restore-keys: cargo-builds-${{ runner.os }}-
+        key: cargo-builds-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-
+        restore-keys: |
+          cargo-builds-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-
+          cargo-builds-${{ runner.os }}-
     - if: contains(inputs.caches, 'cargo-builds')
       shell: bash
       env:
-        PREFIX: cargo-builds-${{ runner.os }}-
+        PREFIX: cargo-builds-${{ runner.os }}-${{ inputs.cache-scope || github.job }}-
         RESTORED: ${{ steps.cargo-builds-cache.outputs.cache-matched-key }}
       run: |
         {

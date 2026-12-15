@@ -25,10 +25,11 @@ runs:
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
-    # xtask's finished Cargo builds, named by the stamps the job leaves: the same builds make the
-    # same name, which the cache refuses to save twice. When that is the entry the job restored,
-    # it built nothing and saves nothing. A stamp is written only once its build succeeded and
-    # vouches for each artifact's contents, so what a failed job leaves is safe to keep.
+    # xtask's finished Cargo builds, named by the job kind and the stamps the job leaves: the same
+    # builds make the same name, which the cache refuses to save twice. When the stamps are those
+    # of the entry the job restored, whichever kind saved it, the job built nothing and saves
+    # nothing. A stamp is written only once its build succeeded and vouches for each artifact's
+    # contents, so what a failed job leaves is safe to keep.
     - id: cargo-builds
       if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_CARGO_BUILDS_PREFIX != ''
       shell: bash
@@ -39,10 +40,11 @@ runs:
           echo "No finished Cargo build to keep"
           exit 0
         fi
-        key="$DEVENV_CARGO_BUILDS_PREFIX$(sha256sum "${stamps[@]}" | sha256sum | cut -c 1-32)"
+        stamped=$(sha256sum "${stamps[@]}" | sha256sum | cut -c 1-32)
+        key="$DEVENV_CARGO_BUILDS_PREFIX$stamped"
         du -sh .xtask/builds
-        if [[ $key == "$DEVENV_CARGO_BUILDS_RESTORED" ]]; then
-          echo "The finished Cargo builds are the ones restored ($key); nothing to save"
+        if [[ ${DEVENV_CARGO_BUILDS_RESTORED##*-} == "$stamped" ]]; then
+          echo "The finished Cargo builds are the ones restored ($DEVENV_CARGO_BUILDS_RESTORED); nothing to save"
           exit 0
         fi
         echo "key=$key" >> "$GITHUB_OUTPUT"

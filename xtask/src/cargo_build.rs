@@ -78,7 +78,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
 
-use crate::digest::{Digest, Entry, Environment, Listing, Stamp, listed};
+use crate::digest::{Digest, Entry, Environment, Listing, Stale, Stamp, listed};
 use crate::{CommandExt as _, Context, generate};
 
 /// The root relative folder that holds every finished build: the artifacts of the build `name` in
@@ -442,6 +442,18 @@ impl Repository {
     }
 }
 
+/// What [`CargoBuild::judge`] found: whether the finished build is stale, and what deciding it
+/// gathered.
+pub(crate) struct Judgement {
+    digest: Digest,
+    stamp: Stamp,
+    files: Vec<String>,
+    inputs: Vec<Entry>,
+    finished: Vec<String>,
+    /// Why the build must run again, or none when its stamp still fits.
+    pub(crate) stale: Option<Stale>,
+}
+
 /// Whether [`CargoBuild::run`] ran Cargo.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -482,30 +494,18 @@ impl CargoBuild<'_> {
         cargo: &mut Command,
         env: &Environment,
     ) -> Result<Outcome> {
-        let digest = self.digest(ctx, env)?;
-        let stamp = self.stamp(ctx);
-        let finished = self
-            .artifacts
-            .iter()
-            .map(|artifact| self.finished_entry(artifact))
-            .collect::<Result<Vec<_>>>()?;
-        if finished.is_empty() {
-            bail!("the build {} names no artifact", self.name);
-        }
-        let files = self.files(ctx)?;
-        let mut inputs: Vec<Entry> = files.iter().cloned().map(Entry::File).collect();
-        inputs.extend(configs(ctx, env).into_iter().map(Entry::File));
-        inputs.sort();
-        inputs.dedup();
-        if let Some(recorded) = stamp.entries(&ctx.root, &digest, env)
-            && finished
-                .iter()
-                .map(|file| Entry::File(file.clone()))
-                .chain(inputs.iter().cloned())
-                .all(|entry| recorded.contains(&entry))
-        {
+        let Judgement {
+            digest,
+            stamp,
+            files,
+            inputs,
+            finished,
+            stale,
+        } = self.judge(ctx, env)?;
+        let Some(stale) = stale else {
             return Ok(Outcome::Reused);
-        }
+        };
+        eprintln!("{}: Cargo runs, since {stale}", self.name);
         // What the build starts from, hashed before Cargo runs: an input edited while it runs then
         // differs from its stamp, and the next run builds again.
         let mut sums = inputs
@@ -570,6 +570,44 @@ impl CargoBuild<'_> {
         Ok(Outcome::Compiled)
     }
 
+    /// Whether the finished build still fits what is there now in `env`, with what deciding it
+    /// gathered, which a build that runs then stamps.
+    pub(crate) fn judge(&self, ctx: &Context, env: &Environment) -> Result<Judgement> {
+        let digest = self.digest(ctx, env)?;
+        let stamp = self.stamp(ctx);
+        let finished = self
+            .artifacts
+            .iter()
+            .map(|artifact| self.finished_entry(artifact))
+            .collect::<Result<Vec<_>>>()?;
+        if finished.is_empty() {
+            bail!("the build {} names no artifact", self.name);
+        }
+        let files = self.files(ctx)?;
+        let mut inputs: Vec<Entry> = files.iter().cloned().map(Entry::File).collect();
+        inputs.extend(configs(ctx, env).into_iter().map(Entry::File));
+        inputs.extend(cargo_variables(env).map(|name| Entry::Variable(name.to_owned())));
+        inputs.sort();
+        inputs.dedup();
+        let stale = match stamp.verify(&ctx.root, &digest, env) {
+            Err(stale) => Some(stale),
+            Ok(recorded) => finished
+                .iter()
+                .map(|file| Entry::File(file.clone()))
+                .chain(inputs.iter().cloned())
+                .find(|entry| !recorded.contains(entry))
+                .map(Stale::New),
+        };
+        Ok(Judgement {
+            digest,
+            stamp,
+            files,
+            inputs,
+            finished,
+            stale,
+        })
+    }
+
     /// Where the finished build keeps `artifact`, one Cargo writes below its target directory: at
     /// the same path below the build's folder in [`FINISHED_BUILDS`].
     pub fn finished(&self, ctx: &Context, artifact: &Path) -> Result<PathBuf> {
@@ -626,23 +664,12 @@ impl CargoBuild<'_> {
             .any(|tree| tree == "." || path.starts_with(tree))
     }
 
-    /// The digest of the invocation but its job count, every `CARGO*` and `RUST*` variable the
-    /// build inherits from `env` but those Cargo sets for each crate itself and the job count, and
-    /// the toolchain: `rustc -vV` and the C compiler and linkers.
+    /// The digest of the invocation but its job count and of the toolchain: `rustc -vV` and the C
+    /// compiler and linkers. The `CARGO*` and `RUST*` variables are entries of their own
+    /// ([`cargo_variables`]), so a build that runs again names the one that changed.
     fn digest(&self, ctx: &Context, env: &Environment) -> Result<Digest> {
         let mut digest = Digest::new();
         self.invocation.digest(&mut digest);
-        for (name, value) in env.iter() {
-            if (name.starts_with("CARGO") || name.starts_with("RUST"))
-                && !cargo_sets(name)
-                && name != "CARGO_BUILD_JOBS"
-            {
-                digest.update(&[0]);
-                digest.update(name.as_bytes());
-                digest.update(&[1]);
-                digest.update(value.as_encoded_bytes());
-            }
-        }
         let toolchain = ctx.tool(".", "rustc", &["-vV"]).output_text()?;
         digest.update(toolchain.as_bytes());
         for program in native_tools(env) {
@@ -820,6 +847,16 @@ fn find_program(program: &str, env: &Environment) -> Option<PathBuf> {
         .find(|path| executable(path))
 }
 
+/// Every `CARGO*` and `RUST*` variable a build inherits from `env`, its configuration, but those
+/// Cargo sets for each crate itself and the job count, which changes no output.
+fn cargo_variables(env: &Environment) -> impl Iterator<Item = &str> {
+    env.iter().map(|(name, _)| name).filter(|name| {
+        (name.starts_with("CARGO") || name.starts_with("RUST"))
+            && !cargo_sets(name)
+            && *name != "CARGO_BUILD_JOBS"
+    })
+}
+
 /// Whether Cargo sets the variable `name` itself, for each crate it compiles or runs or for each
 /// build script, so its value follows from the command and the workspace.
 fn cargo_sets(name: &str) -> bool {
@@ -972,6 +1009,40 @@ mod tests {
         assert_eq!(run(&ci_run("2", "READ_ONLY")), Outcome::Reused);
         let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
         assert_eq!(fs::read_to_string(finished).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_build_that_runs_again_names_what_its_stamp_no_longer_matches() {
+        // Two CI jobs that differ in what nobody sees otherwise show it in their logs.
+        let root = cargo_workspace();
+        let cargo = FakeCargo { ctx: &root.ctx };
+        let build = cargo.build(TREES);
+        let optimized = NONE.with("CARGO_PROFILE_RELEASE_OPT_LEVEL", "3");
+        build
+            .run_with(&root.ctx, &mut cargo.command("one", READS), &optimized)
+            .unwrap();
+        let stale = |env: &Environment| {
+            build
+                .judge(&root.ctx, env)
+                .unwrap()
+                .stale
+                .map(|stale| stale.to_string())
+        };
+
+        assert_eq!(stale(&optimized), None);
+        assert_eq!(
+            stale(&NONE.with("CARGO_PROFILE_RELEASE_OPT_LEVEL", "s")).as_deref(),
+            Some("the variable CARGO_PROFILE_RELEASE_OPT_LEVEL changed")
+        );
+        assert_eq!(
+            stale(&optimized.clone().with("RUSTFLAGS", "-Dwarnings")).as_deref(),
+            Some("the variable RUSTFLAGS is new")
+        );
+        root.write("backend/src/lib.rs", "fn main() { edited() }");
+        assert_eq!(
+            stale(&optimized).as_deref(),
+            Some("the file backend/src/lib.rs changed")
+        );
     }
 
     #[test]

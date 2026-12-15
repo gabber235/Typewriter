@@ -184,6 +184,33 @@ impl Entry {
     }
 }
 
+/// Why a [`Stamp`] does not vouch for what is there now.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stale {
+    /// No stamp was written, or it cannot be read.
+    Missing,
+    /// It names something in a form this version does not read.
+    Unreadable,
+    /// It records another digest: of a build, its invocation and toolchain.
+    Digest,
+    /// What the entry names now differs from what the stamp records.
+    Changed(Entry),
+    /// The entry is one the stamp does not record.
+    New(Entry),
+}
+
+impl std::fmt::Display for Stale {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing => write!(f, "it has no stamp"),
+            Self::Unreadable => write!(f, "its stamp is unreadable"),
+            Self::Digest => write!(f, "the invocation or the toolchain changed"),
+            Self::Changed(entry) => write!(f, "the {} changed", entry.line()),
+            Self::New(entry) => write!(f, "the {} is new", entry.line()),
+        }
+    }
+}
+
 /// What a generator or a build left last time: the digest of what it ran on and the sha256 of each
 /// entry it vouches for (a generator's outputs; a build's artifacts and the files and environment
 /// variables it read).
@@ -199,21 +226,30 @@ impl Stamp {
     /// Whether the stamp records `digest` and every entry it lists still has the recorded
     /// contents in `env`, so an output that was deleted or edited by hand is stale.
     pub fn is_current(&self, root: &Path, digest: &Digest, env: &Environment) -> bool {
-        self.entries(root, digest, env).is_some()
+        self.verify(root, digest, env).is_ok()
     }
 
-    /// The entries the stamp lists when it is current for `digest` in `env`.
-    pub fn entries(&self, root: &Path, digest: &Digest, env: &Environment) -> Option<Vec<Entry>> {
-        let record = fs::read_to_string(&self.path).ok()?;
+    /// The entries the stamp lists when it is current for `digest` in `env`, or why it is not:
+    /// the first thing that no longer matches.
+    pub fn verify(
+        &self,
+        root: &Path,
+        digest: &Digest,
+        env: &Environment,
+    ) -> Result<Vec<Entry>, Stale> {
+        let record = fs::read_to_string(&self.path).map_err(|_| Stale::Missing)?;
         let mut lines = record.lines();
-        if lines.next()? != digest.hex() {
-            return None;
+        if lines.next() != Some(digest.hex().as_str()) {
+            return Err(Stale::Digest);
         }
         lines
             .map(|line| {
-                let (sum, entry) = line.split_once(' ')?;
-                let entry = Entry::parse(entry)?;
-                (entry.fingerprint(root, env).ok()? == sum).then_some(entry)
+                let (sum, entry) = line.split_once(' ').ok_or(Stale::Unreadable)?;
+                let entry = Entry::parse(entry).ok_or(Stale::Unreadable)?;
+                match entry.fingerprint(root, env) {
+                    Ok(now) if now == sum => Ok(entry),
+                    _ => Err(Stale::Changed(entry)),
+                }
             })
             .collect()
     }
@@ -302,6 +338,55 @@ mod tests {
         let stamp = root.stamp("panel.stamp", &Digest::new(), &["$HOME"]);
         root.write("$HOME", "edited by hand");
         assert!(!stamp.is_current(&root.ctx.root, &Digest::new(), &Environment::EMPTY));
+    }
+
+    #[test]
+    fn a_stale_stamp_names_what_no_longer_matches() {
+        // So a log says why a build ran again: CI's runs differ in what nobody sees.
+        let root = TempRoot::new();
+        root.write(OUTPUT, "generated");
+        let stamp = Stamp::at(root.path("build.stamp"));
+        let watched = Environment::EMPTY.with("PKG_CONFIG_PATH", "/base");
+        let sums: Vec<_> = [
+            Entry::File(OUTPUT.to_owned()),
+            Entry::Variable("PKG_CONFIG_PATH".to_owned()),
+        ]
+        .into_iter()
+        .map(|entry| entry.sum(&root.ctx.root, &watched).unwrap())
+        .collect();
+        stamp.record(&Digest::new(), &sums).unwrap();
+        let verify = |digest: &Digest, env: &Environment| {
+            stamp
+                .verify(&root.ctx.root, digest, env)
+                .err()
+                .map(|stale| stale.to_string())
+        };
+
+        assert_eq!(verify(&Digest::new(), &watched), None);
+        let e2e = Environment::EMPTY.with("PKG_CONFIG_PATH", "/e2e:/base");
+        assert_eq!(
+            verify(&Digest::new(), &e2e).as_deref(),
+            Some("the variable PKG_CONFIG_PATH changed")
+        );
+        let mut other = Digest::new();
+        other.update(b"another toolchain");
+        assert_eq!(
+            verify(&other, &watched).as_deref(),
+            Some("the invocation or the toolchain changed")
+        );
+        root.write(OUTPUT, "edited by hand");
+        assert_eq!(
+            verify(&Digest::new(), &watched).as_deref(),
+            Some(format!("the file {OUTPUT} changed").as_str())
+        );
+        assert_eq!(
+            Stamp::at(root.path("never.stamp"))
+                .verify(&root.ctx.root, &Digest::new(), &watched)
+                .err()
+                .map(|stale| stale.to_string())
+                .as_deref(),
+            Some("it has no stamp")
+        );
     }
 
     #[test]
