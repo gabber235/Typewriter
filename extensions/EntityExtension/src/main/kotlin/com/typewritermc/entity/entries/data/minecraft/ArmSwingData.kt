@@ -25,17 +25,21 @@ fun ArmSwing.toProperty() = ArmSwingProperty(this)
 fun applyArmSwingData(entity: WrapperEntity, property: ArmSwingProperty) {
     if (serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
         if (property.armSwing.swingLeft) {
-            WrapperPlayServerSwingAnimation(
-                entity.entityId,
-                InteractionHand.OFF_HAND,
-                ItemSwingAnimation(Type.WHACK, 6)
+            entity.sendPacketsToViewers(
+                WrapperPlayServerSwingAnimation(
+                    entity.entityId,
+                    InteractionHand.OFF_HAND,
+                    ItemSwingAnimation(Type.WHACK, 6)
+                )
             )
         }
         if (property.armSwing.swingRight) {
-            WrapperPlayServerSwingAnimation(
-                entity.entityId,
-                InteractionHand.MAIN_HAND,
-                ItemSwingAnimation(Type.WHACK, 6)
+            entity.sendPacketsToViewers(
+                WrapperPlayServerSwingAnimation(
+                    entity.entityId,
+                    InteractionHand.MAIN_HAND,
+                    ItemSwingAnimation(Type.WHACK, 6)
+                )
             )
         }
 

@@ -46,10 +46,10 @@ enum class ArmSwing {
 fun Player.swingArm(entityId: Int, armSwing: ArmSwing) {
     if (serverVersion.isNewerThanOrEquals(ServerVersion.V_26_3)) {
         if (armSwing.swingLeft) {
-            WrapperPlayServerSwingAnimation(entityId, InteractionHand.OFF_HAND, ItemSwingAnimation(Type.WHACK, 6))
+            WrapperPlayServerSwingAnimation(entityId, InteractionHand.OFF_HAND, ItemSwingAnimation(Type.WHACK, 6)).sendPacketTo(this)
         }
         if (armSwing.swingRight) {
-            WrapperPlayServerSwingAnimation(entityId, InteractionHand.MAIN_HAND, ItemSwingAnimation(Type.WHACK, 6))
+            WrapperPlayServerSwingAnimation(entityId, InteractionHand.MAIN_HAND, ItemSwingAnimation(Type.WHACK, 6)).sendPacketTo(this)
         }
 
         return
