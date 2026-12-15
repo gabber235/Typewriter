@@ -5,7 +5,8 @@
 //! drive of the suite's [`Target`]; a drive keeps its clips, screenshots and stamped output in its own folder of
 //! `attempts/<n>/` beside the run file, which the attempt records (`Attempt.folder`), and a
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
-//! them an exact number of times, to hunt a flaky scenario. The full suite runs the panel web
+//! them an exact number of times, to hunt a flaky scenario; `--clips failed` cuts clips only of the
+//! attempts that did not pass, for CI, which keeps a suite's evidence only when it fails. The full suite runs the panel web
 //! scenarios against a fresh CI cluster instead (`cargo xtask cluster ci`, `cargo xtask deploy ci`),
 //! with the worktree's organization and Realm host on top of the cluster's backend, plus the sign
 //! in journey through the cluster's Authentik pages that no scenario can drive.
@@ -28,7 +29,7 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::cluster::CiCluster;
 use crate::deploy;
-use crate::evidence::{self, Recorded, SCREEN, WindowMargins};
+use crate::evidence::{self, Clips, Recorded, SCREEN, WindowMargins};
 use crate::lock::{self, HeavyLock};
 use crate::results::{self, AttemptPolicy, Outcome, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -77,6 +78,10 @@ pub struct E2eArgs {
     /// machine.
     #[arg(long)]
     pub(crate) clients: Option<NonZeroU32>,
+    /// Which attempts of the panel suites get a clip and a preview cut from the recording; CI keeps
+    /// a suite's evidence only when it fails, so it asks for `failed`. The game suites record none.
+    #[arg(long, value_enum, default_value_t)]
+    clips: Clips,
 }
 
 impl E2eArgs {
@@ -295,7 +300,8 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, device: Device) -> Result
                     .env("EVIDENCE_DIR", out.display().to_string())
                     .log_to(out.join(failures::DRIVE_LOG))
                     .companions_log_to(out.join(BROWSER_LOG))
-                    .reporting_as(device.runner());
+                    .reporting_as(device.runner())
+                    .clipping(args.clips);
                 // Without a results file the drive never ran (the build or the launch
                 // failed), and recording fails.
                 evidence::record_with(ctx, out, recorded, &mut *stack)

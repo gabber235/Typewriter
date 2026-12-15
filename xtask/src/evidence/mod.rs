@@ -11,7 +11,7 @@ use anyhow::Result;
 use clap::Subcommand;
 
 pub(crate) use self::record::file_name;
-pub use self::record::{Recorded, record_with};
+pub use self::record::{Clips, Recorded, record_with};
 pub(crate) use self::record::{SCREEN, WindowMargins};
 use crate::Context;
 
