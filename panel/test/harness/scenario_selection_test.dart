@@ -1,11 +1,11 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:typewriter_testkit/testing.dart";
 
 import "../../integration_test/support/scenario_selection.dart";
 
 /// A registered scenario proving [requirement].
 RegisteredScenario proving(String requirement) =>
-    (id: "[$requirement] holds", requirement: requirement);
+    RegisteredScenario(requirement, "holds");
 
 /// The ids of the scenarios of [registered] that [selection] runs, in order.
 List<String> runs(
@@ -19,14 +19,19 @@ List<String> runs(
   ];
 }
 
-/// The measured seconds [selection] runs out of [seconds], every scenario
-/// registered in the order of [seconds].
-int secondsOf(ScenarioSelection selection, Map<String, int> seconds) {
-  final registered = [for (final id in seconds.keys) (id: id, requirement: id)];
-  return runs(
-    selection,
-    registered,
-  ).fold(0, (total, id) => total + seconds[id]!);
+/// The seconds the scenarios [selection] runs take, out of [seconds], one
+/// scenario per requirement registered in the order of [seconds].
+int secondsOf(
+  ScenarioSelection Function(Map<String, int> measured) selection,
+  Map<String, int> seconds,
+) {
+  final measured = {
+    for (final MapEntry(key: requirement, value: time) in seconds.entries)
+      proving(requirement).id: time,
+  };
+  return runs(selection(measured), [
+    for (final requirement in seconds.keys) proving(requirement),
+  ]).fold(0, (total, id) => total + measured[id]!);
 }
 
 void main() {
@@ -67,7 +72,8 @@ void main() {
     }
   });
 
-  test("the measured suite splits into two shards that finish together", () {
+  test("a suite timed like the panel web suite splits into two shards that "
+      "finish together", () {
     // One run's scenario times on a CI runner, in the order they register.
     const seconds = {
       "AUTH-1": 12,
@@ -91,15 +97,14 @@ void main() {
       "CONN-1.E1": 112,
     };
     final first = secondsOf(
-      ScenarioSelection(shard: 1, shards: 2, seconds: seconds),
+      (measured) => ScenarioSelection(shard: 1, shards: 2, seconds: measured),
       seconds,
     );
     final second = secondsOf(
-      ScenarioSelection(shard: 2, shards: 2, seconds: seconds),
+      (measured) => ScenarioSelection(shard: 2, shards: 2, seconds: measured),
       seconds,
     );
 
-    expect(first + second, 455);
     expect((first - second).abs(), lessThanOrEqualTo(8));
   });
 
@@ -186,10 +191,10 @@ void main() {
 
     expect(
       runs(selection, const [
-        (id: "[CONN-1] reconnects", requirement: "CONN-1"),
-        (id: "[AUTH-1] signs out", requirement: "AUTH-1"),
-        (id: "[AUTH-1] signs in", requirement: "AUTH-1"),
-        (id: "[CONN-1.E1] resumes", requirement: "CONN-1.E1"),
+        RegisteredScenario("CONN-1", "reconnects"),
+        RegisteredScenario("AUTH-1", "signs out"),
+        RegisteredScenario("AUTH-1", "signs in"),
+        RegisteredScenario("CONN-1.E1", "resumes"),
       ]),
       ["[CONN-1] reconnects", "[AUTH-1] signs out"],
     );

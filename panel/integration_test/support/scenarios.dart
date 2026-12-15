@@ -36,10 +36,13 @@ final ScenarioSelection _selection = ScenarioSelection.fromEnvironment();
 /// whole suite.
 final List<_Declared> _declared = [];
 
-typedef _Declared = ({
-  RegisteredScenario scenario,
-  void Function({required bool skip}) register,
-});
+/// A scenario a group declared, and how to register it.
+final class _Declared {
+  _Declared(this.scenario, this.register);
+
+  final RegisteredScenario scenario;
+  final void Function({required bool skip}) register;
+}
 
 /// The longest a scenario may run. The slowest takes about two and a half
 /// minutes on a runner. A scenario that hangs fails here, naming its last step,
@@ -106,14 +109,13 @@ void scenario(
       "not a requirement ID such as REALM-1 or REALM-1.E1",
     );
   }
-  _declared.add((
-    scenario: (
-      id: ReportedRun.id(requirement, title),
-      requirement: requirement,
+  _declared.add(
+    _Declared(
+      RegisteredScenario(requirement, title),
+      ({required skip}) =>
+          _register(requirement, title, demonstrates, body, skip: skip),
     ),
-    register: ({required skip}) =>
-        _register(requirement, title, demonstrates, body, skip: skip),
-  ));
+  );
 }
 
 /// Registers the scenario [title] proving [requirement], skipped when this drive does

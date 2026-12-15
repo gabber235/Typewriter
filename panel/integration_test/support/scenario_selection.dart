@@ -3,8 +3,19 @@ library;
 
 import "dart:convert";
 
-/// A scenario as the suite registers it: its id and the requirement it proves.
-typedef RegisteredScenario = ({String id, String requirement});
+import "reported_run.dart";
+
+/// A scenario as the suite registers it: the requirement it proves and its
+/// title.
+final class RegisteredScenario {
+  const RegisteredScenario(this.requirement, this.title);
+
+  final String requirement;
+  final String title;
+
+  /// Its case id, which `--only` and the measured times name it by.
+  String get id => ReportedRun.id(requirement, title);
+}
 
 /// The scenarios one drive runs: those in its shard that its ids name.
 ///
@@ -25,7 +36,7 @@ class ScenarioSelection {
   /// The selection `cargo xtask e2e` passes: the `SCENARIOS` define, a JSON
   /// list of scenario or requirement ids, the `SHARD` of `SHARDS`, and the
   /// `SCENARIO_SECONDS` define, a JSON object of measured seconds by scenario
-  /// id (`harness/scenario_times.toml`).
+  /// id (`panel/integration_test/scenario_times.toml`).
   factory ScenarioSelection.fromEnvironment() {
     const ids = String.fromEnvironment("SCENARIOS");
     const seconds = String.fromEnvironment("SCENARIO_SECONDS");

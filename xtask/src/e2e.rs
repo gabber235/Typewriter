@@ -90,8 +90,9 @@ pub struct E2eArgs {
     /// whole suite (`1/1`) by default.
     #[arg(long, default_value_t = Shard::WHOLE)]
     shard: Shard,
-    /// Writes each scenario's measured seconds to `harness/scenario_times.toml`, which places the
-    /// scenarios of a split suite in its shards; only a whole run of a panel suite records them.
+    /// Writes each scenario's measured seconds to `panel/integration_test/scenario_times.toml`,
+    /// which places the scenarios of a split suite in its shards; only a whole run of a panel
+    /// suite records them.
     #[arg(long)]
     record_times: bool,
 }

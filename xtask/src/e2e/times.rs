@@ -15,7 +15,7 @@ use super::Suite;
 use crate::results::{Outcome, TestRun};
 
 /// The times file, relative to the repository root.
-pub const TIMES: &str = "harness/scenario_times.toml";
+pub const TIMES: &str = "panel/integration_test/scenario_times.toml";
 
 /// What heads the file, since its tables are rewritten whole.
 const HEADER: &str = "\
@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn a_whole_run_replaces_its_suites_times_in_the_file() {
         let root = TempRoot::new();
-        root.dir("harness");
+        root.dir("panel/integration_test");
         times(&[
             ("panel", &[("[AUTH-1] signs out", 5)]),
             (
