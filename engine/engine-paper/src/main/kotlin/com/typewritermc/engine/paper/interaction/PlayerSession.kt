@@ -37,6 +37,9 @@ class PlayerSession(val player: Player) : KoinComponent {
     private var scheduledEvents = emptyList<Event>()
     private val eventMutex = Mutex()
 
+    @Volatile
+    private var isTornDown = false
+
     private var lastTickTime = System.currentTimeMillis()
 
     internal fun setup() {
@@ -90,6 +93,8 @@ class PlayerSession(val player: Player) : KoinComponent {
         eventMutex.withLock {
             scheduledEvents += event
             runSchedule()
+            // Late quit triggers can start an interaction after the session was torn down.
+            if (isTornDown) teardownScope()
         }
     }
 
@@ -214,10 +219,16 @@ class PlayerSession(val player: Player) : KoinComponent {
         return klass.safeCast(trackers.firstOrNull { it::class.isSubclassOf(klass) })
     }
 
+    private suspend fun teardownScope() {
+        scope?.teardown()
+        scope = null
+    }
+
     suspend fun teardown() {
         try {
+            isTornDown = true
             sessionTickingJob?.cancel()
-            scope?.teardown()
+            teardownScope()
             trackers.forEach { it.teardown() }
         } catch (t: Throwable) {
             logger.severe("Exception thrown while tearing down session for player '${player.name}'.")
