@@ -44,7 +44,6 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityTargetEvent
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent
-import org.bukkit.event.player.PlayerKickEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.SkullMeta
 import org.bukkit.potion.PotionEffect
@@ -160,6 +159,7 @@ class CameraCinematicAction(
     private var originalState: PlayerState? = null
     private var interceptor: InterceptionBundle? = null
     private var listener: Listener? = null
+    private var floatingKickHold: FloatingKickHold? = null
     private var boundStateSubscription: InteractionBoundStateOverrideSubscription? = null
     private var confirmationInput: ConfirmationRegistration? = null
 
@@ -232,6 +232,9 @@ class CameraCinematicAction(
             context[PlayerPositionOverride] = position
         }
 
+        if (floatingKickHold == null) {
+            floatingKickHold = holdFloatingKick()
+        }
         sendFakeFlight()
 
         Dispatchers.Sync.switchContext {
@@ -270,13 +273,6 @@ class CameraCinematicAction(
         }
         plugin.listen<EntityTargetLivingEntityEvent>(listener = listener!!) {
             if (it.target?.uniqueId != player?.uniqueId) return@listen
-            it.isCancelled = true
-        }
-        plugin.listen<PlayerKickEvent>(listener = listener!!) {
-            if (it.player.uniqueId != player?.uniqueId) return@listen
-            // Faked flight leaves the server believing the player cannot fly, which is what the
-            // floating check disconnects them for.
-            if (it.cause != PlayerKickEvent.Cause.FLYING_PLAYER) return@listen
             it.isCancelled = true
         }
         interceptor = this.interceptPackets {
@@ -323,6 +319,8 @@ class CameraCinematicAction(
                 restore(it)
             }
             sendRealAbilities()
+            floatingKickHold?.release()
+            floatingKickHold = null
             // Revealed only after the player is restored, so nobody sees them reappear at the
             // camera's position.
             if (enableLegacyVisibility) playerHides.release(this@CameraCinematicAction)

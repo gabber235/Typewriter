@@ -223,7 +223,7 @@ fun InterceptionBundle.keepFakeInventory() {
  * their own and can leave the player owed flight long after Typewriter is done with them. Only the
  * client has to believe it, so only the client is told.
  *
- * Hold it with [keepFakeFlight] and end it with [sendRealAbilities].
+ * Hold it with [keepFakeFlight] and [holdFloatingKick], and end it with [sendRealAbilities].
  */
 fun Player.sendFakeFlight() = sendAbilities(flying = true, flightAllowed = true)
 

@@ -35,6 +35,7 @@ import com.typewritermc.engine.paper.ui.ClientSynchronizer
 import com.typewritermc.engine.paper.ui.CommunicationHandler
 import com.typewritermc.engine.paper.ui.PanelHost
 import com.typewritermc.engine.paper.ui.Writers
+import com.typewritermc.engine.paper.utils.FloatingKickGuard
 import com.typewritermc.engine.paper.utils.PlayerHides
 import com.typewritermc.engine.paper.utils.Sync
 import com.typewritermc.engine.paper.utils.createBukkitDataParser
@@ -116,6 +117,7 @@ class TypewriterPaperPlugin : KotlinPlugin(), KoinComponent {
             singleOf(::TypewriterCommandManager)
             singleOf(::PlayerSkinCache)
             singleOf(::PlayerHides)
+            single { FloatingKickGuard() }
 
             factory { FactTracker(it.get()) } bind SessionTracker::class
             single { InteractionTriggerHandler() } bind TriggerHandler::class
@@ -153,6 +155,7 @@ class TypewriterPaperPlugin : KotlinPlugin(), KoinComponent {
         get<AudienceManager>().initialize()
         get<EntityHandler>().initialize()
         get<PlayerHides>().initialize()
+        get<FloatingKickGuard>().initialize()
 
         if (server.pluginManager.getPlugin("PlaceholderAPI") != null) {
             PlaceholderExpansion.register()

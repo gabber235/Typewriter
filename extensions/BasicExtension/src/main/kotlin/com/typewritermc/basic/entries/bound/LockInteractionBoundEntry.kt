@@ -41,7 +41,6 @@ import org.bukkit.event.entity.EntityDamageByBlockEvent
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.PlayerDeathEvent
-import org.bukkit.event.player.PlayerKickEvent
 import org.geysermc.geyser.api.connection.GeyserConnection
 import java.util.*
 
@@ -98,6 +97,7 @@ class LockInteractionBound(
     private var previousPosition: Position = Position.ORIGIN
     private var interceptor: InterceptionBundle? = null
     private var confirmationInput: ConfirmationRegistration? = null
+    private var floatingKickHold: FloatingKickHold? = null
 
     override suspend fun initialize() {
         super.initialize()
@@ -111,6 +111,7 @@ class LockInteractionBound(
         require(playerState == null)
         // Flight is not captured. The bound only tells the client it can fly, so there is none to put back.
         playerState = player.state(LOCATION)
+        floatingKickHold = player.holdFloatingKick()
         player.sendFakeFlight()
         // For bedrock players we don't need to fake the inventory as we already hide the hotbar and item.
         if (!player.isFloodgate) {
@@ -199,6 +200,8 @@ class LockInteractionBound(
             // position the bound moved them to.
             player.restore(playerState)
             player.sendRealAbilities()
+            floatingKickHold?.release()
+            floatingKickHold = null
             playerHides.release(this@LockInteractionBound)
             playerState = null
         }
@@ -218,16 +221,6 @@ class LockInteractionBound(
 
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onPlayerDamaged(event: EntityDamageByBlockEvent) = onPlayerDamaged(event as EntityDamageEvent)
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    fun onPlayerKicked(event: PlayerKickEvent) {
-        if (event.player.uniqueId != player.uniqueId) return
-        if (player.boundState == InteractionBoundState.IGNORING) return
-        // Faked flight leaves the server believing the player cannot fly, which is what the floating
-        // check disconnects them for.
-        if (event.cause != PlayerKickEvent.Cause.FLYING_PLAYER) return
-        event.isCancelled = true
-    }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onPlayerDeath(event: PlayerDeathEvent) {
