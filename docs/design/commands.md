@@ -140,6 +140,12 @@ A command everyone has therefore replaces theirs, as in legacy, and `/accept` du
 - Reflection to remove commands.
 - `/tw reload`, because publishing is live. Other `/tw` commands land with their layers.
 
+## Suggestions
+
+Paper 26.3 runs suggestion requests on a pool of four threads. A request no plugin handles goes to vanilla's `ServerCommandSuggestionsProvider`, which keeps only the request that reaches it last and never answers the one it replaced. When a newer request overtakes an older one, the player gets the stale answer, which the client discards, and no suggestions at all.
+
+So the Brigadier commands here answer suggestions through `AsyncTabCompleteEvent`, as the playtest probe command does, which Paper answers per request. Revisit once Paper answers every request.
+
 ## Not proven
 
 - **Ran, on Brigadier 1.3.10 and the classes in Paper 26.2's jar, with a throwaway test:** one tree where `/claim 5` is an int for one player and a word for another; usage and rejection that differ per player; a node added while running; access removed with no rebuild; and the wrap above, where neither side reaches the other's arguments.
