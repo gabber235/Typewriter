@@ -4,7 +4,7 @@ description: >-
   last step with `if: always()`, so a job that failed or timed out still keeps the dependencies,
   build cache entries and builds it downloaded and built. Runs only where the devenv action allowed
   saving, and skips a cache whose restore already matched what it would save. Prints the Rust
-  compiler cache's statistics in the jobs that use it.
+  compiler cache's statistics in the jobs that use it, and the free disk.
 
 runs:
   using: composite
@@ -58,3 +58,6 @@ runs:
     - if: env.RUSTC_WRAPPER != ''
       shell: bash
       run: '"$RUSTC_WRAPPER" --show-stats'
+    # The free disk at the end, against the devenv action's print at the start.
+    - shell: bash
+      run: df -h /
