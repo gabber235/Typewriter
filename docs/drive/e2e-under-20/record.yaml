@@ -143,7 +143,16 @@ slices:
   - id: short-realm-heartbeat
     what: a short heartbeat stale window in the test stack, so CONN-1.E1 (112 s of a 23 min job) waits seconds
     status: later
+  - id: step-limits
+    what: lower the e2e step limits to match (panel web and game 30, playtest 15; the job 45)
+    status: done
+    evidence: [this pull request]
+
+result: >
+  Every e2e suite is under 20 minutes. PR 620's run (after PR 616 and 619): panel web shards 17.3 and 15.4 min with
+  reused Rust builds, playtest 6.5 min; game 19.5 min cold (its run restored before the push seed existed) and 13.4 min
+  with reused builds (PR 616's run 49438974982).
 
 next: >
-  Panel web is 23 min (PR 612 run 49246269957): setup 3.3, builds 7.1, stack 1.8, Flutter compile 1.3, scenarios
-  7.9 (CONN-1.E1 alone 1.9), clips 1.6. Build panel-web-shards and failed-clips-only in parallel, then measure.
+  O4 is done. Later items stay in this record: runner disk cleanup, backend start, realm host Gradle time, build_runner
+  state, frame vector cache on panel web, a short Realm heartbeat in the test stack.

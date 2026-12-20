@@ -605,9 +605,9 @@ const SUITES: &[E2eSuite] = &[
         // third would save about a minute more, since the slowest scenario (CONN-1.E1) alone
         // takes 2.
         shards: NonZeroU32::new(2).unwrap(),
-        // The whole suite took 23 minutes on one runner (20 in this step); this limit drops to
-        // match once the shards are measured.
-        step_minutes: 55,
+        // Each shard's step takes 11 to 13 minutes with reused builds and up to 22 on a slow runner
+        // that builds the stack cold; the rest of this limit leaves room for a rerun of failures.
+        step_minutes: 30,
     },
     // The game suite runs Minecraft clients against Paper inside the stack's game spec.
     E2eSuite {
@@ -616,7 +616,8 @@ const SUITES: &[E2eSuite] = &[
         caches: GAME_CACHES,
         gradle_outputs_from: None,
         shards: NonZeroU32::MIN,
-        step_minutes: 40,
+        // Its step takes 9 minutes with reused builds and 16 building the stack cold.
+        step_minutes: 30,
     },
     // The framework's own requirements run without the stack, so only the framework and the build
     // that starts its game reach them.
@@ -635,7 +636,8 @@ const SUITES: &[E2eSuite] = &[
         caches: PLAYTEST_CACHES,
         gradle_outputs_from: None,
         shards: NonZeroU32::MIN,
-        step_minutes: 40,
+        // Its step takes 2 to 5 minutes; it starts no stack.
+        step_minutes: 15,
     },
 ];
 
@@ -1032,7 +1034,7 @@ mod tests {
                     "1/2",
                     panel,
                     Some("check-services"),
-                    55
+                    30
                 ),
                 job(
                     "panel-web-2-of-2",
@@ -1040,7 +1042,7 @@ mod tests {
                     "2/2",
                     panel,
                     Some("check-services"),
-                    55
+                    30
                 ),
                 job(
                     "game",
@@ -1048,7 +1050,7 @@ mod tests {
                     "1/1",
                     "gradle gradle-outputs game sccache cargo-builds",
                     None,
-                    40
+                    30
                 ),
                 job(
                     "playtest",
@@ -1056,7 +1058,7 @@ mod tests {
                     "1/1",
                     "gradle gradle-outputs game",
                     None,
-                    40
+                    15
                 ),
             ])
         );
