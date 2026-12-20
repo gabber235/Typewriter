@@ -48,8 +48,11 @@ pub enum Area {
     Components,
     /// Skir formatting and the protocol generator's typecheck and tests.
     Protocol,
-    /// Flutter analysis and tests of the panel, its testkit and its widgetbook.
+    /// Flutter analysis of the panel, its testkit and its widgetbook, and the tests of the latter
+    /// two.
     Panel,
+    /// The panel app's own Flutter tests, as long as the rest of the panel's steps together.
+    PanelApp,
     /// Renders and validates every cluster in backend/_clusters.
     Gitops,
     /// Biome, `astro check` and the build of the documentation site.
@@ -69,6 +72,7 @@ impl Area {
             Self::Components => "components",
             Self::Protocol => "protocol",
             Self::Panel => "panel",
+            Self::PanelApp => "panel-app",
             Self::Gitops => "gitops",
             Self::Docs => "docs",
             Self::Quality => "quality",
@@ -86,6 +90,7 @@ impl Area {
                 // Flutter writes the Realm's creation fixtures.
                 caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
                 seeds: false,
+                gradle_outputs_from: None,
             }),
             // The two Rust jobs compile what the end to end stacks build: the dependencies of the
             // component workspace (the backend's support tests and the suite; its own crates are
@@ -96,6 +101,7 @@ impl Area {
                 name: "backend",
                 caches: &["frame-vectors", "sccache"],
                 seeds: false,
+                gradle_outputs_from: None,
             }),
             // It builds the components the stacks start from anyway, so a push's run also builds
             // the stack binary and keeps both.
@@ -103,18 +109,23 @@ impl Area {
                 name: "components",
                 caches: &["sccache"],
                 seeds: true,
+                gradle_outputs_from: None,
             }),
-            // Gradle writes the SDK fixtures the panel embeds.
-            Self::Panel => Some(&Job {
-                name: "panel",
-                caches: &["gradle", "flutter", "frame-vectors"],
-                seeds: false,
+            // Gradle writes the SDK fixtures the panel embeds; the services check builds the same
+            // SDK, so its build cache saves the panel jobs that Gradle build (as the panel suites).
+            Self::Panel => Some(&PANEL_JOB),
+            // A runner of its own, so the app's tests run beside the rest of the panel's steps.
+            Self::PanelApp => Some(&Job {
+                name: "panel-app",
+                caches: &["gradle", "flutter", "frame-vectors", "gradle-outputs"],
+                ..PANEL_JOB
             }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
                 Some(&Job {
                     name: "fast",
                     caches: &[],
                     seeds: false,
+                    gradle_outputs_from: None,
                 })
             }
             Self::RealmScale => None,
@@ -128,7 +139,7 @@ impl Area {
             // Only the nightly run measures it (see [`Area::job`]).
             Self::RealmScale => &[],
             Self::Backend | Self::Components | Self::Gitops => &["backend/"],
-            Self::Panel => &["panel/"],
+            Self::Panel | Self::PanelApp => &["panel/"],
             Self::Docs => &[DOCS_SITE],
             // The project rules scan every source the other areas check.
             Self::Quality => &[
@@ -166,6 +177,14 @@ const EVERY_AREA: &[&str] = &[
     "services/protocol/",
 ];
 
+/// The job of the panel's analysis and its testkit's and widgetbook's tests.
+const PANEL_JOB: Job = Job {
+    name: "panel",
+    caches: &["gradle", "flutter", "gradle-outputs"],
+    seeds: false,
+    gradle_outputs_from: Some("check-services"),
+};
+
 /// One CI job of the check graph: a runner of its own for one or more areas.
 struct Job {
     name: &'static str,
@@ -175,6 +194,9 @@ struct Job {
     /// stack build`) and keeps it in the `cargo-builds` cache, for the end to end jobs of the pull
     /// requests into its branch: those jobs never run on a push, so nothing else fills it there.
     seeds: bool,
+    /// The job kind whose Gradle build cache entries it restores, read only, instead of saving
+    /// entries of its own (`gradle-outputs-from` in .github/actions/devenv).
+    gradle_outputs_from: Option<&'static str>,
 }
 
 /// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
@@ -191,8 +213,14 @@ const SERVICES_SOURCES: &[&str] = &[
 const BACKEND_SOURCES: &[&str] = &["protocol", "frame-vectors"];
 
 /// What the panel steps read: the widgetbook's sources, which build on the testkit's, the panel's,
-/// the SDK fixtures and the Skir types, and the frame vectors the panel's framing tests read.
-const PANEL_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
+/// the SDK fixtures and the Skir types.
+const PANEL_SOURCES: &[&str] = &["panel/widgetbook"];
+/// What the panel app's tests read: the testkit's sources, which build on the panel's, the SDK
+/// fixtures and the Skir types, and the frame vectors its framing tests read.
+const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
+/// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
+/// app's tests alone took 13 minutes there.
+const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
 
 /// One program invocation in the graph.
 pub struct Step {
@@ -404,19 +432,19 @@ pub const CHECKS: &[Step] = &[
     .reads(PANEL_SOURCES),
     program(
         "panel:app",
-        Area::Panel,
+        Area::PanelApp,
         "panel",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
-    .reads(PANEL_SOURCES),
+    .reads(PANEL_APP_SOURCES),
     program(
         "panel:testkit",
         Area::Panel,
         "panel/testkit",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
     .reads(PANEL_SOURCES),
@@ -425,7 +453,7 @@ pub const CHECKS: &[Step] = &[
         Area::Panel,
         "panel/widgetbook",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
     .reads(PANEL_SOURCES),
@@ -697,8 +725,9 @@ pub fn list_suites(suites: &[&E2eSuite]) {
 }
 
 /// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
-/// steps list them, leaving out the areas only the nightly run proves, its caches, and `seeds` on
-/// a job that seeds the stacks' finished builds ([`Job::seeds`]).
+/// steps list them, leaving out the areas only the nightly run proves, its caches, `seeds` on a
+/// job that seeds the stacks' finished builds ([`Job::seeds`]), and the job kind whose Gradle
+/// build cache it reads, if any.
 fn jobs_json(steps: &[&Step]) -> serde_json::Value {
     let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
     for area in steps.iter().map(|step| step.area) {
@@ -720,6 +749,9 @@ fn jobs_json(steps: &[&Step]) -> serde_json::Value {
             // Only where true, so a workflow reads its absence as false.
             if job.seeds {
                 row["seeds"] = serde_json::json!(true);
+            }
+            if let Some(kind) = job.gradle_outputs_from {
+                row["gradle-outputs-from"] = serde_json::json!(kind);
             }
             row
         })
@@ -1105,7 +1137,20 @@ mod tests {
                     "areas": ["protocol", "gitops", "docs", "quality", "xtask"],
                     "caches": "",
                 },
-                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {
+                    "job": "panel",
+                    "areas": ["panel"],
+                    "caches": "gradle flutter gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
+                // The app's tests take as long as the rest of the panel's steps together, so
+                // they run beside them.
+                {
+                    "job": "panel-app",
+                    "areas": ["panel-app"],
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
             ])
         );
     }
@@ -1125,9 +1170,13 @@ mod tests {
             ["protocol"]
         );
         assert!(generators_of(&[Area::Xtask, Area::Gitops, Area::Docs, Area::Quality]).is_empty());
+        // Only the app's tests read the frame vectors.
+        assert_eq!(generators_of(&[Area::Panel]), ["panel/widgetbook"]);
+        // The app's tests compile against the testkit, not the widgetbook or the creation
+        // fixtures.
         assert_eq!(
-            generators_of(&[Area::Panel]),
-            ["panel/widgetbook", "frame-vectors"]
+            generators_of(&[Area::PanelApp]),
+            ["panel/testkit", "frame-vectors"]
         );
         assert_eq!(
             generators_of(&[Area::Services, Area::Backend]),
@@ -1140,13 +1189,42 @@ mod tests {
         );
     }
 
+    /// A job restores the Gradle build cache of the job kind its runner calls `check-<job>`
+    /// (ci.yml); a name that matches no kind falls back to any kind's entry without failing.
+    #[test]
+    fn the_panel_jobs_read_the_gradle_outputs_of_the_services_check() {
+        let services = format!("check-{}", Area::Services.job().unwrap().name);
+        for area in [Area::Panel, Area::PanelApp] {
+            assert_eq!(
+                area.job().unwrap().gradle_outputs_from,
+                Some(services.as_str())
+            );
+        }
+        assert_eq!(
+            SUITES[0].gradle_outputs_from,
+            Some(services.as_str()),
+            "the panel web suite"
+        );
+    }
+
     #[test]
     fn a_change_lists_only_the_jobs_of_the_areas_it_affects() {
         let panel = affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")]);
         assert_eq!(
             jobs_json(&panel),
             serde_json::json!([
-                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {
+                    "job": "panel",
+                    "areas": ["panel"],
+                    "caches": "gradle flutter gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
+                {
+                    "job": "panel-app",
+                    "areas": ["panel-app"],
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])
         );
@@ -1180,7 +1258,7 @@ mod tests {
     fn a_panel_change_runs_the_panel_and_the_project_rules_only() {
         assert_eq!(
             area_names(&affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")])),
-            BTreeSet::from(["panel", "quality"].map(String::from))
+            BTreeSet::from(["panel", "panel-app", "quality"].map(String::from))
         );
     }
 

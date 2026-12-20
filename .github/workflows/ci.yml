@@ -80,6 +80,7 @@ jobs:
         with:
           caches: ${{ matrix.job.caches }}${{ github.event_name == 'push' && matrix.job.seeds && ' cargo-builds' || '' }}
           cache-scope: check-${{ matrix.job.job }}
+          gradle-outputs-from: ${{ matrix.job['gradle-outputs-from'] }}
       # A CI checkout has no branch for the quality gate to infer its base from.
       - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
         env:
