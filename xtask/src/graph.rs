@@ -48,8 +48,11 @@ pub enum Area {
     Components,
     /// Skir formatting and the protocol generator's typecheck and tests.
     Protocol,
-    /// Flutter analysis and tests of the panel, its testkit and its widgetbook.
+    /// Flutter analysis of the panel, its testkit and its widgetbook, and the tests of the latter
+    /// two.
     Panel,
+    /// The panel app's own Flutter tests, as long as the rest of the panel's steps together.
+    PanelApp,
     /// Renders and validates every cluster in backend/_clusters.
     Gitops,
     /// Biome, `astro check` and the build of the documentation site.
@@ -69,6 +72,7 @@ impl Area {
             Self::Components => "components",
             Self::Protocol => "protocol",
             Self::Panel => "panel",
+            Self::PanelApp => "panel-app",
             Self::Gitops => "gitops",
             Self::Docs => "docs",
             Self::Quality => "quality",
@@ -110,6 +114,12 @@ impl Area {
                 caches: &["gradle", "flutter", "frame-vectors"],
                 seeds: false,
             }),
+            // A runner of its own, so the app's tests run beside the rest of the panel's steps.
+            Self::PanelApp => Some(&Job {
+                name: "panel-app",
+                caches: &["gradle", "flutter", "frame-vectors"],
+                seeds: false,
+            }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
                 Some(&Job {
                     name: "fast",
@@ -128,7 +138,7 @@ impl Area {
             // Only the nightly run measures it (see [`Area::job`]).
             Self::RealmScale => &[],
             Self::Backend | Self::Components | Self::Gitops => &["backend/"],
-            Self::Panel => &["panel/"],
+            Self::Panel | Self::PanelApp => &["panel/"],
             Self::Docs => &[DOCS_SITE],
             // The project rules scan every source the other areas check.
             Self::Quality => &[
@@ -193,6 +203,9 @@ const BACKEND_SOURCES: &[&str] = &["protocol", "frame-vectors"];
 /// What the panel steps read: the widgetbook's sources, which build on the testkit's, the panel's,
 /// the SDK fixtures and the Skir types, and the frame vectors the panel's framing tests read.
 const PANEL_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
+/// What the panel app's tests read: the testkit's sources, which build on the panel's, the SDK
+/// fixtures and the Skir types, and the frame vectors.
+const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
 /// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
 /// app's tests alone took 13 minutes there.
 const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
@@ -407,13 +420,13 @@ pub const CHECKS: &[Step] = &[
     .reads(PANEL_SOURCES),
     program(
         "panel:app",
-        Area::Panel,
+        Area::PanelApp,
         "panel",
         "flutter",
         &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
-    .reads(PANEL_SOURCES),
+    .reads(PANEL_APP_SOURCES),
     program(
         "panel:testkit",
         Area::Panel,
@@ -1109,6 +1122,13 @@ mod tests {
                     "caches": "",
                 },
                 {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                // The app's tests take as long as the rest of the panel's steps together, so
+                // they run beside them.
+                {
+                    "job": "panel-app",
+                    "areas": ["panel-app"],
+                    "caches": "gradle flutter frame-vectors",
+                },
             ])
         );
     }
@@ -1132,6 +1152,12 @@ mod tests {
             generators_of(&[Area::Panel]),
             ["panel/widgetbook", "frame-vectors"]
         );
+        // The app's tests compile against the testkit, not the widgetbook or the creation
+        // fixtures.
+        assert_eq!(
+            generators_of(&[Area::PanelApp]),
+            ["panel/testkit", "frame-vectors"]
+        );
         assert_eq!(
             generators_of(&[Area::Services, Area::Backend]),
             [
@@ -1150,6 +1176,11 @@ mod tests {
             jobs_json(&panel),
             serde_json::json!([
                 {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {
+                    "job": "panel-app",
+                    "areas": ["panel-app"],
+                    "caches": "gradle flutter frame-vectors",
+                },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])
         );
@@ -1183,7 +1214,7 @@ mod tests {
     fn a_panel_change_runs_the_panel_and_the_project_rules_only() {
         assert_eq!(
             area_names(&affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")])),
-            BTreeSet::from(["panel", "quality"].map(String::from))
+            BTreeSet::from(["panel", "panel-app", "quality"].map(String::from))
         );
     }
 
