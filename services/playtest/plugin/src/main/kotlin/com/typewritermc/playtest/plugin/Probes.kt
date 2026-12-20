@@ -1,6 +1,7 @@
 package com.typewritermc.playtest.plugin
 
 import com.destroystokyo.paper.event.player.PlayerUseUnknownEntityEvent
+import com.destroystokyo.paper.event.server.AsyncTabCompleteEvent
 import io.papermc.paper.adventure.PaperAdventure
 import net.kyori.adventure.text.Component
 import net.minecraft.core.registries.BuiltInRegistries
@@ -50,7 +51,8 @@ import skirout.harness.v1.wire.GameMode as WireGameMode
 private const val MAX_FILL = 4_096
 
 /**
- * The arrangements a requirement asks Paper for. Main thread only. Each runs at once and returns null,
+ * The arrangements a requirement asks Paper for. Main thread only, but for the suggestions of a probe
+ * command, which Paper asks for on threads of its own. Each runs at once and returns null,
  * or returns why it could not. What a probe gives a player (a command, an entity only its client knows)
  * is that player's alone, and a claim takes it away again; what it places in the world stays in the
  * attempt's region, which no later attempt uses.
@@ -75,7 +77,9 @@ internal class Probes : Listener {
     private val spawned = HashMap<UUID, Reactions>()
     private val packetEntities = HashMap<Int, PacketEntity>()
     private val unbreakable = HashSet<Location>()
-    private val commands = HashMap<String, SuggestingCommand>()
+
+    /** By the label Paper's command map gives each, lowercase; read on Paper's tab complete threads too. */
+    private val commands = ConcurrentHashMap<String, SuggestingCommand>()
 
     /**
      * Runs [action]: an action on a player for each of [players], an action on the world once, in their
@@ -257,7 +261,7 @@ internal class Probes : Listener {
         probe: PlayerAction.Command,
     ): String? {
         val command =
-            commands.getOrPut(probe.name) {
+            commands.getOrPut(probe.name.lowercase()) {
                 SuggestingCommand(probe.name).also {
                     Bukkit.getCommandMap().register("playtest", it)
                     (Bukkit.getServer() as CraftServer).syncCommands()
@@ -266,6 +270,22 @@ internal class Probes : Listener {
         command.answers[player.uniqueId] = SuggestingCommand.Answer(probe.suggestions.toList(), probe.answer)
         player.updateCommands()
         return null
+    }
+
+    /**
+     * Answers each suggestion request for a probe command with its own answer, on the thread Paper asks
+     * on. Paper 26.3 runs every suggestion request on a pool of four threads, and vanilla's provider,
+     * which answers a request no listener handled, keeps only the request that reaches it last: when the
+     * thread of the newer request overtakes the older one, it answers the older request, which the client
+     * discards, and never the newer one, which the client keeps waiting for. Should Paper hand requests
+     * to vanilla in the order they came, this can go and [SuggestingCommand] suggest through tabComplete.
+     */
+    @EventHandler
+    fun onSuggest(event: AsyncTabCompleteEvent) {
+        val player = event.sender as? Player ?: return
+        val typed = event.buffer.typedArgument ?: return
+        event.completions = commands[typed.command]?.suggestions(player, typed.word) ?: return
+        event.isHandled = true
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -300,7 +320,8 @@ internal class Probes : Listener {
 
     /**
      * A command probes made: exists only for the players a probe gave it to, and for each suggests what
-     * that probe named and answers with what was typed. Suggestions run on Paper's own threads.
+     * that probe named and answers with what was typed. Its suggestions reach the player through
+     * [onSuggest] alone.
      */
     private class SuggestingCommand(
         name: String,
@@ -324,17 +345,40 @@ internal class Probes : Listener {
             return true
         }
 
+        /** What [player] is suggested for [word], the argument it is typing; null when it has no answer. */
+        fun suggestions(
+            player: Player,
+            word: String,
+        ): List<String>? = answers[player.uniqueId]?.suggestions?.filter { it.startsWith(word) }
+
+        /** Nothing: [onSuggest] answers every request of a player with an answer, and nobody else sees the command. */
         override fun tabComplete(
             sender: CommandSender,
             alias: String,
             args: Array<String>,
-        ): List<String> {
-            val answer = (sender as? Player)?.let { answers[it.uniqueId] } ?: return listOf()
-            val typed = args.lastOrNull() ?: ""
-            return answer.suggestions.filter { it.startsWith(typed) }
-        }
+        ): List<String> = listOf()
     }
 }
+
+/** A command line typed up to an argument of [command], a lowercase label: [word] is the word the line ends with. */
+internal data class TypedArgument(
+    val command: String,
+    val word: String,
+)
+
+/**
+ * What this chat line, as the player types it, types: an argument of the command it names, in any case,
+ * bare or in the probes' namespace (`/playtest:warp sp`) as Paper's command map finds it; null while it
+ * names no such command or still types the command's name.
+ */
+internal val String.typedArgument: TypedArgument?
+    get() {
+        if (!startsWith("/")) return null
+        val label = substring(1).substringBefore(' ', missingDelimiterValue = "").lowercase()
+        val command = label.removePrefix("playtest:")
+        if (command.isEmpty() || ':' in command) return null
+        return TypedArgument(command, substringAfterLast(' '))
+    }
 
 /** Selects hotbar [slot] of [player], or says why not. */
 private fun selectSlot(
