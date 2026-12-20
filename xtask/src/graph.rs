@@ -193,6 +193,9 @@ const BACKEND_SOURCES: &[&str] = &["protocol", "frame-vectors"];
 /// What the panel steps read: the widgetbook's sources, which build on the testkit's, the panel's,
 /// the SDK fixtures and the Skir types, and the frame vectors the panel's framing tests read.
 const PANEL_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
+/// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
+/// app's tests alone took 13 minutes there.
+const PANEL_TEST_CONCURRENCY: &str = "--concurrency=4";
 
 /// One program invocation in the graph.
 pub struct Step {
@@ -407,7 +410,7 @@ pub const CHECKS: &[Step] = &[
         Area::Panel,
         "panel",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
     .reads(PANEL_SOURCES),
@@ -416,7 +419,7 @@ pub const CHECKS: &[Step] = &[
         Area::Panel,
         "panel/testkit",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
     .reads(PANEL_SOURCES),
@@ -425,7 +428,7 @@ pub const CHECKS: &[Step] = &[
         Area::Panel,
         "panel/widgetbook",
         "flutter",
-        &["test", "--concurrency=2"],
+        &["test", PANEL_TEST_CONCURRENCY],
     )
     .heavy()
     .reads(PANEL_SOURCES),
