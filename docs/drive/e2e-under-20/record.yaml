@@ -134,7 +134,10 @@ slices:
     evidence: [PR 619 merged; 168 Skir files identical over two clean generates]
   - id: runner-disk-cleanup
     what: the setup step's disk cleanup (removing preinstalled Android, .NET, GHC) took 2.4 min on PR 614's run
-    status: later
+    status: done
+    result: >
+      PR 622 dropped it: the 145G runner disk keeps at least 55G free at the end of every job without it, and each job
+      prints its free disk at the start and the end
   - id: backend-start
     what: >
       the stack start takes 1.8 to 3.5 min, mostly the wasm host compiling each component on start; a kept compile
