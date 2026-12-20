@@ -99,16 +99,16 @@ slices:
       twice (builds 9.8 against 7.6 min, stack start 4.1 against 2.0): runner speed varies by a third.
   - id: balanced-shards
     what: assign scenarios to shards by measured time, so both shards end together
-    status: building
-    evidence: [PR 618; expected 228 s and 227 s of scenario time per shard]
+    status: done
+    evidence: [PR 618 merged; test time 5.1 and 4.5 min per shard against 6.2 and 2.9]
   - id: failed-clips-only
     what: in CI, cut clips and previews only for failed scenarios; clips of passing ones were never uploaded
     status: done
     evidence: [PR 614 merged as 65a33f3a3a; time after the tests 96 s to 2 s]
   - id: reuse-finished-builds
     what: cache the stamped stack program and components between CI runs; xtask's stamp decides reuse
-    status: building
-    evidence: [PR 616]
+    status: done
+    evidence: [PR 616 merged; a matching stamp reuses both Rust builds in 15 to 30 s]
     taught: >
       Panel web reused both builds (15 s and 32 s instead of about 6 min), and the build block fell from 7.1 to 4.8 min,
       now led by Gradle and the generators. The game job restored the same entry and rebuilt both: its stamps differ,
@@ -124,8 +124,14 @@ slices:
     status: later
   - id: gradle-cache-key
     what: the Gradle download cache key hashed a catalog path that does not exist, so jobs downloaded from Maven Central and hit 429s
-    status: building
-    evidence: [PR 617]
+    status: done
+    evidence: [PR 617 merged]
+  - id: skir-module-order
+    what: >
+      Skir hands generators their modules in glob order, so base.rs differed between runners and broke build reuse;
+      fixed in the developer's skir-rust-gen fork, pinned by revision
+    status: done
+    evidence: [PR 619 merged; 168 Skir files identical over two clean generates]
   - id: runner-disk-cleanup
     what: the setup step's disk cleanup (removing preinstalled Android, .NET, GHC) took 2.4 min on PR 614's run
     status: later
