@@ -115,13 +115,16 @@ slices:
       so the two suites would keep missing each other's entry. Being fixed in PR 616.
   - id: realm-host-gradle-time
     what: find why the Realm host Gradle build takes 3 to 5 min with its build cache restored (log kept only on failure)
-    status: later
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
   - id: build-runner-state
     what: cache the panel code generator's compiled builder (23 s alone, 83 s under load)
-    status: later
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
   - id: drop-frame-vectors-cache
     what: panel web still restores the frame vector cache (180 MB) it stopped using in PR 611
-    status: later
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
   - id: gradle-cache-key
     what: the Gradle download cache key hashed a catalog path that does not exist, so jobs downloaded from Maven Central and hit 429s
     status: done
@@ -150,12 +153,33 @@ slices:
     what: >
       wasmtime's compile cache in the wasmCloud fork, kept between CI runs, would save the remaining seconds of compile
       on each start; small now that Cranelift is optimized
-    status: later
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
   - id: parallel-component-start
     what: the stack host starts its components one after another; starting them at once might save a few seconds
-    status: later
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
   - id: short-realm-heartbeat
     what: a short heartbeat stale window in the test stack, so CONN-1.E1 (112 s of a 23 min job) waits seconds
+    status: dropped
+    reason: the developer stopped after the panel check; it saves a minute or two, or hides behind other work
+  - id: panel-check
+    what: >
+      check (panel), the slowest job of a pull request run, took 29 to 32 min: 9 min generating, then analysis and
+      three Flutter suites one after another, the app's tests alone 13 min
+    status: done
+    result: >
+      PR 626 runs four test files at once, moves the app's tests to a panel-app job of their own, and lets both panel
+      jobs restore the services check's Gradle build cache: the slowest panel job fell from 29:31 to 16:46
+  - id: generated-sources-cache
+    what: >
+      every check and e2e runner generates the same sources again (about 14 runner minutes per run on PR 626); a cache
+      of the generated outputs keyed by the generator stamps would remove it, and the panel jobs' Gradle caches with it
+    status: later
+  - id: step-jobs
+    what: >
+      panel-app is an area only to give one step a runner of its own; letting a step name its CI job, and shard as the
+      e2e suites do, would keep `check panel` covering every panel step
     status: later
   - id: step-limits
     what: lower the e2e step limits to match (panel web and game 30, playtest 15; the job 45)
@@ -168,5 +192,5 @@ result: >
   with reused builds (PR 616's run 49438974982).
 
 next: >
-  O4 is done. Later items stay in this record: runner disk cleanup, backend start, realm host Gradle time, build_runner
-  state, frame vector cache on panel web, a short Realm heartbeat in the test stack.
+  Done. The speed work stops here; the developer moves on. Two structural ideas from PR 626's review stay Later:
+  a cache of generated sources and step level CI jobs.

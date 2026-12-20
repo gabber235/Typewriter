@@ -117,6 +117,7 @@ impl Area {
             // A runner of its own, so the app's tests run beside the rest of the panel's steps.
             Self::PanelApp => Some(&Job {
                 name: "panel-app",
+                caches: &["gradle", "flutter", "frame-vectors", "gradle-outputs"],
                 ..PANEL_JOB
             }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
@@ -179,7 +180,7 @@ const EVERY_AREA: &[&str] = &[
 /// The job of the panel's analysis and its testkit's and widgetbook's tests.
 const PANEL_JOB: Job = Job {
     name: "panel",
-    caches: &["gradle", "flutter", "frame-vectors", "gradle-outputs"],
+    caches: &["gradle", "flutter", "gradle-outputs"],
     seeds: false,
     gradle_outputs_from: Some("check-services"),
 };
@@ -212,10 +213,10 @@ const SERVICES_SOURCES: &[&str] = &[
 const BACKEND_SOURCES: &[&str] = &["protocol", "frame-vectors"];
 
 /// What the panel steps read: the widgetbook's sources, which build on the testkit's, the panel's,
-/// the SDK fixtures and the Skir types, and the frame vectors the panel's framing tests read.
-const PANEL_SOURCES: &[&str] = &["panel/widgetbook", "frame-vectors"];
+/// the SDK fixtures and the Skir types.
+const PANEL_SOURCES: &[&str] = &["panel/widgetbook"];
 /// What the panel app's tests read: the testkit's sources, which build on the panel's, the SDK
-/// fixtures and the Skir types, and the frame vectors.
+/// fixtures and the Skir types, and the frame vectors its framing tests read.
 const PANEL_APP_SOURCES: &[&str] = &["panel/testkit", "frame-vectors"];
 /// How many test files the Flutter suites run at once: one per core of a CI runner. With two, the
 /// app's tests alone took 13 minutes there.
@@ -1139,7 +1140,7 @@ mod tests {
                 {
                     "job": "panel",
                     "areas": ["panel"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "caches": "gradle flutter gradle-outputs",
                     "gradle-outputs-from": "check-services",
                 },
                 // The app's tests take as long as the rest of the panel's steps together, so
@@ -1169,10 +1170,8 @@ mod tests {
             ["protocol"]
         );
         assert!(generators_of(&[Area::Xtask, Area::Gitops, Area::Docs, Area::Quality]).is_empty());
-        assert_eq!(
-            generators_of(&[Area::Panel]),
-            ["panel/widgetbook", "frame-vectors"]
-        );
+        // Only the app's tests read the frame vectors.
+        assert_eq!(generators_of(&[Area::Panel]), ["panel/widgetbook"]);
         // The app's tests compile against the testkit, not the widgetbook or the creation
         // fixtures.
         assert_eq!(
@@ -1190,6 +1189,24 @@ mod tests {
         );
     }
 
+    /// A job restores the Gradle build cache of the job kind its runner calls `check-<job>`
+    /// (ci.yml); a name that matches no kind falls back to any kind's entry without failing.
+    #[test]
+    fn the_panel_jobs_read_the_gradle_outputs_of_the_services_check() {
+        let services = format!("check-{}", Area::Services.job().unwrap().name);
+        for area in [Area::Panel, Area::PanelApp] {
+            assert_eq!(
+                area.job().unwrap().gradle_outputs_from,
+                Some(services.as_str())
+            );
+        }
+        assert_eq!(
+            SUITES[0].gradle_outputs_from,
+            Some(services.as_str()),
+            "the panel web suite"
+        );
+    }
+
     #[test]
     fn a_change_lists_only_the_jobs_of_the_areas_it_affects() {
         let panel = affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")]);
@@ -1199,7 +1216,7 @@ mod tests {
                 {
                     "job": "panel",
                     "areas": ["panel"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "caches": "gradle flutter gradle-outputs",
                     "gradle-outputs-from": "check-services",
                 },
                 {
