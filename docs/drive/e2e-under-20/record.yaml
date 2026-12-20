@@ -34,7 +34,28 @@ decided:
   - id: sccache
     what: "A. sccache": a compiler cache in GitHub's cache, so Rust jobs reuse compiled crates instead of building from zero
     why: the user picked it over building once and sharing, or caching the target folder, 2026-12-14
-
+  - id: steps-1-and-3
+    what: generate while building, and one linker setup for both shells; split the tests only if still needed
+    why: the user picked it after splitting alone was shown to reach only about 29 min, 2026-12-14
+  - id: shards-and-failed-clips
+    what: >
+      "A + B": split the panel web scenarios over two jobs, and in CI cut video clips only for failed scenarios
+      (locally every clip stays); a shorter Realm heartbeat in the test stack goes on the Later list
+    why: >
+      the user picked it at 23 min, over shards alone (about 18.5) and clips plus heartbeat in one job (about 20,
+      no headroom), 2026-12-14
+  - id: keep-finished-builds
+    what: >
+      keep the finished stack program and backend components, with xtask's stamps, between CI runs, so a run whose
+      backend inputs are unchanged skips Cargo
+    why: >
+      the user asked why the build is so long (7.1 of 23 min, the Rust builds 5 to 6 min at 99.8% sccache hits) and
+      picked it over keeping Cargo's whole build folders, 2026-12-14
+  - id: seed-on-push
+    what: the push check on features/v1 builds the stack program beside the components and saves the finished builds
+    why: >
+      a pull request reads only its own and its base branch's caches, and no e2e job runs on features/v1, so without a
+      seed every first ready run builds cold; the user picked seeding, 2026-12-15
 slices:
   - id: rust-compiler-cache
     what: sccache from devenv in the jobs that compile Rust (backend, components, panel web, game, nightly full and desktop)
@@ -48,12 +69,90 @@ slices:
   - id: panel-generate-trim
     what: generate only what the panel web suite reads
     tests: [the_panel_app_generates_only_what_the_app_and_its_drives_compile_against]
-    status: building
+    status: done
+    evidence: [PR 611 merged as 7f8f7ecbec; panel web generate 6.2 to 4.0 min]
     taught: >
       The panel e2e ran every generator (6.2 min warm). The app and its drives need protocol, sdk-fixtures, panel and
-      panel/testkit; creation-fixtures (40 s), widgetbook (57 s) and frame-vectors (42 s) feed other suites.
+      panel/testkit; creation-fixtures (40 s), widgetbook (57 s) and frame-vectors (42 s) feed other suites. The job
+      still took 34 min: a pull request's first run reused 77% of Rust crates (9.8 min) against 100% on a rerun.
+  - id: generate-while-building
+    what: start the stack's builds while the panel generators run, instead of after them
+    tests: [a_failed_gradle_run_is_named_once_the_other_builds_have_finished]
+    status: done
+    evidence: [PR 612 merged as a1af2b2323; panel web 34 to 23 min]
+    taught: >
+      Protocol generates first, then the builds and the other generators run together. The sdk-fixtures Gradle run and
+      the stack's Gradle run take turns through one lock, so they never fight over the Gradle daemon.
+  - id: one-linker-setup
+    what: one linker environment for both shells, so procedural macro libraries hash the same and first runs are warm
+    status: done
+    evidence: [PR 613 merged as 034a4519d5; first run reused 99.8% (panel web) and 96% (game) of Rust crates]
+    taught: >
+      stdenv adds an rpath with the shell's own store path to every library it links; NIX_NO_SELF_RPATH turns that off,
+      so procedural macro libraries are byte equal across shells. Game job 15.5 min on its first run.
   - id: panel-web-shards
-    what: split the panel web cases over two parallel jobs
-    status: todo
+    what: split the panel web scenarios over two parallel jobs
+    status: done
+    evidence: [PR 615 merged; run on 375a4a5: shard 2 17.4 min, shard 1 25.9 min]
+    taught: >
+      Taking scenarios in turn put CONN-1.E1 in shard 1 (6.2 min of tests against 2.9). Shard 1 also drew a slow runner
+      twice (builds 9.8 against 7.6 min, stack start 4.1 against 2.0): runner speed varies by a third.
+  - id: balanced-shards
+    what: assign scenarios to shards by measured time, so both shards end together
+    status: done
+    evidence: [PR 618 merged; test time 5.1 and 4.5 min per shard against 6.2 and 2.9]
+  - id: failed-clips-only
+    what: in CI, cut clips and previews only for failed scenarios; clips of passing ones were never uploaded
+    status: done
+    evidence: [PR 614 merged as 65a33f3a3a; time after the tests 96 s to 2 s]
+  - id: reuse-finished-builds
+    what: cache the stamped stack program and components between CI runs; xtask's stamp decides reuse
+    status: done
+    evidence: [PR 616 merged; a matching stamp reuses both Rust builds in 15 to 30 s]
+    taught: >
+      Panel web reused both builds (15 s and 32 s instead of about 6 min), and the build block fell from 7.1 to 4.8 min,
+      now led by Gradle and the generators. The game job restored the same entry and rebuilt both: its stamps differ,
+      so the two suites would keep missing each other's entry. Being fixed in PR 616.
+  - id: realm-host-gradle-time
+    what: find why the Realm host Gradle build takes 3 to 5 min with its build cache restored (log kept only on failure)
+    status: later
+  - id: build-runner-state
+    what: cache the panel code generator's compiled builder (23 s alone, 83 s under load)
+    status: later
+  - id: drop-frame-vectors-cache
+    what: panel web still restores the frame vector cache (180 MB) it stopped using in PR 611
+    status: later
+  - id: gradle-cache-key
+    what: the Gradle download cache key hashed a catalog path that does not exist, so jobs downloaded from Maven Central and hit 429s
+    status: done
+    evidence: [PR 617 merged]
+  - id: skir-module-order
+    what: >
+      Skir hands generators their modules in glob order, so base.rs differed between runners and broke build reuse;
+      fixed in the developer's skir-rust-gen fork, pinned by revision
+    status: done
+    evidence: [PR 619 merged; 168 Skir files identical over two clean generates]
+  - id: runner-disk-cleanup
+    what: the setup step's disk cleanup (removing preinstalled Android, .NET, GHC) took 2.4 min on PR 614's run
+    status: later
+  - id: backend-start
+    what: >
+      the stack start takes 1.8 to 3.5 min, mostly the wasm host compiling each component on start; a kept compile
+      cache could cut it
+    status: later
+  - id: short-realm-heartbeat
+    what: a short heartbeat stale window in the test stack, so CONN-1.E1 (112 s of a 23 min job) waits seconds
+    status: later
+  - id: step-limits
+    what: lower the e2e step limits to match (panel web and game 30, playtest 15; the job 45)
+    status: done
+    evidence: [this pull request]
 
-next: open the generate trim PR and measure it; then split the panel web cases over two jobs.
+result: >
+  Every e2e suite is under 20 minutes. PR 620's run (after PR 616 and 619): panel web shards 17.3 and 15.4 min with
+  reused Rust builds, playtest 6.5 min; game 19.5 min cold (its run restored before the push seed existed) and 13.4 min
+  with reused builds (PR 616's run 49438974982).
+
+next: >
+  O4 is done. Later items stay in this record: runner disk cleanup, backend start, realm host Gradle time, build_runner
+  state, frame vector cache on panel web, a short Realm heartbeat in the test stack.
