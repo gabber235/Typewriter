@@ -90,6 +90,7 @@ impl Area {
                 // Flutter writes the Realm's creation fixtures.
                 caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
                 seeds: false,
+                gradle_outputs_from: None,
             }),
             // The two Rust jobs compile what the end to end stacks build: the dependencies of the
             // component workspace (the backend's support tests and the suite; its own crates are
@@ -100,6 +101,7 @@ impl Area {
                 name: "backend",
                 caches: &["frame-vectors", "sccache"],
                 seeds: false,
+                gradle_outputs_from: None,
             }),
             // It builds the components the stacks start from anyway, so a push's run also builds
             // the stack binary and keeps both.
@@ -107,24 +109,22 @@ impl Area {
                 name: "components",
                 caches: &["sccache"],
                 seeds: true,
+                gradle_outputs_from: None,
             }),
-            // Gradle writes the SDK fixtures the panel embeds.
-            Self::Panel => Some(&Job {
-                name: "panel",
-                caches: &["gradle", "flutter", "frame-vectors"],
-                seeds: false,
-            }),
+            // Gradle writes the SDK fixtures the panel embeds; the services check builds the same
+            // SDK, so its build cache saves the panel jobs that Gradle build (as the panel suites).
+            Self::Panel => Some(&PANEL_JOB),
             // A runner of its own, so the app's tests run beside the rest of the panel's steps.
             Self::PanelApp => Some(&Job {
                 name: "panel-app",
-                caches: &["gradle", "flutter", "frame-vectors"],
-                seeds: false,
+                ..PANEL_JOB
             }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
                 Some(&Job {
                     name: "fast",
                     caches: &[],
                     seeds: false,
+                    gradle_outputs_from: None,
                 })
             }
             Self::RealmScale => None,
@@ -176,6 +176,14 @@ const EVERY_AREA: &[&str] = &[
     "services/protocol/",
 ];
 
+/// The job of the panel's analysis and its testkit's and widgetbook's tests.
+const PANEL_JOB: Job = Job {
+    name: "panel",
+    caches: &["gradle", "flutter", "frame-vectors", "gradle-outputs"],
+    seeds: false,
+    gradle_outputs_from: Some("check-services"),
+};
+
 /// One CI job of the check graph: a runner of its own for one or more areas.
 struct Job {
     name: &'static str,
@@ -185,6 +193,9 @@ struct Job {
     /// stack build`) and keeps it in the `cargo-builds` cache, for the end to end jobs of the pull
     /// requests into its branch: those jobs never run on a push, so nothing else fills it there.
     seeds: bool,
+    /// The job kind whose Gradle build cache entries it restores, read only, instead of saving
+    /// entries of its own (`gradle-outputs-from` in .github/actions/devenv).
+    gradle_outputs_from: Option<&'static str>,
 }
 
 /// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
@@ -713,8 +724,9 @@ pub fn list_suites(suites: &[&E2eSuite]) {
 }
 
 /// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
-/// steps list them, leaving out the areas only the nightly run proves, its caches, and `seeds` on
-/// a job that seeds the stacks' finished builds ([`Job::seeds`]).
+/// steps list them, leaving out the areas only the nightly run proves, its caches, `seeds` on a
+/// job that seeds the stacks' finished builds ([`Job::seeds`]), and the job kind whose Gradle
+/// build cache it reads, if any.
 fn jobs_json(steps: &[&Step]) -> serde_json::Value {
     let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
     for area in steps.iter().map(|step| step.area) {
@@ -736,6 +748,9 @@ fn jobs_json(steps: &[&Step]) -> serde_json::Value {
             // Only where true, so a workflow reads its absence as false.
             if job.seeds {
                 row["seeds"] = serde_json::json!(true);
+            }
+            if let Some(kind) = job.gradle_outputs_from {
+                row["gradle-outputs-from"] = serde_json::json!(kind);
             }
             row
         })
@@ -1121,13 +1136,19 @@ mod tests {
                     "areas": ["protocol", "gitops", "docs", "quality", "xtask"],
                     "caches": "",
                 },
-                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {
+                    "job": "panel",
+                    "areas": ["panel"],
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
                 // The app's tests take as long as the rest of the panel's steps together, so
                 // they run beside them.
                 {
                     "job": "panel-app",
                     "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors",
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
                 },
             ])
         );
@@ -1175,11 +1196,17 @@ mod tests {
         assert_eq!(
             jobs_json(&panel),
             serde_json::json!([
-                {"job": "panel", "areas": ["panel"], "caches": "gradle flutter frame-vectors"},
+                {
+                    "job": "panel",
+                    "areas": ["panel"],
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
+                },
                 {
                     "job": "panel-app",
                     "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors",
+                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "gradle-outputs-from": "check-services",
                 },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])
