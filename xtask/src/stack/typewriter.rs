@@ -320,8 +320,9 @@ impl Service for Backend {
         Probe::FileExists(ctx.state().join("backend/ready"))
     }
     fn startup(&self) -> Duration {
-        // The host compiles each component on start, one after another; on CI runners that took
-        // from 86 seconds to past two minutes.
+        // The host compiles each component on start, one after another. With Cranelift
+        // optimized (the component workspace's dev profile) that takes seconds; the limit leaves
+        // room for a slow runner.
         Duration::from_secs(300)
     }
 }

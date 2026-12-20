@@ -90,3 +90,27 @@ wasmcloud-plugin-surrealdb = { git = "https://github.com/Seamlezz/wasmCloud-host
 
 [profile.dev]
 debug = 0
+
+# The stack host and the component suite compile every component's wasm on start with Cranelift.
+# Unoptimized, Cranelift took ten times as long (40 s against 4 s for the eight backend components
+# on a 16 core machine), so the crates it compiles with are optimized even in this dev profile.
+[profile.dev.package.cranelift-assembler-x64]
+opt-level = 3
+[profile.dev.package.cranelift-bforest]
+opt-level = 3
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+[profile.dev.package.cranelift-codegen-shared]
+opt-level = 3
+[profile.dev.package.cranelift-entity]
+opt-level = 3
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+[profile.dev.package.regalloc2]
+opt-level = 3
+[profile.dev.package.wasmparser]
+opt-level = 3
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
