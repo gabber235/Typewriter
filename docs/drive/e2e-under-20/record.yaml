@@ -142,6 +142,17 @@ slices:
     what: >
       the stack start takes 1.8 to 3.5 min, mostly the wasm host compiling each component on start; a kept compile
       cache could cut it
+    status: done
+    result: >
+      PR 624 builds Cranelift optimized in the component workspace's dev profile: the backend start fell from 1:28 to
+      3:00 to 13 to 19 s per end to end job (the eight components compile in 4 s instead of 40 s on a 16 core machine)
+  - id: kept-compile-cache
+    what: >
+      wasmtime's compile cache in the wasmCloud fork, kept between CI runs, would save the remaining seconds of compile
+      on each start; small now that Cranelift is optimized
+    status: later
+  - id: parallel-component-start
+    what: the stack host starts its components one after another; starting them at once might save a few seconds
     status: later
   - id: short-realm-heartbeat
     what: a short heartbeat stale window in the test stack, so CONN-1.E1 (112 s of a 23 min job) waits seconds
