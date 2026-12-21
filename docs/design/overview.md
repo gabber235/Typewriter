@@ -33,10 +33,10 @@ Source<E, S>.open(sink: Sink<E>): Serving<S>   // Serving.changed(opened, closed
 A handler asks for the event plus parameters. If any parameter cannot be resolved, the handler does not apply. The return type decides the phase: a `Verdict` takes part in the decision (allow, deny, change, pass), a `Unit` handler runs after the outcome is applied.
 
 ```kotlin
-@Handler
+@Rule
 fun NpcClicked.talk(running: Running<SpokenDialogueEntry>, mood: Mood) = ...
 
-@Handler
+@Rule
 fun Tick<EveryTick>.animate(animating: Animating, chat: HasChat, history: ChatHistory) = ...
 ```
 
@@ -63,10 +63,10 @@ A derive is a pure function over tracked inputs. Its result type decides what th
 | `Live` | A computed mirror, demand driven, never saved. | [live-data.md](live-data.md) |
 
 ```kotlin
-@Derive
+@Rule
 fun Running<SpokenDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
 
-@Derive
+@Rule
 fun AudienceEntry.inside(protagonist: Protagonist, @From(Parent::class) inParents: List<InAudience>, criterion: Boolean): InAudience?
 ```
 
@@ -77,7 +77,7 @@ Local values that are never saved. A `Runtime` is a mutable object on one server
 ```kotlin
 data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 
-@Handler
+@Rule
 fun EntityDamage.health(player: PaperPlayer): Health = ...
 ```
 

@@ -69,7 +69,10 @@ data class FixtureEligible(
 object FixtureRuleRuns {
     private val counts =
         java.util.concurrent
-            .ConcurrentHashMap<Pair<com.typewritermc.identity.ResourceIdentity<*>, Protagonist>, java.util.concurrent.atomic.AtomicInteger>()
+            .ConcurrentHashMap<
+                Pair<com.typewritermc.identity.ResourceIdentity<*>, Protagonist>,
+                java.util.concurrent.atomic.AtomicInteger,
+            >()
 
     fun record(
         resource: com.typewritermc.identity.ResourceIdentity<*>,

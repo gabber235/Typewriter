@@ -70,19 +70,19 @@ class ChatHistory(private val keep: Int = 100) : Runtime {
 fun ChatHistory.over(screen: RichText): RichText    // blank lines, dark history, then the screen
 fun ChatHistory.batches(): List<RichText>           // blank lines and all lines, split by packet size
 
-@Handler fun ProtagonistJoined.history() = ChatHistory()
-@Handler fun ChatSent.block(hold: ChatHold): Verdict = deny()
+@Rule fun ProtagonistJoined.history() = ChatHistory()
+@Rule fun ChatSent.block(hold: ChatHold): Verdict = deny()
 // Asking for Outcome also sees denied events, so blocked messages are recorded too.
-@Handler fun ChatSent.record(history: ChatHistory, outcome: Outcome) = history.add(message)
+@Rule fun ChatSent.record(history: ChatHistory, outcome: Outcome) = history.add(message)
 // Fires only after the grace, and a next holder inside the grace keeps the same Hold.
-@Handler fun Removed<ChatHold>.restore(chat: HasChat, history: ChatHistory) =
+@Rule fun Removed<ChatHold>.restore(chat: HasChat, history: ChatHistory) =
     history.batches().forEach(chat::sendPacket)
 ```
 
 A step that only needs the chat quiet stops here:
 
 ```kotlin
-@Derive fun Running<MinigameEntry>.quiet(who: Protagonist) = ChatHold(who)
+@Rule fun Running<MinigameEntry>.quiet(who: Protagonist) = ChatHold(who)
 ```
 
 ### 3. The dialogue package
@@ -104,22 +104,22 @@ data class Animating(
     val view: DialogueView,
 ) : Live
 
-@Derive fun DialogueView.animating() = Animating(step, who, this).takeIf { now < doneAt }
+@Rule fun DialogueView.animating() = Animating(step, who, this).takeIf { now < doneAt }
 
 fun HasChat.draw(view: DialogueView, history: ChatHistory) =
     sendPacket(history.over(view.render(now)))
 
-@Handler
+@Rule
 fun <V : DialogueView> Added<V>.draw(chat: HasChat, history: ChatHistory) = chat.draw(value, history)
 
-@Handler
+@Rule
 fun <V : DialogueView> Changed<V>.draw(chat: HasChat, history: ChatHistory) = chat.draw(new, history)
 
-@Handler
+@Rule
 fun Tick<EveryTick>.animate(animating: Animating, chat: HasChat, history: ChatHistory) =
     chat.draw(animating.view, history)
 
-@Handler
+@Rule
 fun <V : DialogueView> Tick<EverySecond>.keep(view: V, chat: HasChat, history: ChatHistory) =
     chat.draw(view, history)
 ```
@@ -162,15 +162,15 @@ data class OptionView(
 }
 
 // Holds: KSP gives holdTypes(entry) = { ChatHold, HotbarScrollHold }.
-@Derive fun Running<OptionDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
-@Derive fun Running<OptionDialogueEntry>.wheel(who: Protagonist) = HotbarScrollHold(who)
+@Rule fun Running<OptionDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
+@Rule fun Running<OptionDialogueEntry>.wheel(who: Protagonist) = HotbarScrollHold(who)
 
 // Live values.
-@Derive
+@Rule
 fun Running<OptionDialogueEntry>.shown(who: Protagonist, context: MemberContext) =
     ShownOptions(step, who, entry.options.indices.filter { entry.options[it].available(context) })
 
-@Derive
+@Rule
 fun Running<OptionDialogueEntry>.offer(who: Protagonist) =
     KeyOffer(who, by = step, preferred = null, since = startedAt, press = Confirm(who, step))
 
@@ -178,7 +178,7 @@ fun Running<OptionDialogueEntry>.offer(who: Protagonist) =
 fun Selected?.indexIn(shown: ShownOptions): Int =
     this?.takeIf { it.among == shown.options }?.index ?: 0
 
-@Derive
+@Rule
 fun Running<OptionDialogueEntry>.view(
     who: Protagonist,
     speaker: RichText,        // the next three are Var fields of the entry
@@ -220,10 +220,10 @@ val HotbarSlotChanged.distance: Int get() = loopingDistance(from, to, 8)
 
 data class HotbarScrollHold(@Key val who: Protagonist) : Hold
 
-@Handler fun HotbarSlotChanged.block(hold: HotbarScrollHold): Verdict = deny()
+@Rule fun HotbarSlotChanged.block(hold: HotbarScrollHold): Verdict = deny()
 
 // Outcome: this handler also sees the denied event.
-@Handler
+@Rule
 fun HotbarSlotChanged.move(view: OptionView, outcome: Outcome): Selected? {
     if (view.shown.isEmpty()) return null
     val next = (view.selected + distance).mod(view.shown.size)
@@ -232,7 +232,7 @@ fun HotbarSlotChanged.move(view: OptionView, outcome: Outcome): Selected? {
 
 // A wand that is not a step: no Outcome, so it does not run while the wheel is held.
 data class HeldWand(@Key val who: Protagonist, val power: Int) : Live
-@Handler fun HotbarSlotChanged.adjust(wand: HeldWand) = ...
+@Rule fun HotbarSlotChanged.adjust(wand: HeldWand) = ...
 ```
 
 ### 6. The key
@@ -254,12 +254,12 @@ data class KeyOffer(@Key val who: Protagonist, @Key val by: Identity,
 // What a camera or a lock leaves usable.
 data class KeysLeft(@Key val who: Protagonist, @Key val step: Step,
     val keys: Set<ConfirmationKey>) : Live
-@Derive fun CameraHold.keys() = KeysLeft(who, step, setOf(Jump, Sneak))   // scenes.md
+@Rule fun CameraHold.keys() = KeysLeft(who, step, setOf(Jump, Sneak))   // scenes.md
 
 // The one answer per player. A Hold, but not from a Running, so it is not counted in clashes.
 data class OfferedKey(@Key val who: Protagonist, val key: ConfirmationKey, val press: Event) : Hold
 
-@Derive
+@Rule
 fun KeyOffer.offered(
     all: List<KeyOffer>,            // who is filled from the receiver, by is free
     left: List<KeysLeft>,
@@ -278,17 +278,17 @@ data class KeyPressed(val player: Protagonist, val key: ConfirmationKey) : Event
 @TypewriterType(id = "...")
 data class Confirm(val who: Protagonist, val step: Step) : Event
 
-@Handler
+@Rule
 fun KeyPressed.take(offered: OfferedKey): Verdict =
     if (offered.key == key) deny { emit(offered.press) } else pass()
 
 // Jump cannot be cancelled, so legacy weakens jump strength. A Hold adds a restore after a crash.
 data class JumpLock(@Key val who: Protagonist) : Hold
 data class JumpLocked(val locked: Boolean = true)
-@Derive fun OfferedKey.jumpLock() = JumpLock(who).takeIf { key == ConfirmationKey.Jump }
-@Handler fun TakeSnapshot<JumpLock>.none() = JumpLocked()
-@Handler fun Added<JumpLock>.lock(jump: HasJumpStrength) = jump.lock()
-@Handler fun RestoreSnapshot<JumpLock>.unlock(jump: HasJumpStrength) = jump.unlock()
+@Rule fun OfferedKey.jumpLock() = JumpLock(who).takeIf { key == ConfirmationKey.Jump }
+@Rule fun TakeSnapshot<JumpLock>.none() = JumpLocked()
+@Rule fun Added<JumpLock>.lock(jump: HasJumpStrength) = jump.lock()
+@Rule fun RestoreSnapshot<JumpLock>.unlock(jump: HasJumpStrength) = jump.unlock()
 ```
 
 | Key | Paper source | Can deny |
@@ -304,11 +304,11 @@ Paper 26.2's `handlePlayerInput` fires `PlayerInputEvent` with no game mode chec
 
 ```kotlin
 // First press finishes the typing, the next one chooses.
-@Handler
+@Rule
 fun Confirm.skipTyping(view: OptionView): TypingSkipped? =
     if (now < view.doneAt) TypingSkipped(step, who, now) else null
 
-@Handler
+@Rule
 suspend fun Confirm.choose(running: Running<OptionDialogueEntry>, view: OptionView) {
     if (now < view.doneAt || view.shown.isEmpty()) return
     val index = view.shown[view.selected]
@@ -321,11 +321,11 @@ suspend fun Confirm.choose(running: Running<OptionDialogueEntry>, view: OptionVi
 // No options for anyone: move on, as legacy.
 data class NoOptions(@Key val step: Step) : Live
 
-@Derive
+@Rule
 fun Running<OptionDialogueEntry>.noOptions(shown: List<ShownOptions>) =
     NoOptions(step).takeIf { shown.isNotEmpty() && shown.all { it.options.isEmpty() } }
 
-@Handler suspend fun Added<NoOptions>.next(running: Running<OptionDialogueEntry>) = running.complete()
+@Rule suspend fun Added<NoOptions>.next(running: Running<OptionDialogueEntry>) = running.complete()
 ```
 
 ### 8. The whole run
@@ -371,13 +371,13 @@ fun Running<OptionDialogueEntry>.noOptions(shown: List<ShownOptions>) =
 
 ```kotlin
 // Timed: legacy holds a confirmation only while canSkip. An offer follows the same formula.
-@Derive
+@Rule
 fun Running<TimedDialogueEntry>.offer(who: Protagonist, canSkip: Boolean) =
     KeyOffer(who, by = step, preferred = null, since = startedAt, press = Confirm(who, step)).takeIf { canSkip }
 
 // Input: one holder, so no routing is needed. Raw event, hold, and a handler on the raw event.
 data class TypedInput(@Key val who: Protagonist) : Hold
-@Handler fun PlayerChatted.block(hold: TypedInput): Verdict = deny()
+@Rule fun PlayerChatted.block(hold: TypedInput): Verdict = deny()
 ```
 
 ## What this removes

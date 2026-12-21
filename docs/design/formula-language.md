@@ -29,7 +29,7 @@ Kotlin formulas are provider functions ([Standard library](#standard-library)); 
 This is the normal form. A nested value has no parameter, so a derive reads it in the body: `spoken.minLines(context)`. That read is tracked too. When it finds no value, the derive gives nothing this run and reruns when the value arrives, as a [watched formula](live-data.md#formula-changes) does. The same call in a chain handler is one inline read and is not tracked ([live-data.md](live-data.md#formula-changes)).
 
 ```kotlin
-@Derive
+@Rule
 fun AudienceEntry.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,

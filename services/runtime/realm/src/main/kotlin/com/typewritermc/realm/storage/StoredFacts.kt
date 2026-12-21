@@ -299,7 +299,6 @@ internal class StoredView(
     }
 
     /** A probe is discarded on any mismatch, so obsolete branches never pollute a fresh execution. */
-    @Suppress("SwallowedException")
     suspend fun reuse(
         key: String,
         address: StoredAddress,
@@ -319,10 +318,23 @@ internal class StoredView(
                     probe,
                 )
             }
+        if (!probe.matches(proof, reader, providerStates)) return false
+        adopt(probe)
+        produce(key, address, proof.answers.getValue(address))
+        return true
+    }
+
+    /** A changed field schema needs a fresh body, and a pending old branch must not pin that body. */
+    @Suppress("SwallowedException")
+    private suspend fun matches(
+        proof: StoredProof,
+        reader: StoredFieldReads?,
+        providerStates: StoredProviderStates,
+    ): Boolean {
         try {
-            providerStates.capture(probe, proof.providers.mapValues { RuleAnswer.Ready(it.value) })
-            if (proof.direct.any { (input, value) -> probe.get(input) != value }) return false
-            if (proof.membership.any { (query, members) -> probe.query(query).keys != members }) return false
+            providerStates.capture(this, proof.providers.mapValues { RuleAnswer.Ready(it.value) })
+            if (proof.direct.any { (input, value) -> get(input) != value }) return false
+            if (proof.membership.any { (query, members) -> this.query(query).keys != members }) return false
             if (proof.fields.any { old -> reader?.replay(old)?.answer != old.answer }) return false
         } catch (waiting: StoredPending) {
             return false
@@ -331,8 +343,6 @@ internal class StoredView(
         } catch (changed: IllegalStateException) {
             return false
         }
-        adopt(probe)
-        produce(key, address, proof.answers.getValue(address))
         return true
     }
 

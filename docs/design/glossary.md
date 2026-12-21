@@ -6,9 +6,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`@As` and `@From`**: typed roles; an event marks two fields of one kind with `@As(Role::class)` and a handler picks one with `@From(Role::class)`. See [events-and-handlers.md](events-and-handlers.md#resolution).
 
-**`@Derive`**: marks a pure function over tracked inputs whose result type (`Stored`, `Hold`, or `Live`) decides what the system maintains. See [overview.md](overview.md#derive).
-
-**`@Handler`**: marks a Kotlin function with an event receiver whose parameter types decide when and where it runs and whose return type decides its phase. See [events-and-handlers.md](events-and-handlers.md#handler).
+**`@Rule`** marks a function whose receiver identifies its cause. An occurrence runs a handler. A maintained rule tracks its inputs and its result policy owns the answer. See [events and handlers](events-and-handlers.md#handler).
 
 **`@Key`**: marks the fields of a Kotlin `Stored`, `Live`, or `Hold` type that are its keys; KSP turns a stored type into a `stored(...)` call. See [stored-data.md](stored-data.md#kotlin-form).
 
@@ -122,7 +120,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`CancelableEventEntry<E>`**: the shared entry for a cancelable event: `condition` and `cancel` formulas plus links. See [events-and-handlers.md](events-and-handlers.md#event-entries).
 
-**`Candidate<E>`**: handler parameter that runs once per published entry of type `E` whose book applies to the subject; it is an `EntryScope<E>`, so its fields are read on it (`entry.condition`). See [events-and-handlers.md](events-and-handlers.md#parameters).
+**`Candidate<E>`**: handler parameter that runs once per published entry of type `E` whose book applies to the subject; it is a `Values<E>`, so its fields are read on it (`entry.condition()`). See [events-and-handlers.md](events-and-handlers.md#parameters).
 
 **Capability**: an engine specific feature set (such as `Tick` or the Minecraft traits) kept out of the engine neutral core. See [live-data.md](live-data.md#engines-and-traits).
 
@@ -264,11 +262,11 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`EnginePart`**: marker for a class or object an extension adds to an engine; KSP finds it by supertype and generates its `EnginePartProvider`, which asks for each constructor parameter by its class. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
 
-**Entry reader** (`EntryReader`): the one reader every accessor resolves through (`read`, `has`, `items` at a path from the entry's root): a plain stored value, a `Var`, and a nested record field. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+**Resource reader** (`ResourceReader`): the one reader every accessor resolves through (`read`, `has`, `items` at a path from the entry's root): a plain stored value, a `Var`, and a nested record field. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **Entry record**: a chain context record keyed by producing entry plus type, add only. See [events-and-handlers.md](events-and-handlers.md#context).
 
-**`EntryScope<E : Entry>`**: what a handler or derive reads through; it carries `entry`, `resource`, `subject`, and `context`, and `Candidate<E>`, `Triggered<E>`, and `Running<E>` implement it. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+**`Values<R : Resource>`** exposes the resource identity, subject and context. Generated accessors select nested records and suspending calls read their leaves. See [reading entry values](events-and-handlers.md#reading-entry-values).
 
 **`Evaluation`**: result of evaluating a formula: a `Value`, or `Failed` with the location and a `FormulaFailure`. See [formula-language.md](formula-language.md#exceptions).
 
@@ -650,7 +648,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`random(...)`**: formula randomness seeded by (run, place), so rechecking agrees and a new run rolls again; the run is the chain's seed record, the write, or the event, depending on the context. See [formula-language.md](formula-language.md#time-and-randomness).
 
-**`RecordScope<T>`**: a scope positioned at a record value inside an entry; an entry is a record, so `EntryScope<E>` is a `RecordScope<E>` at the root. Accessors are generated on it. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
+**`RecordScope<T>`**: a scope positioned at a record value inside an entry; an entry is a record, so `Values<E>` is a `RecordScope<E>` at the root. Accessors are generated on it. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
 **`Readiness`**: the result of a preparation wait: `Ready`, `Failed(reason)`, or `TimedOut`. See [scenes.md](scenes.md#7-preparation-waits).
 
@@ -690,7 +688,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Routing**: an event goes where a handler can run; realm owned data goes through the realm; events and live effects about a protagonist go to its protagonist subject, and session subjects serve only targets that are one connection. See [live-data.md](live-data.md#routing).
 
-**`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter or receiver; it is an `EntryScope<E>`. See [interactions.md](interactions.md#steps).
+**`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter or receiver; it is a `Values<E>`. See [interactions.md](interactions.md#steps).
 
 **`RunningAudienceEntry`**: audience a protagonist is in while one of its `during` steps runs. See [interactions.md](interactions.md#lifetime-running-audiences).
 
@@ -758,7 +756,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`stored(name, keys, value, default)`**: the one storage declaration both Kotlin `@Key` types and creator variables compile to. See [stored-data.md](stored-data.md#stored-values).
 
-**Stored derive**: a `@Derive` with a `Stored` result that keeps a saved value in sync; an equal result writes nothing. See [stored-data.md](stored-data.md#derive-with-a-stored-result).
+**Stored derive**: a `@Rule` with a `Stored` result that keeps a saved value in sync; an equal result writes nothing. See [stored-data.md](stored-data.md#derive-with-a-stored-result).
 
 **Stored form**: what a `Var<T, C>` stores: `Value(value)` or `Formula(source, references)` (a template is stored as its string template expression), where each reference links a name in the text to its target resource. See [formula-language.md](formula-language.md#stored-form).
 
@@ -796,7 +794,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Triggerable`**: core trait for entries with `triggers` and a `changes: Var<Changes, InteractionContext>` field. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
-**`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is an `EntryScope<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is a `Values<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` the chain runs for (its subject); the chain's context travels beside it, and chains merge on the event and its context. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 

@@ -6,7 +6,7 @@ Related files: [overview.md](overview.md) (the primitives), [events-and-handlers
 
 ## Holds
 
-A **Hold** is a live change to how something looks or behaves on an engine: the camera, the chat, the action bar, a title, an NPC shown to one viewer. A Hold is the result of a `@Derive`: while the derive returns a Hold, the system holds it; when it returns `null`, the system removes it. Layer 15 rough design, decided 2026-11-05. Nothing here is built yet; see [Holds: not proven](#holds-not-proven).
+A **Hold** is a live change to how something looks or behaves on an engine: the camera, the chat, the action bar, a title, an NPC shown to one viewer. A Hold is the result of a `@Rule`: while the derive returns a Hold, the system holds it; when it returns `null`, the system removes it. Layer 15 rough design, decided 2026-11-05. Nothing here is built yet; see [Holds: not proven](#holds-not-proven).
 
 ### End to end
 
@@ -31,7 +31,7 @@ data class PotionHold(
     val level: Int,
 ) : Hold
 
-@Derive
+@Rule
 fun PotionEffectEntry.hold(
     who: Protagonist,
     inside: InAudience,        // the receiver fills its node key
@@ -43,17 +43,17 @@ fun PotionEffectEntry.hold(
 Handlers change the game, and [snapshot handlers](#snapshot-and-restore) put back what was there.
 
 ```kotlin
-@Handler
+@Rule
 fun Added<PotionHold>.apply(effects: HasPotionEffects) = effects.set(value.effect, value.level)
 
-@Handler
+@Rule
 fun Changed<PotionHold>.level(effects: HasPotionEffects) = effects.set(new.effect, new.level)
 
-@Handler
+@Rule
 fun TakeSnapshot<PotionHold>.existing(effects: HasPotionEffects) =
     PotionSnapshot(effects.effect(value.effect))
 
-@Handler
+@Rule
 fun RestoreSnapshot<PotionHold>.back(effects: HasPotionEffects, snapshot: PotionSnapshot) =
     effects.set(value.effect, snapshot.existing)
 ```
@@ -111,14 +111,14 @@ A field is demanded only where the derive could run, so `inside: InAudience` kee
 A Hold has no `apply()` method. View changes are normal handlers that take the Hold type as a parameter. That parameter stays satisfied through grace and adoption, so a handover never flickers. The Hold carries the data these handlers read, so they need no other value.
 
 ```kotlin
-@Handler
+@Rule
 fun Tick<EverySecond>.resend(bar: ActionBarHold, actionBar: HasActionBar) = ...
 ```
 
 Initial sending, and sending again after a join or a server move, are handlers on `Added<H>`:
 
 ```kotlin
-@Handler
+@Rule
 fun Added<CameraHold>.spectate(player: PaperPlayer) = ...
 ```
 
@@ -127,11 +127,11 @@ fun Added<CameraHold>.spectate(player: PaperPlayer) = ...
 A Hold type that changes real game state declares how to put it back, through two handlers. They are handlers and not methods because a handler can ask for several small traits: a camera needs `HasLocation` and `HasVelocity`.
 
 ```kotlin
-@Handler
+@Rule
 fun TakeSnapshot<CameraHold>.save(location: HasLocation, velocity: HasVelocity) =
     CameraSnapshot(location.location, velocity.velocity)
 
-@Handler
+@Rule
 fun RestoreSnapshot<CameraHold>.back(location: HasLocation, velocity: HasVelocity,
     snapshot: CameraSnapshot) = ...
 ```
@@ -239,10 +239,10 @@ A display is a node in the audience tree, so it has its own `InAudience`, and a 
 A `Runtime` is a mutable live object on one server: never stored, closed automatically together with what created it (for example a Hold on this server), and created again after a server move through `Added<H>`. A handler creates it by returning it and uses it by asking for it as a parameter.
 
 ```kotlin
-@Handler
+@Rule
 fun Added<NpcRunning>.start(): NpcActivity   // NpcActivity : Runtime
 
-@Handler
+@Rule
 fun Tick<EveryTick>.act(activity: NpcActivity) = ...
 ```
 
@@ -343,9 +343,9 @@ class SpokenDialogueEntry(
     val text: Var<RichText, MemberContext>,
 ) : StepEntry
 
-@Derive fun Running<SpokenDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
+@Rule fun Running<SpokenDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
 
-@Handler suspend fun Confirm.advance(running: Running<SpokenDialogueEntry>) = running.complete()
+@Rule suspend fun Confirm.advance(running: Running<SpokenDialogueEntry>) = running.complete()
 ```
 
 How a `Running<E>` parameter resolves:
@@ -455,7 +455,7 @@ fun decideClash(rules: StepRules, priority: Int, others: List<HeldBy>, ahead: Bo
     }
 }
 
-@Handler
+@Rule
 fun <E : StepEntry> Triggered<E>.start(
     held: List<Held>,
     mine: List<Running<*>>,
@@ -528,7 +528,7 @@ fun decideQueued(row: Queued<*>, others: List<HeldBy>): Decision = when {
 data class Ready(@Key val step: Step, val decision: Decision) : Live
 
 // Reruns on any change of Held, so a queue also moves when a blocker stops being protected.
-@Derive
+@Rule
 fun Queued<*>.ready(held: List<Held>, mine: List<Running<*>>, waiting: List<Queued<*>>): Ready? {
     val types = holdTypes(entry)
     val older = waiting.any {
@@ -539,7 +539,7 @@ fun Queued<*>.ready(held: List<Held>, mine: List<Running<*>>, waiting: List<Queu
     return if (decision == Decision.Queue) null else Ready(step, decision)
 }
 
-@Handler
+@Rule
 fun Added<Ready>.begin(row: Queued<*>) {
     val _ = when (val decision = value.decision) {
         Decision.Begin -> BeginQueued(row)
@@ -564,11 +564,11 @@ fun replaceAndBeginQueued(ended: List<Interaction>, row: Queued<*>) {
 // waited reads now, so this rechecks on the timer.
 data class GaveUp(@Key val step: Step) : Live
 // A step whose book no longer applies leaves too (book-composition.md).
-@Derive
+@Rule
 fun Queued<*>.gaveUp(context: QueuedContext) =
     if (entry.rules.giveUp(context) || !entry.appliesTo(subject)) GaveUp(step) else null
 
-@Handler
+@Rule
 fun Added<GaveUp>.leave(row: Queued<*>) {
     val _ = LeaveQueue(row.step).attempt()
 }
@@ -611,7 +611,7 @@ With several branches running, the strictest wins: `Drop`, then `RestartInteract
 One core handler implements return, so extensions write nothing for resume:
 
 ```kotlin
-@Handler
+@Rule
 fun SessionArrived.rejoin(steps: List<Running<*>>, starts: List<InteractionStart>) = ...
 ```
 
@@ -658,7 +658,7 @@ data class InStep(
 @TypewriterType(id = "...")
 data class LeaveAsked(val who: Holder, val way: Triggerable, val interactions: Set<Interaction>) : Event
 
-@Handler
+@Rule
 fun LeaveAsked.leave() {
     val _ = Leave(interactions).attempt()
     way.complete()   // as in E.fire
@@ -682,7 +682,7 @@ data class RunningAudienceEntry(
     val during: Var<Set<Ref<RunningAudience.Steps, StepEntry>>, PublishScope> = Var.Value(emptySet()),
 ) : AudienceEntry
 
-@Derive
+@Rule
 fun RunningAudienceEntry.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,
@@ -725,14 +725,14 @@ data class Leash(@Key val who: Protagonist, val way: LeashEntry, val radius: Dou
 data class LeashCenter(val at: Position)
 
 // The same shape as PotionEffectEntry.hold.
-@Derive
+@Rule
 fun LeashEntry.hold(who: Protagonist, inside: InAudience, radius: Double) = Leash(who, this, radius)
 
-@Handler
+@Rule
 fun TakeSnapshot<Leash>.center(location: HasLocation) = LeashCenter(location.location)
 
 // A verdict reads cached data only. exit's way key is free, so it iterates.
-@Handler
+@Rule
 fun PlayerMove.leash(leash: Leash, center: LeashCenter, exit: Exits): Verdict {
     if (exit.way != leash.way) return pass()
     val distance = to.distance(center.at) ?: Double.MAX_VALUE   // null: another world
@@ -754,14 +754,14 @@ interface HasAttributes {
 val LEASH_KEY: NamespacedKey = ...      // typewriter:leash
 val MOVEMENT_SPEED: Attribute = ...     // minecraft:movement_speed
 
-@Handler
+@Rule
 fun PlayerMove.slow(leash: Leash, center: LeashCenter, attributes: HasAttributes) {
     val distance = to.distance(center.at) ?: return
     // edgeSlowdown is legacy calculateZoom: 0 at the center, -0.6 at the edge
     attributes.set(MOVEMENT_SPEED, AttributeModifier(LEASH_KEY, edgeSlowdown(distance, leash.radius), AddMultipliedTotal))
 }
 
-@Handler
+@Rule
 fun Removed<Leash>.release(attributes: HasAttributes) = attributes.remove(MOVEMENT_SPEED, LEASH_KEY)
 ```
 
@@ -779,7 +779,7 @@ class LeaveEntry(
     val of: Var<Set<Ref<LeaveSteps.Leave, StepEntry>>, PublishScope> = Var.Value(emptySet()),   // empty: any
 ) : ActionEntry, Triggerable
 
-@Handler
+@Rule
 fun Triggered<LeaveEntry>.leave(steps: InSteps, of: Set<Ref<LeaveSteps.Leave, StepEntry>>) {
     val chosen = steps.steps.values.filter { of.isEmpty() || of.points(it.entry) }
     if (chosen.isEmpty()) return
@@ -889,11 +889,11 @@ fun join(entry: ManualGroupEntry<*>, who: Protagonist, key: Any) {
 // FormulaGroupEntry: core compares with what is stored, not with the old formula value,
 // because the formula can differ after a rejoin. keys() makes a Set from a nullable K or a List,
 // so one and many are the same code.
-@Handler
+@Rule
 fun Added<Watched<K>>.sync(group: Candidate<FormulaGroupEntry<K>>, who: Protagonist) =
     syncMemberships(group.entry, who, value.keys())
 
-@Handler
+@Rule
 fun Changed<Watched<K>>.sync(group: Candidate<FormulaGroupEntry<K>>, who: Protagonist) =
     syncMemberships(group.entry, who, new.keys())
 
@@ -960,7 +960,7 @@ An extension only supplies a value, with no group code:
 ```kotlin
 data class TeamId(@Key val protagonist: Protagonist, val value: String) : Live
 
-@Handler
+@Rule
 fun Tick<EverySecond>.teamId(player: PaperPlayer, teams: TeamPlugin): TeamId? =
     teams.teamOf(player)?.let { TeamId(player.protagonist, it.id) }
 ```
@@ -1038,7 +1038,7 @@ The running activity is a `Runtime` created on `Added<NpcRunning>` and never sav
 Preview adds a `Simulating(mode)` stored value to the previewed step. Preview is opt out, like legacy: handlers run for real unless they check for `Simulating`.
 
 ```kotlin
-@Handler
+@Rule
 fun Added<CameraHold>.spectate(player: PaperPlayer, preview: Simulating?) = ...
 ```
 
@@ -1057,10 +1057,10 @@ Example: the region feature's own corner placing mode (nothing in it is shared w
 ```kotlin
 data class PlacingCorners(@Key val session: Session, val region: RegionEntry, val first: BlockLocation?) : Stored
 
-@Derive
+@Rule
 fun PlacingCorners.tool(): CornerToolHold = CornerToolHold(session, region, first)
 
-@Handler
+@Rule
 fun Confirm.place(mode: PlacingCorners, player: PaperPlayer, origin: Origin) {
     val corner = player.targetBlock().fromPlatform()
     if (mode.first == null) {
