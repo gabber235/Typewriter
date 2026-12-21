@@ -188,7 +188,7 @@ class GeneratedEnumNativeBinding<T>(
 
 private fun DataValue.namedPayload(): DataValue = (this as? DataValue.NamedWrapper)?.payload ?: this
 
-private fun NativeBinding<*>.encodeGenerated(value: Any?): DataValue {
+internal fun NativeBinding<*>.encodeGenerated(value: Any?): DataValue {
     @Suppress("UNCHECKED_CAST")
     return (this as NativeBinding<Any?>).encode(value)
 }

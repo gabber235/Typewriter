@@ -33,6 +33,10 @@ private fun EditIntent.canonical(): String =
             frame("delete", canonical(ResourceId.serializer, value.id))
         }
 
+        is EditIntent.UnsetFieldWrapper -> {
+            frame("unset", canonical(ValueLocation.serializer, value))
+        }
+
         is EditIntent.SetValueWrapper -> {
             frame(
                 "set",

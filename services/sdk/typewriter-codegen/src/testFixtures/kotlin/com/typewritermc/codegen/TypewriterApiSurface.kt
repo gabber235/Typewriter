@@ -13,7 +13,7 @@ fun <T> names(type: Class<T>): List<T> =
 /** `Configuration` is a typealias, so it has no class; it is checked through its expansion's use in generated code. */
 fun ClassName.isTypeAlias(): Boolean = canonicalName in TYPE_ALIASES
 
-val TYPE_ALIASES = setOf("com.typewritermc.configuration.Configuration")
+val TYPE_ALIASES = setOf("com.typewritermc.configuration.FieldRules")
 
 /** Top level and extension function names of every file facade in [packageName] on the api classpath. */
 fun packageFunctions(packageName: String): Set<String> {

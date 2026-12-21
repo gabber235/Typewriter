@@ -331,6 +331,7 @@ internal data class ResumeFixture(
 )
 
 internal fun resumeFixture(
+    labelInitializer: (() -> String)? = null,
     defaultedSettings: Boolean = false,
     failMarker: Boolean = false,
 ): ResumeFixture {
@@ -352,7 +353,7 @@ internal fun resumeFixture(
             add(
                 FieldDeclaration.partial(owner = FieldOwner(definition = settings, name = "target"), type = LINK_USE.template()),
             )
-            if (defaultedSettings) {
+            if (defaultedSettings || labelInitializer != null) {
                 add(
                     FieldDeclaration.partial(
                         owner = FieldOwner(definition = settings, name = "label"),
@@ -413,7 +414,14 @@ internal fun resumeFixture(
             if (defaultedSettings) add(PlanFactory(settingsPlan, settings))
         }
     return ResumeFixture(
-        DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, factories)),
+        DefaultInitializationRuntime(
+            catalog,
+            FactoryNativeBindingRegistry(
+                catalog,
+                factories,
+                initializers = labelInitializer?.let { mapOf(FieldOwner(definition = settings, name = "label") to it) }.orEmpty(),
+            ),
+        ),
         request(root),
         markerPlan,
         settingsPlan,

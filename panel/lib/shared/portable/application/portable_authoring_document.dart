@@ -56,6 +56,9 @@ abstract interface class PortableAuthoringEdit
     skir.DataValue value,
   );
 
+  /// Remove an explicit field without writing the current fallback into the record.
+  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location);
+
   PortablePathResult<skir.AuthoringRecord> insert(
     skir.ValueLocation location,
     skir.ItemId? after,

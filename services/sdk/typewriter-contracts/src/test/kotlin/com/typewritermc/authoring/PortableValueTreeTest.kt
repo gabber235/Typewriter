@@ -20,6 +20,32 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
 
 val PortableValueTreeTest by testSuite {
+    test("unset restores following after an equal write") {
+        val style = TypeDefinitionId.qualified("test", "style").namedUse()
+        val authored = DataValue.named(style, DataValue.record(mapOf("title" to DataValue.NULL)))
+        val path = ValuePath.root.field("lines")
+        val current = DataValue.IntegerWrapper("4")
+        val pinned = (authored.writeField(path, current) as ValueReplacement.Replaced).value
+
+        pinned.locate(path) shouldBe LocatedPortableValue.Value(current)
+        pinned.unsetField(path) shouldBe ValueReplacement.Replaced(authored)
+        authored.unsetField(path) shouldBe ValueReplacement.Replaced(authored)
+        authored.unsetField(ValuePath.root) shouldBe ValueReplacement.Unavailable(ValuePath.root)
+    }
+
+    test("unset preserves collection identity and only clears the selected field") {
+        val row = ItemId(value = "row")
+        val sibling = DataValue.StringValueWrapper("")
+        val record = DataValue.record(mapOf("title" to DataValue.UNFILLED, "sound" to sibling))
+        val root = DataValue.listValue(listOf(ListItem(id = row, value = record)))
+        val item = ValuePath(segments = listOf(PathSegment.createItem(id = row)))
+        root.unsetField(item) shouldBe ValueReplacement.Unavailable(item)
+        root.unsetField(item.field("title")) shouldBe
+            ValueReplacement.Replaced(
+                DataValue.listValue(listOf(ListItem(id = row, value = DataValue.record(mapOf("sound" to sibling))))),
+            )
+    }
+
     test("map rows remain distinct locations and expose structural observations") {
         val row = ItemId(value = "row")
         val path =

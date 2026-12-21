@@ -127,6 +127,7 @@ fun recordDefinition(
                             type = type,
                             overrides = emptyList(),
                             hasConstructorDefault = false,
+                            fallback = null,
                         )
                     },
                 form = RecordForm.CONCRETE,

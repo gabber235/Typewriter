@@ -153,64 +153,40 @@ extension PortableRecordTree on skir.AuthoringRecord {
   PortablePathResult<skir.AuthoringRecord> replaceAt(
     skir.ValuePath path,
     skir.DataValue replacement,
+  ) => _editAt(path, replacement);
+
+  PortablePathResult<skir.AuthoringRecord> unsetAt(skir.ValuePath path) =>
+      _editAt(path, null);
+
+  PortablePathResult<skir.AuthoringRecord> _editAt(
+    skir.ValuePath path,
+    skir.DataValue? replacement,
   ) {
     final segments = path.segments.toList(growable: false);
-    if (segments.isEmpty) {
-      return const PortablePathUnavailable("A record path requires a field");
-    }
-    final first = segments.first;
-    final fieldName = switch (first) {
-      skir.PathSegment_fieldWrapper(:final value) => value.name,
-      _ => null,
-    };
-    if (fieldName == null) {
+    if (segments.firstOrNull is! skir.PathSegment_fieldWrapper) {
       return const PortablePathUnavailable(
         "A record path must begin with a field",
       );
     }
-    final current = fields.toList(growable: false);
-    final index = current.indexWhere((field) => field.name == fieldName);
-    if (segments.length == 1) {
-      final updated = skir.FieldValue(name: fieldName, value: replacement);
-      return PortablePathValue(
-        skir.AuthoringRecord(
-          configuration: configuration,
-          types: types,
-          fields: index < 0
-              ? [...current, updated]
-              : List.generate(
-                  current.length,
-                  (fieldIndex) =>
-                      fieldIndex == index ? updated : current[fieldIndex],
-                ),
-        ),
-      );
-    }
-    if (index < 0) {
-      return PortablePathUnavailable(
-        "The parent field $fieldName needs initialization",
-      );
-    }
-    final nested = current[index].value.replaceAt(
-      skir.ValuePath(segments: segments.skip(1)),
+    final result = _replaceValue(
+      skir.DataValue.createRecord(fields: fields),
+      segments,
+      0,
       replacement,
     );
-    return switch (nested) {
-      PortablePathValue(:final value) => PortablePathValue(
-        skir.AuthoringRecord(
-          configuration: configuration,
-          types: types,
-          fields: List.generate(
-            current.length,
-            (fieldIndex) => fieldIndex == index
-                ? skir.FieldValue(name: current[fieldIndex].name, value: value)
-                : current[fieldIndex],
+    return switch (result) {
+      PortablePathValue(value: skir.DataValue_recordWrapper(:final value)) =>
+        PortablePathValue(
+          skir.AuthoringRecord(
+            configuration: configuration,
+            types: types,
+            fields: value.fields,
           ),
         ),
-      ),
       PortablePathUnavailable(:final message) => PortablePathUnavailable(
         message,
       ),
+      _ => const PortablePathUnavailable("Expected a record"),
     };
   }
 
@@ -374,14 +350,18 @@ PortablePathResult<skir.DataValue> _replaceValue(
   skir.DataValue current,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (offset > _maximumAuthoredValueDepth) {
     return const PortablePathUnavailable(
       "The authored value exceeded its depth limit",
     );
   }
-  if (offset == segments.length) return PortablePathValue(replacement);
+  if (offset == segments.length) {
+    return replacement == null
+        ? const PortablePathUnavailable("Only a record field can be unset")
+        : PortablePathValue(replacement);
+  }
   if (current is skir.DataValue_namedWrapper) {
     final wrappers = <skir.NamedTypeUse>[];
     skir.DataValue payload = current;
@@ -436,11 +416,25 @@ PortablePathResult<skir.DataValue> _replaceField(
   String name,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (current case skir.DataValue_recordWrapper(:final value)) {
     final fields = value.fields.toList();
     final index = fields.indexWhere((field) => field.name == name);
+    if (offset + 1 == segments.length) {
+      if (replacement == null) {
+        if (index >= 0) fields.removeAt(index);
+      } else {
+        final field = skir.FieldValue(name: name, value: replacement);
+        if (index < 0) {
+          fields.add(field);
+          fields.sort((a, b) => a.name.compareTo(b.name));
+        } else {
+          fields[index] = field;
+        }
+      }
+      return PortablePathValue(skir.DataValue.createRecord(fields: fields));
+    }
     if (index < 0) {
       return PortablePathUnavailable("The record field $name is absent");
     }
@@ -475,7 +469,7 @@ PortablePathResult<skir.DataValue> _replaceItem(
   skir.ItemId id,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (current case skir.DataValue_listValueWrapper(:final value)) {
     return _replaceListItem(
@@ -538,7 +532,7 @@ PortablePathResult<skir.DataValue> _replaceListItem(
   skir.ItemId id,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
   skir.DataValue Function({required Iterable<skir.ListItem_orMutable> items})
   rebuild,
 ) {

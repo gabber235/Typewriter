@@ -43,7 +43,8 @@ internal object PresentationEmitter : SdkEmitter {
                 .addTypeVariables(variables)
                 .primaryConstructor(FunSpec.constructorBuilder().addParameter("build", Api.PresentationBuildScope).build())
                 .addProperty(PropertySpec.builder("build", Api.PresentationBuildScope, KModifier.PRIVATE).initializer("build").build())
-                .addSuperinterface(Api.Layout, "build")
+                // End the delegate expression before any where clause for intersection bounds.
+                .addSuperinterface(Api.Layout, CodeBlock.of("build\n"))
                 .addInitializerBlock(CodeBlock.of("build.registerExpressions(%T)\n", names.expressionsFactory))
                 .addProperty(
                     PropertySpec

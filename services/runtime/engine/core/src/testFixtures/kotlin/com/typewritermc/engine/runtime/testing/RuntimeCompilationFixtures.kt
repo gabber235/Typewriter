@@ -144,6 +144,7 @@ fun contentRecord(
                             type = type.toTemplate(),
                             overrides = emptyList(),
                             hasConstructorDefault = false,
+                            fallback = null,
                         )
                     },
                 form = RecordForm.CONCRETE,

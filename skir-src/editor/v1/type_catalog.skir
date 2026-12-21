@@ -154,6 +154,7 @@ struct FieldDeclaration(84190026) {
   type: TypeTemplate = 1;
   overrides: [FieldOwner] = 2;
   has_constructor_default: bool = 3;
+  fallback: FieldDefault? = 4;
 }
 enum CollectionKind(84190027) {
   list = 1;
@@ -433,6 +434,7 @@ struct ResolvedField(84190084) {
   guarantees: [RuleId] = 3;
   /// Whether a constructor may leave this field out, from the declaration that resolved it.
   has_constructor_default: bool = 4;
+  fallback: FieldDefault? = 5;
 }
 struct AppliedSchema(84190085) {
   use: TypeUse = 0;
@@ -496,4 +498,11 @@ enum ResourceMatchTemplate(84190096) {
   any_resource = 1;
   definition: TypeDefinitionId = 2;
   type: TypeTemplate = 3;
+}
+
+/// An omitted field can follow this declaration. A present null remains a value.
+struct FieldDefault(84180097) {
+  owner: FieldOwner = 0;
+  origin: DeclarationOwner = 1;
+  value: DataValue = 2;
 }

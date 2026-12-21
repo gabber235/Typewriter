@@ -10,6 +10,7 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.PathSegment
 
 /*
  * Checks the prepared edits, edit intents and expectations editors and stored findings send where they enter the
@@ -86,6 +87,12 @@ fun EditIntent.requireValid(): EditIntent =
 
         is EditIntent.DeleteResourceWrapper -> {
             apply { value.id.requireValid() }
+        }
+
+        is EditIntent.UnsetFieldWrapper -> {
+            value.requireValid()
+            require(value.path.segments.lastOrNull() is PathSegment.FieldWrapper) { "Only a record field can be unset." }
+            this
         }
 
         is EditIntent.SetValueWrapper -> {

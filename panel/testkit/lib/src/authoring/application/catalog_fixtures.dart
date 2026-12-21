@@ -698,6 +698,7 @@ final class AuthoredDraft {
                 type: collection ? placementListTemplate : placementTemplate,
                 overrides: const [],
                 hasConstructorDefault: false,
+                fallback: null,
               ),
             ],
             effectiveFields: [
@@ -717,6 +718,7 @@ final class AuthoredDraft {
                 type: integer,
                 overrides: const [],
                 hasConstructorDefault: false,
+                fallback: null,
               ),
             ],
             effectiveFields: [

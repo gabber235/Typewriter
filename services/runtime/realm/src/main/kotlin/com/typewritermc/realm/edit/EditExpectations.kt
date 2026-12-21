@@ -57,6 +57,11 @@ internal fun AuthoringFacts.requiredExpectations(
                 expectResource(intent.value.id)
             }
 
+            is EditIntent.UnsetFieldWrapper -> {
+                path(intent.value)
+                expectValue(intent.value)
+            }
+
             is EditIntent.SetValueWrapper -> {
                 path(intent.value.at)
                 expectValue(intent.value.at)

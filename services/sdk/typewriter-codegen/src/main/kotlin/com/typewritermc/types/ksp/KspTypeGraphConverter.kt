@@ -509,6 +509,7 @@ class KspTypeGraphConverter(
                                     type = field.template,
                                     overrides = field.overrides,
                                     hasConstructorDefault = field.hasConstructorDefault,
+                                    fallback = null,
                                 )
                             },
                         form =

@@ -418,8 +418,9 @@ internal fun FieldOwner.kotlinCode(): CodeBlock =
     CodeBlock.of("%T(definition·=·%L,♢name·=·%S)", FieldOwner::class, definition.kotlinCode(), name)
 
 context(_: DefinitionReferences)
-internal fun FieldDeclaration.kotlinCode(): CodeBlock =
-    CodeBlock.of(
+internal fun FieldDeclaration.kotlinCode(): CodeBlock {
+    require(fallback == null) { "Field defaults belong to assembled catalogs, not generated type declarations." }
+    return CodeBlock.of(
         "%T%L",
         FieldDeclaration::class,
         namedArguments(
@@ -427,8 +428,10 @@ internal fun FieldDeclaration.kotlinCode(): CodeBlock =
             "type" to type.kotlinCode(),
             "overrides" to overrides.map { it.kotlinCode() }.listCode(),
             "hasConstructorDefault" to CodeBlock.of("%L", hasConstructorDefault),
+            "fallback" to CodeBlock.of("null"),
         ),
     )
+}
 
 context(_: DefinitionReferences)
 internal fun RecordForm.kotlinCode(): CodeBlock =

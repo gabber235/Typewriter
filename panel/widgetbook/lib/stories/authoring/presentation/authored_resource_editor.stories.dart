@@ -135,6 +135,7 @@ messageFixture({bool unfilled = false}) {
                   type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
                   overrides: const [],
                   hasConstructorDefault: false,
+                  fallback: null,
                 ),
               ],
               form: skir.RecordForm.concrete,

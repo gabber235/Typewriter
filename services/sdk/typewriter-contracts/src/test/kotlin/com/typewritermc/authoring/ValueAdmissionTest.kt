@@ -12,6 +12,7 @@ import com.typewritermc.types.integerScalar
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
+import com.typewritermc.types.qualified
 import com.typewritermc.types.record
 import com.typewritermc.types.template
 import com.typewritermc.types.use
@@ -19,9 +20,11 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ItemId
@@ -32,8 +35,10 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 val ValueAdmissionTest by testSuite {
@@ -81,6 +86,39 @@ val ValueAdmissionTest by testSuite {
             },
         )
     val at = ValueLocation.of(ResourceId(value = "holder"))
+
+    test("only absence delegates and native admission receives the effective record") {
+        val style = TypeDefinitionId.qualified("test", "style")
+        val lines = FieldOwner(definition = style, name = "lines")
+        val field =
+            FieldDeclaration.partial(
+                owner = lines,
+                type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
+                fallback = FieldDefault.partial(owner = lines, value = DataValue.integer(4)),
+            )
+        val definition =
+            TypeDefinition.partial(
+                id = style,
+                representation = RepresentationTemplate.createRecord(fields = listOf(field), form = RecordForm.CONCRETE),
+            )
+        val types = DefaultCheckedCatalog(CatalogGeneration(value = "fallback"), StandardTypes.definitions + definition)
+        val checked = (types.resolve(style.use()) as com.typewritermc.types.catalog.Resolution.Ready).value
+        val path = ValuePath.root.field("lines")
+        val stored = DataValue.named(style.namedUse(), DataValue.record(emptyMap()))
+
+        fun written(value: DataValue) = (stored.writeField(path, value) as ValueReplacement.Replaced).value
+
+        (checked.complete(stored) as CompletenessResult.Complete).value.value shouldBe written(DataValue.integer(4))
+        stored.locate(path) shouldBe LocatedPortableValue.Missing(path)
+        val authored = AuthoringRecord.of(TypeSelection.of(style))
+        authored.fieldPositions(owner, types).single().value shouldBe DataValue.integer(4)
+        authored.typedAt(owner, path, types)?.value shouldBe DataValue.integer(4)
+        authored.field("lines") shouldBe null
+        val zero = written(DataValue.integer(0))
+        (checked.complete(zero) as CompletenessResult.Complete).value.value shouldBe zero
+        (checked.complete(written(DataValue.UNFILLED)) is CompletenessResult.Unfinished) shouldBe true
+        (checked.complete(written(DataValue.NULL)) is CompletenessResult.Invalid) shouldBe true
+    }
 
     test("each list item reaches the visitor at its own item location") {
         val list = StandardTypes.list.namedUse(listOf(int))

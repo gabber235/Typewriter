@@ -9,9 +9,14 @@ part "field_presentation_catalog.dart";
 part "reference_discovery_catalog.dart";
 
 final class AppliedEditorField {
-  const AppliedEditorField({required this.template, required this.type});
+  const AppliedEditorField({
+    required this.template,
+    required this.type,
+    this.fallback,
+  });
 
   final skir.EffectiveFieldTemplate template;
+  final skir.FieldDefault? fallback;
   final skir.TypeUse? type;
 
   bool get isAvailable => type != null;
@@ -256,8 +261,24 @@ final class CheckedEditorCatalog {
     final bindings = _bindings(selection, definition);
     return [
       for (final field in definition.effectiveFields)
-        AppliedEditorField(template: field, type: _apply(field.type, bindings)),
+        AppliedEditorField(
+          template: field,
+          type: _apply(field.type, bindings),
+          fallback: _fallback(field.owner),
+        ),
     ];
+  }
+
+  skir.FieldDefault? _fallback(skir.FieldOwner owner) {
+    final representation = published(owner.definition)
+        ?.definition
+        .representation;
+    if (representation is! skir.RepresentationTemplate_recordWrapper)
+      return null;
+    for (final field in representation.value.fields) {
+      if (field.owner == owner) return field.fallback;
+    }
+    return null;
   }
 
   /// Resolves a nested value path, using concrete named values when available.

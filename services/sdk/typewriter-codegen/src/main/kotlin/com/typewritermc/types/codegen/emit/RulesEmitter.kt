@@ -19,7 +19,6 @@ import com.typewritermc.discovery.GeneratedContract
 import com.typewritermc.types.codegen.FieldShape
 import com.typewritermc.types.codegen.SdkDeclaration
 import com.typewritermc.types.codegen.SdkEmitter
-import com.typewritermc.types.codegen.SdkField
 import com.typewritermc.types.codegen.configurationScope
 import com.typewritermc.types.codegen.configurationScopeCreation
 import com.typewritermc.types.codegen.constant
@@ -57,29 +56,34 @@ internal object RulesEmitter : SdkEmitter {
                         ).initializer("collection")
                         .build(),
                 )
-                // The delegated supertype comes first: a `where` clause directly after a delegation expression parses as
-                // an infix call.
-                .addSuperinterface(root.scope, context(declaration.references) { root.delegate() })
+                // A following where clause on the same line parses as an infix call on the delegate.
+                .addSuperinterface(root.scope, CodeBlock.of("%L\n", context(declaration.references) { root.delegate() }))
                 .addFunctions(
                     declaration.fields.map { field ->
                         val pattern = RelativeFieldPattern(segments = listOf(FieldPatternSegment.field(field.name)))
-                        field
-                            .configureFunction()
-                            .toBuilder()
+                        val variable = (field.shape as? FieldShape.Record)?.takeIf { it.names.source == Api.Var }
+                        val literal = variable?.arguments?.first()?.native ?: field.shape.native
+                        val wrap =
+                            if (variable == null) {
+                                CodeBlock.of("it")
+                            } else {
+                                CodeBlock.of("%T.Value<%T, %T>(it)", Api.Var, literal, variable.arguments.last().native)
+                            }
+                        FunSpec
+                            .builder(field.property)
+                            .addParameter("configure", Api.FieldRules.parameterizedBy(literal, field.shape.configurationScope))
                             .addStatement(
-                                "%L.configure()",
+                                "configure(collection.source<%T>(%S, %L) { %L }, %L)",
+                                literal,
+                                field.name,
+                                context(declaration.references) { field.template.kotlinCode() },
+                                wrap,
                                 context(declaration.references) { field.shape.configurationScopeCreation("collection", pattern) },
                             ).build()
                     },
                 ).build(),
         )
     }
-
-    private fun SdkField.configureFunction(): FunSpec =
-        FunSpec
-            .builder(property)
-            .addParameter("configure", Api.Configuration.parameterizedBy(shape.configurationScope))
-            .build()
 }
 
 /** The configuration of a declaration's own value, which its scope implementation delegates to. */

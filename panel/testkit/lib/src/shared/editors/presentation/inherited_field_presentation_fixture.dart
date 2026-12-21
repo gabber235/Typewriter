@@ -336,6 +336,7 @@ skir.PublishedType _published(
             : skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
         overrides: const [],
         hasConstructorDefault: false,
+        fallback: null,
       ),
   ];
   return (skir.PublishedType.mutable()
@@ -376,6 +377,7 @@ skir.PublishedType _envelopePublished() {
         type: _template(inheritedActionDefinition),
         overrides: const [],
         hasConstructorDefault: false,
+        fallback: null,
       ),
   ];
   return (skir.PublishedType.mutable()

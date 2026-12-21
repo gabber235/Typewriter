@@ -1620,6 +1620,7 @@ private fun resolvedField(
     type = type,
     guarantees = guarantees,
     hasConstructorDefault = declaration.hasConstructorDefault,
+    fallback = declaration.fallback,
 )
 
 private fun <T, R> Resolution<T>.flatMap(transform: (T) -> Resolution<R>): Resolution<R> =

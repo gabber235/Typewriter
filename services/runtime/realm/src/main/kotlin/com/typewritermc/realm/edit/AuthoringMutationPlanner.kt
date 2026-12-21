@@ -151,6 +151,13 @@ internal class AuthoringMutationPlanner(
                     delete(staged, removed, requested, relations, problems)
                 }
 
+                is EditIntent.UnsetFieldWrapper -> {
+                    val at = intent.value
+                    val before = resourceLinks(resources, at)
+                    unset(resources, at, problems)
+                    relations.synchronizeValueMutation(before, resources, at, ItemSeed(batchIdentity, index), problems)
+                }
+
                 is EditIntent.SetValueWrapper -> {
                     val before = resourceLinks(resources, intent.value.at)
                     update(resources, intent.value.at, intent.value.value, problems)

@@ -146,6 +146,11 @@ internal class AuthoringPlanningSession(
                 }
             }
 
+            is EditIntent.UnsetFieldWrapper -> {
+                clearReferences(intent.value)
+                emit(intent)
+            }
+
             is EditIntent.SetValueWrapper -> {
                 val set = intent.value
                 val references = mutableListOf<LinkOccurrence>()

@@ -74,6 +74,32 @@ val ResumableInitializationTest by testSuite {
             ) as PrepareValueResult.ReadyWrapper
         ready.value.findings shouldBe emptyList()
     }
+    test("a wrapped cancellation escapes an initializer without becoming an authoring diagnostic") {
+        val cancellation = java.util.concurrent.CancellationException("cancelled")
+        val fixture = resumeFixture(labelInitializer = { throw IllegalStateException(cancellation) })
+        io.kotest.assertions.throwables.shouldThrow<java.util.concurrent.CancellationException> {
+            fixture.runtime.stepNow(PreparationOperation.StartWrapper(fixture.request))
+        } shouldBe cancellation
+    }
+
+    test("an initializer runs once before a required sibling is supplied and survives resume") {
+        var calls = 0
+        val fixture = resumeFixture(labelInitializer = { "label ${++calls}" })
+        val first = fixture.runtime.stepNow(PreparationOperation.StartWrapper(fixture.request)) as PrepareValueResult.NeedsInputWrapper
+        calls shouldBe 1
+        val ready =
+            fixture.runtime.stepNow(
+                PreparationOperation.createResume(
+                    draft = first.value,
+                    answers = listOf(InputAnswer(path = path("settings", "target"), value = reference())),
+                ),
+            ) as PrepareValueResult.ReadyWrapper
+        calls shouldBe 1
+        val fields = (ready.value.content as PreparedContent.RecordWrapper).value.fieldMap
+        ((fields.getValue("settings") as DataValue.NamedWrapper).payload as DataValue.RecordWrapper).field("label") shouldBe
+            DataValue.StringValueWrapper("label 1")
+    }
+
     test("a nested default waits for its required input and is captured on resume while the earlier capture is kept") {
         val fixture = resumeFixture(defaultedSettings = true)
         val first = fixture.runtime.stepNow(PreparationOperation.StartWrapper(fixture.request)) as PrepareValueResult.NeedsInputWrapper

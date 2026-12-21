@@ -126,7 +126,10 @@ fun List<TypeDefinition>.declarationProblems(owner: ResourceId): Map<TypeDefinit
                         // A parent is only a closed union declared on this resource; the shared rules check that it lists this case.
                         if (definition.parents.any { it.definition !in unions }) add("declaration_parent")
                         if (definition.recordForm() == RecordForm.OPEN) add("declaration_open_form")
-                        if (definition.recordFields().any { it.overrides.isNotEmpty() || it.hasConstructorDefault }) {
+                        if (definition.recordFields().any {
+                                it.overrides.isNotEmpty() || it.hasConstructorDefault || it.fallback != null
+                            }
+                        ) {
                             add(
                                 "declaration_field_form",
                             )

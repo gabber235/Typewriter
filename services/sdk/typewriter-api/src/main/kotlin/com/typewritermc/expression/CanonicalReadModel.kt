@@ -565,6 +565,7 @@ open class CanonicalReadModelRegistry(
                                     type = type,
                                     overrides = emptyList(),
                                     hasConstructorDefault = false,
+                                    fallback = null,
                                 )
                             },
                         form = form,

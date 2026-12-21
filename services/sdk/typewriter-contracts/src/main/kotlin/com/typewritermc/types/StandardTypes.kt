@@ -83,6 +83,7 @@ object StandardTypes {
             type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
             overrides = emptyList(),
             hasConstructorDefault = false,
+            fallback = null,
         )
 
     private fun parameter(

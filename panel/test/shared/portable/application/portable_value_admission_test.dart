@@ -5,60 +5,55 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  test(
-    "inspection locates unfinished fields without admitting missing fields",
-    () {
-      final page = typeDefinition("Page");
-      final named = skir.NamedTypeUse(definition: page, arguments: const []);
-      final checked = testCheckedCatalog(
-        generation: _admissionGeneration,
-        types: [
-          declaredRecord(
-            page,
-            fields: {
-              for (final name in ["name", "title"])
-                name: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
-            },
-          ),
-        ],
-      );
-      skir.DataValue value(List<skir.FieldValue> fields) =>
-          skir.DataValue.createNamed(
-            actualType: named,
-            payload: skir.DataValue.createRecord(fields: fields),
-          );
-      final unfinished = value([
-        for (final name in ["name", "title"])
-          skir.FieldValue(name: name, value: skir.DataValue.unfilled),
-      ]);
-      final result = checked.inspectPortableValue(
-        skir.TypeUse.wrapNamed(named),
-        unfinished,
-      );
-      expect(result.structuralProblems, isEmpty);
-      expect(result.unfinished, [
-        for (final name in ["name", "title"])
-          skir.ValuePath(segments: [skir.PathSegment.createField(name: name)]),
-      ]);
-      expect(
-        checked.admitsPortableValue(skir.TypeUse.wrapNamed(named), unfinished),
-        isTrue,
-      );
-      final missing = checked.inspectPortableValue(
-        skir.TypeUse.wrapNamed(named),
-        value([]),
-      );
-      expect(missing.structuralProblems.map((p) => p.code), [
-        "missing_field",
-        "missing_field",
-      ]);
-      expect(missing.unfinished, isEmpty);
-      expect(
-        checked.admitsPortableValue(skir.TypeUse.wrapNamed(named), value([])),
-        isFalse,
-      );
-    },
-  );
+  test("draft inspection accepts absent fields and locates unfinished required values", () {
+    final page = typeDefinition("Page");
+    final named = skir.NamedTypeUse(definition: page, arguments: const []);
+    final checked = testCheckedCatalog(
+      generation: _admissionGeneration,
+      types: [
+        declaredRecord(
+          page,
+          fallbacks: {"title": skir.DataValue.wrapStringValue("")},
+          fields: {
+            for (final name in ["name", "title"])
+              name: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
+          },
+        ),
+      ],
+    );
+    skir.DataValue value(List<skir.FieldValue> fields) =>
+        skir.DataValue.createNamed(
+          actualType: named,
+          payload: skir.DataValue.createRecord(fields: fields),
+        );
+    final unfinished = value([
+      for (final name in ["name", "title"])
+        skir.FieldValue(name: name, value: skir.DataValue.unfilled),
+    ]);
+    final result = checked.inspectPortableValue(
+      skir.TypeUse.wrapNamed(named),
+      unfinished,
+    );
+    expect(result.structuralProblems, isEmpty);
+    expect(result.unfinished, [
+      for (final name in ["name", "title"])
+        skir.ValuePath(segments: [skir.PathSegment.createField(name: name)]),
+    ]);
+    expect(
+      checked.admitsPortableValue(skir.TypeUse.wrapNamed(named), unfinished),
+      isTrue,
+    );
+    final missing = checked.inspectPortableValue(
+      skir.TypeUse.wrapNamed(named),
+      value([]),
+    );
+    expect(missing.structuralProblems, isEmpty);
+    expect(missing.unfinished, [result.unfinished.first]);
+    expect(
+      checked.admitsPortableValue(skir.TypeUse.wrapNamed(named), value([])),
+      isTrue,
+    );
+  });
 
   test("named scalar payload keeps its checked identity", () {
     final chapter = typeDefinition("ChapterPath");

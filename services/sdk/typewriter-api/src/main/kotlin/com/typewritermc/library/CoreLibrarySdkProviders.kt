@@ -1,5 +1,6 @@
 package com.typewritermc.library
 
+import com.typewritermc.configuration.default
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
@@ -124,6 +125,13 @@ private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
     ) {
         align(PresentationAlignment.CENTER, body)
     }
+}
+
+object PageRules : Authoring {
+    val rules =
+        PageDefinition.rules {
+            priority { default(0) }
+        }
 }
 
 object PageInspectorPresentation : Authoring {

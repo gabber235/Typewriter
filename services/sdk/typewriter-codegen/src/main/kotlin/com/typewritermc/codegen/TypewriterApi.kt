@@ -110,7 +110,7 @@ internal object TypewriterApi {
     val CollectedConfiguration = ClassName(CONFIGURATION, "CollectedConfiguration")
     val ColorExpressions = ClassName(CONFIGURATION, "ColorExpressions")
     val ColorField = ClassName(CONFIGURATION, "ColorField")
-    val Configuration = ClassName(CONFIGURATION, "Configuration")
+    val FieldRules = ClassName(CONFIGURATION, "FieldRules")
     val ConfigurationCollectionScope = ClassName(CONFIGURATION, "ConfigurationCollectionScope")
     val Decimal = ClassName(CONFIGURATION, "Decimal")
     val DurationExpressions = ClassName(CONFIGURATION, "DurationExpressions")

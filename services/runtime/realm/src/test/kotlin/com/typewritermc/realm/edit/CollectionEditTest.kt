@@ -101,6 +101,19 @@ val CollectionEditTest by testSuite {
         }
     }
 
+    test("unsetting a collection removes the field and allows a later explicit empty collection") {
+        RealmFixture.of(listHolder, holdingAB).use { realm ->
+            realm.commit(EditIntent.UnsetFieldWrapper(values)).shouldBeCommitted()
+            realm.resources
+                .getValue(holder)
+                .fields
+                .isEmpty() shouldBe true
+            val empty = DataValue.named(textsType.namedUse(), DataValue.listValue(emptyList()))
+            realm.commit(EditIntent.createSetValue(at = values, value = empty)).shouldBeCommitted()
+            realm.resources.getValue(holder) shouldBe emptyHolding.getValue(holder)
+        }
+    }
+
     test("inserting an item of the wrong type is refused at that item") {
         RealmFixture.of(listHolder, emptyHolding).use { realm ->
             val flag = ListItem(id = ItemId(value = "flag"), value = DataValue.BooleanWrapper(true))

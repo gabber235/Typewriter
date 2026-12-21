@@ -9,12 +9,15 @@ import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.name
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedPresentation
 import com.typewritermc.discovery.OwnedTypeDeclaration
+import com.typewritermc.discovery.assemble
 import com.typewritermc.elements.Element
 import com.typewritermc.elements.ElementDefinition
 import com.typewritermc.expression.literal
@@ -96,6 +99,39 @@ import skirout.editor.v1.expression.ExpressionNode as WireExpressionNode
 import skirout.editor.v1.type_catalog.PathSegment as WirePathSegment
 
 val FrameworkCatalogCreationTest by testSuite {
+    test("page priority survives an unfinished book link") {
+        val concrete = TypeDefinitionId.qualified("test", "UnfinishedPage")
+        val page =
+            TypeDefinition.partial(
+                id = concrete,
+                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
+                parents = listOf(PageDefinition.id.namedTemplate()),
+            )
+        val framework = frameworkContributions()
+        val assembly =
+            framework
+                .copy(
+                    declarations = framework.declarations + OwnedTypeDeclaration(origin("page"), page),
+                ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "page defaults")))
+        val fields =
+            assembly.checked
+                .resolve(concrete.use())
+                .ready()
+                .schema.fields
+        fields.single { it.key == "book" }.fallback shouldBe null
+        val fallback = fields.single { it.key == "priority" }.fallback
+        fallback?.value shouldBe DataValue.integer(BigInteger.ZERO)
+        fallback?.owner?.definition shouldBe PageDefinition.id
+
+        val request = ValuePreparationRequest(
+            catalog = assembly.checked.generation,
+            target = PreparationTarget.RecordWrapper(TypeSelection.of(concrete)),
+            suppliedValue = null,
+        )
+        val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
+        draft.fieldMap.containsKey("priority") shouldBe false
+    }
+
     test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {
         val concreteId = TypeDefinitionId.qualified("test", "ConcreteEntry")
         val catalog =

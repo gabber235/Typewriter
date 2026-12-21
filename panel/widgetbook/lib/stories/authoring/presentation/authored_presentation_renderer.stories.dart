@@ -601,6 +601,7 @@ CheckedEditorCatalog _interactionCatalog() {
                   type: field.value,
                   overrides: const [],
                   hasConstructorDefault: false,
+                  fallback: null,
                 ),
             ],
           ),

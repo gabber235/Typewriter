@@ -130,7 +130,7 @@ private fun AuthoringRecord.inspectStructure(
     catalog: CheckedCatalog,
 ): ValueInspection {
     val root = ValueLocation.of(AUTHORING_ROOT)
-    val inspection = ValueInspection()
+    val inspection = ValueInspection(allowOmission = true)
     val walk = ValueWalk(catalog, inspection)
     when (val type = catalog.typeOf(owner, configuration)) {
         is Resolution.Invalid -> {
@@ -151,11 +151,19 @@ private fun AuthoringRecord.inspectStructure(
 fun CheckedType.complete(value: DataValue): CompletenessResult {
     val inspection = ValueInspection()
     val root = ValueLocation.of(AUTHORING_ROOT)
-    ValueWalk(resolver, inspection).walkChecked(value, this, root)
+    var effective = value
+    ValueWalk(resolver, inspection) { at, fallback ->
+        val written = effective.writeField(at.path, fallback)
+        if (written is ValueReplacement.Replaced) {
+            effective = written.value
+        } else {
+            inspection.problem(at, "invalid_default_path")
+        }
+    }.walkChecked(value, this, root)
     return when {
         inspection.problems.isNotEmpty() -> CompletenessResult.Invalid(inspection.problems)
         inspection.unfinished.isNotEmpty() -> CompletenessResult.Unfinished(inspection.unfinished)
-        else -> CompletenessResult.Complete(CompleteValue(this, value))
+        else -> CompletenessResult.Complete(CompleteValue(this, effective))
     }
 }
 
@@ -173,7 +181,6 @@ private fun AuthoringRecord.inspectPartial(
     (present - expectedKeys).forEach { key ->
         problems += Misfit(ValueProblem(location = root.field(key), code = UNDECLARED_FIELD), MisfitCause.Undeclared)
     }
-    (expectedKeys - present).forEach { key -> problems += Misfit(ValueProblem(location = root.field(key), code = "missing_field")) }
     known.forEach { (name, field) ->
         val value = field(name) ?: return@forEach
         walk.walk(value, field.type, root.field(name))
@@ -203,6 +210,9 @@ interface ValueVisitor<R> {
 
     /** What a node that failed a check stands for, so inspection can go on. A visitor that throws in [problem] never reaches it. */
     fun placeholder(at: ValueLocation): R
+
+    /** A draft can omit a required field. A complete value must supply it. */
+    fun missing(at: ValueLocation) = problem(at, "missing_field")
 
     fun unfinished(at: ValueLocation): R
 
@@ -265,6 +275,7 @@ interface ValueVisitor<R> {
 class ValueWalk<R>(
     private val catalog: CheckedCatalog,
     private val visitor: ValueVisitor<R>,
+    private val onFallback: ((ValueLocation, DataValue) -> Unit)? = null,
 ) {
     /** [value] at the declared [use]. */
     fun walk(
@@ -362,8 +373,20 @@ class ValueWalk<R>(
         val declared = opened.fields.mapTo(linkedSetOf()) { it.key }
         val present = opened.record.fields.mapView
         (present.keys - declared).forEach { name -> visitor.problem(at.field(name), UNDECLARED_FIELD, MisfitCause.Undeclared) }
-        (declared - present.keys).forEach { name -> visitor.problem(at.field(name), "missing_field") }
-        val answers = opened.fields.filter { it.key in present }.associate { it.key to visit(opened.field(it)) }
+        val answers =
+            buildMap {
+                for (field in opened.fields) {
+                    if (field.key !in present) {
+                        val fallback = field.fallback
+                        if (fallback == null) {
+                            visitor.missing(at.field(field.key))
+                            continue
+                        }
+                        onFallback?.invoke(at.field(field.key), fallback.value)
+                    }
+                    put(field.key, visit(opened.field(field)))
+                }
+            }
         return visitor.record(opened.actual, answers, at)
     }
 
@@ -513,7 +536,13 @@ private val CollectionKind.expectedCode: String
  * complete(), validateStructure and the misfits: the walk as a visitor that collects. A use of a type that is gone or
  * invalid is a misfit only misfits read; every other one is also a structural problem.
  */
-private class ValueInspection : ValueVisitor<Unit> {
+private class ValueInspection(
+    private val allowOmission: Boolean = false,
+) : ValueVisitor<Unit> {
+    override fun missing(at: ValueLocation) {
+        if (!allowOmission) super.missing(at)
+    }
+
     val misfits = mutableListOf<Misfit>()
     val unfinished = mutableListOf<ValueLocation>()
 

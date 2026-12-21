@@ -314,6 +314,7 @@ final _document = realmDocument(
                       type: type,
                       overrides: const [],
                       hasConstructorDefault: false,
+                      fallback: null,
                     ),
                 ],
               ),

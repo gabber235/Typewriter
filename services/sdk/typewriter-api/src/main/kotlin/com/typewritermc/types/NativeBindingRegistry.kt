@@ -87,6 +87,12 @@ interface NativeBindingRegistry {
         value: Any,
     ): Map<String, DataValue>
 
+    /** Returns null only when no initializer is declared. An explicit null has a portable representation. */
+    fun initialize(
+        owner: FieldOwner,
+        type: TypeUse,
+    ): DataValue?
+
     fun defaultedFields(actual: CheckedType): Set<FieldOwner>
 
     fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner>
@@ -141,11 +147,12 @@ sealed interface NativeValidationResult {
 class FactoryNativeBindingRegistry(
     private val catalog: CheckedCatalog,
     private val factories: List<NativeBindingFactory>,
+    private val initializers: Map<FieldOwner, () -> Any?> = emptyMap(),
 ) : NativeBindingRegistry {
     private val factoriesByDefinition = factories.groupBy(NativeBindingFactory::definition)
     private val bindings = mutableMapOf<TypeUse, DeferredNativeBinding>()
 
-    override fun over(catalog: CheckedCatalog): NativeBindingRegistry = FactoryNativeBindingRegistry(catalog, factories)
+    override fun over(catalog: CheckedCatalog): NativeBindingRegistry = FactoryNativeBindingRegistry(catalog, factories, initializers)
 
     override fun bind(actual: CheckedType): NativeBinding<*> {
         if (actual.catalog != catalog.generation) {
@@ -185,6 +192,17 @@ class FactoryNativeBindingRegistry(
                 field.key to binding.encode(read.getValue(field.key))
             }
         return known + type.schema.dependentFields.associate { it.owner.name to DataValue.UNFILLED }
+    }
+
+    override fun initialize(
+        owner: FieldOwner,
+        type: TypeUse,
+    ): DataValue? {
+        val create = initializers[owner] ?: return null
+        val checked = resolve(type)
+        val encoded = bind(checked).encodeGenerated(create())
+        require(checked.complete(encoded) is CompletenessResult.Complete) { "Incomplete initializer for $owner." }
+        return encoded
     }
 
     override fun defaultedFields(actual: CheckedType): Set<FieldOwner> {

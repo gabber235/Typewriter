@@ -8,6 +8,7 @@ import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.typedAt
+import com.typewritermc.authoring.unsetField
 import com.typewritermc.authoring.writeField
 import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.valueAt
@@ -49,16 +50,33 @@ internal fun update(
     value: DataValue,
     problems: MutableList<ValueProblem>,
 ) {
+    editRecord(resources, location, problems) { it.writeField(location.path, value) }
+}
+
+internal fun unset(
+    resources: MutableMap<ResourceId, AuthoringRecord>,
+    location: ValueLocation,
+    problems: MutableList<ValueProblem>,
+) {
+    editRecord(resources, location, problems) { it.unsetField(location.path) }
+}
+
+private inline fun editRecord(
+    resources: MutableMap<ResourceId, AuthoringRecord>,
+    location: ValueLocation,
+    problems: MutableList<ValueProblem>,
+    edit: (DataValue.RecordWrapper) -> ValueReplacement,
+) {
     val record = resources[location.resource]
     if (record == null) {
         problems += ValueProblem(location = location, code = "resource_missing")
         return
     }
-    val updated = record.set(location.path, value)
+    val updated = (edit(DataValue.RecordWrapper(record.payload)) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper
     if (updated == null) {
         problems += ValueProblem(location = location, code = "location_missing")
     } else {
-        resources[location.resource] = updated
+        resources[location.resource] = record.copy(fields = updated.value.fields)
     }
 }
 
@@ -153,18 +171,6 @@ private fun AuthoringRecord.declaredCollection(
     val representation = opened.shape as? ResolvedRepresentation.SequenceWrapper ?: return null
     val type = opened.position.actual.namedType() ?: return null
     return AuthoredCollection(type, representation.value)
-}
-
-private fun AuthoringRecord.set(
-    path: ValuePath,
-    value: DataValue,
-): AuthoringRecord? {
-    if (path.segments.isEmpty()) return (value as? DataValue.RecordWrapper)?.let { copy(fields = it.value.fields) }
-    val updated =
-        (DataValue.RecordWrapper(payload).writeField(path, value) as? ValueReplacement.Replaced)
-            ?.value as? DataValue.RecordWrapper
-            ?: return null
-    return copy(fields = updated.value.fields)
 }
 
 internal fun DataValue?.itemsOrNull(): List<ListItem>? =

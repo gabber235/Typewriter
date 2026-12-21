@@ -489,6 +489,7 @@ void main() {
             type: integer,
             overrides: const [],
             hasConstructorDefault: false,
+            fallback: null,
           ),
       ];
       final published = publishedType(

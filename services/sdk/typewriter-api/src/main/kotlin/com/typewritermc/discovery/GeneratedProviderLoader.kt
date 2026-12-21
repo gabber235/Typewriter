@@ -291,7 +291,7 @@ class GeneratedProviderLoader {
                             } catch (failure: InvocationTargetException) {
                                 throw IllegalStateException(
                                     "Cannot initialize ${entry.providerClass} from ${artifact.artifact.value}.",
-                                    failure.targetException,
+                                    failure.cause ?: failure,
                                 )
                             } catch (failure: ExceptionInInitializerError) {
                                 throw IllegalStateException(

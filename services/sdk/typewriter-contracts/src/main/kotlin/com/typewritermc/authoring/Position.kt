@@ -117,7 +117,7 @@ sealed class Opened(
         val segment = path.segments.getOrNull(index) ?: return null
         val located = LocatedPortableValue.Value(payload).child(segment, ValuePath.root)
         return when (segment) {
-            is PathSegment.FieldWrapper -> fieldToward(segment, located.storedValue)
+            is PathSegment.FieldWrapper -> fieldToward(segment, located)
             is PathSegment.ItemWrapper -> itemToward(segment, located, path.segments.getOrNull(index + 1))
             PathSegment.MAP_KEY, PathSegment.MAP_VALUE -> null
             else -> unknownVariant(segment)
@@ -126,11 +126,11 @@ sealed class Opened(
 
     private fun fieldToward(
         segment: PathSegment.FieldWrapper,
-        stored: DataValue,
+        located: LocatedPortableValue,
     ): Position? {
         val record = (shape as? ResolvedRepresentation.RecordWrapper)?.value ?: return null
         val field = record.fields.firstOrNull { it.key == segment.value.name } ?: return null
-        return fieldBelow(field, stored)
+        return if (this is Record) field(field) else fieldBelow(field, located.storedValue)
     }
 
     /** The item [segment] names; for a map, the key or value of its row that [part] picks. */
@@ -238,8 +238,8 @@ sealed class Opened(
     ) : Branch(position, ResolvedRepresentation.RecordWrapper(representation), record, judge) {
         val fields: List<ResolvedField> = representation.fields
 
-        /** The position of [field], unfilled when the record does not store it. */
-        fun field(field: ResolvedField): Position = fieldBelow(field, record.field(field.key) ?: DataValue.UNFILLED)
+        /** The effective position of [field]. Explicit unfinished input masks the fallback. */
+        fun field(field: ResolvedField): Position = fieldBelow(field, field.effective(record.field(field.key)))
 
         override val children get() = fields.asSequence().map(::field)
     }
@@ -427,8 +427,8 @@ fun AuthoringRecord.rootPosition(
         is ResourceType.Partial -> {
             val first = path.segments.firstOrNull() as? PathSegment.FieldWrapper ?: return null
             val name = first.value.name
-            val known = resolved.knownFields.singleOrNull { it.key == name }?.type ?: return null
-            Position(known, field(name) ?: DataValue.UNFILLED, root.field(name), depth = 1)
+            val known = resolved.knownFields.singleOrNull { it.key == name } ?: return null
+            Position(known.type, known.effective(field(name)), root.field(name), depth = 1)
         }
     }
 }
@@ -443,7 +443,7 @@ fun AuthoringRecord.fieldPositions(
 ): List<Position> {
     val type = catalog.typeOf(owner, configuration) as? Resolution.Ready ?: return emptyList()
     val root = ValueLocation.of(owner)
-    return type.value.knownFields.map { Position(it.type, field(it.key) ?: DataValue.UNFILLED, root.field(it.key), depth = 1) }
+    return type.value.knownFields.map { Position(it.type, it.effective(field(it.key)), root.field(it.key), depth = 1) }
 }
 
 /** The type a value at [path] of this record on [owner] has; null when no schema reaches it or the path stops at a map row. */
@@ -458,3 +458,6 @@ internal const val MAX_AUTHORED_VALUE_DEPTH = 512
 private const val EXPECTED_NAMED = "expected_named"
 private const val WRONG_SCALAR = "wrong_scalar"
 private const val UNREADABLE_ACTUAL_TYPE = "unreadable_actual_type"
+
+/** A missing key follows its declaration. Even unfinished input is a stored value. */
+private fun ResolvedField.effective(stored: DataValue?): DataValue = stored ?: fallback?.value ?: DataValue.UNFILLED

@@ -17,6 +17,7 @@ import io.kotest.matchers.shouldBe
 import skirout.editor.v1.catalog.DeclarationStatus
 import skirout.editor.v1.type_catalog.ArgumentLocation
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.RuleOrigin
@@ -161,6 +162,16 @@ val DerivedTypesTest by testSuite {
         (catalog.typeOf(DERIVING_BOARD, chosen) as Resolution.Invalid).diagnostics.map { it.code } shouldBe
             listOf("derived_argument_chosen")
         (catalog.authoredTypeOf(chosen) as Resolution.Invalid).diagnostics.map { it.code } shouldBe listOf("derived_argument_chosen")
+    }
+
+    test("a written field cannot claim a catalog fallback") {
+        val record = derivedRecord("gold" to TEXT)
+        val shape = (record.representation as RepresentationTemplate.RecordWrapper).value
+        val field = shape.fields.single()
+        val forged = field.copy(fallback = FieldDefault.partial(owner = field.owner))
+        val written = record.copy(representation = RepresentationTemplate.RecordWrapper(shape.copy(fields = listOf(forged))))
+
+        listOf(written).declarationProblems(DERIVING_BOARD)[DERIVED_V].orEmpty() shouldContain "declaration_field_form"
     }
 
     test("a written declaration may not take a derived key") {

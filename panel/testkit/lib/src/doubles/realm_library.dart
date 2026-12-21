@@ -444,6 +444,7 @@ CheckedEditorCatalog libraryCatalog({skir.CatalogGeneration? generation}) {
                 type: field.value,
                 overrides: const [],
                 hasConstructorDefault: false,
+                fallback: null,
               ),
           ],
         ),

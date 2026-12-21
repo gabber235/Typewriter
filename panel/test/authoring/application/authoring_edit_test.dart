@@ -20,6 +20,32 @@ final mine = skir.ListItem(
 );
 
 void main() {
+  test(
+    "unset removes only the override and protects the saved value on replay",
+    () {
+      final draft = listRecord.edit;
+      final items = draft.valueAt(itemsAt);
+      expect(
+        draft.unset(titleAt),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.read(titleAt), isA<PortablePathUnavailable>());
+      expect(draft.valueAt(itemsAt), items);
+      draft.unset(titleAt);
+      final prepared = draft.prepare();
+      expect(prepared.intents.single, skir.EditIntent.wrapUnsetField(titleAt));
+      final replay = listRecord.edit..applyPrepared(prepared);
+      expect(replay.resources, draft.resources);
+      expect(
+        draft,
+        refusedAfter(
+          (remote) => remote.set(titleAt, textValue("remote")),
+          saved: () => listRecord.edit,
+        ),
+      );
+    },
+  );
+
   test("expression edits enroll reads only after the mutation succeeds", () {
     final draft = listRecord.edit;
     final read = titleAt;

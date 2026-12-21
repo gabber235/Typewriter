@@ -99,6 +99,7 @@ skir.PublishedType declaredRecord(
   Object type, {
   Map<String, Object> fields = const {},
   Set<String> defaulted = const {},
+  Map<String, skir.DataValue> fallbacks = const {},
   Map<String, List<skir.RuleId>> rules = const {},
   Object? inheritedFrom,
   bool open = false,
@@ -126,6 +127,14 @@ skir.PublishedType declaredRecord(
               type: typeTemplateOf(type),
               overrides: const [],
               hasConstructorDefault: defaulted.contains(field),
+              fallback: switch (fallbacks[field]) {
+                final value? => skir.FieldDefault(
+                  owner: owner(field),
+                  origin: skir.DeclarationOwner.defaultInstance,
+                  value: value,
+                ),
+                null => null,
+              },
             ),
       ],
       form: cases != null

@@ -671,6 +671,7 @@ skir.TypeDefinition _readRecordDefinition(
           type: type,
           overrides: const [],
           hasConstructorDefault: false,
+          fallback: null,
         ),
     ],
     form: form,

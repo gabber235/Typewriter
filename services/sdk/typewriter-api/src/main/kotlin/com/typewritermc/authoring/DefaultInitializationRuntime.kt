@@ -1,6 +1,7 @@
 package com.typewritermc.authoring
 
 import com.typewritermc.authoring.record
+import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.actualType
 import com.typewritermc.types.bytes
@@ -451,19 +452,25 @@ class DefaultInitializationRuntime(
         val inputs = linkedMapOf<FieldOwner, CompleteValue>()
         val findings = mutableListOf<InitializationDiagnostic>()
         val blockers = mutableListOf<InitializationDiagnostic>()
+        for (field in checked.schema.fields) {
+            if (field.key in fields) continue
+            val initialized = initialize(field, context, findings) ?: continue
+            fields[field.key] = initialized
+        }
         val defaulted = bindings.defaultedFields(checked)
         val omitted =
             checked.schema.fields.filter { field ->
-                (field.key !in suppliedFields || path.field(field.key) in context.pending) &&
+                field.fallback == null && (field.key !in fields || path.field(field.key) in context.pending) &&
                     FieldOwner(definition = field.declarationOwner, name = field.key) in defaulted
             }
         checked.schema.fields.forEach { field ->
             val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
             if (field in omitted) return@forEach
+            if (field.fallback != null && field.key !in fields) return@forEach
             val fieldFindings = mutableListOf<InitializationDiagnostic>()
             val value =
                 (
-                    suppliedFields[field.key]?.let { supplied ->
+                    fields[field.key]?.let { supplied ->
                         if (context.resuming) resumeValue(field.type, supplied, context, fieldFindings, path.field(field.key)) else supplied
                     } ?: ordinaryDefault(field.type, context, fieldFindings, path.field(field.key))
                 ).also {
@@ -548,6 +555,27 @@ class DefaultInitializationRuntime(
         return RecordPreparation(fields, findings.distinct())
     }
 
+    private fun initialize(
+        field: ResolvedField,
+        context: DefaultInitializationContext,
+        findings: MutableList<InitializationDiagnostic>,
+    ): DataValue? {
+        val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
+        return runCatching { bindings.initialize(owner, field.type) }.getOrElse { failure ->
+            failure.rethrowExceptional()
+            if (failure !is Exception) throw failure
+            context.unavailable = true
+            findings +=
+                InitializationDiagnostic(
+                    field = owner,
+                    code = "field_initializer_failed",
+                    message = failure.message ?: "Field initializer failed.",
+                    relativePath = ValuePath.root.field(field.key),
+                )
+            DataValue.UNFILLED
+        }
+    }
+
     private fun preparePartial(
         request: ValuePreparationRequest,
         selection: TypeSelection,
@@ -574,10 +602,12 @@ class DefaultInitializationRuntime(
         val findings = mutableListOf<InitializationDiagnostic>()
         val fields = linkedMapOf<String, DataValue>()
         partial.knownFields.forEach { field ->
+            if (field.fallback != null && field.key !in supplied) return@forEach
             val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
             val fieldFindings = mutableListOf<InitializationDiagnostic>()
             fields[field.key] =
                 supplied[field.key]
+                    ?: initialize(field, DefaultInitializationContext(), findings)
                     ?: if (owner in defaulted) {
                         DataValue.UNFILLED
                     } else {

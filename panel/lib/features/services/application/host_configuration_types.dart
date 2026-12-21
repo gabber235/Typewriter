@@ -73,6 +73,7 @@ skir.PublishedType _draftPublished(
           type: field.type,
           overrides: const [],
           hasConstructorDefault: false,
+          fallback: null,
         ),
       ),
       form: open ? skir.RecordForm.open : skir.RecordForm.concrete,

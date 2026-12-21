@@ -152,6 +152,31 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ValueLocation location,
     skir.DataValue value,
   ) => _recordResult(_set(location, value));
+  @override
+  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location) =>
+      _recordResult(_unset(location));
+
+  PortablePathResult<skir.AuthoringRecord> _unset(skir.ValueLocation location) {
+    final record = _resources[location.resource];
+    if (record == null) {
+      return const PortablePathUnavailable("The resource is absent");
+    }
+    final current = record.readAt(location.path);
+    if (current case PortablePathValue(:final value)
+        when _containsLink(value)) {
+      return const PortablePathUnavailable(
+        "Link values must be changed through relation operations",
+      );
+    }
+    final result = record.unsetAt(location.path);
+    if (result case PortablePathValue(:final value) when value != record) {
+      _observeWrite(location);
+      _resources[location.resource] = value;
+      _intents.add(skir.EditIntent.wrapUnsetField(location));
+    }
+    return result;
+  }
+
   PortablePathResult<skir.AuthoringRecord> setPayload(
     skir.ValueLocation location,
     skir.DataValue payload,
@@ -740,6 +765,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
         create(value.id, value.record);
       case skir.EditIntent_deleteResourceWrapper(:final value):
         delete(value.id);
+      case skir.EditIntent_unsetFieldWrapper(:final value):
+        result = _unset(value);
       case skir.EditIntent_setValueWrapper(:final value):
         result = _set(value.at, value.value);
       case skir.EditIntent_insertWrapper(:final value):

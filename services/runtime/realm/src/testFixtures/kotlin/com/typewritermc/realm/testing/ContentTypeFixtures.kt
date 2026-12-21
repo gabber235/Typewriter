@@ -185,6 +185,7 @@ class TypeDefinitionBuilder internal constructor(
                 type = type.toTemplate(),
                 overrides = emptyList(),
                 hasConstructorDefault = false,
+                fallback = null,
             )
     }
 
