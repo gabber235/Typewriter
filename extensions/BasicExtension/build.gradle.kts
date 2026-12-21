@@ -1,6 +1,9 @@
 repositories { }
 dependencies {
     implementation("com.mthaler:aparser:0.4.0")
+
+    testImplementation("com.github.shynixn.mccoroutine:mccoroutine-bukkit-api:2.22.0")
+    testImplementation("com.github.shynixn.mccoroutine:mccoroutine-bukkit-core:2.22.0")
 }
 
 typewriter {

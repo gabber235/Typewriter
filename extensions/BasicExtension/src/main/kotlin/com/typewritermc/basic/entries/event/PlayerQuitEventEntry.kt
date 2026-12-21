@@ -9,8 +9,12 @@ import com.typewritermc.core.extension.annotations.EntryListener
 import com.typewritermc.core.interaction.context
 import com.typewritermc.engine.paper.entry.*
 import com.typewritermc.engine.paper.entry.entries.EventEntry
-import kotlinx.coroutines.runBlocking
+import com.typewritermc.engine.paper.logger
+import com.typewritermc.engine.paper.utils.blockServerThread
 import org.bukkit.event.player.PlayerQuitEvent
+import kotlin.time.Duration.Companion.seconds
+
+private val QUIT_TRIGGER_TIMEOUT = 2.seconds
 
 @Entry("on_player_quit", "When the player quits the server", Colors.YELLOW, "fluent:person-subtract-20-filled")
 /**
@@ -28,7 +32,13 @@ class PlayerQuitEventEntry(
 
 @EntryListener(PlayerQuitEventEntry::class)
 fun onQuit(event: PlayerQuitEvent, query: Query<PlayerQuitEventEntry>) {
-    runBlocking {
+    // Paper saves the player right after this event, so later changes to the player are lost.
+    val finished = blockServerThread(QUIT_TRIGGER_TIMEOUT) {
         query.find().flatMap { it.eventTriggers }.toList().forceTriggerFor(event.player, context())
     }
+    if (finished) return
+    logger.warning(
+        "The quit triggers of ${event.player.name} took longer than $QUIT_TRIGGER_TIMEOUT and will finish late. " +
+                "Changes they make to the player may not be saved."
+    )
 }
