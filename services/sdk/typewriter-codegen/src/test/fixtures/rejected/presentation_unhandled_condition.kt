@@ -1,6 +1,6 @@
 package fixture
 
-import skirout.editor.v1.catalog.PresentationRole
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
 
@@ -10,10 +10,8 @@ data class ConditionalView(
     val name: String,
 ) : Resource
 
-object ConditionalViewEditor : ConditionalViewPresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
-
-    override fun ConditionalViewPresentationScope.present() {
+object ConditionalViewEditor : Authoring {
+    val inspector = ConditionalViewDefinition.presentation {
         showIf(condition = { repeat }) { // error: Return type mismatch: expected 'Expr<Boolean, Handled>', actual 'Expr<Boolean, MayBeMissing>'.
             name { textInput() }
         }

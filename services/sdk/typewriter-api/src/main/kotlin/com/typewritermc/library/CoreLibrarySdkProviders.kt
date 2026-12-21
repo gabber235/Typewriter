@@ -1,6 +1,7 @@
 package com.typewritermc.library
 
 import com.typewritermc.authoring.PlacementSdkProvider
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
 import com.typewritermc.expression.color
 import com.typewritermc.expression.emptyListExpression
@@ -44,58 +45,54 @@ import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationThemeColor.FOCUS_OUTLINE
 
-object TagInspectorPresentation : TagPresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun TagPresentationScope.present() {
-        val tagOptions = libraryTagCollectionSource()
-        inspectorLayout {
-            resourceHeading(title = appearance.label, color = appearance.accent)
-            inspectorSection("name", "Name", input = name.input) {
-                name { textInput { onComplete { value.trim() } } }
-            }
-            inspectorSection("color", "Color", input = color.input) {
-                color { colorInput { includeAlpha(false) } }
-            }
-            inspectorSection("parents", "Direct Parents", input = parents.input) {
-                parents { collectionInput { items { linkInput() } } }
-            }
-            tagInheritanceSection("inheritance", "Inheritance", tagOptions, expressions.parents.map { target })
-            inspectorSection("placement", "Placement", input = placement.input) {
-                placement(using = PlacementSdkProvider)
-            }
-            remainingFields {
-                exclude(taxonomy)
+object TagInspectorPresentation : Authoring {
+    val tagView =
+        TagDefinition.presentation {
+            val tagOptions = libraryTagCollectionSource()
+            inspectorLayout {
+                resourceHeading(title = appearance.label, color = appearance.accent)
+                inspectorSection("name", "Name", input = name.input) {
+                    name { textInput { onComplete { value.trim() } } }
+                }
+                inspectorSection("color", "Color", input = color.input) {
+                    color { colorInput { includeAlpha(false) } }
+                }
+                inspectorSection("parents", "Direct Parents", input = parents.input) {
+                    parents { collectionInput { items { linkInput() } } }
+                }
+                tagInheritanceSection("inheritance", "Inheritance", tagOptions, expressions.parents.map { target })
+                inspectorSection("placement", "Placement", input = placement.input) {
+                    placement(using = PlacementSdkProvider)
+                }
+                remainingFields {
+                    exclude(taxonomy)
+                }
             }
         }
-    }
 }
 
 /** The tags section: every tag placed on a graph, with edges from the parents links among them. */
-object TaxonomyWorkspace : TaxonomyPresentation {
-    override val roles = setOf(PresentationRole.WORKSPACE)
-
-    override fun TaxonomyPresentationScope.present() {
-        tags { graph(GraphDirection.TOP_TO_BOTTOM) }
-    }
+object TaxonomyWorkspace : Authoring {
+    val taxonomyView =
+        TaxonomyDefinition.presentation(roles = setOf(PresentationRole.WORKSPACE)) {
+            tags { graph(GraphDirection.TOP_TO_BOTTOM) }
+        }
 }
 
-object TagGraphNodePresentation : TagPresentation {
-    override val roles = setOf(PresentationRole.ITEM)
+object TagGraphNodePresentation : Authoring {
+    val tagView =
+        TagDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
+            tagGraphSurface {
+                librarySubjectLayout(appearance.label) { icon(appearance.icon) }
+            }
+        }
+}
 
-    override fun TagPresentationScope.present() {
-        tagGraphSurface {
+object TagReferencePresentation : Authoring {
+    val tagView =
+        TagDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
             librarySubjectLayout(appearance.label) { icon(appearance.icon) }
         }
-    }
-}
-
-object TagReferencePresentation : TagPresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PREVIEW)
-
-    override fun TagPresentationScope.present() {
-        librarySubjectLayout(appearance.label) { icon(appearance.icon) }
-    }
 }
 
 private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
@@ -129,76 +126,74 @@ private fun TagPresentationScope.tagGraphSurface(body: Layout.() -> Unit) {
     }
 }
 
-object PageInspectorPresentation : PagePresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun PagePresentationScope.present() {
-        inspectorLayout {
-            resourceHeading(title = appearance.label, color = appearance.accent)
-            inspectorSection("book", "Book", input = book.input) {
-                book { linkInput() }
-            }
-            inspectorSection("name", "Name", input = name.input) {
-                name { textInput { onComplete { value.trim() } } }
-            }
-            inspectorSection("chapter", "Chapter", input = chapter.input) {
-                chapter { textInput { onComplete { value.trim() } } }
-            }
-            inspectorSection("priority", "Priority", input = priority.input) {
-                priority { numericInput() }
-            }
-            remainingFields {
-                exclude(elements)
+object PageInspectorPresentation : Authoring {
+    val pageView =
+        PageDefinition.presentation {
+            inspectorLayout {
+                resourceHeading(title = appearance.label, color = appearance.accent)
+                inspectorSection("book", "Book", input = book.input) {
+                    book { linkInput() }
+                }
+                inspectorSection("name", "Name", input = name.input) {
+                    name { textInput { onComplete { value.trim() } } }
+                }
+                inspectorSection("chapter", "Chapter", input = chapter.input) {
+                    chapter { textInput { onComplete { value.trim() } } }
+                }
+                inspectorSection("priority", "Priority", input = priority.input) {
+                    priority { numericInput() }
+                }
+                remainingFields {
+                    exclude(elements)
+                }
             }
         }
-    }
 }
 
-object PageReferencePresentation : PagePresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PREVIEW)
-
-    override fun PagePresentationScope.present() {
-        librarySubjectLayout(appearance.label) { icon(appearance.icon) }
-    }
+object PageReferencePresentation : Authoring {
+    val pageView =
+        PageDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
+            librarySubjectLayout(appearance.label) { icon(appearance.icon) }
+        }
 }
 
 /**
  * Parent tag chips under the Tag's name in search rows and pickers; the host draws the name, accent and icon. Each chip
  * shows another resource, a parent Tag, so it reads that Tag's own fields rather than the subject's appearance.
  */
-object TagSearchPresentation : TagPresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)
-
-    override fun TagPresentationScope.present() {
-        repeated<Ref<TagParents.Child, Tag>, Ref<TagParents.Child, Tag>>(expressions.parents.map { this }.orElse(emptyListExpression())) {
-            clippedRow(spacing = Spacing(4.0))
-            val parent = item.resource
-            showIf(parent.exists) {
-                searchChip(
-                    parent.fields.name.orIfBlank("Unnamed tag"),
-                    parent.fields.color
-                        .orElse(literal(Color(0xff9e9e9eu)))
-                        .asPresentationColor(),
-                )
+object TagSearchPresentation : Authoring {
+    val tagView =
+        TagDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)) {
+            repeated<Ref<TagParents.Child, Tag>, Ref<TagParents.Child, Tag>>(
+                expressions.parents.map { this }.orElse(emptyListExpression()),
+            ) {
+                clippedRow(spacing = Spacing(4.0))
+                val parent = item.resource
+                showIf(parent.exists) {
+                    searchChip(
+                        parent.fields.name.orIfBlank("Unnamed tag"),
+                        parent.fields.color
+                            .orElse(literal(Color(0xff9e9e9eu)))
+                            .asPresentationColor(),
+                    )
+                }
             }
         }
-    }
 }
 
 /** Where a Page sits, under its name in search rows and pickers; the host draws the name, accent and icon. */
-object PageSearchPresentation : PagePresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)
-
-    override fun PagePresentationScope.present() {
-        val page = subject.resource<Page>()
-        val origin = context.read(EditorContext.activeResource)
-        val accent = appearance.accent.asPresentationColor()
-        pageLocation(
-            page = page,
-            active = origin,
-            includePage = literal(false),
-            part = { searchChip(it, accent) },
-            separator = { icon(literal("material-symbols:chevron-right-rounded")) },
-        )
-    }
+object PageSearchPresentation : Authoring {
+    val pageView =
+        PageDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)) {
+            val page = subject.resource<Page>()
+            val origin = context.read(EditorContext.activeResource)
+            val accent = appearance.accent.asPresentationColor()
+            pageLocation(
+                page = page,
+                active = origin,
+                includePage = literal(false),
+                part = { searchChip(it, accent) },
+                separator = { icon(literal("material-symbols:chevron-right-rounded")) },
+            )
+        }
 }

@@ -103,6 +103,21 @@ val GeneratedProviderLoaderTest by testSuite {
         }
     }
 
+    test("a constructor failure identifies its indexed provider") {
+        val root = Files.createTempDirectory("generated-provider-failure")
+        val artifact = providerArtifact(root.resolve("failed.jar"), "main", providerClass = BrokenProvider::class)
+        val failure =
+            shouldThrow<IllegalStateException> {
+                GeneratedProviderLoader().load(
+                    artifacts = listOf(GeneratedProviderArtifact(ArtifactId("test:broken"), artifact)),
+                    facts = DeploymentFacts(),
+                    domain = DiscoveryDomains.Execution,
+                )
+            }
+        failure.message shouldBe "Cannot initialize com.typewritermc.discovery.BrokenProvider from test:broken."
+        failure.cause?.message shouldBe "broken declaration"
+    }
+
     test("identical shadow copies retain one physical provider owner") {
         val root = Files.createTempDirectory("generated-provider-identical")
         val first = providerArtifact(root.resolve("first.jar"), "main")
@@ -276,5 +291,11 @@ val GeneratedProviderLoaderTest by testSuite {
                     excludedConstructions shouldBe 0
                 }
         }
+    }
+}
+
+class BrokenProvider : GeneratedRuntimeRegistrarProvider by ShadowRegistrar() {
+    init {
+        error("broken declaration")
     }
 }

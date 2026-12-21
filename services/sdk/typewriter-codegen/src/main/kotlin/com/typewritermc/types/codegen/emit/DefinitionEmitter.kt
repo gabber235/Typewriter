@@ -20,6 +20,7 @@ import com.typewritermc.types.Icon
 import com.typewritermc.types.TypeDisplay
 import com.typewritermc.types.codegen.SdkDeclaration
 import com.typewritermc.types.codegen.SdkEmitter
+import com.typewritermc.types.codegen.parameterizedOrSelf
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -41,8 +42,20 @@ internal object DefinitionEmitter : SdkEmitter {
         addType(
             TypeSpec
                 .objectBuilder(names.definition)
-                .addSuperinterface(Api.GeneratedTypeProvider)
-                .addProperty(
+                .apply {
+                    val vars = declaration.typeVariables.map { com.squareup.kotlinpoet.NOTHING }
+                    val rules = names.configurationScope.parameterizedOrSelf(vars)
+                    val view = names.presentationScope.parameterizedOrSelf(vars)
+                    val stars = declaration.typeVariables.map { STAR }
+                    superclass(
+                        Api.AuthoringType.parameterizedBy(
+                            names.configurationScope.parameterizedOrSelf(stars),
+                            names.presentationScope.parameterizedOrSelf(stars),
+                        ),
+                    )
+                    addSuperclassConstructorParameter("{ %T(it) }", rules)
+                    addSuperclassConstructorParameter("{ %T(it) }", view)
+                }.addProperty(
                     PropertySpec
                         .builder("id", TypeDefinitionId::class)
                         .initializer(declaration.definition.id.declarationCode())

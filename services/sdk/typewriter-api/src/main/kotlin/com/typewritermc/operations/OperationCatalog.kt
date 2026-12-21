@@ -247,7 +247,7 @@ private fun OperationInput.bind(
                 collected.form?.let { reference ->
                     val matches =
                         presentations.filter {
-                            it.reference === reference &&
+                            it.accepts(reference) &&
                                 (it.descriptor.target as? PresentationTarget.NamedWrapper)?.matches(checked) == true
                         }
                     require(matches.size == 1) { "Operation input form must resolve uniquely for $use." }

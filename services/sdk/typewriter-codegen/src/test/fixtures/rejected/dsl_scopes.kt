@@ -1,5 +1,6 @@
 package fixture
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.operations.PreparedOperation
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
@@ -11,8 +12,8 @@ data class Counter(
     val end: Int = 0,
 ) : Resource
 
-object CounterInspector : CounterPresentation {
-    override fun CounterPresentationScope.present() {
+object CounterInspector : Authoring {
+    val inspector = CounterDefinition.presentation {
         count {
             numericInput {
                 label("Count") // error: cannot be called in this context with an implicit receiver.
@@ -21,8 +22,8 @@ object CounterInspector : CounterPresentation {
     }
 }
 
-object CounterRules : CounterConfiguration {
-    override fun CounterConfigurationScope.configure() {
+object CounterRules : Authoring {
+    val counterRules = CounterDefinition.rules {
         start {
             end { } // error: cannot be called in this context with an implicit receiver.
         }

@@ -1,9 +1,9 @@
 package fixture
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.label
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
-import skirout.editor.v1.catalog.PresentationRole
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
 
@@ -13,10 +13,8 @@ data class FallbackView(
     val name: String,
 ) : Resource
 
-object FallbackViewEditor : FallbackViewPresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
-
-    override fun FallbackViewPresentationScope.present() {
+object FallbackViewEditor : Authoring {
+    val inspector = FallbackViewDefinition.presentation {
         showIf(condition = { repeat.orElse(literal(false)) }) {
             text(expressions.name.orElse(literal("Unnamed")))
         }

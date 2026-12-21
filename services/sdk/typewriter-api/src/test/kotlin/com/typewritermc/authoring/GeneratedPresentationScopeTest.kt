@@ -64,7 +64,7 @@ val GeneratedPresentationScopeTest by testSuite {
             DefaultPresentationRuntime()
                 .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.WORKSPACE)) { build ->
                     with(ConditionalPlacementPresentation) {
-                        TimelineSegmentPlacementPresentationScopeImpl(build).present()
+                        TimelineSegmentPlacementPresentationScope(build).present()
                     }
                 }.layout
         val condition = (root.singleFixed().element as PresentationElement.ConditionalWrapper).value.condition

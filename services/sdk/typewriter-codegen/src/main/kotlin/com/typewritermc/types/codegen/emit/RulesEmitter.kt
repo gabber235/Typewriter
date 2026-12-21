@@ -37,37 +37,15 @@ import skirout.editor.v1.type_catalog.TypeTemplate
 import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
 
-/** `XConfiguration`, its scope and the scope implementation that collects rules for each field. */
-internal object ConfigurationEmitter : SdkEmitter {
+/** The concrete receiver for rules on this type and its fields. */
+internal object RulesEmitter : SdkEmitter {
     override fun FileSpec.Builder.emit(declaration: SdkDeclaration) {
         val names = declaration.names
         val variables = declaration.typeVariables
-        val scope = names.configurationScope.parameterizedOrSelf(variables)
         val root = declaration.rootConfiguration()
         addType(
             TypeSpec
-                .interfaceBuilder(names.configuration)
-                .addAnnotation(generatedContract(GeneratedContract.Kind.Configuration, declaration))
-                .addTypeVariables(variables)
-                .addFunction(
-                    FunSpec
-                        .builder("configure")
-                        .addModifiers(KModifier.ABSTRACT)
-                        .receiver(scope)
-                        .build(),
-                ).build(),
-        )
-        addType(
-            TypeSpec
-                .interfaceBuilder(names.configurationScope)
-                .addTypeVariables(variables)
-                .addSuperinterface(root.scope)
-                .addFunctions(declaration.fields.map { field -> field.configureFunction(KModifier.ABSTRACT) })
-                .build(),
-        )
-        addType(
-            TypeSpec
-                .classBuilder(names.configurationScopeImpl)
+                .classBuilder(names.configurationScope)
                 .addTypeVariables(variables)
                 .primaryConstructor(FunSpec.constructorBuilder().addParameter("collection", Api.ConfigurationCollectionScope).build())
                 .addProperty(
@@ -82,12 +60,11 @@ internal object ConfigurationEmitter : SdkEmitter {
                 // The delegated supertype comes first: a `where` clause directly after a delegation expression parses as
                 // an infix call.
                 .addSuperinterface(root.scope, context(declaration.references) { root.delegate() })
-                .addSuperinterface(scope)
                 .addFunctions(
                     declaration.fields.map { field ->
                         val pattern = RelativeFieldPattern(segments = listOf(FieldPatternSegment.field(field.name)))
                         field
-                            .configureFunction(KModifier.OVERRIDE)
+                            .configureFunction()
                             .toBuilder()
                             .addStatement(
                                 "%L.configure()",
@@ -98,10 +75,9 @@ internal object ConfigurationEmitter : SdkEmitter {
         )
     }
 
-    private fun SdkField.configureFunction(modifier: KModifier): FunSpec =
+    private fun SdkField.configureFunction(): FunSpec =
         FunSpec
             .builder(property)
-            .addModifiers(modifier)
             .addParameter("configure", Api.Configuration.parameterizedBy(shape.configurationScope))
             .build()
 }

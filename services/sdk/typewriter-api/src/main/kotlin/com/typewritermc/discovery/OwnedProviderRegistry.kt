@@ -31,8 +31,10 @@ data class OwnedPresentation(
     val origin: ProviderOrigin,
     val descriptor: PresentationDescriptor,
     val provider: PresentationProvider,
-    val reference: com.typewritermc.presentation.PresentationReference? = null,
-)
+    val references: List<com.typewritermc.presentation.PresentationReference> = emptyList(),
+) {
+    fun accepts(reference: com.typewritermc.presentation.PresentationReference): Boolean = references.any { it === reference }
+}
 
 /** A resource display declared by [origin]; catalog assembly checks and compiles its formulas. */
 data class OwnedResourceDisplay(

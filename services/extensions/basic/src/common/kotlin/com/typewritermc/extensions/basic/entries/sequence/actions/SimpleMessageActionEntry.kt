@@ -1,6 +1,7 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
@@ -45,12 +46,13 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
     complete()
 }
 
-object SimpleMessageActionEntryInspector : SimpleMessageActionEntryPresentation {
-    override fun SimpleMessageActionEntryPresentationScope.present() {
-        resourceHeading(
-            title = expressions.name.orElse(literal("Unnamed action")),
-            color = literal(SimpleMessageActionEntryDefinition.display.color),
-        )
-        remainingFields()
-    }
+object SimpleMessageActionEntryInspector : Authoring {
+    val simpleMessageActionEntryView =
+        SimpleMessageActionEntryDefinition.presentation {
+            resourceHeading(
+                title = expressions.name.orElse(literal("Unnamed action")),
+                color = literal(SimpleMessageActionEntryDefinition.display.color),
+            )
+            remainingFields()
+        }
 }

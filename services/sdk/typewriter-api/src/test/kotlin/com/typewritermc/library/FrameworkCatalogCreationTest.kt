@@ -15,7 +15,6 @@ import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedPresentation
 import com.typewritermc.discovery.OwnedTypeDeclaration
-import com.typewritermc.discovery.assemble
 import com.typewritermc.elements.Element
 import com.typewritermc.elements.ElementDefinition
 import com.typewritermc.expression.literal
@@ -112,7 +111,7 @@ val FrameworkCatalogCreationTest by testSuite {
         val checked = catalog.resolve(concreteId.use()).ready()
         val inherited =
             com.typewritermc.elements
-                .ElementGraphNodePresentation_ElementPresentationProvider(DefaultPresentationRuntime())
+                .ElementGraphNodePresentation_elementView_Provider(DefaultPresentationRuntime())
                 .descriptor(origin("element_graph"))
         val concrete =
             inherited.copy(
@@ -159,7 +158,7 @@ val FrameworkCatalogCreationTest by testSuite {
     test("every iconify search source shows its results with one presentation") {
         val layout =
             framework.build(
-                "CoreIconSdkProvider_IconIconifyPresentationProvider",
+                "CoreIconSdkProvider_iconIconifyView_Provider",
                 IconIconifyDefinition.use,
                 PresentationRole.INSPECTOR,
             )
@@ -176,29 +175,29 @@ val FrameworkCatalogCreationTest by testSuite {
     }
 
     test("the book inspector shows title, icon, color, direct tags and effective tags in order") {
-        val layout = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
+        val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
 
         layout.sections() shouldContainInOrder
             listOf("Title" to "title", "Icon" to "icon", "Color" to "color", "Direct Tags" to "tags", "Effective Tags" to null)
     }
 
     test("the tag inspector shows name, color, direct parents, inheritance and placement in order") {
-        val layout = framework.build("TagInspectorPresentation_TagPresentationProvider", TagDefinition.use)
+        val layout = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         layout.sections() shouldContainInOrder
             listOf("Name" to "name", "Color" to "color", "Direct Parents" to "parents", "Inheritance" to null, "Placement" to "placement")
     }
 
     test("the page inspector shows book, name, chapter and priority in order") {
-        val layout = framework.build("PageInspectorPresentation_PagePresentationProvider", PageDefinition.use)
+        val layout = framework.build("PageInspectorPresentation_pageView_Provider", PageDefinition.use)
 
         layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter", "Priority" to "priority")
     }
 
     test("the book icon field offers the iconify and svg icon editors") {
-        val iconify = framework.presentation("CoreIconSdkProvider_IconIconifyPresentationProvider").descriptor
-        val svg = framework.presentation("CoreIconSdkProvider_IconSvgPresentationProvider").descriptor
-        val layout = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
+        val iconify = framework.presentation("CoreIconSdkProvider_iconIconifyView_Provider").descriptor
+        val svg = framework.presentation("CoreIconSdkProvider_iconSvgView_Provider").descriptor
+        val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
         val options =
             layout
                 .elementsOf<PresentationElement.PolymorphicInputWrapper>()
@@ -211,8 +210,8 @@ val FrameworkCatalogCreationTest by testSuite {
     }
 
     test("effective tags of a book and the inheritance of a tag draw the tag parents graph") {
-        val book = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
-        val tag = framework.build("TagInspectorPresentation_TagPresentationProvider", TagDefinition.use)
+        val book = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
+        val tag = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         for (layout in listOf(book, tag)) {
             val graph = layout.elementsOf<PresentationElement.CollectionGraphWrapper>().single().value
@@ -225,13 +224,13 @@ val FrameworkCatalogCreationTest by testSuite {
         val previews =
             listOf(
                 framework.build(
-                    "BookReferencePresentation_BookPresentationProvider",
+                    "BookReferencePresentation_bookView_Provider",
                     BookDefinition.use,
                     PresentationRole.REFERENCE_PREVIEW,
                 ),
-                framework.build("TagReferencePresentation_TagPresentationProvider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
+                framework.build("TagReferencePresentation_tagView_Provider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
                 framework.build(
-                    "PageReferencePresentation_PagePresentationProvider",
+                    "PageReferencePresentation_pageView_Provider",
                     PageDefinition.use,
                     PresentationRole.REFERENCE_PREVIEW,
                 ),
@@ -253,7 +252,7 @@ val FrameworkCatalogCreationTest by testSuite {
     test("the placement inspector labels its fields X, Y, W and H") {
         val layout =
             framework.build(
-                "PlacementSdkProvider_GraphPlacementPresentationProvider",
+                "PlacementSdkProvider_graphPlacementView_Provider",
                 GraphPlacementDefinition.use,
             )
         val prefixes =

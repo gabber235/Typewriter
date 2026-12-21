@@ -429,7 +429,7 @@ internal fun FieldShape.configurationScopeCreation(
     if (this is FieldShape.Function) {
         stored.configurationScopeCreation(collection, pattern)
     } else if (this is FieldShape.Record) {
-        val implementation = names.configurationScopeImpl.parameterizedOrSelf(arguments.map(FieldShape::native))
+        val implementation = names.configurationScope.parameterizedOrSelf(arguments.map(FieldShape::native))
         if (pattern.segments.isEmpty()) {
             CodeBlock.of("%T(%N)", implementation, collection)
         } else {
@@ -475,7 +475,7 @@ private fun FieldShape.nestedPresentationDescriptor(): CodeBlock =
             Api.NestedPresentationScope,
             names.presentationScope,
             KClass::class.asClassName().parameterizedBy(presentationScope),
-            names.presentationScopeImpl.parameterizedOrSelf(arguments.map(FieldShape::native)),
+            names.presentationScope.parameterizedOrSelf(arguments.map(FieldShape::native)),
         )
     } else {
         CodeBlock.of(

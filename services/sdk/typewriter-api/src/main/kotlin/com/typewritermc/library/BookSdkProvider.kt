@@ -1,5 +1,6 @@
 package com.typewritermc.library
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.accent
@@ -49,149 +50,144 @@ import skirout.editor.v1.presentation.CrossAxisAlignment
 import skirout.editor.v1.presentation.MainAxisAlignment
 import skirout.editor.v1.presentation.PresentationAlignment
 
-object BookConfigurationProvider : BookConfiguration {
-    override fun BookConfigurationScope.configure() {
-        title {
-            nonBlank()
-            singleLine()
+object BookConfigurationProvider : Authoring {
+    val bookRules =
+        BookDefinition.rules {
+            title {
+                nonBlank()
+                singleLine()
+            }
+            color { opaque() }
         }
-        color { opaque() }
-    }
 }
 
-object BookInspectorPresentation : BookPresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun BookPresentationScope.present() {
-        val tagOptions = libraryTagCollectionSource()
-        inspectorLayout {
-            resourceHeading(title = appearance.label, color = appearance.accent)
-            inspectorSection("title", "Title", input = title.input) {
-                title { textInput { onComplete { value.trim() } } }
+object BookInspectorPresentation : Authoring {
+    val bookView =
+        BookDefinition.presentation {
+            val tagOptions = libraryTagCollectionSource()
+            inspectorLayout {
+                resourceHeading(title = appearance.label, color = appearance.accent)
+                inspectorSection("title", "Title", input = title.input) {
+                    title { textInput { onComplete { value.trim() } } }
+                }
+                inspectorSection("icon", "Icon", input = icon.input) {
+                    icon {
+                        polymorphicInput {
+                            form(
+                                AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider.iconIconifyView),
+                                literal("Iconify"),
+                            )
+                            form(
+                                AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
+                                literal("SVG"),
+                            )
+                        }
+                    }
+                }
+                inspectorSection("color", "Color", input = color.input) {
+                    color { colorInput { includeAlpha(false) } }
+                }
+                inspectorSection("tags", "Direct Tags", input = tags.input) {
+                    tags { collectionInput { items { linkInput(source = tagOptions) } } }
+                }
+                tagInheritanceSection("effective-tags", "Effective Tags", tagOptions, expressions.tags.map { target })
+                remainingFields {
+                    exclude(library)
+                    exclude(pages)
+                }
             }
-            inspectorSection("icon", "Icon", input = icon.input) {
-                icon {
-                    polymorphicInput {
-                        form(
-                            AppliedPresentation(IconIconifyDefinition.use, CoreIconSdkProvider),
-                            literal("Iconify"),
-                        )
-                        form(
-                            AppliedPresentation(IconSvgDefinition.use, CoreIconSdkProvider),
-                            literal("SVG"),
+        }
+}
+
+/** The Library: every Book as a card. */
+object LibraryWorkspace : Authoring {
+    val libraryView =
+        LibraryDefinition.presentation(roles = setOf(PresentationRole.WORKSPACE)) {
+            books {
+                grid(itemExtent = 240.0, aspectRatio = 0.72, spacing = Spacing(16.0))
+            }
+        }
+}
+
+/** The chapter tree of a Book beside the Book and each of its pages. */
+object BookOutline : Authoring {
+    val bookView =
+        BookDefinition.presentation(roles = setOf(PresentationRole.NAVIGATOR)) {
+            pages {
+                order { resource.fields.name.orElse(literal("")) }
+                tree(path = PageFields.chapter) {
+                    group {
+                        text(group.name.orElse(literal("")))
+                        button(
+                            label = literal("New page"),
+                            action = createResource(type = PageDefinition.id, owner = BookFields.pages) { PageFields.chapter(group.path) },
                         )
                     }
                 }
             }
-            inspectorSection("color", "Color", input = color.input) {
-                color { colorInput { includeAlpha(false) } }
-            }
-            inspectorSection("tags", "Direct Tags", input = tags.input) {
-                tags { collectionInput { items { linkInput(source = tagOptions) } } }
-            }
-            tagInheritanceSection("effective-tags", "Effective Tags", tagOptions, expressions.tags.map { target })
-            remainingFields {
-                exclude(library)
-                exclude(pages)
-            }
         }
-    }
 }
 
-/** The Library: every Book as a card. */
-object LibraryWorkspace : LibraryPresentation {
-    override val roles = setOf(PresentationRole.WORKSPACE)
-
-    override fun LibraryPresentationScope.present() {
-        books {
-            grid(itemExtent = 240.0, aspectRatio = 0.72, spacing = Spacing(16.0))
+object BookReferencePresentation : Authoring {
+    val bookView =
+        BookDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PREVIEW)) {
+            librarySubjectLayout(appearance.label) { icon(appearance.icon) }
         }
-    }
-}
-
-/** The chapter tree of a Book beside the Book and each of its pages. */
-object BookOutline : BookPresentation {
-    override val roles = setOf(PresentationRole.NAVIGATOR)
-
-    override fun BookPresentationScope.present() {
-        pages {
-            order { resource.fields.name.orElse(literal("")) }
-            tree(path = PageFields.chapter) {
-                group {
-                    text(group.name.orElse(literal("")))
-                    button(
-                        label = literal("New page"),
-                        action = createResource(type = PageDefinition.id, owner = BookFields.pages) { PageFields.chapter(group.path) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-object BookReferencePresentation : BookPresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PREVIEW)
-
-    override fun BookPresentationScope.present() {
-        librarySubjectLayout(appearance.label) { icon(appearance.icon) }
-    }
 }
 
 /**
  * Tag chips under the Book's name in search rows and pickers; the host draws the name, accent and icon. Each chip shows
  * a tagged Tag, another resource, so it reads that Tag's own fields rather than the subject's appearance.
  */
-object BookSearchPresentation : BookPresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)
-
-    override fun BookPresentationScope.present() {
-        val accent = appearance.accent.asPresentationColor()
-        repeated<Ref<BookTags.Book, Tag>, Ref<BookTags.Book, Tag>>(bookTags()) {
-            clippedRow(spacing = Spacing(4.0))
-            val tag = item.resource
-            showIf(tag.exists, whenFalse = { searchChip(literal("Unavailable tag"), accent) }) {
-                searchChip(
-                    tag.fields.name.orIfBlank("Unnamed tag"),
-                    tag.fields.color
-                        .orElse(literal(UNTAGGED))
-                        .asPresentationColor(),
-                )
+object BookSearchPresentation : Authoring {
+    val bookView =
+        BookDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)) {
+            val accent = appearance.accent.asPresentationColor()
+            repeated<Ref<BookTags.Book, Tag>, Ref<BookTags.Book, Tag>>(bookTags()) {
+                clippedRow(spacing = Spacing(4.0))
+                val tag = item.resource
+                showIf(tag.exists, whenFalse = { searchChip(literal("Unavailable tag"), accent) }) {
+                    searchChip(
+                        tag.fields.name.orIfBlank("Unnamed tag"),
+                        tag.fields.color
+                            .orElse(literal(UNTAGGED))
+                            .asPresentationColor(),
+                    )
+                }
             }
         }
-    }
 }
 
 /** The Book as a standing volume in grids, graphs and trees. Search rows keep the uniform host chrome. */
-object BookItemPresentation : BookPresentation {
-    override val roles = setOf(PresentationRole.ITEM)
-
-    override fun BookPresentationScope.present() {
-        val accent = appearance.accent.asPresentationColor()
-        val tags = bookTags()
-        // The grid gives every item its whole cell; the volume keeps its size in the middle of it.
-        align(PresentationAlignment.CENTER) {
-            focusRing(accent) {
-                hoverLift {
-                    stackedCard(accent = accent, width = 175.0, height = 230.0) {
-                        column(main = MainAxisAlignment.SPACE_BETWEEN, cross = CrossAxisAlignment.STRETCH) {
-                            fixed { align(PresentationAlignment.CENTER_START) { icon(appearance.icon, IconOptions(size = 28.0)) } }
-                            flexible {
-                                text(
-                                    appearance.label,
-                                    style =
-                                        TextStyle(
-                                            sizing = TextSizing.Fit(minimum = literal(12.0), maximum = literal(16.0)),
-                                            weight = FontWeight(700),
-                                        ),
-                                )
+object BookItemPresentation : Authoring {
+    val bookView =
+        BookDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
+            val accent = appearance.accent.asPresentationColor()
+            val tags = bookTags()
+            // The grid gives every item its whole cell; the volume keeps its size in the middle of it.
+            align(PresentationAlignment.CENTER) {
+                focusRing(accent) {
+                    hoverLift {
+                        stackedCard(accent = accent, width = 175.0, height = 230.0) {
+                            column(main = MainAxisAlignment.SPACE_BETWEEN, cross = CrossAxisAlignment.STRETCH) {
+                                fixed { align(PresentationAlignment.CENTER_START) { icon(appearance.icon, IconOptions(size = 28.0)) } }
+                                flexible {
+                                    text(
+                                        appearance.label,
+                                        style =
+                                            TextStyle(
+                                                sizing = TextSizing.Fit(minimum = literal(12.0), maximum = literal(16.0)),
+                                                weight = FontWeight(700),
+                                            ),
+                                    )
+                                }
+                                fixed { bookTagBars(tags, accent = accent, limit = 4) }
                             }
-                            fixed { bookTagBars(tags, accent = accent, limit = 4) }
                         }
                     }
                 }
             }
         }
-    }
 }
 
 private val UNTAGGED = Color(0xff9e9e9eu)

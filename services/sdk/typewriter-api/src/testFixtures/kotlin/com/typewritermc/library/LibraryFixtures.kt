@@ -143,7 +143,7 @@ internal fun CatalogAssembly.buildBook(content: BookPresentationScope.() -> Unit
             PresentationRole.WORKSPACE,
             ownershipEndpoints = ownership,
         )
-    DefaultPresentationRuntime().build(binding) { scope -> BookPresentationScopeImpl(scope).content() }
+    DefaultPresentationRuntime().build(binding) { scope -> BookPresentationScope(scope).content() }
 }
 
 internal fun CatalogAssembly.material(
@@ -559,7 +559,7 @@ internal fun frameworkContributions(
         setOf(
             GeneratedProviderKind.Type,
             GeneratedProviderKind.Presentation,
-            GeneratedProviderKind.Configuration,
+            GeneratedProviderKind.Rules,
             GeneratedProviderKind.NativeBinding,
             GeneratedProviderKind.Relation,
             GeneratedProviderKind.EndpointBindings,
@@ -588,8 +588,8 @@ internal fun frameworkContributions(
         declarations = declarations,
         presentations = presentations,
         configurations =
-            providers.filterKeys { it.kind == GeneratedProviderKind.Configuration }.map { (entry, value) ->
-                val provider = value as com.typewritermc.discovery.GeneratedConfigurationProvider
+            providers.filterKeys { it.kind == GeneratedProviderKind.Rules }.map { (entry, value) ->
+                val provider = value as com.typewritermc.discovery.GeneratedRulesProvider
                 com.typewritermc.discovery.OwnedConfiguration(
                     origin(entry.providerClass.substringAfterLast('.').replace('$', '_')),
                     provider.target,

@@ -15,6 +15,7 @@ import com.typewritermc.types.requireValid
 import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import java.lang.reflect.InvocationTargetException
 import java.net.URL
 import java.net.URLClassLoader
 import java.nio.file.Files
@@ -284,7 +285,21 @@ class GeneratedProviderLoader {
                         val providerClass = Class.forName(entry.providerClass, false, classLoader)
                         requirePhysicalOwner(providerClass, artifact)
                         requireProviderType(providerClass, entry.kind)
-                        LoadedProvider(entry, origin(artifact, entry), owners.resolve(providerClass))
+                        val instance =
+                            try {
+                                owners.resolve(providerClass)
+                            } catch (failure: InvocationTargetException) {
+                                throw IllegalStateException(
+                                    "Cannot initialize ${entry.providerClass} from ${artifact.artifact.value}.",
+                                    failure.targetException,
+                                )
+                            } catch (failure: ExceptionInInitializerError) {
+                                throw IllegalStateException(
+                                    "Cannot initialize ${entry.providerClass} from ${artifact.artifact.value}.",
+                                    failure,
+                                )
+                            }
+                        LoadedProvider(entry, origin(artifact, entry), instance)
                     }.sortedWith(compareBy({ it.origin.artifact.value }, { it.entry.sourcePart }, { it.entry.providerClass }))
             GeneratedProviderDeployment(
                 with(owners) { assemble(loaded, domain) },
@@ -344,7 +359,7 @@ class GeneratedProviderLoader {
                 GeneratedProviderKind.NativeBinding -> NativeBindingFactory::class.java
                 GeneratedProviderKind.Relation -> GeneratedRelationProvider::class.java
                 GeneratedProviderKind.EndpointBindings -> GeneratedEndpointBindingsProvider::class.java
-                GeneratedProviderKind.Configuration -> GeneratedConfigurationProvider::class.java
+                GeneratedProviderKind.Rules -> GeneratedRulesProvider::class.java
                 GeneratedProviderKind.Presentation -> GeneratedPresentationProvider::class.java
                 GeneratedProviderKind.Check -> GeneratedCheckProvider::class.java
                 GeneratedProviderKind.Capability -> GeneratedCapabilityProvider::class.java
@@ -577,14 +592,14 @@ class GeneratedProviderLoader {
                         loadedProvider.require<GeneratedEndpointBindingsProvider>().bindings.onEach { it.requireValid() }
                 }
 
-                GeneratedProviderKind.Configuration -> {
-                    val provider = loadedProvider.require<GeneratedConfigurationProvider>()
+                GeneratedProviderKind.Rules -> {
+                    val provider = loadedProvider.require<GeneratedRulesProvider>()
                     configurations += OwnedConfiguration(origin, provider.target, provider)
                 }
 
                 GeneratedProviderKind.Presentation -> {
                     val provider = loadedProvider.require<GeneratedPresentationProvider>()
-                    presentations += OwnedPresentation(origin, provider.descriptor(origin).requireValid(), provider, provider.reference)
+                    presentations += OwnedPresentation(origin, provider.descriptor(origin).requireValid(), provider, provider.references)
                 }
 
                 GeneratedProviderKind.Check -> {

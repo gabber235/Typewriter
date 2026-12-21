@@ -13,6 +13,7 @@ import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.configuration.name
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
@@ -111,22 +112,7 @@ data class Example(
     val rows: List<ExampleRow> = emptyList(),
     val labels: Map<String, ExampleRow> = emptyMap(),
     val children: List<Ref<ExampleChildren.Parent, Example>> = emptyList(),
-) : Resource {
-    companion object : ExampleConfiguration {
-        override fun ExampleConfigurationScope.configure() {
-            title { nonBlank() }
-            details { whenPresent { title { nonBlank() } } }
-            rows {
-                items { title { rule { value eq value }.error("self equal") } }
-                uniqueBy { title }
-            }
-            labels {
-                keys { nonBlank() }
-                values { title { nonBlank() } }
-            }
-        }
-    }
-}
+) : Resource
 
 private fun failingDefault(): String = error("fixture default failure")
 
@@ -229,10 +215,21 @@ fun exampleCollectionProjection(): CollectionProjection<Example, ExampleRow, Exa
 @TypewriterTypeImports(ResourceId::class, Resource::class)
 private object FixtureTypeImports
 
-object ExampleInspector : ExamplePresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
+object ExampleAuthoring : Authoring, com.typewritermc.presentation.PresentationReference {
+    val validation = ExampleDefinition.rules {
+        title { nonBlank() }
+        details { whenPresent { title { nonBlank() } } }
+        rows {
+            items { title { rule { value eq value }.error("self equal") } }
+            uniqueBy { title }
+        }
+        labels {
+            keys { nonBlank() }
+            values { title { nonBlank() } }
+        }
+    }
 
-    override fun ExamplePresentationScope.present() {
+    val inspector = ExampleDefinition.presentation(shared = this) {
         val examples =
             exampleCollectionProjection().projectedCollectionSource {
                 relation("identity", resource)
@@ -316,6 +313,17 @@ fun main(args: Array<String>) {
     }
     val runtime = DefaultPresentationRuntime()
     val artifact = Path.of(args.single())
+    GeneratedProviderLoader().load(
+        artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:generated-provider"), artifact)),
+        facts = DeploymentFacts(),
+        domain = DiscoveryDomains.Realm,
+        acceptedKinds = setOf(GeneratedProviderKind.Rules),
+        parentClassLoader = FixtureParent(requireNotNull(Example::class.java.classLoader)),
+    ).use { deployment ->
+        val contributions = deployment.providers.contributions
+        check(contributions.configurations.single().target == ExampleDefinition.id)
+        check(contributions.presentations.isEmpty())
+    }
     GeneratedProviderLoader()
         .load(
             artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:generated-provider"), artifact)),
@@ -327,7 +335,7 @@ fun main(args: Array<String>) {
                     GeneratedProviderKind.NativeBinding,
                     GeneratedProviderKind.Relation,
                     GeneratedProviderKind.EndpointBindings,
-                    GeneratedProviderKind.Configuration,
+                    GeneratedProviderKind.Rules,
                     GeneratedProviderKind.Presentation,
                     GeneratedProviderKind.ResourceDisplay,
                 ),
@@ -486,8 +494,17 @@ fun main(args: Array<String>) {
                 fieldsOf(replacementDefaults.content)["derived"] shouldBe integer(21)
                 counts() shouldBe (2 to 2)
             }
-            requirement("the inspector draws one collection graph per declared root field") {
+            requirement("named_authoring_keeps_distinct_origins") {
                 contributions.presentations shouldHaveSize 1
+                val view = contributions.presentations.single()
+                view.references shouldHaveSize 2
+                view.references.all { view.accepts(it) } shouldBe true
+                view.accepts(object : com.typewritermc.presentation.PresentationReference {}) shouldBe false
+                check(view.origin != contributions.configurations.single().origin)
+                check(view.origin.owner.localIdentity.contains("inspector"))
+                check(contributions.configurations.single().origin.owner.localIdentity.contains("validation"))
+            }
+            requirement("the inspector draws one collection graph per declared root field") {
                 val material = assembly.editorCatalog.presentationMaterials.single()
                 material.dependencies.collections.single().relations.single().relationId shouldBe "identity"
                 material.layout.collectionGraphRootFields() shouldContainExactlyInAnyOrder listOf("selectedTag", "selectedTags")

@@ -173,9 +173,9 @@ val SyntheticDiscoveryTest by testSuite {
 
     test("the entry editor offers both message kinds, and the repeated message edits its count with a number input") {
         val runtime = DefaultPresentationRuntime()
-        val repeated = RepeatedMessageEditorPresentation_RepeatedMessagePresentationProvider(runtime)
-        val entry = SyntheticEntryEditorPresentation_SyntheticEntryPresentationProvider(runtime)
-        LiteralMessageEditorPresentation_LiteralMessagePresentationProvider(
+        val repeated = RepeatedMessageEditorPresentation_repeatedMessageView_Provider(runtime)
+        val entry = SyntheticEntryEditorPresentation_syntheticEntryView_Provider(runtime)
+        LiteralMessageEditorPresentation_literalMessageView_Provider(
             runtime,
         ).descriptor(origin("literal", artifact = "typewritermc:conformance"))
         repeated.descriptor(origin("repeated", artifact = "typewritermc:conformance"))

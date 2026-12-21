@@ -1,6 +1,7 @@
 package com.typewritermc.elements
 
 import com.typewritermc.authoring.defaultLabel
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
 import com.typewritermc.expression.icon
 import com.typewritermc.expression.label
@@ -18,13 +19,14 @@ import com.typewritermc.presentation.resource
 import com.typewritermc.presentation.searchDescription
 import skirout.editor.v1.catalog.PresentationRole
 
-object ElementSdkProvider : ElementConfiguration {
-    override fun ElementConfigurationScope.configure() {
-        name {
-            nonEmpty()
-            singleLine()
+object ElementSdkProvider : Authoring {
+    val elementRules =
+        ElementDefinition.rules {
+            name {
+                nonEmpty()
+                singleLine()
+            }
         }
-    }
 }
 
 /** Every element names itself; accent and icon stay those of its element type. */
@@ -32,41 +34,38 @@ object ElementNaming : ElementDisplay {
     override fun ElementDisplayScope.label() = name.orIfBlank(defaultLabel())
 }
 
-object ElementInspectorPresentation : ElementPresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun ElementPresentationScope.present() {
-        name {
-            label("name")
-            textInput { onComplete { value.trim() } }
+object ElementInspectorPresentation : Authoring {
+    val elementView =
+        ElementDefinition.presentation {
+            name {
+                label("name")
+                textInput { onComplete { value.trim() } }
+            }
+            remainingFields()
         }
-        remainingFields()
-    }
 }
 
-object ElementSearchPresentation : ElementPresentation {
-    override val roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)
-
-    override fun ElementPresentationScope.present() {
-        val element = subject.resource<Element>()
-        val page = element.fields.page.resource
-        val origin = context.read(EditorContext.activeResource)
-        showIf(page.exists) {
-            pageLocation(
-                page = page,
-                active = origin,
-                includePage = (page.id neq origin).orElse(literal(true)),
-                part = { searchDescription(it) },
-                separator = { searchDescription(literal("•")) },
-            )
+object ElementSearchPresentation : Authoring {
+    val elementView =
+        ElementDefinition.presentation(roles = setOf(PresentationRole.REFERENCE_PICKER_RESULT, PresentationRole.RESOURCE_SEARCH_RESULT)) {
+            val element = subject.resource<Element>()
+            val page = element.fields.page.resource
+            val origin = context.read(EditorContext.activeResource)
+            showIf(page.exists) {
+                pageLocation(
+                    page = page,
+                    active = origin,
+                    includePage = (page.id neq origin).orElse(literal(true)),
+                    part = { searchDescription(it) },
+                    separator = { searchDescription(literal("•")) },
+                )
+            }
         }
-    }
 }
 
-object ElementGraphNodePresentation : ElementPresentation {
-    override val roles = setOf(PresentationRole.ITEM)
-
-    override fun ElementPresentationScope.present() {
-        entryNode(title = appearance.label, icon = appearance.icon, accent = appearance.accent)
-    }
+object ElementGraphNodePresentation : Authoring {
+    val elementView =
+        ElementDefinition.presentation(roles = setOf(PresentationRole.ITEM)) {
+            entryNode(title = appearance.label, icon = appearance.icon, accent = appearance.accent)
+        }
 }

@@ -8,7 +8,7 @@ enum class GeneratedProviderKind(
     NativeBinding("nativeBinding"),
     Relation("relation"),
     EndpointBindings("endpointBindings"),
-    Configuration("configuration"),
+    Rules("rules"),
     Presentation("presentation"),
     Check("check"),
     Capability("capability"),

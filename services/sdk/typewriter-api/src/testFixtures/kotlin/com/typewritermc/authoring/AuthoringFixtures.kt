@@ -97,8 +97,8 @@ internal object ValueFieldExpressionsFactory : ExpressionFactory<ValueFieldExpre
         }
 }
 
-internal object ConditionalPlacementPresentation : TimelineSegmentPlacementPresentation {
-    override fun TimelineSegmentPlacementPresentationScope.present() {
+internal object ConditionalPlacementPresentation {
+    fun TimelineSegmentPlacementPresentationScope.present() {
         showIf(
             condition = { (endFrame gte startFrame).orElse(literal(false)) },
         ) {
