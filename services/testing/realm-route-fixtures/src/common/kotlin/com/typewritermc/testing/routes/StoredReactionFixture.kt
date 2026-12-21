@@ -11,7 +11,10 @@ import com.typewritermc.stored.WriteContext
 import com.typewritermc.types.TypewriterType
 
 @TypewriterType(id = "a0000000000000000000000000000915")
-data class FixtureOpenings(@Key val player: Protagonist, val count: Int) : Stored
+data class FixtureOpenings(
+    @Key val player: Protagonist,
+    val count: Int,
+) : Stored
 
 @Transaction
 context(tx: WriteContext)

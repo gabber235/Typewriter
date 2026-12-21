@@ -136,14 +136,24 @@ class CompiledResourceGraph private constructor(
                 knownRelations.values
                     .filter { it.ownsResources }
                     .mapTo(linkedSetOf(), RelationContract::id)
-            val values = com.typewritermc.formula.execution.ExecutionRecords(records.values, facts.flatMap { it.types })
+            val values =
+                com.typewritermc.formula.execution
+                    .ExecutionRecords(records.values, facts.flatMap { it.types })
             val typeArguments =
                 records.mapValues { (_, record) ->
                     record.actualType.arguments.mapNotNull { argument ->
                         (catalog.resolve(argument) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
                     }
                 }
-            return CompiledResourceGraph(decoded, edges.toList(), ownership, values.records, values.exports, values.variables, typeArguments)
+            return CompiledResourceGraph(
+                decoded,
+                edges.toList(),
+                ownership,
+                values.records,
+                values.exports,
+                values.variables,
+                typeArguments,
+            )
         }
     }
 }

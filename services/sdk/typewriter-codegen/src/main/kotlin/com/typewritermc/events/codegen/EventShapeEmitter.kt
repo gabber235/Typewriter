@@ -9,6 +9,7 @@ import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.MAP
+import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
@@ -59,17 +60,27 @@ internal class EventShapeEmitter(
     private fun KSClassDeclaration.isConcrete(): Boolean =
         (classKind == ClassKind.CLASS || classKind == ClassKind.OBJECT) && Modifier.ABSTRACT !in modifiers && Modifier.SEALED !in modifiers
 
+    private fun identityFields(declaration: KSClassDeclaration) =
+        declaration
+            .getAllProperties()
+            .filter { property ->
+                val type = property.type.resolve().declaration as? KSClassDeclaration ?: return@filter false
+                type.qualifiedName?.asString() == Api.Identity.canonicalName || type.implements(Api.Identity)
+            }.toList()
+
     private fun shape(declaration: KSClassDeclaration) {
-        val identities =
+        val identities = identityFields(declaration)
+        val explicit =
             declaration
                 .getAllProperties()
                 .filter { property ->
-                    val type = property.type.resolve().declaration as? KSClassDeclaration ?: return@filter false
-                    type.qualifiedName?.asString() == Api.Identity.canonicalName || type.implements(Api.Identity)
+                    property.annotations.any {
+                        it.annotationType
+                            .resolve()
+                            .declaration.qualifiedName
+                            ?.asString() == Api.EventSubject.canonicalName
+                    }
                 }.toList()
-        val explicit = declaration.getAllProperties().filter { property ->
-            property.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == Api.EventSubject.canonicalName }
-        }.toList()
         if (explicit.size > 1 || explicit.any { it !in identities }) {
             logger.error("An event declares at most one EventSubject, on an identity property.", declaration)
             return
@@ -106,13 +117,18 @@ internal class EventShapeEmitter(
                     PropertySpec
                         .builder(
                             "identityTypes",
-                            MAP.parameterizedBy(STRING, kClass.parameterizedBy(WildcardTypeName.producerOf(Api.Identity))),
+                            MAP.parameterizedBy(STRING, ClassName("kotlin.reflect", "KType")),
                             KModifier.OVERRIDE,
                         ).initializer(
                             "mapOf(%L)",
                             identities
                                 .map {
-                                    CodeBlock.of("%S to %T::class", it.simpleName.asString(), checkNotNull(it.type.resolve().boundClass()).toClassName())
+                                    CodeBlock.of(
+                                        "%S to %M<%T>()",
+                                        it.simpleName.asString(),
+                                        MemberName("kotlin.reflect", "typeOf"),
+                                        it.type.resolve().bounded(),
+                                    )
                                 }.joinToCode(),
                         ).build(),
                 ).apply {

@@ -24,7 +24,6 @@ import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
-import skirout.editor.v1.stored.PurgeKind
 import com.typewritermc.stored.StoredCodec
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
@@ -35,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
+import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
 import java.util.UUID
@@ -108,8 +108,10 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             store.purge(owner.ownerKey(), true, initial) shouldBe true
             SessionAdmissions(store) { codec.encode(it).ownerKey() }.accept(key, held(connection))
             store.lifetime(owner.ownerKey()) shouldBe null
+            store.lifetime(sessionOwner) shouldBe null
             admissions.accept(key, held(connection.plusSeconds(1)))
             val token = checkNotNull(store.lifetime(owner.ownerKey()))
+            checkNotNull(store.lifetime(sessionOwner))
             admissions.expire(key)
             store.lifetime(sessionOwner) shouldBe null
             store.lifetime(owner.ownerKey()) shouldBe token
@@ -145,10 +147,12 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe Committed
                 sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe
                     Refused("The stored owner lifetime changed")
-                val reset = withTimeout(15.seconds) {
-                    observer.follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place), setOf(owner))))
-                        .first { it.ready && place !in it.values && it.lifetimes[owner] != token }
-                }
+                val reset =
+                    withTimeout(15.seconds) {
+                        observer
+                            .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place), setOf(owner))))
+                            .first { it.ready && place !in it.values && it.lifetimes[owner] != token }
+                    }
                 reset.lifetimes.containsKey(owner) shouldBe true
             } finally {
                 router.stop()

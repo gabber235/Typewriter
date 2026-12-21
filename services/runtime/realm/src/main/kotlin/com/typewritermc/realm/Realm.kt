@@ -61,18 +61,18 @@ import com.typewritermc.services.libs.utils.DelayScheduler
 import com.typewritermc.services.libs.utils.RetryPolicy
 import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.stored.StoredCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -183,32 +183,13 @@ internal class Realm(
             with(activeRegistrarScope) {
                 registrars.forEach { registrar -> registrar.register() }
             }
-            val execution = com.typewritermc.realm.storage.PublishedExecution(compiledContent, host.sharedArtifacts)
+            val execution =
+                com.typewritermc.realm.storage
+                    .PublishedExecution(compiledContent, host.sharedArtifacts)
             val stored = StoredRepository(connected)
             val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }
             storedRuntime = storedRules
-            storedWorkers = List(2) {
-                scope.launch(Dispatchers.IO) {
-                    var observed: String? = null
-                    while (isActive) {
-                        try {
-                            val current = stored.publication()
-                            if (current != null && current != observed) {
-                                if (storedRules.install(current)) observed = current
-                            }
-                            if (current == null || !storedRules.step()) delay(20)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            telemetry.mainSpan("realm.stored.maintenance.failed", ErrorSlug.of("realm-stored-maintenance-failed")) { span ->
-                                span.annotate { operationOutcome("failed") }
-                                span.event("stored.maintenance.failed", EventProjection.log(LogSeverity.WARN, "Stored computation failed")) { exception(failure) }
-                            }
-                            delay(100)
-                        }
-                    }
-                }
-            }
+            storedWorkers = maintainStored(stored, storedRules)
             routeFactory =
                 RealmRouteFactory(
                     stored = { address, communicator ->
@@ -254,6 +235,40 @@ internal class Realm(
         } catch (failure: Throwable) {
             withContext(NonCancellable) { closeStartedResources(failure) }
             throw failure
+        }
+    }
+
+    // A failing extension must leave its durable work available for the next turn.
+    @Suppress("TooGenericExceptionCaught")
+    private fun maintainStored(
+        stored: StoredRepository,
+        storedRules: StoredRuleRuntime,
+    ) = List(2) {
+        scope.launch(Dispatchers.IO) {
+            var observed: String? = null
+            while (isActive) {
+                try {
+                    val current = stored.publication()
+                    if (current != null && current != observed) {
+                        if (storedRules.install(current)) observed = current
+                    }
+                    if (current == null || !storedRules.step()) delay(20)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    telemetry.mainSpan(
+                        "realm.stored.maintenance.failed",
+                        ErrorSlug.of("realm-stored-maintenance-failed"),
+                    ) { span ->
+                        span.annotate { operationOutcome("failed") }
+                        span.event(
+                            "stored.maintenance.failed",
+                            EventProjection.log(LogSeverity.WARN, "Stored computation failed"),
+                        ) { exception(failure) }
+                    }
+                    delay(100)
+                }
+            }
         }
     }
 

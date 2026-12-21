@@ -14,7 +14,10 @@ import io.kotest.matchers.shouldBe
 val ResourceIdentityTest by testSuite {
     test("a resource instance remains distinct and portable through the general identity codec") {
         val catalog = generatedTypeCatalog("resource identity")
-        val factories = generatedProviders<NativeBindingFactory>(GeneratedProviderKind.NativeBinding).distinctBy(NativeBindingFactory::provider)
+        val factories =
+            generatedProviders<NativeBindingFactory>(
+                GeneratedProviderKind.NativeBinding,
+            ).distinctBy(NativeBindingFactory::provider)
         val codec = StoredCodec(catalog, FactoryNativeBindingRegistry(catalog, factories))
         val root: Identity = ResourceIdentity<Resource>(ResourceId("reward"))
         val nested: Identity = ResourceIdentity<Resource>(ResourceId("reward"), InstancePath(listOf("room", "npc")))

@@ -3,11 +3,15 @@ package com.typewritermc.engine.stored
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkItem
 import com.typewritermc.loader.api.work.WorkSubject
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.Write
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -15,6 +19,49 @@ import java.io.IOException
 import java.nio.file.Files
 
 val DurableOutboxTest by testSuite {
+    test("local continuation waits for the predicted view while the realm reply remains outstanding") {
+        coroutineScope {
+            val file = Files.createTempDirectory("stored-outbox").resolve("writes")
+            DurableOutbox(file, 1).use { outbox ->
+                val installed = CompletableDeferred<Unit>()
+                val waiting = CompletableDeferred<Long>()
+                val reply = CompletableDeferred<Unit>()
+                val sender =
+                    EngineSubmissions(
+                        this,
+                        outbox,
+                        object : StoredCallCodec {
+                            override suspend fun encode(write: Write) = EncodedStoredCall(byteArrayOf(1), false)
+
+                            override suspend fun encode(write: GuardedWrite): EncodedStoredCall = error("unguarded call")
+                        },
+                        StoredCommitTransport { _, _ ->
+                            reply.await()
+                            Committed
+                        },
+                        changed = {},
+                        io = kotlinx.coroutines.Dispatchers.IO,
+                        awaitVisible = { id ->
+                            waiting.complete(id.sequence)
+                            installed.await()
+                        },
+                    )
+                try {
+                    val submitted = async { sender.submit(Changes.NONE) }
+                    waiting.await() shouldBe 1L
+                    submitted.isCompleted shouldBe false
+                    installed.complete(Unit)
+                    val attempt = submitted.await()
+                    outbox.pending().size shouldBe 1
+                    reply.complete(Unit)
+                    attempt.await() shouldBe Committed
+                } finally {
+                    sender.stop()
+                }
+            }
+        }
+    }
+
     test("a push before its reply covers prediction while retaining the recoverable submission") {
         val file = Files.createTempDirectory("stored-outbox").resolve("writes")
         DurableOutbox(file, capacity = 1).use { outbox ->

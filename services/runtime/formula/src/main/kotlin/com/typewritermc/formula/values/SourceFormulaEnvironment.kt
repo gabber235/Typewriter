@@ -8,7 +8,9 @@ import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
+import com.typewritermc.formula.execution.variableContext
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedType
@@ -54,7 +56,11 @@ class SourceFormulaEnvironment(
 
     override fun functions(name: String): List<FormulaFunction> = values.functions[name].orEmpty()
 
-    override fun reference(target: AuthorResourceId): TypeUse? = reads.read(NamedAs(target.toSkir()))
+    override fun reference(target: AuthorResourceId): ReferencedValue? {
+        val type = reads.read(NamedAs(target.toSkir())) ?: return null
+        if (!values.writable(target.toSkir())) return ReferencedValue(type)
+        return ReferencedValue(type, values.variableContext(target), stored = true)
+    }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()
 

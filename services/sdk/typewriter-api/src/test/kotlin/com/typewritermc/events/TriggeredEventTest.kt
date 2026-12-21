@@ -1,11 +1,11 @@
 package com.typewritermc.events
 
-import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.testkit.generatedProviders

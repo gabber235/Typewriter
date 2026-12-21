@@ -9,7 +9,6 @@ import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.NotProvided
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.check.Assign
-import com.typewritermc.formula.check.Guard
 import com.typewritermc.formula.check.Block
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
@@ -24,6 +23,7 @@ import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionLine
 import com.typewritermc.formula.check.FunctionReference
+import com.typewritermc.formula.check.Guard
 import com.typewritermc.formula.check.If
 import com.typewritermc.formula.check.Invalid
 import com.typewritermc.formula.check.Invoke
@@ -95,21 +95,41 @@ private class Interpreter(
     ): Any? {
         step()
         return when (node) {
-            is Assign -> (environment as ChangeEnvironment).assign(node) { evaluate(node.value, locals) }
-            is Guard -> (environment as ChangeEnvironment).guard(evaluate(node.condition, locals) as Boolean) {
-                node.message?.let { evaluate(it, locals) as String }
+            is Constant -> {
+                node.value
             }
-            is Constant -> node.value
-            is LocalRead -> environment.resolve(locals.getValue(node.name))
-            is ResourceRead -> environment.resolve(environment.exported(node.id))
-            is FieldRead -> fieldRead(node, locals)
-            is FunctionCall -> functionCall(node, locals)
-            is FunctionReference -> reference(node)
-            is Invoke -> invoke(node, locals)
-            is Construct -> construct(node, locals)
-            is Lambda -> lambda(node, locals)
-            is Block -> block(node, locals)
-            else -> control(node, locals)
+
+            is LocalRead -> {
+                environment.resolve(locals.getValue(node.name))
+            }
+
+            is ResourceRead -> {
+                environment.resolve(environment.exported(node.id))
+            }
+
+            is FieldRead -> {
+                fieldRead(node, locals)
+            }
+
+            is FunctionCall -> {
+                functionCall(node, locals)
+            }
+
+            is FunctionReference -> {
+                reference(node)
+            }
+
+            is Invoke -> {
+                invoke(node, locals)
+            }
+
+            is Construct -> {
+                construct(node, locals)
+            }
+
+            else -> {
+                control(node, locals)
+            }
         }
     }
 
@@ -126,7 +146,35 @@ private class Interpreter(
             is Logic -> logic(node, locals)
             is Not -> !(evaluate(node.value, locals) as Boolean)
             is Elvis -> elvis(node, locals)
-            else -> shape(node, locals)
+            else -> statement(node, locals)
+        }
+
+    private fun statement(
+        node: CheckedExpression,
+        locals: Map<String, Any?>,
+    ): Any? =
+        when (node) {
+            is Assign -> {
+                (environment as ChangeEnvironment).assign(node) { evaluate(node.value, locals) }
+            }
+
+            is Guard -> {
+                (environment as ChangeEnvironment).guard(evaluate(node.condition, locals) as Boolean) {
+                    node.message?.let { evaluate(it, locals) as String }
+                }
+            }
+
+            is Lambda -> {
+                lambda(node, locals)
+            }
+
+            is Block -> {
+                block(node, locals)
+            }
+
+            else -> {
+                shape(node, locals)
+            }
         }
 
     /** A node that tests or builds a value's shape: a type test, a cast, a collection, or a part that did not check. */

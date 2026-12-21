@@ -10,12 +10,16 @@ import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.engine.stored.EngineStoredData
-import com.typewritermc.events.EngineParts
 import com.typewritermc.events.EnginePartProvider
+import com.typewritermc.events.EngineParts
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleResultRegistration
+import com.typewritermc.events.RuleResults
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.services.libs.communicator.kv.Leases
+import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -40,14 +44,19 @@ import kotlin.time.Duration.Companion.seconds
 internal class EngineWiring(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
+    codec: StoredCodec,
     kind: Module,
     parts: List<EnginePartProvider> = emptyList(),
 ) : AutoCloseable {
     val application: KoinApplication =
-        koinApplication {
+        koinApplication(createEagerInstances = false) {
             allowOverride(false)
-            modules(engineCoreModule(context, scope), enginePartModule(parts), kind)
-            createEagerInstances()
+            modules(engineCoreModule(context, scope, codec), enginePartModule(parts), kind)
+        }.also { app ->
+            runCatching { app.createEagerInstances() }.onFailure { failure ->
+                runCatching { app.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+                throw failure
+            }
         }
 
     /** The event runtime of this deployment, which each applied publication is handed to. */
@@ -68,6 +77,7 @@ internal class EngineWiring(
 private fun engineCoreModule(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
+    codec: StoredCodec,
 ) = module {
     // The deployment's lifetime: an engine kind part runs its work here, on the engine's dispatcher, and it ends with
     // the deployment.
@@ -99,14 +109,23 @@ private fun engineCoreModule(
             online = get(),
         )
     } onClose { it?.close() } bind Holding::class
-    single(createdAtStart = true) { EngineStoredData(context, get()) } onClose { it?.close() }
+    single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
     single {
         Chains(context.host.work, CoroutineScope(scope.coroutineContext + get<EngineStoredData>()), getOrNull())
     } onClose { it?.close() }
+    single<RuleResultRegistration>(createdAtStart = true) {
+        RuleResults(rules = getAll(), policies = getAll()).install(hosts = getAll())
+    } onClose { it?.close() }
     single(createdAtStart = true) {
         EventRuntime(
-            EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), providers = getAll(), storedShapes = getAll()),
+            EventParts(
+                handlers = getAll(),
+                shapes = getAll(),
+                sources = getAll(),
+                providers = getAll<RuleProvider>() + get<RuleResultRegistration>().providers,
+                storedShapes = getAll(),
+            ),
             chains = get(),
             holding = get(),
             openTelemetry = context.host.openTelemetry,

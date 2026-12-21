@@ -17,8 +17,8 @@ import com.typewritermc.formula.testing.smithUse
 import com.typewritermc.formula.testing.sourceRecord
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.matchers.shouldBe
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -36,12 +36,23 @@ val ValueQueriesTest by testSuite {
         val chained = ResourceId(value = "chained")
         val at = ValueLocation.of(chained).field("chained")
         val source = RecordSource(mapOf(chained to sourceRecord(ChainedDefinition.id.use(), Chained(Var.Computed(Formula("chain + 1"))))))
-        val values = GraphWork.counted(record = {}) { work ->
-            val reads = source.values(TrackedGraph<ValueSource>(source).pin(work))
-            ExecutionValues(source.records, source.exports, reads.catalog, reads.bindings, reads.functions, reads.typeNames, reads.typeExtensions)
-        }
+        val values =
+            GraphWork.counted(record = {}) { work ->
+                val reads = source.values(TrackedGraph<ValueSource>(source).pin(work))
+                ExecutionValues(
+                    source.records,
+                    source.exports,
+                    reads.catalog,
+                    reads.bindings,
+                    reads.functions,
+                    reads.typeNames,
+                    reads.typeExtensions,
+                )
+            }
 
-        values.read(at, mapOf("chain" to 4)) shouldBe 5
+        val observed = values.observe(at, mapOf("chain" to 4))
+        observed.value shouldBe 5
+        checkNotNull(values.replay(observed.evidence)).value shouldBe 5
         values.read(at, mapOf("chain" to 9)) shouldBe 10
         shouldThrow<IllegalStateException> { values.read(at) }
     }

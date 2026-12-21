@@ -25,28 +25,8 @@ internal class StoredMaintenance(
     suspend fun step(): Boolean {
         currentCoroutineContext().ensureActive()
         var progressed = false
-        repository.invalidations(1).firstOrNull()?.let { event ->
-            val page = repository.dependencyPage(event, pageSize)
-            val populationSeeds =
-                if (event.cursor == null &&
-                    event.population.isNotEmpty()
-                ) {
-                    bindings(null, event.population.toList())
-                } else {
-                    emptyList()
-                }
-            val seeds = populationSeeds + if (event.cursor == null) changed(event) else emptyList()
-            progressed = repository.advanceInvalidation(event, page, seeds) || progressed
-        }
-        // Every turn reserves scan progress even while demanded work keeps arriving.
-        repository.scans(1).firstOrNull()?.let { scan ->
-            val page =
-                enumerate?.invoke(scan, pageSize) ?: run {
-                    val population = repository.population(scan.cursor, pageSize)
-                    StoredSeedPage(bindings(scan.key, population), population.lastOrNull() ?: scan.cursor, population.size < pageSize)
-                }
-            progressed = repository.advanceScan(scan, page.cursor, page.bindings, page.finished) || progressed
-        }
+        progressed = invalidate() || progressed
+        progressed = scan() || progressed
         val selected = (repository.work(pageSize) + repository.work(1, foreground = false)).distinctBy { it.key }
         for (work in selected) {
             currentCoroutineContext().ensureActive()
@@ -55,10 +35,46 @@ internal class StoredMaintenance(
         return progressed
     }
 
+    private suspend fun invalidate(): Boolean {
+        val event = repository.invalidations(1).firstOrNull() ?: return false
+        val page = repository.dependencyPage(event, pageSize)
+        val population =
+            if (event.cursor == null &&
+                event.population.isNotEmpty()
+            ) {
+                bindings(null, event.population.toList())
+            } else {
+                emptyList()
+            }
+        val seeds = population + if (event.cursor == null) changed(event) else emptyList()
+        return repository.advanceInvalidation(event, page, seeds)
+    }
+
+    /** Every turn reserves scan progress even while demanded work keeps arriving. */
+    private suspend fun scan(): Boolean {
+        val scans = (repository.scans(1) + repository.scans(1, foreground = false)).distinctBy { it.key }
+        var progressed = false
+        for (scan in scans) {
+            val page =
+                enumerate?.invoke(scan, pageSize) ?: run {
+                    val population = repository.population(scan.cursor, pageSize)
+                    StoredSeedPage(bindings(scan.key, population), population.lastOrNull() ?: scan.cursor, population.size < pageSize)
+                }
+            progressed = repository.advanceScan(scan, page.cursor, page.bindings, page.finished) || progressed
+        }
+        return progressed
+    }
+
+    // Pending is a scheduling outcome. The work remains durable for a later turn.
+    @Suppress("SwallowedException")
     private suspend fun run(work: StoredWork): Boolean {
         if (!repository.attempt(work)) return false
         val view = repository.view(checkNotNull(repository.publication()) { "No active stored publication" }, work.owners)
-        try { evaluate(work, view) } catch (waiting: StoredPending) { return false }
+        try {
+            evaluate(work, view)
+        } catch (waiting: StoredPending) {
+            return false
+        }
         return repository.complete(work, view.result())
     }
 }

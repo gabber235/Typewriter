@@ -61,7 +61,9 @@ internal data class StoredRows(
     val query: StoredPlace,
 ) : InputKey<EngineState, Map<StoredPlace, DataValue>> {
     internal fun answer(environment: EngineState): Map<StoredPlace, DataValue>? =
-        if (environment.stored.ready && environment.storedQueries.any { covers(it, query) } && environment.stored.pending.none { covers(query, it) }) {
+        if (environment.stored.ready && environment.storedQueries.any { covers(it, query) } &&
+            environment.stored.pending.none { covers(query, it) }
+        ) {
             environment.stored.values.filterKeys { covers(query, it) }
         } else {
             null
@@ -155,6 +157,8 @@ private class EngineValueReads(
         return resource in published.variables
     }
 
+    override val hasStoredValues: Boolean get() = true
+
     override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
 
     override fun value(at: ValueLocation): Availability<DataValue> {
@@ -179,6 +183,8 @@ private class EngineValueReads(
 }
 
 /** A provider availability signal. A source keeps this observed even while the provider reports absence. */
-internal data class ProviderVersion(val id: String) : InputKey<EngineState, Long> {
+internal data class ProviderVersion(
+    val id: String,
+) : InputKey<EngineState, Long> {
     override fun read(environment: EngineState): Long = environment.providerVersions[id] ?: 0
 }

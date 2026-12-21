@@ -43,6 +43,7 @@ internal class Trace {
     val names = mutableListOf<NameAnswer>()
     val context = mutableSetOf<String>()
     val providers = mutableSetOf<String>()
+    var stored = false
 
     /** Expressions checked once and shared by every candidate that used them; counted once, by whichever is kept. */
     val shared = LinkedHashSet<Shared>()
@@ -52,6 +53,7 @@ internal class Trace {
         names += other.names
         context += other.context
         providers += other.providers
+        stored = stored || other.stored
         shared += other.shared
     }
 }
@@ -101,7 +103,7 @@ internal class Checker(
             tree = tree,
             type = type,
             problems = problems,
-            reads = FormulaReads(all.context.toSet(), all.providers.toSet()),
+            reads = FormulaReads(all.context.toSet(), all.providers.toSet(), all.stored),
             names = all.names.distinctBy { it.span }.sortedBy { it.span.start },
         )
     }
@@ -114,10 +116,31 @@ internal class Checker(
         into.names += from.names
         into.context += from.context
         into.providers += from.providers
+        into.stored = into.stored || from.stored
         for (shared in from.shared) {
             if (shared.counted) continue
             shared.counted = true
             collect(shared.trace, into)
+        }
+    }
+
+    /** Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. */
+    fun referenceInputs(
+        value: ReferencedValue,
+        span: TextSpan,
+    ) {
+        trace.stored = trace.stored || value.stored
+        value.context.forEach { (name, type) ->
+            val slot = context.singleOrNull { it.name == name }
+            if (slot == null || !fits(normalize(slot.type), normalize(type))) {
+                report(
+                    span,
+                    "formula_context_unfillable",
+                    "This reference needs a ${shown(type)} as `$name`, and its context does not provide one",
+                )
+            } else {
+                trace.context += name
+            }
         }
     }
 

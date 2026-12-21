@@ -191,7 +191,9 @@ enum ContentKey { generated: string = 1; field: string = 2; derived: string = 3;
 
 ### Changes fields
 
-An update field is `Var<Changes, C>`. It holds several change lines that run in order; later reads see earlier pending changes. The formula only carries the changes; it writes nothing.
+An update field is `Var<Changes, C>`. Reading the field captures its address and inputs without running any writes. At submission the checked expression determines whether the caller waits, including guards in branches that prediction skipped. The realm resolves the current field and runs the lines in order. Later lines see earlier writes. A failed requirement discards the entire set of writes.
+
+Generated leaf calls can suspend. A missing row suspends the caller until its demand is covered. A known absence supplies the declared default where one exists. Only the selected branch records dependencies. An effectful caller resumes at its read and never repeats an earlier effect. A pure calculation validates its earlier reads again before publishing.
 
 ```
 quest.coins += 50

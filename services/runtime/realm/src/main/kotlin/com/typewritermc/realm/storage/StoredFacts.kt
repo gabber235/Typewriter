@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Refused
 import kotlinx.serialization.json.Json
@@ -19,7 +20,15 @@ internal class StoredAddress(
 ) {
     val keys = keys.toSortedMap().mapValues { (_, owners) -> owners.toSortedSet().toSet() }
     val owners: Set<String> get() = keys.values.flatten().toSet()
-    val bindings: List<String> get() = keys.bindings()
+    val bindings: List<String> get() =
+        buildList {
+            addAll(keys.bindings())
+            for ((role, members) in keys) {
+                if (role.startsWith("g")) {
+                    for (member in members) add(binding("1" + role.drop(1), setOf(member)))
+                }
+            }
+        }
     val encoded: String = JsonArray(listOf(JsonPrimitive(declaration), this.keys.json(), JsonPrimitive(path))).toString()
 
     override fun equals(other: Any?) = other is StoredAddress && encoded == other.encoded
@@ -43,7 +52,10 @@ internal data class StoredQuery(
 ) {
     fun matches(address: StoredAddress) =
         address.declaration == declaration && (path == null || path == address.path) &&
-            partial.all { (role, identities) -> address.keys[role] == identities }
+            partial.all { (role, identities) ->
+                address.keys[role] == identities ||
+                    (role.startsWith("1") && identities.singleOrNull() in address.keys["g" + role.drop(1)].orEmpty())
+            }
 
     val encoded: String get() =
         JsonArray(
@@ -95,14 +107,23 @@ internal data class StoredEvaluation(
     val reads: Set<StoredAddress> = expected.keys,
     val production: StoredProduction? = null,
     val pending: Set<StoredAddress> = emptySet(),
+    val providers: Map<String, String> = emptyMap(),
+    val pendingProvider: Boolean = false,
+    val executable: String? = null,
+    val fields: List<StoredFieldEvidence> = emptyList(),
+    val directReads: Set<StoredAddress> = reads,
+    val directMembership: Set<StoredQuery> = membership.keys,
 )
 
 internal data class StoredProduction(
     val key: String,
     val outputs: Set<StoredAddress>,
+    val active: Boolean = true,
 )
 
-internal class StoredPending(val addresses: Set<StoredAddress>) : RuntimeException("Stored answers are pending")
+internal class StoredPending(
+    val addresses: Set<StoredAddress>,
+) : RuntimeException("Stored answers are pending")
 
 internal sealed interface StoredCommit {
     data class Decided(
@@ -125,6 +146,10 @@ internal class StoredView(
     private val membership = linkedMapOf<StoredQuery, Set<StoredAddress>>()
     private val changes = linkedMapOf<StoredAddress, JsonElement?>()
     private val reads = linkedSetOf<StoredAddress>()
+    private val directReads = linkedSetOf<StoredAddress>()
+    private val directMembership = linkedSetOf<StoredQuery>()
+    private val fields = mutableListOf<StoredFieldEvidence>()
+    private var fieldDepth = 0
     private val submittedOwners = owners.keys.toSet()
     private val owners = owners.toMutableMap()
 
@@ -137,31 +162,80 @@ internal class StoredView(
     private var refusal: Refused? = null
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
+    private val providers = mutableMapOf<String, String>()
+    private var pendingProvider = false
+    private var executable = repository.executable()
 
+    fun usingExecutable(fingerprint: String) {
+        executable = fingerprint
+    }
+
+    @Synchronized
+    fun provider(id: String): String {
+        val token = repository.providerToken(id)
+        if (token == null) {
+            pendingProvider = true
+            throw StoredPending(emptySet())
+        }
+        val prior = providers.putIfAbsent(id, token)
+        if (prior != null && prior != token) pendingProvider = true
+        return token
+    }
+
+    @Synchronized
+    fun provider(
+        id: String,
+        expected: RuleAnswer<String>,
+    ): String {
+        val actual = provider(id)
+        if (expected !is RuleAnswer.Ready || actual != expected.value) {
+            pendingProvider = true
+            throw StoredPending(emptySet())
+        }
+        return actual
+    }
+
+    @Synchronized
     fun get(address: StoredAddress): JsonElement? {
         reads += address
+        if (fieldDepth == 0) directReads += address
         return readValue(address, ready = true)
     }
 
-    private fun readValue(address: StoredAddress, ready: Boolean): JsonElement? {
+    private fun readValue(
+        address: StoredAddress,
+        ready: Boolean,
+    ): JsonElement? {
         observeOwners(address.owners)
         if (changes.containsKey(address)) return changes[address]
         if (!expected.containsKey(address)) {
             expected[address] =
-                if (proposed.containsKey(address)) proposed[address] else try {
-                    if (ready) repository.get(address) else repository.expected(address)
-                } catch (waiting: StoredPending) {
-                    pending += waiting.addresses
-                    throw waiting
+                if (proposed.containsKey(address)) {
+                    proposed[address]
+                } else {
+                    try {
+                        if (ready) repository.get(address) else repository.expected(address)
+                    } catch (waiting: StoredPending) {
+                        pending += waiting.addresses
+                        throw waiting
+                    }
                 }
         }
         return expected[address]
     }
 
+    @Synchronized
     fun query(query: StoredQuery): Map<StoredAddress, JsonElement> {
+        if (fieldDepth == 0) directMembership += query
         observeOwners(query.partial.values.flatten())
         if (query !in membership) {
-            val rows = repository.query(query).toMutableMap()
+            val rows =
+                try {
+                    repository.query(query).toMutableMap()
+                } catch (waiting: StoredPending) {
+                    pending += waiting.addresses
+                    throw waiting
+                }
             proposed.filterKeys(query::matches).forEach { (address, value) ->
                 if (value ==
                     null
@@ -178,6 +252,7 @@ internal class StoredView(
         return addresses.mapNotNull { address -> get(address)?.let { address to it } }.toMap()
     }
 
+    @Synchronized
     fun set(
         address: StoredAddress,
         value: JsonElement?,
@@ -207,6 +282,78 @@ internal class StoredView(
         production = StoredProduction(key, next)
     }
 
+    /** Synchronous field evaluation serializes same-view reads without serializing other invocations. */
+    @Synchronized
+    fun <T> withinField(block: () -> T): T {
+        fieldDepth++
+        return try {
+            block()
+        } finally {
+            fieldDepth--
+        }
+    }
+
+    @Synchronized
+    fun field(evidence: StoredFieldEvidence) {
+        fields += evidence
+    }
+
+    /** A probe is discarded on any mismatch, so obsolete branches never pollute a fresh execution. */
+    @Suppress("SwallowedException")
+    suspend fun reuse(
+        key: String,
+        address: StoredAddress,
+        providerStates: StoredProviderStates,
+        execution: com.typewritermc.formula.execution.ExecutionValues? = null,
+    ): Boolean {
+        val proof = repository.proof(key) ?: return false
+        if (proof.executable != executable || proof.answers.keys != setOf(address)) return false
+        val probe = StoredView(repository, publication, owners.toMap())
+        if (proof.fields.isNotEmpty() && execution == null) return false
+        val reader =
+            execution?.let { values ->
+                StoredFieldReads(
+                    values.withStoredRows { place ->
+                        probe.get(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
+                    },
+                    probe,
+                )
+            }
+        try {
+            providerStates.capture(probe, proof.providers.mapValues { RuleAnswer.Ready(it.value) })
+            if (proof.direct.any { (input, value) -> probe.get(input) != value }) return false
+            if (proof.membership.any { (query, members) -> probe.query(query).keys != members }) return false
+            if (proof.fields.any { old -> reader?.replay(old)?.answer != old.answer }) return false
+        } catch (waiting: StoredPending) {
+            return false
+        } catch (changed: IllegalArgumentException) {
+            return false
+        } catch (changed: IllegalStateException) {
+            return false
+        }
+        adopt(probe)
+        produce(key, address, proof.answers.getValue(address))
+        return true
+    }
+
+    @Synchronized
+    private fun adopt(probe: StoredView) {
+        expected.putAll(probe.expected)
+        membership.putAll(probe.membership)
+        reads.addAll(probe.reads)
+        directReads.addAll(probe.directReads)
+        directMembership.addAll(probe.directMembership)
+        fields.addAll(probe.fields)
+        owners.putAll(probe.owners)
+        absentOwners.addAll(probe.absentOwners)
+        providers.putAll(probe.providers)
+    }
+
+    fun retire(key: String) {
+        produce(key, null, null)
+        production = checkNotNull(production).copy(active = false)
+    }
+
     private fun observeOwners(identities: Collection<String>) {
         identities.filter { it !in owners && it !in absentOwners }.forEach { owner ->
             val lifetime = repository.lifetime(owner)
@@ -214,6 +361,7 @@ internal class StoredView(
         }
     }
 
+    @Synchronized
     fun result() =
         StoredEvaluation(
             publication,
@@ -226,17 +374,25 @@ internal class StoredView(
             reads.toSet(),
             production,
             pending.toSet(),
+            providers.toMap(),
+            pendingProvider,
+            executable,
+            fields.toList(),
+            directReads.toSet(),
+            directMembership.toSet(),
         )
 }
 
 private fun Map<String, Set<String>>.json() =
     JsonObject(toSortedMap().mapValues { (_, owners) -> JsonArray(owners.sorted().map(::JsonPrimitive)) })
 
-private fun Map<String, Set<String>>.bindings() =
-    toSortedMap().map { (role, owners) ->
-        JsonArray(
-            listOf(JsonPrimitive(role), JsonArray(owners.sorted().map(::JsonPrimitive))),
-        ).toString()
-    }
+private fun Map<String, Set<String>>.bindings() = toSortedMap().map { (role, owners) -> binding(role, owners) }
+
+private fun binding(
+    role: String,
+    owners: Set<String>,
+) = JsonArray(
+    listOf(JsonPrimitive(role), JsonArray(owners.sorted().map(::JsonPrimitive))),
+).toString()
 
 private fun JsonElement.owners() = jsonObject.mapValues { (_, value) -> value.jsonArray.map { it.jsonPrimitive.content }.toSet() }

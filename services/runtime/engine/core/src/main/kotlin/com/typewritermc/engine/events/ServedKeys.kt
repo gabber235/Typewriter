@@ -4,26 +4,26 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
-import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.engine.values.EngineStoredReads
+import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.ProviderVersion
 import com.typewritermc.engine.values.ThisEngine
 import com.typewritermc.engine.values.answerOf
-import com.typewritermc.events.RuleAnswer
-import com.typewritermc.engine.values.ProviderVersion
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.Source
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
@@ -84,7 +84,8 @@ internal data class ServedKeys(
 ) : Query<EngineState, Set<EventKey<Any>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Set<EventKey<Any>> {
-        val subjects: List<Identity?> = shape?.subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
+        val subjects: List<Identity?> =
+            shape?.subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
         val keys =
             plans.flatMapTo(linkedSetOf()) { plan ->
                 val subscriptions: List<Any> =
@@ -114,19 +115,19 @@ private fun HandlerPlan<*>.couldRun(
     bindings: EventBindings,
     subscription: Any? = null,
 ): Boolean {
-    val candidates = params.filterIsInstance<Param.Candidate>().filterNot { it.optional }
-    val layout = bindings.layout(this, shape)
-    layout.bound.providerIds.forEach { reads.read(ProviderVersion(it)) }
+    val layout = bindings.availableLayout(this, shape) ?: return false
+    layout.providerIds.forEach { reads.read(ProviderVersion(it)) }
     val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), EngineStoredReads(reads))
     return contexts.any { context ->
-        context.possible() && candidates.all { param ->
-            reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any {
-                param.matches(it, subscription) && when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
-                    is RuleAnswer.Ready -> answer.value
-                    RuleAnswer.Pending -> true
-                }
+        candidateCombinations { param ->
+            reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).filter {
+                param.matches(it, subscription) &&
+                    when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
+                        is RuleAnswer.Ready -> answer.value
+                        RuleAnswer.Pending -> true
+                    }
             }
-        }
+        }.any { candidates -> context.possible(layout.addresses(candidates)) }
     }
 }
 
@@ -148,5 +149,6 @@ internal data class CouldRun(
     val bindings: EventBindings,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Boolean = plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject, shape, bindings) }
+    override fun compute(): Boolean =
+        plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject, shape, bindings) }
 }

@@ -21,6 +21,7 @@ interface MaintainedRule<R : Any, O : Any> : EnginePart {
     val receiver: KType
     val inputs: List<RuleInput>
     val result: KType
+    val resourceMatch: skirout.editor.v1.type_catalog.ResourceMatch? get() = null
 
     suspend fun run(
         receiver: R,

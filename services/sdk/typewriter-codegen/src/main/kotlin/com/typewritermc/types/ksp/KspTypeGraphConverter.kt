@@ -14,6 +14,7 @@ import com.google.devtools.ksp.symbol.KSTypeReference
 import com.google.devtools.ksp.symbol.Modifier
 import com.squareup.kotlinpoet.asClassName
 import com.typewritermc.codegen.KnownTypes
+import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.annotation
 import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.enumArgumentOrNull
@@ -469,7 +470,8 @@ class KspTypeGraphConverter(
             declaration.superTypes
                 .mapNotNull { reference ->
                     val parent = reference.resolve()
-                    if (parent.declaration.isPlatform()) return@mapNotNull null
+                    // Runtime result ownership adds no fields or portable subtype contract.
+                    if (parent.declaration.isPlatform() || parent.declaration.isType(TypewriterApi.RetainedResult)) return@mapNotNull null
                     template(parent, declaration, path + "parent")?.named
                 }.toList()
         val fields =

@@ -1,67 +1,214 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.BoundRuleInputs
+import com.typewritermc.events.Candidate
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.Triggered
+import com.typewritermc.events.UnavailableRuleInputException
+import com.typewritermc.events.Values
+import com.typewritermc.events.ruleKeyType
 import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
-import com.typewritermc.stored.StoredReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.stored.StoredReads
+import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /** The same typed binding plan projects source demand and resolves an actual invocation. */
-internal class EventBindings(providers: List<RuleProvider>) {
+internal class EventBindings(
+    providers: List<RuleProvider>,
+) {
     private val registry = RuleBindings(providers)
+    private val providerStates = providers.mapNotNull { provider -> provider.state?.let { provider.id to it } }.toMap()
     private val layouts = ConcurrentHashMap<Pair<HandlerPlan<*>, EventShape<*>?>, Layout>()
 
-    fun layout(plan: HandlerPlan<*>, shape: EventShape<*>?): Layout = layouts.getOrPut(plan to shape) {
-        val selected = plan.params.mapIndexedNotNull { index, param ->
+    private val unavailable = ConcurrentHashMap.newKeySet<Pair<HandlerPlan<*>, EventShape<*>?>>()
+
+    /** A shared declaration can be runnable on a host supplying its required capabilities. */
+    fun availableLayout(
+        plan: HandlerPlan<*>,
+        shape: EventShape<*>?,
+    ): Layout? {
+        val key = plan to shape
+        if (key in unavailable) return null
+        return try {
+            layout(plan, shape)
+        } catch (_: UnavailableRuleInputException) {
+            unavailable += key
+            null
+        }
+    }
+
+    fun layout(
+        plan: HandlerPlan<*>,
+        shape: EventShape<*>?,
+    ): Layout =
+        layouts.getOrPut(plan to shape) {
+            val selected = requirements(plan)
+            val scopes = scopedInputs(plan)
+            val eventSlots = occurrenceSlots(shape, scopes)
+            val identityInputs = selected.filter { plan.params[it.first] is Param.Identity }
+            val valueInputs = selected.filter { plan.params[it.first] is Param.Value }
+            val explicit =
+                identityInputs
+                    .mapNotNull { (index, input) ->
+                        (plan.params[index] as Param.Identity).role?.let { input.name to it }
+                    }.toMap()
+            val identityPopulation = population(identityInputs.map { it.second }, eventSlots)
+            val identitySlots = eventSlots + identityPopulation.map { it.slot }
+            val identities = registry.link(identityInputs.map { it.second }, identitySlots, explicit)
+            val aliases = identityInputs.map { (_, input) -> RuleSlot(input.name, input.type.ruleKeyType(), distance = -1) }
+            val valueSlots = aliases.distinct() + identitySlots.filter { outer -> aliases.none { it.name == outer.name } }
+            val valuePopulation = population(valueInputs.map { it.second }, valueSlots)
+            val allSlots = valueSlots + valuePopulation.map { it.slot }
+            Layout(
+                identityInputs.map { it.first } + valueInputs.map { it.first },
+                registry.linkAfter(identities, aliases, valueInputs.map { it.second }, allSlots),
+                identityPopulation + valuePopulation,
+                shape,
+                scopes,
+                providerStates,
+            )
+        }
+
+    private fun requirements(plan: HandlerPlan<*>): List<Pair<Int, RuleInput>> =
+        plan.params.mapIndexedNotNull { index, param ->
             when (param) {
-                is Param.Identity -> index to RuleInput(param.role ?: "identity$index", param.type.ruleType(param.optional))
+                is Param.Identity -> index to RuleInput(param.role ?: "identity$index", param.type)
                 is Param.Value -> index to RuleInput(param.name, param.type)
                 else -> null
             }
         }
-        val eventSlots = shape?.identityTypes.orEmpty().map { (role, type) -> RuleSlot(role, type.ruleType()) } +
-            listOf(RuleSlot(ENGINE, Engine::class.ruleType()), StoredReads.slot) +
-            listOfNotNull(shape?.event?.let { RuleSlot(OCCURRENCE, it.ruleType()) })
-        val unresolved = selected.map { it.second }.filter { input -> eventSlots.none { it.type.suppliesRuleInput(input.type) } }
-        val leaves = registry.externalInputs(unresolved).filter { input -> eventSlots.none { it.type.suppliesRuleInput(input.type) } }
-        val free = leaves.filter { (it.type.classifier as? KClass<*>)?.let { type -> Identity::class.java.isAssignableFrom(type.java) } == true }
-            .groupBy { it.type.classifier as KClass<*> }.map { (type, requirements) ->
-                FreeIdentity("free${type.qualifiedName}", type, requirements.any { !it.optional })
+
+    private fun scopedInputs(plan: HandlerPlan<*>): List<ScopedInput> =
+        plan.params.mapIndexedNotNull { index, param ->
+            when (param) {
+                is Param.Candidate -> {
+                    ScopedInput(
+                        index,
+                        param.name ?: "candidate$index",
+                        "${param.name ?: "candidate$index"}.resource",
+                        Candidate::class.ruleType(listOf(param.entryType)),
+                        ResourceIdentity::class.ruleType(listOf(param.entryType)),
+                    )
+                }
+
+                is Param.Triggered -> {
+                    ScopedInput(
+                        index,
+                        "receiver",
+                        "resource",
+                        Triggered::class.ruleType(listOf(param.entryType)),
+                        ResourceIdentity::class.ruleType(listOf(param.entryType)),
+                    )
+                }
+
+                else -> {
+                    null
+                }
             }
-        val slots = eventSlots + free.map { RuleSlot(it.name, it.type.ruleType(), distance = 1) }
-        val explicit = selected.mapNotNull { (index, input) -> (plan.params[index] as? Param.Identity)?.role?.let { input.name to it } }.toMap()
-        Layout(selected.map { it.first }, registry.link(selected.map { it.second }, slots, explicit), free, shape)
+        }
+
+    private fun occurrenceSlots(
+        shape: EventShape<*>?,
+        scopes: List<ScopedInput>,
+    ): List<RuleSlot> {
+        val scopedSlots = scopes.flatMap { listOf(RuleSlot(it.name, it.type), RuleSlot(it.resourceName, it.resourceType)) }
+        return scopedSlots +
+            shape
+                ?.identityTypes
+                .orEmpty()
+                .filterKeys { name -> scopedSlots.none { it.name == name } }
+                .map { (role, type) -> RuleSlot(role, type, distance = 1) } +
+            listOf(RuleSlot(ENGINE, Engine::class.ruleType(), distance = 2), StoredReads.slot) +
+            listOfNotNull(shape?.event?.let { RuleSlot(OCCURRENCE, it.ruleType(), distance = 1) }) +
+            listOfNotNull(
+                shape?.subjectType?.takeIf { "subject" !in shape.identityTypes }?.let { RuleSlot("subject", it.ruleType(), distance = 2) },
+            )
+    }
+
+    private fun population(
+        inputs: List<RuleInput>,
+        slots: List<RuleSlot>,
+    ): List<FreeIdentity> {
+        val unresolved = inputs.filter { input -> slots.none { it.type.suppliesRuleInput(input.type) } }
+        return registry
+            .externalInputs(unresolved)
+            .filter { input -> slots.none { it.type.suppliesRuleInput(input.type) } }
+            .filter { (it.type.classifier as? KClass<*>)?.let { type -> Identity::class.java.isAssignableFrom(type.java) } == true }
+            .groupBy { it.name to it.type.ruleKeyType() }
+            .map { (key, requirements) -> FreeIdentity(key.first, key.second, requirements.any { !it.optional }) }
     }
 
     internal class Layout(
         val indices: List<Int>,
-        val bound: BoundRuleInputs,
+        private val bound: BoundRuleInputs,
         private val free: List<FreeIdentity>,
         private val shape: EventShape<*>?,
+        private val scopes: List<ScopedInput>,
+        private val providerStates: Map<String, StateFlow<RuleAnswer<String>>>,
     ) {
-        fun contexts(subject: Identity?, held: Set<Identity>, engine: Engine, stored: StoredReads, occurrence: Any? = null, fields: Map<String, Identity>? = null): List<BindingContext> {
-            var combinations = listOf(emptyMap<String, Any?>())
-            for (identity in free) {
-                val candidates = when {
-                    identity.type.isInstance(subject) -> listOf(subject)
-                    identity.required -> held.filter(identity.type::isInstance)
-                    else -> listOf(null)
+        val providerIds: Set<String> get() = bound.providerIds
+
+        fun possible(values: Map<String, Any?>): Boolean = bound.possible(values)
+
+        suspend fun resolve(values: Map<String, Any?>): List<Any?>? {
+            val resolution = bound.awaitTracked(values)
+            if (resolution.providers.isNotEmpty()) {
+                EngineGraph.validateInputs {
+                    resolution.providers.all { (provider, snapshot) -> providerStates[provider]?.value == snapshot }
                 }
-                combinations = combinations.flatMap { prefix -> candidates.map { prefix + (identity.name to it) } }
             }
-            return combinations.map { combination ->
+            return when (val answer = resolution.answer) {
+                is RuleAnswer.Ready -> answer.value
+                RuleAnswer.Pending -> error("An awaited input resolution cannot remain pending")
+            }
+        }
+
+        fun scopeValues(values: List<Any?>): Map<String, Any?> =
+            buildMap {
+                scopes.forEach { slot ->
+                    val value = values[slot.index] as? Values<*>
+                    put(slot.name, value)
+                    put(slot.resourceName, value?.resource)
+                }
+            }
+
+        fun addresses(entries: Map<Int, PublishedEntry<*>?>): Map<String, Any?> =
+            buildMap {
+                scopes.forEach { slot ->
+                    if (slot.index in entries) {
+                        val entry = entries[slot.index]
+                        put(slot.resourceName, entry?.id)
+                        if (entry == null) put(slot.name, null)
+                    }
+                }
+            }
+
+        fun contexts(
+            subject: Identity?,
+            held: Set<Identity>,
+            engine: Engine,
+            stored: StoredReads,
+            occurrence: Any? = null,
+            fields: Map<String, Identity>? = null,
+        ): List<BindingContext> =
+            combinations(subject, held).map { combination ->
                 val values = combination.toMutableMap()
                 values[ENGINE] = engine
+                if (shape?.subjectType != null && "subject" !in shape.identityTypes) values["subject"] = subject
                 values[StoredReads.slot.name] = stored
                 if (occurrence != null) values[OCCURRENCE] = occurrence
                 if (fields != null) {
@@ -72,18 +219,68 @@ internal class EventBindings(providers: List<RuleProvider>) {
                 val selected = subject ?: free.firstOrNull { it.required }?.let { values[it.name] as? Identity }
                 BindingContext(this, selected, values)
             }
+
+        private fun combinations(
+            subject: Identity?,
+            held: Set<Identity>,
+        ): List<Map<String, Any?>> {
+            var combinations = listOf(emptyMap<String, Any?>())
+            for (identity in free) {
+                val candidates =
+                    when {
+                        identity.accepts(subject) -> listOf(subject)
+                        identity.required -> held.filter(identity::accepts)
+                        else -> listOf(null)
+                    }
+                combinations = combinations.flatMap { prefix -> candidates.map { prefix + (identity.name to it) } }
+            }
+            return combinations
         }
     }
 
-    internal class BindingContext(val layout: Layout, val subject: Identity?, val values: Map<String, Any?>) {
-        fun possible(): Boolean = layout.bound.possible(values)
-        suspend fun resolve(): List<Any?>? = layout.bound.resolve(values)
+    internal class BindingContext(
+        val layout: Layout,
+        val subject: Identity?,
+        val values: Map<String, Any?>,
+    ) {
+        fun possible(extra: Map<String, Any?> = emptyMap()): Boolean = layout.possible(values + extra)
+
+        suspend fun resolve(extra: Map<String, Any?> = emptyMap()): List<Any?>? = layout.resolve(values + extra)
     }
 
-    internal data class FreeIdentity(val name: String, val type: KClass<*>, val required: Boolean)
+    internal data class ScopedInput(
+        val index: Int,
+        val name: String,
+        val resourceName: String,
+        val type: kotlin.reflect.KType,
+        val resourceType: kotlin.reflect.KType,
+    )
+
+    internal data class FreeIdentity(
+        val name: String,
+        val type: KType,
+        val required: Boolean,
+    ) {
+        val slot: RuleSlot get() = RuleSlot(name, type, distance = 1)
+
+        fun accepts(value: Any?): Boolean = (type.classifier as KClass<*>).isInstance(value)
+    }
 
     companion object {
         private const val ENGINE = "engine"
         private const val OCCURRENCE = "occurrence"
     }
+}
+
+/** Candidate enumeration is shared by source projection and occurrence dispatch. */
+internal fun HandlerPlan<*>.candidateCombinations(find: (Param.Candidate) -> List<PublishedEntry<*>>): List<Map<Int, PublishedEntry<*>?>> {
+    var result = listOf(emptyMap<Int, PublishedEntry<*>?>())
+    params.forEachIndexed { index, param ->
+        if (param is Param.Candidate) {
+            val found = find(param)
+            val options: List<PublishedEntry<*>?> = if (found.isEmpty() && param.optional) listOf(null) else found
+            result = result.flatMap { prefix -> options.map { prefix + (index to it) } }
+        }
+    }
+    return result
 }

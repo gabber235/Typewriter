@@ -16,13 +16,20 @@ import com.typewritermc.engine.events.testing.subjectOf
 import com.typewritermc.engine.events.testing.verdict
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
+import com.typewritermc.events.ComputedResultPolicy
+import com.typewritermc.events.HasChat
+import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.Timeout
+import com.typewritermc.events.Values
 import com.typewritermc.events.allow
 import com.typewritermc.events.deny
 import com.typewritermc.events.emit
 import com.typewritermc.events.pass
+import com.typewritermc.events.ruleType
 import com.typewritermc.identity.Protagonist
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -30,25 +37,80 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.typeOf
 
 /** Verdicts decide an occurrence inline; what follows runs as chains of its subject once the engine kind's tick ends. */
 val EventRuntimeTest by testSuite {
     val alex = protagonist("alex")
     val sam = protagonist("sam")
 
+    test("a handler requiring an unavailable host capability neither demands its source nor prevents other handlers") {
+        val pokes = plainSource(Poke::class)
+        val shoves = plainSource(Shove::class)
+        val seen = CopyOnWriteArrayList<String>()
+        EventHarness(
+            pokes,
+            shoves,
+            after(Poke::class, Param.Value("chat", typeOf<HasChat>())) { _, _ -> error("No chat capability exists on this host") },
+            after(Shove::class) { _, _ -> seen += "available" },
+        ).use { events ->
+            events.publish()
+            pokes.keys.shouldBeEmpty()
+            events.emit(Poke(alex))
+            shoves.fire(Shove(alex))
+            events.tick()
+            seen shouldContainExactly listOf("available")
+        }
+    }
+
+    test("an occurrence consumes a discovered pure rule through its candidate receiver") {
+        val pokes = plainSource(Poke::class)
+        val seen = CopyOnWriteArrayList<Int>()
+        val derived =
+            object : MaintainedRule<Values<GuardEntry<Poke>>, Int> {
+                override val id = "guard-value"
+                override val receiver = typeOf<Values<GuardEntry<Poke>>>()
+                override val inputs = emptyList<RuleInput>()
+                override val result = typeOf<Int>()
+
+                override suspend fun run(
+                    receiver: Values<GuardEntry<Poke>>,
+                    values: List<Any?>,
+                ): Int = receiver.resource.resource.value.length
+            }
+        EventHarness(
+            pokes,
+            derived,
+            ComputedResultPolicy,
+            after(
+                Poke::class,
+                Param.Candidate(typeOf<GuardEntry<Poke>>(), name = "guard"),
+                Param.Value("derived", typeOf<Int>()),
+            ) { _, values -> seen += values[1] as Int },
+        ).use { events ->
+            events.publish(published(GuardEntry<Poke>(name = "guard")))
+            pokes.fire(Poke(alex))
+            events.tick()
+            seen shouldContainExactly listOf(5)
+        }
+    }
+
     test("an event resolves declared value providers after a cold input becomes ready") {
         val pokes = plainSource(Poke::class)
         val answer = kotlinx.coroutines.CompletableDeferred<String>()
         val seen = CopyOnWriteArrayList<String>()
-        val provider = object : com.typewritermc.events.RuleProvider {
-            override val id = "greeting"
-            override val inputs = listOf(com.typewritermc.events.RuleInput("player", kotlin.reflect.typeOf<Protagonist>()))
-            override val result = kotlin.reflect.typeOf<String>()
-            override suspend fun resolve(values: List<Any?>): Any = answer.await()
-        }
+        val provider =
+            object : RuleProvider {
+                override val id = "greeting"
+                override val inputs = listOf(RuleInput("player", typeOf<Protagonist>()))
+                override val result = typeOf<String>()
+
+                override suspend fun resolve(values: List<Any?>): Any = answer.await()
+            }
         EventHarness(
-            pokes, provider,
-            after(Poke::class, Param.Value("greeting", kotlin.reflect.typeOf<String>())) { _, values -> seen += values.single() as String },
+            pokes,
+            provider,
+            after(Poke::class, Param.Value("greeting", typeOf<String>())) { _, values -> seen += values.single() as String },
         ).use { events ->
             events.publish()
             pokes.fire(Poke(alex))
@@ -65,8 +127,8 @@ val EventRuntimeTest by testSuite {
             duels,
             after(
                 Duel::class,
-                Param.Identity(Protagonist::class, role = "defender"),
-                Param.Identity(Protagonist::class, role = "attacker"),
+                Param.Identity(Protagonist::class.ruleType(), role = "defender"),
+                Param.Identity(Protagonist::class.ruleType(), role = "attacker"),
             ) { _, values ->
                 seen += values[0] to values[1]
             },
@@ -191,9 +253,9 @@ val EventRuntimeTest by testSuite {
         EventHarness(
             pokes,
             BrokenProvider(),
-            verdict(Poke::class, Param.Value("chat", kotlin.reflect.typeOf<TestChat>())) { _, _ -> allow { seen += "trait verdict" } },
+            verdict(Poke::class, Param.Value("chat", typeOf<TestChat>())) { _, _ -> allow { seen += "trait verdict" } },
             verdict(Poke::class) { _, _ -> deny(reason("guarded")) },
-            after(Poke::class, Param.Value("chat", kotlin.reflect.typeOf<TestChat?>()), Param.Outcome) { _, _ -> seen += "after" },
+            after(Poke::class, Param.Value("chat", typeOf<TestChat?>()), Param.Outcome) { _, _ -> seen += "after" },
         ).use { events ->
             events.publish()
             pokes.fire(Poke(alex)) shouldBe Outcome.Denied(Poke(alex), reason("guarded"))
@@ -210,7 +272,7 @@ val EventRuntimeTest by testSuite {
             pokes,
             after(Poke::class, Param.Origin()) { _, values -> seen += values.single() },
             after(Poke::class, Param.Origin(optional = true)) { _, values -> seen += values.single() },
-            after(Poke::class, Param.Identity(Protagonist::class)) { _, values -> seen += values.single() },
+            after(Poke::class, Param.Identity(Protagonist::class.ruleType())) { _, values -> seen += values.single() },
             held = setOf(alex, sam),
         ).use { events ->
             events.publish()
@@ -226,7 +288,7 @@ val EventRuntimeTest by testSuite {
         val pokes = plainSource(Poke::class)
         EventHarness(
             pokes,
-            verdict(CancelableEvent::class, Param.Candidate(GuardEntry::class, ofEvent = true)) { _, values ->
+            verdict(CancelableEvent::class, Param.Candidate(GuardEntry::class.ruleType(), ofEvent = true)) { _, values ->
                 deny(reason((values.single() as Candidate<*>).entry.name))
             },
             verdict(Poke::class) { _, _ -> allow() },

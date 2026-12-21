@@ -14,20 +14,25 @@ fun StoredCodec.ledger(
     execution: ExecutionValues?,
     now: Instant = Instant.now(),
     read: (StoredPlace) -> DataValue?,
-): WriteEvaluation = WriteEvaluation(
-    load = { place ->
-        read(wire(place))?.let { data ->
-            when (val declaration = place.declaration) {
-                is Declaration.Content -> checkNotNull(execution).decode(declaration, data)
-                else -> record(data)
+): WriteEvaluation =
+    WriteEvaluation(
+        load = { place ->
+            read(wire(place))?.let { data ->
+                when (val declaration = place.declaration) {
+                    is Declaration.Content -> checkNotNull(execution).decode(declaration, data)
+                    else -> record(data)
+                }
             }
-        }
-    },
-    now = now,
-    apply = { operation -> checkNotNull(execution).apply(this, operation) },
-)
+        },
+        now = now,
+        apply = { operation -> checkNotNull(execution).apply(this, operation) },
+    )
 
-fun StoredCodec.encodeRow(execution: ExecutionValues?, place: Place, value: Any): DataValue =
+fun StoredCodec.encodeRow(
+    execution: ExecutionValues?,
+    place: Place,
+    value: Any,
+): DataValue =
     when (val declaration = place.declaration) {
         is Declaration.Content -> checkNotNull(execution).encode(declaration, value)
         else -> encode(value as Stored)

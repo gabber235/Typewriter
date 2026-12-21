@@ -466,7 +466,7 @@ Declared in `transport-routes.yaml`, realm scoped (decided 2026-11-03). Only `re
 | --- | --- | --- |
 | protagonist event | `protagonist.{principal_kind}.{principal_id}` | `EventDelivery` for every engine holding the protagonist |
 | session event | `session.{session}` | `EventResult`, and targets that are one connection |
-| stored changes | `changed.{engine}` | `Changed<T>` batches and heartbeats from the realm |
+| stored changes | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm |
 
 These addresses hold free values, so the generator gets free parameters next to its bound ones (`subject.ts:4`), granted through a wildcard token. Panel tab routes are `session.user.{user}.{session}`, granted per user, and arrive when the panel first emits events; they also need the subject family for panel to service events.
 
@@ -474,9 +474,11 @@ These addresses hold free values, so the generator gets free parameters next to 
 
 Core NATS can lose a push, and an engine's cache would then stay wrong. JetStream is not used here (decided 2026-11-04): a cache only needs the latest value, and an engine needs a read of its demanded keys anyway for first reads and restarts, so JetStream would add consumers, grants, and player data stored in NATS while still needing that read and an outbox.
 
-- Each push carries the realm's `epoch` and a per engine `seq`.
-- A heartbeat every 5 seconds carries the last `seq`, so a lost final push is noticed.
-- A gap, a new epoch, or a reconnect makes the engine read its demanded keys again and continue from the `seq` in the answer.
+An engine follows the union of the places its graph demands. It listens for pushes before requesting a snapshot. A place includes a declaration, identity roles and a path. Missing input stays pending until the snapshot covers that demand. A covered place with no row is absent.
+
+* Every follow installs a fresh stream. The snapshot fixes its starting sequence. Buffer pushes during installation and apply each contiguous batch once.
+* Every five seconds an idle stream sends a numbered heartbeat. A gap, missed heartbeat, new stream or reconnect starts a fresh follow with current demand.
+* Snapshots and pushes include the engine epoch and the contiguous prefix of submissions the realm has decided. Overlay only later predictions. A reply resolves a waiting caller. Coverage removes a prediction. Either can arrive first, and a lost reply can be recovered by sending the same submission again.
 
 After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. Stored only handlers and derives cannot, so the realm runs them through pending rows ([stored-data.md](stored-data.md#offline-changes)).
 

@@ -16,7 +16,12 @@ import kotlin.time.Duration
 
 val StoredGraphTest by testSuite {
     test("an unloaded fact cannot be mistaken for absence and a disconnected fact becomes pending again") {
-        val place = StoredPlace(declaration = StoredDeclaration.DeclaredWrapper("coins"), keys = emptyList(), path = ValuePath(segments = emptyList()))
+        val place =
+            StoredPlace(
+                declaration = StoredDeclaration.DeclaredWrapper("coins"),
+                keys = emptyList(),
+                path = ValuePath(segments = emptyList()),
+            )
         val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), Duration.ZERO)
         shouldThrow<NotLoaded> { graph.read(StoredRows(place)) }
         graph.followStored(StoredView(emptyMap(), emptyMap(), 0, true), setOf(place))

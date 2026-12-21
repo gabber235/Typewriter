@@ -17,10 +17,10 @@ internal class StoredTracking {
         key: EventKey<StoredSubscription>,
         codec: StoredCodec,
         view: StoredView,
-        query: StoredPlace,
+        queries: Set<StoredPlace>,
     ): List<SubscribedEvent<StoredSubscription>> {
-        if (!view.ready || view.demand.places.none { covers(it, query) } || view.pending.any { covers(query, it) }) return emptyList()
-        val rows = view.values.filterKeys { covers(query, it) }.mapValues { codec.record(it.value) }
+        if (!view.canPredict(StoredDemand(places = queries))) return emptyList()
+        val rows = view.values.filterKeys { row -> queries.any { covers(it, row) } }.mapValues { codec.record(it.value) }
         val previous = seen.put(key, rows)
         val because = if (previous == null) Because.Tracking else Because.Value
         return (previous.orEmpty().keys + rows.keys).mapNotNull { address ->
@@ -29,5 +29,27 @@ internal class StoredTracking {
     }
 
     fun close(key: EventKey<StoredSubscription>) =
-        seen.remove(key).orEmpty().values.mapNotNull { key.subscription.transition(key.subject, it, null, Because.Tracking) }
+        seen
+            .remove(key)
+            .orEmpty()
+            .values
+            .mapNotNull { key.subscription.transition(key.subject, it, null, Because.Tracking) }
+}
+
+/** One subscription compares confirmed values across refreshes and never fires on first observation. */
+internal class VariableTracking {
+    private var started = false
+    private var value: skirout.editor.v1.type_catalog.DataValue? = null
+
+    fun changed(
+        place: StoredPlace,
+        view: StoredView,
+    ): Boolean {
+        if (!view.canPredict(StoredDemand(places = setOf(place)))) return false
+        val next = view.values[place]
+        val changed = started && next != value
+        started = true
+        value = next
+        return changed
+    }
 }

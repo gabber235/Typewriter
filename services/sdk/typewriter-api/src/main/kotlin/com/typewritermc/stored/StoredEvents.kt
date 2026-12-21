@@ -6,7 +6,9 @@ import com.typewritermc.types.TypewriterType
 
 /** A handler subscribes to one stored declaration, independently of which holders need it. */
 @TypewriterType(id = "f0700a76e77d403e89e986445f22dcfc")
-data class StoredSubscription(val declaration: String)
+data class StoredSubscription(
+    val declaration: String,
+)
 
 @TypewriterType(id = "f0700a76e77d403e89e986445f22dcfd")
 enum class Because { Tracking, Value }
@@ -41,9 +43,10 @@ fun <T : Any> StoredSubscription.transition(
     old: T?,
     new: T?,
     because: Because = Because.Value,
-): SubscribedEvent<StoredSubscription>? = when {
-    old == new -> null
-    old == null -> Added(this, owner, requireNotNull(new), because)
-    new == null -> Removed(this, owner, old, because)
-    else -> Changed(this, owner, old, new)
-}
+): SubscribedEvent<StoredSubscription>? =
+    when {
+        old == new -> null
+        old == null -> Added(this, owner, requireNotNull(new), because)
+        new == null -> Removed(this, owner, old, because)
+        else -> Changed(this, owner, old, new)
+    }

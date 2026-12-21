@@ -3,6 +3,7 @@ package com.typewritermc.events
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.TypewriterRecordContract
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /**
  * Turns something outside Typewriter (a Paper event, a timer) into events, only for the keys some handler could run
@@ -86,7 +87,7 @@ annotation class EventSubject
  */
 interface EventShape<E : Event> : EnginePart {
     val event: KClass<E>
-    val identityTypes: Map<String, KClass<out Identity>>
+    val identityTypes: Map<String, KType>
 
     /**
      * The kind of identity the event is about, the type of its only identity field, or null for an event without a

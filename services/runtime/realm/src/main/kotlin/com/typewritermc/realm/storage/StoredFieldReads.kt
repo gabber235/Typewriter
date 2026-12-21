@@ -1,0 +1,119 @@
+package com.typewritermc.realm.storage
+
+import com.typewritermc.formula.execution.ExecutionFieldEvidence
+import com.typewritermc.formula.execution.ExecutionValues
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.typed_value.PortableValue
+
+/** Persist the answer the body saw, while retaining the field's own underlying reads for invalidation. */
+internal data class StoredFieldEvidence(
+    val kind: String,
+    val at: ValueLocation,
+    val inputs: Map<String, PortableValue>,
+    val answer: JsonElement,
+) {
+    fun json() =
+        JsonObject(
+            mapOf(
+                "kind" to JsonPrimitive(kind),
+                "at" to ValueLocation.serializer.toJson(at),
+                "inputs" to JsonObject(inputs.mapValues { PortableValue.serializer.toJson(it.value) }),
+                "answer" to answer,
+            ),
+        )
+
+    companion object {
+        fun decode(json: JsonElement): StoredFieldEvidence {
+            val row = json.jsonObject
+            return StoredFieldEvidence(
+                row.getValue("kind").jsonPrimitive.content,
+                ValueLocation.serializer.fromJson(row.getValue("at")),
+                row.getValue("inputs").jsonObject.mapValues { PortableValue.serializer.fromJson(it.value) },
+                row.getValue("answer"),
+            )
+        }
+    }
+}
+
+internal class StoredFieldReads(
+    private val execution: ExecutionValues,
+    private val view: StoredView,
+) {
+    fun read(
+        at: ValueLocation,
+        inputs: Map<String, Any?>,
+    ): Any? =
+        view.withinField {
+            val observed = execution.observe(at, inputs)
+            view.field(
+                StoredFieldEvidence(
+                    "value",
+                    at,
+                    observed.evidence.inputs,
+                    observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
+                ),
+            )
+            observed.value
+        }
+
+    fun has(at: ValueLocation): Boolean =
+        view.withinField {
+            execution.has(at).also { view.field(StoredFieldEvidence("has", at, emptyMap(), JsonPrimitive(it))) }
+        }
+
+    fun items(at: ValueLocation): List<ItemId> =
+        view.withinField {
+            execution
+                .items(
+                    at,
+                ).also { view.field(StoredFieldEvidence("items", at, emptyMap(), JsonArray(it.map(ItemId.serializer::toJson)))) }
+        }
+
+    fun replay(prior: StoredFieldEvidence): StoredFieldEvidence? =
+        view.withinField {
+            val next =
+                when (prior.kind) {
+                    "value" -> {
+                        val answer = prior.answer.takeUnless { it == JsonNull }?.let(PortableValue.serializer::fromJson)
+                        val observed = execution.replay(ExecutionFieldEvidence(prior.at, prior.inputs, answer)) ?: return@withinField null
+                        StoredFieldEvidence(
+                            "value",
+                            prior.at,
+                            observed.evidence.inputs,
+                            observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
+                        )
+                    }
+
+                    "has" -> {
+                        prior.copy(answer = JsonPrimitive(execution.has(prior.at)))
+                    }
+
+                    "items" -> {
+                        prior.copy(answer = JsonArray(execution.items(prior.at).map(ItemId.serializer::toJson)))
+                    }
+
+                    else -> {
+                        error("Unknown stored field observation ${prior.kind}")
+                    }
+                }
+            view.field(next)
+            next
+        }
+}
+
+internal data class StoredProof(
+    val executable: String?,
+    val direct: Map<StoredAddress, JsonElement?>,
+    val membership: Map<StoredQuery, Set<StoredAddress>>,
+    val fields: List<StoredFieldEvidence>,
+    val answers: Map<StoredAddress, JsonElement?>,
+    val providers: Map<String, String>,
+)

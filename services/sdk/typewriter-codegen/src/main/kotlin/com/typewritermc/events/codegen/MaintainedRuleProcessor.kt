@@ -4,6 +4,7 @@ import com.google.devtools.ksp.isPrivate
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.squareup.kotlinpoet.ANY
 import com.squareup.kotlinpoet.ClassName
@@ -15,11 +16,21 @@ import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.asClassName
 import com.squareup.kotlinpoet.joinToCode
+import com.typewritermc.codegen.DefinitionReferences
 import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.kotlinCode
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.codegen.SdkNames
+import com.typewritermc.types.ksp.KspTypeConversionResult
+import com.typewritermc.types.ksp.KspTypeGraphConverter
+import com.typewritermc.types.ksp.typeDefinitionIdentity
+import skirout.editor.v1.type_catalog.ResourceMatch
+import skirout.editor.v1.type_catalog.TypeUse
 
 private val maintained = ClassName("com.typewritermc.events", "MaintainedRule")
 private val input = ClassName("com.typewritermc.events", "RuleInput")
@@ -40,23 +51,9 @@ internal class MaintainedRuleProcessor(
             receiver.boundClass()?.implements(stored) == true
 
     fun generate(function: KSFunctionDeclaration) {
-        if (function.parentDeclaration != null || function.isPrivate() || Modifier.SUSPEND !in function.modifiers) {
-            logger.error("A maintained rule must be a visible top level suspend function.", function)
-            return
-        }
+        if (!validSignature(function)) return
         val receiver = checkNotNull(function.extensionReceiver).resolve()
         val result = checkNotNull(function.returnType).resolve()
-        val resultClass = result.boundClass()
-        if (resultClass == null ||
-            resultClass.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", TypewriterApi.Verdict.canonicalName)
-        ) {
-            logger.error("A maintained rule returns a value with a result policy.", function)
-            return
-        }
-        if (function.parameters.any { it.isVararg }) {
-            logger.error("A maintained rule input cannot be vararg.", function)
-            return
-        }
         val parameters =
             function.contextParameters.map { it.name?.asString() to it.type.resolve() } +
                 function.parameters.map { it.name?.asString() to it.type.resolve() }
@@ -97,6 +94,12 @@ internal class MaintainedRuleProcessor(
                 args.joinToCode(),
             )
         val invocation = if (contexts.isEmpty()) call else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), call)
+        val resourceMatch =
+            if (receiver.declaration.qualifiedName?.asString() == "com.typewritermc.events.Values") {
+                resourceMatch(function, receiver) ?: return
+            } else {
+                null
+            }
         val plan =
             TypeSpec
                 .classBuilder(name)
@@ -121,7 +124,16 @@ internal class MaintainedRuleProcessor(
                         .builder("result", kType, KModifier.OVERRIDE)
                         .initializer("%M<%T>()", typeOf, result.bounded())
                         .build(),
-                ).addFunction(
+                ).apply {
+                    if (resourceMatch != null) {
+                        addProperty(
+                            PropertySpec
+                                .builder("resourceMatch", ResourceMatch::class, KModifier.OVERRIDE)
+                                .initializer("%L", resourceMatch)
+                                .build(),
+                        )
+                    }
+                }.addFunction(
                     FunSpec
                         .builder("run")
                         .addModifiers(KModifier.OVERRIDE, KModifier.SUSPEND)
@@ -133,6 +145,74 @@ internal class MaintainedRuleProcessor(
                 ).build()
         if (output.write(GeneratedFile.builder(name.packageName, name.simpleName).addType(plan).build(), function)) {
             engineParts.provideGenerated(name, listOf(maintained, TypewriterApi.EnginePart), function)
+        }
+    }
+
+    private fun validSignature(function: KSFunctionDeclaration): Boolean {
+        if (function.parentDeclaration != null || function.isPrivate() || Modifier.SUSPEND !in function.modifiers) {
+            logger.error("A maintained rule must be a visible top level suspend function.", function)
+            return false
+        }
+        val result = checkNotNull(function.returnType).resolve()
+        val resultClass = result.boundClass()
+        if (resultClass == null ||
+            resultClass.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", TypewriterApi.Verdict.canonicalName)
+        ) {
+            logger.error("A maintained rule returns a value with a result policy.", function)
+            return false
+        }
+        if (function.parameters.any { it.isVararg }) {
+            logger.error("A maintained rule input cannot be vararg.", function)
+            return false
+        }
+        return true
+    }
+
+    private fun resourceMatch(
+        function: KSFunctionDeclaration,
+        receiver: KSType,
+    ): CodeBlock? {
+        val resource =
+            receiver.arguments
+                .single()
+                .type
+                ?.resolve()
+        if (resource == null) {
+            logger.error("A Values receiver must name its resource bound.", function)
+            return null
+        }
+        val converted = KspTypeGraphConverter().convert(resource)
+        val named = (converted as? KspTypeConversionResult.Success)?.root as? TypeUse.NamedWrapper
+        if (named != null) {
+            val references =
+                DefinitionReferences(
+                    (converted as KspTypeConversionResult.Success).declarations.mapValues { SdkNames.of(it.value).definition } +
+                        mapOf(
+                            StandardTypes.list to StandardTypes.List::class.asClassName(),
+                            StandardTypes.set to StandardTypes.Set::class.asClassName(),
+                            StandardTypes.map to StandardTypes.Map::class.asClassName(),
+                            StandardTypes.intRange to StandardTypes.IntRange::class.asClassName(),
+                        ),
+                )
+            return context(references) { CodeBlock.of("%T.TypeWrapper(%L)", ResourceMatch::class, named.value.kotlinCode()) }
+        } else {
+            fun open(type: KSType): Boolean =
+                type.declaration is KSTypeParameter ||
+                    type.arguments.any { it.type == null || open(it.type!!.resolve()) }
+            if (!open(resource)) {
+                logger.error("A Values receiver must have a valid resource type.", function)
+                return null
+            }
+            val definition = resource.boundClass()?.typeDefinitionIdentity()
+            if (definition == null) {
+                logger.error("A Values receiver must name a resource declaration.", function)
+                return null
+            }
+            return CodeBlock.of(
+                "%T.DefinitionWrapper(%T.id)",
+                ResourceMatch::class,
+                SdkNames.of(resource.boundClass()!!).definition,
+            )
         }
     }
 }

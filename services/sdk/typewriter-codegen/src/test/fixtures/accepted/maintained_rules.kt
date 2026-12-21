@@ -74,5 +74,6 @@ fun main(args: Array<String>) = runBlocking {
             override suspend fun items(scope: Values<*>, path: ValuePath) = emptyList<ItemId>()
         }
     }
+    check(ValuesReward_entitledRule().resourceMatch != null)
     check(ValuesReward_entitledRule().run(scope, listOf(player)) == Owed(player))
 }

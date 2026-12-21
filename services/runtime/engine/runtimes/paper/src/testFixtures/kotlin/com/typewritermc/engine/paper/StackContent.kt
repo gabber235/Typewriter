@@ -1,11 +1,14 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookSetup
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -15,25 +18,128 @@ import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.playtest.WrittenContent
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.setup.Setup
+import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.testkit.setup.SetupRejected
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import skirout.editor.v1.type_catalog.ScalarKind
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Content a game requirement owns in the stack's Realm: the pages of one book, declared with the setup DSL as
- * `content("e1-join-reward") { copy -> pages.sequencePage("join") { ... } }`. Each attempt writes a copy of its own
+ * `mutableContent("e1-join-reward") { copy -> pages.sequencePage("join") { ... } }`. Each attempt writes a copy of its own
  * book and returns once the game Paper's engine applied it; once the body ended it deletes the copy and returns once
  * the engine applied that too. The block may read [AttemptCopy.changed] to declare a changed form, which the body writes
  * with `content.single().change()`.
  */
-fun content(
+fun mutableContent(
     key: String,
     block: BookSetup.(AttemptCopy) -> Unit,
-): AttemptContent = StackContent(key, block)
+): AttemptContent = MutableStackContent(key, block)
+
+/** Immutable content is published once per run and selected by a stored variable for each attempt's players. */
+fun content(
+    key: String,
+    block: BookSetup.() -> Unit,
+): AttemptContent = SharedStackContent(key, block)
+
+internal fun sharedSetup(
+    key: String,
+    block: BookSetup.() -> Unit,
+): Setup<SetupHandle<Variable<Protagonist, Boolean>>> =
+    setup(key) {
+        library {
+            val gate =
+                books.book("$key-audience") {
+                    title = "$key audience"
+                    pages.staticPage("selection") {
+                        elements.variable<Protagonist, Boolean>(
+                            "playtest-content",
+                            ProtagonistDefinition.id.use(),
+                            ScalarKind.BOOLEAN.use,
+                        ) {
+                            name = "playtest_content"
+                            default = Var.Value(false)
+                        }
+                    }
+                }
+            books.book(key) {
+                title = key
+                condition = Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir())))
+                block()
+            }
+            gate
+        }
+    }
+
+private data class SharedBook(
+    val author: StackAuthor,
+    val gate: ResourceIdentity<Variable<Protagonist, Boolean>>,
+)
+
+private object SharedBooks {
+    private val run = UUID.randomUUID().toString().take(COPY_SUFFIX)
+    private val published = ConcurrentHashMap<String, CompletableDeferred<SharedBook>>()
+
+    suspend fun get(
+        key: String,
+        block: BookSetup.() -> Unit,
+    ): SharedBook {
+        val pending = CompletableDeferred<SharedBook>()
+        val previous = published.putIfAbsent(key, pending)
+        if (previous != null) return previous.await()
+        try {
+            val setup = sharedSetup("$key-$run", block)
+            val author = StackAuthor.shared()
+            author.writeOwned(setup, key)
+            return SharedBook(author, ResourceIdentity(setup.handles.id)).also { pending.complete(it) }
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
+            published.remove(key, pending)
+            pending.completeExceptionally(failure)
+            throw failure
+        }
+    }
+}
+
+private class SharedStackContent(
+    override val key: String,
+    private val block: BookSetup.() -> Unit,
+) : AttemptContent {
+    override suspend fun write(players: List<GamePlayer>): WrittenContent {
+        require(players.isNotEmpty()) { "Content needs the attempt's players" }
+        val shared = SharedBooks.get(key, block)
+        val attempted = mutableListOf<GamePlayer>()
+        try {
+            for (player in players) {
+                attempted += player
+                shared.author.select(player, shared.gate, true)
+            }
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
+            val cleanup =
+                withContext(NonCancellable) {
+                    runCatching { attempted.forEach { shared.author.select(it, shared.gate, false, awaitApplied = false) } }
+                }
+            cleanup.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(failure) } }
+            throw failure
+        }
+        return object : WrittenContent {
+            override suspend fun change(): Unit = error("Shared content is immutable; use mutableContent")
+
+            override suspend fun remove() {
+                players.forEach { shared.author.select(it, shared.gate, false, awaitApplied = false) }
+            }
+        }
+    }
+}
 
 /**
  * The setup of [copy]: its own book in the Realm's library, titled with its key as a book needs, holding what [block]
@@ -91,7 +197,7 @@ class AttemptCopy internal constructor(
     }
 }
 
-private class StackContent(
+private class MutableStackContent(
     override val key: String,
     private val block: BookSetup.(AttemptCopy) -> Unit,
 ) : AttemptContent {
@@ -99,21 +205,26 @@ private class StackContent(
         val copy = AttemptCopy(players, "$key-${UUID.randomUUID().toString().take(COPY_SUFFIX)}")
         val content = attemptSetup(copy, block)
         val author = StackAuthor.shared()
-        try {
-            author.write(content)
-        } catch (rejected: SetupRejected) {
-            // The Realm refused the edit, so it saved nothing.
-            throw rejected
-        } catch (
-            @Suppress("TooGenericExceptionCaught") unpublished: Throwable,
-        ) {
-            // The copy saved, and its publication may have gone through after the wait gave up: it is removed and the
-            // removal published, so no later publication carries it; one that cannot be removed is left live.
-            val removed = withContext(NonCancellable) { runCatching { author.remove(content) } }
-            removed.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(unpublished) } }
-            throw unpublished
-        }
+        author.writeOwned(content, key)
         return WrittenCopy(author, content) { attemptSetup(AttemptCopy(copy.players, copy.book, changed = true), block) }
+    }
+}
+
+private suspend fun StackAuthor.writeOwned(
+    content: Setup<*>,
+    key: String,
+) {
+    try {
+        write(content)
+    } catch (rejected: SetupRejected) {
+        throw rejected
+    } catch (
+        @Suppress("TooGenericExceptionCaught") unpublished: Throwable,
+    ) {
+        // A saved edit can have published despite a lost reply. Remove it before releasing ownership.
+        val removed = withContext(NonCancellable) { runCatching { remove(content) } }
+        removed.exceptionOrNull()?.let { throw ContentLeftLive(key, it).apply { addSuppressed(unpublished) } }
+        throw unpublished
     }
 }
 

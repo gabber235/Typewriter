@@ -1,17 +1,16 @@
 package com.typewritermc.engine.values
 
-import com.typewritermc.events.RuleAnswer
-
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.elements.Entry
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Book
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.BookFields
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toSkir

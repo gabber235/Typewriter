@@ -1,7 +1,7 @@
 package com.typewritermc.identity
 
-import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterRecordContract
+import com.typewritermc.types.TypewriterType
 import java.util.UUID
 
 /**

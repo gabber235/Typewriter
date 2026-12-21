@@ -12,12 +12,12 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.Context
 import com.typewritermc.events.EventContext
 import com.typewritermc.formula.Var
+import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
-import com.typewritermc.stored.Decision
-import kotlinx.coroutines.CompletableDeferred
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import kotlinx.coroutines.CompletableDeferred
 
 /** How an entry's links lead a chain on to the entries they point at. */
 val TriggerableTest by testSuite {
@@ -28,7 +28,11 @@ val TriggerableTest by testSuite {
     test("an advanced local chain never reopens and only a synchronous refusal selects the alternative") {
         val history = mutableListOf<String>()
         val pending = CompletableDeferred<Decision>()
-        suspend fun route(attempt: com.typewritermc.stored.Attempt, alternative: Boolean) {
+
+        suspend fun route(
+            attempt: com.typewritermc.stored.Attempt,
+            alternative: Boolean,
+        ) {
             attempt.advance(
                 Context.EMPTY,
                 alternative,

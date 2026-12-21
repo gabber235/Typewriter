@@ -44,13 +44,14 @@ private fun FormulaParser.parseStatement(): Expression {
     val target = parseExpression()
     if (!changes || peek().kind !in changeOperators) return target
     val token = advance().kind
-    val operation = when (token) {
-        TokenKind.PlusAssign -> BinaryOperator.Plus
-        TokenKind.MinusAssign -> BinaryOperator.Minus
-        TokenKind.TimesAssign -> BinaryOperator.Times
-        TokenKind.DivideAssign -> BinaryOperator.Divide
-        else -> null
-    }
+    val operation =
+        when (token) {
+            TokenKind.PlusAssign -> BinaryOperator.Plus
+            TokenKind.MinusAssign -> BinaryOperator.Minus
+            TokenKind.TimesAssign -> BinaryOperator.Times
+            TokenKind.DivideAssign -> BinaryOperator.Divide
+            else -> null
+        }
     val right = parseExpression()
     val span = spanFrom(target.span.start, right)
     val value = operation?.let { Binary(it, target, right, span) } ?: right

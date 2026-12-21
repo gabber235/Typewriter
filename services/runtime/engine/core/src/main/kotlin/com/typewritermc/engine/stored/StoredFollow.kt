@@ -71,7 +71,7 @@ class StoredFollow<K, V>(
     ): Boolean {
         if (expected !== request || !installing) return false
         require(snapshot.sequence >= 0 && snapshot.through >= 0)
-        if (snapshot.through < coveredThrough || (snapshot.epoch == epoch && snapshot.sequence < sequence)) {
+        if (obsolete(snapshot)) {
             invalidate()
             return false
         }
@@ -108,18 +108,7 @@ class StoredFollow<K, V>(
         now: Long,
     ): BatchAcceptance {
         require(batch.sequence >= 0 && batch.through >= 0)
-        if (installing) {
-            if (buffered.size == bufferCapacity) {
-                invalidate()
-                return BatchAcceptance.Reload
-            }
-            // Repeated broker deliveries consume no additional buffer and cannot advance the prefix.
-            if (buffered.lastOrNull()?.let { it.epoch == batch.epoch && it.sequence == batch.sequence } == true) {
-                return BatchAcceptance.Duplicate
-            }
-            buffered += batch
-            return BatchAcceptance.Buffered
-        }
+        if (installing) return buffer(batch)
         if (!ready || batch.epoch != epoch) {
             invalidate()
             return BatchAcceptance.Reload
@@ -134,6 +123,22 @@ class StoredFollow<K, V>(
         coveredThrough = batch.through
         lastHeartbeat = now
         return BatchAcceptance.Applied
+    }
+
+    private fun obsolete(snapshot: StoredSnapshot<K, V>): Boolean =
+        snapshot.through < coveredThrough || (snapshot.epoch == epoch && snapshot.sequence < sequence)
+
+    private fun buffer(batch: StoredBatch<K, V>): BatchAcceptance {
+        if (buffered.size == bufferCapacity) {
+            invalidate()
+            return BatchAcceptance.Reload
+        }
+        // Repeated broker deliveries consume no additional buffer and cannot advance the prefix.
+        if (buffered.lastOrNull()?.let { it.epoch == batch.epoch && it.sequence == batch.sequence } == true) {
+            return BatchAcceptance.Duplicate
+        }
+        buffered += batch
+        return BatchAcceptance.Buffered
     }
 
     private fun apply(

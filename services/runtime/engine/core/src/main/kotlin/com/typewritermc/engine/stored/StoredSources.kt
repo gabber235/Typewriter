@@ -1,11 +1,14 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.root
+import com.typewritermc.engine.events.VariableChanged
+import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Declaration
@@ -26,45 +29,108 @@ internal fun EngineStoredData.sources(
     shapes: List<StoredShape<*>>,
 ): List<Source<*, *>> {
     val declarations = shapes.associateBy { (it.declaration as Declaration.Declared).type }
-    fun <E : Event> source(type: KClass<E>) = object : Source<E, StoredSubscription> {
-        override val event = type
-        override val subscription = StoredSubscription::class
 
-        override fun open(sink: Sink<E>) = object : Serving<StoredSubscription> {
-            private val jobs = mutableMapOf<EventKey<StoredSubscription>, Job>()
+    fun <E : Event> source(type: KClass<E>) =
+        object : Source<E, StoredSubscription> {
+            override val event = type
+            override val subscription = StoredSubscription::class
 
-            private fun deliver(events: List<Event>) {
-                events.filter(type::isInstance).forEach { sink.decide(type.java.cast(it), null) }
-            }
+            override fun open(sink: Sink<E>) =
+                object : Serving<StoredSubscription> {
+                    private val jobs = mutableMapOf<EventKey<StoredSubscription>, Job>()
 
-            override fun changed(opened: Set<EventKey<StoredSubscription>>, closed: Set<EventKey<StoredSubscription>>) {
-                closed.forEach { jobs.remove(it)?.cancel() }
-                for (key in opened) {
-                    val shape = declarations.getValue(key.subscription.declaration)
-                    val owner = key.subject ?: continue
-                    val roles = shape.inputs.filter { (it.type.classifier as? KClass<*>)?.isInstance(owner) == true }
-                    if (roles.isEmpty()) continue
-                    jobs[key] = scope.launch {
-                        for (role in roles) launch {
-                            val tracking = StoredTracking()
-                            val place = Place(shape.declaration, mapOf(role.name to Owner.One(owner)), ValuePath.root)
-                            try {
-                                confirmed(place).collect { (codec, query, view) ->
-                                    deliver(tracking.advance(key, codec, view, query))
+                    private fun deliver(events: List<Event>) {
+                        events.filter(type::isInstance).forEach { sink.decide(type.java.cast(it), null) }
+                    }
+
+                    override fun changed(
+                        opened: Set<EventKey<StoredSubscription>>,
+                        closed: Set<EventKey<StoredSubscription>>,
+                    ) {
+                        closed.forEach { jobs.remove(it)?.cancel() }
+                        for (key in opened) {
+                            val shape = declarations.getValue(key.subscription.declaration)
+                            val places = shape.queries(key)
+                            if (places.isEmpty()) continue
+                            jobs[key] =
+                                scope.launch {
+                                    val tracking = StoredTracking()
+                                    try {
+                                        confirmed { places }.collect { (codec, queries, view) ->
+                                            deliver(tracking.advance(key, codec, view, queries))
+                                        }
+                                    } finally {
+                                        deliver(tracking.close(key))
+                                    }
                                 }
-                            } finally {
-                                deliver(tracking.close(key))
-                            }
                         }
                     }
-                }
-            }
 
-            override fun close() {
-                jobs.values.forEach { it.cancel() }
-                jobs.clear()
+                    override fun close() {
+                        jobs.values.forEach { it.cancel() }
+                        jobs.clear()
+                    }
+                }
+        }
+    return listOf(source(Added::class), source(Changed::class), source(Removed::class), variableSource(scope))
+}
+
+private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place> {
+    if (inputs.isEmpty()) return setOf(Place(declaration, emptyMap(), ValuePath.root))
+    val owner = key.subject ?: return emptySet()
+    return inputs.mapNotNullTo(linkedSetOf()) { role ->
+        val type =
+            if (role.type.classifier == Set::class) {
+                role.type.arguments
+                    .single()
+                    .type
+            } else {
+                role.type
             }
+        if ((type?.classifier as? KClass<*>)?.isInstance(owner) == true) {
+            Place(declaration, mapOf(role.name to Owner.One(owner)), ValuePath.root)
+        } else {
+            null
         }
     }
-    return listOf(source(Added::class), source(Changed::class), source(Removed::class))
 }
+
+private fun EngineStoredData.variableSource(scope: CoroutineScope) =
+    object : Source<VariableChanged<*>, VariableEventEntry> {
+        override val event = VariableChanged::class
+        override val subscription = VariableEventEntry::class
+
+        override fun open(sink: Sink<VariableChanged<*>>) =
+            object : Serving<VariableEventEntry> {
+                private val jobs = mutableMapOf<EventKey<VariableEventEntry>, Job>()
+
+                override fun changed(
+                    opened: Set<EventKey<VariableEventEntry>>,
+                    closed: Set<EventKey<VariableEventEntry>>,
+                ) {
+                    closed.forEach { jobs.remove(it)?.cancel() }
+                    for (key in opened) {
+                        val player = key.subject as? Protagonist ?: continue
+                        jobs[key] =
+                            scope.launch {
+                                val tracking = VariableTracking()
+                                val target = key.subscription.variable.target
+                                confirmed { setOfNotNull(it.execution.variableQuery(target, player)) }.collect { (_, places, view) ->
+                                    if (tracking.changed(
+                                            places.single(),
+                                            view,
+                                        )
+                                    ) {
+                                        sink.decide(VariableChanged(key.subscription, player), null)
+                                    }
+                                }
+                            }
+                    }
+                }
+
+                override fun close() {
+                    jobs.values.forEach { it.cancel() }
+                    jobs.clear()
+                }
+            }
+    }

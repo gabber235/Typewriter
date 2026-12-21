@@ -21,12 +21,13 @@ internal class EngineStoredReads private constructor(
         return StoredCodec(values.catalog, values.bindings)
     }
 
-    override fun peek(place: Place): RuleAnswer<Stored?> = answerOf {
-        val codec = codec()
-        val wire = codec.wire(place)
-        val rows = reads?.read(StoredRows(wire)) ?: checkNotNull(graph).read(StoredRows(wire))
-        rows[wire]?.let(codec::record)
-    }
+    override fun peek(place: Place): RuleAnswer<Stored?> =
+        answerOf {
+            val codec = codec()
+            val wire = codec.wire(place)
+            val rows = reads?.read(StoredRows(wire)) ?: checkNotNull(graph).read(StoredRows(wire))
+            rows[wire]?.let(codec::record)
+        }
 
     override suspend fun read(place: Place): Stored? {
         val graph = checkNotNull(graph) { "Source projections use snapshots only" }

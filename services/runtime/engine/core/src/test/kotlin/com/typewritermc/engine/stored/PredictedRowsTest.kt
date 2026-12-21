@@ -6,11 +6,26 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.stored.StoredCodec
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.StoredSubmission
 import java.nio.file.Files
-import okio.ByteString.Companion.toByteString
 
 val PredictedRowsTest by testSuite {
+    test("an outage allows local admission only for previously loaded queries and current owner tokens") {
+        val values = FormulaPublication(saidEntry("start")).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val player = protagonist("player")
+        val owner = codec.encode(player)
+        val place = codec.wire(playtestContent(player).place)
+        val wanted = StoredDemand(setOf(place), setOf(owner))
+        val warm = StoredView(emptyMap(), mapOf(owner to "known"), 0L, true, wanted)
+        warm.canPredict(wanted) shouldBe true
+        warm.copy(demand = StoredDemand()).canPredict(wanted) shouldBe false
+        warm.copy(lifetimes = emptyMap()).canPredict(wanted) shouldBe false
+        warm.copy(pending = setOf(place)).canPredict(wanted) shouldBe false
+        warm.copy(ready = false).canPredict(wanted) shouldBe false
+    }
+
     test("a reset drops old predicted operations even before the old decision arrives") {
         val values = FormulaPublication(saidEntry("start")).content().values
         val codec = StoredCodec(values.catalog, values.bindings)

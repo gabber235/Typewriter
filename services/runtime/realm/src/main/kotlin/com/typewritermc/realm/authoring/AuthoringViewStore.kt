@@ -1,6 +1,5 @@
 package com.typewritermc.realm.authoring
 
-import skirout.editor.v1.compiled_content.CompiledExport
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.graph.GraphLimits
@@ -24,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
@@ -408,11 +408,12 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 resource: ResourceId,
                 work: GraphWork,
-            ): CompiledExport? = reading(view, work) {
-                val values = services.values.of(it)
-                val path = values.export(resource)?.path ?: return@reading null
-                if (values.writable(resource)) CompiledExport.StoredWrapper(path) else CompiledExport.ValueWrapper(path)
-            }
+            ): CompiledExport? =
+                reading(view, work) {
+                    val values = services.values.of(it)
+                    val path = values.export(resource)?.path ?: return@reading null
+                    if (values.writable(resource)) CompiledExport.StoredWrapper(path) else CompiledExport.ValueWrapper(path)
+                }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)

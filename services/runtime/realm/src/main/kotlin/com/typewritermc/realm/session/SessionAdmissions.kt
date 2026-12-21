@@ -3,10 +3,10 @@ package com.typewritermc.realm.session
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.Session
-import com.typewritermc.identity.SessionId
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueChange
@@ -73,7 +73,6 @@ internal class SessionAdmissions(
         val player = Protagonist(PrincipalId(principal.kind, principal.id))
         val session = Session(player, SessionId(key.substringAfterLast('.')))
         repository.admit(encode(Engine(EngineId(claim.holder.value))))
-        repository.admit(encode(session))
-        repository.admitSession(encode(player), key, "${claim.connected}:${claim.holder.value}")
+        repository.admitSession(encode(player), encode(session), key, "${claim.connected}:${claim.holder.value}")
     }
 }

@@ -13,6 +13,27 @@ import java.util.jar.JarOutputStream
 import kotlin.reflect.KClass
 
 val GeneratedProviderLoaderTest by testSuite {
+    test("executable identity survives relocation and changes with source selection or deployment facts") {
+        val directory = Files.createTempDirectory("provider_fingerprint")
+        val first = providerArtifact(directory.resolve("first.jar"), "main")
+        val relocated = providerArtifact(directory.resolve("relocated.jar"), "main")
+        val changed = providerArtifact(directory.resolve("changed.jar"), "other")
+
+        fun fingerprint(
+            path: Path,
+            facts: DeploymentFacts = DeploymentFacts(),
+        ) = GeneratedProviderLoader()
+            .load(
+                listOf(GeneratedProviderArtifact(ArtifactId("test:stable"), path)),
+                facts,
+                DiscoveryDomains.Execution,
+            ).use { it.executionFingerprint }
+        val original = fingerprint(first)
+        fingerprint(relocated) shouldBe original
+        (fingerprint(changed) == original) shouldBe false
+        (fingerprint(first, DeploymentFacts(mapOf("mode" to "different"))) == original) shouldBe false
+    }
+
     test("deployment owners share constructor dependencies and borrowed services") {
         val service = FixtureRuntimeService()
         val owners =

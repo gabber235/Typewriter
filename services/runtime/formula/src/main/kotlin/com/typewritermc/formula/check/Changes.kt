@@ -28,7 +28,9 @@ internal data class Guard(
     override val type = CHANGE_UNIT
 }
 
-class CheckedChanges internal constructor(val formula: CheckedFormula) {
+class CheckedChanges internal constructor(
+    val formula: CheckedFormula,
+) {
     val problems get() = formula.problems
     val guarded get() = "require" in formula.reads.providers
 }
@@ -37,11 +39,15 @@ context(environment: FormulaEnvironment)
 fun StoredFormula.checkChanges(
     writable: Set<ResourceId>,
     context: List<FunctionParameterUse> = emptyList(),
-): CheckedChanges = CheckedChanges(
-    Checker(environment, references, context, emptyList(), writable).run(parseChanges(source), CHANGE_UNIT),
-)
+): CheckedChanges =
+    CheckedChanges(
+        Checker(environment, references, context, emptyList(), writable).run(parseChanges(source), CHANGE_UNIT),
+    )
 
-internal fun Checker.assignment(node: Assignment, scope: Scope): CheckedExpression {
+internal fun Checker.assignment(
+    node: Assignment,
+    scope: Scope,
+): CheckedExpression {
     val target = infer(node.target, null, scope)
     if (target !is ResourceRead || target.id !in writable.orEmpty()) {
         report(node.target.span, "formula_not_writable", "Only a stored variable can be changed here")
@@ -52,7 +58,10 @@ internal fun Checker.assignment(node: Assignment, scope: Scope): CheckedExpressi
     return Assign(target.id, value, node.onlyIfAbsent, node.span)
 }
 
-internal fun Checker.requirement(node: Call, scope: Scope): CheckedExpression {
+internal fun Checker.requirement(
+    node: Call,
+    scope: Scope,
+): CheckedExpression {
     trace.providers += "require"
     if (node.arguments.size !in 1..2 || node.trailing != null || node.arguments.any { it.name != null }) {
         report(node.span, "formula_guard_arguments", "A requirement needs a condition and an optional message")

@@ -16,6 +16,7 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.NameMeaning
+import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkFormula
@@ -375,7 +376,8 @@ class CheckerWorld(
 
     override fun functions(name: String): List<FormulaFunction> = testFunctions[name].orEmpty()
 
-    override fun reference(target: ResourceId): TypeUse? = present.firstOrNull { it.id == target }?.naming
+    override fun reference(target: ResourceId): ReferencedValue? =
+        present.firstOrNull { it.id == target }?.naming?.let { ReferencedValue(it) }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = catalogNames[name].orEmpty()
 

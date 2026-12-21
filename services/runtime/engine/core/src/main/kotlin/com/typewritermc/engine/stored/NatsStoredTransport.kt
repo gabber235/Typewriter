@@ -30,15 +30,17 @@ import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.CommitStoredResponse
 import skirout.editor.v1.stored.FollowStoredRequest
 import skirout.editor.v1.stored.FollowStoredResponse
-import skirout.editor.v1.stored.StoredDecision
-import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.PurgeStoredRequest
 import skirout.editor.v1.stored.PurgeStoredResponse
+import skirout.editor.v1.stored.StoredDecision
+import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.UUID
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration.Companion.seconds
 import skirout.editor.v1.stored.StoredBatch as WireStoredBatch
 
@@ -96,13 +98,21 @@ class NatsStoredTransport(
         }
     }
 
-    suspend fun purge(lifetime: StoredLifetime, kind: PurgeKind): Decision =
+    suspend fun purge(
+        lifetime: StoredLifetime,
+        kind: PurgeKind,
+    ): Decision =
         when (val result = communicator.request(address.storedPurge, address, PurgeStoredRequest(lifetime = lifetime, kind = kind))) {
-            is CommunicationResult.Failure -> throw StoredUnavailable("Stored purge transport failed", result.error.cause)
-            is CommunicationResult.Success -> when (result.value) {
-                PurgeStoredResponse.PURGED -> Committed
-                PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
-                else -> throw StoredUnavailable("Stored purge is unavailable")
+            is CommunicationResult.Failure -> {
+                throw StoredUnavailable("Stored purge transport failed", result.error.cause)
+            }
+
+            is CommunicationResult.Success -> {
+                when (result.value) {
+                    PurgeStoredResponse.PURGED -> Committed
+                    PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
+                    else -> throw StoredUnavailable("Stored purge is unavailable")
+                }
             }
         }
 
@@ -130,67 +140,10 @@ class NatsStoredTransport(
             var primary: Throwable? = null
             try {
                 router.start().requireStarted()
-                demand.collectLatest { wanted ->
-                    val keys = wanted.places.mapTo(linkedSetOf<FollowKey>()) { FollowKey.Row(it) }
-                    wanted.owners.mapTo(keys) { FollowKey.Owner(it) }
-                    while (currentCoroutineContext().isActive) {
-                        val request = state.begin(keys)
-                        send(state.view().copy(demand = wanted))
-                        try {
-                            val snapshot =
-                                communicator.request(
-                                    address.storedFollow,
-                                    address,
-                                    FollowStoredRequest(
-                                        engine = engine,
-                                        epoch = epoch.toString(),
-                                        demand = wanted.places.toList(),
-                                        owners = wanted.owners.toList(),
-                                    ),
-                                )
-                            val batch =
-                                when (snapshot) {
-                                    is CommunicationResult.Failure -> {
-                                        throw snapshot.error.cause
-                                            ?: IllegalStateException("Stored follow transport failed")
-                                    }
-
-                                    is CommunicationResult.Success -> {
-                                        (snapshot.value as? FollowStoredResponse.SnapshotWrapper)?.value
-                                            ?: throw StoredUnavailable("Stored follow is unavailable")
-                                    }
-                                }
-                            check(batch.engineEpoch == epoch.toString()) { "The stored snapshot belongs to another engine lifetime" }
-                            if (!state.install(request, batch.toSnapshot(), System.nanoTime())) {
-                                @Suppress("ForbiddenMethodCall/engineWaits")
-                                delay(1.seconds)
-                                continue
-                            }
-                            send(state.view().copy(demand = wanted))
-                            if (wanted.owners.any { it !in state.view().lifetimes }) {
-                                @Suppress("ForbiddenMethodCall/engineWaits")
-                                delay(1.seconds)
-                                continue
-                            }
-                            val renewedAt = System.nanoTime()
-                            while (state.ready && currentCoroutineContext().isActive && System.nanoTime() - renewedAt < 20.seconds.inWholeNanoseconds) {
-                                withTimeoutOrNull(1.seconds) { changed.receive() }
-                                state.checkHeartbeat(System.nanoTime())
-                                send(state.view().copy(demand = wanted))
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            state.invalidate()
-                            send(state.view().copy(demand = wanted))
-                        }
-                        if (!state.ready) {
-                            @Suppress("ForbiddenMethodCall/engineWaits")
-                            delay(1.seconds)
-                        }
-                    }
-                }
-            } catch (failure: Throwable) {
+                demand.collectLatest { wanted -> followDemand(epoch, wanted, state, changed) { send(it) } }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Throwable,
+            ) {
                 primary = failure
                 throw failure
             } finally {
@@ -199,7 +152,9 @@ class NatsStoredTransport(
                         val result = router.stop()
                         if (result is RouterResult.Failure) throw StoredUnavailable("Stored follow unsubscribe failed", result.error.cause)
                     }
-                } catch (cleanup: Exception) {
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") cleanup: Exception,
+                ) {
                     val original = primary
                     if (original == null) throw cleanup
                     if (original !== cleanup) original.addSuppressed(cleanup)
@@ -208,6 +163,92 @@ class NatsStoredTransport(
                 }
             }
         }.distinctUntilChanged()
+
+    private suspend fun followDemand(
+        epoch: UUID,
+        wanted: StoredDemand,
+        state: StoredFollow<FollowKey, FollowValue>,
+        changed: Channel<Unit>,
+        emit: suspend (StoredView) -> Unit,
+    ) {
+        val keys = wanted.places.mapTo(linkedSetOf<FollowKey>()) { FollowKey.Row(it) }
+        wanted.owners.mapTo(keys) { FollowKey.Owner(it) }
+        while (currentCoroutineContext().isActive) {
+            val request = state.begin(keys)
+            emit(state.view().copy(demand = wanted))
+            try {
+                val batch = snapshot(epoch, wanted)
+                if (!state.install(request, batch.toSnapshot(), System.nanoTime())) {
+                    retryFollow()
+                    continue
+                }
+                emit(state.view().copy(demand = wanted))
+                if (wanted.owners.any { it !in state.view().lifetimes }) {
+                    retryFollow()
+                    continue
+                }
+                followChanges(state, wanted, changed, emit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                Logger.getLogger(NatsStoredTransport::class.java.name).log(Level.FINE, "Stored follow awaits a fresh snapshot", failure)
+                state.invalidate()
+                emit(state.view().copy(demand = wanted))
+            }
+            if (!state.ready) retryFollow()
+        }
+    }
+
+    private suspend fun snapshot(
+        epoch: UUID,
+        wanted: StoredDemand,
+    ): WireStoredBatch {
+        val result =
+            communicator.request(
+                address.storedFollow,
+                address,
+                FollowStoredRequest(
+                    engine = engine,
+                    epoch = epoch.toString(),
+                    demand = wanted.places.toList(),
+                    owners = wanted.owners.toList(),
+                ),
+            )
+        val batch =
+            when (result) {
+                is CommunicationResult.Failure -> {
+                    throw result.error.cause ?: IllegalStateException("Stored follow transport failed")
+                }
+
+                is CommunicationResult.Success -> {
+                    (result.value as? FollowStoredResponse.SnapshotWrapper)?.value
+                        ?: throw StoredUnavailable("Stored follow is unavailable")
+                }
+            }
+        check(batch.engineEpoch == epoch.toString()) { "The stored snapshot belongs to another engine lifetime" }
+        return batch
+    }
+
+    private suspend fun followChanges(
+        state: StoredFollow<FollowKey, FollowValue>,
+        wanted: StoredDemand,
+        changed: Channel<Unit>,
+        emit: suspend (StoredView) -> Unit,
+    ) {
+        val renewedAt = System.nanoTime()
+        while (state.ready && currentCoroutineContext().isActive && System.nanoTime() - renewedAt < 20.seconds.inWholeNanoseconds) {
+            // A periodic heartbeat check owns no player work while the stream is idle.
+            @Suppress("ForbiddenMethodCall/engineWaits")
+            withTimeoutOrNull(1.seconds) { changed.receive() }
+            state.checkHeartbeat(System.nanoTime())
+            emit(state.view().copy(demand = wanted))
+        }
+    }
+
+    @Suppress("ForbiddenMethodCall/engineWaits")
+    private suspend fun retryFollow() = delay(1.seconds)
 }
 
 private sealed interface FollowKey {
@@ -243,10 +284,7 @@ private fun matches(
             }
 
             query is FollowKey.Row && key is FollowKey.Row -> {
-                query.place.declaration == key.place.declaration &&
-                    query.place.keys.all { expected -> key.place.keys.any { it == expected } } &&
-                    key.place.path.segments
-                        .take(query.place.path.segments.size) == query.place.path.segments
+                covers(query.place, key.place)
             }
 
             else -> {
@@ -287,9 +325,10 @@ private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
                 }.toMap(),
             coveredThrough,
             ready,
-            pending = current.mapNotNullTo(linkedSetOf()) { (key, value) ->
-                if (key is FollowKey.Row && value == FollowValue.Pending) key.place else null
-            },
+            pending =
+                current.mapNotNullTo(linkedSetOf()) { (key, value) ->
+                    if (key is FollowKey.Row && value == FollowValue.Pending) key.place else null
+                },
         )
     }
 

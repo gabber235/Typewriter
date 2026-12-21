@@ -6,10 +6,10 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
-import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource

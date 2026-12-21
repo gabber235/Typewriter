@@ -4,22 +4,29 @@ import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.testing.OnlineSet
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.stored.StoredCodec
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.koin.dsl.module
+import org.koin.dsl.onClose
 
 /** The Koin of one engine deployment: engine-core's session keeping, wired with the parts its engine kind brings. */
 val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    val codec = FormulaPublication(saidEntry("start")).content().values.run { StoredCodec(catalog, bindings) }
+
     test("an engine deployment keeps the sessions its engine kind has as the engine the loader assigned it") {
         SessionHarness(KeyValueStore.Broker.start(), SessionHarness.BROKER).use { sessions ->
             sessions.createBucket()
@@ -28,6 +35,7 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 EngineWiring(
                     wiredDeploymentContext(sessions.store.connect()),
                     sessions.store.scope,
+                    codec,
                     module {
                         single<SessionTimings> { sessions.timings }
                         single<OnlineSessions> { online }
@@ -36,6 +44,8 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             wiring.use {
                 val session = sessions.player()
 
+                // An attempt can reset its owner before any publication has been selected.
+                wiring.stored.ownerKey(session.protagonist) shouldBe codec.encode(session.protagonist)
                 online.join(session)
 
                 sessions.store.eventually { sessions.entry(session.protagonist, session.id)?.holder == EngineId("engine") }
@@ -43,11 +53,37 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         }
     }
 
+    test("failed startup closes services already acquired by eager dependencies") {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var closed = false
+        val kind =
+            module {
+                single<OnlineSessions> { OnlineSet() } onClose { closed = it != null }
+                single<SessionTimings> {
+                    get<OnlineSessions>()
+                    error("missing deployment settings")
+                }
+            }
+        try {
+            shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, kind) }
+            closed shouldBe true
+        } finally {
+            scope.cancel()
+        }
+    }
+
     test("an engine kind that brings no session timings fails at start naming them") {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val failure =
-                shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, module { single<OnlineSessions> { OnlineSet() } }) }
+                shouldThrow<Exception> {
+                    EngineWiring(
+                        wiredDeploymentContext(),
+                        scope,
+                        codec,
+                        module { single<OnlineSessions> { OnlineSet() } },
+                    )
+                }
 
             generateSequence<Throwable>(failure) { it.cause }.joinToString(" | ") { it.message.orEmpty() } shouldContain "SessionTimings"
         } finally {

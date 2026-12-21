@@ -10,6 +10,7 @@ import com.typewritermc.events.EventShape
 import com.typewritermc.events.ProtagonistJoinedEventShape
 import com.typewritermc.events.ProtagonistLeftEventShape
 import com.typewritermc.events.SessionArrivedEventShape
+import com.typewritermc.events.ruleType
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -62,7 +63,7 @@ val testShapes: List<EventShape<*>> =
     listOf(
         object : EventShape<Duel> {
             override val event = Duel::class
-            override val identityTypes = mapOf("attacker" to Protagonist::class, "defender" to Protagonist::class)
+            override val identityTypes = mapOf("attacker" to Protagonist::class.ruleType(), "defender" to Protagonist::class.ruleType())
 
             override fun subject(event: Duel): Identity? = null
 
@@ -81,7 +82,7 @@ private inline fun <reified E : Event> shape(
     object : EventShape<E> {
         override val event = E::class
         override val subjectType = kind
-        override val identityTypes = kind?.let { mapOf("subject" to it) }.orEmpty()
+        override val identityTypes = kind?.let { mapOf("subject" to it.ruleType()) }.orEmpty()
 
         override fun subject(event: E): Identity? = subject(event)
 

@@ -4,9 +4,19 @@ package com.typewritermc.realm.storage
 internal interface StoredWorkPolicy : AutoCloseable {
     fun accepts(key: String): Boolean
 
+    fun scanKeys(publication: String): Map<String, Set<String>> = emptyMap()
+
+    suspend fun enumerate(
+        scan: StoredScan,
+        limit: Int,
+    ): StoredSeedPage? = null
+
     suspend fun changed(event: StoredInvalidation): List<StoredDependent>
 
-    suspend fun evaluate(work: StoredWork, view: StoredView)
+    suspend fun evaluate(
+        work: StoredWork,
+        view: StoredView,
+    )
 
     override fun close() {}
 }

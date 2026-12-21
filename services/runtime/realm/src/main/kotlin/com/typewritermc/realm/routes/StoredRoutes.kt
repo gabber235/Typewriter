@@ -20,13 +20,9 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.cancelAndJoin
-import java.time.Clock
-import java.time.Instant
-import kotlin.time.TimeSource
-import kotlin.time.TimeMark
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,13 +34,22 @@ import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.PurgeStoredResponse
 import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.type_catalog.DataValue
+import java.time.Clock
+import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** The engine renews every twenty seconds. Two missed renewals leave the stream recoverable. */
-internal class StoredFollowers<T>(private val clock: TimeSource = TimeSource.Monotonic) {
+internal class StoredFollowers<T>(
+    private val clock: TimeSource = TimeSource.Monotonic,
+) {
     private val leases = mutableMapOf<String, Pair<TimeMark, T>>()
 
-    fun install(engine: String, follower: T) {
+    fun install(
+        engine: String,
+        follower: T,
+    ) {
         leases[engine] = clock.markNow() to follower
     }
 
@@ -145,7 +150,7 @@ internal class StoredRoutes(
                         else -> error("Unknown purge kind")
                     }
                 if (repository.purge(input.lifetime.owner.ownerKey(), forget, input.lifetime.token)) {
-                        PurgeStoredResponse.PURGED
+                    PurgeStoredResponse.PURGED
                 } else {
                     PurgeStoredResponse.STALE_ERROR
                 }

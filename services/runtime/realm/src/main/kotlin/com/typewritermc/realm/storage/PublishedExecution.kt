@@ -24,6 +24,7 @@ internal class PublishedExecution(
     private val blobs: BlobEndpoint,
 ) {
     private val loading = Mutex()
+
     private data class Loaded(
         val publication: String,
         val bindings: NativeBindingRegistry,
@@ -32,28 +33,47 @@ internal class PublishedExecution(
 
     private var loaded: Loaded? = null
 
-    suspend fun load(publication: String, lease: AuthoringCatalogLease): ExecutionValues = loading.withLock {
-        loaded?.let { cached ->
-            if (cached.publication == publication && cached.bindings === lease.nativeBindings) return@withLock cached.execution
+    suspend fun load(
+        publication: String,
+        lease: AuthoringCatalogLease,
+    ): ExecutionValues =
+        loading.withLock {
+            loaded?.let { cached ->
+                if (cached.publication == publication && cached.bindings === lease.nativeBindings) return@withLock cached.execution
+            }
+            val selected = checkNotNull(results.selected())
+            check(selected.publication.value == publication) { "Publication changed during evaluation" }
+            val facts =
+                selected.outputs.map { output ->
+                    val reference = output.reference
+                    require(reference.root.projection == RESOURCE_GRAPH_PROJECTION && reference.mediaType == RESOURCE_GRAPH_MEDIA_TYPE)
+                    val digest = ArtifactDigest(DigestAlgorithm.SHA_256, output.blob.digest)
+                    val payload = blobs.fetch(digest).requireValue()
+                    require(payload.size.toLong() == output.blob.size && ArtifactDigest.sha256(payload) == digest)
+                    val shard = payload.decodeResourceGraphShard()
+                    require(shard.digest == reference.semanticDigest && shard.facts.root.source == reference.root.resource)
+                    require(
+                        shard.facts.formatRevision == reference.formatRevision &&
+                            reference.formatRevision == RESOURCE_GRAPH_FORMAT_REVISION,
+                    )
+                    shard.facts
+                }
+            val types = facts.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
+            val catalog = if (types.isEmpty()) lease.checked else lease.checked.withContent(contentTypesOf(types))
+            val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
+            val content = ExecutionRecords(facts.flatMap { it.resources }.distinct(), types)
+            ExecutionValues(
+                content.records,
+                content.exports,
+                catalog,
+                bindings,
+                lease.extensions.functions,
+                lease.formulaTypeNames,
+                lease.formulaExtensions,
+                content.variables,
+            ).also {
+                loaded =
+                    Loaded(publication, lease.nativeBindings, it)
+            }
         }
-        val selected = checkNotNull(results.selected())
-        check(selected.publication.value == publication) { "Publication changed during evaluation" }
-        val facts = selected.outputs.map { output ->
-            val reference = output.reference
-            require(reference.root.projection == RESOURCE_GRAPH_PROJECTION && reference.mediaType == RESOURCE_GRAPH_MEDIA_TYPE)
-            val digest = ArtifactDigest(DigestAlgorithm.SHA_256, output.blob.digest)
-            val payload = blobs.fetch(digest).requireValue()
-            require(payload.size.toLong() == output.blob.size && ArtifactDigest.sha256(payload) == digest)
-            val shard = payload.decodeResourceGraphShard()
-            require(shard.digest == reference.semanticDigest && shard.facts.root.source == reference.root.resource)
-            require(shard.facts.formatRevision == reference.formatRevision && reference.formatRevision == RESOURCE_GRAPH_FORMAT_REVISION)
-            shard.facts
-        }
-        val types = facts.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
-        val catalog = if (types.isEmpty()) lease.checked else lease.checked.withContent(contentTypesOf(types))
-        val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
-        val content = ExecutionRecords(facts.flatMap { it.resources }.distinct(), types)
-        ExecutionValues(content.records, content.exports, catalog, bindings, lease.extensions.functions,
-            lease.formulaTypeNames, lease.formulaExtensions, content.variables).also { loaded = Loaded(publication, lease.nativeBindings, it) }
-    }
 }

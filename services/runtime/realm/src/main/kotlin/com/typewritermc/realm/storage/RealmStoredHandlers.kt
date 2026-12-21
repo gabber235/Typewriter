@@ -9,7 +9,6 @@ import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
 import com.typewritermc.events.StoredHandler
-import com.typewritermc.events.ruleType
 import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedWrite
@@ -31,9 +30,11 @@ import skirout.editor.v1.type_catalog.DataValue
 internal class RealmStoredHandlers(
     private val codec: StoredCodec,
     parts: EngineParts,
+    providers: List<RuleProvider>,
+    private val providerStates: StoredProviderStates,
 ) : StoredWorkPolicy {
     private val shapes = parts.of(StoredShape::class)
-    private val linker = RuleBindings(parts.of(RuleProvider::class) + storedRuleProviders(shapes))
+    private val linker = RuleBindings(providers + storedRuleProviders(shapes))
     private val plans = parts.of(StoredHandler::class).map(::link).associateBy { it.id }
 
     override fun accepts(key: String) = key.startsWith(PREFIX)
@@ -44,13 +45,14 @@ internal class RealmStoredHandlers(
         val subscription = (handler.subscription as HandlerSubscription.Object).instance as StoredSubscription
         val shape = shapes.single { it.declaration == Declaration.Declared(subscription.declaration) } as StoredShape<Stored>
         val slots = shape.inputs.map { RuleSlot(it.name, it.type) } + StoredReads.slot + RuleSlot("row", shape.type)
-        val inputs = handler.params.map { param ->
-            when (param) {
-                is Param.Identity -> RuleInput(param.role ?: "identity", param.type.ruleType(param.optional))
-                is Param.Value -> RuleInput(param.name, param.type)
-                else -> error("A realm handler needs portable inputs: $param")
+        val inputs =
+            handler.params.map { param ->
+                when (param) {
+                    is Param.Identity -> RuleInput(param.role ?: "identity", param.type)
+                    is Param.Value -> RuleInput(param.name, param.type)
+                    else -> error("A realm handler needs portable inputs: $param")
+                }
             }
-        }
         return Plan(handler, subscription, shape, linker.link(inputs, slots, pure = true))
     }
 
@@ -63,46 +65,65 @@ internal class RealmStoredHandlers(
         val id = handler.javaClass.name
     }
 
-    override suspend fun changed(event: StoredInvalidation): List<StoredDependent> = buildList {
-        if (plans.isEmpty()) return@buildList
-        for ((address, after) in event.changes) {
-            val declaration = StoredDeclaration.serializer.fromJsonCode(address.declaration) as? StoredDeclaration.DeclaredWrapper ?: continue
-            val owners = event.lifetimes.filterKeys(address.owners::contains)
-            if (owners.size != address.owners.size) continue
-            for (plan in plans.values) {
-                if (plan.subscription.declaration != declaration.value) continue
-                val occurrence = plan.subscription.transition(null, event.before[address], after) ?: continue
-                if (!plan.handler.event.isInstance(occurrence)) continue
-                add(StoredDependent("$PREFIX${plan.id}:${event.id}:${address.encoded}", owners, after = mapOf(address to after)))
+    override suspend fun changed(event: StoredInvalidation): List<StoredDependent> =
+        if (plans.isEmpty()) {
+            emptyList()
+        } else {
+            buildList {
+                for ((address, after) in event.changes) {
+                    val declaration =
+                        StoredDeclaration.serializer.fromJsonCode(address.declaration) as? StoredDeclaration.DeclaredWrapper ?: continue
+                    val owners = event.lifetimes.filterKeys(address.owners::contains)
+                    if (owners.size != address.owners.size) continue
+                    val matching = plans.values.filter { it.matches(declaration.value, event.before[address], after) }
+                    for (plan in matching) {
+                        add(StoredDependent("$PREFIX${plan.id}:${event.id}:${address.encoded}", owners, after = mapOf(address to after)))
+                    }
+                }
             }
         }
-    }
 
-    override suspend fun evaluate(work: StoredWork, view: StoredView) {
-        val plan = plans[work.key.removePrefix(PREFIX).substringBefore(':')] ?: return
-        val address = work.after.keys.single()
-        fun record(value: JsonElement?) = value?.let { codec.record(DataValue.serializer.fromJson(it)) }
-        val old = record(work.before[address])
-        val new = record(work.after[address])
-        val row = new ?: old ?: return
-        val keys = plan.shape.keys(row).mapValues { (_, key) ->
+    private fun Plan.matches(
+        declaration: String,
+        old: JsonElement?,
+        new: JsonElement?,
+    ): Boolean = subscription.declaration == declaration && handler.event.isInstance(subscription.transition(null, old, new))
+
+    private fun Plan.keys(row: Stored) =
+        shape.keys(row).mapValues { (_, key) ->
             when (key) {
                 is Owner.One -> key.identity
                 is Owner.Group -> key.identities
             }
         }
+
+    override suspend fun evaluate(
+        work: StoredWork,
+        view: StoredView,
+    ) {
+        val plan = plans[work.key.removePrefix(PREFIX).substringBefore(':')] ?: return
+        val address = work.after.keys.single()
+
+        fun record(value: JsonElement?) = value?.let { codec.record(DataValue.serializer.fromJson(it)) }
+        val old = record(work.before[address])
+        val new = record(work.after[address])
+        val row = new ?: old ?: return
+        val keys = plan.keys(row)
         val owner = keys.values.filterIsInstance<Identity>().singleOrNull()
         val event = plan.subscription.transition(owner, old, new) ?: return
-        val reads = object : StoredReads {
-            override suspend fun read(place: Place) = record(view.get(codec.wire(place).address()))
-        }
-        val inputs = plan.inputs.resolve(keys + mapOf(StoredReads.slot.name to reads, "row" to row)) ?: return
+        val reads =
+            object : StoredReads {
+                override suspend fun read(place: Place) = record(view.get(codec.wire(place).address()))
+            }
+        val values = keys + mapOf(StoredReads.slot.name to reads, "row" to row)
+        val inputs = plan.inputs.resolveStored(values, view, providerStates) ?: return
         val write = plan.handler.write(event, inputs) ?: return
-        val call = when (write) {
-            is Write -> codec.encode(write)
-            is GuardedWrite -> codec.encode(write)
-            else -> error("Unknown stored call")
-        }
+        val call =
+            when (write) {
+                is Write -> codec.encode(write)
+                is GuardedWrite -> codec.encode(write)
+                else -> error("Unknown stored call")
+            }
         view.execute(codec, call)
     }
 

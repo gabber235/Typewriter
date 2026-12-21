@@ -29,6 +29,8 @@ class WriteEvaluation(
 
     fun evaluate(write: GuardedWrite): EvaluatedWrite = evaluate { with(write) { run() } }
 
+    // Any exception crossing the extension boundary aborts the complete write.
+    @Suppress("TooGenericExceptionCaught")
     private fun evaluate(body: GuardedTransaction.() -> Unit): EvaluatedWrite {
         val transaction = Evaluation()
         try {

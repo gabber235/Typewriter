@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -14,7 +16,7 @@ internal data class StoredOperation(
     val evaluate: suspend StoredView.() -> Unit,
 )
 
-/** Retries fresh evaluations on the realm. No network round trip or database admission encloses a rule call. */
+/** Only collisions queue. Each caller owns its retry loop even when another caller evaluates its proposal. */
 internal class StoredWriter(
     private val repository: StoredRepository,
 ) {
@@ -24,38 +26,45 @@ internal class StoredWriter(
         val age: Long,
         val attempts: Int,
     ) {
-        val result = CompletableDeferred<Decision>()
+        // Null releases this caller to retry after an invalid ancestor, pending input or cancelled worker.
+        val result = CompletableDeferred<Decision?>()
     }
 
     private val waiting = linkedSetOf<Retry>()
     private var nextAge = 0L
 
-    /** Only collisions enter this queue. The monitor protects selection, never evaluation or database access. */
-    private suspend fun retry(request: Retry): Decision {
+    private fun claim(request: Retry): List<Retry> =
+        synchronized(waiting) {
+            if (request !in waiting) return@synchronized emptyList()
+            val peers =
+                waiting
+                    .asSequence()
+                    .filter { it !== request && it.keys.any(request.keys::contains) }
+                    .take(MAX_CHAIN - 1)
+                    .toList() + request
+            waiting.removeAll(peers.toSet())
+            peers
+        }
+
+    /** Old requests gain priority at each window. Overlap counts are bounded and computed outside the queue lock. */
+    private fun ordered(peers: List<Retry>): List<Retry> {
+        val blocked = peers.associateWith { candidate -> peers.count { other -> other.keys.any(candidate.keys::contains) } }
+        return peers.sortedWith(
+            compareBy<Retry> { it.age / MAX_CHAIN - it.attempts }
+                .thenByDescending { blocked.getValue(it) }
+                .thenBy { it.age },
+        )
+    }
+
+    private suspend fun retry(request: Retry): Decision? {
         synchronized(waiting) { waiting += request }
         try {
             yield()
-            val chain = synchronized(waiting) {
-                if (request !in waiting) return@synchronized emptyList()
-                val keys = request.keys.toMutableSet()
-                val candidates = waiting.filter { it.keys.any(keys::contains) || it === request }
-                val priority = compareByDescending<Retry> { it.attempts }
-                    .thenBy { it.age / MAX_CHAIN }
-                    .thenByDescending { candidate -> candidates.count { other -> other.keys.any(candidate.keys::contains) } }
-                    .thenBy { it.age }
-                val selected = candidates.sortedWith(priority).take(MAX_CHAIN).toMutableList()
-                if (request !in selected) selected[selected.lastIndex] = request
-                waiting.removeAll(selected.toSet())
-                selected
-            }
-            if (chain.isNotEmpty()) {
-                try {
-                    val decisions = submitBatch(chain.map { it.operation })
-                    chain.zip(decisions).forEach { (entry, decision) -> entry.result.complete(decision) }
-                } catch (failure: Throwable) {
-                    chain.forEach { it.result.completeExceptionally(failure) }
-                    throw failure
-                }
+            val peers = claim(request)
+            try {
+                if (peers.isNotEmpty()) runChain(ordered(peers))
+            } finally {
+                peers.forEach { it.result.complete(null) }
             }
             return request.result.await()
         } finally {
@@ -63,56 +72,68 @@ internal class StoredWriter(
         }
     }
 
-    /** One order for overlapping proposals. Each accepted result remains separately durable and visible. */
+    // Each extension failure belongs to its own submission, even when another caller runs the chain.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun proposal(
+        request: Retry,
+        publication: String,
+        proposed: Map<StoredAddress, JsonElement?>,
+    ): StoredEvaluation? {
+        val operation = request.operation
+        repository.decision(operation.submission)?.let {
+            request.result.complete(it)
+            return null
+        }
+        val view = repository.view(publication, operation.owners, proposed)
+        return try {
+            operation.evaluate(view)
+            view.result().takeIf { it.pending.isEmpty() }
+        } catch (_: StoredPending) {
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            request.result.completeExceptionally(failure)
+            null
+        }
+    }
+
+    /** Evaluate over preceding proposals. A conflict or a different decision invalidates every remaining proposal. */
+    private suspend fun runChain(chain: List<Retry>) {
+        val publication = checkNotNull(repository.publication()) { "No active stored publication" }
+        val proposed = linkedMapOf<StoredAddress, JsonElement?>()
+        val evaluations = mutableListOf<Pair<Retry, StoredEvaluation>>()
+        for (request in chain) {
+            val evaluation = proposal(request, publication, proposed) ?: break
+            evaluations += request to evaluation
+            proposed.putAll(evaluation.changes)
+        }
+        for ((request, evaluation) in evaluations) {
+            currentCoroutineContext().ensureActive()
+            val commit = repository.commit(request.operation.submission, evaluation) as? StoredCommit.Decided ?: break
+            request.result.complete(commit.decision)
+            if (commit.decision != (evaluation.refusal ?: Committed)) break
+        }
+    }
+
     suspend fun submitBatch(
         operations: List<StoredOperation>,
         maxChain: Int = MAX_CHAIN,
     ): List<Decision> {
-        require(maxChain > 0)
+        require(maxChain in 1..MAX_CHAIN)
         val decisions = mutableListOf<Decision>()
-        var index = 0
-        while (index < operations.size) {
-            currentCoroutineContext().ensureActive()
-            repository.decision(operations[index].submission)?.let {
-                decisions += it
-                index++
-                continue
-            }
-            val first = operations[index].submission
-            if (repository.prefix(first.engine) + 1 != first.sequence) {
-                delay(1)
-                continue
-            }
-            val proposed = linkedMapOf<StoredAddress, JsonElement?>()
-            val evaluations = mutableListOf<Pair<StoredOperation, StoredEvaluation>>()
-            val publication = checkNotNull(repository.publication()) { "No active stored publication" }
-            for (operation in operations.subList(index, minOf(index + maxChain, operations.size))) {
-                if (repository.decision(operation.submission) != null) break
-                val view = repository.view(publication, operation.owners, proposed)
-                try { view.apply { operation.evaluate(this) } } catch (waiting: StoredPending) { break }
-                val evaluation = view.result()
-                evaluations += operation to evaluation
-                proposed.putAll(evaluation.changes)
-            }
-            if (evaluations.isEmpty()) delay(1)
-            for ((operation, evaluation) in evaluations) {
-                when (val commit = repository.commit(operation.submission, evaluation)) {
-                    is StoredCommit.Decided -> {
-                        decisions += commit.decision
-                        index++
-                    }
-
-                    StoredCommit.Retry -> {
-                        break
-                    }
-
-                    StoredCommit.OutOfOrder -> {
-                        delay(1)
-                        break
-                    }
+        while (decisions.size < operations.size) {
+            val first = decisions.size
+            val chain =
+                operations.subList(first, minOf(first + maxChain, operations.size)).map {
+                    Retry(it, emptySet(), 0, 0)
                 }
+            runChain(chain)
+            for (request in chain) {
+                if (!request.result.isCompleted) break
+                decisions += checkNotNull(request.result.await())
             }
-            yield()
+            if (first == decisions.size) delay(1) else yield()
         }
         return decisions
     }
@@ -123,6 +144,9 @@ internal class StoredWriter(
         owners: Map<String, String>,
         evaluate: suspend StoredView.() -> Unit,
     ): Decision {
+        val operation = StoredOperation(submission, owners, evaluate)
+        val age = synchronized(waiting) { nextAge++ }
+        var attempts = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             repository.decision(submission)?.let { return it }
@@ -131,15 +155,16 @@ internal class StoredWriter(
                 continue
             }
             val view = repository.view(repository.publication() ?: publication, owners)
-            try { view.evaluate() } catch (waiting: StoredPending) { delay(1); continue }
+            try {
+                view.evaluate()
+            } catch (_: StoredPending) {
+                delay(1)
+                continue
+            }
             val evaluation = view.result()
             when (val commit = repository.commit(submission, evaluation)) {
                 is StoredCommit.Decided -> return commit.decision
-                StoredCommit.Retry -> {
-                    val operation = StoredOperation(submission, owners, evaluate)
-                    val age = synchronized(waiting) { nextAge++ }
-                    return retry(Retry(operation, evaluation.expected.keys, age, 1))
-                }
+                StoredCommit.Retry -> retry(Retry(operation, evaluation.expected.keys, age, ++attempts))?.let { return it }
                 StoredCommit.OutOfOrder -> delay(1)
             }
         }

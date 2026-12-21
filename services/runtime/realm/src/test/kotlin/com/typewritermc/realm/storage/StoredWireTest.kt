@@ -24,7 +24,18 @@ val StoredWireTest by testSuite {
             )
         place(key).address().wire() shouldBe place(key)
         place(group).address().wire() shouldBe place(group)
+        val mixed = place(key).copy(keys = listOf(group.copy(role = "friends"), key))
+        mixed.address().wire() shouldBe mixed
         (place(key).address() == place(group).address()) shouldBe false
+    }
+
+    test("a single member selects groups containing it without broadening exact group keys") {
+        val group = StoredAddress("friendship", mapOf("gpair" to setOf("first", "second")))
+        val member = StoredQuery("friendship", mapOf("1pair" to setOf("first")))
+        member.matches(group) shouldBe true
+        group.bindings.containsAll(member.bindings) shouldBe true
+        StoredQuery("friendship", mapOf("1pair" to setOf("third"))).matches(group) shouldBe false
+        StoredQuery("friendship", mapOf("gpair" to setOf("first"))).matches(group) shouldBe false
     }
 
     test("a follower sequences its own batches and removes rows even when the realm journal advanced several times") {
@@ -47,7 +58,11 @@ val StoredWireTest by testSuite {
         heartbeat.sequence shouldBe changed.sequence + 1
         heartbeat.changes shouldBe emptyList()
         val pending = first.copy(sequence = 15, prefix = 3, rows = emptyMap(), pending = setOf(place.address()))
-        follower.advance(pending).changes.single().pending shouldBe true
+        follower
+            .advance(pending)
+            .changes
+            .single()
+            .pending shouldBe true
         val retired = follower.advance(pending.copy(sequence = 16, pending = emptySet())).changes.single()
         retired.pending shouldBe false
         retired.value shouldBe null

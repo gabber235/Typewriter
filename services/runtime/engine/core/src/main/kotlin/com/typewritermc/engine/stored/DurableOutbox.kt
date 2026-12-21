@@ -61,6 +61,7 @@ class DurableOutbox(
     val engineEpoch: UUID get() = synchronized(this) { epoch }
 
     private var next = 1L
+    val admittedThrough: Long get() = synchronized(this) { next - 1 }
     private var covered = 0L
     private var entries = linkedMapOf<Long, QueuedSubmission>()
     private val outcomes = mutableMapOf<Long, CompletableDeferred<Decision>>()
@@ -76,7 +77,9 @@ class DurableOutbox(
             lock = checkNotNull(lockChannel.tryLock()) { "The stored outbox is already open" }
             if (Files.exists(file)) restore() else persist(entries, next)
             entries.values.filter { it.decision == null }.forEach(admitted)
-        } catch (failure: Throwable) {
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
             lockChannel.close()
             throw failure
         }
@@ -196,27 +199,7 @@ class DurableOutbox(
                             output.writeLong(epoch.leastSignificantBits)
                             output.writeLong(following)
                             output.writeInt(staged.size)
-                            staged.values.forEach { entry ->
-                                output.writeLong(entry.id.sequence)
-                                output.writeBoolean(entry.dispatchReady)
-                                val payload = entry.payload
-                                output.writeInt(payload.size)
-                                output.write(payload)
-                                when (val decision = entry.decision) {
-                                    null -> {
-                                        output.writeByte(0)
-                                    }
-
-                                    Committed -> {
-                                        output.writeByte(1)
-                                    }
-
-                                    is Refused -> {
-                                        output.writeByte(2)
-                                        output.writeUTF(decision.message)
-                                    }
-                                }
-                            }
+                            staged.values.forEach { entry -> writeEntry(output, entry) }
                         }
                     }.toByteArray()
             val temporary = file.resolveSibling("${file.fileName}.next")
@@ -235,10 +218,25 @@ class DurableOutbox(
                 }
             Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             FileChannel.open(directory, StandardOpenOption.READ).use { it.force(true) }
-        } catch (failure: Exception) {
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
             failed = true
             throw failure
         }
+    }
+
+    private fun writeEntry(
+        output: DataOutputStream,
+        entry: QueuedSubmission,
+    ) {
+        output.writeLong(entry.id.sequence)
+        output.writeBoolean(entry.dispatchReady)
+        val payload = entry.payload
+        output.writeInt(payload.size)
+        output.write(payload)
+        check(entry.decision !is Refused) { "Refused submissions are never retained" }
+        output.writeByte(if (entry.decision == null) 0 else 1)
     }
 
     private fun restore() {
@@ -255,23 +253,31 @@ class DurableOutbox(
             val count = input.readInt()
             check(count >= 0 && count <= bodySize / 13)
             repeat(count) {
-                val sequence = input.readLong()
-                check(sequence in 1 until next && sequence !in entries)
-                val dispatchReady = input.readBoolean()
-                val size = input.readInt()
-                check(size >= 0 && size <= input.available())
-                val payload = ByteArray(size).also(input::readFully)
-                val decision =
-                    when (input.readByte().toInt()) {
-                        0 -> null
-                        1 -> Committed
-                        2 -> Refused(input.readUTF())
-                        else -> throw IOException("Invalid stored outbox decision")
-                    }
-                entries[sequence] = QueuedSubmission(SubmissionId(epoch, sequence), payload, decision, dispatchReady)
+                val entry = readEntry(input)
+                entries[entry.id.sequence] = entry
             }
             check(input.available() == 0) { "Unexpected stored outbox data" }
         }
+        recoverUnfinishedAdmission()
+    }
+
+    private fun readEntry(input: DataInputStream): QueuedSubmission {
+        val sequence = input.readLong()
+        check(sequence in 1 until next && sequence !in entries)
+        val dispatchReady = input.readBoolean()
+        val size = input.readInt()
+        check(size >= 0 && size <= input.available())
+        val payload = ByteArray(size).also(input::readFully)
+        val decision =
+            when (input.readByte().toInt()) {
+                0 -> null
+                1 -> Committed
+                else -> throw IOException("Invalid stored outbox decision")
+            }
+        return QueuedSubmission(SubmissionId(epoch, sequence), payload, decision, dispatchReady)
+    }
+
+    private fun recoverUnfinishedAdmission() {
         val unfinished = entries.values.filterNot { it.dispatchReady }
         if (unfinished.isNotEmpty()) {
             val staged = unfinished.single()

@@ -3,7 +3,7 @@ package com.typewritermc.events
 import kotlin.reflect.KClass
 
 /**
- * A class an engine builds and runs, such as a source, a handler plan or a live resolver. Implementing it is the
+ * A class an engine builds and runs, such as a source, a handler plan or a rule provider. Implementing it is the
  * registration: KSP finds every concrete implementation and generates its [EnginePartProvider], and each engine builds
  * the parts of the source parts it loaded, so a Paper part only reaches Paper.
  *

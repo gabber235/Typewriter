@@ -1,6 +1,7 @@
 package com.typewritermc.stored
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.events.RetainedResult
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterRecordContract
@@ -10,7 +11,7 @@ import java.time.Instant
 
 /** A persistent record. Its key fields identify and own one row. */
 @TypewriterRecordContract
-interface Stored
+interface Stored : RetainedResult
 
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.BINARY)

@@ -357,10 +357,11 @@ data class Parsed<T : FormulaNode>(
 /** Parses a formula. Never throws: what does not parse becomes an [Error] node and a problem. */
 fun parseExpression(source: String): Parsed<Expression> = parse(source) { parseFormula() }
 
-internal fun parseChanges(source: String): Parsed<Expression> = parse(source) {
-    changes = true
-    parseFormula()
-}
+internal fun parseChanges(source: String): Parsed<Expression> =
+    parse(source) {
+        changes = true
+        parseFormula()
+    }
 
 /** Parses a written type, such as a parameter's or a Definition's. Never throws. */
 fun parseType(source: String): Parsed<TypeNode> = parse(source) { parseWholeType() }

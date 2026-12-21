@@ -2,10 +2,10 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.engine.runtime.testing.deploymentContext
 import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
-import com.typewritermc.engine.stored.DurableOutbox
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.testing.OnlineSet
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.stored.DurableOutbox
 import com.typewritermc.identity.OnlineSessions
 import com.typewritermc.loader.api.RuntimePlacement
 import de.infix.testBalloon.framework.core.TestConfig
@@ -42,10 +42,11 @@ val EngineDeploymentTest by testSuite(testConfig = TestConfig.testScope(isEnable
         val artifact = Files.createTempDirectory("engine")
         val state = Files.createTempDirectory("engine-state")
         val context = wiredDeploymentContext(runtimeArtifact = artifact, stateDirectory = state)
-        val kind = module {
-            single<SessionTimings> { SessionHarness.SHORT }
-            single<OnlineSessions> { OnlineSet() }
-        }
+        val kind =
+            module {
+                single<SessionTimings> { SessionHarness.SHORT }
+                single<OnlineSessions> { OnlineSet() }
+            }
         val first = EngineDeployment(kind).stage(context)
         try {
             first.activate()
@@ -57,8 +58,12 @@ val EngineDeploymentTest by testSuite(testConfig = TestConfig.testScope(isEnable
                 replacement.quiesce()
                 DurableOutbox(state.resolve("stored-outbox"), 1024).use { it.engineEpoch } shouldBe epoch
                 first.resume()
-            } finally { replacement.close() }
-        } finally { first.close() }
+            } finally {
+                replacement.close()
+            }
+        } finally {
+            first.close()
+        }
     }
 
     test("work an engine kind part starts in the scope it receives ends when the deployment closes") {

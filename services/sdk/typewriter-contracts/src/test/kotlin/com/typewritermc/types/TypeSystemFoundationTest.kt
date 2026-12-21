@@ -329,25 +329,45 @@ val TypeSystemFoundationTest by testSuite {
         val stored = id("stored_parameter_record")
         val phantomKey = ParameterKey(owner = phantom, index = 0)
         val storedKey = ParameterKey(owner = stored, index = 0)
-        val declarations = listOf(
-            TypeDefinition.partial(id = marker, representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN)),
-            TypeDefinition.partial(id = bound, representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN)),
-            TypeDefinition(
-                id = phantom,
-                parameters = listOf(TypeParameter.partial(key = phantomKey, name = "T", bounds = listOf(bound.namedTemplate().template))),
-                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
-                parents = listOf(marker.namedTemplate()),
-            ),
-            TypeDefinition(
-                id = stored,
-                parameters = listOf(TypeParameter.partial(key = storedKey, name = "T", bounds = listOf(bound.namedTemplate().template))),
-                representation = RepresentationTemplate.createRecord(
-                    fields = listOf(FieldDeclaration.partial(owner = FieldOwner(definition = stored, name = "value"), type = storedKey.template)),
-                    form = RecordForm.CONCRETE,
+        val declarations =
+            listOf(
+                TypeDefinition.partial(
+                    id = marker,
+                    representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
                 ),
-                parents = listOf(marker.namedTemplate()),
-            ),
-        )
+                TypeDefinition.partial(
+                    id = bound,
+                    representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.OPEN),
+                ),
+                TypeDefinition(
+                    id = phantom,
+                    parameters =
+                        listOf(
+                            TypeParameter.partial(key = phantomKey, name = "T", bounds = listOf(bound.namedTemplate().template)),
+                        ),
+                    representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
+                    parents = listOf(marker.namedTemplate()),
+                ),
+                TypeDefinition(
+                    id = stored,
+                    parameters =
+                        listOf(
+                            TypeParameter.partial(key = storedKey, name = "T", bounds = listOf(bound.namedTemplate().template)),
+                        ),
+                    representation =
+                        RepresentationTemplate.createRecord(
+                            fields =
+                                listOf(
+                                    FieldDeclaration.partial(
+                                        owner = FieldOwner(definition = stored, name = "value"),
+                                        type = storedKey.template,
+                                    ),
+                                ),
+                            form = RecordForm.CONCRETE,
+                        ),
+                    parents = listOf(marker.namedTemplate()),
+                ),
+            )
         val checked = catalog(*declarations.toTypedArray())
         val expected = (checked.resolve(marker.use()) as Resolution.Ready).value
         checked.concreteForms(expected).map { it.use } shouldContainExactly listOf(phantom.use(listOf(bound.use())))

@@ -44,10 +44,11 @@ sealed interface Param {
 
     /** An event field selected by [role], or the unique matching identity when the role is omitted. */
     data class Identity(
-        val type: KClass<out com.typewritermc.identity.Identity>,
-        override val optional: Boolean = false,
+        val type: KType,
         val role: String? = null,
-    ) : Param
+    ) : Param {
+        override val optional: Boolean get() = type.isMarkedNullable
+    }
 
     /** An ordinary dependency resolved through the shared binding plan and declared providers. */
     data class Value(
@@ -64,19 +65,23 @@ sealed interface Param {
      * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for.
      */
     data class Candidate(
-        val entry: KClass<out Entry>,
+        val entryType: KType,
         val ofEvent: Boolean = false,
         val ofSubscription: Boolean = false,
         override val optional: Boolean = false,
-    ) : Param
+        val name: String? = null,
+    ) : Param {
+        val entry: KClass<out Entry> get() = entryType.entryClass()
+    }
 
     /**
      * The receiver of a handler on `Triggered<X>`: the step a [TriggeredEvent] of an [entry] fired into, built with the
      * engine's entry reader. KSP puts it first, ahead of the declared parameters.
      */
     data class Triggered(
-        val entry: KClass<out Entry>,
+        val entryType: KType,
     ) : Param {
+        val entry: KClass<out Entry> get() = entryType.entryClass()
         override val optional: Boolean get() = false
     }
 
@@ -150,7 +155,10 @@ interface VerdictHandler<E : Event> : HandlerPlan<E> {
 
 /** The realm commits the returned transaction and work completion atomically. */
 interface StoredHandler<E : Event> : HandlerPlan<E> {
-    suspend fun write(event: E, values: List<Any?>): com.typewritermc.stored.StoredCall?
+    suspend fun write(
+        event: E,
+        values: List<Any?>,
+    ): com.typewritermc.stored.StoredCall?
 }
 
 /** An after handler: runs once the outcome was applied, may suspend. */
@@ -223,4 +231,11 @@ interface Emitter : CoroutineContext.Element {
 suspend fun emit(event: Event) {
     val emitter = checkNotNull(coroutineContext[Emitter]) { "Events are emitted from after handlers and follow ups only." }
     emitter.emit(event)
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun KType.entryClass(): KClass<out Entry> {
+    val type = classifier as? KClass<*> ?: error("An entry binding requires a concrete class")
+    require(Entry::class.java.isAssignableFrom(type.java)) { "An entry binding must name an Entry" }
+    return type as KClass<out Entry>
 }

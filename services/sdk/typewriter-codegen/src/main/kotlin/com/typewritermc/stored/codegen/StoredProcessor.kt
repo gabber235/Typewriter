@@ -64,10 +64,13 @@ internal class StoredProcessor(
         return deferred
     }
 
+    private fun KSClassDeclaration.validStoredRecord(id: String) =
+        Uuid.parseOrNull(id) != null && typeParameters.isEmpty() && Modifier.DATA in modifiers
+
     fun record(type: KSClassDeclaration) {
         if (!type.implements(stored) || !seen.add(type.qualifiedName?.asString() ?: return)) return
         val id = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
-        if (id == null || Uuid.parseOrNull(id) == null || type.typeParameters.isNotEmpty() || Modifier.DATA !in type.modifiers) {
+        if (id == null || !type.validStoredRecord(id)) {
             logger.error("A stored value must be a concrete data class with a Typewriter type id.", type)
             return
         }
@@ -198,6 +201,15 @@ internal class StoredProcessor(
                 (declaration as? KSClassDeclaration)?.implements(TypewriterApi.Identity) == true
         )
 
+    private fun KSFunctionDeclaration.invalidTransactionSignature() =
+        this.parentDeclaration != null || this.extensionReceiver != null || this.typeParameters.isNotEmpty() ||
+            Modifier.SUSPEND in this.modifiers || Modifier.PRIVATE in this.modifiers ||
+            this.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString() != "kotlin.Unit"
+
     private fun transaction(function: KSFunctionDeclaration) {
         val context =
             function.contextParameters
@@ -219,14 +231,7 @@ internal class StoredProcessor(
                     return
                 }
             }
-        if (function.parentDeclaration != null || function.extensionReceiver != null || function.typeParameters.isNotEmpty() ||
-            Modifier.SUSPEND in function.modifiers || Modifier.PRIVATE in function.modifiers ||
-            function.returnType
-                ?.resolve()
-                ?.declaration
-                ?.qualifiedName
-                ?.asString() != "kotlin.Unit" || context.isMarkedNullable
-        ) {
+        if (context.isMarkedNullable || function.invalidTransactionSignature()) {
             logger.error("A transaction must be a visible top level function returning Unit with concrete inputs.", function)
             return
         }

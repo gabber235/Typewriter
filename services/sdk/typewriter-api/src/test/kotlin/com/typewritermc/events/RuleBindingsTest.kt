@@ -3,6 +3,7 @@ package com.typewritermc.events
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.reflect.typeOf
 
 val RuleBindingsTest by testSuite {
@@ -16,10 +17,11 @@ val RuleBindingsTest by testSuite {
     }
 
     test("a nearer direct value precedes an outer value with a matching name") {
-        val plan = RuleBindings(emptyList()).link(
-            listOf(RuleInput("player", typeOf<String>())),
-            listOf(RuleSlot("player", typeOf<String>(), distance = 1), RuleSlot("local", typeOf<String>())),
-        )
+        val plan =
+            RuleBindings(emptyList()).link(
+                listOf(RuleInput("player", typeOf<String>())),
+                listOf(RuleSlot("player", typeOf<String>(), distance = 1), RuleSlot("local", typeOf<String>())),
+            )
         plan.resolve(mapOf("player" to "outer", "local" to "nearest")) shouldBe listOf("nearest")
     }
 
@@ -100,6 +102,17 @@ val RuleBindingsTest by testSuite {
         plan.possible(mapOf("player" to "online")) shouldBe true
     }
 
+    test("a binding snapshot distinguishes pending keys from absent keys and ready keys") {
+        val plan =
+            RuleBindings(emptyList()).link(
+                listOf(RuleInput("player", typeOf<String>())),
+                listOf(RuleSlot("player", typeOf<String>())),
+            )
+        plan.peek(emptyMap()) shouldBe RuleAnswer.Pending
+        plan.peek(mapOf("player" to null)) shouldBe RuleAnswer.Ready(null)
+        plan.peek(mapOf("player" to "online")) shouldBe RuleAnswer.Ready(listOf("online"))
+    }
+
     test("source selection observes declared availability without resolving a provider") {
         val provider =
             object : RuleProvider {
@@ -121,29 +134,36 @@ val RuleBindingsTest by testSuite {
         plan.possible(mapOf("name" to "missing")) shouldBe false
     }
     test("source selection passes ready values through composed providers and preserves pending") {
-        var pending = true
-        val size = object : RuleProvider {
-            override val id = "size"
-            override val inputs = listOf(RuleInput("text", typeOf<String>()))
-            override val result = typeOf<Int>()
-            override fun peek(values: List<Any?>): RuleAnswer<Any?> =
-                if (pending) RuleAnswer.Pending else RuleAnswer.Ready((values.single() as String).length)
-            override suspend fun resolve(values: List<Any?>): Any = error("Selection does not resolve")
-        }
-        val eligible = object : RuleProvider {
-            override val id = "eligible"
-            override val inputs = listOf(RuleInput("size", typeOf<Int>()))
-            override val result = typeOf<Boolean>()
-            override fun peek(values: List<Any?>) = RuleAnswer.Ready(if ((values.single() as Int) >= 5) true else null)
-            override suspend fun resolve(values: List<Any?>): Any = error("Selection does not resolve")
-        }
-        val plan = RuleBindings(listOf(size, eligible)).link(
-            listOf(RuleInput("eligible", typeOf<Boolean>())), listOf(RuleSlot("text", typeOf<String>())),
-        )
+        val version = MutableStateFlow<RuleAnswer<String>>(RuleAnswer.Pending)
+        val size =
+            object : RuleProvider {
+                override val id = "size"
+                override val inputs = listOf(RuleInput("text", typeOf<String>()))
+                override val result = typeOf<Int>()
+                override val state = version
+
+                override fun peek(values: List<Any?>): RuleAnswer<Any?> = RuleAnswer.Ready((values.single() as String).length)
+
+                override suspend fun resolve(values: List<Any?>): Any = error("Selection does not resolve")
+            }
+        val eligible =
+            object : RuleProvider {
+                override val id = "eligible"
+                override val inputs = listOf(RuleInput("size", typeOf<Int>()))
+                override val result = typeOf<Boolean>()
+
+                override fun peek(values: List<Any?>) = RuleAnswer.Ready(if ((values.single() as Int) >= 5) true else null)
+
+                override suspend fun resolve(values: List<Any?>): Any = error("Selection does not resolve")
+            }
+        val plan =
+            RuleBindings(listOf(size, eligible)).link(
+                listOf(RuleInput("eligible", typeOf<Boolean>())),
+                listOf(RuleSlot("text", typeOf<String>())),
+            )
         plan.possible(mapOf("text" to "abc")) shouldBe true
-        pending = false
+        version.value = RuleAnswer.Ready("loaded-0")
         plan.possible(mapOf("text" to "abc")) shouldBe false
         plan.possible(mapOf("text" to "hello")) shouldBe true
     }
-
 }

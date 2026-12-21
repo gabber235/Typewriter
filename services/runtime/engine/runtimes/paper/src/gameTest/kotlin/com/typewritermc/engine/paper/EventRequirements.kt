@@ -6,8 +6,6 @@ import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
-import com.typewritermc.identity.Protagonist
-import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.events.BlockBreak
@@ -18,6 +16,8 @@ import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.playtest.BlockPos
 import com.typewritermc.playtest.Button
 import com.typewritermc.playtest.GameCompartment
@@ -116,7 +116,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         "publishing a cancelable event entry that no longer cancels lets the block break, without a restart, and its message still shows",
         content =
             listOf(
-                content("e3-released-block") { copy ->
+                mutableContent("e3-released-block") { copy ->
                     pages.sequencePage("break") {
                         val noticed =
                             elements.simpleMessageActionEntry("noticed") {
@@ -195,7 +195,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         "an interval entry's message repeats while the entry is published, and stops once it is removed, without a restart",
         content =
             listOf(
-                content("e5-interval-beat") { copy ->
+                mutableContent("e5-interval-beat") { copy ->
                     pages.sequencePage("ticks") {
                         // The keeper stays when the changed form removes the beat. Both go live in one publication with
                         // one interval, so they come due at the same ticks: a beat still running would show beside
@@ -245,33 +245,38 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
     requirement(
         "GAME-S1",
         "two block breaks add one coin each before the linked message reads the balance",
-        content = listOf(
-            content("s1-coins") {
-                val coins = pages.staticPage("wallet") {
-                    elements.variable<Protagonist, Int>(
-                        "coins", ProtagonistDefinition.id.use(), integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
-                    ) {
-                        name = "coins"
-                        default = Var.Value(0)
+        content =
+            listOf(
+                content("s1-coins") {
+                    val coins =
+                        pages.staticPage("wallet") {
+                            elements.variable<Protagonist, Int>(
+                                "coins",
+                                ProtagonistDefinition.id.use(),
+                                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                            ) {
+                                name = "coins"
+                                default = Var.Value(0)
+                            }
+                        }
+                    val names = mapOf("coins" to coins.id.toSkir())
+                    pages.sequencePage("mining") {
+                        val balance =
+                            elements.simpleMessageActionEntry("balance") {
+                                name = "balance"
+                                triggers = emptySet()
+                                message = Var.Computed(boundFormula("\"Coins: \${coins}\"", names))
+                            }
+                        elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
+                            name = "mine"
+                            condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
+                            cancel = Var.Value(false)
+                            changes = Var.Computed(boundFormula("coins += 1", names))
+                            triggers = setOf(balance)
+                        }
                     }
-                }
-                val names = mapOf("coins" to coins.id.toSkir())
-                pages.sequencePage("mining") {
-                    val balance = elements.simpleMessageActionEntry("balance") {
-                        name = "balance"
-                        triggers = emptySet()
-                        message = Var.Computed(boundFormula("\"Coins: \${coins}\"", names))
-                    }
-                    elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
-                        name = "mine"
-                        condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
-                        cancel = Var.Value(false)
-                        changes = Var.Computed(boundFormula("coins += 1", names))
-                        triggers = setOf(balance)
-                    }
-                }
-            },
-        ),
+                },
+            ),
     ) {
         probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 8), "stone")
         probe.teleport(player, Position(0.5, 100.0, 0.5))

@@ -169,6 +169,7 @@ internal object TypewriterApi {
     val EventOrigin = ClassName(EVENTS, "Origin")
     val EventShape = ClassName(EVENTS, "EventShape")
     val Rule = ClassName(EVENTS, "Rule")
+    val RetainedResult = ClassName(EVENTS, "RetainedResult")
     val Timeout = ClassName(EVENTS, "Timeout")
     val HandlerPlan = ClassName(EVENTS, "HandlerPlan")
     val HandlerSubscription = ClassName(EVENTS, "HandlerSubscription")

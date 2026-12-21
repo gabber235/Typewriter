@@ -1,6 +1,5 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
-import com.typewritermc.stored.Changes
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.complete
@@ -16,6 +15,7 @@ import com.typewritermc.expression.orElse
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.resourceHeading
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay

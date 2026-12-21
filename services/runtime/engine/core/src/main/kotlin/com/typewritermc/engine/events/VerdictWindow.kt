@@ -1,3 +1,6 @@
+// Paper must receive a verdict before its synchronous callback returns. This file owns that bounded blocking boundary.
+@file:Suppress("ForbiddenImport/engineThreads")
+
 package com.typewritermc.engine.events
 
 import com.typewritermc.events.Timeout

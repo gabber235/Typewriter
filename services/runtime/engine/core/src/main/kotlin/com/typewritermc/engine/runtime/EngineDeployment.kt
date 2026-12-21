@@ -17,6 +17,7 @@ import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.StagedHostedRuntime
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
+import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.koin.core.module.Module
@@ -74,11 +75,21 @@ class EngineDeployment(
         val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
         var wiring: EngineWiring? = null
         return try {
-            val engine = EngineWiring(context, deploymentScope, kind, deployment.providers.engineParts).also { wiring = it }
             val assembly =
                 deployment.providers.contributions.assemble(
                     CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(artifacts))),
                 )
+            val engine =
+                EngineWiring(
+                    context,
+                    deploymentScope,
+                    StoredCodec(assembly.checked, assembly.bindings),
+                    kind,
+                    deployment.providers.engineParts,
+                ).also {
+                    wiring =
+                        it
+                }
             val formulas = EngineFormulas.of(assembly)
             val runtime =
                 ReloadableEngineRuntime(

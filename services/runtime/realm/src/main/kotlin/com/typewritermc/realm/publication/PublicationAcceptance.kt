@@ -1,6 +1,5 @@
 package com.typewritermc.realm.publication
 
-import skirout.editor.v1.compiled_content.CompiledExport
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
@@ -41,6 +40,7 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckOutcome
 import skirout.editor.v1.checking.FindingSet
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.publication.DiagnosticEvidence

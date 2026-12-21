@@ -26,23 +26,28 @@ val ChangeFormulaTest by testSuite {
     val coins = ResourceId("coins")
     val world = EvaluationWorld(listOf(EvaluationResource("coins", int, 0)))
     val balance = Settable<Any>(Place(Declaration.Content(coins, ValuePath.root), emptyMap(), ValuePath.root)) { emptyMap() }
-    val variables = mapOf(coins to VariableBinding(balance, 0))
+    val variables = mapOf(coins to VariableBinding(balance) { 0 })
 
-    fun checked(source: String) = with(world.checking) {
-        val refs = Regex("coins").findAll(source).map {
-            StoredReference(TextSpan(it.range.first, it.range.last + 1), coins)
-        }.toList()
-        StoredFormula(source, refs).checkChanges(variables.keys)
-    }
+    fun checked(source: String) =
+        with(world.checking) {
+            val refs =
+                Regex("coins")
+                    .findAll(source)
+                    .map {
+                        StoredReference(TextSpan(it.range.first, it.range.last + 1), coins)
+                    }.toList()
+            StoredFormula(source, refs).checkChanges(variables.keys)
+        }
 
     test("a captured field is evaluated against the current program and its own ordered view") {
-        val subject = com.typewritermc.identity.Protagonist(com.typewritermc.identity.PrincipalId("minecraft", "alex"))
-        val operation = com.typewritermc.stored.Changes("entry", "[]", subject, guarded = false)
+        val inputs = mapOf("role" to "captured")
+        val operation = com.typewritermc.stored.Changes("entry", "[]", inputs, guarded = false)
         var program = checked("coins += 3")
-        val ledger = WriteEvaluation(load = { null }, apply = { field ->
-            field.protagonist shouldBe subject
-            program.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
-        })
+        val ledger =
+            WriteEvaluation(load = { null }, apply = { field ->
+                field.inputs shouldBe inputs
+                program.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+            })
         ledger.evaluate(operation).refusal shouldBe null
         program = checked("coins -= 5\nrequire(coins >= 0, \"Insufficient\")")
         ledger.evaluate(operation).refusal?.message shouldBe "Insufficient"
@@ -51,13 +56,17 @@ val ChangeFormulaTest by testSuite {
 
     test("a change reads earlier lines and a failed requirement rolls back the entire block") {
         val ledger = WriteEvaluation(emptyMap())
-        fun submit(source: String) = ledger.evaluate(object : GuardedWrite {
-            override fun GuardedTransaction.run() {
-                val formula = checked(source)
-                check(formula.problems.isEmpty()) { formula.problems }
-                formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
-            }
-        })
+
+        fun submit(source: String) =
+            ledger.evaluate(
+                object : GuardedWrite {
+                    override fun GuardedTransaction.run() {
+                        val formula = checked(source)
+                        check(formula.problems.isEmpty()) { formula.problems }
+                        formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+                    }
+                },
+            )
 
         submit("coins ?= 4\nif (coins > 2) coins += coins\ncoins ?= 17").refusal shouldBe null
         ledger.read(balance) shouldBe 8
@@ -69,11 +78,14 @@ val ChangeFormulaTest by testSuite {
         val formula = checked("[1, 2, 3].forEach { coins += it }")
         check(formula.problems.isEmpty()) { formula.problems }
         val ledger = WriteEvaluation(emptyMap())
-        val result = ledger.evaluate(object : GuardedWrite {
-            override fun GuardedTransaction.run() {
-                formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
-            }
-        })
+        val result =
+            ledger.evaluate(
+                object : GuardedWrite {
+                    override fun GuardedTransaction.run() {
+                        formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+                    }
+                },
+            )
         result.refusal shouldBe null
         ledger.read(balance) shouldBe 6
     }

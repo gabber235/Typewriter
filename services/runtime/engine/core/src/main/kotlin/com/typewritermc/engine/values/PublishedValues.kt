@@ -23,7 +23,14 @@ class PublishedValues(
 ) {
     val execution by lazy {
         com.typewritermc.formula.execution.ExecutionValues(
-            records, exports, catalog, bindings, formulas.functions, formulas.typeNames, formulas.typeExtensions, variables,
+            records,
+            exports,
+            catalog,
+            bindings,
+            formulas.functions,
+            formulas.typeNames,
+            formulas.typeExtensions,
+            variables,
         )
     }
 }

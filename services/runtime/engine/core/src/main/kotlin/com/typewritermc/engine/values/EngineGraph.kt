@@ -1,27 +1,35 @@
 package com.typewritermc.engine.values
 
-import com.typewritermc.events.RuleAnswer
-
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.events.ResourceReader
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
-import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Query
-import kotlinx.coroutines.CompletableDeferred
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.yield
 import skirout.editor.v1.stored.StoredPlace
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -63,50 +71,68 @@ class EngineGraph(
     val revision: Long get() = graph.revision
 
     /** Makes [content] the applied publication, in one advance over the inputs it changed. */
-    fun publish(content: EngineContent) = mutate {
-        val before = state
-        val next = before.copy(content = content)
-        val changed = LinkedHashSet<InputKey<EngineState, *>>()
-        changed += AppliedContent
-        changed += ContentTypes
-        val earlier = before.records
-        val later = next.records
-        (earlier.keys + later.keys).forEach { resource ->
-            val was = earlier[resource]
-            val now = later[resource]
-            if (was != now) {
-                changed += PublishedRecord(resource)
-                changed += valueChanges(resource, was, now)
+    fun publish(content: EngineContent) =
+        mutate {
+            val before = state
+            val next = before.copy(content = content)
+            val changed = LinkedHashSet<InputKey<EngineState, *>>()
+            changed += AppliedContent
+            changed += ContentTypes
+            val earlier = before.records
+            val later = next.records
+            (earlier.keys + later.keys).forEach { resource ->
+                val was = earlier[resource]
+                val now = later[resource]
+                if (was != now) {
+                    changed += PublishedRecord(resource)
+                    changed += valueChanges(resource, was, now)
+                }
             }
+            val exportsBefore =
+                before.content.values
+                    ?.exports
+                    .orEmpty()
+            val exportsAfter = content.values?.exports.orEmpty()
+            (exportsBefore.keys + exportsAfter.keys).forEach { resource ->
+                if (exportsBefore[resource] != exportsAfter[resource] ||
+                    (
+                        resource in
+                            before.content.values
+                                ?.variables
+                                .orEmpty()
+                    ) != (resource in content.values?.variables.orEmpty())
+                ) {
+                    changed += PublishedExport(resource)
+                }
+            }
+            advance(next, changed)
         }
-        val exportsBefore =
-            before.content.values
-                ?.exports
-                .orEmpty()
-        val exportsAfter = content.values?.exports.orEmpty()
-        (exportsBefore.keys + exportsAfter.keys).forEach { resource ->
-            if (exportsBefore[resource] != exportsAfter[resource] ||
-                (resource in before.content.values?.variables.orEmpty()) != (resource in content.values?.variables.orEmpty())
-            ) changed += PublishedExport(resource)
-        }
-        advance(next, changed)
-    }
 
     /** Makes [claims] the sessions the engine claims; unchanged claims start no revision. */
-    fun hold(claims: Map<Session, SessionClaim>) = mutate {
-        if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects))
-    }
+    fun hold(claims: Map<Session, SessionClaim>) =
+        mutate {
+            if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects))
+        }
 
     /**
      * Sets the followed sessions of each protagonist of [rows] in one advance: its rows once its follow caught up, or
      * null once it is no longer followed, so it has no answer again.
      */
-    fun follow(rows: Map<Protagonist, FollowedRows?>) = mutate {
-        if (rows.isEmpty()) return@mutate
-        val followed = LinkedHashMap(state.followed)
-        rows.forEach { (protagonist, sessions) -> if (sessions == null) followed.remove(protagonist) else followed[protagonist] = sessions }
-        advance(state.copy(followed = followed), rows.keys.mapTo(linkedSetOf()) { FollowedSessions(it) })
-    }
+    fun follow(rows: Map<Protagonist, FollowedRows?>) =
+        mutate {
+            if (rows.isEmpty()) return@mutate
+            val followed = LinkedHashMap(state.followed)
+            rows.forEach { (protagonist, sessions) ->
+                if (sessions ==
+                    null
+                ) {
+                    followed.remove(protagonist)
+                } else {
+                    followed[protagonist] = sessions
+                }
+            }
+            advance(state.copy(followed = followed), rows.keys.mapTo(linkedSetOf()) { FollowedSessions(it) })
+        }
 
     /** Installs committed and predicted facts. Equal query answers keep their consumers quiet. */
     internal fun followStored(
@@ -125,12 +151,13 @@ class EngineGraph(
     }
 
     /** Rechecks only source projections which observed these providers. */
-    fun providersChanged(ids: Set<String>) = mutate {
-        if (ids.isEmpty()) return@mutate
-        val versions = state.providerVersions.toMutableMap()
-        ids.forEach { versions[it] = Math.incrementExact(versions[it] ?: 0L) }
-        advance(state.copy(providerVersions = versions), ids.mapTo(linkedSetOf(), ::ProviderVersion))
-    }
+    fun providersChanged(ids: Set<String>) =
+        mutate {
+            if (ids.isEmpty()) return@mutate
+            val versions = state.providerVersions.toMutableMap()
+            ids.forEach { versions[it] = Math.incrementExact(versions[it] ?: 0L) }
+            advance(state.copy(providerVersions = versions), ids.mapTo(linkedSetOf(), ::ProviderVersion))
+        }
 
     private fun advance(
         next: EngineState,
@@ -155,30 +182,148 @@ class EngineGraph(
         }
     }
 
+    internal companion object {
+        /** External sources must still match when the graph accepts the resolved inputs. */
+        suspend fun validateInputs(current: () -> Boolean) {
+            currentCoroutineContext()[InputReads]?.validate(current)
+        }
+    }
+
+    /** Only resolving prerequisites is replayable. The action consuming them runs once outside this scope. */
+    internal suspend fun <T> resolveInputs(resolve: suspend () -> T): T {
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val answer = InputReads(this).use { it.evaluate(resolve) }
+            if (answer is RuleAnswer.Ready) return answer.value
+            yield()
+        }
+    }
+
+    /** Retain observed answers, never a graph pin, across a suspension. Check all answers on one revision. */
+    private class InputReads(
+        val owner: EngineGraph,
+    ) : AbstractCoroutineContextElement(Key),
+        AutoCloseable {
+        companion object Key : CoroutineContext.Key<InputReads>
+
+        private val checks = linkedMapOf<GraphKey<*>, (QueryReads<EngineState>) -> Boolean>()
+        private val retained = mutableListOf<AutoCloseable>()
+        private val external = mutableListOf<() -> Boolean>()
+
+        fun validate(current: () -> Boolean) {
+            synchronized(owner) { external += current }
+        }
+
+        private var changed = CompletableDeferred<Unit>()
+
+        fun <T> track(
+            query: PendingRead<T>,
+            answer: RuleAnswer.Ready<T>,
+            demand: AutoCloseable,
+            revision: Long,
+        ) {
+            synchronized(owner) {
+                retained += demand
+                checks[query] = { it.read(query) == answer }
+                owner.waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+            }
+            if (revision != owner.revision) changed.complete(Unit)
+        }
+
+        suspend fun <T> evaluate(resolve: suspend () -> T): RuleAnswer<T> =
+            coroutineScope {
+                val result = async(this@InputReads, start = CoroutineStart.UNDISPATCHED) { resolve() }
+                while (!result.isCompleted) {
+                    val invalidated =
+                        select {
+                            result.onJoin { false }
+                            changed.onAwait { true }
+                        }
+                    if (invalidated && !current()) {
+                        result.cancel()
+                        return@coroutineScope RuleAnswer.Pending
+                    }
+                }
+                val value = result.await()
+                if (current()) RuleAnswer.Ready(value) else RuleAnswer.Pending
+            }
+
+        private fun current(): Boolean {
+            val observed =
+                synchronized(owner) {
+                    if (changed.isCompleted) {
+                        val previous = changed
+                        changed = CompletableDeferred()
+                        checks.keys.forEach { key ->
+                            val listeners = owner.waiters.getOrPut(key) { linkedSetOf() }
+                            listeners.remove(previous)
+                            listeners.add(changed)
+                        }
+                    }
+                    checks.values.toList() to external.toList()
+                }
+            val (fields, sources) = observed
+            if (fields.isEmpty()) return sources.all { it() }
+            return try {
+                GraphWork.counted(record = {}) { work ->
+                    val reads = owner.graph.pin(work)
+                    fields.all { it(reads) } && sources.all { it() } && reads.revision == owner.revision
+                }
+            } catch (_: StaleRevision) {
+                false
+            }
+        }
+
+        override fun close() {
+            synchronized(owner) {
+                checks.keys.forEach { key ->
+                    owner.waiters[key]?.let { listeners ->
+                        listeners.remove(changed)
+                        if (listeners.isEmpty()) owner.waiters.remove(key)
+                    }
+                }
+            }
+            retained.forEach { it.close() }
+        }
+    }
+
     /** Keeps a missing input demanded while the caller suspends in place. */
     suspend fun <T> await(key: GraphKey<T>): T = awaitRead { it.read(key) }
 
     private suspend fun <T> awaitRead(body: (QueryReads<EngineState>) -> T): T {
         val query = PendingRead(body)
         val demand = graph.observe(query)
+        val inputs = currentCoroutineContext()[InputReads]?.takeIf { it.owner === this }
+        var retained = false
         try {
             while (true) {
-                val answer: Pair<RuleAnswer<T>, Long> = try {
-                    GraphWork.counted(record = {}) { work ->
-                        val reads = graph.pin(work)
-                        reads.read(query) to reads.revision
+                val answer: Pair<RuleAnswer<T>, Long> =
+                    try {
+                        GraphWork.counted(record = {}) { work ->
+                            val reads = graph.pin(work)
+                            reads.read(query) to reads.revision
+                        }
+                    } catch (_: StaleRevision) {
+                        continue
                     }
-                } catch (_: StaleRevision) {
-                    continue
-                }
                 when (val value = answer.first) {
-                    is RuleAnswer.Ready -> return value.value
-                    RuleAnswer.Pending -> Unit
+                    is RuleAnswer.Ready -> {
+                        inputs?.track(query, value, demand, answer.second)
+                        retained = inputs != null
+                        return value.value
+                    }
+
+                    RuleAnswer.Pending -> {
+                        Unit
+                    }
                 }
                 val changed = CompletableDeferred<Unit>()
                 synchronized(this) {
-                    if (answer.second != graph.revision) changed.complete(Unit)
-                    else waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+                    if (answer.second != graph.revision) {
+                        changed.complete(Unit)
+                    } else {
+                        waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+                    }
                 }
                 try {
                     changed.await()
@@ -190,7 +335,7 @@ class EngineGraph(
                 }
             }
         } finally {
-            demand.close()
+            if (!retained) demand.close()
         }
     }
 
@@ -214,7 +359,9 @@ class EngineGraph(
 }
 
 /** A pure leaf evaluation. Missing data stays inside the reader, outside extension exception handlers. */
-private class PendingRead<T>(val body: (QueryReads<EngineState>) -> T) : Query<EngineState, RuleAnswer<T>> {
+private class PendingRead<T>(
+    val body: (QueryReads<EngineState>) -> T,
+) : Query<EngineState, RuleAnswer<T>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): RuleAnswer<T> = answerOf { body(reads) }
 }

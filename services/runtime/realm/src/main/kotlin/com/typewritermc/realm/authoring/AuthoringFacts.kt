@@ -1,6 +1,5 @@
 package com.typewritermc.realm.authoring
 
-import skirout.editor.v1.compiled_content.CompiledExport
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.resourceIds
@@ -16,6 +15,7 @@ import skirout.editor.v1.authoring_facts.ExpectationConflict
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId

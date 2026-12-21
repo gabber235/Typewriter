@@ -4,6 +4,8 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.stored.Place
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
@@ -18,7 +20,17 @@ import skirout.kernel.v1.resource_id.ResourceId
  * publication.
  */
 interface ValueReads {
+    /** Whether this source can supply runtime stored answers. Authoring sources only check their declarations. */
+    val hasStoredValues: Boolean get() = false
+
     fun writable(resource: ResourceId): Boolean = false
+
+    fun storedValue(
+        place: Place,
+        at: ValueLocation,
+        reads: com.typewritermc.formula.graph.QueryReads<ValueSource>,
+    ): Any? =
+        storedRow(StoredCodec(catalog, bindings).wire(place))?.toFormulaValue(checkNotNull(reads.read(NamedAs(at.resource))), at, catalog)
 
     fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? = error("Stored values require a runtime view")
 

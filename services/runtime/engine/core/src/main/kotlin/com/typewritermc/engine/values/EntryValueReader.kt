@@ -5,6 +5,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Values
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.execution.captureChanges
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
@@ -15,6 +16,7 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.types.catalog.Resolution
@@ -58,6 +60,7 @@ class EntryValueReader(
                     scope.locationOf(path),
                     facts,
                     scope.resource.resource.value,
+                    scope.resource.path,
                 ) { parameter, environment -> scope.contextValue(parameter, environment) }
             }
         }
@@ -91,6 +94,7 @@ internal fun valueAt(
     at: ValueLocation,
     facts: QueryReads<EngineState>,
     owner: String,
+    instance: InstancePath = InstancePath(),
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
 ): Any? {
     val (declared, stored) = values.read(StoredAt(at)) ?: return null
@@ -98,11 +102,11 @@ internal fun valueAt(
     val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
     val checked = site?.let { facts.read(CheckFormula(it.at)) }
     if (site?.changes == true) {
-        if (checked == null || checked.problems.isNotEmpty()) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
+        if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
         val environment = SourceEvaluationEnvironment(values)
-        val parameter = site.expected.context.singleOrNull { it.name == PROTAGONIST }
-        val subject = parameter?.let { bindingOf(it.type).fromValueAny(contextOf(it, environment), environment) as Protagonist }
-        return com.typewritermc.stored.Changes(owner, ValuePath.serializer.toJsonCode(at.path), subject, "require" in checked.reads.providers)
+        return captureChanges(at, site.expected.context, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+            codec.fromValueAny(contextOf(slot, environment), environment)
+        }
     }
     val environment = SourceEvaluationEnvironment(values)
     val context =

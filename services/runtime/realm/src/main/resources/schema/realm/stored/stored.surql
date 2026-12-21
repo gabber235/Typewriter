@@ -12,6 +12,8 @@ DEFINE INDEX OVERWRITE stored_value_order ON stored_value FIELDS declaration, ad
 
 DEFINE TABLE OVERWRITE stored_owner SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE lifetime ON stored_owner TYPE string;
+DEFINE FIELD OVERWRITE parents ON stored_owner TYPE array<string>;
+DEFINE INDEX OVERWRITE stored_parents ON stored_owner FIELDS parents;
 
 DEFINE TABLE OVERWRITE stored_state SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE value ON stored_state TYPE option<string>;
@@ -30,6 +32,7 @@ DEFINE FIELD OVERWRITE before ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE population ON stored_invalidation TYPE array<string>;
 DEFINE FIELD OVERWRITE lifetimes ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE cursor ON stored_invalidation TYPE option<string>;
+DEFINE FIELD OVERWRITE providers ON stored_invalidation TYPE array<string>;
 DEFINE INDEX OVERWRITE stored_invalidation_order ON stored_invalidation FIELDS sequence;
 
 DEFINE TABLE OVERWRITE stored_work SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
@@ -54,10 +57,20 @@ DEFINE FIELD OVERWRITE exact ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE queries ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE declarations ON stored_dependency TYPE array<string>;
 DEFINE FIELD OVERWRITE publication ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE executable ON stored_dependency TYPE option<string>;
 DEFINE FIELD OVERWRITE expected ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE direct_expected ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE direct_membership ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE fields ON stored_dependency TYPE string;
+DEFINE FIELD OVERWRITE answers ON stored_dependency TYPE string;
 DEFINE FIELD OVERWRITE membership ON stored_dependency TYPE string;
 DEFINE FIELD OVERWRITE lifetimes ON stored_dependency TYPE string;
 DEFINE FIELD OVERWRITE absent_owners ON stored_dependency TYPE array<string>;
+DEFINE FIELD OVERWRITE observed_owner_keys ON stored_dependency TYPE array<string>;
+DEFINE FIELD OVERWRITE providers ON stored_dependency TYPE array<string>;
+DEFINE FIELD OVERWRITE provider_tokens ON stored_dependency TYPE string;
+DEFINE INDEX OVERWRITE stored_dependency_providers ON stored_dependency FIELDS providers;
+DEFINE INDEX OVERWRITE stored_dependency_observed_owners ON stored_dependency FIELDS observed_owner_keys;
 DEFINE INDEX OVERWRITE stored_dependency_exact ON stored_dependency FIELDS exact;
 DEFINE INDEX OVERWRITE stored_dependency_declarations ON stored_dependency FIELDS declarations;
 DEFINE INDEX OVERWRITE stored_dependency_owners ON stored_dependency FIELDS owner_keys;
@@ -67,12 +80,23 @@ DEFINE FIELD OVERWRITE key ON stored_scan TYPE string;
 DEFINE FIELD OVERWRITE token ON stored_scan TYPE string;
 DEFINE FIELD OVERWRITE cursor ON stored_scan TYPE option<string>;
 DEFINE FIELD OVERWRITE done ON stored_scan TYPE bool;
+DEFINE FIELD OVERWRITE outputs ON stored_scan TYPE array<string> DEFAULT [];
+DEFINE INDEX OVERWRITE stored_scan_outputs ON stored_scan FIELDS done, outputs;
 DEFINE FIELD OVERWRITE turn ON stored_scan TYPE int DEFAULT 0;
-DEFINE INDEX OVERWRITE stored_scan_order ON stored_scan FIELDS done, turn, key;
+DEFINE FIELD OVERWRITE priority ON stored_scan TYPE int DEFAULT 0;
+DEFINE INDEX OVERWRITE stored_scan_order ON stored_scan FIELDS done, priority, turn, key;
 
 DEFINE TABLE OVERWRITE stored_production SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE key ON stored_production TYPE string;
+DEFINE FIELD OVERWRITE executable ON stored_production TYPE option<string>;
+DEFINE FIELD OVERWRITE address ON stored_production TYPE string;
+DEFINE FIELD OVERWRITE declaration ON stored_production TYPE string;
+DEFINE FIELD OVERWRITE path ON stored_production TYPE string;
+DEFINE FIELD OVERWRITE bindings ON stored_production TYPE array<string>;
 DEFINE FIELD OVERWRITE owner_keys ON stored_production TYPE array<string>;
-DEFINE FIELD OVERWRITE outputs ON stored_production TYPE array<string>;
-DEFINE INDEX OVERWRITE stored_production_outputs ON stored_production FIELDS outputs;
+DEFINE INDEX OVERWRITE stored_production_key ON stored_production FIELDS key;
+DEFINE INDEX OVERWRITE stored_production_query ON stored_production FIELDS declaration, bindings;
 DEFINE INDEX OVERWRITE stored_production_owners ON stored_production FIELDS owner_keys;
+
+DEFINE TABLE OVERWRITE stored_provider SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE token ON stored_provider TYPE option<string>;

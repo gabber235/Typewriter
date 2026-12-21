@@ -1,15 +1,11 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
-import com.typewritermc.stored.StoredShape
-import com.typewritermc.events.StoredHandler
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineStoredReads
-import com.typewritermc.stored.StoredReads
-import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
@@ -22,28 +18,31 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
-import com.typewritermc.events.RuleProvider
-import com.typewritermc.events.RuleBindings
-import com.typewritermc.events.RuleInput
-import com.typewritermc.events.RuleSlot
-import com.typewritermc.events.ruleType
 import com.typewritermc.events.HasChat
-import kotlin.reflect.typeOf
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleBindings
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleSlot
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.StoredHandler
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
+import com.typewritermc.events.ruleType
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.stored.StoredReads
+import com.typewritermc.stored.StoredShape
+import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
@@ -54,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.logging.Level
 import java.util.logging.Logger
+import kotlin.reflect.typeOf
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
 class EventParts(
@@ -105,7 +105,8 @@ class EventRuntime(
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
-    private val bindings = EventBindings(parts.providers + storedRuleProviders(parts.storedShapes))
+    private val providers = parts.providers + storedRuleProviders(parts.storedShapes)
+    private val bindings = EventBindings(providers)
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = LinkedHashMap<Source<*, *>, Served>()
@@ -152,7 +153,9 @@ class EventRuntime(
 
     init {
         // Link every deployed occurrence signature before any source can invoke an extension.
-        parts.handlers.forEach { plan -> parts.shapes.filter { plan.event.java.isAssignableFrom(it.event.java) }.forEach { bindings.layout(plan, it) } }
+        parts.handlers.forEach { plan ->
+            parts.shapes.filter { plan.event.java.isAssignableFrom(it.event.java) }.forEach { bindings.availableLayout(plan, it) }
+        }
         change(::holdClaims)
     }
 
@@ -165,11 +168,12 @@ class EventRuntime(
         sessions.claimed(before, claims)
     }
 
-    private val providerChanges = parts.providers.map { provider ->
-        scope.launch {
-            provider.changes.collect { change { graph.providersChanged(setOf(provider.id)) } }
+    private val providerChanges =
+        providers.mapNotNull { provider ->
+            provider.state?.let { state ->
+                scope.launch { state.collect { change { graph.providersChanged(setOf(provider.id)) } } }
+            }
         }
-    }
 
     private val expiring: Job =
         scope.launch {
@@ -410,10 +414,11 @@ class EventRuntime(
         private val here: Identity?,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
-            val plan = RuleBindings(parts.providers + storedRuleProviders(parts.storedShapes)).link(
-                listOf(RuleInput("chat", typeOf<HasChat?>())),
-                listOf(RuleSlot("subject", subject::class.ruleType()), StoredReads.slot),
-            )
+            val plan =
+                RuleBindings(providers).link(
+                    listOf(RuleInput("chat", typeOf<HasChat?>())),
+                    listOf(RuleSlot("subject", subject::class.ruleType()), StoredReads.slot),
+                )
             return plan.resolve(mapOf("subject" to subject, StoredReads.slot.name to EngineStoredReads(graph)))?.single() as? HasChat
         }
 
@@ -429,24 +434,38 @@ class EventRuntime(
             subject: Identity,
         ) {
             val repeats = HashMap<ResourceIdentity<*>, Int>()
-            targets.map { ResourceIdentity<Entry>(it) }.mapNotNull(published::entry).filter { graph.await(AppliesTo(it.id, subject)) }.forEach { linked ->
-                val repeat = repeats.getOrDefault(linked.id, 0)
-                repeats[linked.id] = repeat + 1
-                start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
-            }
+            targets
+                .map {
+                    ResourceIdentity<Entry>(
+                        it,
+                    )
+                }.mapNotNull(published::entry)
+                .filter { graph.await(AppliesTo(it.id, subject)) }
+                .forEach { linked ->
+                    val repeat = repeats.getOrDefault(linked.id, 0)
+                    repeats[linked.id] = repeat + 1
+                    start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
+                }
         }
     }
 
-    private class Run(
+    private inner class Run(
         val values: List<Any?>,
         val priority: Int,
         val context: EventBindings.BindingContext,
         val valid: suspend () -> Boolean,
     ) {
         suspend fun resolve(): List<Any?>? {
-            val supplied = context.resolve() ?: return null
-            if (!valid()) return null
-            return values.toMutableList().also { resolved -> context.layout.indices.zip(supplied).forEach { (index, value) -> resolved[index] = value } }
+            val supplied =
+                graph.resolveInputs {
+                    if (valid()) context.resolve(context.layout.scopeValues(values)) else null
+                } ?: return null
+            return values.toMutableList().also { resolved ->
+                context.layout.indices.zip(supplied).forEach { (index, value) ->
+                    resolved[index] =
+                        value
+                }
+            }
         }
     }
 
@@ -468,26 +487,16 @@ class EventRuntime(
         handling: Handling,
     ): List<Run> {
         val shape = shapes[handling.event::class]
-        return bindings.layout(plan, shape)
-            .contexts(subjectOf(handling.event), graph.read(HeldSubjects), graph.state.engine, EngineStoredReads(graph), handling.event, identitiesOf(handling.event))
-            .flatMap { context -> runs(plan, handling, context) }
-    }
-
-    /**
-     * The published entries [param] offers for [subject]: of the event's class or subscription when it asks for one, and
-     * only those that apply to [subject].
-     */
-    private fun candidates(
-        param: Param.Candidate,
-        handling: Handling,
-        subject: Identity?,
-    ): List<Candidate<*>> {
-        val about = if (param.ofEvent) handling.event::class else null
-        val subscription = if (param.ofSubscription) (handling.event as? SubscribedEvent<*>)?.subscription else null
-        return handling.published
-            .entries(param.entry, about)
-            .filter { param.matches(it, subscription) }
-            .map { Candidate(it.id, it.entry, it.priority, subject, handling.context, graph.reader) }
+        val layout = bindings.availableLayout(plan, shape) ?: return emptyList()
+        return layout
+            .contexts(
+                subjectOf(handling.event),
+                graph.read(HeldSubjects),
+                graph.state.engine,
+                EngineStoredReads(graph),
+                handling.event,
+                identitiesOf(handling.event),
+            ).flatMap { context -> runs(plan, handling, context) }
     }
 
     /** Every combination of resolved parameters for [subject]: one run per candidate, none when a required one is missing. */
@@ -497,39 +506,78 @@ class EventRuntime(
         context: EventBindings.BindingContext,
     ): List<Run> {
         val subject = context.subject
-        val options =
-            plan.params.map { param ->
-                when (param) {
-                    is Param.Identity, is Param.Value -> listOf(null)
-                    is Param.Candidate -> {
-                        val found = candidates(param, handling, subject)
-                        if (found.isEmpty() && param.optional) listOf(null) else found
-                    }
+        val combinations =
+            plan
+                .candidateCombinations { param ->
+                    val about = if (param.ofEvent) handling.event::class else null
+                    handling.published
+                        .entries(
+                            param.entry,
+                            about,
+                        ).filter { param.matches(it, (handling.event as? SubscribedEvent<*>)?.subscription) }
+                }.map { selected ->
+                    plan.params.mapIndexed { index, param ->
+                        when (param) {
+                            is Param.Identity, is Param.Value -> {
+                                null
+                            }
 
-                    else -> {
-                        val value = resolve(param, handling, subject)
-                        if (value == null && !param.optional) emptyList() else listOf(value)
+                            is Param.Candidate -> {
+                                selected[index]?.let {
+                                    Candidate(
+                                        it.id,
+                                        it.entry,
+                                        it.priority,
+                                        subject,
+                                        handling.context,
+                                        graph.reader,
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                resolve(param, handling, subject)
+                            }
+                        }
+                    }
+                }.filter { values ->
+                    plan.params.zip(values).all { (param, value) ->
+                        param is Param.Identity || param is Param.Value ||
+                            param.optional ||
+                            value != null
                     }
                 }
-            }
-        val combinations = options.fold(listOf(emptyList<Any?>())) { acc, values -> acc.flatMap { prefix -> values.map { prefix + it } } }
         return combinations.map { values ->
             Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY, context) {
                 plan.params.zip(values).all { (param, value) ->
-                    when {
-                        param is Param.Candidate && value is Candidate<*> -> {
-                            val current = content.entry(value.resource)
-                            current != null && param.entry.isInstance(current.entry) &&
-                                param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription) &&
-                                graph.await(AppliesTo(current.id, subject))
-                        }
-                        param is Param.Triggered && value is Triggered<*> -> graph.await(AppliesTo(value.resource, subject))
-                        else -> true
-                    }
+                    applies(param, value, handling, subject)
                 }
             }
         }
     }
+
+    private suspend fun applies(
+        param: Param,
+        value: Any?,
+        handling: Handling,
+        subject: Identity?,
+    ): Boolean =
+        when {
+            param is Param.Candidate && value is Candidate<*> -> {
+                val current = content.entry(value.resource)
+                current != null && param.entry.isInstance(current.entry) &&
+                    param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription) &&
+                    graph.await(AppliesTo(current.id, subject))
+            }
+
+            param is Param.Triggered && value is Triggered<*> -> {
+                graph.await(AppliesTo(value.resource, subject))
+            }
+
+            else -> {
+                true
+            }
+        }
 
     private fun resolve(
         param: Param,
@@ -537,7 +585,9 @@ class EventRuntime(
         subject: Identity?,
     ): Any? =
         when (param) {
-            is Param.Identity, is Param.Value -> error("Value inputs resolve through the binding plan")
+            is Param.Identity, is Param.Value -> {
+                error("Value inputs resolve through the binding plan")
+            }
 
             is Param.Triggered -> {
                 // The entry as the publication applied now holds it: a start whose entry it no longer holds runs no

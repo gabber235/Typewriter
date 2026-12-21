@@ -1,6 +1,5 @@
 package com.typewritermc.engine.events.testing
 
-import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
@@ -11,18 +10,22 @@ import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.events.AfterHandler
+import com.typewritermc.events.ComputedRules
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
-import com.typewritermc.events.RuleProvider
-import com.typewritermc.events.RuleInput
-import com.typewritermc.events.RuleAnswer
-import kotlin.reflect.typeOf
+import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleAnswer
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleResultHost
+import com.typewritermc.events.RuleResultPolicy
+import com.typewritermc.events.RuleResults
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
@@ -33,11 +36,13 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import com.typewritermc.stored.StoredShape
 import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +53,7 @@ import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -69,14 +75,19 @@ class EventHarness(
 
     /** The clock demand grace is measured on, which moves only when the test says so. */
     private val time = TestTimeSource()
+    private val results =
+        RuleResults(
+            parts.filterIsInstance<MaintainedRule<*, *>>(),
+            parts.filterIsInstance<RuleResultPolicy>(),
+        ).install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
     private val runtime =
         EventRuntime(
             EventParts(
                 handlers = parts.filterIsInstance<HandlerPlan<*>>(),
                 shapes = testShapes,
                 sources = parts.filterIsInstance<Source<*, *>>(),
-                providers = parts.filterIsInstance<RuleProvider>(),
-                storedShapes = parts.filterIsInstance<com.typewritermc.stored.StoredShape<*>>(),
+                providers = parts.filterIsInstance<RuleProvider>() + results.providers,
+                storedShapes = parts.filterIsInstance<StoredShape<*>>(),
             ),
             chains.chains,
             holding,
@@ -127,9 +138,7 @@ class EventHarness(
     }
 
     override fun close() {
-        runtime.close()
-        chains.close()
-        telemetry.close()
+        telemetry.use { chains.use { results.use { runtime.close() } } }
     }
 }
 
@@ -309,18 +318,20 @@ class LivePlayers(
     private val chats = protagonists.associateWith { TestChat() }
 
     override fun peek(values: List<Any?>) = RuleAnswer.Ready(chats[values.single()])
+
     override suspend fun resolve(values: List<Any?>): TestChat? = chats[values.single()]
 
     /** The lines [protagonist] was sent, in order. */
     fun lines(protagonist: Protagonist): List<String> = chats.getValue(protagonist).lines.toList()
 }
 
-/** A live resolver of protagonists that fails on every lookup, as an extension's broken bridge would. */
+/** A protagonist capability provider that fails on every lookup, as an extension's broken bridge would. */
 class BrokenProvider : RuleProvider {
     override val id = "test.broken"
     override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
     override val result = typeOf<TestChat>()
     override val effectful = true
+
     override suspend fun resolve(values: List<Any?>): Any = error("broken bridge")
 }
 

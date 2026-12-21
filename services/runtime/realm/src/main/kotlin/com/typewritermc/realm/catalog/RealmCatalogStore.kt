@@ -44,6 +44,7 @@ interface RealmCatalogLease : AuthoringCatalogLease {
     val capabilities: List<RealmCapabilityProvider>
     val collectionProjections: List<CollectionProjectionSpec>
     val engineParts: List<EnginePartProvider> get() = emptyList()
+    val executionFingerprint: String
 }
 
 /**
@@ -147,6 +148,7 @@ class RealmCatalogStore : AutoCloseable {
                 incarnation.deployment.providers.capabilities
                     .map { it.provider }
         override val engineParts: List<EnginePartProvider> get() = incarnation.deployment.providers.engineParts
+        override val executionFingerprint: String get() = incarnation.deployment.executionFingerprint
         override val collectionProjections: List<CollectionProjectionSpec>
             get() =
                 incarnation.deployment.providers.collectionProjections

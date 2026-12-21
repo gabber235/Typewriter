@@ -1,10 +1,10 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
-import com.typewritermc.identity.ResourceIdentity
-import com.typewritermc.library.Book
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.Book
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 

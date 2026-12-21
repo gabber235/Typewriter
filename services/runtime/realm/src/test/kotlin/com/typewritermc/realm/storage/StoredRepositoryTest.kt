@@ -8,6 +8,7 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,347 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 
 val StoredRepositoryTest by testSuite {
+    test("an explicit write cannot overwrite or remove a maintained answer") {
+        storedDatabase { store ->
+            val output = StoredAddress("owned-result")
+            store.advanceScan(
+                store.startScan("owned"),
+                null,
+                listOf(StoredDependent("owner", emptyMap(), setOf(output))),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val derived = store.view("publication", emptyMap())
+            derived.produce(work.key, output, JsonPrimitive(1))
+            store.complete(work, derived.result()) shouldBe true
+            for ((sequence, value) in listOf(JsonPrimitive(2), null).withIndex()) {
+                val other = store.view("publication", emptyMap())
+                other.set(output, value)
+                store.commit(StoredSubmission("engine", sequence.toLong() + 1), other.result()) shouldBe
+                    StoredCommit.Decided(Refused("Stored value is maintained by a rule"))
+            }
+            store.get(output) shouldBe JsonPrimitive(1)
+        }
+    }
+
+    test("a partial query stays pending for a reserved output with no value row") {
+        storedDatabase { store ->
+            val player = store.admit("player")
+            val entry = store.admit("entry")
+            val output = StoredAddress("partial-output", mapOf("player" to setOf("player"), "entry" to setOf("entry")))
+            val query = StoredQuery(output.declaration, mapOf("player" to setOf("player")))
+            store.advanceScan(
+                store.startScan("partial"),
+                null,
+                listOf(
+                    StoredDependent(
+                        "partial-work",
+                        mapOf(
+                            "player" to player,
+                            "entry" to entry,
+                        ),
+                        setOf(output),
+                    ),
+                ),
+                finished = true,
+            ) shouldBe
+                true
+            store.follow("engine", listOf(query), emptySet()).pending shouldBe setOf(output)
+            val view = store.view("publication", emptyMap())
+            shouldThrow<StoredPending> { view.query(query) }
+            view.set(StoredAddress("guarded-output"), JsonPrimitive(1))
+            store.commit(StoredSubmission("engine", 1), view.result()) shouldBe StoredCommit.Retry
+        }
+    }
+
+    test("forgetting an invocation owner retires outputs keyed only by another owner") {
+        storedDatabase { store ->
+            val source = store.admit("source")
+            val target = store.admit("target")
+            val address = StoredAddress("foreign-owned-result", mapOf("target" to setOf("target")))
+            store.advanceScan(
+                store.startScan("cross-owner"),
+                null,
+                listOf(
+                    StoredDependent(
+                        "cross-owner",
+                        mapOf(
+                            "source" to source,
+                            "target" to target,
+                        ),
+                        setOf(address),
+                    ),
+                ),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val view = store.view("publication", work.owners)
+            view.produce(work.key, address, JsonPrimitive(1))
+            store.complete(work, view.result()) shouldBe true
+            store.purge("source", forget = true) shouldBe true
+            store.get(address) shouldBe null
+            store.outputs(work.key) shouldBe emptySet()
+            store.lifetime("target") shouldBe target
+        }
+    }
+
+    test("a new executable waits for stale result ownership to retire before claiming it") {
+        storedDatabase { store ->
+            val address = StoredAddress("renamed-output")
+            store.executable("old-code")
+            store.advanceScan(
+                store.startScan("old-scan"),
+                null,
+                listOf(StoredDependent("old-rule", emptyMap(), setOf(address))),
+                finished = true,
+            ) shouldBe
+                true
+            val old = store.work(1).single()
+            val first = store.view("publication", emptyMap())
+            first.produce(old.key, address, JsonPrimitive(1))
+            store.complete(old, first.result()) shouldBe true
+            store.executable("new-code")
+            val replacement = store.startScan("replacement")
+            val seed = listOf(StoredDependent("renamed-rule", emptyMap(), setOf(address)))
+            store.advanceScan(replacement, null, seed, finished = true) shouldBe false
+            store.advanceScan(
+                store.startScan("retirement"),
+                null,
+                listOf(StoredDependent("old-rule", emptyMap())),
+                finished = true,
+            ) shouldBe
+                true
+            val retiring = store.work(1).single()
+            val retired = store.view("publication", emptyMap())
+            retired.retire(retiring.key)
+            store.complete(retiring, retired.result()) shouldBe true
+            store.advanceScan(replacement, null, seed, finished = true) shouldBe true
+            store.outputs("renamed-rule") shouldBe setOf(address)
+        }
+    }
+
+    test("a null maintained answer retains exclusive ownership of its bound address") {
+        storedDatabase { store ->
+            val address = StoredAddress("null-owned")
+            store.advanceScan(
+                store.startScan("null-owner"),
+                null,
+                listOf(StoredDependent("null-owner", emptyMap(), setOf(address))),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val view = store.view("publication", emptyMap())
+            view.produce(work.key, address, null)
+            store.complete(work, view.result()) shouldBe true
+            store.outputs(work.key) shouldBe setOf(address)
+            store.get(address) shouldBe null
+            val explicit = store.view("publication", emptyMap())
+            explicit.set(address, JsonPrimitive(1))
+            store.commit(StoredSubmission("engine", 1), explicit.result()) shouldBe
+                StoredCommit.Decided(Refused("Stored value is maintained by a rule"))
+        }
+    }
+
+    test("following a pending answer promotes its producer ahead of background work") {
+        storedDatabase { store ->
+            val early = StoredAddress("early")
+            val demanded = StoredAddress("demanded")
+            store.advanceScan(
+                store.startScan("priority"),
+                null,
+                listOf(
+                    StoredDependent("early", emptyMap(), setOf(early)),
+                    StoredDependent("late", emptyMap(), setOf(demanded)),
+                ),
+                finished = true,
+            ) shouldBe true
+            store.follow("engine", listOf(StoredQuery(demanded.declaration)), emptySet())
+            store.work(1).single().key shouldBe "late"
+        }
+    }
+
+    test("provider watches replay current state independently and stop before storage closes") {
+        storedDatabase { store ->
+            fun source(
+                name: String,
+                sourceState: kotlinx.coroutines.flow.MutableStateFlow<com.typewritermc.events.RuleAnswer<String>>,
+            ): com.typewritermc.events.RuleProvider =
+                object : com.typewritermc.events.RuleProvider {
+                    override val id = name
+                    override val inputs = emptyList<com.typewritermc.events.RuleInput>()
+                    override val result = kotlin.reflect.typeOf<String>()
+                    override val state = sourceState
+
+                    override suspend fun resolve(values: List<Any?>): Any? =
+                        (state.value as? com.typewritermc.events.RuleAnswer.Ready)?.value
+                }
+            val firstState =
+                kotlinx.coroutines.flow.MutableStateFlow<com.typewritermc.events.RuleAnswer<String>>(
+                    com.typewritermc.events.RuleAnswer.Pending,
+                )
+            val secondState =
+                kotlinx.coroutines.flow.MutableStateFlow<com.typewritermc.events.RuleAnswer<String>>(
+                    com.typewritermc.events.RuleAnswer
+                        .Ready("current"),
+                )
+            val first = source("first", firstState)
+            val second = source("second", secondState)
+            val watching = StoredProviderStates(store, listOf(first, second))
+            try {
+                withTimeout(5_000) { while (store.providerToken(second.id) != "current") kotlinx.coroutines.yield() }
+                store.providerToken(first.id) shouldBe null
+                val linked =
+                    com.typewritermc.events.RuleBindings(listOf(first)).link(
+                        listOf(
+                            com.typewritermc.events.RuleInput("required", kotlin.reflect.typeOf<Int>()),
+                            com.typewritermc.events.RuleInput("external", kotlin.reflect.typeOf<String>()),
+                        ),
+                        listOf(com.typewritermc.events.RuleSlot("required", kotlin.reflect.typeOf<Int>())),
+                        pure = true,
+                    )
+                val excluded = store.view("publication", emptyMap())
+                linked.resolveStored(mapOf("required" to null), excluded, watching) shouldBe null
+                excluded.result().providers shouldBe emptyMap()
+
+                secondState.value =
+                    com.typewritermc.events.RuleAnswer
+                        .Ready("next")
+                withTimeout(5_000) { while (store.providerToken(second.id) != "next") kotlinx.coroutines.yield() }
+                watching.close()
+                secondState.value =
+                    com.typewritermc.events.RuleAnswer
+                        .Ready("after-close")
+                store.providerToken(second.id) shouldBe "next"
+            } finally {
+                watching.close()
+            }
+        }
+    }
+
+    test("an executable change makes old answers pending and fences an in-flight evaluation") {
+        storedDatabase { store ->
+            store.executable("first")
+            val output = StoredAddress("executable-output")
+            store.advanceScan(
+                store.startScan("code"),
+                null,
+                listOf(StoredDependent("code-work", emptyMap(), setOf(output))),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val view = store.view("publication", emptyMap())
+            view.produce(work.key, output, JsonPrimitive(1))
+            store.complete(work, view.result()) shouldBe true
+            val stale = store.view("publication", emptyMap())
+            stale.set(StoredAddress("other"), JsonPrimitive(1))
+            store.executable("second")
+            store.follow("engine", listOf(StoredQuery(output.declaration)), emptySet()).pending shouldBe setOf(output)
+            store.commit(StoredSubmission("engine", 1), stale.result()) shouldBe StoredCommit.Retry
+        }
+    }
+
+    test("provider tokens make disconnected answers pending and fence an in-flight computation") {
+        storedDatabase { store ->
+            val output = StoredAddress("external-output")
+            store.providerState(
+                "external",
+                com.typewritermc.events.RuleAnswer
+                    .Ready("first"),
+            )
+            store.invalidations(100).forEach { store.acknowledge(it.id) }
+            store.advanceScan(
+                store.startScan("provider"),
+                null,
+                listOf(StoredDependent("external-work", emptyMap(), setOf(output))),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val view = store.view("publication", emptyMap())
+            view.provider("external") shouldBe "first"
+            view.produce(work.key, output, JsonPrimitive(1))
+            store.complete(work, view.result()) shouldBe true
+            store.invalidations(100).forEach { store.acknowledge(it.id) }
+            store.providerState("external", com.typewritermc.events.RuleAnswer.Pending)
+            store.follow("engine", listOf(StoredQuery(output.declaration)), emptySet()).pending shouldBe setOf(output)
+            val event = store.invalidations(1).single()
+            val page = store.dependencyPage(event, 10)
+            page.bindings.map { it.key } shouldBe listOf(work.key)
+            store.advanceInvalidation(event, page, emptyList()) shouldBe true
+            store.providerState(
+                "external",
+                com.typewritermc.events.RuleAnswer
+                    .Ready("second"),
+            )
+            val next = store.work(1).single()
+            val stale = store.view("publication", next.owners)
+            stale.provider("external") shouldBe "second"
+            stale.produce(next.key, output, JsonPrimitive(2))
+            store.providerState(
+                "external",
+                com.typewritermc.events.RuleAnswer
+                    .Ready("third"),
+            )
+            store.complete(next, stale.result()) shouldBe false
+        }
+    }
+
+    test("an observed owner's reset invalidates a computation even when that owner has no rows") {
+        storedDatabase { store ->
+            store.admit("source")
+            val target = store.admit("target")
+            store.invalidations(100).forEach { store.acknowledge(it.id) }
+            val input = StoredAddress("input", mapOf("owner" to setOf("source")))
+            val output = StoredAddress("output", mapOf("owner" to setOf("target")))
+            store.advanceScan(
+                store.startScan("initial"),
+                null,
+                listOf(StoredDependent("dependent", mapOf("target" to target), setOf(output))),
+                finished = true,
+            ) shouldBe
+                true
+            val work = store.work(1).single()
+            val view = store.view("publication", work.owners)
+            view.get(input) shouldBe null
+            view.produce(work.key, output, JsonPrimitive(1))
+            store.complete(work, view.result()) shouldBe true
+            store.invalidations(100).forEach { store.acknowledge(it.id) }
+            store.purge("source", false) shouldBe true
+            val event = store.invalidations(1).single()
+            store.dependencyPage(event, 10).bindings.map { it.key } shouldBe listOf("dependent")
+        }
+    }
+
+    test("an unvisited derived address is pending until its declaration scan finishes") {
+        storedDatabase { store ->
+            val address = StoredAddress("new-derived")
+            store.installScans("publication", setOf("derive-scan"), mapOf("derive-scan" to setOf(address.declaration))) shouldBe true
+            store.follow("engine", listOf(StoredQuery(address.declaration)), emptySet()).pending shouldBe setOf(address)
+            val scan = store.scans(1).single()
+            store.advanceScan(scan, null, emptyList(), finished = true) shouldBe true
+            store.follow("engine", listOf(StoredQuery(address.declaration)), emptySet()).pending shouldBe emptySet()
+        }
+    }
+
+    test("reset renews descendants and forget removes them without removing other owners") {
+        storedDatabase { store ->
+            store.admit("player")
+            val other = store.admit("other")
+            val session = store.admit("session", setOf("player"))
+            val step = store.admit("step", setOf("session", "other"))
+            store.purge("player", false) shouldBe true
+            check(checkNotNull(store.lifetime("session")) != session)
+            check(checkNotNull(store.lifetime("step")) != step)
+            store.purge("player", true) shouldBe true
+            store.population() shouldBe setOf("other")
+            store.lifetime("other") shouldBe other
+        }
+    }
+
     test("two spends validate the whole read set before deciding") {
         storedDatabase { store ->
             val lifetime = store.admit("player")
@@ -68,25 +410,63 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("a failed evaluator cannot fail other engines sharing its retry chain") {
+        storedDatabase { store ->
+            coroutineScope {
+                val coins = StoredAddress("coins")
+                val writer = StoredWriter(store)
+                val ready = CompletableDeferred<Unit>()
+                var started = 0
+                val jobs =
+                    List(6) { index ->
+                        async {
+                            var first = true
+                            try {
+                                writer.submit(StoredSubmission("engine$index", 1), "publication", emptyMap()) {
+                                    val before = get(coins)?.jsonPrimitive?.content?.toInt() ?: 0
+                                    if (first) {
+                                        first = false
+                                        if (++started == 6) ready.complete(Unit)
+                                        ready.await()
+                                    } else if (index == 3) {
+                                        error("bad evaluator")
+                                    }
+                                    set(coins, JsonPrimitive(before + 1))
+                                }
+                            } catch (failure: IllegalStateException) {
+                                check(index == 3 && failure.message == "bad evaluator") { "Other engine failed: $index" }
+                                null
+                            }
+                        }
+                    }
+                jobs.map { it.await() }.count { it == Committed } shouldBe 5
+                store.get(coins) shouldBe JsonPrimitive(5)
+            }
+        }
+    }
+
     test("contending submissions retry in chains while unrelated work stays independent") {
         storedDatabase { store ->
             coroutineScope {
                 val coins = StoredAddress("coins")
-                val evaluations = java.util.concurrent.atomic.AtomicInteger()
+                val evaluations =
+                    java.util.concurrent.atomic
+                        .AtomicInteger()
                 val started = CompletableDeferred<Unit>()
                 val count = 12
                 val writer = StoredWriter(store)
-                val jobs = List(count) { index ->
-                    async {
-                        writer.submit(StoredSubmission("engine$index", 1), "publication", emptyMap()) {
-                            val before = get(coins)?.jsonPrimitive?.content?.toInt() ?: 0
-                            if (evaluations.incrementAndGet() == count) started.complete(Unit)
-                            started.await()
-                            kotlinx.coroutines.yield()
-                            set(coins, JsonPrimitive(before + 1))
+                val jobs =
+                    List(count) { index ->
+                        async {
+                            writer.submit(StoredSubmission("engine$index", 1), "publication", emptyMap()) {
+                                val before = get(coins)?.jsonPrimitive?.content?.toInt() ?: 0
+                                if (evaluations.incrementAndGet() == count) started.complete(Unit)
+                                started.await()
+                                kotlinx.coroutines.yield()
+                                set(coins, JsonPrimitive(before + 1))
+                            }
                         }
                     }
-                }
                 jobs.forEach { it.await() shouldBe Committed }
                 store.get(coins) shouldBe JsonPrimitive(count)
                 check(evaluations.get() <= 2 * count) { "Evaluated ${evaluations.get()} proposals for $count submissions" }

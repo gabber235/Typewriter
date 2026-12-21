@@ -23,9 +23,10 @@ internal class StoredStream(
             stream = UUID.randomUUID().toString()
             sequence = 0L
         }
-        val changed = (previous.rows.keys + current.rows.keys + previous.pending + current.pending).filter {
-            previous.rows[it] != current.rows[it] || (it in previous.pending) != (it in current.pending)
-        }
+        val changed =
+            (previous.rows.keys + current.rows.keys + previous.pending + current.pending).filter {
+                previous.rows[it] != current.rows[it] || (it in previous.pending) != (it in current.pending)
+            }
         previous = current
         sequence = Math.incrementExact(sequence)
         return batch(current, changed)

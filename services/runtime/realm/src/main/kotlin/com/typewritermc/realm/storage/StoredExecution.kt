@@ -1,7 +1,7 @@
 package com.typewritermc.realm.storage
 
-import com.typewritermc.formula.execution.ledger
 import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.ledger
 import com.typewritermc.stored.StoredCodec
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Instant
@@ -13,18 +13,19 @@ internal fun StoredView.execute(
     now: Instant = Instant.now(),
     execution: com.typewritermc.formula.execution.ExecutionValues? = null,
 ) {
-    val evaluation = codec.ledger(execution, now) { place ->
-        get(place.address())?.let { DataValue.serializer.fromJson(it) }
-    }
+    val evaluation =
+        codec.ledger(execution, now) { place ->
+            get(place.address())?.let { DataValue.serializer.fromJson(it) }
+        }
     val result =
         try {
             codec.evaluate(call, evaluation)
         } catch (failure: IllegalArgumentException) {
-            require(false, "Stored operation is unavailable")
+            require(false, failure.message ?: "Stored operation is unavailable")
             return
         } catch (failure: IllegalStateException) {
             if (failure is java.util.concurrent.CancellationException) throw failure
-            require(false, "Stored operation is unavailable")
+            require(false, failure.message ?: "Stored operation is unavailable")
             return
         }
     result.refusal?.let { require(false, it.message) }

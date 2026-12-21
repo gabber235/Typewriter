@@ -125,7 +125,17 @@ internal class OwnershipClosureCompiler(
                     append("|root:").append(root.value)
                     resources.forEach { (id, record) ->
                         append("|resource:").append(id.value).append(':').append(AuthoringRecord.serializer.toJsonCode(record))
-                        exports[id]?.let { append("|export:").append(id.value).append(':').append(skirout.editor.v1.compiled_content.CompiledExport.serializer.toJsonCode(it)) }
+                        exports[id]?.let {
+                            append(
+                                "|export:",
+                            ).append(
+                                id.value,
+                            ).append(':')
+                                .append(
+                                    skirout.editor.v1.compiled_content.CompiledExport.serializer
+                                        .toJsonCode(it),
+                                )
+                        }
                     }
                     projectedEdges.sortedWith(compareBy({ it.source.source.value }, { it.target.source.value })).forEach { edge ->
                         append("|edge:").append(CompiledEdge.serializer.toJsonCode(edge))

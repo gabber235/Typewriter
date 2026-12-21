@@ -1,8 +1,5 @@
 package com.typewritermc.extensions.basic.entries.sequence.events
 
-import com.typewritermc.formula.Var
-import com.typewritermc.events.InteractionContext
-import com.typewritermc.stored.Changes
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.fire
@@ -10,11 +7,14 @@ import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.Candidate
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscription
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay

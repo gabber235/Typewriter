@@ -35,8 +35,8 @@ fun interface TickEnds {
  * The chains of one engine: every reaction that runs after an occurrence was decided, from its follow ups and after
  * handlers to the starts its links fire. A started chain is parked until its engine kind's tick ends ([TickEnds]), so
  * a chain started in a tick starts at the end of that tick, never inside the platform event that raised it, and a chain
- * that fires itself again runs one hop per tick. A parked chain is work of its subject in the host's [work] until its
- * coroutine was dispatched, which begins its running work on the engine's counted dispatcher, so a drain waits for it.
+ * that fires itself again runs one hop per tick. A chain remains work of its subject in the host's [work] until its
+ * coroutine completes, including time suspended while loading data, so a subject drain waits for the entire handler.
  * Without [TickEnds] a chain starts at once.
  *
  * A chain for a protagonist or one of its sessions is that principal's work; a chain with no subject or an engine
@@ -85,20 +85,26 @@ class Chains(
     }
 
     private fun Parked.launch() {
+        val running = work.begin("running chain $name", subjects)
         try {
-            scope.launch(dispatcher + context + CoroutineName(name) + (subjects?.let(::WorkSubjects) ?: EmptyCoroutineContext)) {
-                try {
-                    run()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (
-                    @Suppress("TooGenericExceptionCaught") failure: Exception,
-                ) {
-                    log.log(Level.WARNING, "Chain $name failed and ended.", failure)
-                }
-            }
+            scope
+                .launch(dispatcher + context + CoroutineName(name) + (subjects?.let(::WorkSubjects) ?: EmptyCoroutineContext)) {
+                    try {
+                        run()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") failure: Exception,
+                    ) {
+                        log.log(Level.WARNING, "Chain $name failed and ended.", failure)
+                    }
+                }.invokeOnCompletion { running.end() }
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Throwable,
+        ) {
+            running.end()
+            throw failure
         } finally {
-            // The launch dispatched the chain, which began its running work, so the subject stays busy.
             item.end()
         }
     }

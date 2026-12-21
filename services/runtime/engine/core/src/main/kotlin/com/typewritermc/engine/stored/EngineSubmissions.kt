@@ -9,7 +9,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -22,10 +21,10 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import java.util.logging.Logger
-import java.util.logging.Level
 
 /** A serialized StoredSubmission with engine, epoch and sequence left for the transport to fill. */
 data class EncodedStoredCall(
@@ -67,7 +66,8 @@ class EngineSubmissions(
     private val codec: StoredCallCodec,
     private val transport: StoredCommitTransport,
     private val changed: () -> Unit,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val awaitVisible: suspend (SubmissionId) -> Unit,
+    private val io: CoroutineDispatcher,
 ) : Submissions {
     private data class Waiting(
         val call: EncodedStoredCall,
@@ -90,6 +90,7 @@ class EngineSubmissions(
                         wake.trySend(Unit)
                     }
                 }
+            awaitVisible(admitted.id)
             return admitted.attempt
         } finally {
             call.close()
@@ -149,8 +150,9 @@ class EngineSubmissions(
             val submission = outbox.pending().first { it.id == admitted.id }
             val decision = recover(submission)
             outbox.decide(admitted.id, decision)
-            waiting.result.complete(decision)
             changed()
+            if (decision == com.typewritermc.stored.Committed) awaitVisible(admitted.id)
+            waiting.result.complete(decision)
         }
     }
 
@@ -173,6 +175,8 @@ class EngineSubmissions(
         var retry = 1.seconds
         while (true) {
             try {
+                // The durable submission already owns its work count throughout every transport retry.
+                @Suppress("ForbiddenMethodCall/engineWaits")
                 return withTimeout(5.seconds) { transport.commit(submission.id, submission.payload) }
             } catch (cancelled: CancellationException) {
                 // A request timeout is uncertain. Engine shutdown still stops this worker immediately.
@@ -186,7 +190,11 @@ class EngineSubmissions(
         }
     }
 
-    private suspend fun waitAfterFailure(id: SubmissionId, failure: Throwable, pause: Duration) {
+    private suspend fun waitAfterFailure(
+        id: SubmissionId,
+        failure: Throwable,
+        pause: Duration,
+    ) {
         Logger.getLogger(EngineSubmissions::class.java.name).log(Level.FINE, "Stored submission $id awaits recovery", failure)
         @Suppress("ForbiddenMethodCall/engineWaits")
         delay(pause)

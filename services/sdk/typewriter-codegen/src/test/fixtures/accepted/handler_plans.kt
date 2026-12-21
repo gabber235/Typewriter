@@ -2,6 +2,7 @@
 
 package fixture
 
+import com.typewritermc.events.ruleType
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.DeploymentFacts
@@ -254,7 +255,7 @@ fun main(args: Array<String>) {
         val rule = parts.getValue("CancelableEvent_ruleHandler").create(noDependencies) as VerdictHandler<CancelableEvent>
         check(rule.event == CancelableEvent::class) { rule.event.toString() }
         check(rule.entry == null) { rule.entry.toString() }
-        check(rule.params == listOf(Param.Candidate(GuardEntry::class, ofEvent = true))) { rule.params.toString() }
+        check(rule.params == listOf(Param.Candidate(typeOf<GuardEntry<CancelableEvent>>(), ofEvent = true, name = "guard"))) { rule.params.toString() }
         val smashed = Smashed(steve)
         val cancelling = candidate(GuardEntry<Smashed>(page, cancel = Var.Value(true)))
         val allowing = candidate(GuardEntry<Smashed>(page, cancel = Var.Value(false)))
@@ -273,9 +274,9 @@ fun main(args: Array<String>) {
         check(
             greet.params ==
                 listOf(
-                    Param.Triggered(VaultEntry::class),
+                    Param.Triggered(VaultEntry::class.ruleType()),
                     Param.Value("shouts", typeOf<Shouts>()),
-                    Param.Identity(Protagonist::class),
+                    Param.Identity(Protagonist::class.ruleType()),
                     Param.Origin(optional = true),
                     Param.Outcome,
                 ),
@@ -319,7 +320,7 @@ fun main(args: Array<String>) {
         check(animate.event == Tick::class) { animate.event.toString() }
         check(
             animate.params ==
-                listOf(Param.Subscription(EveryTick::class), Param.Candidate(GuardEntry::class, ofEvent = false, optional = true)),
+                listOf(Param.Subscription(EveryTick::class), Param.Candidate(GuardEntry::class.ruleType(), ofEvent = false, optional = true, name = "guard")),
         ) { animate.params.toString() }
         check(animate.subscription == HandlerSubscription.Object(EveryTick)) { animate.subscription.toString() }
 
@@ -330,7 +331,7 @@ fun main(args: Array<String>) {
         // An entry subscription names its entry type, and a candidate of that type is the subscription's own entry.
         val ring = parts.getValue("TickVaultEntry_ringHandler").create(noDependencies) as AfterHandler<*>
         check(ring.subscription == HandlerSubscription.Entries(VaultEntry::class)) { ring.subscription.toString() }
-        check(ring.params == listOf(Param.Candidate(VaultEntry::class, ofSubscription = true))) { ring.params.toString() }
+        check(ring.params == listOf(Param.Candidate(VaultEntry::class.ruleType(), ofSubscription = true, name = "vault"))) { ring.params.toString() }
 
         // A handler on an event that is not subscribed has no subscription.
         check(greet.subscription == null) { greet.subscription.toString() }

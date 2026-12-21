@@ -18,7 +18,7 @@ interface BlankContract { // error: Reference contracts require a stable id.
 
 @ReferenceContract("fixture.plain")
 interface PlainEndpointContract { // error: Reference contracts require exactly two One or Many endpoint declarations.
-    interface Source : One<String> // error: Relation endpoints must name a registered resource declaration.
+    interface Source : One<String> // error: Relation endpoints must name a registered resource declaration. // error: Type argument is not within its bounds:
 
     interface Target : Many<RegisteredResource>
 }

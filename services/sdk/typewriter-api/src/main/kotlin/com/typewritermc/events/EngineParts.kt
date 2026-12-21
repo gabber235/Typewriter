@@ -54,14 +54,10 @@ class EngineParts(
                     .filterIsInstance<AutoCloseable>()
                     .also { instances.clear() }
             }
-        var first: Throwable? = null
-        for (part in closing) {
-            try {
-                part.close()
-            } catch (failure: Throwable) {
-                if (first == null) first = failure else first.addSuppressed(failure)
-            }
+        val failures = closing.mapNotNull { runCatching { it.close() }.exceptionOrNull() }
+        failures.firstOrNull()?.let { first ->
+            failures.drop(1).forEach(first::addSuppressed)
+            throw first
         }
-        first?.let { throw it }
     }
 }

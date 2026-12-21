@@ -1,14 +1,15 @@
 package com.typewritermc.stored
 
-import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.types.TypewriterType
 
-/** A field address and its captured subject. The realm resolves the field in its current publication. */
+/** A field address and typed portable context values. The realm resolves the field in its current publication. */
 @TypewriterType(id = "f0700a76e77d403e89e986445f22dcfb")
 data class Changes(
     val resource: String,
     val path: String,
-    val protagonist: Protagonist?,
+    val inputs: Map<String, String>,
+    val instance: InstancePath = InstancePath(),
     val guarded: Boolean = false,
 ) : Write {
     override fun WriteContext.run() {
@@ -16,7 +17,7 @@ data class Changes(
     }
 
     companion object {
-        val NONE = Changes("", "", null)
+        val NONE = Changes("", "", emptyMap())
     }
 }
 

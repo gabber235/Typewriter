@@ -26,3 +26,5 @@ interface NarrowPinsContract {
 
     interface Board : One<NarrowBoard<*>>
 }
+
+// generated error: NarrowPins.kt: Unresolved reference 'NarrowPinDefinition'.

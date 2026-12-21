@@ -1,8 +1,8 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.engine.values.PublishedValues
-import com.typewritermc.formula.execution.ledger
 import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.ledger
 import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.StoredCodec
@@ -73,20 +73,14 @@ internal fun StoredCodec.predicted(
     val rows = view.values.toMutableMap()
     for (entry in pending) {
         val submission = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
-        if (submission.lifetimes.any { view.lifetimes[it.owner] != it.token }) continue
+        if (!submission.belongsTo(view)) continue
         var waiting = false
-        val ledger = evaluation(rows, published) { place ->
-            read(place)
-            if (unresolved.any { covers(it, place) || covers(place, it) }) waiting = true
-        }
-        val result = try {
-            evaluate(submission.call, ledger)
-        } catch (_: IllegalArgumentException) {
-            continue
-        } catch (failure: IllegalStateException) {
-            if (failure is java.util.concurrent.CancellationException) throw failure
-            continue
-        }
+        val ledger =
+            evaluation(rows, published) { place ->
+                read(place)
+                if (unresolved.overlaps(place)) waiting = true
+            }
+        val result = prediction(submission.call, ledger) ?: continue
         if (waiting) {
             result.changes.keys.mapTo(unresolved) { wire(it) }
             continue
@@ -102,6 +96,8 @@ internal fun StoredCodec.predicted(
     return rows
 }
 
+private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, place) || covers(place, it) }
+
 internal fun StoredCodec.evaluation(
     rows: Map<StoredPlace, DataValue>,
     published: PublishedValues? = null,
@@ -110,3 +106,19 @@ internal fun StoredCodec.evaluation(
     read(query)
     rows[query]
 }
+
+/** A removed or incompatible declaration leaves the authoritative decision to the realm. */
+private fun StoredCodec.prediction(
+    call: DataValue,
+    ledger: com.typewritermc.stored.WriteEvaluation,
+): EvaluatedWrite? =
+    try {
+        evaluate(call, ledger)
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (failure: IllegalStateException) {
+        if (failure is java.util.concurrent.CancellationException) throw failure
+        null
+    }
+
+private fun StoredSubmission.belongsTo(view: StoredView) = lifetimes.all { view.lifetimes[it.owner] == it.token }

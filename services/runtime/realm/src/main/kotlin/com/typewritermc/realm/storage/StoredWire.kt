@@ -38,15 +38,16 @@ internal fun StoredAddress.wire(): StoredPlace =
     StoredPlace(
         declaration = StoredDeclaration.serializer.fromJsonCode(declaration),
         keys =
-            keys.map { (role, members) ->
-                val values = members.map { DataValue.serializer.fromJsonCode(it) }
-                val owner =
-                    when (role.first()) {
-                        '1' -> StoredOwner.OneWrapper(values.single())
-                        'g' -> StoredOwner.GroupWrapper(values)
-                        else -> error("Unknown stored role")
-                    }
-                StoredKey(role = role.drop(1), owner = owner)
-            },
+            keys
+                .map { (role, members) ->
+                    val values = members.map { DataValue.serializer.fromJsonCode(it) }
+                    val owner =
+                        when (role.first()) {
+                            '1' -> StoredOwner.OneWrapper(values.single())
+                            'g' -> StoredOwner.GroupWrapper(values)
+                            else -> error("Unknown stored role")
+                        }
+                    StoredKey(role = role.drop(1), owner = owner)
+                }.sortedBy { it.role },
         path = ValuePath.serializer.fromJsonCode(path),
     )
