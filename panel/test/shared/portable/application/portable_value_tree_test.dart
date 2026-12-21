@@ -143,7 +143,7 @@ void main() {
     expect(set.value.items, hasLength(2));
   });
 
-  test("sets an absent direct field without creating unrelated fields", () {
+  test("inserts a field in catalog key order and preserves its sibling", () {
     final record = skir.AuthoringRecord(
       types: const [],
       configuration: skir.TypeSelection.defaultInstance,
@@ -162,7 +162,9 @@ void main() {
 
     expect(result, isA<PortablePathValue<skir.AuthoringRecord>>());
     final updated = (result as PortablePathValue<skir.AuthoringRecord>).value;
-    expect(updated.fields.map((field) => field.name), ["title", "count"]);
+    expect(updated.fields.map((field) => field.name), ["count", "title"]);
+    expect(updated.fields.last, record.fields.single);
+    expect(updated.fields.first.value, skir.DataValue.wrapInteger("3"));
   });
 
   test("nested writes require explicit parent initialization", () {

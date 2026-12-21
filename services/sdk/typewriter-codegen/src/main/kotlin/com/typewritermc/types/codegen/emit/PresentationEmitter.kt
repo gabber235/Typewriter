@@ -77,6 +77,7 @@ internal object PresentationEmitter : SdkEmitter {
                         addProperty(
                             PropertySpec
                                 .builder("appearance", appearanceType)
+                                .addKdoc("The label, accent and icon supplied by the resource display.")
                                 .getter(FunSpec.getterBuilder().addStatement("return build.resourceAppearance()").build())
                                 .build(),
                         )
@@ -125,12 +126,6 @@ internal object PresentationEmitter : SdkEmitter {
 
     /** The evaluated display of the presented resource; only resource scopes have one. */
     private val appearanceType = Api.Expr.parameterizedBy(Api.ResourceAppearance, Api.Handled)
-
-    private fun appearance(): PropertySpec =
-        PropertySpec
-            .builder("appearance", appearanceType)
-            .addKdoc("The label, accent and icon of the presented resource, as its most specific display declares them.")
-            .build()
 
     private fun FieldShape.presentedField(): TypeName = Api.PresentedField.parameterizedBy(native, presentationControl)
 }

@@ -43,6 +43,7 @@ internal object DefinitionEmitter : SdkEmitter {
             TypeSpec
                 .objectBuilder(names.definition)
                 .apply {
+                    applicationTarget(declaration)
                     val vars = declaration.typeVariables.map { com.squareup.kotlinpoet.NOTHING }
                     val rules = names.configurationScope.parameterizedOrSelf(vars)
                     val view = names.presentationScope.parameterizedOrSelf(vars)
@@ -115,6 +116,43 @@ internal object DefinitionEmitter : SdkEmitter {
                         addProperty(PropertySpec.builder("use", named).initializer("applied()").build())
                     }
                 }.build(),
+        )
+    }
+
+    private fun TypeSpec.Builder.applicationTarget(declaration: SdkDeclaration) {
+        val concrete = declaration.record && !declaration.abstract && declaration.names.source !in setOf(Api.Formula, Api.Var)
+        val target = (if (concrete) Api.ConcreteRecord else Api.TypeArgument).parameterizedBy(declaration.selfType)
+        if (!declaration.generic) {
+            addSuperinterface(target)
+            if (!concrete) {
+                val typeUse = TypeUse::class.asClassName()
+                addProperty(
+                    PropertySpec
+                        .builder("typeUse", typeUse, KModifier.OVERRIDE)
+                        .getter(FunSpec.getterBuilder().addStatement("return %T.NamedWrapper(use)", typeUse).build())
+                        .build(),
+                )
+                return
+            }
+            addProperty(
+                PropertySpec
+                    .builder("appliedRecord", NamedTypeUse::class, KModifier.OVERRIDE)
+                    .getter(FunSpec.getterBuilder().addStatement("return use").build())
+                    .build(),
+            )
+            return
+        }
+        val method = FunSpec.builder("of").addTypeVariables(declaration.typeVariables)
+        declaration.typeVariables.forEachIndexed { index, type ->
+            method.addParameter("arg$index", Api.TypeArgument.parameterizedBy(type))
+        }
+        val arguments = declaration.typeVariables.indices.joinToString(", ") { "arg$it.typeUse" }
+        addFunction(
+            method
+                .returns(
+                    target,
+                ).addStatement("return %T(applied(listOf(%L)))", if (concrete) Api.AppliedRecord else Api.AppliedArgument, arguments)
+                .build(),
         )
     }
 

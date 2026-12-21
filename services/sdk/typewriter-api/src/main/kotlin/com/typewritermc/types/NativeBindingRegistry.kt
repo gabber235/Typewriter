@@ -1,7 +1,9 @@
 package com.typewritermc.types
 
+import com.typewritermc.authoring.Assignment
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
+import com.typewritermc.authoring.Patch
 import com.typewritermc.authoring.complete
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.RecordValue
@@ -268,7 +270,8 @@ class FactoryNativeBindingRegistry(
             }
 
             is TypeUse.NamedWrapper -> {
-                varBinding(actual, use.value) ?: rangeBinding(actual, use.value) ?: collectionBinding(actual, use.value)
+                patchBinding(actual, use.value) ?: varBinding(actual, use.value) ?: rangeBinding(actual, use.value)
+                    ?: collectionBinding(actual, use.value)
                     ?: namedBinding(actual, use.value)
             }
 
@@ -306,6 +309,27 @@ class FactoryNativeBindingRegistry(
         }
         require(candidates.size == 1) { "Expected one native binding factory for ${use.definition}, found ${candidates.size}." }
         return FactoryCheckedNativeBinding(actual, candidates.single().bind(actual, appliedArguments(use)))
+    }
+
+    private fun patchBinding(
+        actual: CheckedType,
+        use: NamedTypeUse,
+    ): NativeBinding<*>? {
+        if (use.definition != StandardTypes.Patch.id) return null
+        return PatchNativeBinding(use, actual, { binding(resolve(it)) }, ::wholeContribution)
+    }
+
+    /** Assigning an entire native record supplies every one of its fields, including nulls. */
+    private fun wholeContribution(
+        target: NamedTypeUse,
+        value: Any,
+    ): Patch<*> {
+        val factory = requireNotNull(factoriesByDefinition[target.definition]?.singleOrNull())
+        val fields =
+            resolve(target.use).schema.fields.associate { field ->
+                field.key to Assignment.Value(factory.readField(value, field.key))
+            }
+        return Patch<Any?>(target, fields)
     }
 
     /**
@@ -932,6 +956,95 @@ private class NullableNativeBinding(
         value: Any?,
         values: EvaluationValues,
     ): Any? = value?.let { inner.toValueAny(it, values) }
+}
+
+/** A patch keeps only supplied keys. Its checked field types determine where nested patches begin. */
+private class PatchNativeBinding(
+    private val application: NamedTypeUse,
+    override val checked: CheckedType,
+    private val binding: (TypeUse) -> NativeBinding<*>,
+    private val whole: (NamedTypeUse, Any) -> Patch<*>,
+) : NativeBinding<Patch<*>>,
+    CheckedNativeBinding {
+    private val target = requireNotNull(application.arguments.single().named)
+    override val actualType = application.use
+    override val provider = FRAMEWORK_NATIVE_BINDING
+    override val signature = actualType.canonicalText
+    override val nativeClass = Patch::class
+
+    override fun encode(value: Patch<*>): DataValue =
+        DataValue.named(application, DataValue.record(write(value) { type, child -> binding(type).encodeAny(child) }))
+
+    override fun decode(value: CompleteValue): Patch<*> =
+        read(value.payload<DataValue.RecordWrapper>().value.fieldMap) { type, child -> binding(type).decodeAuthoredAny(child) }
+
+    override fun fromValue(
+        value: Any?,
+        values: EvaluationValues,
+    ): Patch<*> {
+        val record = values.resolve(value) as? RecordValue ?: values.fail("Expected a patch of ${target.definition}.")
+        if (record.type != actualType) values.fail("Unexpected patch type ${record.type}.")
+        return read(record.fields) { type, child -> binding(type).fromValueAny(values.resolve(child), values) }
+    }
+
+    override fun toValue(
+        value: Patch<*>,
+        values: EvaluationValues,
+    ): RecordValue = RecordValue(actualType, write(value) { type, child -> binding(type).toValueAny(child, values) })
+
+    private fun <V> read(
+        fields: Map<String, V>,
+        convert: (TypeUse, V) -> Any?,
+    ): Patch<*> =
+        Patch<Any?>(
+            target,
+            fields.mapValues { (key, value) ->
+                val type = fieldType(key)
+                val child = convert(type, value)
+                if (type.named?.definition == StandardTypes.Patch.id) {
+                    val nested = child as Patch<*>
+                    Assignment.Nested(nested.type.definition, nested.fields)
+                } else {
+                    Assignment.Value(child)
+                }
+            },
+        )
+
+    private fun <V> write(
+        value: Patch<*>,
+        convert: (TypeUse, Any?) -> V,
+    ): Map<String, V> {
+        require(value.type == target) { "A patch for ${value.type} cannot supply $target." }
+        return value.fields.mapValues { (key, assignment) ->
+            val type = fieldType(key)
+            val child =
+                when (assignment) {
+                    is Assignment.Nested -> {
+                        val owner =
+                            requireNotNull(
+                                type.named
+                                    ?.arguments
+                                    ?.singleOrNull()
+                                    ?.named,
+                            )
+                        require(owner.definition == assignment.owner && type.named?.definition == StandardTypes.Patch.id)
+                        Patch<Any?>(owner, assignment.fields)
+                    }
+
+                    is Assignment.Value -> {
+                        val named = type.named
+                        if (named?.definition == StandardTypes.Patch.id) {
+                            whole(requireNotNull(named.arguments.single().named), requireNotNull(assignment.value))
+                        } else {
+                            assignment.value
+                        }
+                    }
+                }
+            convert(type, child)
+        }
+    }
+
+    private fun fieldType(key: String) = requireNotNull(checked.schema.fields.findByKey(key)) { "Unknown contribution field $key." }.type
 }
 
 private class IntRangeNativeBinding(

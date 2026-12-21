@@ -74,8 +74,8 @@ internal object NativeBindingEmitter : SdkEmitter {
                     .initializer("%T::class", names.source)
                     .build(),
             ).apply {
-                if (this@factory.typeVariables.isNotEmpty() && source.classKind == ClassKind.CLASS && ownedFields.isNotEmpty()) {
-                    addFunction(partialFieldReader())
+                if (source.classKind == ClassKind.CLASS && ownedFields.isNotEmpty()) {
+                    addFunction(nativeFieldReader())
                 }
             }.addFunction(
                 FunSpec
@@ -230,8 +230,8 @@ internal object NativeBindingEmitter : SdkEmitter {
         )
     }
 
-    /** A partial application can read a field independent of its missing arguments through the star projection. */
-    private fun SdkDeclaration.partialFieldReader(): FunSpec =
+    /** Read fields directly for both partial applications and whole record contributions. */
+    private fun SdkDeclaration.nativeFieldReader(): FunSpec =
         FunSpec
             .builder("readField")
             .addModifiers(KModifier.OVERRIDE)

@@ -1,12 +1,17 @@
 package com.typewritermc.setup
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.Writes
+import com.typewritermc.authoring.patch
 import com.typewritermc.library.Book
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.Tag
 import com.typewritermc.library.book
+import com.typewritermc.library.condition
 import com.typewritermc.library.library
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
+import com.typewritermc.library.title
 import com.typewritermc.testkit.rejectionOf
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
@@ -24,6 +29,23 @@ import io.kotest.property.checkAll
 import java.util.UUID
 
 val SetupTest by testSuite {
+    test("an assignment helper applies the same literal and wrapped fields in setup and patches") {
+        fun Writes<Book>.houseStyle() {
+            title("Dragon")
+            condition(false)
+        }
+        val book = setup("style") { library { books.book("x") { houseStyle() } } }.parts.single().construct() as Book
+        book.title shouldBe "Dragon"
+        book.condition shouldBe
+            com.typewritermc.formula.Var
+                .Value<Boolean, com.typewritermc.library.BookContext>(false)
+        BookDefinition.patch { houseStyle() } shouldBe
+            BookDefinition.patch {
+                title(book.title)
+                condition(book.condition)
+            }
+    }
+
     test("the same setup gives the same resource ids in every run") {
         val book = setup("a") { library { books.book("x") { handle } } }
 
@@ -65,7 +87,7 @@ val SetupTest by testSuite {
 
     test("combining setups creates a part both contain once") {
         val shared =
-            setup("a") { library { books.book("x") { title = "Same" } } } + setup("b") { library { books.book("x") { title = "Same" } } }
+            setup("a") { library { books.book("x") { title("Same") } } } + setup("b") { library { books.book("x") { title("Same") } } }
 
         shared.parts.map { it.path } shouldContainExactly listOf(listOf("library", "books x"))
         shared.name shouldBe SetupName("a+b")
@@ -73,8 +95,8 @@ val SetupTest by testSuite {
 
     test("two different parts under one id are refused when merged") {
         rejectionOf {
-            setup("a") { library { books.book("x") { title = "One" } } } +
-                setup("b") { library { books.book("x") { title = "Two" } } }
+            setup("a") { library { books.book("x") { title("One") } } } +
+                setup("b") { library { books.book("x") { title("Two") } } }
         } shouldBe "library / books x is defined differently by two setups."
     }
 
@@ -89,7 +111,7 @@ val SetupTest by testSuite {
     }
 
     test("constructing a part keeps Kotlin defaults for fields the setup left unassigned") {
-        val book = setup("a") { library { books.book("x") { title = "Atlas" } } }.parts.single().construct() as Book
+        val book = setup("a") { library { books.book("x") { title("Atlas") } } }.parts.single().construct() as Book
 
         book.title shouldBe "Atlas"
         book.pages shouldBe emptyList()

@@ -484,7 +484,9 @@ PortablePathResult<skir.DataValue> _replaceField(
       return PortablePathValue(skir.DataValue.createRecord(fields: fields));
     }
     if (index < 0) {
-      return PortablePathUnavailable("The record field $name is absent");
+      return PortablePathUnavailable(
+        "The parent field $name needs initialization",
+      );
     }
     final nested = _replaceValue(
       fields[index].value,

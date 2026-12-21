@@ -2,6 +2,7 @@ package com.typewritermc.types.catalog
 
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.MAX_TYPE_DEPTH
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.catalog.reasons
@@ -710,11 +711,44 @@ class DefaultCheckedCatalog private constructor(
         return candidate.parts().mapResolution { validateTypeApplication(it, visiting) }.map { Unit }
     }
 
+    /** Only an explicitly declared record field opens another contribution. A type parameter stays atomic. */
+    private fun resolvePatch(candidate: NamedTypeUse): Resolution<CheckedType> {
+        val target = candidate.arguments.single()
+        val id = target.named?.definition
+        if (id == null || !canContribute(id)) return invalid(candidate.definition, "invalid_patch_target")
+        return resolveExpanded(target).map { checked ->
+            val fields =
+                checked.schema.fields.map { field ->
+                    val owner = lookup(field.declarationOwner)?.representation as? RepresentationTemplate.RecordWrapper
+                    val declared =
+                        owner
+                            ?.value
+                            ?.fields
+                            ?.firstOrNull { it.owner.name == field.key }
+                            ?.type
+                            ?.named
+                    val nested = declared != null && canContribute(declared.definition)
+                    val type = if (nested) StandardTypes.Patch.id.use(listOf(field.type)) else field.type
+                    field.copy(type = type, fallback = null)
+                }
+            val shape = ResolvedRepresentation.createRecord(fields = fields, form = ResolvedRecordForm.CONCRETE)
+            val schema = AppliedSchema(use = candidate.use, representation = shape, fields = fields, ancestors = emptySet())
+            CheckedType(generation, candidate.use, schema, this)
+        }
+    }
+
+    private fun canContribute(id: TypeDefinitionId): Boolean {
+        if (id == StandardTypes.Patch.id || id == StandardTypes.intRange || id == FORMULA_USE.definition) return false
+        val record = lookup(id)?.representation as? RepresentationTemplate.RecordWrapper
+        return record?.value?.form == RecordForm.CONCRETE
+    }
+
     private fun resolveNamed(candidate: NamedTypeUse): Resolution<CheckedType> {
         val application = validateApplication(candidate)
         if (application is Resolution.Invalid) return application
         val bindings = (application as Resolution.Ready).value
         val definition = checkNotNull(lookup(candidate.definition))
+        if (candidate.definition == StandardTypes.Patch.id) return resolvePatch(candidate)
         val invalidArgument = candidate.arguments.firstNotNullOfOrNull { (resolveExpanded(it) as? Resolution.Invalid)?.diagnostics }
         if (invalidArgument != null) return Resolution.Invalid(invalidArgument)
         for (parameter in definition.parameters) {

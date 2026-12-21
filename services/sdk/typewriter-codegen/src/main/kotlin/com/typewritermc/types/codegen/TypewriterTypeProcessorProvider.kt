@@ -94,6 +94,7 @@ import com.typewritermc.types.codegen.emit.ScopeEmitter
 import com.typewritermc.types.codegen.emit.SdkEndpoint
 import com.typewritermc.types.codegen.emit.SdkRelation
 import com.typewritermc.types.codegen.emit.SetupEmitter
+import com.typewritermc.types.codegen.emit.WritesEmitter
 import com.typewritermc.types.codegen.emit.endpointBindingsFile
 import com.typewritermc.types.codegen.emit.file
 import com.typewritermc.types.codegen.emit.hasNativeBinding
@@ -138,6 +139,7 @@ class TypewriterTypeProcessorProvider : SymbolProcessorProvider {
 internal val SDK_EMITTERS: List<SdkEmitter> =
     listOf(
         FieldsEmitter,
+        WritesEmitter,
         ScopeEmitter,
         BindEmitter,
         ExpressionsEmitter,

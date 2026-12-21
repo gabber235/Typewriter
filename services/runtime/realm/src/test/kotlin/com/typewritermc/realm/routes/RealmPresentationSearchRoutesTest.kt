@@ -17,6 +17,7 @@ import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.fixtureGraphEntry
 import com.typewritermc.testing.routes.fixtureGraphPage
 import com.typewritermc.testing.routes.fixtureTimelinePage
+import com.typewritermc.testing.routes.name
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
@@ -46,17 +47,17 @@ val RealmPresentationSearchRoutesTest by testSuite {
                 books.book("pages") {
                     val entry =
                         pages.fixtureGraphPage("graph") {
-                            name = "Page 0"
+                            name("Page 0")
                             elements.fixtureGraphEntry("entry") { placement = GraphPlacement() }
                         }
                     val canvas =
                         pages.fixtureGraphPage("canvas") {
-                            name = "Page 1"
+                            name("Page 1")
                             handle
                         }
                     val timeline =
                         pages.fixtureTimelinePage("timeline") {
-                            name = "Page 2"
+                            name("Page 2")
                             handle
                         }
                     Triple(entry, canvas, timeline)

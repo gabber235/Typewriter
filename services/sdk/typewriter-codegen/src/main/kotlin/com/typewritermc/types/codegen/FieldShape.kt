@@ -118,6 +118,12 @@ internal sealed interface FieldShape {
         override val native: TypeName,
     ) : FieldShape
 
+    /** A checked contribution is read as a whole native value, without exposing its implementation fields. */
+    data class Contribution(
+        override val template: TypeTemplate,
+        override val native: TypeName,
+    ) : FieldShape
+
     /** A type parameter of the declaration that owns the field. */
     data class Parameter(
         val index: Int,
@@ -162,6 +168,10 @@ private fun classifyNamed(
     val declaration = type.declaration as KSClassDeclaration
     val arguments = type.arguments.map { requireNotNull(it.type) { "Star projections are not authorable." }.resolve() }
     return when {
+        declaration isType Api.Patch -> {
+            FieldShape.Contribution(template.template, native)
+        }
+
         declaration isType Ref::class.asClassName() -> {
             val target = arguments[1]
             FieldShape.Link(target.toTypeName(parameters), type.makeNotNullable().erasedTypeName(), template.template, native)

@@ -18,6 +18,7 @@ import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.TaxonomyDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.library.name
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
 import com.typewritermc.realm.testing.Blocker
@@ -57,7 +58,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 val RealmStructureTest by testSuite {
-    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name = "Quest" } } }
+    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name("Quest") } } }
 
     val shelf =
         setup("shelf") {

@@ -1,5 +1,6 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -243,7 +244,16 @@ sealed class Opened(
         /** The effective position of [field]. Explicit unfinished input masks the fallback. */
         fun field(field: ResolvedField): Position = fieldBelow(field, field.effective(record.field(field.key)))
 
-        override val children get() = fields.asSequence().map(::field)
+        /** Sparse records expose every field for editing, but only authored fields participate in a walk. */
+        internal val participatingFields: Sequence<ResolvedField>
+            get() =
+                if (actual.named?.definition == StandardTypes.Patch.id) {
+                    fields.asSequence().filter { record.field(it.key) != null }
+                } else {
+                    fields.asSequence()
+                }
+
+        override val children get() = participatingFields.map(::field)
     }
 
     /**

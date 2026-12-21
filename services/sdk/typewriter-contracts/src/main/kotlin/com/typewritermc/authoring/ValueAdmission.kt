@@ -372,7 +372,7 @@ class ValueWalk<R>(
         (present.keys - declared).forEach { name -> visitor.problem(at.field(name), UNDECLARED_FIELD, MisfitCause.Undeclared) }
         val answers =
             buildMap {
-                for (field in opened.fields) {
+                for (field in opened.participatingFields) {
                     val child = opened.field(field)
                     if (field.fallback != null && child.value != present[field.key]?.value) {
                         onFallback?.invoke(child.at, child.value)

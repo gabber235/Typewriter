@@ -4,13 +4,16 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.formula.Var
 import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.library.name
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
+import com.typewritermc.library.title
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.RealmStorage
 import com.typewritermc.realm.testing.declares
@@ -30,6 +33,7 @@ import com.typewritermc.realm.testing.varValue
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.fixtureTimelinePage
+import com.typewritermc.testing.routes.name
 import com.typewritermc.testkit.setup.SetupRejected
 import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.content
@@ -53,9 +57,9 @@ val SetupApplierTest by testSuite {
         setup("greeting") {
             library {
                 books.book("greeting") {
-                    title = "Greeting"
-                    pages.fixtureTimelinePage("start") { name = "Start" }
-                    pages.fixtureTimelinePage("end") { name = "End" }
+                    title("Greeting")
+                    pages.fixtureTimelinePage("start") { name("Start") }
+                    pages.fixtureTimelinePage("end") { name("End") }
                     handle
                 }
             }
@@ -72,7 +76,7 @@ val SetupApplierTest by testSuite {
     }
 
     test("a refused setup names the setup path of the problem and saves nothing") {
-        val quest = setup("quest") { taxonomy { tags.tag("quest") { name = "Quest" } } }
+        val quest = setup("quest") { taxonomy { tags.tag("quest") { name("Quest") } } }
 
         RealmFixture.core().use { realm ->
             realm.withSetup(quest)
@@ -102,8 +106,8 @@ val SetupApplierTest by testSuite {
             setup("titled") {
                 library {
                     books.book("titled") {
-                        this.title = title
-                        pages.fixtureTimelinePage("start") { name = "Start" }
+                        this.title(title)
+                        pages.fixtureTimelinePage("start") { name("Start") }
                         handle
                     }
                 }
@@ -125,8 +129,8 @@ val SetupApplierTest by testSuite {
         setup("paged") {
             library {
                 books.book("paged") {
-                    title = "Paged"
-                    pages.fixtureTimelinePage("start") { name = "Start" }
+                    title("Paged")
+                    pages.fixtureTimelinePage("start") { name("Start") }
                     handle
                 }
             }
@@ -135,9 +139,9 @@ val SetupApplierTest by testSuite {
         setup("paged") {
             library {
                 books.book("paged") {
-                    title = "Paged"
-                    pages.fixtureTimelinePage("start") { name = "Start" }
-                    pages.fixtureTimelinePage("end") { name = "End" }
+                    title("Paged")
+                    pages.fixtureTimelinePage("start") { name("Start") }
+                    pages.fixtureTimelinePage("end") { name("End") }
                     handle
                 }
             }
@@ -182,7 +186,7 @@ val SetupApplierTest by testSuite {
             setup("reward") {
                 library {
                     books.book("rewards") {
-                        pages.staticPage("rewards") { elements.definition<Int>("base_reward", intUse) { value = Var.Value(50) } }
+                        pages.staticPage("rewards") { elements.definition<Int>("base_reward", intUse) { value(Var.Value(50)) } }
                     }
                 }
             }
@@ -202,7 +206,7 @@ val SetupApplierTest by testSuite {
                             elements.definition<Type>("Reward", typeUse) {
                                 val reward = TypeDefinitionId.content(handle.id.toSkir(), "reward")
                                 types = listOf(recordDefinition(reward))
-                                value = Var.Value(Type(reward.use()))
+                                value(Var.Value(Type(reward.use())))
                             }
                         }
                     }
@@ -225,14 +229,15 @@ val SetupApplierTest by testSuite {
                             val declared = declares { record("k1") { field("gold", intUse) } }.on(elements.idOf("gift").toSkir())
                             elements.definition<PortableValue>("gift", declared.use) {
                                 types = declared.types
-                                value =
+                                value(
                                     Var.Value(
                                         PortableValue(
                                             actualType = declared.use,
                                             payload =
                                                 DataValue.record("gold" to DataValue.integer(5)),
                                         ),
-                                    )
+                                    ),
+                                )
                             }
                         }
                     }

@@ -26,7 +26,9 @@ import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionDraftType
 import com.typewritermc.engine.pages.StaticEntry
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.runtime.ResourceGraphContentGateway
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
@@ -69,9 +71,13 @@ import com.typewritermc.testing.routes.FixtureLootDefinition
 import com.typewritermc.testing.routes.FixturePrizeDefinition
 import com.typewritermc.testing.routes.FixtureSignalDefinition
 import com.typewritermc.testing.routes.FixtureStockEntry
+import com.typewritermc.testing.routes.chained
 import com.typewritermc.testing.routes.fixtureContextEntry
 import com.typewritermc.testing.routes.fixtureStaticEntry
 import com.typewritermc.testing.routes.fixtureStockEntry
+import com.typewritermc.testing.routes.loot
+import com.typewritermc.testing.routes.name
+import com.typewritermc.testing.routes.stock
 import com.typewritermc.testkit.complete
 import com.typewritermc.testkit.ready
 import com.typewritermc.types.Ref
@@ -367,8 +373,8 @@ class FormulaPageBuilder internal constructor(
     ): ResourceId =
         elements
             .fixtureContextEntry(name) {
-                this.name = name
-                chained = Var.Computed(Formula(source))
+                this.name(name)
+                chained(Var.Computed(Formula(source)))
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -380,8 +386,8 @@ class FormulaPageBuilder internal constructor(
     ): ResourceId =
         elements
             .fixtureContextEntry(name) {
-                this.name = name
-                chained = Var.Value(value)
+                this.name(name)
+                chained(Var.Value(value))
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -394,9 +400,9 @@ class FormulaPageBuilder internal constructor(
     ): ResourceId =
         elements
             .fixtureStockEntry(name) {
-                this.name = name
-                this.stock = stock
-                this.loot = loot
+                this.name(name)
+                this.stock(stock)
+                this.loot(loot)
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -440,7 +446,7 @@ class FormulaPageBuilder internal constructor(
         key: String = name,
     ): ResourceId =
         elements
-            .fixtureStaticEntry(key) { this.name = name }
+            .fixtureStaticEntry(key) { this.name(name) }
             .id
             .toSkir()
             .also { named[key] = it }
@@ -460,9 +466,9 @@ class FormulaPageBuilder internal constructor(
         val (type, value) = held(declared)
         return elements
             .definition<Any?>(name, type) {
-                this.name = name
+                this.name(name)
                 this.types = declared.types
-                this.value = plain(value)
+                this.value(input = plain(value))
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -478,8 +484,8 @@ class FormulaPageBuilder internal constructor(
         val held = value as Var<Any?, DefinitionScope>
         return elements
             .definition<Any?>(key, type) {
-                this.name = name
-                this.value = held
+                this.name(name)
+                this.value(input = held)
             }.id
             .toSkir()
             .also { named[key] = it }

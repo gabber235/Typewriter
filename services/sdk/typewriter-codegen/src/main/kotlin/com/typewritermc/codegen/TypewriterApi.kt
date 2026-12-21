@@ -38,6 +38,13 @@ internal object TypewriterApi {
     val Var = ClassName(FORMULA, "Var")
 
     // Authoring
+    val AppliedRecord = ClassName(AUTHORING, "AppliedRecord")
+    val ConcreteRecord = ClassName(AUTHORING, "ConcreteRecord")
+    val Contributions = ClassName(AUTHORING, "Contributions")
+    val Patch = ClassName(AUTHORING, "Patch")
+    val AppliedArgument = ClassName(AUTHORING, "AppliedArgument")
+    val TypeArgument = ClassName(AUTHORING, "TypeArgument")
+    val Writes = ClassName(AUTHORING, "Writes")
     val AppliedNativeArguments = ClassName(AUTHORING, "AppliedNativeArguments")
     val AuthoredReads = ClassName(AUTHORING, "AuthoredReads")
     val Availability = ClassName(AUTHORING, "Availability")

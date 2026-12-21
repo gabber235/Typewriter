@@ -18,6 +18,11 @@ import skirout.editor.v1.type_catalog.TypeParameter
  * references `StandardTypes.List.id` like any other definition owner.
  */
 object StandardTypes {
+    /** The supplied fields of one concrete record. Its schema follows the applied argument. */
+    object Patch {
+        val id: TypeDefinitionId = TypeDefinitionId.qualified("typewriter", "Patch")
+    }
+
     object List {
         val id: TypeDefinitionId = TypeDefinitionId.qualified("typewriter", "List")
     }
@@ -47,6 +52,12 @@ object StandardTypes {
 
     val definitions: kotlin.collections.List<TypeDefinition> =
         listOf(
+            TypeDefinition(
+                id = Patch.id,
+                parameters = listOf(parameter(Patch.id, 0, "T")),
+                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
+                parents = emptyList(),
+            ),
             TypeDefinition(
                 id = list,
                 parameters = listOf(listItem),

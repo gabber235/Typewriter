@@ -12,6 +12,7 @@ import com.typewritermc.types.integerScalar
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
+import com.typewritermc.types.nullable
 import com.typewritermc.types.qualified
 import com.typewritermc.types.record
 import com.typewritermc.types.template
@@ -86,6 +87,76 @@ val ValueAdmissionTest by testSuite {
             },
         )
     val at = ValueLocation.of(ResourceId(value = "holder"))
+
+    test("a patch omits required fields but checks supplied values") {
+        val patch = TypeDefinitionId.qualified("typewriter", "Patch")
+        val target = patch.namedUse(listOf(prize.use()))
+        val checked = (catalog.resolve(target.use) as com.typewritermc.types.catalog.Resolution.Ready).value
+
+        fun contribution(vararg fields: Pair<String, DataValue>) = DataValue.named(target, DataValue.record(*fields))
+        val omitted = contribution()
+        (checked.complete(omitted) as CompletenessResult.Complete).value.value shouldBe omitted
+        (checked.complete(contribution("gold" to DataValue.UNFILLED)) is CompletenessResult.Unfinished) shouldBe true
+        (checked.complete(contribution("gold" to DataValue.NULL)) is CompletenessResult.Invalid) shouldBe true
+        (checked.complete(contribution("missing" to DataValue.integer(1))) is CompletenessResult.Invalid) shouldBe true
+        (catalog.resolve(patch.namedUse(listOf(ScalarKind.TEXT.use)).use) is com.typewritermc.types.catalog.Resolution.Invalid) shouldBe
+            true
+    }
+
+    test("nested patch fields keep their owners and never contribute a default") {
+        val style = TypeDefinitionId.qualified("test", "style")
+        val page = TypeDefinitionId.qualified("test", "page")
+        val patch = TypeDefinitionId.qualified("typewriter", "Patch")
+        val width = FieldOwner(definition = style, name = "width")
+
+        fun definition(
+            id: TypeDefinitionId,
+            vararg fields: FieldDeclaration,
+        ) = TypeDefinition.partial(
+            id = id,
+            representation = RepresentationTemplate.createRecord(fields = fields.toList(), form = RecordForm.CONCRETE),
+        )
+        val types =
+            DefaultCheckedCatalog(
+                CatalogGeneration(value = "contributions"),
+                StandardTypes.definitions +
+                    definition(
+                        style,
+                        FieldDeclaration.partial(
+                            owner = FieldOwner(definition = style, name = "title"),
+                            type = ScalarKind.TEXT.template.nullable(),
+                        ),
+                        FieldDeclaration.partial(
+                            owner = width,
+                            type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
+                            fallback = FieldDefault.partial(owner = width, value = DataValue.integer(40)),
+                        ),
+                    ) +
+                    definition(
+                        page,
+                        FieldDeclaration.partial(owner = FieldOwner(definition = page, name = "style"), type = style.template()),
+                    ),
+            )
+        val target = patch.namedUse(listOf(page.use()))
+        val nested = patch.namedUse(listOf(style.use()))
+        val checked = (types.resolve(target.use) as com.typewritermc.types.catalog.Resolution.Ready).value
+        checked.schema.fields
+            .single()
+            .declarationOwner shouldBe page
+        checked.schema.fields
+            .single()
+            .type shouldBe nested.use
+
+        fun contribution(title: DataValue) =
+            DataValue.named(
+                target,
+                DataValue.record("style" to DataValue.named(nested, DataValue.record("title" to title))),
+            )
+        val cleared = contribution(DataValue.NULL)
+        (checked.complete(cleared) as CompletenessResult.Complete).value.value shouldBe cleared
+        val unfinished = checked.complete(contribution(DataValue.UNFILLED)) as CompletenessResult.Unfinished
+        unfinished.locations.single().path shouldBe ValuePath.root.field("style").field("title")
+    }
 
     test("only absence delegates and native admission receives the effective record") {
         val style = TypeDefinitionId.qualified("test", "style")

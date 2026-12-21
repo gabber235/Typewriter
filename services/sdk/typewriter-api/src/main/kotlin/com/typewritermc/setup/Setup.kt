@@ -1,10 +1,12 @@
 package com.typewritermc.setup
 
+import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.Placement
 import com.typewritermc.authoring.RealmSection
+import com.typewritermc.authoring.Writes
 import com.typewritermc.authoring.text
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
@@ -279,7 +281,16 @@ abstract class SetupFields<T : Resource>
     @GeneratedSdkApi
     constructor(
         private val part: PartScope<T>,
-    ) {
+    ) : Writes<T> {
+        @GeneratedSdkApi
+        override fun assignGenerated(
+            field: FieldPath,
+            property: String,
+            value: Any?,
+        ) {
+            part.assigned[property] = value
+        }
+
         /**
          * The delegate of one settable field, stored under the property name, which is also the constructor parameter.
          * Reading a field the setup did not assign is a mistake in the setup, not a default.
