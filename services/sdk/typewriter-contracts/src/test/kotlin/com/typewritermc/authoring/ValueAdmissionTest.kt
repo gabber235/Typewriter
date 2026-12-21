@@ -120,6 +120,53 @@ val ValueAdmissionTest by testSuite {
         (checked.complete(written(DataValue.NULL)) is CompletenessResult.Invalid) shouldBe true
     }
 
+    test("a sparse record overrides one child and follows the enclosing default for its sibling") {
+        val style = TypeDefinitionId.qualified("test", "style")
+        val page = TypeDefinitionId.qualified("test", "page")
+        val slot = FieldOwner(definition = page, name = "style")
+        val lines = DataValue.integer(4)
+        val width = DataValue.integer(40)
+
+        fun styleValue(vararg fields: Pair<String, DataValue>) = DataValue.named(style.namedUse(), DataValue.record(*fields))
+        val fallback = styleValue("lines" to lines, "width" to width)
+        val dimensions =
+            listOf("lines", "width").map {
+                FieldDeclaration.partial(
+                    owner = FieldOwner(definition = style, name = it),
+                    type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
+                )
+            }
+        val field =
+            FieldDeclaration.partial(
+                owner = slot,
+                type = style.template(),
+                fallback = FieldDefault.partial(owner = slot, value = fallback),
+            )
+
+        fun definition(
+            id: TypeDefinitionId,
+            fields: List<FieldDeclaration>,
+        ) = TypeDefinition.partial(
+            id = id,
+            representation = RepresentationTemplate.createRecord(fields = fields, form = RecordForm.CONCRETE),
+        )
+        val types =
+            DefaultCheckedCatalog(
+                CatalogGeneration(value = "nested"),
+                StandardTypes.definitions + definition(style, dimensions) + definition(page, listOf(field)),
+            )
+        val checked = (types.resolve(page.use()) as com.typewritermc.types.catalog.Resolution.Ready).value
+        val eight = DataValue.integer(8)
+        val sparse = styleValue("lines" to eight)
+        val authored = AuthoringRecord.of(TypeSelection.of(page), mapOf("style" to sparse))
+        val path = ValuePath.root.field("style").field("width")
+        authored.typedAt(owner, path, types)?.value shouldBe width
+        val stored = DataValue.named(page.namedUse(), DataValue.RecordWrapper(authored.payload))
+        val expected = DataValue.named(page.namedUse(), DataValue.record("style" to styleValue("lines" to eight, "width" to width)))
+        (checked.complete(stored) as CompletenessResult.Complete).value.value shouldBe expected
+        stored.locate(path) shouldBe LocatedPortableValue.Missing(path)
+    }
+
     test("each list item reaches the visitor at its own item location") {
         val list = StandardTypes.list.namedUse(listOf(int))
         val value = DataValue.named(list, DataValue.listValue(listOf(ListItem(id = ItemId(value = "a"), value = DataValue.integer(1)))))

@@ -39,6 +39,7 @@ import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.member
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
+import com.typewritermc.types.nullable
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -145,6 +146,11 @@ val NativeBindingRegistryTest by testSuite {
         val range = RecordValue(StandardTypes.intRange.use(), mapOf("first" to 2, "last" to 5))
         binding(box).fromValueAny(RecordValue(box, mapOf("x" to range)), plain) shouldBe Box(2..5)
         binding(box).toValueAny(Box(2..5), plain) shouldBe RecordValue(box, mapOf("x" to range))
+    }
+
+    test("an explicit null is a supplied argument") {
+        val box = BoxDefinition.id.use(listOf(gold.nullable()))
+        construct(box, mapOf("x" to null)) shouldBe RecordValue(box, mapOf("x" to null))
     }
 
     test("constructing a record with a defaulted field left out takes the catalog fallback") {

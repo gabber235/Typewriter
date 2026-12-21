@@ -78,7 +78,7 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /**
      * A record of [type] from the fields a constructor call gave: a content record is its RecordValue at its expanded
-     * type; a code record runs its Kotlin constructor, with omitted defaulted fields taking their Kotlin defaults.
+     * type; a code record runs its Kotlin constructor, with omitted fields supplied by the checked catalog.
      */
     fun construct(
         type: TypeUse,

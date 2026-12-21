@@ -320,11 +320,12 @@ final class CheckedEditorCatalog {
               .firstOrNull;
           current = field?.type;
           if (current == null) return null;
-          currentValue =
-              _fieldValue(currentValue, value.name) ??
-              (_namedPayload(currentValue) is skir.DataValue_recordWrapper
-                  ? field?.fallback?.value
-                  : null);
+          final stored = _fieldValue(currentValue, value.name);
+          final fallback =
+              _namedPayload(currentValue) is skir.DataValue_recordWrapper
+              ? field?.fallback?.value
+              : null;
+          currentValue = stored == null ? fallback : _over(stored, fallback, 0);
           index++;
         case skir.PathSegment_itemWrapper():
           final named = _namedValueUse(
@@ -383,6 +384,41 @@ final class CheckedEditorCatalog {
       }
     }
     return current == null ? null : (type: current, value: currentValue);
+  }
+
+  // Only like records share children. A collection, explicit null or different case replaces the entire value.
+  skir.DataValue _over(
+    skir.DataValue stored,
+    skir.DataValue? lower,
+    int depth,
+  ) {
+    if (depth >= _maximumCheckedTypeDepth ||
+        lower is! skir.DataValue_namedWrapper ||
+        stored is! skir.DataValue_namedWrapper ||
+        stored.value.actualType != lower.value.actualType) {
+      return stored;
+    }
+    final current = stored.value.payload;
+    final base = lower.value.payload;
+    if (current is! skir.DataValue_recordWrapper ||
+        base is! skir.DataValue_recordWrapper) {
+      return stored;
+    }
+    final fields = {
+      for (final field in base.value.fields) field.name: field.value,
+    };
+    for (final field in current.value.fields) {
+      fields[field.name] = _over(field.value, fields[field.name], depth + 1);
+    }
+    return skir.DataValue.createNamed(
+      actualType: stored.value.actualType,
+      payload: skir.DataValue.createRecord(
+        fields: [
+          for (final name in fields.keys.toList()..sort())
+            skir.FieldValue(name: name, value: fields[name]!),
+        ],
+      ),
+    );
   }
 
   skir.NamedTypeUse? _namedValueUse(skir.TypeUse? type) {

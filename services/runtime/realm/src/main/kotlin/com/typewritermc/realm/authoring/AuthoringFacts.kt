@@ -1,6 +1,8 @@
 package com.typewritermc.realm.authoring
 
+import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.links
+import com.typewritermc.authoring.locateEffective
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.resourceIds
 import com.typewritermc.checking.InputIdentity
@@ -8,6 +10,7 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.types.actualType
 import com.typewritermc.types.canonicalText
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unknownVariant
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -86,9 +89,18 @@ internal class GraphAnswers(
 /** Facts of one view. Links are read per node from [linksAt], so reading one node's links judges only that node. */
 internal class CapturedAuthoringFacts(
     private val resources: Map<ResourceId, AuthoringRecord>,
+    // A fact may itself be requested by a derived type query. Only static declarations are safe here.
+    private val codeCatalog: CheckedCatalog? = null,
     private val linksAt: (ResourceId, RelationId, TraversalDirection) -> Set<LinkProjection>,
 ) : AuthoringFacts {
     override fun value(at: ValueLocation): DataValue? = resources[at.resource]?.valueAt(at.path)
+
+    /** A first write to a sibling leaves an inherited parent's effective type unchanged. */
+    override fun configuration(at: ValueLocation): TypeSelection? {
+        if (at.path.segments.isEmpty() || codeCatalog == null || value(at) != null) return super.configuration(at)
+        val located = resources[at.resource]?.locateEffective(at, codeCatalog) as? LocatedPortableValue.Value
+        return (located?.value as? DataValue.NamedWrapper)?.actualType?.let { TypeSelection.of(it) }
+    }
 
     override fun resource(id: ResourceId): AuthoringRecord? = resources[id]
 

@@ -373,10 +373,11 @@ class ValueWalk<R>(
         val answers =
             buildMap {
                 for (field in opened.fields) {
-                    if (field.key !in present) {
-                        field.fallback?.let { onFallback?.invoke(at.field(field.key), it.value) }
+                    val child = opened.field(field)
+                    if (field.fallback != null && child.value != present[field.key]?.value) {
+                        onFallback?.invoke(child.at, child.value)
                     }
-                    put(field.key, visit(opened.field(field)))
+                    put(field.key, visit(child))
                 }
             }
         return visitor.record(opened.actual, answers, at)

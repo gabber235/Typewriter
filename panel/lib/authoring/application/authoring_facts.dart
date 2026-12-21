@@ -6,13 +6,16 @@ abstract class AuthoringFacts with _$AuthoringFacts {
   const factory AuthoringFacts({
     required Map<skir.ResourceId, skir.AuthoringRecord> resources,
     required List<skir.LinkProjection> links,
+    CheckedEditorCatalog? catalog,
   }) = _AuthoringFacts;
   const AuthoringFacts._();
 
   factory AuthoringFacts.capture({
     required Map<skir.ResourceId, skir.AuthoringRecord> resources,
     required Iterable<skir.LinkProjection> links,
+    CheckedEditorCatalog? catalog,
   }) => AuthoringFacts(
+    catalog: catalog,
     resources: Map.unmodifiable(resources),
     links: List.unmodifiable(links),
   );
@@ -53,6 +56,19 @@ abstract class AuthoringFacts with _$AuthoringFacts {
       };
     }
 
+    // A sibling write may materialize an inherited record without changing its type.
+    skir.TypeSelection? configuration(skir.ValueLocation at) {
+      final record = resources[at.resource];
+      if (record == null || at.path.segments.isEmpty) {
+        return record?.configuration;
+      }
+      return switch (record.effectiveAt(at.path, catalog)) {
+        PortablePathValue(value: skir.DataValue_namedWrapper(:final value)) =>
+          selectionOfUse(value.actualType),
+        _ => null,
+      };
+    }
+
     return switch (expected) {
       skir.EditExpectation_valueWrapper(value: final expected) =>
         skir.EditExpectation.createValue(
@@ -74,14 +90,7 @@ abstract class AuthoringFacts with _$AuthoringFacts {
       skir.EditExpectation_configurationWrapper(value: final config) =>
         skir.EditExpectation.createConfiguration(
           at: config.at,
-          expected: config.at.path.segments.isEmpty
-              ? resources[config.at.resource]?.configuration
-              : switch (value(config.at)) {
-                  skir.DataValue_namedWrapper(:final value) => selectionOfUse(
-                    value.actualType,
-                  ),
-                  _ => null,
-                },
+          expected: configuration(config.at),
         ),
       skir.EditExpectation_resourceIdsWrapper() =>
         skir.EditExpectation.wrapResourceIds(
@@ -121,6 +130,9 @@ abstract class AuthoringFacts with _$AuthoringFacts {
 }
 
 extension AuthoringDocumentFacts on AuthoringDocument {
-  AuthoringFacts get facts =>
-      AuthoringFacts.capture(resources: resources, links: links);
+  AuthoringFacts get facts => AuthoringFacts.capture(
+    catalog: catalog,
+    resources: resources,
+    links: links,
+  );
 }

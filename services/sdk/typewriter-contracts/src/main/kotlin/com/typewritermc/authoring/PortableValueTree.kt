@@ -9,6 +9,7 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.mapValue
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
+import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.setValue
 import com.typewritermc.types.unknownVariant
@@ -91,10 +92,17 @@ fun AuthoringRecord.locateEffective(
     location: ValueLocation,
     catalog: CheckedCatalog,
     onStep: (StructuralStep) -> Unit = {},
-): LocatedPortableValue =
-    DataValue.RecordWrapper(payload).walkPath(location.path, onStep) { missing ->
-        typedAt(location.resource, missing, catalog)?.value?.takeUnless { it == DataValue.UNFILLED }
-    }
+): LocatedPortableValue {
+    val result =
+        DataValue.RecordWrapper(payload).walkPath(location.path, onStep) { missing ->
+            typedAt(location.resource, missing, catalog)?.value?.takeUnless { it == DataValue.UNFILLED }
+        }
+    // Collection items replace as a unit. Resolving their enclosing type here can reenter a bind that reads them.
+    if (location.path.segments.lastOrNull() !is PathSegment.FieldWrapper) return result
+    val value = (result as? LocatedPortableValue.Value)?.value as? DataValue.NamedWrapper ?: return result
+    if (value.payload !is DataValue.RecordWrapper) return result
+    return typedAt(location.resource, location.path, catalog)?.let { LocatedPortableValue.Value(it.value) } ?: result
+}
 
 private inline fun DataValue.walkPath(
     path: ValuePath,
@@ -288,6 +296,62 @@ private fun LocatedPortableValue.readChild(
             unknownVariant(segment)
         }
     }
+}
+
+/**
+ * A leaf edit keeps only the authored branch. Missing parents may follow an existing record
+ * default, but an absent collection item or an explicit null never creates a new branch.
+ */
+fun AuthoringRecord.editField(
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    replacement: DataValue?,
+): ValueReplacement {
+    val path = location.path
+    val root = DataValue.RecordWrapper(payload)
+    if (replacement != null) return writeThroughDefaults(root, location, catalog, replacement)
+    val removed = root.unsetField(path)
+    if (removed !is ValueReplacement.Replaced || removed.value == root) return removed
+    var value = removed.value
+    for (length in path.segments.lastIndex downTo 1) {
+        val parent = ValuePath(segments = path.segments.take(length))
+        if (parent.segments.last() !is PathSegment.FieldWrapper) break
+        value = pruneParent(value, location.copy(path = parent), catalog) ?: break
+    }
+    return ValueReplacement.Replaced(value)
+}
+
+private fun AuthoringRecord.writeThroughDefaults(
+    root: DataValue,
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    replacement: DataValue,
+): ValueReplacement {
+    val path = location.path
+    var current = root
+    while (true) {
+        val written = current.writeField(path, replacement)
+        if (written is ValueReplacement.Replaced) return written
+        val missing = (current.locate(path) as? LocatedPortableValue.Missing)?.traversed ?: return written
+        if (missing == path || missing.segments.lastOrNull() !is PathSegment.FieldWrapper) return written
+        val parent = typedAt(location.resource, missing, catalog)?.value as? DataValue.NamedWrapper ?: return written
+        if (parent.payload !is DataValue.RecordWrapper) return written
+        val empty = DataValue.named(parent.actualType, DataValue.record())
+        current = (current.writeField(missing, empty) as? ValueReplacement.Replaced)?.value ?: return written
+    }
+}
+
+private fun AuthoringRecord.pruneParent(
+    root: DataValue,
+    parent: ValueLocation,
+    catalog: CheckedCatalog,
+): DataValue? {
+    val located = root.locate(parent.path) as? LocatedPortableValue.Value ?: return null
+    val current = located.value as? DataValue.NamedWrapper ?: return null
+    if ((current.payload as? DataValue.RecordWrapper)?.fields?.isEmpty() != true) return null
+    val pruned = (root.unsetField(parent.path) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper ?: return null
+    val lower = copy(fields = pruned.fields).typedAt(parent.resource, parent.path, catalog)?.value as? DataValue.NamedWrapper ?: return null
+    return pruned.takeIf { lower.actualType == current.actualType && lower.payload is DataValue.RecordWrapper }
 }
 
 /** Remove a stored field. Its parent and any enclosing collection items retain their identities. */

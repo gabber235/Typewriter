@@ -230,7 +230,9 @@ class FactoryNativeBindingRegistry(
         val completed =
             actual.schema.fields.associate { field ->
                 val value =
-                    fields.getOrElse(field.key) {
+                    if (field.key in fields) {
+                        fields[field.key]
+                    } else {
                         val fallback = field.fallback ?: values.fail("Missing required field ${field.key}.")
                         val type = resolve(field.type)
                         val result = type.complete(fallback.value)

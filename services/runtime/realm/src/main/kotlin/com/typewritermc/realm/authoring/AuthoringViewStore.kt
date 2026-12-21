@@ -82,7 +82,7 @@ class AuthoringView internal constructor(
      * judgements at one node ([linksAtEnd]), read through [read], so reading one node's links judges only that node.
      */
     internal val facts: AuthoringFacts by lazy {
-        CapturedAuthoringFacts(resources) { resource, contract, direction ->
+        CapturedAuthoringFacts(resources, catalog.code.checked) { resource, contract, direction ->
             read { reads -> with(reads) { linksAtEnd(resource, contract, direction) }.toCollection(linkedSetOf()) }
         }
     }

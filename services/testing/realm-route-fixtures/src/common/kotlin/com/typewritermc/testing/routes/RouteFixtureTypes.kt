@@ -14,6 +14,8 @@ import com.typewritermc.capability.RealmCommandOutcome
 import com.typewritermc.capability.RealmComputationContext
 import com.typewritermc.checking.DraftType
 import com.typewritermc.checking.TypedSelection
+import com.typewritermc.configuration.default
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.pages.StaticEntry
 import com.typewritermc.engine.pages.StaticPage
@@ -127,6 +129,16 @@ data class FixtureLoot(
     val givers: List<Ref<ContentReferences.Source, FixtureStockEntry>> = emptyList(),
     val extras: List<Var<Int, DefinitionScope>> = emptyList(),
 )
+
+object FixtureLootRules : Authoring {
+    val rules =
+        FixtureLootDefinition.rules {
+            gold { default(0) }
+            bonus { default(0) }
+            givers { default(emptyList()) }
+            extras { default(emptyList()) }
+        }
+}
 
 /** A code union whose other case holds a Var. */
 @TypewriterType(id = "c25dd9f1c4a3403cb94b110e85d77abd")

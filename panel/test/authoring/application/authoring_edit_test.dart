@@ -20,6 +20,64 @@ final mine = skir.ListItem(
 );
 
 void main() {
+  test("editing a default record follows its untouched sibling and prunes the last override", () {
+    final title = textValue("Dragon");
+    final color = textValue("blue");
+    final style = typedValue(
+      "Style",
+      skir.DataValue.createRecord(
+        fields: [
+          skir.FieldValue(name: "color", value: color),
+          skir.FieldValue(name: "title", value: textValue("Welcome")),
+        ],
+      ),
+    );
+    final saved = authoredDoc(
+      [authoredRecord("resource:1", {}, type: typeUse("Page"))],
+      catalog: authoredCatalog([
+        declaredRecord(
+          "Page",
+          fields: {"style": "Style"},
+          fallbacks: {"style": style},
+        ),
+        declaredRecord(
+          "Style",
+          fields: {
+            "color": skir.ScalarKind.text,
+            "title": skir.ScalarKind.text,
+          },
+        ),
+      ]),
+    );
+    final draft = saved.edit;
+    final target = valueAt("resource:1", ["style", "title"]);
+    final sibling = valueAt("resource:1", ["style", "color"]);
+    expect(
+      draft.set(target, title),
+      isA<PortablePathValue<skir.AuthoringRecord>>(),
+    );
+    expect(draft.read(target), PortablePathValue(title));
+    expect(draft.read(sibling), PortablePathValue(color));
+    final parent = draft.read(
+      valueAt("resource:1", ["style"]),
+    ) as PortablePathValue<skir.DataValue>;
+    expect(parent.value.authoredField("color"), color);
+    expect(
+      draft.resource(target.resource)!.readAt(sibling.path),
+      isA<PortablePathUnavailable>(),
+    );
+    final remote = saved.edit..set(sibling, textValue("red"));
+    expect(
+      remote.currentFacts.conflicts(draft.prepare().expectations),
+      isEmpty,
+    );
+    draft.unset(target);
+    expect(
+      draft.resource(target.resource),
+      saved.document.resource(target.resource),
+    );
+  });
+
   test("saved and working reads follow a default without storing it", () {
     final fallback = textValue("Default");
     final saved = authoredDoc(

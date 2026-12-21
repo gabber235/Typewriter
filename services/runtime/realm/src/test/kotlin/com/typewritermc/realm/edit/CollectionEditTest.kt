@@ -69,6 +69,34 @@ val CollectionEditTest by testSuite {
                 ),
         )
 
+    test("each first list edit replaces the entire default and keeps item identities") {
+        val a = textItem("a")
+        val b = textItem("b")
+        val c = textItem("c")
+        val fallback = DataValue.named(textsType.namedUse(), DataValue.listValue(listOf(a, b)))
+        val types =
+            definitions {
+                record(holderType) { field("values", textsType.template(), fallback) }
+                sequence(textsType, ScalarKind.TEXT.template, CollectionKind.LIST)
+            }
+        val empty = completeRecord(holderType)
+        val edits =
+            listOf(
+                EditIntent.createInsert(at = values, after = a.id, item = c) to listOf(a, c, b),
+                EditIntent.createMove(at = values, item = b.id, after = null) to listOf(b, a),
+                EditIntent.createRemove(at = values, item = a.id) to listOf(b),
+            )
+        RealmFixture.of(DefinitionCatalog(types), mapOf(holder to empty)).use { realm ->
+            for ((edit, expected) in edits) {
+                realm.commit(edit).shouldBeCommitted()
+                val saved = DataValue.named(textsType.namedUse(), DataValue.listValue(expected))
+                realm.resources.getValue(holder) shouldBe completeRecord(holderType, "values" to saved)
+                realm.commit(EditIntent.UnsetFieldWrapper(values)).shouldBeCommitted()
+                realm.resources.getValue(holder) shouldBe empty
+            }
+        }
+    }
+
     listOf(CollectionKind.LIST to "list", CollectionKind.SET to "set").forEach { (kind, name) ->
         test("inserting into an unfilled $name saves the $name with the item") {
             val catalog =

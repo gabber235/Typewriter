@@ -130,13 +130,45 @@ extension PortableRecordTree on skir.AuthoringRecord {
     CheckedEditorCatalog? catalog,
   ) {
     final stored = readAt(path);
-    if (stored is PortablePathValue || catalog == null) return stored;
+    if (catalog == null) return stored;
+    if (stored case PortablePathValue(:final value)
+        when value.authoredRecord == null) {
+      return stored;
+    }
     final value = catalog.effectiveValueAt(
       configuration,
       path,
       skir.DataValue.createRecord(fields: fields),
     );
     return value == null ? stored : PortablePathValue(value);
+  }
+
+  /// An empty parent is redundant only when the same record case is still supplied below it.
+  skir.AuthoringRecord pruneParents(
+    skir.ValuePath path,
+    CheckedEditorCatalog? catalog,
+  ) {
+    var record = this;
+    if (catalog == null) return record;
+    for (var length = path.segments.length - 1; length > 0; length--) {
+      final parent = skir.ValuePath(segments: path.segments.take(length));
+      if (parent.segments.last is! skir.PathSegment_fieldWrapper) break;
+      final current = record.readAt(parent);
+      if (current is! PortablePathValue<skir.DataValue> ||
+          current.value.authoredRecord?.fields.isEmpty != true) {
+        break;
+      }
+      final pruned = record.unsetAt(parent);
+      if (pruned is! PortablePathValue<skir.AuthoringRecord>) break;
+      final lower = pruned.value.effectiveAt(parent, catalog);
+      if (lower is! PortablePathValue<skir.DataValue> ||
+          lower.value.authoredRecord == null ||
+          lower.value.authoredActualType != current.value.authoredActualType) {
+        break;
+      }
+      record = pruned.value;
+    }
+    return record;
   }
 
   skir.DataValue? authoredField(String name) =>

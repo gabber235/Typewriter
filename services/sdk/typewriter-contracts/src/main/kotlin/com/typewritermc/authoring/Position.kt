@@ -5,9 +5,11 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.field
+import com.typewritermc.types.fieldMap
 import com.typewritermc.types.items
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
+import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.storedUse
 import com.typewritermc.types.unknownVariant
@@ -460,4 +462,23 @@ private const val WRONG_SCALAR = "wrong_scalar"
 private const val UNREADABLE_ACTUAL_TYPE = "unreadable_actual_type"
 
 /** A missing key follows its declaration. Even unfinished input is a stored value. */
-private fun ResolvedField.effective(stored: DataValue?): DataValue = stored ?: fallback?.value ?: DataValue.UNFILLED
+private fun ResolvedField.effective(stored: DataValue?): DataValue {
+    val lower = fallback?.value ?: return stored ?: DataValue.UNFILLED
+    return stored?.over(lower, 0) ?: lower
+}
+
+/** Only two records of the same applied type compose. Every other value replaces the lower value as a unit. */
+private fun DataValue.over(
+    lower: DataValue,
+    depth: Int,
+): DataValue {
+    if (depth >= MAX_AUTHORED_VALUE_DEPTH || this !is DataValue.NamedWrapper || lower !is DataValue.NamedWrapper) return this
+    if (actualType != lower.actualType) return this
+    val current = payload as? DataValue.RecordWrapper ?: return this
+    val base = lower.payload as? DataValue.RecordWrapper ?: return this
+    val fields = base.value.fieldMap.toMutableMap()
+    for (field in current.value.fields) {
+        fields[field.name] = fields[field.name]?.let { field.value.over(it, depth + 1) } ?: field.value
+    }
+    return DataValue.named(actualType, DataValue.record(fields))
+}
