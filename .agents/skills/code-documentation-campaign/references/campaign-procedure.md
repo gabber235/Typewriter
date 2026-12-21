@@ -2,7 +2,7 @@
 
 ## Establish the baseline
 
-Capture Git status and the candidate inventory. Exclude generated output, tests, build trees, legacy directories, and already sufficient files. Search repository history and current docs before inventing vocabulary.
+Capture Git status and the candidate inventory. Exclude generated output, tests, build trees and legacy directories. Mark already sufficient files as audited. Search repository history and current docs before inventing vocabulary.
 
 Maintain a living plan for broad work. Partition by ownership and usage, not arbitrary file count.
 

@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="${1:-.}"
-cd "$repo_root"
+cd "${1:-.}"
 
-fd -t f \
-  -e kt -e kts -e rs -e dart -e skir \
-  . \
-  services backend panel skir-src \
-  --exclude build \
-  --exclude .dart_tool \
-  --exclude skirout \
-  --exclude generated \
-  --exclude '*.generated.dart' \
-  --exclude '*.g.dart' \
-  --exclude '*.freezed.dart' \
-  | rg -v '(^|/)(test|tests|testkit|widgetbook|docs/adapters)/' \
-  | sort
+# Git excludes ignored build output even when .ignore exposes it to fd and rg.
+git ls-files --cached --others --exclude-standard -- services backend panel/lib skir-src |
+  rg '\.(kt|java|ts|rs|surql|dart|skir)$' |
+  rg -v '(^|/)(test|tests|testing|testFixtures|gameTest|test_support|skirout|build)/' |
+  rg -v '/(test_support|tests|[^/]+_test)\.rs$|\.(generated|g|gr|freezed)\.dart$' |
+  while IFS= read -r path; do
+    if [[ -f "$path" ]]; then printf '%s\n' "$path"; fi
+  done | sort -u
