@@ -1,11 +1,19 @@
 ---
 name: typewriter-investigation
-description: Investigate local Typewriter failures using Greptime traces, logs, and metrics through this repository's MCP tools.
+description: Diagnose Typewriter failures from worktree evidence or local Greptime traces, logs and metrics.
 ---
 
-Use the project MCP for local telemetry. Bootstrap and endpoint settings: [adapter README](../../../tools/typewriter-mcp/README.md).
+## Choose the evidence source
 
-The worktree agent stack exports to no Greptime: its spans are in `traces.jsonl` (`.xtask/state/stack/telemetry/` for `stack run`, `.xtask/state/e2e/<suite>/` for e2e), and a failed e2e attempt keeps its own traces in the failure folder's `spans.otlp.jsonl`.
+Worktree stacks do not export to Greptime. Read `traces.jsonl` in
+`.xtask/state/stack/telemetry/` for `stack run` or `.xtask/state/e2e/<suite>/` for
+stack-backed suites. Failed panel scenarios keep `spans.otlp.jsonl` alongside logs
+and screenshots. See `typewriter-dev-loop` for result paths.
+
+## Local Greptime
+
+Use the project MCP. See the [adapter README](../../../tools/typewriter-mcp/README.md)
+for bootstrap and endpoints.
 
 Do not ask for a time window or instance. Unless the user names them, use the last 30 minutes UTC and the single local Realm, and investigate the newest failure in that window.
 
