@@ -2,6 +2,7 @@ package com.typewritermc.realm.search
 
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.of
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.TaxonomyDefinition
 import com.typewritermc.realm.testing.DefinitionCatalog
@@ -93,7 +94,12 @@ val SurrealAuthoringSearchRepositoryTest by testSuite {
     test("the realm root is left out of search results while its sections stay searchable") {
         RealmFixture.core(RealmStorage.Surreal).use { realm ->
             val root = realm.singleOf(RealmRootDefinition.id)
-            val sections = setOf(realm.singleOf(LibraryDefinition.id), realm.singleOf(TaxonomyDefinition.id))
+            val sections =
+                setOf(
+                    realm.singleOf(ConfigurationsDefinition.id),
+                    realm.singleOf(LibraryDefinition.id),
+                    realm.singleOf(TaxonomyDefinition.id),
+                )
 
             realm.resources.keys shouldBe sections + root
             realm.search().toSet() shouldBe sections

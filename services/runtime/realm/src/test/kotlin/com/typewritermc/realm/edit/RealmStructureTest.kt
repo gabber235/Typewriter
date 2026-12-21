@@ -9,6 +9,7 @@ import com.typewritermc.authoring.RealmRootFields
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.of
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.library.BookFields
 import com.typewritermc.library.BookTags
@@ -75,10 +76,11 @@ val RealmStructureTest by testSuite {
         RealmFixture.core().use { realm ->
             val resources = realm.resources
             resources.typesOf(RealmRootDefinition.id).size shouldBe 1
+            val configurations = resources.typesOf(ConfigurationsDefinition.id).single()
             val library = resources.typesOf(LibraryDefinition.id).single()
             val taxonomy = resources.typesOf(TaxonomyDefinition.id).single()
             val root = resources.getValue(resources.typesOf(RealmRootDefinition.id).single())
-            root.links("sections") shouldBe listOf(library, taxonomy)
+            root.links("sections") shouldBe listOf(configurations, library, taxonomy)
         }
     }
 

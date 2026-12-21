@@ -4,6 +4,7 @@ import build.skir.Serializer
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.of
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogContributions
 import com.typewritermc.discovery.DeploymentFacts
@@ -429,7 +430,8 @@ val RealmLifecycleTest by testSuite {
                             .requireValid()
                             .configuration.definition
                     }.sortedBy { it.toString() } shouldBe
-                    listOf(RealmRootDefinition.id, LibraryDefinition.id, TaxonomyDefinition.id).sortedBy { it.toString() }
+                    listOf(RealmRootDefinition.id, ConfigurationsDefinition.id, LibraryDefinition.id, TaxonomyDefinition.id)
+                        .sortedBy { it.toString() }
             } finally {
                 fixture.close()
             }

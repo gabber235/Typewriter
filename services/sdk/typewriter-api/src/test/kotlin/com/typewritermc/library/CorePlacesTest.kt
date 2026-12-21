@@ -2,8 +2,10 @@
 
 package com.typewritermc.library
 
+import com.typewritermc.authoring.CompilationUnitDefinition
 import com.typewritermc.authoring.HierarchyGroupDefinition
 import com.typewritermc.authoring.RealmRootDefinition
+import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.assemble
@@ -24,7 +26,11 @@ import com.typewritermc.testkit.appearanceReads
 import com.typewritermc.testkit.ready
 import com.typewritermc.testkit.resourcesElement
 import com.typewritermc.types.RESOURCE_OWNERSHIP_FAMILY_ID
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.declared
 import com.typewritermc.types.fields
+import com.typewritermc.types.named
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -52,6 +58,27 @@ import skirout.editor.v1.catalog.PresentationTarget as WirePresentationTarget
 
 val CorePlacesTest by testSuite {
     val assembly = frameworkContributions().assemble(CatalogAssemblyContext(CatalogGeneration(value = "core places")))
+
+    test("the configurations section owns an ordered list of separately published sets") {
+        val section = TypeDefinitionId.declared("2bd7642ebd064a4eb7688868019e8d59")
+        val set = TypeDefinitionId.declared("3c644269ce914d508b47c31155fca6eb")
+        assembly.checked.definition(section) shouldBe DeclarationStatus.READY
+        assembly.checked.definition(set) shouldBe DeclarationStatus.READY
+        for (resource in listOf(section, set)) {
+            assembly.checked.isNominalSubtype(resource, CompilationUnitDefinition.id) shouldBe true
+        }
+        assembly.checked.isNominalSubtype(section, RealmSectionDefinition.id) shouldBe true
+        val root = (assembly.checked.resolve(section.use()) as Resolution.Ready).value
+        val sets =
+            root.schema.fields
+                .findByKey("sets")
+                ?.type
+        sets?.named?.definition shouldBe StandardTypes.list
+        val applied = (assembly.checked.resolve(set.use(listOf(BookDefinition.use.use))) as Resolution.Ready).value
+        applied.schema.fields
+            .findByKey("values")
+            ?.type shouldBe StandardTypes.Patch.id.use(listOf(BookDefinition.use.use))
+    }
 
     test("the core catalog publishes its realm root and keeps every core resource type owned") {
         assembly.editorCatalog.realmRoot shouldBe RealmRootDefinition.id

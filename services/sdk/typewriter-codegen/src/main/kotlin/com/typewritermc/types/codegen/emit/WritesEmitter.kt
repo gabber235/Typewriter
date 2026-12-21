@@ -40,10 +40,11 @@ internal object WritesEmitter : SdkEmitter {
         )
         if (shape !is FieldShape.Record) return
         if (shape.names.source == Api.Var) {
-            if (shape.arguments.first() is FieldShape.Parameter) return
+            val literal = shape.arguments.first()
+            if ((literal as? FieldShape.Nullable)?.value is FieldShape.Parameter || literal is FieldShape.Parameter) return
             addFunction(
                 accessor(Api.Writes)
-                    .addParameter("literal", shape.arguments.first().native)
+                    .addParameter("literal", literal.native)
                     .addStatement(
                         "assignGenerated(%L, %S, %T(literal))",
                         selector,
@@ -51,7 +52,7 @@ internal object WritesEmitter : SdkEmitter {
                         Api.Var.nestedClass("Value").parameterizedBy(shape.arguments.map { it.native }),
                     ).build(),
             )
-        } else if (!shape.abstract && shape.names.source != Api.Formula && shape.names.source != Api.Patch) {
+        } else if (!shape.abstract && shape.names.source != Api.Formula) {
             addFunction(
                 accessor(Api.Contributions)
                     .addParameter(
