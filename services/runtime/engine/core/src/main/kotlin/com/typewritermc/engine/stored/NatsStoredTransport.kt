@@ -5,6 +5,7 @@ import com.typewritermc.protocol.transport.generated.EngineChangedAddress
 import com.typewritermc.protocol.transport.generated.engineChanged
 import com.typewritermc.protocol.transport.generated.storedCommit
 import com.typewritermc.protocol.transport.generated.storedFollow
+import com.typewritermc.protocol.transport.generated.storedPurge
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.RouterResult
@@ -30,6 +31,10 @@ import skirout.editor.v1.stored.CommitStoredResponse
 import skirout.editor.v1.stored.FollowStoredRequest
 import skirout.editor.v1.stored.FollowStoredResponse
 import skirout.editor.v1.stored.StoredDecision
+import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.PurgeKind
+import skirout.editor.v1.stored.PurgeStoredRequest
+import skirout.editor.v1.stored.PurgeStoredResponse
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
@@ -90,6 +95,16 @@ class NatsStoredTransport(
             }
         }
     }
+
+    suspend fun purge(lifetime: StoredLifetime, kind: PurgeKind): Decision =
+        when (val result = communicator.request(address.storedPurge, address, PurgeStoredRequest(lifetime = lifetime, kind = kind))) {
+            is CommunicationResult.Failure -> throw StoredUnavailable("Stored purge transport failed", result.error.cause)
+            is CommunicationResult.Success -> when (result.value) {
+                PurgeStoredResponse.PURGED -> Committed
+                PurgeStoredResponse.STALE_ERROR -> Refused("The stored owner lifetime changed")
+                else -> throw StoredUnavailable("Stored purge is unavailable")
+            }
+        }
 
     /** Each demand change installs a new complete snapshot while pushes remain subscribed. */
     fun follow(
@@ -157,7 +172,8 @@ class NatsStoredTransport(
                                 delay(1.seconds)
                                 continue
                             }
-                            while (state.ready && currentCoroutineContext().isActive) {
+                            val renewedAt = System.nanoTime()
+                            while (state.ready && currentCoroutineContext().isActive && System.nanoTime() - renewedAt < 20.seconds.inWholeNanoseconds) {
                                 withTimeoutOrNull(1.seconds) { changed.receive() }
                                 state.checkHeartbeat(System.nanoTime())
                                 send(state.view().copy(demand = wanted))
@@ -168,8 +184,10 @@ class NatsStoredTransport(
                             state.invalidate()
                             send(state.view().copy(demand = wanted))
                         }
-                        @Suppress("ForbiddenMethodCall/engineWaits")
-                        delay(1.seconds)
+                        if (!state.ready) {
+                            @Suppress("ForbiddenMethodCall/engineWaits")
+                            delay(1.seconds)
+                        }
                     }
                 }
             } catch (failure: Throwable) {

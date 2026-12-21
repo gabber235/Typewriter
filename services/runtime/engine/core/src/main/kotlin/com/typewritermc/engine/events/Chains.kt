@@ -138,5 +138,5 @@ internal val Identity.workSubjects: Set<WorkSubject>?
         when (this) {
             is Protagonist -> setOf(WorkSubject(principal.kind, principal.id))
             is Session -> setOf(WorkSubject(protagonist.principal.kind, protagonist.principal.id))
-            is Engine -> null
+            else -> null
         }

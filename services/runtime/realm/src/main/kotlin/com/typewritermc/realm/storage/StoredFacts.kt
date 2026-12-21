@@ -199,11 +199,11 @@ internal class StoredView(
         value: JsonElement?,
     ) {
         check(production == null) { "A maintained invocation produces one answer" }
-        val next = if (address != null && value != null) setOf(address) else emptySet()
+        val next = if (address != null) setOf(address) else emptySet()
         for (old in repository.outputs(key) - next) {
             if (readValue(old, ready = false) != null) set(old, null)
         }
-        if (address != null && value != null) set(address, value)
+        if (address != null) set(address, value)
         production = StoredProduction(key, next)
     }
 

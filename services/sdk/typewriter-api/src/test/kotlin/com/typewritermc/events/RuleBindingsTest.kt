@@ -15,6 +15,14 @@ val RuleBindingsTest by testSuite {
         plan.resolve(mapOf("attacker" to "alex", "defender" to "steve")) shouldBe listOf("steve")
     }
 
+    test("a nearer direct value precedes an outer value with a matching name") {
+        val plan = RuleBindings(emptyList()).link(
+            listOf(RuleInput("player", typeOf<String>())),
+            listOf(RuleSlot("player", typeOf<String>(), distance = 1), RuleSlot("local", typeOf<String>())),
+        )
+        plan.resolve(mapOf("player" to "outer", "local" to "nearest")) shouldBe listOf("nearest")
+    }
+
     test("required absence excludes a call while optional absence still permits it") {
         val slots = listOf(RuleSlot("player", typeOf<String>()))
         RuleBindings(emptyList())

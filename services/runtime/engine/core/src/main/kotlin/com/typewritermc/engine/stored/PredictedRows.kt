@@ -66,20 +66,29 @@ internal fun StoredCodec.predicted(
     view: StoredView,
     pending: List<QueuedSubmission>,
     published: PublishedValues? = null,
+    unresolved: MutableSet<StoredPlace> = view.pending.toMutableSet(),
     read: (StoredPlace) -> Unit = {},
 ): Map<StoredPlace, DataValue> {
     if (pending.isEmpty()) return view.values
     val rows = view.values.toMutableMap()
-    val ledger = evaluation(view.values, published, read)
     for (entry in pending) {
         val submission = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
         if (submission.lifetimes.any { view.lifetimes[it.owner] != it.token }) continue
+        var waiting = false
+        val ledger = evaluation(rows, published) { place ->
+            read(place)
+            if (unresolved.any { covers(it, place) || covers(place, it) }) waiting = true
+        }
         val result = try {
             evaluate(submission.call, ledger)
         } catch (_: IllegalArgumentException) {
             continue
         } catch (failure: IllegalStateException) {
             if (failure is java.util.concurrent.CancellationException) throw failure
+            continue
+        }
+        if (waiting) {
+            result.changes.keys.mapTo(unresolved) { wire(it) }
             continue
         }
         result.changes.forEach { (place, record) ->

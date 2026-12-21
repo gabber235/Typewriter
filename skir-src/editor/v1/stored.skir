@@ -1,4 +1,8 @@
-import { DataValue, ValueLocation, ValuePath } from "editor/v1/type_catalog.skir";
+import {
+  DataValue,
+  ValueLocation,
+  ValuePath,
+} from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 
 enum StoredDeclaration(84180001) {
@@ -58,7 +62,9 @@ struct StoredBatch(84180009) {
   lifetimes: [StoredLifetime] = 5;
 }
 
-method CommitStored(StoredSubmission): enum {
+method CommitStored(
+  StoredSubmission
+): enum {
   decided: StoredDecision = 1;
   internal_error: InternalError = 2;
 } = 941801;

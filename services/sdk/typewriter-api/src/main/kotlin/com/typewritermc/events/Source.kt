@@ -74,6 +74,11 @@ interface HasChat {
     fun send(message: String)
 }
 
+/** Selects an event's placement subject when it carries several identities. */
+@Target(AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.BINARY)
+annotation class EventSubject
+
 /**
  * What the runtime needs to know of one event type without reflection: its subject and its identity fields. KSP
  * generates one per event; an event names one field per identity kind, so a handler's identity parameter has one

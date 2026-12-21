@@ -52,4 +52,5 @@ fun Holding.holds(subject: Identity): Boolean =
         is Session -> subject in held
         is Protagonist -> held.any { it.protagonist == subject }
         is Engine -> true
+        else -> false
     }

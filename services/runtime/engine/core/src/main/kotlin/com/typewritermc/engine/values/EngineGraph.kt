@@ -216,9 +216,14 @@ class EngineGraph(
 /** A pure leaf evaluation. Missing data stays inside the reader, outside extension exception handlers. */
 private class PendingRead<T>(val body: (QueryReads<EngineState>) -> T) : Query<EngineState, RuleAnswer<T>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): RuleAnswer<T> = try {
-        RuleAnswer.Ready(body(reads))
+    override fun compute(): RuleAnswer<T> = answerOf { body(reads) }
+}
+
+/** Recovers only missing data. Actual failures remain failures and actual null remains a ready answer. */
+internal inline fun <T> answerOf(read: () -> T): RuleAnswer<T> {
+    try {
+        return RuleAnswer.Ready(read())
     } catch (_: NotLoaded) {
-        RuleAnswer.Pending
+        return RuleAnswer.Pending
     }
 }

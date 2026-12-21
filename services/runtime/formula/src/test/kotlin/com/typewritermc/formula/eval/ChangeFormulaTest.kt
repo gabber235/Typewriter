@@ -65,6 +65,19 @@ val ChangeFormulaTest by testSuite {
         ledger.read(balance) shouldBe 8
     }
 
+    test("each item in a changes loop sees all preceding assignments") {
+        val formula = checked("[1, 2, 3].forEach { coins += it }")
+        check(formula.problems.isEmpty()) { formula.problems }
+        val ledger = WriteEvaluation(emptyMap())
+        val result = ledger.evaluate(object : GuardedWrite {
+            override fun GuardedTransaction.run() {
+                formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+            }
+        })
+        result.refusal shouldBe null
+        ledger.read(balance) shouldBe 6
+    }
+
     test("guard discovery follows a branch even when its condition currently fails") {
         checked("if (coins > 100) require(false, \"Closed\")").guarded shouldBe true
         checked("coins += 1").guarded shouldBe false

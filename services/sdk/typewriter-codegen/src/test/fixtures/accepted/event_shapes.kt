@@ -10,6 +10,7 @@ import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.events.EnginePartDependencies
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.EventSubject
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -46,6 +47,12 @@ data class Duel(
     val defender: Protagonist,
 ) : Event
 
+@TypewriterType(id = "a0000000000000000000000000000886")
+data class SubjectDuel(
+    @property:EventSubject val attacker: Protagonist,
+    val defender: Protagonist,
+) : Event
+
 fun main(args: Array<String>) {
     val deployment =
         GeneratedProviderLoader().load(
@@ -65,7 +72,7 @@ fun main(args: Array<String>) {
                 .filter { part -> EventShape::class in part.binds }
                 .map { part -> part.create(noDependencies) as EventShape<*> }
                 .associateBy { shape -> shape.event }
-        check(shapes.keys == setOf(Duel::class, Waved::class, Reconnected::class, Ticked::class, Started::class)) { shapes.keys.toString() }
+        check(shapes.keys == setOf(SubjectDuel::class, Duel::class, Waved::class, Reconnected::class, Ticked::class, Started::class)) { shapes.keys.toString() }
 
         val steve = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "steve"))
         val session = Session(steve, SessionId("first"))
@@ -95,6 +102,13 @@ fun main(args: Array<String>) {
         check(ticked.subject(Ticked(1)) == null) { "a tick has no subject" }
         check(ticked.identities(Ticked(1)).isEmpty()) { "a tick has no identities" }
         check(ticked.subjectType == null) { "a tick is served without a subject" }
+
+        @Suppress("UNCHECKED_CAST")
+        val selected = shapes.getValue(SubjectDuel::class) as EventShape<SubjectDuel>
+        val actor = Protagonist(PrincipalId("minecraft", "actor"))
+        val other = Protagonist(PrincipalId("minecraft", "other"))
+        check(selected.subject(SubjectDuel(actor, other)) == actor)
+        check(selected.subjectType == Protagonist::class)
 
         @Suppress("UNCHECKED_CAST")
         val started = shapes.getValue(Started::class) as EventShape<Started>

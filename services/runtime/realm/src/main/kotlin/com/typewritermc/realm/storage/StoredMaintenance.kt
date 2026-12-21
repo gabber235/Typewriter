@@ -13,7 +13,7 @@ internal data class StoredSeedPage(
 internal class StoredMaintenance(
     private val repository: StoredRepository,
     private val bindings: suspend (scan: String?, owners: List<String>) -> List<StoredDependent>,
-    private val evaluate: suspend (key: String, view: StoredView) -> Unit,
+    private val evaluate: suspend (work: StoredWork, view: StoredView) -> Unit,
     private val pageSize: Int = 128,
     private val changed: suspend (StoredInvalidation) -> List<StoredDependent> = { emptyList() },
     private val enumerate: (suspend (StoredScan, Int) -> StoredSeedPage)? = null,
@@ -50,12 +50,15 @@ internal class StoredMaintenance(
         val selected = (repository.work(pageSize) + repository.work(1, foreground = false)).distinctBy { it.key }
         for (work in selected) {
             currentCoroutineContext().ensureActive()
-            if (!repository.attempt(work)) continue
-            val view = repository.view(checkNotNull(repository.publication()) { "No active stored publication" }, work.owners)
-            try { evaluate(work.key, view) } catch (waiting: StoredPending) { continue }
-            repository.complete(work, view.result())
-            progressed = true
+            progressed = run(work) || progressed
         }
         return progressed
+    }
+
+    private suspend fun run(work: StoredWork): Boolean {
+        if (!repository.attempt(work)) return false
+        val view = repository.view(checkNotNull(repository.publication()) { "No active stored publication" }, work.owners)
+        try { evaluate(work, view) } catch (waiting: StoredPending) { return false }
+        return repository.complete(work, view.result())
     }
 }

@@ -22,6 +22,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancelAndJoin
+import java.time.Clock
+import java.time.Instant
+import kotlin.time.TimeSource
+import kotlin.time.TimeMark
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,18 +40,34 @@ import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.type_catalog.DataValue
 import kotlin.time.Duration.Companion.seconds
 
+/** The engine renews every twenty seconds. Two missed renewals leave the stream recoverable. */
+internal class StoredFollowers<T>(private val clock: TimeSource = TimeSource.Monotonic) {
+    private val leases = mutableMapOf<String, Pair<TimeMark, T>>()
+
+    fun install(engine: String, follower: T) {
+        leases[engine] = clock.markNow() to follower
+    }
+
+    fun active(): List<T> {
+        leases.values.removeAll { (start, _) -> start.elapsedNow() >= 60.seconds }
+        return leases.values.map { it.second }
+    }
+}
+
 /** One session owns the follower streams. Lost pushes and lost replies are recovered independently. */
 internal class StoredRoutes(
     private val repository: StoredRepository,
     private val address: RealmRouteScope,
     private val communicator: Communicator,
     scope: CoroutineScope,
-    private val evaluate: suspend StoredView.(DataValue) -> Unit,
+    private val clock: Clock = Clock.systemUTC(),
+    private val evaluate: suspend StoredView.(DataValue, Instant) -> Unit,
 ) {
     private val writer = StoredWriter(repository)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val mutex = Mutex()
-    private val followers = mutableMapOf<String, Follower>()
+    private val followers = StoredFollowers<Follower>()
+    private val updates = scope.launch { repository.updates.collect { changes.trySend(Unit) } }
 
     private inner class Follower(
         request: FollowStoredRequest,
@@ -69,7 +90,7 @@ internal class StoredRoutes(
         scope.launch(Dispatchers.IO) {
             while (isActive) {
                 withTimeoutOrNull(5.seconds) { changes.receive() }
-                val current = mutex.withLock { followers.values.toList() }
+                val current = mutex.withLock { followers.active() }
                 for (follower in current) {
                     val batch = follower.stream.advance(follower.read())
                     communicator.publish(
@@ -82,8 +103,8 @@ internal class StoredRoutes(
         }
 
     suspend fun close() {
-        sending.cancel()
-        sending.join()
+        updates.cancelAndJoin()
+        sending.cancelAndJoin()
         changes.close()
     }
 
@@ -93,7 +114,7 @@ internal class StoredRoutes(
                 val snapshot =
                     mutex.withLock {
                         val follower = Follower(call.request)
-                        followers[follower.engine] = follower
+                        followers.install(follower.engine, follower)
                         follower.stream.snapshot()
                     }
                 FollowStoredResponse.SnapshotWrapper(snapshot)
@@ -103,11 +124,11 @@ internal class StoredRoutes(
                 val submission = StoredSubmission(origin(input.engine, input.epoch), input.sequence)
                 val owners = input.lifetimes.associate { it.owner.ownerKey() to it.token }
                 require(owners.size == input.lifetimes.size)
+                val now = clock.instant()
                 val decision =
                     writer.submit(submission, checkNotNull(repository.publication()), owners) {
-                        evaluate(input.call)
+                        evaluate(input.call, now)
                     }
-                changes.trySend(Unit)
                 CommitStoredResponse.DecidedWrapper(
                     when (decision) {
                         Committed -> StoredDecision.COMMITTED
@@ -124,8 +145,7 @@ internal class StoredRoutes(
                         else -> error("Unknown purge kind")
                     }
                 if (repository.purge(input.lifetime.owner.ownerKey(), forget, input.lifetime.token)) {
-                    changes.trySend(Unit)
-                    PurgeStoredResponse.PURGED
+                        PurgeStoredResponse.PURGED
                 } else {
                     PurgeStoredResponse.STALE_ERROR
                 }

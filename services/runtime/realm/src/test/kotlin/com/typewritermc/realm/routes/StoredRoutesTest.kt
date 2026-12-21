@@ -23,6 +23,8 @@ import com.typewritermc.services.libs.communicator.testing.NatsTestServer
 import com.typewritermc.services.libs.communicator.testing.onBroker
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Refused
+import skirout.editor.v1.stored.PurgeKind
 import com.typewritermc.stored.StoredCodec
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
@@ -39,6 +41,17 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    test("a renewed follower survives while an abandoned engine expires") {
+        val time = kotlin.time.TestTimeSource()
+        val followers = StoredFollowers<String>(time)
+        followers.install("left", "abandoned")
+        followers.install("right", "first")
+        time += 20.seconds
+        followers.install("right", "renewed")
+        time += 40.seconds
+        followers.active() shouldBe listOf("renewed")
+    }
+
     val broker = testFixture { NatsTestServer.start() }
     test("a second engine receives the first engine's committed row over the broker") {
         onBroker(broker().url) {
@@ -100,7 +113,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             admissions.expire(key)
             store.lifetime(sessionOwner) shouldBe null
             store.lifetime(owner.ownerKey()) shouldBe token
-            val routes = StoredRoutes(store, address, realm, this) { call -> execute(codec, call) }
+            val routes = StoredRoutes(store, address, realm, this) { call, now -> execute(codec, call, now) }
             val router = realm.createRouter(communicatorRoutes { routes.register(this) }, this)
             try {
                 router.start() shouldBe RouterResult.Success
@@ -129,6 +142,14 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                             }.first { it.ready && place in it.values }
                     }
                 codec.record(result.values.getValue(place)) shouldBe PlaytestContent(player, "book")
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe Committed
+                sender.purge(StoredLifetime(owner = owner, token = token), PurgeKind.RESET) shouldBe
+                    Refused("The stored owner lifetime changed")
+                val reset = withTimeout(15.seconds) {
+                    observer.follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place), setOf(owner))))
+                        .first { it.ready && place !in it.values && it.lifetimes[owner] != token }
+                }
+                reset.lifetimes.containsKey(owner) shouldBe true
             } finally {
                 router.stop()
                 routes.close()

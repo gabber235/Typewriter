@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events.testing
 
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
@@ -75,6 +76,7 @@ class EventHarness(
                 shapes = testShapes,
                 sources = parts.filterIsInstance<Source<*, *>>(),
                 providers = parts.filterIsInstance<RuleProvider>(),
+                storedShapes = parts.filterIsInstance<com.typewritermc.stored.StoredShape<*>>(),
             ),
             chains.chains,
             holding,
@@ -203,7 +205,7 @@ private class TestContent(
             type.isInstance(it.entry) && (about == null || it.about == about)
         } as List<PublishedEntry<E>>
 
-    override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
+    override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 }
 
 /** [entry] as published on a page of [priority], about [about]. */
@@ -211,7 +213,7 @@ fun <E : Entry> published(
     entry: E,
     about: KClass<out Event>? = null,
     priority: Int = 0,
-): PublishedEntry<E> = PublishedEntry(ResourceId(entry.name), entry, priority, about)
+): PublishedEntry<E> = PublishedEntry(ResourceIdentity(ResourceId(entry.name)), entry, priority, about)
 
 /** A verdict handler on [event] with [params]. */
 fun <E : Event> verdict(

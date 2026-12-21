@@ -1,8 +1,15 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.engine.session.PresenceFollow
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.stored.sources
+import com.typewritermc.stored.StoredShape
+import com.typewritermc.events.StoredHandler
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.EngineStoredReads
+import com.typewritermc.stored.StoredReads
+import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
@@ -36,6 +43,7 @@ import com.typewritermc.events.pass
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
@@ -53,6 +61,7 @@ class EventParts(
     val shapes: List<EventShape<*>>,
     val sources: List<Source<*, *>>,
     val providers: List<RuleProvider>,
+    val storedShapes: List<StoredShape<*>> = emptyList(),
 )
 
 /**
@@ -96,7 +105,7 @@ class EventRuntime(
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
-    private val bindings = EventBindings(parts.providers)
+    private val bindings = EventBindings(parts.providers + storedRuleProviders(parts.storedShapes))
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = LinkedHashMap<Source<*, *>, Served>()
@@ -112,17 +121,21 @@ class EventRuntime(
             grace.grace,
             DemandListener(::demandChanged),
             grace.time,
-        ).also { stored?.attach(it) }
+        )
     private val content: EngineContent get() = graph.state.content
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, fire = ::startHere)
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
-        parts.sources.map { source ->
+        (parts.sources + stored?.sources(scope, parts.storedShapes).orEmpty()).map { source ->
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
         }
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
+
+    init {
+        stored?.attach(graph, ::change)
+    }
 
     // A claim reaches the graph on the thread that made it, so the source events of the same platform event decide with it.
     private val following: AutoCloseable = holding.observeClaims { change(::holdClaims) }
@@ -251,7 +264,7 @@ class EventRuntime(
 
     /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
     private fun HandlerPlan<*>.serves(source: Source<*, *>): Boolean {
-        if (!event.java.isAssignableFrom(source.event.java)) return false
+        if (this is StoredHandler<*> || !event.java.isAssignableFrom(source.event.java)) return false
         val type = subscription?.type ?: Unit::class
         return source.subscription.java.isAssignableFrom(type.java)
     }
@@ -299,6 +312,10 @@ class EventRuntime(
                 origin: Origin?,
                 apply: (Outcome<E>) -> Unit,
             ) {
+                if (event is com.typewritermc.stored.Removed<*> && event.because == com.typewritermc.stored.Because.Tracking) {
+                    startHere(event)
+                    return
+                }
                 val subject = subjectOf(event)
                 if (subject != null && !holding.holds(subject)) {
                     dropped.unheld(event, subject)
@@ -393,11 +410,11 @@ class EventRuntime(
         private val here: Identity?,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
-            val plan = RuleBindings(parts.providers).link(
+            val plan = RuleBindings(parts.providers + storedRuleProviders(parts.storedShapes)).link(
                 listOf(RuleInput("chat", typeOf<HasChat?>())),
-                listOf(RuleSlot("subject", subject::class.ruleType())),
+                listOf(RuleSlot("subject", subject::class.ruleType()), StoredReads.slot),
             )
-            return plan.resolve(mapOf("subject" to subject))?.single() as? HasChat
+            return plan.resolve(mapOf("subject" to subject, StoredReads.slot.name to EngineStoredReads(graph)))?.single() as? HasChat
         }
 
         override fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = here)
@@ -411,8 +428,8 @@ class EventRuntime(
             context: Context,
             subject: Identity,
         ) {
-            val repeats = HashMap<ResourceId, Int>()
-            targets.mapNotNull(published::entry).filter { graph.await(AppliesTo(it.id, subject)) }.forEach { linked ->
+            val repeats = HashMap<ResourceIdentity<*>, Int>()
+            targets.map { ResourceIdentity<Entry>(it) }.mapNotNull(published::entry).filter { graph.await(AppliesTo(it.id, subject)) }.forEach { linked ->
                 val repeat = repeats.getOrDefault(linked.id, 0)
                 repeats[linked.id] = repeat + 1
                 start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
@@ -452,7 +469,7 @@ class EventRuntime(
     ): List<Run> {
         val shape = shapes[handling.event::class]
         return bindings.layout(plan, shape)
-            .contexts(subjectOf(handling.event), graph.read(HeldSubjects), graph.state.engine, handling.event, identitiesOf(handling.event))
+            .contexts(subjectOf(handling.event), graph.read(HeldSubjects), graph.state.engine, EngineStoredReads(graph), handling.event, identitiesOf(handling.event))
             .flatMap { context -> runs(plan, handling, context) }
     }
 
@@ -552,7 +569,9 @@ class EventRuntime(
     private fun HandlerPlan<*>.accepts(event: Event): Boolean {
         if (!this.event.isInstance(event)) return false
         val subscription = subscription
-        if (subscription != null && !subscription.type.isInstance((event as? SubscribedEvent<*>)?.subscription)) return false
+        val selected = (event as? SubscribedEvent<*>)?.subscription
+        if (subscription != null && !subscription.type.isInstance(selected)) return false
+        if (subscription is com.typewritermc.events.HandlerSubscription.Object && subscription.instance != selected) return false
         val entry = entry ?: return true
         return event is TriggeredEvent<*> && entry.isInstance(event.entry)
     }

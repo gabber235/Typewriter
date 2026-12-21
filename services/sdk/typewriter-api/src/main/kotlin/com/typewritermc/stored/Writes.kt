@@ -84,13 +84,17 @@ interface GuardedTransaction : WriteContext {
     )
 }
 
+/** A portable transaction returned by a rule whose effects commit with its durable work. */
 @TypewriterRecordContract
-interface Write {
+interface StoredCall
+
+@TypewriterRecordContract
+interface Write : StoredCall {
     fun WriteContext.run()
 }
 
 @TypewriterRecordContract
-interface GuardedWrite {
+interface GuardedWrite : StoredCall {
     fun GuardedTransaction.run()
 }
 

@@ -12,6 +12,7 @@ import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import com.typewritermc.services.libs.filetransfer.blob.requireValue
+import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.contentTypesOf
 import kotlinx.coroutines.sync.Mutex
@@ -23,11 +24,17 @@ internal class PublishedExecution(
     private val blobs: BlobEndpoint,
 ) {
     private val loading = Mutex()
-    private var loaded: Pair<String, ExecutionValues>? = null
+    private data class Loaded(
+        val publication: String,
+        val bindings: NativeBindingRegistry,
+        val execution: ExecutionValues,
+    )
+
+    private var loaded: Loaded? = null
 
     suspend fun load(publication: String, lease: AuthoringCatalogLease): ExecutionValues = loading.withLock {
-        loaded?.let { (id, values) ->
-            if (id == publication && values.bindings === lease.nativeBindings) return@withLock values
+        loaded?.let { cached ->
+            if (cached.publication == publication && cached.bindings === lease.nativeBindings) return@withLock cached.execution
         }
         val selected = checkNotNull(results.selected())
         check(selected.publication.value == publication) { "Publication changed during evaluation" }
@@ -47,6 +54,6 @@ internal class PublishedExecution(
         val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
         val content = ExecutionRecords(facts.flatMap { it.resources }.distinct(), types)
         ExecutionValues(content.records, content.exports, catalog, bindings, lease.extensions.functions,
-            lease.formulaTypeNames, lease.formulaExtensions, content.variables).also { loaded = publication to it }
+            lease.formulaTypeNames, lease.formulaExtensions, content.variables).also { loaded = Loaded(publication, lease.nativeBindings, it) }
     }
 }

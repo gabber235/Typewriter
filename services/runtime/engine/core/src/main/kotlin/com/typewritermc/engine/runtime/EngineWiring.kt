@@ -106,7 +106,7 @@ private fun engineCoreModule(
     } onClose { it?.close() }
     single(createdAtStart = true) {
         EventRuntime(
-            EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), providers = getAll()),
+            EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), providers = getAll(), storedShapes = getAll()),
             chains = get(),
             holding = get(),
             openTelemetry = context.host.openTelemetry,

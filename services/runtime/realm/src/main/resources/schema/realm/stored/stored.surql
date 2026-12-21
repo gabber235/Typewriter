@@ -28,6 +28,7 @@ DEFINE FIELD OVERWRITE sequence ON stored_invalidation TYPE int;
 DEFINE FIELD OVERWRITE changes ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE before ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE population ON stored_invalidation TYPE array<string>;
+DEFINE FIELD OVERWRITE lifetimes ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE cursor ON stored_invalidation TYPE option<string>;
 DEFINE INDEX OVERWRITE stored_invalidation_order ON stored_invalidation FIELDS sequence;
 
@@ -38,6 +39,7 @@ DEFINE FIELD OVERWRITE owners ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE owner_keys ON stored_work TYPE array<string>;
 DEFINE FIELD OVERWRITE earliest ON stored_work TYPE int;
 DEFINE FIELD OVERWRITE before ON stored_work TYPE string;
+DEFINE FIELD OVERWRITE after ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE priority ON stored_work TYPE int DEFAULT 0;
 DEFINE FIELD OVERWRITE turn ON stored_work TYPE int DEFAULT 0;
 DEFINE INDEX OVERWRITE stored_work_order ON stored_work FIELDS earliest, key;

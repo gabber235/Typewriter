@@ -1,6 +1,7 @@
 package com.typewritermc.realm.storage
 
 import com.typewritermc.stored.Decision
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -17,10 +18,55 @@ internal data class StoredOperation(
 internal class StoredWriter(
     private val repository: StoredRepository,
 ) {
+    private class Retry(
+        val operation: StoredOperation,
+        val keys: Set<StoredAddress>,
+        val age: Long,
+        val attempts: Int,
+    ) {
+        val result = CompletableDeferred<Decision>()
+    }
+
+    private val waiting = linkedSetOf<Retry>()
+    private var nextAge = 0L
+
+    /** Only collisions enter this queue. The monitor protects selection, never evaluation or database access. */
+    private suspend fun retry(request: Retry): Decision {
+        synchronized(waiting) { waiting += request }
+        try {
+            yield()
+            val chain = synchronized(waiting) {
+                if (request !in waiting) return@synchronized emptyList()
+                val keys = request.keys.toMutableSet()
+                val candidates = waiting.filter { it.keys.any(keys::contains) || it === request }
+                val priority = compareByDescending<Retry> { it.attempts }
+                    .thenBy { it.age / MAX_CHAIN }
+                    .thenByDescending { candidate -> candidates.count { other -> other.keys.any(candidate.keys::contains) } }
+                    .thenBy { it.age }
+                val selected = candidates.sortedWith(priority).take(MAX_CHAIN).toMutableList()
+                if (request !in selected) selected[selected.lastIndex] = request
+                waiting.removeAll(selected.toSet())
+                selected
+            }
+            if (chain.isNotEmpty()) {
+                try {
+                    val decisions = submitBatch(chain.map { it.operation })
+                    chain.zip(decisions).forEach { (entry, decision) -> entry.result.complete(decision) }
+                } catch (failure: Throwable) {
+                    chain.forEach { it.result.completeExceptionally(failure) }
+                    throw failure
+                }
+            }
+            return request.result.await()
+        } finally {
+            synchronized(waiting) { waiting.remove(request) }
+        }
+    }
+
     /** One order for overlapping proposals. Each accepted result remains separately durable and visible. */
     suspend fun submitBatch(
         operations: List<StoredOperation>,
-        maxChain: Int = 64,
+        maxChain: Int = MAX_CHAIN,
     ): List<Decision> {
         require(maxChain > 0)
         val decisions = mutableListOf<Decision>()
@@ -48,6 +94,7 @@ internal class StoredWriter(
                 evaluations += operation to evaluation
                 proposed.putAll(evaluation.changes)
             }
+            if (evaluations.isEmpty()) delay(1)
             for ((operation, evaluation) in evaluations) {
                 when (val commit = repository.commit(operation.submission, evaluation)) {
                     is StoredCommit.Decided -> {
@@ -85,11 +132,18 @@ internal class StoredWriter(
             }
             val view = repository.view(repository.publication() ?: publication, owners)
             try { view.evaluate() } catch (waiting: StoredPending) { delay(1); continue }
-            when (val commit = repository.commit(submission, view.result())) {
+            val evaluation = view.result()
+            when (val commit = repository.commit(submission, evaluation)) {
                 is StoredCommit.Decided -> return commit.decision
-                StoredCommit.Retry -> yield()
+                StoredCommit.Retry -> {
+                    val operation = StoredOperation(submission, owners, evaluate)
+                    val age = synchronized(waiting) { nextAge++ }
+                    return retry(Retry(operation, evaluation.expected.keys, age, 1))
+                }
                 StoredCommit.OutOfOrder -> delay(1)
             }
         }
     }
 }
+
+private const val MAX_CHAIN = 64

@@ -67,6 +67,14 @@ internal class EventShapeEmitter(
                     val type = property.type.resolve().declaration as? KSClassDeclaration ?: return@filter false
                     type.qualifiedName?.asString() == Api.Identity.canonicalName || type.implements(Api.Identity)
                 }.toList()
+        val explicit = declaration.getAllProperties().filter { property ->
+            property.annotations.any { it.annotationType.resolve().declaration.qualifiedName?.asString() == Api.EventSubject.canonicalName }
+        }.toList()
+        if (explicit.size > 1 || explicit.any { it !in identities }) {
+            logger.error("An event declares at most one EventSubject, on an identity property.", declaration)
+            return
+        }
+        val selected = explicit.singleOrNull() ?: identities.singleOrNull()
         val event = declaration.starred()
         val name = declaration.toClassName()
         val shape = ClassName(name.packageName, name.simpleNames.joinToString("") + "EventShape")
@@ -77,7 +85,7 @@ internal class EventShapeEmitter(
             } else {
                 CodeBlock.of("%T::class", name)
             }
-        val subject = identities.singleOrNull()?.let { CodeBlock.of("event.%N", it.simpleName.asString()) } ?: CodeBlock.of("null")
+        val subject = selected?.let { CodeBlock.of("event.%N", it.simpleName.asString()) } ?: CodeBlock.of("null")
         val fields =
             identities
                 .map { property ->
@@ -104,19 +112,19 @@ internal class EventShapeEmitter(
                             "mapOf(%L)",
                             identities
                                 .map {
-                                    CodeBlock.of("%S to %T::class", it.simpleName.asString(), it.type.resolve().toClassName())
+                                    CodeBlock.of("%S to %T::class", it.simpleName.asString(), checkNotNull(it.type.resolve().boundClass()).toClassName())
                                 }.joinToCode(),
                         ).build(),
                 ).apply {
                     // The only identity field's type: a source of the event is served per subject of this kind.
-                    identities.singleOrNull()?.let { field ->
+                    selected?.let { field ->
                         addProperty(
                             PropertySpec
                                 .builder(
                                     "subjectType",
                                     kClass.parameterizedBy(WildcardTypeName.producerOf(Api.Identity)).copy(nullable = true),
                                     KModifier.OVERRIDE,
-                                ).initializer("%T::class", field.type.resolve().toClassName())
+                                ).initializer("%T::class", checkNotNull(field.type.resolve().boundClass()).toClassName())
                                 .build(),
                         )
                     }

@@ -31,6 +31,8 @@ fun pay(owner: Protagonist, price: Int) {
 fun main(args: Array<String>) {
     val player = Protagonist(PrincipalId("minecraft", "alex"))
     val shape = CoinsStoredShape()
+    check(AddedCoins_recordBonusHandler() is com.typewritermc.events.StoredHandler<*>)
+    check(ChangedCoins_balanceChangedHandler().subscription == com.typewritermc.events.HandlerSubscription.Object(com.typewritermc.stored.StoredSubscription("a0000000000000000000000000000871")))
     check(shape.address(shape.keys(Coins(player, 3))) == coins(player).place)
     val credit: Write = Credit(player, 8)
     val pay: GuardedWrite = Pay(player, 5)
@@ -41,3 +43,12 @@ fun main(args: Array<String>) {
     check(ledger.evaluate(pay).refusal?.message == "Not enough coins")
     check(ledger.read(coins(player)) == Coins(player, 3))
 }
+
+@com.typewritermc.events.Rule
+suspend fun com.typewritermc.stored.Changed<Coins>.balanceChanged() {
+    check(old.owner == new.owner)
+}
+
+@com.typewritermc.events.Rule
+suspend fun com.typewritermc.stored.Added<Coins>.recordBonus(): Write? =
+    if (value.amount == 0) Credit(value.owner, 1) else null

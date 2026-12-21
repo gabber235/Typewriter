@@ -7,6 +7,7 @@ import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.ItemId
@@ -28,7 +29,7 @@ interface RecordScope<out T> {
 
 /** A published resource at its root. Reads use the publication current when the leaf is called. */
 interface Values<out R : Resource> : RecordScope<R> {
-    val resource: ResourceId
+    val resource: ResourceIdentity<R>
     val subject: Identity?
     val context: Context
 
@@ -82,7 +83,7 @@ class Triggered<out E : Entry>(
     @property:GeneratedSdkApi
     override val reader: ResourceReader,
 ) : Values<E> {
-    override val resource: ResourceId get() = event.resource
+    override val resource: ResourceIdentity<E> get() = event.resource
     override val subject: Identity get() = event.identity
 
     override fun toString(): String = "Triggered(${event.entry.name}, $subject)"

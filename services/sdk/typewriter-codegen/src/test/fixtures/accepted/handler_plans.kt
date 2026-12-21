@@ -2,6 +2,7 @@
 
 package fixture
 
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
@@ -219,7 +220,7 @@ private fun written(entry: Entry) =
             }.first
     }
 
-private fun <E : Entry> candidate(entry: E) = Candidate(ResourceId("entry"), entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written(entry))
+private fun <E : Entry> candidate(entry: E) = Candidate(ResourceIdentity(ResourceId("entry")), entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written(entry))
 
 private fun <T> runSuspending(block: suspend () -> T) {
     block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
@@ -301,7 +302,7 @@ fun main(args: Array<String>) {
         runSuspending { check(listed.lines() == listOf("one", "two")) { "a list of formulas reads each item as its value" } }
         runSuspending { check(listed.extras()?.single()?.text() == "more") { "an optional list of records gives each record its scope" } }
         runSuspending { check(listed.labels() == mapOf("door" to "open")) { "a map of formulas reads each value as its value" } }
-        val event = TriggeredEvent(ResourceId("vault"), vault, steve)
+        val event = TriggeredEvent(ResourceIdentity(ResourceId("vault")), vault, steve)
         val triggered = Triggered(event, Context.EMPTY, written(vault))
         val shouted = mutableListOf<String>()
         val shouts =

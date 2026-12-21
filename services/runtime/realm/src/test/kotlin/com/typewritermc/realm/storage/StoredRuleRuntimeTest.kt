@@ -43,6 +43,9 @@ val StoredRuleRuntimeTest by testSuite {
                     store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
                     drain()
                     codec.record(DataValue.serializer.fromJson(checkNotNull(store.get(owed)))) shouldBe FixtureOwed(player)
+                    val openings = codec.wire(com.typewritermc.testing.routes.fixtureOpenings(player).place).address()
+                    codec.record(DataValue.serializer.fromJson(checkNotNull(store.get(openings)))) shouldBe
+                        com.typewritermc.testing.routes.FixtureOpenings(player, 1)
                     val claim = store.view("publication", owners)
                     claim.set(given, DataValue.serializer.toJson(codec.encode(FixtureGiven(player))))
                     store.commit(StoredSubmission("engine", 2), claim.result()) shouldBe StoredCommit.Decided(Committed)

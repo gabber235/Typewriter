@@ -3,6 +3,7 @@ package com.typewritermc.events
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -147,6 +148,11 @@ interface VerdictHandler<E : Event> : HandlerPlan<E> {
     ): Verdict
 }
 
+/** The realm commits the returned transaction and work completion atomically. */
+interface StoredHandler<E : Event> : HandlerPlan<E> {
+    suspend fun write(event: E, values: List<Any?>): com.typewritermc.stored.StoredCall?
+}
+
 /** An after handler: runs once the outcome was applied, may suspend. */
 interface AfterHandler<E : Event> : HandlerPlan<E> {
     suspend fun run(
@@ -161,7 +167,7 @@ interface AfterHandler<E : Event> : HandlerPlan<E> {
  * carries.
  */
 class Candidate<out E : Entry>(
-    override val resource: ResourceId,
+    override val resource: ResourceIdentity<E>,
     val entry: E,
     val priority: Int,
     override val subject: Identity?,

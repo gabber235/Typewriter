@@ -2,6 +2,7 @@ package com.typewritermc.events
 
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 
@@ -16,9 +17,9 @@ import com.typewritermc.types.TypewriterType
  */
 @TypewriterType(id = TRIGGERED_EVENT_TYPE_ID)
 data class TriggeredEvent<out E : Entry>(
-    val resource: ResourceId,
+    val resource: ResourceIdentity<E>,
     val entry: E,
-    val identity: Identity,
+    @property:EventSubject val identity: Identity,
 ) : Event
 
 const val TRIGGERED_EVENT_TYPE_ID = "c9898eb0b09646309dcd69ee36d72177"

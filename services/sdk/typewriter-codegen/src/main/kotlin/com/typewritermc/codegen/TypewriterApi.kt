@@ -165,6 +165,7 @@ internal object TypewriterApi {
     val EnginePartProvider = ClassName(EVENTS, "EnginePartProvider")
     val Values = ClassName(EVENTS, "Values")
     val Event = ClassName(EVENTS, "Event")
+    val EventSubject = ClassName(EVENTS, "EventSubject")
     val EventOrigin = ClassName(EVENTS, "Origin")
     val EventShape = ClassName(EVENTS, "EventShape")
     val Rule = ClassName(EVENTS, "Rule")

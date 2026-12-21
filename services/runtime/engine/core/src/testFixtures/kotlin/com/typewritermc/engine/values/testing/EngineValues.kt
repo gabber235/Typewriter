@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
@@ -35,8 +36,8 @@ class EngineValues {
         context: Context,
         subject: Protagonist = protagonist("alex"),
     ): Candidate<E> {
-        val published = checkNotNull(content?.entry(ResourceId(id))) { "$id is not an applied entry." }
+        val published = checkNotNull(content?.entry(ResourceIdentity<Entry>(ResourceId(id)))) { "$id is not an applied entry." }
         @Suppress("UNCHECKED_CAST")
-        return Candidate(published.id, published.entry as E, published.priority, subject, context, graph.reader)
+        return Candidate(published.id as ResourceIdentity<E>, published.entry as E, published.priority, subject, context, graph.reader)
     }
 }

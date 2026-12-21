@@ -5,10 +5,12 @@ import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.EngineParts
 import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.RuleBindings
+import com.typewritermc.events.RuleLinkException
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.identity.Identity
+import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Keys
 import com.typewritermc.stored.Owner
@@ -33,12 +35,15 @@ internal class StoredRuleRuntime private constructor(
     private val repository: StoredRepository,
     catalog: RealmCatalogLease,
     private val parts: EngineParts,
+    private val policies: List<StoredWorkPolicy>,
+    private val published: (suspend (String, RealmCatalogLease) -> ExecutionValues)?,
 ) : AutoCloseable {
     private val catalog = catalog
     private val codec = StoredCodec(this.catalog.checked, this.catalog.nativeBindings)
     private val shapes = parts.of(StoredShape::class).associateBy { it.type.classifier }
     private val providers = parts.of(RuleProvider::class)
-    private val linker = RuleBindings(providers + storedRuleProviders(shapes.values.toList()))
+    private val allProviders = providers + storedRuleProviders(shapes.values.toList())
+    private val linker = RuleBindings(allProviders)
     private val rules =
         parts
             .of(MaintainedRule::class)
@@ -51,7 +56,7 @@ internal class StoredRuleRuntime private constructor(
             bindings = { _, _ -> emptyList() },
             evaluate = ::evaluate,
             changed = { event ->
-                rules.values.flatMap { rule ->
+                policies.flatMap { it.changed(event) } + rules.values.flatMap { rule ->
                     event.changes.keys
                         .filter { it.declaration == rule.declaration }
                         .mapNotNull { rule.binding(it) }
@@ -81,7 +86,9 @@ internal class StoredRuleRuntime private constructor(
     suspend fun step(): Boolean = maintenance.step()
 
     override fun close() {
-        try { parts.close() } finally { catalog.close() }
+        try { policies.asReversed().forEach { it.close() } } finally {
+            try { parts.close() } finally { catalog.close() }
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -97,7 +104,10 @@ internal class StoredRuleRuntime private constructor(
             }
         val slots = keySlots + rule.inputs.filter { input -> stored.any { it.name == input.name } }.map { RuleSlot(it.name, it.type) }
         val inputs = linker.link(rule.inputs, slots, pure = true)
-        return LinkedRule(rule, receiver, stored, inputs)
+        val output = shapes[rule.result.classifier] as? StoredShape<Stored>
+        val outputSlots = (keySlots + rule.inputs.map { RuleSlot(it.name, it.type) }).distinctBy { it.name }
+        val outputKeys = output?.let { resultKeys(it, outputSlots) }
+        return LinkedRule(rule, receiver, stored, inputs, output, outputKeys)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -109,13 +119,33 @@ internal class StoredRuleRuntime private constructor(
         val receiver: StoredShape<Stored>,
         val stored: List<StoredInput>,
         val inputs: BoundRuleInputs,
+        val output: StoredShape<Stored>?,
+        val outputKeys: BoundRuleInputs?,
     ) {
         val declaration = declaration(receiver)
 
-        fun binding(address: StoredAddress): StoredDependent? {
+        suspend fun binding(address: StoredAddress): StoredDependent? {
             val owners = address.owners.map { owner -> owner to (repository.lifetime(owner) ?: return null) }.toMap()
-            return StoredDependent(JsonArray(listOf(JsonPrimitive(rule.id), JsonPrimitive(address.encoded))).toString(), owners)
+            val values = address.wire().keys.associate { key -> key.role to when (val owner = key.owner) {
+                is skirout.editor.v1.stored.StoredOwner.OneWrapper -> codec.identity(owner.value)
+                is skirout.editor.v1.stored.StoredOwner.GroupWrapper -> owner.value.map(codec::identity).toSet()
+                else -> error("Unknown stored owner")
+            } }
+            val output = outputAddress(values)?.let { setOf(it) }.orEmpty()
+            return StoredDependent(JsonArray(listOf(JsonPrimitive(rule.id), JsonPrimitive(address.encoded))).toString(), owners, output)
         }
+
+        suspend fun outputAddress(values: Map<String, Any?>): StoredAddress? {
+            val supplied = outputKeys?.resolve(values) ?: return null
+            val shape = checkNotNull(output)
+            val keys = shape.inputs.zip(supplied).associate { (input, value) -> input.name to owner(value) }
+            return codec.wire(shape.address(keys)).address()
+        }
+    }
+
+    private fun resultKeys(shape: StoredShape<*>, slots: List<RuleSlot>): BoundRuleInputs? {
+        return try { RuleBindings(emptyList()).link(shape.inputs, slots, pure = true) }
+        catch (unbound: RuleLinkException) { return null }
     }
 
     private data class StoredInput(
@@ -125,9 +155,11 @@ internal class StoredRuleRuntime private constructor(
     )
 
     private suspend fun evaluate(
-        key: String,
+        work: StoredWork,
         view: StoredView,
     ) {
+        val key = work.key
+        policies.firstOrNull { it.accepts(key) }?.let { it.evaluate(work, view); return }
         val binding = Json.parseToJsonElement(key).jsonArray
         val rule = rules[binding[0].jsonPrimitive.content]
         if (rule == null) {
@@ -150,7 +182,9 @@ internal class StoredRuleRuntime private constructor(
                     }
                 }.toMutableMap()
         values[StoredReads.slot.name] = object : StoredReads {
-            override fun peek(place: Place): RuleAnswer<Stored?> = try { RuleAnswer.Ready(readRecord(place)) } catch (waiting: StoredPending) { RuleAnswer.Pending }
+            override fun peek(place: Place): RuleAnswer<Stored?> {
+                return try { RuleAnswer.Ready(readRecord(place)) } catch (waiting: StoredPending) { return RuleAnswer.Pending }
+            }
             override suspend fun read(place: Place): Stored? = readRecord(place)
             private fun readRecord(place: Place): Stored? = view.get(codec.wire(place).address())?.let { codec.record(DataValue.serializer.fromJson(it)) }
         }
@@ -170,15 +204,18 @@ internal class StoredRuleRuntime private constructor(
             values[input.name] = value
         }
         val arguments = rule.inputs.resolve(values)
+        arguments?.let { rule.rule.inputs.zip(it).forEach { (input, value) -> values[input.name] = value } }
+        val expectedOutput = rule.outputAddress(values)
         val result = if (arguments == null) null else rule.rule.run(receiver, arguments)
         if (result == null) {
-            view.produce(key, null, null)
+            view.produce(key, expectedOutput, null)
         } else {
             val shape = shapes.values.singleOrNull { it.type.classifier == result::class }
 
             @Suppress("UNCHECKED_CAST")
             val output = checkNotNull(shape) { "No stored key metadata for ${result::class}" } as StoredShape<Stored>
             val place = codec.wire(output.address(output.keys(result))).address()
+            check(expectedOutput == null || expectedOutput == place) { "A maintained result cannot change its bound keys" }
             view.produce(key, place, DataValue.serializer.toJson(codec.encode(result)))
         }
     }
@@ -195,7 +232,10 @@ internal class StoredRuleRuntime private constructor(
     private fun validateCycles() {
         val edges =
             rules.values.groupBy { it.rule.result.classifier }.mapValues { (_, producers) ->
-                producers.flatMap { listOf(it.rule.receiver.classifier) + it.stored.map { input -> input.shape.type.classifier } }.toSet()
+                producers.flatMap { producer ->
+                    listOf(producer.rule.receiver.classifier) + producer.stored.map { input -> input.shape.type.classifier } +
+                        allProviders.filter { it.id in producer.inputs.providerIds && it.result.classifier in shapes }.map { it.result.classifier }
+                }.toSet()
             }
 
         fun visit(
@@ -214,13 +254,15 @@ internal class StoredRuleRuntime private constructor(
         operator fun invoke(
             repository: StoredRepository,
             catalog: RealmCatalogLease,
+            published: (suspend (String, RealmCatalogLease) -> ExecutionValues)? = null,
+            policies: List<StoredWorkPolicy> = emptyList(),
         ): StoredRuleRuntime {
             val retained = catalog.retain() as RealmCatalogLease
             val codec = StoredCodec(retained.checked, retained.nativeBindings)
             val services = listOf(repository, codec)
             val parts = EngineParts(retained.engineParts) { type -> services.singleOrNull(type::isInstance) }
             return try {
-                StoredRuleRuntime(repository, retained, parts)
+                StoredRuleRuntime(repository, retained, parts, policies + RealmStoredHandlers(codec, parts), published)
             } catch (failure: Throwable) {
                 runCatching { parts.close() }.exceptionOrNull()?.let(failure::addSuppressed)
                 retained.close()

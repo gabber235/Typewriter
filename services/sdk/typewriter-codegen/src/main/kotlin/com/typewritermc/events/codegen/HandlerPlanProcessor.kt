@@ -108,7 +108,11 @@ internal class HandlerPlanProcessor(
         val triggered = receiver.triggeredEntry()
         val params = listOfNotNull(triggered?.let { CodeBlock.of("%T.Triggered(%T::class)", Api.Param, it.toClassName()) }) + declared
         val plan = planName(function) ?: return
-        val kind = if (site.verdict) Api.VerdictHandler else Api.AfterHandler
+        val kind = when {
+            site.verdict -> Api.VerdictHandler
+            function.returnsWrite() -> storedHandler
+            else -> Api.AfterHandler
+        }
         val eventType = eventType(receiver, checkNotNull(receiver.boundClass()), site.generic)
         val type = planType(PlanShape(plan, kind, eventType, params, site.subscription), function, receiver)
         if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
@@ -154,12 +158,15 @@ internal class HandlerPlanProcessor(
     private fun site(function: KSFunctionDeclaration): HandlerSite? {
         if (!callable(function)) return null
         val receiver = eventReceiver(function) ?: return null
-        val verdict = returnsVerdict(function) ?: return null
+        val verdict = if (function.returnsWrite()) false else returnsVerdict(function) ?: return null
         val generic = receiver.declaration as? KSTypeParameter
         val subscribed = generic == null && checkNotNull(receiver.boundClass()).implements(Api.SubscribedEvent)
         val subscription = if (subscribed) receiver.subscription() else null
         val rejection =
             when {
+                function.returnsWrite() && subscription !is Subscription.Stored -> {
+                    "A transaction result requires a stored event."
+                }
                 subscribed && subscription == null -> {
                     "A subscribed event's subscription must be a Typewriter type object or an entry type."
                 }
@@ -271,6 +278,11 @@ internal class HandlerPlanProcessor(
      * Whether [function] is a verdict handler (returns a `Verdict`) rather than an after handler (returns
      * `Unit`); null, reported, otherwise.
      */
+    private fun KSFunctionDeclaration.returnsWrite(): Boolean {
+        val result = returnType?.resolve()?.declaration as? KSClassDeclaration ?: return false
+        return result.qualifiedName?.asString() == storedCall.canonicalName || result.implements(storedCall)
+    }
+
     private fun returnsVerdict(function: KSFunctionDeclaration): Boolean? =
         when (
             function.returnType
@@ -424,11 +436,13 @@ internal class HandlerPlanProcessor(
         val call = if (contexts.isEmpty()) directCall else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), directCall)
         val run =
             FunSpec
-                .builder("run")
+                .builder(if (kind == storedHandler) "write" else "run")
                 .addModifiers(KModifier.OVERRIDE)
                 .addParameter("event", eventType)
                 .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
-        if (verdict) {
+        if (kind == storedHandler) {
+            run.addModifiers(KModifier.SUSPEND).returns(storedCall.copy(nullable = true)).addStatement("return %L", call)
+        } else if (verdict) {
             run.addModifiers(KModifier.SUSPEND).returns(Api.Verdict).addStatement("return %L", call)
         } else {
             run.addModifiers(KModifier.SUSPEND).addStatement("%L", call)
@@ -614,6 +628,14 @@ internal class HandlerPlanProcessor(
      */
     context(resolver: Resolver)
     private fun KSType.subscription(): Subscription? {
+        val stored = "com.typewritermc.stored"
+        if (declaration.qualifiedName?.asString() in setOf("$stored.Added", "$stored.Changed", "$stored.Removed")) {
+            val row = arguments.singleOrNull()?.type?.resolve()?.declaration as? KSClassDeclaration ?: return null
+            if (!row.implements(ClassName(stored, "Stored"))) return null
+            val id = row.rawAnnotation(TypewriterType::class)?.argument("id") as? String ?: return null
+            val subscription = resolver.getClassDeclarationByName(resolver.getKSNameFromString("$stored.StoredSubscription")) ?: return null
+            return Subscription.Stored(subscription, kotlin.uuid.Uuid.parse(id).toHexString())
+        }
         val argument =
             arguments
                 .mapNotNull { it.type?.resolve() }
@@ -646,6 +668,13 @@ internal class HandlerPlanProcessor(
         fun isA(type: KSClassDeclaration): Boolean =
             declaration.qualifiedName?.asString() == type.qualifiedName?.asString() ||
                 declaration.implements(type.toClassName())
+
+        data class Stored(
+            override val declaration: KSClassDeclaration,
+            val typeId: String,
+        ) : Subscription {
+            override fun plan(): CodeBlock = CodeBlock.of("%T.Object(%T(%S))", Api.HandlerSubscription, declaration.toClassName(), typeId)
+        }
 
         data class Object(
             override val declaration: KSClassDeclaration,
@@ -754,3 +783,7 @@ internal fun KSType.bounded(): TypeName {
 }
 
 private const val UNMATCHED = "A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface."
+
+
+private val storedCall = ClassName("com.typewritermc.stored", "StoredCall")
+private val storedHandler = ClassName("com.typewritermc.events", "StoredHandler")

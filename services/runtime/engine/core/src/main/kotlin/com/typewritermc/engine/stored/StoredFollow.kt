@@ -31,7 +31,7 @@ enum class BatchAcceptance { Buffered, Applied, Duplicate, Reload }
  */
 class StoredFollow<K, V>(
     private val bufferCapacity: Int = 256,
-    private val heartbeatNanos: Long = 5_000_000_000,
+    private val heartbeatNanos: Long = 15_000_000_000,
     private val accepts: (Set<K>, K) -> Boolean = { demand, key -> key in demand },
 ) {
     private var request = FollowRequest<K>(0, emptySet())
@@ -75,7 +75,11 @@ class StoredFollow<K, V>(
             invalidate()
             return false
         }
-        val following = buffered.filter { it.epoch != snapshot.epoch || it.sequence > snapshot.sequence }
+        if (buffered.any { it.epoch != snapshot.epoch && it.epoch != epoch }) {
+            invalidate()
+            return false
+        }
+        val following = buffered.filter { it.epoch == snapshot.epoch && it.sequence > snapshot.sequence }
         var next = snapshot.sequence
         var through = snapshot.through
         val result = snapshot.values.filterKeys { accepts(request.demand, it) }.toMutableMap()

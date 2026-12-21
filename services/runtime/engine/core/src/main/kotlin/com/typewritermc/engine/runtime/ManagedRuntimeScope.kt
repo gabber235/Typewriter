@@ -4,7 +4,6 @@ import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.RuntimeCleanupOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 
 /**
@@ -18,7 +17,7 @@ class ManagedRuntimeScope(
     parent: CoroutineScope,
     override val facts: DeploymentFacts,
 ) : com.typewritermc.discovery.RuntimeScope {
-    private val job = SupervisorJob(parent.coroutineContext[Job])
+    private val job = Job(parent.coroutineContext[Job])
     override val coroutineScope = CoroutineScope(parent.coroutineContext + job)
     private val ownership = RuntimeCleanupOwner()
     private var closed = false

@@ -2,6 +2,7 @@
 
 package fixture
 
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.events.Rule
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleProvider
@@ -64,7 +65,7 @@ fun main(args: Array<String>) = runBlocking {
     check(rule.run(Balance(player, 10), fulfilled) == null)
     check(rule.run(Balance(player, 9), missing) == null)
     val scope = object : Values<Reward> {
-        override val resource = ResourceId("reward")
+        override val resource = ResourceIdentity<Reward>(ResourceId("reward"))
         override val subject = player
         override val context = Context.EMPTY
         override val reader = object : ResourceReader {

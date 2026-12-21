@@ -9,6 +9,8 @@ import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.Book
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.BookFields
 import com.typewritermc.types.ResourceId
@@ -31,16 +33,16 @@ internal data object ThisEngine : InputKey<EngineState, Engine> {
  * query fails as a recorded read and reruns once the input arrives.
  */
 data class BookApplies(
-    val book: ResourceId,
+    val book: ResourceIdentity<Book>,
     val protagonist: Protagonist,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Boolean {
-        if (reads.read(PublishedRecord(book.toSkir())) == null) return false
+        if (reads.read(PublishedRecord(book.resource.toSkir())) == null) return false
         val engine = reads.read(ThisEngine)
-        val at = ValueLocation.of(book.toSkir()).append(BookFields.condition.path)
+        val at = ValueLocation.of(book.resource.toSkir()).append(BookFields.condition.path)
         return try {
-            valueAt(at, reads, "the book ${book.value}") { parameter, environment ->
+            valueAt(at, reads, "the book ${book.resource.value}") { parameter, environment ->
                 val value =
                     when (parameter.name) {
                         PROTAGONIST -> protagonist
@@ -50,7 +52,7 @@ data class BookApplies(
                 bindingOf(parameter.type).toValueAny(value, environment)
             } as Boolean? ?: true
         } catch (failure: FormulaReadException) {
-            log.log(Level.WARNING, "The condition of the book ${book.value} applies to nobody: ${failure.message}", failure)
+            log.log(Level.WARNING, "The condition of the book ${book.resource.value} applies to nobody: ${failure.message}", failure)
             false
         }
     }
@@ -67,19 +69,15 @@ data class BookApplies(
  * each condition demanded from the moment a session is held, so an occurrence reads a kept answer, and a change of what
  * a condition reads reaches candidates and links before the next occurrence asks.
  */
-data object HeldBookConditions : Query<EngineState, Map<Pair<ResourceId, Protagonist>, RuleAnswer<Boolean>>> {
+data object HeldBookConditions : Query<EngineState, Map<Pair<ResourceIdentity<Book>, Protagonist>, RuleAnswer<Boolean>>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<Pair<ResourceId, Protagonist>, RuleAnswer<Boolean>> {
+    override fun compute(): Map<Pair<ResourceIdentity<Book>, Protagonist>, RuleAnswer<Boolean>> {
         val protagonists = reads.read(HeldSubjects).filterIsInstance<Protagonist>()
         val books = reads.read(AppliedContent).entries(Entry::class).mapNotNullTo(linkedSetOf()) { it.book }
         return books
             .flatMap { book -> protagonists.map { book to it } }
             .associateWith { (book, protagonist) ->
-                try {
-                    RuleAnswer.Ready(reads.read(BookApplies(book, protagonist)))
-                } catch (_: NotLoaded) {
-                    RuleAnswer.Pending
-                }
+                answerOf { reads.read(BookApplies(book, protagonist)) }
             }
     }
 }

@@ -5,6 +5,8 @@ import com.typewritermc.authoring.of
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.testing.Chained
 import com.typewritermc.formula.testing.ChainedDefinition
@@ -16,6 +18,7 @@ import com.typewritermc.formula.testing.sourceRecord
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.assertions.throwables.shouldThrow
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -33,10 +36,13 @@ val ValueQueriesTest by testSuite {
         val chained = ResourceId(value = "chained")
         val at = ValueLocation.of(chained).field("chained")
         val source = RecordSource(mapOf(chained to sourceRecord(ChainedDefinition.id.use(), Chained(Var.Computed(Formula("chain + 1"))))))
-        val graph = TrackedGraph(source)
+        val values = GraphWork.counted(record = {}) { work ->
+            val reads = source.values(TrackedGraph<ValueSource>(source).pin(work))
+            ExecutionValues(source.records, source.exports, reads.catalog, reads.bindings, reads.functions, reads.typeNames, reads.typeExtensions)
+        }
 
-        graph.read(Evaluate(at, mapOf("chain" to 4))) shouldBe Evaluation.Value(5)
-        graph.read(Evaluate(at, mapOf("chain" to 9))) shouldBe Evaluation.Value(10)
-        graph.read(Evaluate(at)) shouldBe Evaluation.NotEvaluated
+        values.read(at, mapOf("chain" to 4)) shouldBe 5
+        values.read(at, mapOf("chain" to 9)) shouldBe 10
+        shouldThrow<IllegalStateException> { values.read(at) }
     }
 }

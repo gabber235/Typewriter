@@ -1,6 +1,7 @@
 package com.typewritermc.types.catalog
 
 import com.typewritermc.types.FORMULA_USE
+import com.typewritermc.types.canonicalText
 import com.typewritermc.types.MAX_TYPE_DEPTH
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.catalog.reasons
@@ -951,13 +952,33 @@ class DefaultCheckedCatalog private constructor(
             .filter { it.definition == expected.definition && it.arguments.size == expected.arguments.size }
             .mapNotNull { template ->
                 val inferred = linkedMapOf<ParameterKey, TypeUse>()
-                if (!template.template.match(expectedUse, inferred) ||
-                    definition.parameters.any { it.key !in inferred }
-                ) {
+                if (!template.template.match(expectedUse, inferred) || !inferPhantomArguments(definition, inferred)) {
                     return@mapNotNull null
                 }
                 definition.id.namedUse(definition.parameters.map { inferred.getValue(it.key) })
             }.toList()
+    }
+
+    /**
+     * An erased view can choose a canonical argument only when no stored value, parent application or bound depends
+     * on that parameter. The chosen bound carries no runtime information and preserves every declared constraint.
+     */
+    private fun inferPhantomArguments(definition: TypeDefinition, inferred: MutableMap<ParameterKey, TypeUse>): Boolean {
+        val referenced = (definition.representation.templates() + definition.parents.map { it.template } +
+            definition.parameters.flatMap { it.bounds }).flatMapTo(linkedSetOf()) { it.parameterKeys() }
+        for (parameter in definition.parameters) {
+            if (parameter.key in inferred) continue
+            if (parameter.derived || parameter.key in referenced) return false
+            val bounds = parameter.bounds.map { bound ->
+                (bound.apply(inferred) as? Resolution.Ready)?.value ?: return false
+            }
+            val candidates = bounds.ifEmpty { listOf(ScalarKind.UNIT.use) }
+            val canonical = candidates.sortedBy { it.canonicalText }.firstOrNull { candidate ->
+                bounds.all { bound -> isReadableAs(candidate, bound) }
+            } ?: return false
+            inferred[parameter.key] = canonical
+        }
+        return true
     }
 
     private fun ancestorTemplates(

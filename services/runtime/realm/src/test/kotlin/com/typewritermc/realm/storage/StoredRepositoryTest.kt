@@ -68,6 +68,32 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("contending submissions retry in chains while unrelated work stays independent") {
+        storedDatabase { store ->
+            coroutineScope {
+                val coins = StoredAddress("coins")
+                val evaluations = java.util.concurrent.atomic.AtomicInteger()
+                val started = CompletableDeferred<Unit>()
+                val count = 12
+                val writer = StoredWriter(store)
+                val jobs = List(count) { index ->
+                    async {
+                        writer.submit(StoredSubmission("engine$index", 1), "publication", emptyMap()) {
+                            val before = get(coins)?.jsonPrimitive?.content?.toInt() ?: 0
+                            if (evaluations.incrementAndGet() == count) started.complete(Unit)
+                            started.await()
+                            kotlinx.coroutines.yield()
+                            set(coins, JsonPrimitive(before + 1))
+                        }
+                    }
+                }
+                jobs.forEach { it.await() shouldBe Committed }
+                store.get(coins) shouldBe JsonPrimitive(count)
+                check(evaluations.get() <= 2 * count) { "Evaluated ${evaluations.get()} proposals for $count submissions" }
+            }
+        }
+    }
+
     test("a hot chain uses preceding proposals without repeating evaluation") {
         storedDatabase { store ->
             val coins = StoredAddress("coins")
@@ -186,6 +212,7 @@ val StoredRepositoryTest by testSuite {
             val stale = store.view("publication", mapOf(owner to lifetime))
             stale.set(address, JsonPrimitive(99))
             store.purge(owner, forget = false)
+            store.invalidations(10).first { address in it.changes }.lifetimes[owner] shouldBe lifetime
             store.population() shouldBe setOf(owner)
             store.commit(StoredSubmission("engine", 2), stale.result()) shouldBe StoredCommit.Decided(Refused("Owner lifetime ended"))
             store.commit(StoredSubmission("engine", 1), pending.result()) shouldBe StoredCommit.Decided(Committed)
@@ -261,6 +288,31 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("a refused occurrence completes once and later input changes cannot replay it") {
+        storedDatabase { store ->
+            val source = StoredAddress("source")
+            val gate = StoredAddress("gate")
+            val initial = store.view("publication", emptyMap())
+            initial.set(source, JsonPrimitive(1))
+            initial.set(gate, JsonPrimitive(false))
+            store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
+            val event = store.invalidations(10).single()
+            val occurrence = StoredDependent("handler", emptyMap(), after = mapOf(source to JsonPrimitive(1)))
+            store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(occurrence)) shouldBe true
+            val work = store.work(10).single()
+            val refused = store.view("publication", emptyMap())
+            refused.require(refused.get(gate) == JsonPrimitive(true), "Not ready")
+            store.complete(work, refused.result()) shouldBe true
+            store.complete(work, refused.result()) shouldBe false
+            val change = store.view("publication", emptyMap())
+            change.set(gate, JsonPrimitive(true))
+            store.commit(StoredSubmission("engine", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
+            val update = store.invalidations(10).single()
+            store.dependencyPage(update, 10).bindings shouldBe emptyList()
+            store.work(10) shouldBe emptyList()
+        }
+    }
+
     test("resumable maintenance covers offline identities and insertions behind the scan cursor") {
         storedDatabase { store ->
             store.admit("b")
@@ -280,7 +332,7 @@ val StoredRepositoryTest by testSuite {
                         }
                     },
                     evaluate = { key, view ->
-                        val owner = key.substringAfter(':')
+                        val owner = key.key.substringAfter(':')
                         val coins = StoredAddress("coins", mapOf("owner" to setOf(owner)))
                         val owed = StoredAddress("owed", mapOf("owner" to setOf(owner)))
                         view.set(owed, JsonPrimitive(view.get(coins) == null))

@@ -185,7 +185,7 @@ internal class Realm(
             }
             val execution = com.typewritermc.realm.storage.PublishedExecution(compiledContent, host.sharedArtifacts)
             val stored = StoredRepository(connected)
-            val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it) }
+            val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }
             storedRuntime = storedRules
             storedWorkers = List(2) {
                 scope.launch(Dispatchers.IO) {
@@ -212,10 +212,10 @@ internal class Realm(
             routeFactory =
                 RealmRouteFactory(
                     stored = { address, communicator ->
-                        StoredRoutes(stored, address, communicator, scope) { call ->
+                        StoredRoutes(stored, address, communicator, scope) { call, now ->
                             catalogs.captureCurrent().use { lease ->
                                 val values = execution.load(publication, lease)
-                                execute(StoredCodec(values.catalog, values.bindings), call, execution = values)
+                                execute(StoredCodec(values.catalog, values.bindings), call, now, execution = values)
                             }
                         }
                     },

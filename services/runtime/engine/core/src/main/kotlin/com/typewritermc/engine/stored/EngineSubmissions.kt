@@ -22,7 +22,10 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import java.util.logging.Logger
+import java.util.logging.Level
 
 /** A serialized StoredSubmission with engine, epoch and sequence left for the transport to fill. */
 data class EncodedStoredCall(
@@ -174,12 +177,19 @@ class EngineSubmissions(
             } catch (cancelled: CancellationException) {
                 // A request timeout is uncertain. Engine shutdown still stops this worker immediately.
                 if (!currentCoroutineContext().isActive) throw cancelled
-            } catch (_: StoredUnavailable) {
+                waitAfterFailure(submission.id, cancelled, retry)
+            } catch (failure: StoredUnavailable) {
                 // No transport failure authorizes a refusal or removal from the durable outbox.
+                waitAfterFailure(submission.id, failure, retry)
             }
-            delay(retry)
             retry = (retry * 2).coerceAtMost(5.seconds)
         }
+    }
+
+    private suspend fun waitAfterFailure(id: SubmissionId, failure: Throwable, pause: Duration) {
+        Logger.getLogger(EngineSubmissions::class.java.name).log(Level.FINE, "Stored submission $id awaits recovery", failure)
+        @Suppress("ForbiddenMethodCall/engineWaits")
+        delay(pause)
     }
 
     /** Stops sending before the lifecycle owner closes the durable file. */

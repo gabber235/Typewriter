@@ -10,6 +10,7 @@ import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
 import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
+import com.typewritermc.stored.StoredReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import java.util.concurrent.ConcurrentHashMap
@@ -29,7 +30,7 @@ internal class EventBindings(providers: List<RuleProvider>) {
             }
         }
         val eventSlots = shape?.identityTypes.orEmpty().map { (role, type) -> RuleSlot(role, type.ruleType()) } +
-            listOf(RuleSlot(ENGINE, Engine::class.ruleType())) +
+            listOf(RuleSlot(ENGINE, Engine::class.ruleType()), StoredReads.slot) +
             listOfNotNull(shape?.event?.let { RuleSlot(OCCURRENCE, it.ruleType()) })
         val unresolved = selected.map { it.second }.filter { input -> eventSlots.none { it.type.suppliesRuleInput(input.type) } }
         val leaves = registry.externalInputs(unresolved).filter { input -> eventSlots.none { it.type.suppliesRuleInput(input.type) } }
@@ -48,7 +49,7 @@ internal class EventBindings(providers: List<RuleProvider>) {
         private val free: List<FreeIdentity>,
         private val shape: EventShape<*>?,
     ) {
-        fun contexts(subject: Identity?, held: Set<Identity>, engine: Engine, occurrence: Any? = null, fields: Map<String, Identity>? = null): List<BindingContext> {
+        fun contexts(subject: Identity?, held: Set<Identity>, engine: Engine, stored: StoredReads, occurrence: Any? = null, fields: Map<String, Identity>? = null): List<BindingContext> {
             var combinations = listOf(emptyMap<String, Any?>())
             for (identity in free) {
                 val candidates = when {
@@ -61,6 +62,7 @@ internal class EventBindings(providers: List<RuleProvider>) {
             return combinations.map { combination ->
                 val values = combination.toMutableMap()
                 values[ENGINE] = engine
+                values[StoredReads.slot.name] = stored
                 if (occurrence != null) values[OCCURRENCE] = occurrence
                 if (fields != null) {
                     shape?.identityTypes?.keys?.forEach { values[it] = fields[it] }

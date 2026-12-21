@@ -63,10 +63,7 @@ class SourceEvaluationEnvironment private constructor(
     override fun exported(resource: ResourceId): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
         if (values.writable(at.resource)) {
-            val type = (catalog.resolve(ProtagonistDefinition.id.use()) as Resolution.Ready).value
-            val subject = context["protagonist"] ?: throw dependency(at)
-            val player = values.bindings.bind(type).fromValueAny(subject, this) as Protagonist
-            val place = variablePlace(resource, at.path, player)
+            val place = values.variablePlace(resource, at.path, context, this)
             val wire = StoredCodec(catalog, values.bindings).wire(place)
             val row = values.storedRow(wire)
             if (row != null) return row.toFormulaValue(reads.read(NamedAs(at.resource)) ?: throw dependency(at), at, catalog)

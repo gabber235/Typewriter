@@ -34,6 +34,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -43,12 +47,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
+import com.typewritermc.stored.Committed
+import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
+
+/** Delivery enters the same serialized update as claims, publications and provider changes. */
+private class StoredTarget(
+    val graph: EngineGraph,
+    val advance: (() -> Unit) -> Unit,
+) {
+    fun followStored(view: StoredView, queries: Set<StoredPlace>, install: () -> Boolean = { true }) =
+        advance { graph.followStored(view, queries, install) }
+}
 
 /** Injectable stored access stays stable while each activation owns the durable file and its workers. */
 class EngineStoredData(
@@ -59,7 +75,7 @@ class EngineStoredData(
     private val active = MutableStateFlow<StoredActivation?>(null)
     private val current = MutableStateFlow(StoredView(emptyMap(), emptyMap(), 0, false))
     val values: StateFlow<StoredView> get() = current
-    private var graph: EngineGraph? = null
+    private var graph: StoredTarget? = null
     private var published: PublishedValues? = null
     private val queries = linkedSetOf<StoredRows>()
 
@@ -87,9 +103,10 @@ class EngineStoredData(
         }
     }
 
-    fun attach(graph: EngineGraph) {
-        synchronized(lock) { this.graph = graph }
-        active.value?.attach(graph)
+    fun attach(graph: EngineGraph, advance: (() -> Unit) -> Unit = { it() }) {
+        val target = StoredTarget(graph, advance)
+        synchronized(lock) { this.graph = target }
+        active.value?.attach(target)
     }
 
     fun publish(published: PublishedValues?) {
@@ -104,6 +121,13 @@ class EngineStoredData(
 
     suspend fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
         (active.value ?: throw NotLoaded("The stored runtime activation")).rows(query)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal fun confirmed(place: com.typewritermc.stored.Place) =
+        active.flatMapLatest { it?.confirmed(place) ?: emptyFlow() }
+
+    suspend fun purge(owner: Identity, kind: PurgeKind = PurgeKind.RESET): Decision =
+        active.value?.purge(owner, kind) ?: Refused("The engine is not active")
 
     override suspend fun submit(write: Write): Attempt = active.value?.submit(write) ?: Refused("The engine is not active")
     override suspend fun submit(write: GuardedWrite): Decision = active.value?.submit(write) ?: Refused("The engine is not active")
@@ -142,8 +166,28 @@ private class StoredActivation(
     private val demand = MutableStateFlow(StoredDemand())
     private val current = MutableStateFlow(StoredView(emptyMap(), emptyMap(), 0, false))
     val values: StateFlow<StoredView> get() = current
-    private var committed = current.value
-    private var graph: EngineGraph? = null
+    private val authoritative = MutableStateFlow(current.value)
+    private var committed: StoredView
+        get() = authoritative.value
+        set(value) { authoritative.value = value }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun confirmed(place: com.typewritermc.stored.Place): Flow<Triple<StoredCodec, StoredPlace, StoredView>> =
+        publications.flatMapLatest { publication ->
+            if (publication == null) return@flatMapLatest emptyFlow()
+            val codec = StoredCodec(publication.catalog, publication.bindings)
+            val query = codec.wire(place)
+            flow {
+                val hold = RetainedDemand(StoredDemand(places = setOf(query)))
+                try {
+                    authoritative.collect { emit(Triple(codec, query, it)) }
+                } finally {
+                    hold.close()
+                }
+            }
+        }
+
+    private var graph: StoredTarget? = null
     private val graphQueries = linkedSetOf<StoredPlace>()
     private val retained = mutableMapOf<RetainedDemand, StoredDemand>()
     private val closed = AtomicBoolean()
@@ -216,7 +260,7 @@ private class StoredActivation(
         changed()
     }
 
-    fun attach(graph: EngineGraph) {
+    fun attach(graph: StoredTarget) {
         synchronized(lock) { this.graph = graph }
         changed()
     }
@@ -265,6 +309,25 @@ private class StoredActivation(
                 .filterKeys { covers(query, it) }
         } finally {
             retained.close()
+        }
+    }
+
+    suspend fun purge(owner: Identity, kind: PurgeKind): Decision = counted("stored purge") {
+        val publication = publications.filterNotNull().first()
+        val key = StoredCodec(publication.catalog, publication.bindings).encode(owner)
+        RetainedDemand(StoredDemand(owners = setOf(key))).use {
+            val view = current.first { it.ready && key in it.demand.owners }
+            val token = view.lifetimes[key] ?: return@counted Refused("The owner no longer exists")
+            val previous = StoredLifetime(owner = key, token = token)
+            val session = context.host.messaging.filterNotNull().first()
+            val transport = NatsStoredTransport(
+                session.communicator,
+                RealmRouteScope(session.organizationId, context.identity.realmId),
+                holding.engine.id.value,
+            )
+            val decision = transport.purge(previous, kind)
+            if (decision == Committed) current.first { it.observedPurge(previous, kind) }
+            decision
         }
     }
 
@@ -324,7 +387,8 @@ private class StoredActivation(
                 owners += call.lifetimes.map { it.owner }
             }
         }
-        val predicted = if (codec == null) base.values else codec.predicted(base, pending, publication) { places += it }
+        val unresolved = base.pending.toMutableSet()
+        val predicted = if (codec == null) base.values else codec.predicted(base, pending, publication, unresolved) { places += it }
         val wanted =
             synchronized(lock) {
                 val allPlaces = graphQueries + places + retained.values.flatMap { it.places }
@@ -335,14 +399,15 @@ private class StoredActivation(
             }
         demand.value = wanted
         val ready = base.ready && base.demand == wanted
-        val view = base.copy(values = predicted, ready = ready, demand = wanted)
+        val view = base.copy(values = predicted, ready = ready, demand = wanted, pending = unresolved)
+        var accepted = false
         val install = {
             synchronized(lock) {
                 if (committed !== base || publications.value !== publication || outbox.predictions() != pending) {
                     changed()
                     false
                 } else {
-                    current.value = view
+                    accepted = true
                     true
                 }
             }
@@ -351,6 +416,7 @@ private class StoredActivation(
         if (target == null) {
             if (!install()) return
         } else target.followStored(view, wanted.places, install)
+        if (accepted) current.value = view
     }
 
     private fun admitted(entry: QueuedSubmission) {
@@ -438,3 +504,13 @@ private fun owners(place: StoredPlace): List<DataValue> =
             is StoredOwner.Unknown -> error("Unknown stored owner")
         }
     }
+
+internal fun StoredView.observedPurge(previous: StoredLifetime, kind: PurgeKind): Boolean {
+    if (!ready || previous.owner !in demand.owners) return false
+    val token = lifetimes[previous.owner]
+    return when (kind) {
+        PurgeKind.RESET -> token != null && token != previous.token
+        PurgeKind.FORGET -> token == null
+        else -> error("Unknown purge kind")
+    }
+}

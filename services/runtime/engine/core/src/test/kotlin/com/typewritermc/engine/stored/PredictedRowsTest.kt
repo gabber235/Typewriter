@@ -26,6 +26,7 @@ val PredictedRowsTest by testSuite {
         DurableOutbox(directory.resolve("queue"), 4).use { outbox ->
             outbox.admit(captured.payload)
             codec.predicted(old, outbox.predictions())[place] shouldBe codec.encode(PlaytestContent(player, "attempt"))
+            codec.predicted(old.copy(pending = setOf(place)), outbox.predictions()) shouldBe emptyMap()
             val fresh = old.copy(lifetimes = mapOf(owner to "new"))
             codec.predicted(fresh, outbox.predictions()) shouldBe emptyMap()
         }

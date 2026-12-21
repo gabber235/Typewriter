@@ -57,7 +57,7 @@ class EntryValueReader(
                 valueAt(
                     scope.locationOf(path),
                     facts,
-                    scope.resource.value,
+                    scope.resource.resource.value,
                 ) { parameter, environment -> scope.contextValue(parameter, environment) }
             }
         }
@@ -143,7 +143,7 @@ internal data class StoredAt(
     }
 }
 
-private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.toSkir()).append(path)
+private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 
 private fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
 
@@ -180,7 +180,7 @@ private fun Values<*>.contextValue(
             }
         } else {
             context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
-        } ?: throw FormulaReadException("${resource.value} reads ${parameter.name}, which this run does not have.")
+        } ?: throw FormulaReadException("${resource.resource.value} reads ${parameter.name}, which this run does not have.")
     return binding.toValueAny(value, environment)
 }
 

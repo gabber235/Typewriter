@@ -95,13 +95,16 @@ class RuleBindings(
             path: List<String>,
         ): BoundInput {
             val candidates = slots.filter { it.type.supplies(input.type) }
-            val named = explicit[input.name] ?: input.name
-            val direct =
-                candidates.filter { it.name == named }.ifEmpty {
-                    if (input.name in explicit) throw RuleLinkException("Input ${input.name} cannot use slot $named")
-                    val distance = candidates.minOfOrNull { it.distance }
-                    candidates.filter { it.distance == distance }
+            val explicitSlot = explicit[input.name]
+            val direct = if (explicitSlot != null) {
+                candidates.filter { it.name == explicitSlot }.also {
+                    if (it.isEmpty()) throw RuleLinkException("Input ${input.name} cannot use slot $explicitSlot")
                 }
+            } else {
+                val distance = candidates.minOfOrNull { it.distance }
+                val nearest = candidates.filter { it.distance == distance }
+                nearest.filter { it.name == input.name }.ifEmpty { nearest }
+            }
             if (direct.size > 1) throw RuleLinkException("Ambiguous input ${input.name}: ${direct.map { it.name }.sorted().joinToString()}")
             if (direct.size == 1) {
                 val slot = direct.single()

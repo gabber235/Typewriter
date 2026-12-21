@@ -5,8 +5,10 @@ import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.ThisEngine
-import com.typewritermc.engine.values.NotLoaded
+import com.typewritermc.engine.values.answerOf
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.engine.values.ProviderVersion
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
@@ -20,6 +22,7 @@ import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.types.ResourceId
@@ -51,7 +54,7 @@ internal data class EntriesOf(
  * and any subject without a protagonist, such as an engine or none, gets it.
  */
 internal data class AppliesTo(
-    val entry: ResourceId,
+    val entry: ResourceIdentity<*>,
     val subject: Identity?,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
@@ -62,7 +65,7 @@ internal data class AppliesTo(
             when (subject) {
                 is Protagonist -> subject
                 is Session -> subject.protagonist
-                is Engine, null -> return true
+                else -> return true
             }
         return reads.read(BookApplies(book, protagonist))
     }
@@ -114,14 +117,13 @@ private fun HandlerPlan<*>.couldRun(
     val candidates = params.filterIsInstance<Param.Candidate>().filterNot { it.optional }
     val layout = bindings.layout(this, shape)
     layout.bound.providerIds.forEach { reads.read(ProviderVersion(it)) }
-    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine))
+    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), EngineStoredReads(reads))
     return contexts.any { context ->
         context.possible() && candidates.all { param ->
             reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any {
-                param.matches(it, subscription) && try {
-                    reads.read(AppliesTo(it.id, context.subject))
-                } catch (_: NotLoaded) {
-                    true
+                param.matches(it, subscription) && when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
+                    is RuleAnswer.Ready -> answer.value
+                    RuleAnswer.Pending -> true
                 }
             }
         }
