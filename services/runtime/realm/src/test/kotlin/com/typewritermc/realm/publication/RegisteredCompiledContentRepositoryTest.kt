@@ -28,6 +28,9 @@ val RegisteredCompiledContentRepositoryTest by testSuite {
             attempts.phase(second.publication, PublicationState.ACTIVATING)
             attempts.install(second, second.publishedPages())
             results.selected() shouldBe second
+            com.typewritermc.realm.storage
+                .StoredRepository(database)
+                .publication() shouldBe second.publication.value
             val empty = second.copy(publication = PublicationId(value = "empty"), outputs = emptyList())
             attempts.start(empty.publication, empty.catalog, testEngineInputs())
             attempts.phase(empty.publication, PublicationState.ACTIVATING)

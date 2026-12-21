@@ -1,0 +1,663 @@
+package com.typewritermc.realm.storage
+
+import com.surrealdb.RecordId
+import com.surrealdb.Surreal
+import com.surrealdb.Transaction
+import com.surrealdb.Value
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Decision
+import com.typewritermc.stored.Refused
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.UUID
+
+internal data class StoredInvalidation(
+    val id: Long,
+    val changes: Map<StoredAddress, JsonElement?>,
+    val before: Map<StoredAddress, JsonElement?>,
+    val population: Set<String> = emptySet(),
+    val cursor: String? = null,
+)
+
+internal data class StoredWork(
+    val key: String,
+    val token: String,
+    val owners: Map<String, String>,
+    val earliest: Long,
+    val before: Map<StoredAddress, JsonElement?>,
+)
+
+internal data class StoredDependent(
+    val key: String,
+    val owners: Map<String, String>,
+)
+
+internal data class StoredSnapshot(
+    val stream: String,
+    val sequence: Long,
+    val prefix: Long,
+    val rows: Map<StoredAddress, JsonElement>,
+    val lifetimes: Map<String, String>,
+)
+
+internal data class StoredScan(
+    val key: String,
+    val token: String,
+    val cursor: String?,
+    val done: Boolean,
+)
+
+internal data class StoredDependencyPage(
+    val bindings: List<StoredDependent>,
+    val cursor: String?,
+    val finished: Boolean,
+)
+
+/** All extension evaluation happens outside these database transactions. Stored values have no row revisions. */
+internal class StoredRepository(
+    private val database: Surreal,
+) {
+    fun view(
+        publication: String,
+        owners: Map<String, String>,
+        proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
+    ) = StoredView(this, publication, owners.toMap(), proposed.toMap())
+
+    fun publication(
+        id: String,
+        scanKeys: Set<String> = emptySet(),
+    ) = database.inTransaction { transaction ->
+        val changed = transaction.record("stored_state", "publication").string("value") != id
+        transaction.selectStoredPublication(id)
+        scanKeys.forEach { transaction.startScan(it, restart = changed) }
+    }
+
+    fun publication(): String? = database.inPreviewTransaction { it.record("stored_state", "publication").string("value") }
+
+    fun lifetime(owner: String): String? = database.inPreviewTransaction { it.record("stored_owner", owner).string("lifetime") }
+
+    fun follow(
+        engine: String,
+        demand: List<StoredQuery>,
+        requestedOwners: Set<String>,
+    ): StoredSnapshot =
+        database.inTransaction { transaction ->
+            val stream =
+                transaction.record("stored_state", "stream").string("value") ?: UUID.randomUUID().toString().also {
+                    transaction.put("stored_state", "stream", mapOf("value" to it))
+                }
+            StoredSnapshot(
+                stream,
+                transaction.record("stored_state", "sequence").long("number") ?: 0L,
+                transaction.record("stored_progress", engine).long("prefix") ?: 0L,
+                demand.flatMap { transaction.queryRows(it).entries }.associate { it.key to it.value },
+                requestedOwners
+                    .mapNotNull { owner ->
+                        transaction.record("stored_owner", owner).string("lifetime")?.let { owner to it }
+                    }.toMap(),
+            )
+        }
+
+    fun admit(owner: String): String = database.inTransaction { it.admit(owner) }
+
+    fun admitSession(
+        owner: String,
+        key: String,
+        claim: String,
+    ) = database.inTransaction { transaction ->
+        val session = "session:$key"
+        if (transaction.record("stored_state", session).string("value") != claim) {
+            transaction.put("stored_state", session, mapOf("value" to claim))
+            transaction.admit(owner)
+        }
+    }
+
+    private fun Transaction.admit(owner: String): String =
+        record("stored_owner", owner).string("lifetime") ?: UUID.randomUUID().toString().also { lifetime ->
+            put("stored_owner", owner, mapOf("lifetime" to lifetime))
+            journal(emptyMap(), emptyMap(), setOf(owner))
+        }
+
+    fun population(): Set<String> =
+        database.inPreviewTransaction { transaction ->
+            transaction.rows("SELECT VALUE id FROM stored_owner;").map { it.getRecordId().id.string }.toSet()
+        }
+
+    fun population(
+        after: String?,
+        limit: Int,
+    ): List<String> =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            val query =
+                if (after == null) {
+                    "SELECT VALUE id FROM stored_owner ORDER BY id LIMIT \$limit;"
+                } else {
+                    "SELECT VALUE id FROM stored_owner WHERE id > \$after ORDER BY id LIMIT \$limit;"
+                }
+            val parameters = mutableMapOf<String, Any?>("limit" to limit)
+            if (after != null) parameters["after"] = RecordId("stored_owner", after)
+            transaction.rows(query, parameters).map { it.getRecordId().id.string }
+        }
+
+    fun prefix(engine: String): Long = database.inPreviewTransaction { it.record("stored_progress", engine).long("prefix") ?: 0L }
+
+    fun decision(submission: StoredSubmission): Decision? = database.inPreviewTransaction { it.decision(submission) }
+
+    fun get(address: StoredAddress): JsonElement? = database.inPreviewTransaction { it.get(address) }
+
+    fun query(query: StoredQuery): Map<StoredAddress, JsonElement> = database.inPreviewTransaction { it.queryRows(query) }
+
+    fun commit(
+        submission: StoredSubmission,
+        evaluation: StoredEvaluation,
+    ): StoredCommit =
+        database.inTransaction { transaction ->
+            transaction.decision(submission)?.let { return@inTransaction StoredCommit.Decided(it) }
+            val prefix = transaction.record("stored_progress", submission.engine).long("prefix") ?: 0L
+            if (submission.sequence != prefix + 1) return@inTransaction StoredCommit.OutOfOrder
+            val refusal = transaction.ownerFailure(evaluation)
+            if (refusal == null && !transaction.valid(evaluation)) return@inTransaction StoredCommit.Retry
+            val decision = refusal ?: evaluation.refusal ?: Committed
+            if (decision == Committed) transaction.apply(evaluation.changes)
+            transaction.put("stored_decision", submission.encoded, mapOf("reason" to (decision as? Refused)?.message))
+            transaction.put("stored_progress", submission.engine, mapOf("prefix" to submission.sequence))
+            StoredCommit.Decided(decision)
+        }
+
+    /** Reset preserves eligibility. Forget removes it. Both fence outstanding evaluations before deleting rows. */
+    fun purge(
+        owner: String,
+        forget: Boolean,
+        expectedLifetime: String? = null,
+    ): Boolean =
+        database.inTransaction { transaction ->
+            if (expectedLifetime != null &&
+                transaction.record("stored_owner", owner).string("lifetime") != expectedLifetime
+            ) {
+                return@inTransaction false
+            }
+            if (forget) {
+                transaction.delete("stored_owner", owner)
+            } else {
+                transaction.put("stored_owner", owner, mapOf("lifetime" to UUID.randomUUID().toString()))
+            }
+            val rows = transaction.rows("SELECT * FROM stored_value WHERE owners CONTAINS \$owner;", mapOf("owner" to owner))
+            val before =
+                rows.associate { row ->
+                    StoredAddress.decode(checkNotNull(row.string("address"))) to
+                        Json.parseToJsonElement(checkNotNull(row.string("value")))
+                }
+            before.keys.forEach { transaction.delete("stored_value", it.encoded) }
+            transaction.query("DELETE stored_work WHERE owner_keys CONTAINS \$owner;", mapOf("owner" to owner)).take(0)
+            transaction.query("DELETE stored_dependency WHERE owner_keys CONTAINS \$owner;", mapOf("owner" to owner)).take(0)
+            transaction.journal(before.keys.associateWith { null }, before, setOf(owner))
+            true
+        }
+
+    /** Pages are durable until explicitly acknowledged after all affected bindings have been scheduled. */
+    fun invalidations(limit: Int): List<StoredInvalidation> =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            transaction
+                .rows("SELECT * FROM stored_invalidation ORDER BY sequence LIMIT \$limit;", mapOf("limit" to limit))
+                .map { row ->
+                    StoredInvalidation(
+                        checkNotNull(row.long("sequence")),
+                        decodeChanges(checkNotNull(row.string("changes"))),
+                        decodeChanges(checkNotNull(row.string("before"))),
+                        row.strings("population").toSet(),
+                        row.string("cursor"),
+                    )
+                }
+        }
+
+    fun acknowledge(invalidation: Long) = database.inTransaction { it.delete("stored_invalidation", invalidation.toString()) }
+
+    fun dependencyPage(
+        invalidation: StoredInvalidation,
+        limit: Int,
+    ): StoredDependencyPage =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            val addresses = invalidation.changes.keys
+            if (addresses.isEmpty()) return@inPreviewTransaction StoredDependencyPage(emptyList(), null, true)
+            val query =
+                "SELECT * FROM stored_dependency WHERE (exact CONTAINSANY \$addresses OR declarations CONTAINSANY \$declarations)" +
+                    (if (invalidation.cursor == null) "" else " AND key > \$cursor") + " ORDER BY key LIMIT \$limit;"
+            val parameters =
+                mutableMapOf<String, Any?>(
+                    "addresses" to addresses.map { it.encoded },
+                    "declarations" to addresses.map { it.declaration }.distinct(),
+                    "limit" to limit + 1,
+                )
+            if (invalidation.cursor != null) parameters["cursor"] = invalidation.cursor
+            val candidates = transaction.rows(query, parameters)
+            val page = candidates.take(limit)
+            val bindings =
+                page
+                    .filter { row ->
+                        row.strings("exact").any { encoded -> addresses.any { it.encoded == encoded } } ||
+                            row.strings("queries").any { encoded -> addresses.any(StoredQuery.decode(encoded)::matches) }
+                    }.map { StoredDependent(checkNotNull(it.string("key")), decodeOwners(checkNotNull(it.string("owners")))) }
+            StoredDependencyPage(bindings, page.lastOrNull()?.string("key"), candidates.size <= limit)
+        }
+
+    fun advanceInvalidation(
+        invalidation: StoredInvalidation,
+        page: StoredDependencyPage,
+        seeds: List<StoredDependent>,
+    ): Boolean =
+        database.inTransaction { transaction ->
+            val current = transaction.record("stored_invalidation", invalidation.id.toString())
+            if (current.isNone || current.isNull || current.string("cursor") != invalidation.cursor) return@inTransaction false
+            (page.bindings + seeds).distinctBy { it.key }.forEach { binding ->
+                transaction.enqueue(binding.key, binding.owners, invalidation.id, invalidation.before)
+            }
+            if (page.finished) {
+                transaction.delete("stored_invalidation", invalidation.id.toString())
+            } else {
+                transaction
+                    .query(
+                        "UPDATE ONLY \$record SET cursor = \$cursor;",
+                        mapOf("record" to RecordId("stored_invalidation", invalidation.id.toString()), "cursor" to page.cursor),
+                    ).take(0)
+            }
+            true
+        }
+
+    fun startScan(
+        key: String,
+        restart: Boolean = false,
+    ): StoredScan = database.inTransaction { it.startScan(key, restart) }
+
+    fun scans(limit: Int): List<StoredScan> =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            transaction
+                .rows(
+                    "SELECT * FROM stored_scan WHERE done = false ORDER BY turn, key LIMIT \$limit;",
+                    mapOf("limit" to limit),
+                ).map(::decodeScan)
+        }
+
+    fun advanceScan(
+        scan: StoredScan,
+        cursor: String?,
+        seeds: List<StoredDependent>,
+        finished: Boolean,
+    ): Boolean =
+        database.inTransaction { transaction ->
+            val current = transaction.record("stored_scan", scan.key)
+            if (current.isNone || current.string("token") != scan.token || current.string("cursor") != scan.cursor ||
+                current.boolean("done")
+            ) {
+                return@inTransaction false
+            }
+            val earliest = transaction.record("stored_state", "sequence").long("number") ?: 0L
+            seeds.forEach { transaction.enqueue(it.key, it.owners, earliest, emptyMap()) }
+            transaction.put(
+                "stored_scan",
+                scan.key,
+                mapOf(
+                    "key" to scan.key,
+                    "token" to scan.token,
+                    "cursor" to cursor,
+                    "done" to finished,
+                    "turn" to transaction.nextTurn(),
+                ),
+            )
+            true
+        }
+
+    fun dependents(invalidation: StoredInvalidation): List<StoredDependent> =
+        database.inPreviewTransaction { transaction ->
+            val addresses = invalidation.changes.keys
+            if (addresses.isEmpty()) return@inPreviewTransaction emptyList()
+            transaction
+                .rows(
+                    "SELECT * FROM stored_dependency WHERE exact CONTAINSANY \$addresses OR declarations CONTAINSANY \$declarations;",
+                    mapOf("addresses" to addresses.map { it.encoded }, "declarations" to addresses.map { it.declaration }.distinct()),
+                ).filter { row ->
+                    row.strings("exact").any { encoded -> addresses.any { it.encoded == encoded } } ||
+                        row.strings("queries").any { encoded -> addresses.any(StoredQuery.decode(encoded)::matches) }
+                }.map { row -> StoredDependent(checkNotNull(row.string("key")), decodeOwners(checkNotNull(row.string("owners")))) }
+        }
+
+    /** Coalescing changes the work token while retaining the first invalidation for before values. */
+    fun schedule(
+        invalidation: Long,
+        key: String,
+        owners: Map<String, String>,
+    ): Boolean =
+        database.inTransaction { transaction ->
+            val event = transaction.record("stored_invalidation", invalidation.toString())
+            if (event.isNone || event.isNull) return@inTransaction false
+            if (owners.any { (owner, lifetime) ->
+                    transaction.record("stored_owner", owner).string("lifetime") != lifetime
+                }
+            ) {
+                return@inTransaction false
+            }
+            transaction.enqueue(key, owners, invalidation, decodeChanges(checkNotNull(event.string("before"))))
+        }
+
+    fun work(
+        limit: Int,
+        foreground: Boolean? = null,
+    ): List<StoredWork> =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            val query =
+                "SELECT * FROM stored_work" + (if (foreground == null) "" else " WHERE priority = \$priority") +
+                    " ORDER BY priority DESC, turn, earliest, key LIMIT \$limit;"
+            val parameters = mutableMapOf<String, Any?>("limit" to limit)
+            if (foreground != null) parameters["priority"] = if (foreground) 1 else 0
+            transaction.rows(query, parameters).map { row ->
+                StoredWork(
+                    checkNotNull(row.string("key")),
+                    checkNotNull(row.string("token")),
+                    decodeOwners(checkNotNull(row.string("owners"))),
+                    checkNotNull(row.long("earliest")),
+                    decodeChanges(checkNotNull(row.string("before"))),
+                )
+            }
+        }
+
+    fun promote(key: String) =
+        database.inTransaction { transaction ->
+            transaction.query("UPDATE ONLY \$record SET priority = 1;", mapOf("record" to RecordId("stored_work", key))).take(0)
+        }
+
+    fun attempt(work: StoredWork): Boolean =
+        database.inTransaction { transaction ->
+            if (transaction.record("stored_work", work.key).string("token") != work.token) return@inTransaction false
+            transaction
+                .query(
+                    "UPDATE ONLY \$record SET turn = \$turn;",
+                    mapOf(
+                        "record" to RecordId("stored_work", work.key),
+                        "turn" to transaction.nextTurn(),
+                    ),
+                ).take(0)
+            true
+        }
+
+    /** Replaces dependencies even for an equal answer. An invalidated or obsolete run cannot clear newer work. */
+    fun complete(
+        work: StoredWork,
+        evaluation: StoredEvaluation,
+    ): Boolean =
+        database.inTransaction { transaction ->
+            if (transaction.record("stored_work", work.key).string("token") != work.token) return@inTransaction false
+            if (evaluation.refusal != null || transaction.ownerFailure(evaluation) != null ||
+                !transaction.valid(evaluation)
+            ) {
+                return@inTransaction false
+            }
+            if (work.owners.any { (owner, lifetime) ->
+                    transaction.record("stored_owner", owner).string("lifetime") != lifetime
+                }
+            ) {
+                return@inTransaction false
+            }
+            transaction.apply(evaluation.changes)
+            transaction.put(
+                "stored_dependency",
+                work.key,
+                mapOf(
+                    "key" to work.key,
+                    "owners" to encodeOwners(work.owners),
+                    "owner_keys" to work.owners.keys.toList(),
+                    "exact" to evaluation.reads.map { it.encoded },
+                    "queries" to evaluation.membership.keys.map { it.encoded },
+                    "declarations" to
+                        evaluation.membership.keys
+                            .map { it.declaration }
+                            .distinct(),
+                ),
+            )
+            transaction.delete("stored_work", work.key)
+            true
+        }
+
+    private fun Transaction.ownerFailure(evaluation: StoredEvaluation): Refused? {
+        if (evaluation.owners.any { (owner, lifetime) ->
+                record("stored_owner", owner).string("lifetime") != lifetime
+            }
+        ) {
+            return Refused("Owner lifetime ended")
+        }
+        if (evaluation.expected.keys
+                .flatMap { it.owners }
+                .any { it !in evaluation.owners && it !in evaluation.absentOwners }
+        ) {
+            return Refused("Missing owner lifetime")
+        }
+        if (evaluation.changes.keys
+                .flatMap { it.owners }
+                .any { it in evaluation.absentOwners }
+        ) {
+            return Refused("Owner does not exist")
+        }
+        return null
+    }
+
+    private fun Transaction.startScan(
+        key: String,
+        restart: Boolean,
+    ): StoredScan {
+        val current = record("stored_scan", key)
+        if (!restart && !current.isNone && !current.isNull) return decodeScan(current)
+        val scan = StoredScan(key, UUID.randomUUID().toString(), null, false)
+        put("stored_scan", key, mapOf("key" to key, "token" to scan.token, "done" to false, "turn" to 0L))
+        return scan
+    }
+
+    private fun Transaction.nextTurn(): Long {
+        val turn = (record("stored_state", "maintenance").long("number") ?: 0L) + 1
+        put("stored_state", "maintenance", mapOf("number" to turn))
+        return turn
+    }
+
+    private fun Transaction.enqueue(
+        key: String,
+        owners: Map<String, String>,
+        invalidation: Long,
+        before: Map<StoredAddress, JsonElement?>,
+    ): Boolean {
+        if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) return false
+        val previous = record("stored_work", key)
+        val earliest = previous.long("earliest") ?: invalidation
+        val firstBefore = before + (previous.string("before")?.let(::decodeChanges) ?: emptyMap())
+        put(
+            "stored_work",
+            key,
+            mapOf(
+                "key" to key,
+                "token" to UUID.randomUUID().toString(),
+                "owners" to encodeOwners(owners),
+                "owner_keys" to owners.keys.toList(),
+                "earliest" to minOf(earliest, invalidation),
+                "before" to encodeChanges(firstBefore),
+                "priority" to (previous.long("priority") ?: 0L),
+                "turn" to (previous.long("turn") ?: 0L),
+            ),
+        )
+        return true
+    }
+
+    private fun Transaction.valid(evaluation: StoredEvaluation): Boolean =
+        record("stored_state", "publication").string("value") == evaluation.publication &&
+            evaluation.absentOwners.all { record("stored_owner", it).string("lifetime") == null } &&
+            evaluation.expected.all { (address, expected) -> get(address) == expected } &&
+            evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }
+
+    private fun Transaction.apply(changes: Map<StoredAddress, JsonElement?>) {
+        val before = changes.keys.associateWith(::get)
+        val different = changes.filter { (address, next) -> before[address] != next }
+        different.forEach { (address, value) ->
+            if (value == null) {
+                delete("stored_value", address.encoded)
+            } else {
+                put(
+                    "stored_value",
+                    address.encoded,
+                    mapOf(
+                        "address" to address.encoded,
+                        "declaration" to address.declaration,
+                        "path" to address.path,
+                        "owners" to address.owners.toList(),
+                        "bindings" to address.bindings,
+                        "value" to value.toString(),
+                    ),
+                )
+            }
+        }
+        if (different.isNotEmpty()) journal(different, before.filterKeys { it in different })
+    }
+
+    private fun Transaction.journal(
+        changes: Map<StoredAddress, JsonElement?>,
+        before: Map<StoredAddress, JsonElement?>,
+        population: Set<String> = emptySet(),
+    ) {
+        val sequence = (record("stored_state", "sequence").long("number") ?: 0L) + 1
+        put("stored_state", "sequence", mapOf("number" to sequence))
+        put(
+            "stored_invalidation",
+            sequence.toString(),
+            mapOf(
+                "sequence" to sequence,
+                "changes" to encodeChanges(changes),
+                "before" to encodeChanges(before),
+                "population" to population.toList(),
+            ),
+        )
+    }
+}
+
+private fun Transaction.get(address: StoredAddress): JsonElement? =
+    record("stored_value", address.encoded).string("value")?.let(Json::parseToJsonElement)
+
+private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonElement> =
+    rows(
+        "SELECT * FROM stored_value WHERE declaration = \$declaration AND bindings CONTAINSALL \$bindings" +
+            (
+                if (query.path ==
+                    null
+                ) {
+                    ";"
+                } else {
+                    " AND path = \$path;"
+                }
+            ),
+        mapOf("declaration" to query.declaration, "bindings" to query.bindings) +
+            (query.path?.let { mapOf("path" to it) } ?: emptyMap()),
+    ).mapNotNull { row ->
+        val address = StoredAddress.decode(checkNotNull(row.string("address")))
+        if (query.matches(address)) address to Json.parseToJsonElement(checkNotNull(row.string("value"))) else null
+    }.toMap()
+
+private fun Transaction.decision(submission: StoredSubmission): Decision? {
+    val row = record("stored_decision", submission.encoded)
+    return if (row.isNone || row.isNull) null else row.string("reason")?.let(::Refused) ?: Committed
+}
+
+private fun Transaction.record(
+    table: String,
+    key: String,
+): Value =
+    query(
+        "SELECT * FROM ONLY \$record;",
+        mapOf("record" to RecordId(table, key)),
+    ).take(0)
+
+private fun Transaction.put(
+    table: String,
+    key: String,
+    fields: Map<String, Any?>,
+) {
+    query(
+        "UPSERT ONLY \$record CONTENT \$fields;",
+        mapOf(
+            "record" to RecordId(table, key),
+            "fields" to
+                fields.filterValues {
+                    it != null
+                },
+        ),
+    ).take(0)
+}
+
+private fun Transaction.delete(
+    table: String,
+    key: String,
+) {
+    query("DELETE ONLY \$record;", mapOf("record" to RecordId(table, key))).take(0)
+}
+
+private fun Transaction.rows(
+    query: String,
+    parameters: Map<String, Any?> = emptyMap(),
+): List<Value> = query(query, parameters).take(0).getArray().toList()
+
+private fun Value.string(field: String): String? =
+    if (isNone ||
+        isNull
+    ) {
+        null
+    } else {
+        getObject().get(field).let { if (it.isNone || it.isNull) null else it.getString() }
+    }
+
+private fun Value.long(field: String): Long? =
+    if (isNone ||
+        isNull
+    ) {
+        null
+    } else {
+        getObject().get(field).let { if (it.isNone || it.isNull) null else it.getLong() }
+    }
+
+private fun Value.boolean(field: String): Boolean = getObject().get(field).getBoolean()
+
+private fun decodeScan(row: Value) =
+    StoredScan(checkNotNull(row.string("key")), checkNotNull(row.string("token")), row.string("cursor"), row.boolean("done"))
+
+private fun Value.strings(field: String): List<String> = getObject().get(field).getArray().map { it.getString() }
+
+private fun encodeOwners(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) }).toString()
+
+private fun decodeOwners(encoded: String) = Json.parseToJsonElement(encoded).jsonObject.mapValues { it.value.jsonPrimitive.content }
+
+private fun encodeChanges(changes: Map<StoredAddress, JsonElement?>) =
+    JsonArray(
+        changes.map { (address, value) ->
+            JsonArray(
+                listOf(
+                    JsonPrimitive(address.encoded),
+                    value?.let { JsonPrimitive(it.toString()) } ?: JsonNull,
+                ),
+            )
+        },
+    ).toString()
+
+private fun decodeChanges(encoded: String) =
+    Json.parseToJsonElement(encoded).jsonArray.associate { row ->
+        val parts = row.jsonArray
+        StoredAddress.decode(parts[0].jsonPrimitive.content) to
+            if (parts[1] == JsonNull) null else Json.parseToJsonElement(parts[1].jsonPrimitive.content)
+    }
+
+/** Publication selection and the value against which concurrent writes validate share one transaction. */
+internal fun Transaction.selectStoredPublication(id: String) {
+    put("stored_state", "publication", mapOf("value" to id))
+}

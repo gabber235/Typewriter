@@ -1,0 +1,50 @@
+package com.typewritermc.realm.storage
+
+import com.typewritermc.authoring.root
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.StoredDeclaration
+import skirout.editor.v1.stored.StoredKey
+import skirout.editor.v1.stored.StoredOwner
+import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValuePath
+
+val StoredWireTest by testSuite {
+    test("canonical addresses preserve role and distinguish a single owner from a group with one member") {
+        val member = DataValue.StringValueWrapper("one")
+        val key = StoredKey(role = "owner", owner = StoredOwner.OneWrapper(member))
+        val group = StoredKey(role = "owner", owner = StoredOwner.GroupWrapper(listOf(member)))
+
+        fun place(role: StoredKey) =
+            StoredPlace(
+                declaration = StoredDeclaration.DeclaredWrapper("coins"),
+                keys = listOf(role),
+                path = ValuePath.root,
+            )
+        place(key).address().wire() shouldBe place(key)
+        place(group).address().wire() shouldBe place(group)
+        (place(key).address() == place(group).address()) shouldBe false
+    }
+
+    test("a follower sequences its own batches and removes rows even when the realm journal advanced several times") {
+        val place =
+            StoredPlace(
+                declaration = StoredDeclaration.DeclaredWrapper("coins"),
+                keys = emptyList(),
+                path = ValuePath.root,
+            )
+        val value = DataValue.serializer.toJson(DataValue.StringValueWrapper("coin"))
+        val first = StoredSnapshot("stream", 10, 0, mapOf(place.address() to value), emptyMap())
+        val follower = StoredStream("engine", first)
+        val snapshot = follower.snapshot()
+        snapshot.changes.single().place shouldBe place
+        val changed = follower.advance(first.copy(sequence = 14, prefix = 3, rows = emptyMap()))
+        changed.sequence shouldBe snapshot.sequence + 1
+        changed.changes.single().value shouldBe null
+        changed.decidedThrough shouldBe 3L
+        val heartbeat = follower.advance(first.copy(sequence = 14, prefix = 3, rows = emptyMap()))
+        heartbeat.sequence shouldBe changed.sequence + 1
+        heartbeat.changes shouldBe emptyList()
+    }
+}
