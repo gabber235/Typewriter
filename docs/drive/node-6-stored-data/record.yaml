@@ -92,6 +92,12 @@ decided:
     what: node 6 refactors reading to resource scopes; books and every resource read through it
   - id: place-keys
     what: every place carries keys; published values are keyed by the resource identity
+  - id: lifecycle-subscribed
+    what: Added, Changed and Removed are subscribed events whose subscription is the declaration
+  - id: guarded-both-sides
+    what: one function computes guarded on both the engine and the realm
+  - id: return-value-checker
+    what: enable the return value checker in check mode with MustUseReturnValues on the write API
   - id: no-scope-cuts
     what: never cut, defer or split scope because the milestone or the next nodes need less
 
@@ -99,4 +105,4 @@ open: []
 
 slices: []
 
-next: Clarify lifecycle events (Added, Changed, Removed) and how handlers narrow on an event's type argument, then placement and the remaining plan topics.
+next: Ask the maintainer to approve the whole plan, then message the coordinating thread and start slice 0 (GAME-S1 failing).
