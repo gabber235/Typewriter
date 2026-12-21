@@ -153,8 +153,7 @@ struct FieldDeclaration(84190026) {
   owner: FieldOwner = 0;
   type: TypeTemplate = 1;
   overrides: [FieldOwner] = 2;
-  has_constructor_default: bool = 3;
-  fallback: FieldDefault? = 4;
+  fallback: FieldDefault? = 3;
 }
 enum CollectionKind(84190027) {
   list = 1;
@@ -432,9 +431,7 @@ struct ResolvedField(84190084) {
   declaration_owner: TypeDefinitionId = 1;
   type: TypeUse = 2;
   guarantees: [RuleId] = 3;
-  /// Whether a constructor may leave this field out, from the declaration that resolved it.
-  has_constructor_default: bool = 4;
-  fallback: FieldDefault? = 5;
+  fallback: FieldDefault? = 4;
 }
 struct AppliedSchema(84190085) {
   use: TypeUse = 0;

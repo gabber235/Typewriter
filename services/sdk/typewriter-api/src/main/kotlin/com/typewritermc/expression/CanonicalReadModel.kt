@@ -564,7 +564,6 @@ open class CanonicalReadModelRegistry(
                                     owner = FieldOwner(definition = id, name = name),
                                     type = type,
                                     overrides = emptyList(),
-                                    hasConstructorDefault = false,
                                     fallback = null,
                                 )
                             },

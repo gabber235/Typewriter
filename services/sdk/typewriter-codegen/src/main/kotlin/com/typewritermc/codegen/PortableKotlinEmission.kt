@@ -427,7 +427,6 @@ internal fun FieldDeclaration.kotlinCode(): CodeBlock {
             "owner" to owner.kotlinCode(),
             "type" to type.kotlinCode(),
             "overrides" to overrides.map { it.kotlinCode() }.listCode(),
-            "hasConstructorDefault" to CodeBlock.of("%L", hasConstructorDefault),
             "fallback" to CodeBlock.of("null"),
         ),
     )

@@ -1,6 +1,7 @@
 package com.typewritermc.authoring
 
 import com.typewritermc.types.actualType
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
 import com.typewritermc.types.items
@@ -12,11 +13,13 @@ import com.typewritermc.types.rows
 import com.typewritermc.types.setValue
 import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.with
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 
 sealed interface LocatedPortableValue {
@@ -81,14 +84,37 @@ private data class ValueVisit(
 fun DataValue.locate(
     path: ValuePath,
     onStep: (StructuralStep) -> Unit = {},
+): LocatedPortableValue = walkPath(path, onStep) { null }
+
+/** Follow declared defaults only at absent fields. Keep observing the path through any supplied parent. */
+fun AuthoringRecord.locateEffective(
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    onStep: (StructuralStep) -> Unit = {},
+): LocatedPortableValue =
+    DataValue.RecordWrapper(payload).walkPath(location.path, onStep) { missing ->
+        typedAt(location.resource, missing, catalog)?.value?.takeUnless { it == DataValue.UNFILLED }
+    }
+
+private inline fun DataValue.walkPath(
+    path: ValuePath,
+    onStep: (StructuralStep) -> Unit,
+    fallback: (ValuePath) -> DataValue?,
 ): LocatedPortableValue {
     var at = ValuePath.root
     var node: LocatedPortableValue = LocatedPortableValue.Value(this)
     for (segment in path.segments) {
         onStep(StructuralStep.Form(at))
         if (segment is PathSegment.ItemWrapper) onStep(StructuralStep.Membership(at))
-        node = node.child(segment, at)
-        if (node is LocatedPortableValue.Missing || node is LocatedPortableValue.Invalid) return node
+        val child = node.child(segment, at)
+        node =
+            when {
+                child is LocatedPortableValue.Invalid -> return child
+                child !is LocatedPortableValue.Missing -> child
+                segment !is PathSegment.FieldWrapper -> return child
+                (node.unwrap(at) as? LocatedPortableValue.Value)?.value !is DataValue.RecordWrapper -> return child
+                else -> LocatedPortableValue.Value(fallback(child.traversed) ?: return child)
+            }
         at = at.append(segment)
     }
     return node

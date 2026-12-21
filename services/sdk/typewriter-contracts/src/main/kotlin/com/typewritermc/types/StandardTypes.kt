@@ -82,7 +82,6 @@ object StandardTypes {
             owner = FieldOwner(definition = intRange, name = name),
             type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
             overrides = emptyList(),
-            hasConstructorDefault = false,
             fallback = null,
         )
 

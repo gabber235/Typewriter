@@ -23,6 +23,7 @@ import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.unobserved
 import com.typewritermc.realm.testing.unobservedPin
+import com.typewritermc.testkit.definitions
 import com.typewritermc.types.actualType
 import com.typewritermc.types.integer
 import com.typewritermc.types.items
@@ -30,6 +31,7 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.payload
+import com.typewritermc.types.template
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -87,6 +89,35 @@ val AuthoringViewStoreTest by testSuite {
             }
         }
     }
+    test("a direct field read follows the declared default until the creator writes the field") {
+        data class NameOf(
+            val id: ResourceId,
+        ) : RealmQuery<String?> {
+            context(reads: RealmReads)
+            override fun compute(): String? = tracked().read(boundPath<String>(location(id, "name"), TEXT_USE)).available()
+        }
+
+        val id = ResourceId(value = "page")
+        val types =
+            definitions {
+                record(TEST_TYPE) {
+                    field("name", skirout.editor.v1.type_catalog.ScalarKind.TEXT.template, DataValue.StringValueWrapper("Default"))
+                }
+            }
+        val empty = AuthoringRecord.of(configuration = record().configuration, fields = emptyMap())
+        RealmFixture.of(DefinitionCatalog(types), mapOf(id to empty)).use { realm ->
+            realm.views.capture().use { view ->
+                realm.views.unobservedPin { it.reads.read(NameOf(id)) } shouldBe "Default"
+                view.root.resources
+                    .getValue(id)
+                    .fieldMap
+                    .isEmpty() shouldBe true
+            }
+            realm.commit(rename(id, "Story")).shouldBeCommitted()
+            realm.views.unobservedPin { it.reads.read(NameOf(id)) } shouldBe "Story"
+        }
+    }
+
     test("a view keeps one graph for its whole life, which answers it whatever commits since") {
         /** The name stored on [id], read through the graph. */
         data class NameOf(

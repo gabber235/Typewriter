@@ -68,7 +68,6 @@ data class OwnedFieldDeclaration(
     val name: String,
     val sourceName: String,
     val template: TypeTemplate,
-    val hasConstructorDefault: Boolean,
     val overrides: List<FieldOwner>,
 )
 
@@ -508,7 +507,6 @@ class KspTypeGraphConverter(
                                     owner = FieldOwner(definition = field.owner, name = field.name),
                                     type = field.template,
                                     overrides = field.overrides,
-                                    hasConstructorDefault = field.hasConstructorDefault,
                                     fallback = null,
                                 )
                             },
@@ -633,7 +631,6 @@ class KspTypeGraphConverter(
                     name = name,
                     sourceName = property.simpleName.asString(),
                     template = fieldType,
-                    hasConstructorDefault = property.hasConstructorDefault,
                     overrides = overrides,
                 )
             }.toList()
@@ -719,16 +716,6 @@ private fun KSClassDeclaration.collectionIdentity(): TypeDefinitionId? =
         this isOneOf KnownTypes.maps -> StandardTypes.map
         this isType KnownTypes.intRange -> StandardTypes.intRange
         else -> null
-    }
-
-private val KSPropertyDeclaration.hasConstructorDefault: Boolean
-    get() {
-        val owner = parentDeclaration as? KSClassDeclaration ?: return false
-        val name = simpleName.asString()
-        return owner.primaryConstructor
-            ?.parameters
-            ?.firstOrNull { it.name?.asString() == name }
-            ?.hasDefault == true
     }
 
 private val KSType.displayName: String

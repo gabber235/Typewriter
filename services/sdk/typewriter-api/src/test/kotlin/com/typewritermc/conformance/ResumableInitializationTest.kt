@@ -379,7 +379,7 @@ val ResumableInitializationTest by testSuite {
                             RepresentationTemplate.createRecord(
                                 fields =
                                     listOf(
-                                        FieldDeclaration.partial(owner = field, type = LINK_USE.template(), hasConstructorDefault = true),
+                                        FieldDeclaration.partial(owner = field, type = LINK_USE.template()),
                                     ),
                                 form = RecordForm.CONCRETE,
                             ),

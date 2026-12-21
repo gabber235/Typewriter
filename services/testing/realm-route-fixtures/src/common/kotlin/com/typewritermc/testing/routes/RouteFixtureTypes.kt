@@ -42,6 +42,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.capability.NotificationSeverity
 import skirout.editor.v1.capability.PanelInstruction
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.ScalarKind
@@ -243,7 +244,11 @@ object FixtureSeekerRows : DynamicProvider {
         bind(FixtureSeekerBind.V) { seeker ->
             val own = TypeDefinitionId.derived(seeker.id.toSkir(), "V").namedUse()
             val holders = select(TypedSelection(BareDraft(ResourceMatch.TypeWrapper(own)))).knownMatches
-            field("holders", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, hasDefault = holders.isNotEmpty())
+            field(
+                "holders",
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                fallback = DataValue.IntegerWrapper(holders.size.toString()),
+            )
         }
     }
 }
@@ -263,7 +268,11 @@ object FixtureMirrorRows : DynamicProvider {
     override fun Dynamics.register() {
         bind(FixtureMirrorBind.V) {
             val mirrors = select(TypedSelection(BareDraft(ResourceMatch.DefinitionWrapper(FixtureMirrorDefinition.id)))).knownMatches
-            field("mirrors", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, hasDefault = mirrors.isNotEmpty())
+            field(
+                "mirrors",
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                fallback = DataValue.IntegerWrapper(mirrors.size.toString()),
+            )
         }
     }
 }

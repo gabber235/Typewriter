@@ -210,7 +210,6 @@ internal fun resumeFixture(
                     FieldDeclaration.partial(
                         owner = FieldOwner(definition = settings, name = "label"),
                         type = ScalarKind.TEXT.template,
-                        hasConstructorDefault = true,
                     ),
                 )
             }
@@ -252,7 +251,6 @@ internal fun resumeFixture(
                                     FieldDeclaration.partial(
                                         owner = FieldOwner(definition = marker, name = "id"),
                                         type = ScalarKind.TEXT.template,
-                                        hasConstructorDefault = true,
                                     ),
                                 ),
                             form = RecordForm.CONCRETE,

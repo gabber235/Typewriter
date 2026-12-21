@@ -31,6 +31,7 @@ class DynamicHook internal constructor(
 
 /** One registered bind: what the parameter [key] names is for each resource of exactly its type. */
 class BindHook internal constructor(
+    val declaration: skirout.editor.v1.type_catalog.DeclarationOwner,
     val origin: RuleOrigin,
     val key: BindKey,
     private val bind: BindBuilder.(DraftBinding) -> Unit,
@@ -162,6 +163,6 @@ private class DynamicCollector(
         bind: BindBuilder.(D) -> Unit,
     ) {
         val key = parameter.key
-        binds += BindHook(owned.ruleOrigin, key) { binding -> bind(parameter.draft.bind(binding)) }
+        binds += BindHook(owned.origin.owner, owned.ruleOrigin, key) { binding -> bind(parameter.draft.bind(binding)) }
     }
 }

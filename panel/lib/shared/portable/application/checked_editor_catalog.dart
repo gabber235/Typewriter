@@ -289,7 +289,20 @@ final class CheckedEditorCatalog {
     skir.TypeSelection root,
     skir.ValuePath path, {
     skir.DataValue? value,
-  }) {
+  }) => _positionAt(root, path, value)?.type;
+
+  /// Resolve missing fields through the same applied types used to check the path.
+  skir.DataValue? effectiveValueAt(
+    skir.TypeSelection root,
+    skir.ValuePath path,
+    skir.DataValue value,
+  ) => _positionAt(root, path, value)?.value;
+
+  ({skir.TypeUse type, skir.DataValue? value})? _positionAt(
+    skir.TypeSelection root,
+    skir.ValuePath path,
+    skir.DataValue? value,
+  ) {
     var selection = root;
     skir.TypeUse? current;
     var currentValue = value;
@@ -307,7 +320,11 @@ final class CheckedEditorCatalog {
               .firstOrNull;
           current = field?.type;
           if (current == null) return null;
-          currentValue = _fieldValue(currentValue, value.name);
+          currentValue =
+              _fieldValue(currentValue, value.name) ??
+              (_namedPayload(currentValue) is skir.DataValue_recordWrapper
+                  ? field?.fallback?.value
+                  : null);
           index++;
         case skir.PathSegment_itemWrapper():
           final named = _namedValueUse(
@@ -365,7 +382,7 @@ final class CheckedEditorCatalog {
         selection = nested;
       }
     }
-    return current;
+    return current == null ? null : (type: current, value: currentValue);
   }
 
   skir.NamedTypeUse? _namedValueUse(skir.TypeUse? type) {

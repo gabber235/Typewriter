@@ -11,7 +11,10 @@ import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
@@ -43,7 +46,7 @@ internal fun CapturedAuthoringReads.boundType(
     val binding =
         authoredBinding(owner)
             ?: return DerivedTarget.Missing(DerivedFailure.Failed(bind.origin, "The resource's own type does not resolve."))
-    val record = BoundRecord(this, TypeDefinitionId.derived(owner, key))
+    val record = BoundRecord(this, TypeDefinitionId.derived(owner, key), bind.declaration)
     return runExtension({
         bind.run(record, binding)
         record.target()
@@ -81,6 +84,7 @@ internal data class DerivedTypeOf(
 private class BoundRecord(
     private val reads: CapturedAuthoringReads,
     private val id: TypeDefinitionId,
+    private val origin: DeclarationOwner,
 ) : BindBuilder,
     AuthoredReads by reads {
     private val fields = mutableListOf<FieldDeclaration>()
@@ -89,14 +93,15 @@ private class BoundRecord(
     override fun field(
         name: String,
         type: TypeUse,
-        hasDefault: Boolean,
+        fallback: DataValue?,
     ) {
         check(answered == null) { "A bind that answers a type declares no fields, but this one declared field $name after answering." }
+        val owner = FieldOwner(definition = id, name = name)
         fields +=
             FieldDeclaration.partial(
-                owner = FieldOwner(definition = id, name = name),
+                owner = owner,
                 type = type.toTemplate(),
-                hasConstructorDefault = hasDefault,
+                fallback = fallback?.let { FieldDefault(owner = owner, origin = origin, value = it) },
             )
     }
 

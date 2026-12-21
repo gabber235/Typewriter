@@ -13,3 +13,11 @@ object BookSources : Authoring {
         icon { default(Icon.Iconify("material-symbols:book")) }
     }
 }
+
+fun com.typewritermc.formula.BindBuilder.declareTitle() {
+    field(
+        "title",
+        skirout.editor.v1.type_catalog.TypeUse.ScalarWrapper(skirout.editor.v1.type_catalog.ScalarKind.TEXT),
+        fallback = skirout.editor.v1.type_catalog.DataValue.StringValueWrapper("Untitled"),
+    )
+}

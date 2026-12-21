@@ -265,7 +265,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (record == null) {
       return const PortablePathUnavailable("The resource is absent");
     }
-    return record.readAt(location.path);
+    return record.effectiveAt(location.path, catalog);
   }
 
   PortablePathResult<skir.AuthoringRecord> _set(

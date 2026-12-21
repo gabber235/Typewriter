@@ -133,7 +133,6 @@ val FunctionTypeTest by testSuite {
                                         FieldDeclaration.partial(
                                             owner = label,
                                             type = ScalarKind.TEXT.template,
-                                            hasConstructorDefault = true,
                                         ),
                                     ),
                                 form = RecordForm.CONCRETE,

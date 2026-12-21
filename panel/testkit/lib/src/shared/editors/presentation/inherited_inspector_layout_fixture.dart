@@ -326,7 +326,6 @@ skir.FieldDeclaration _field(skir.TypeDefinitionId owner, String name) =>
       owner: skir.FieldOwner(definition: owner, name: name),
       type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
       overrides: const [],
-      hasConstructorDefault: false,
       fallback: null,
     );
 

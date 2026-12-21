@@ -16,7 +16,7 @@ import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
-import com.typewritermc.authoring.locate
+import com.typewritermc.authoring.locateEffective
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
@@ -667,7 +667,7 @@ class CapturedAuthoringReads internal constructor(
         }
         val segments = location.path.segments
         val result =
-            DataValue.RecordWrapper(record.payload).locate(location.path) { step ->
+            record.locateEffective(location, typeCatalog) { step ->
                 val next = segments[step.at.segments.size]
                 // Stepping into one item depends on that item's own row, present or gone, not on the collection's
                 // form, which lists every item: adding an item elsewhere in the list leaves this read alone.
@@ -675,7 +675,7 @@ class CapturedAuthoringReads internal constructor(
                     if (step is StructuralStep.Membership) {
                         observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at.append(next))))
                     }
-                    return@locate
+                    return@locateEffective
                 }
                 observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at)))
             }

@@ -17,6 +17,7 @@ import io.kotest.matchers.shouldBe
 import skirout.editor.v1.catalog.DeclarationStatus
 import skirout.editor.v1.type_catalog.ArgumentLocation
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
@@ -134,7 +135,12 @@ val DerivedTypesTest by testSuite {
                 record.copy(
                     representation =
                         RepresentationTemplate.createRecord(
-                            fields = shape.fields.map { it.copy(hasConstructorDefault = true) },
+                            fields =
+                                shape.fields.map {
+                                    it.copy(
+                                        fallback = FieldDefault.partial(owner = it.owner, value = DataValue.StringValueWrapper("gold")),
+                                    )
+                                },
                             form = shape.form,
                         ),
                 )

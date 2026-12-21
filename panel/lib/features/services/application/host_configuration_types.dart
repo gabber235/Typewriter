@@ -72,7 +72,6 @@ skir.PublishedType _draftPublished(
           owner: field.owner,
           type: field.type,
           overrides: const [],
-          hasConstructorDefault: false,
           fallback: null,
         ),
       ),

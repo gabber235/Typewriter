@@ -725,7 +725,6 @@ fun RealmFixture.addField(
             owner = FieldOwner(definition = declaration.id, name = name),
             type = field.toTemplate(),
             overrides = emptyList(),
-            hasConstructorDefault = false,
             fallback = null,
         )
     val representation = RepresentationTemplate.createRecord(fields = record.fields + added, form = record.form)

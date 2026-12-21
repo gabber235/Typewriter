@@ -25,12 +25,12 @@ final class MapEntriesFixture {
         declaredRecord(
           "Owner",
           fields: {"entries": "Entries"},
-          defaulted: {"entries"},
+          fallbacks: {"entries": map},
         ),
         declaredRecord(
           "Entry",
           fields: {"name": skir.ScalarKind.text},
-          defaulted: {"name"},
+          fallbacks: {"name": skir.DataValue.wrapStringValue("")},
         ),
         declaredMap("Entries", key: "Entry", value: "Entry"),
       ], generation: "map:creation"),

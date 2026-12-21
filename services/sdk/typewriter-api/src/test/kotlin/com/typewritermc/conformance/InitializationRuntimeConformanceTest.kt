@@ -64,7 +64,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                             FieldDeclaration.partial(
                                 owner = DEFAULTED_OWNER,
                                 type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                hasConstructorDefault = true,
                             ),
                         ),
                     form = RecordForm.CONCRETE,
@@ -154,7 +153,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                                     FieldDeclaration.partial(
                                         owner = pendingDefaulted,
                                         type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                        hasConstructorDefault = true,
                                     ),
                                     FieldDeclaration.partial(
                                         owner = FieldOwner(definition = pendingId, name = "dependent"),
@@ -393,7 +391,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                                 FieldDeclaration.partial(
                                     owner = ABSTRACT_DEFAULT_OWNER,
                                     type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                    hasConstructorDefault = true,
                                 ),
                             ),
                         form = RecordForm.CONCRETE,
@@ -431,7 +428,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                                 FieldDeclaration.partial(
                                     owner = CHILD_DEFAULT_OWNER,
                                     type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                    hasConstructorDefault = true,
                                 ),
                             ),
                         form = RecordForm.CONCRETE,
@@ -487,7 +483,7 @@ val InitializationRuntimeConformanceTest by testSuite {
                     RepresentationTemplate.createRecord(
                         fields =
                             listOf(
-                                FieldDeclaration.partial(owner = seed, type = ScalarKind.TEXT.template, hasConstructorDefault = true),
+                                FieldDeclaration.partial(owner = seed, type = ScalarKind.TEXT.template),
                             ),
                         form = RecordForm.CONCRETE,
                     ),

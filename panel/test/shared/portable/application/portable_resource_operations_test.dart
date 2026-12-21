@@ -195,7 +195,6 @@ void main() {
       owner: skir.FieldOwner(definition: boundPage.otherType, name: "name"),
       type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
       overrides: const [],
-      hasConstructorDefault: false,
       fallback: null,
     );
     final catalog = CheckedEditorCatalog(

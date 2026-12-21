@@ -1619,7 +1619,6 @@ private fun resolvedField(
     declarationOwner = declaration.owner.definition,
     type = type,
     guarantees = guarantees,
-    hasConstructorDefault = declaration.hasConstructorDefault,
     fallback = declaration.fallback,
 )
 

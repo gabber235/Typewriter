@@ -20,6 +20,30 @@ final mine = skir.ListItem(
 );
 
 void main() {
+  test("saved and working reads follow a default without storing it", () {
+    final fallback = textValue("Default");
+    final saved = authoredDoc(
+      [authoredRecord("resource:1", {}, type: typeUse("Page"))],
+      catalog: authoredCatalog([
+        declaredRecord(
+          "Page",
+          fields: {"title": skir.ScalarKind.text},
+          fallbacks: {"title": fallback},
+        ),
+      ]),
+    );
+    final draft = saved.edit;
+    for (final view in <PortableAuthoringView>[saved.document, draft]) {
+      expect(view.read(titleAt), PortablePathValue(fallback));
+      expect(view.resource(titleAt.resource)!.fields, isEmpty);
+    }
+    draft.set(titleAt, fallback);
+    expect(draft.resource(titleAt.resource)!.fields, hasLength(1));
+    draft.unset(titleAt);
+    expect(draft.read(titleAt), PortablePathValue(fallback));
+    expect(draft.resource(titleAt.resource)!.fields, isEmpty);
+  });
+
   test(
     "unset removes only the override and protects the saved value on replay",
     () {

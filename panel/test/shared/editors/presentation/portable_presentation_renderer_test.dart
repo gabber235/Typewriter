@@ -488,7 +488,6 @@ void main() {
             owner: skir.FieldOwner(definition: definition, name: name),
             type: integer,
             overrides: const [],
-            hasConstructorDefault: false,
             fallback: null,
           ),
       ];

@@ -124,6 +124,21 @@ extension PortableValueTree on skir.DataValue {
 /// Adapts record fields to value paths. A direct field replacement may add a
 /// missing root field; nested replacements require existing parents.
 extension PortableRecordTree on skir.AuthoringRecord {
+  /// Only missing paths need a catalog lookup. Explicit null and unfinished input are present.
+  PortablePathResult<skir.DataValue> effectiveAt(
+    skir.ValuePath path,
+    CheckedEditorCatalog? catalog,
+  ) {
+    final stored = readAt(path);
+    if (stored is PortablePathValue || catalog == null) return stored;
+    final value = catalog.effectiveValueAt(
+      configuration,
+      path,
+      skir.DataValue.createRecord(fields: fields),
+    );
+    return value == null ? stored : PortablePathValue(value);
+  }
+
   skir.DataValue? authoredField(String name) =>
       fields.where((field) => field.name == name).firstOrNull?.value;
 
@@ -419,7 +434,7 @@ PortablePathResult<skir.DataValue> _replaceField(
   skir.DataValue? replacement,
 ) {
   if (current case skir.DataValue_recordWrapper(:final value)) {
-    final fields = value.fields.toList();
+    final fields = List<skir.FieldValue>.of(value.fields);
     final index = fields.indexWhere((field) => field.name == name);
     if (offset + 1 == segments.length) {
       if (replacement == null) {

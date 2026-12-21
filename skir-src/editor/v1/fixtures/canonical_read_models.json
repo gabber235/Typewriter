@@ -3359,25 +3359,6 @@
               },
               "revision": 1
             },
-            "name": "has_constructor_default"
-          },
-          "type": {
-            "kind": "scalar",
-            "value": "boolean"
-          }
-        },
-        {
-          "owner": {
-            "definition": {
-              "type_id": {
-                "kind": "qualified",
-                "value": {
-                  "namespace": "skir",
-                  "name": "editor/v1/type_catalog.skir:FieldDeclaration"
-                }
-              },
-              "revision": 1
-            },
             "name": "fallback"
           },
           "type": {

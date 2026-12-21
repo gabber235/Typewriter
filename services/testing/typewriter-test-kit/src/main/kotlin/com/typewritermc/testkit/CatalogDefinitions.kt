@@ -2,8 +2,10 @@ package com.typewritermc.testkit
 
 import com.typewritermc.types.template
 import skirout.editor.v1.type_catalog.CollectionKind
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -117,7 +119,14 @@ class RecordFields internal constructor(
     fun field(
         name: String,
         type: TypeTemplate,
+        fallback: DataValue? = null,
     ) {
-        fields += FieldDeclaration.partial(owner = FieldOwner(definition = owner, name = name), type = type)
+        val key = FieldOwner(definition = owner, name = name)
+        fields +=
+            FieldDeclaration.partial(
+                owner = key,
+                type = type,
+                fallback = fallback?.let { FieldDefault.partial(owner = key, value = it) },
+            )
     }
 }

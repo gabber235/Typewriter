@@ -127,7 +127,7 @@ fun List<TypeDefinition>.declarationProblems(owner: ResourceId): Map<TypeDefinit
                         if (definition.parents.any { it.definition !in unions }) add("declaration_parent")
                         if (definition.recordForm() == RecordForm.OPEN) add("declaration_open_form")
                         if (definition.recordFields().any {
-                                it.overrides.isNotEmpty() || it.hasConstructorDefault || it.fallback != null
+                                it.overrides.isNotEmpty() || it.fallback != null
                             }
                         ) {
                             add(

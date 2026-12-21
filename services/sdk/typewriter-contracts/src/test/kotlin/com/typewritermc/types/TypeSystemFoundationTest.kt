@@ -34,6 +34,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.FieldPatternSegment
 import skirout.editor.v1.type_catalog.FieldValue
@@ -161,14 +162,14 @@ val TypeSystemFoundationTest by testSuite {
         invalid.diagnostics.map { it.code } shouldContainExactly listOf("argument_bound")
     }
 
-    test("a resolved field says whether a constructor may leave it out, through inheritance and overrides") {
+    test("a resolved field retains the fallback of its declaring field") {
         val parentId = id("defaults_parent")
-        val parent =
-            recordDefinition(
-                "defaults_parent",
-                field("defaults_parent", "level", TEXT_TEMPLATE).copy(hasConstructorDefault = true),
-                field("defaults_parent", "title", TEXT_TEMPLATE).copy(hasConstructorDefault = true),
-            )
+
+        fun defaulted(name: String) =
+            field("defaults_parent", name, TEXT_TEMPLATE).let {
+                it.copy(fallback = FieldDefault.partial(owner = it.owner, value = DataValue.StringValueWrapper(name)))
+            }
+        val parent = recordDefinition("defaults_parent", defaulted("level"), defaulted("title"))
         val childId = id("defaults_child")
         val child =
             recordDefinition(
@@ -180,7 +181,7 @@ val TypeSystemFoundationTest by testSuite {
         val resolved = catalog(parent, child).resolve(childId.use()) as Resolution.Ready
 
         resolved.value.schema.fields
-            .associate { it.key to it.hasConstructorDefault } shouldBe
+            .associate { it.key to (it.fallback != null) } shouldBe
             mapOf("level" to true, "title" to false, "name" to false)
     }
 
