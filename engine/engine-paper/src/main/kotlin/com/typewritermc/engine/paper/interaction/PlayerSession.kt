@@ -228,7 +228,8 @@ class PlayerSession(val player: Player) : KoinComponent {
         try {
             isTornDown = true
             sessionTickingJob?.cancel()
-            teardownScope()
+            // Waits for late quit triggers, so nothing they are still starting is torn down halfway.
+            eventMutex.withLock { teardownScope() }
             trackers.forEach { it.teardown() }
         } catch (t: Throwable) {
             logger.severe("Exception thrown while tearing down session for player '${player.name}'.")

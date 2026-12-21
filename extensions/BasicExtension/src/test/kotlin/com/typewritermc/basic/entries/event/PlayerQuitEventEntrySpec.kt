@@ -27,8 +27,10 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.launch
 import net.kyori.adventure.text.Component
 import org.bukkit.ServerTickManager
 import org.bukkit.entity.Player
@@ -81,15 +83,25 @@ private class RecordingActionEntry : ActionEntry {
     }
 }
 
-/** Suspends in its teardown, like a camera cinematic does while it restores the player. */
-private class SuspendingInteraction(private val untilTornDown: suspend () -> Unit) : Interaction {
+/**
+ * Suspends in its teardown, like a camera cinematic does while it restores the player, and can
+ * suspend in its initialization, like a lock interaction bound does while it teleports the player.
+ */
+private class SuspendingInteraction(
+    private val untilInitialized: suspend () -> Unit = {},
+    private val untilTornDown: suspend () -> Unit,
+) : Interaction {
     val initialized = CountDownLatch(1)
     val tearingDown = CountDownLatch(1)
+
+    @Volatile
+    var tornDownBeforeInitialized = false
 
     override val priority: Int = 0
     override val context: InteractionContext = context()
 
     override suspend fun initialize(): Result<Unit> {
+        untilInitialized()
         initialized.countDown()
         return ok(Unit)
     }
@@ -97,6 +109,7 @@ private class SuspendingInteraction(private val untilTornDown: suspend () -> Uni
     override suspend fun tick(deltaTime: Duration) {}
 
     override suspend fun teardown() {
+        if (initialized.count > 0) tornDownBeforeInitialized = true
         tearingDown.countDown()
         untilTornDown()
     }
@@ -211,6 +224,31 @@ class PlayerQuitEventEntrySpec : FunSpec({
         action.executedOn shouldBe serverThread
     }
 
+    test("a quit handler that fails reports it to the listener") {
+        val query = mockk<Query<PlayerQuitEventEntry>>()
+        every { query.find() } throws IllegalStateException("lookup failed")
+        val event = PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.KICKED)
+
+        val thrown = onServerThread { runCatching { onQuit(event, query) }.exceptionOrNull() }
+
+        thrown?.message shouldBe "lookup failed"
+    }
+
+    test("quitting with more server thread work queued than the timeout allows does not freeze the server") {
+        val interaction = SuspendingInteraction { Dispatchers.Sync.switchContext {} }
+        start(interaction)
+        val backlog = List(60) { CoroutineScope(Dispatchers.Sync).launch { Thread.sleep(100) } }
+
+        val handled = quit {
+            InteractionEndTrigger.triggerFor(player, context())
+            interaction.tearingDown.awaitSetup()
+        }
+        backlog.forEach { it.cancel() }
+        tickUntil { backlog.all { it.isCompleted } }
+
+        handled shouldBe true
+    }
+
     test("quitting while an ending interaction waits for the server thread does not freeze the server") {
         val interaction = SuspendingInteraction { Dispatchers.Sync.switchContext {} }
         start(interaction)
@@ -241,6 +279,19 @@ class PlayerQuitEventEntrySpec : FunSpec({
         tickUntil { late.tearingDown.count == 0L }
         action.executedOn shouldBe serverThread
         late.initialized.count shouldBe 0L
+    }
+
+    test("an interaction a late quit trigger is still starting is torn down once it has started") {
+        val teleport = CompletableFuture<Boolean>()
+        val late = SuspendingInteraction(untilInitialized = { teleport.await() }) {}
+        action.alsoTriggers = StartTrigger(late)
+
+        quit() shouldBe true
+        Thread.sleep(500)
+        teleport.complete(true)
+
+        tickUntil { late.tearingDown.count == 0L }
+        late.tornDownBeforeInitialized shouldBe false
     }
 
     test("quit triggers that end an interaction waiting for a teleport do not freeze the server") {

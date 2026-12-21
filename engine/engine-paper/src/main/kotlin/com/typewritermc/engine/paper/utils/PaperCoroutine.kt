@@ -3,18 +3,25 @@ package com.typewritermc.engine.paper.utils
 import com.github.shynixn.mccoroutine.bukkit.asyncDispatcher
 import com.github.shynixn.mccoroutine.bukkit.minecraftDispatcher
 import com.typewritermc.core.utils.TypewriterDispatcher
+import com.typewritermc.engine.paper.logger
 import com.typewritermc.engine.paper.plugin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.logging.Level
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Queues the blocks dispatched to the server thread, so that [blockServerThread] can run them while
@@ -33,9 +40,9 @@ private object ServerThreadQueue : CoroutineDispatcher() {
         scheduler.dispatch(context) { pending.poll()?.run() }
     }
 
-    suspend fun runPending(): Nothing {
+    suspend fun runPending(until: TimeMark): Nothing {
         while (true) {
-            while (true) (pending.poll() ?: break).run()
+            while (until.hasNotPassedNow()) (pending.poll() ?: break).run()
             added.receive()
         }
     }
@@ -55,13 +62,22 @@ val Dispatchers.TickedAsync: CoroutineDispatcher get() = PaperTickedAsyncDispatc
  * that needs the server thread. With [runBlocking] that is a deadlock. Tasks that Paper queues for
  * the server thread do not run, so a [org.bukkit.entity.Entity.teleportAsync] cannot complete.
  *
- * @param timeout the longest time to block. After that, [block] continues on [Dispatchers.Sync].
+ * @param timeout the longest time to block. After that, [block] continues on [Dispatchers.Sync], and
+ * a failure is logged because no caller is left to receive it.
  * @return true if [block] completed within the timeout.
+ * @throws Throwable what [block] threw, if it failed within the timeout.
  */
 fun blockServerThread(timeout: Duration, block: suspend () -> Unit): Boolean = runBlocking {
-    val job = CoroutineScope(Dispatchers.Sync).launch(start = CoroutineStart.UNDISPATCHED) { block() }
-    val runner = launch { ServerThreadQueue.runPending() }
-    val finished = withTimeoutOrNull(timeout) { job.join() } != null
+    val deadline = TimeSource.Monotonic.markNow() + timeout
+    val work = CoroutineScope(Dispatchers.Sync).async(start = CoroutineStart.UNDISPATCHED) { block() }
+    val runner = launch { ServerThreadQueue.runPending(deadline) }
+    val finished = withTimeoutOrNull(timeout) { work.await() } != null
     runner.cancel()
+    if (!finished) work.logFailure()
     finished
+}
+
+private fun Deferred<Unit>.logFailure() = invokeOnCompletion { cause ->
+    if (cause == null || cause is CancellationException) return@invokeOnCompletion
+    logger.log(Level.SEVERE, "A block that ran past the server thread timeout failed", cause)
 }
