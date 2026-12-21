@@ -5,6 +5,7 @@ import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.values.ValueReads
+import com.typewritermc.realm.authoring.OwnerOf
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions

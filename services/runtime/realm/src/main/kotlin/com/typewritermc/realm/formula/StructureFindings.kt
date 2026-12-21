@@ -10,6 +10,7 @@ import com.typewritermc.formula.values.RecordValues
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.OnCycle
+import com.typewritermc.realm.authoring.OwnersOf
 import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
@@ -34,23 +35,6 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
-
-/**
- * Every resource that owns [resource], whichever side holds each ownership link, in id order. More than one is a
- * structure finding; [OwnerOf] reads such a resource as having no owner.
- */
-internal data class OwnersOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<List<ResourceId>> {
-    context(reads: RealmReads)
-    override fun compute(): List<ResourceId> =
-        ownershipRelations
-            .flatMap { linksAtEnd(resource, it.id, TraversalDirection.REVERSE) }
-            .map { it.first }
-            .distinct()
-            .sortedBy { it.value }
-}
 
 /**
  * The structure findings of one resource: more than one owner or none, more links at one of its ends than the end

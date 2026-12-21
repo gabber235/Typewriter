@@ -50,7 +50,7 @@ abstract class CatalogEvaluationEnvironment(
 
     override fun ensureCurrent() = Unit
 
-    final override fun resolve(value: Any?): Any? = if (value is Deferred) evaluateDeferred(value) else value
+    override fun resolve(value: Any?): Any? = if (value is Deferred) evaluateDeferred(value) else value
 
     final override fun force(value: Any?): Any? =
         when (val resolved = resolve(value)) {

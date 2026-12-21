@@ -6,6 +6,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
+import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.execution.variablePlace
@@ -37,6 +38,16 @@ class SourceEvaluationEnvironment private constructor(
         reads: QueryReads<ValueSource>,
         context: Map<String, Any?> = emptyMap(),
     ) : this(reads, valuesOf(reads), context)
+
+    override fun resolve(value: Any?): Any? =
+        if (value is DeferredQuery) {
+            when (val outcome = reads.read(value.query)) {
+                is Evaluation.Failed -> throw FailedEvaluation(outcome.reason, origin = outcome)
+                else -> outcome.orThrowDependency(value.at)
+            }
+        } else {
+            super.resolve(value)
+        }
 
     override fun evaluateDeferred(value: Deferred): Any? = with(reads) { value.value(context) }
 

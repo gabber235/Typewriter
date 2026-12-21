@@ -1,5 +1,17 @@
 package com.typewritermc.formula.testing
 
+import com.typewritermc.authoring.CompilationUnitDefinition
+import com.typewritermc.authoring.RealmSectionDefinition
+import com.typewritermc.configurations.ConfigurationDefinition
+import com.typewritermc.configurations.ConfigurationScopeDefinition
+import com.typewritermc.configurations.ConfigurationScopeManagedDefinition
+import com.typewritermc.configurations.ConfigurationScopeRealmDefinition
+import com.typewritermc.configurations.ConfigurationScopeTargetedDefinition
+import com.typewritermc.configurations.ConfigurationSetDefinition
+import com.typewritermc.configurations.ConfigurationSets
+import com.typewritermc.configurations.ConfigurationTargets
+import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.ManagedConfigurationTargets
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaDefinition
@@ -118,6 +130,19 @@ private val codeCatalog: DefaultCheckedCatalog =
         CatalogGeneration(value = "formula evaluation test"),
         formulaCoreDefinitions +
             listOf(
+                ConfigurationSetDefinition.definition,
+                ConfigurationDefinition.definition,
+                ConfigurationsDefinition.definition,
+                ConfigurationScopeDefinition.definition,
+                ConfigurationScopeManagedDefinition.definition,
+                ConfigurationScopeTargetedDefinition.definition,
+                ConfigurationScopeRealmDefinition.definition,
+                ConfigurationSets.Section.Definition.definition,
+                ConfigurationSets.Member.Definition.definition,
+                ConfigurationTargets.Source.Definition.definition,
+                ManagedConfigurationTargets.Source.Definition.definition,
+                CompilationUnitDefinition.definition,
+                RealmSectionDefinition.definition,
                 GoldDefinition.definition,
                 BoxDefinition.definition,
                 RewardDefinition.definition.withDefaults("chest" to DataValue.BooleanWrapper(false)),
@@ -144,6 +169,8 @@ private val codeCatalog: DefaultCheckedCatalog =
                 SignalQuietDefinition.definition,
                 SignalTunedDefinition.definition,
                 ChainedDefinition.definition,
+                ScoringDefinition.definition,
+                RewardStyleDefinition.definition,
             ) + SeasonDefinition.cases,
     )
 
@@ -207,6 +234,7 @@ val evaluationBindings: NativeBindingRegistry =
             SignalQuietNativeBindingFactory,
             SignalTunedNativeBindingFactory,
             ChainedNativeBindingFactory,
+            RewardStyleNativeBindingFactory,
         ),
     ).over(evaluationCatalog)
 

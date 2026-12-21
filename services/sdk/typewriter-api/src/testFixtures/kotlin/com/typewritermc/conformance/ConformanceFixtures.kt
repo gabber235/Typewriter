@@ -120,6 +120,8 @@ internal class FixtureDraftReads(
         return read(path as BoundPath<T>)
     }
 
+    override fun owner(resource: skirout.kernel.v1.resource_id.ResourceId): skirout.kernel.v1.resource_id.ResourceId? = null
+
     override fun presence(path: BoundPath<*>): Availability<Boolean> =
         when (values[path.location]) {
             null, DataValue.UNFILLED -> Availability.Unavailable(listOf(path.location))

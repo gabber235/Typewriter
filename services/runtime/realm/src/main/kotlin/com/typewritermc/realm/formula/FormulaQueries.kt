@@ -297,19 +297,6 @@ internal data class HoldsContent(
 }
 
 /**
- * The resource that owns [resource], or null when it has none or more than one: a resource with two owners reads as
- * unowned everywhere, and its `multiple_immediate_owners` finding says why. An equal answer stops here, so an owner
- * gained or lost elsewhere in [OwnersOf] reruns no scope that already read null.
- */
-internal data class OwnerOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<ResourceId?> {
-    context(reads: RealmReads)
-    override fun compute(): ResourceId? = reads.read(OwnersOf(resource)).singleOrNull()
-}
-
-/**
  * What [name] means at a formula: the resources at the nearest level that has it, that level's own names and the names
  * of every level it includes together. The firewall between a scope and a formula: a changed scope reruns this, and
  * only a changed answer reruns the formula. It reads one row of each index per level it visits, so a name changed

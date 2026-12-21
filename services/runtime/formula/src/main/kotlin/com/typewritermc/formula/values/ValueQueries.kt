@@ -1,7 +1,9 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedFormula
@@ -15,8 +17,13 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.field
+import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -39,15 +46,22 @@ data class OwnerChain(
     }
 }
 
+/** An empty assignment uses the same schema walk as an ordinary record, including checked formula defaults. */
+private fun ValueReads.input(
+    resource: ResourceId,
+    defaultsOf: NamedTypeUse?,
+): AuthoringRecord? = if (defaultsOf == null) record(resource) else AuthoringRecord.of(TypeSelection.of(defaultsOf))
+
 /** The formulas [resource] stores, read from its whole record along its current schema. */
 data class FormulasOf(
     override val resource: ResourceId,
+    val defaultsOf: NamedTypeUse? = null,
 ) : ResourceKey(),
     Query<ValueSource, List<FormulaSite>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): List<FormulaSite> {
         val values = valuesOf(reads)
-        val record = values.record(resource) ?: return emptyList()
+        val record = values.input(resource, defaultsOf) ?: return emptyList()
         return record.formulaSites(resource, values.catalog)
     }
 }
@@ -55,12 +69,13 @@ data class FormulasOf(
 /** The checked formula at [at], or null when no formula is stored there or it is not checked. */
 data class CheckFormula(
     val at: ValueLocation,
+    val defaultsOf: NamedTypeUse? = null,
 ) : Query<ValueSource, CheckedFormula?> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): CheckedFormula? {
-        val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.at == at } ?: return null
+        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.at == at } ?: return null
         if (site.computedAtFunction) return null
-        return with(SourceFormulaEnvironment(at, reads)) {
+        return with(SourceFormulaEnvironment(at.takeIf { defaultsOf == null }, reads)) {
             if (site.changes) {
                 val values = valuesOf(reads)
                 val writable =
@@ -86,6 +101,7 @@ data class CheckFormula(
 data class Evaluate(
     val at: ValueLocation,
     val context: Map<String, Any?> = emptyMap(),
+    val defaultsOf: NamedTypeUse? = null,
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> =
@@ -97,9 +113,9 @@ data class Evaluate(
 
     context(reads: QueryReads<ValueSource>)
     private fun evaluate(): Evaluation<Any?> {
-        val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
+        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
         if (site.computedAtFunction || site.changes) return Evaluation.NotEvaluated
-        val checked = reads.read(CheckFormula(site.at)) ?: return Evaluation.NotEvaluated
+        val checked = reads.read(CheckFormula(site.at, defaultsOf)) ?: return Evaluation.NotEvaluated
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
         if (checked.reads.stored && !valuesOf(reads).hasStoredValues) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
@@ -118,7 +134,7 @@ data class Evaluate(
     private fun stored(): Any? {
         val values = valuesOf(reads)
         val catalog = values.catalog
-        val record = values.record(at.resource) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
+        val record = values.input(at.resource, defaultsOf) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
         val (type, value) = record.storedAt(at.resource, at.path, catalog) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
         if (value == DataValue.UNFILLED) throw FailedEvaluation(FormulaFailure.Unfilled(at))
         val plain = (value as? DataValue.NamedWrapper)?.value?.takeIf { it.actualType.definition == VarValueDefinition.id }
@@ -143,4 +159,55 @@ data class Evaluate(
                     .sortedBy { it.value },
             ),
         )
+}
+
+/** Capture a graph key, never the active read transaction, in a closure. */
+internal data class DeferredQuery(
+    val at: ValueLocation,
+    val query: Query<ValueSource, Evaluation<Any?>>,
+)
+
+data class EvaluateConfiguration(
+    val cursor: ConfigurationCursor,
+    val context: Map<String, Any?> = emptyMap(),
+) : Query<ValueSource, Evaluation<Any?>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Evaluation<Any?> {
+        val contribution = reads.read(cursor)
+        if (contribution != null) return supplied(contribution)
+        val style = cursor.sources.style.named ?: return Evaluation.NotEvaluated
+        val result = reads.read(Evaluate(at, context, defaultsOf = style))
+        return if (result is Evaluation.Failed) result.copy(defaultsOf = style) else result
+    }
+
+    context(reads: QueryReads<ValueSource>)
+    private fun supplied(source: ConfigurationContribution): Evaluation<Any?> {
+        val site = reads.read(FormulasOf(source.at.resource)).firstOrNull { it.holder == source.at }
+        val suppliedContext =
+            if (site?.inherits == true) {
+                val tail = DeferredQuery(source.at, EvaluateConfiguration(source.inherited, context))
+                context + ("inherited" to tail)
+            } else {
+                context
+            }
+        val result = evaluated(source.at, suppliedContext)
+        if (result !is Evaluation.Value || source.projection.segments.isEmpty()) return result
+        val environment = SourceEvaluationEnvironment(reads, context)
+        return try {
+            var value = result.value
+            for (segment in source.projection.segments) {
+                val key = (segment as? PathSegment.FieldWrapper)?.value?.name ?: return Evaluation.NotEvaluated
+                val record = value as? RecordValue ?: return Evaluation.NotEvaluated
+                if (key !in record.fields) return Evaluation.NotEvaluated
+                value = environment.resolve(record.fields[key])
+            }
+            Evaluation.Value(value)
+        } catch (failure: FailedEvaluation) {
+            failure.origin ?: Evaluation.Failed(source.at, failure.reason)
+        }
+    }
+
+    private val at get() = ValueLocation(resource = cursor.sources.section, path = cursor.field)
+
+    override fun onCycle(members: Set<GraphKey<*>>): Evaluation<Any?> = Evaluate(at).onCycle(members)
 }

@@ -235,6 +235,8 @@ class CapturedAuthoringReads internal constructor(
         }
     }
 
+    override fun owner(resource: ResourceId): ResourceId? = recorder.answer(this, OwnerOf(resource))
+
     override fun presence(path: BoundPath<*>): Availability<Boolean> {
         observeResource(path.location.resource)
         observe(InputIdentity.Catalog(catalog))

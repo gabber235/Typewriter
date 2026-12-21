@@ -101,6 +101,7 @@ private data class ConfigurationIndex(
 data class ConfigurationContribution(
     val at: ValueLocation,
     val inherited: ConfigurationCursor,
+    val projection: ValuePath,
 )
 
 /** Follow a single field through the ordered sources for this use. A missing result leaves the catalog default. */
@@ -117,7 +118,11 @@ data class ConfigurationCursor(
         for (index in start until chain.size) {
             val id = chain[index]
             val at = suppliedAt(id) ?: continue
-            return ConfigurationContribution(at, copy(after = id))
+            // The first field in the stored path is the set's values field.
+            val depth = at.path.segments.size - 1
+            val held = ValuePath(segments = field.segments.take(depth))
+            val projection = ValuePath(segments = field.segments.drop(depth))
+            return ConfigurationContribution(at, copy(field = held, after = id), projection)
         }
         return null
     }

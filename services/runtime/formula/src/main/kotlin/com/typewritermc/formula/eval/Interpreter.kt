@@ -86,7 +86,7 @@ private class Interpreter(
         try {
             Evaluation.Value(body())
         } catch (failed: FailedEvaluation) {
-            Evaluation.Failed(at, failed.reason)
+            failed.origin ?: Evaluation.Failed(at, failed.reason)
         }
 
     fun evaluate(

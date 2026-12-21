@@ -114,6 +114,16 @@ data class Chained(
     val chained: Var<Int, ChainContext>,
 ) : Resource
 
+@TypewriterType(id = "f000000000000000000000000000000f")
+data class Scoring(
+    val score: Var<(level: Int) -> Int, DefinitionScope>,
+)
+
+@TypewriterType(id = "f0000000000000000000000000000010")
+data class RewardStyle(
+    val reward: Var<Reward, DefinitionScope>,
+)
+
 /** Providers the interpreter tests call, each stating what a provider receives or returns. */
 @TypewriterFormulaProvider
 object EvaluationFormulas {
