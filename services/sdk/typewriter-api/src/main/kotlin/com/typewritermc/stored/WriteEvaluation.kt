@@ -14,6 +14,7 @@ data class EvaluatedWrite(
 class WriteEvaluation(
     private val load: (Place) -> Any?,
     private val now: Instant = Instant.now(),
+    private val apply: GuardedTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
 ) {
     constructor(snapshot: Map<Place, Any?>, now: Instant = Instant.now()) : this(snapshot::get, now)
 
@@ -42,7 +43,11 @@ class WriteEvaluation(
         return EvaluatedWrite(transaction.expected.toMap(), changes, transaction.refusal)
     }
 
-    private inner class Evaluation : GuardedTransaction {
+    private inner class Evaluation :
+        GuardedTransaction,
+        ChangeScope {
+        override fun applyChanges(changes: Changes) = apply.invoke(this, changes)
+
         override val now: Instant get() = this@WriteEvaluation.now
         val expected = mutableMapOf<Place, Any?>()
         val changes = mutableMapOf<Place, Any?>()

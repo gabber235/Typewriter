@@ -1,8 +1,11 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.events.RuleAnswer
+
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
@@ -10,12 +13,15 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.Query
+import kotlinx.coroutines.CompletableDeferred
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import skirout.editor.v1.stored.StoredPlace
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -40,23 +46,16 @@ class EngineGraph(
     var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims)
         private set
 
+    private val waiters = mutableMapOf<GraphKey<*>, MutableSet<CompletableDeferred<Unit>>>()
+    private val notifications = linkedSetOf<CompletableDeferred<Unit>>()
     private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
     val reader: ResourceReader =
         EntryValueReader(
             object : EntryReads {
-                override fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T {
-                    while (true) {
-                        try {
-                            // The graph's step counts go to no recorder yet; the engine reports handler times, not graph steps.
-                            return GraphWork.counted(record = {}) { work -> block(graph.inline(work), graph.pin(work)) }
-                        } catch (_: StaleRevision) {
-                            // A publication or a change of what the engine holds overtook the read: read the newest.
-                            continue
-                        }
-                    }
-                }
+                override suspend fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T =
+                    awaitRead { reads -> block(reads, reads) }
             },
         )
 
@@ -64,8 +63,7 @@ class EngineGraph(
     val revision: Long get() = graph.revision
 
     /** Makes [content] the applied publication, in one advance over the inputs it changed. */
-    @Synchronized
-    fun publish(content: EngineContent) {
+    fun publish(content: EngineContent) = mutate {
         val before = state
         val next = before.copy(content = content)
         val changed = LinkedHashSet<InputKey<EngineState, *>>()
@@ -87,14 +85,15 @@ class EngineGraph(
                 .orEmpty()
         val exportsAfter = content.values?.exports.orEmpty()
         (exportsBefore.keys + exportsAfter.keys).forEach { resource ->
-            if (exportsBefore[resource] != exportsAfter[resource]) changed += PublishedExport(resource)
+            if (exportsBefore[resource] != exportsAfter[resource] ||
+                (resource in before.content.values?.variables.orEmpty()) != (resource in content.values?.variables.orEmpty())
+            ) changed += PublishedExport(resource)
         }
         advance(next, changed)
     }
 
     /** Makes [claims] the sessions the engine claims; unchanged claims start no revision. */
-    @Synchronized
-    fun hold(claims: Map<Session, SessionClaim>) {
+    fun hold(claims: Map<Session, SessionClaim>) = mutate {
         if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects))
     }
 
@@ -102,12 +101,35 @@ class EngineGraph(
      * Sets the followed sessions of each protagonist of [rows] in one advance: its rows once its follow caught up, or
      * null once it is no longer followed, so it has no answer again.
      */
-    @Synchronized
-    fun follow(rows: Map<Protagonist, FollowedRows?>) {
-        if (rows.isEmpty()) return
+    fun follow(rows: Map<Protagonist, FollowedRows?>) = mutate {
+        if (rows.isEmpty()) return@mutate
         val followed = LinkedHashMap(state.followed)
         rows.forEach { (protagonist, sessions) -> if (sessions == null) followed.remove(protagonist) else followed[protagonist] = sessions }
         advance(state.copy(followed = followed), rows.keys.mapTo(linkedSetOf()) { FollowedSessions(it) })
+    }
+
+    /** Installs committed and predicted facts. Equal query answers keep their consumers quiet. */
+    internal fun followStored(
+        view: StoredView,
+        queries: Set<StoredPlace>,
+        accept: () -> Boolean = { true },
+    ) = mutate {
+        if (!accept()) return@mutate
+        val before = state
+        val next = before.copy(stored = view, storedQueries = queries)
+        val changed =
+            (before.storedQueries + queries).map(::StoredRows).filterTo(linkedSetOf()) { key ->
+                key.answer(before) != key.answer(next)
+            }
+        if (next != before) advance(next, changed)
+    }
+
+    /** Rechecks only source projections which observed these providers. */
+    fun providersChanged(ids: Set<String>) = mutate {
+        if (ids.isEmpty()) return@mutate
+        val versions = state.providerVersions.toMutableMap()
+        ids.forEach { versions[it] = Math.incrementExact(versions[it] ?: 0L) }
+        advance(state.copy(providerVersions = versions), ids.mapTo(linkedSetOf(), ::ProviderVersion))
     }
 
     private fun advance(
@@ -115,7 +137,61 @@ class EngineGraph(
         changed: Set<InputKey<EngineState, *>>,
     ) {
         state = next
-        GraphWork.counted(record = {}) { work -> graph.advance(next, changed, work) }
+        GraphWork.counted(record = { work ->
+            work.invalidated().forEach { key -> waiters.remove(key)?.let(notifications::addAll) }
+        }, listKeys = true) { work -> graph.advance(next, changed, work) }
+    }
+
+    /** Resumes readers after a mutation has released the graph's monitor. */
+    private inline fun mutate(block: () -> Unit) {
+        val nested = Thread.holdsLock(this)
+        try {
+            synchronized(this) { block() }
+        } finally {
+            if (!nested) {
+                val ready = synchronized(this) { notifications.toList().also { notifications.clear() } }
+                ready.forEach { it.complete(Unit) }
+            }
+        }
+    }
+
+    /** Keeps a missing input demanded while the caller suspends in place. */
+    suspend fun <T> await(key: GraphKey<T>): T = awaitRead { it.read(key) }
+
+    private suspend fun <T> awaitRead(body: (QueryReads<EngineState>) -> T): T {
+        val query = PendingRead(body)
+        val demand = graph.observe(query)
+        try {
+            while (true) {
+                val answer: Pair<RuleAnswer<T>, Long> = try {
+                    GraphWork.counted(record = {}) { work ->
+                        val reads = graph.pin(work)
+                        reads.read(query) to reads.revision
+                    }
+                } catch (_: StaleRevision) {
+                    continue
+                }
+                when (val value = answer.first) {
+                    is RuleAnswer.Ready -> return value.value
+                    RuleAnswer.Pending -> Unit
+                }
+                val changed = CompletableDeferred<Unit>()
+                synchronized(this) {
+                    if (answer.second != graph.revision) changed.complete(Unit)
+                    else waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+                }
+                try {
+                    changed.await()
+                } finally {
+                    synchronized(this) {
+                        waiters[query]?.let { pending -> if (pending.remove(changed) && pending.isEmpty()) waiters.remove(query) }
+                    }
+                    changed.cancel()
+                }
+            }
+        } finally {
+            demand.close()
+        }
     }
 
     /** Reads [key] at the newest revision, stored, as the engine's own queries are. */
@@ -134,6 +210,15 @@ class EngineGraph(
     fun observe(key: GraphKey<*>): AutoCloseable = graph.observe(key)
 
     /** Ends the grace of every key undemanded for longer than the grace. */
-    @Synchronized
-    fun expire() = GraphWork.counted(record = {}) { work -> graph.advance(state, emptySet(), work) }
+    fun expire() = mutate { advance(state, emptySet()) }
+}
+
+/** A pure leaf evaluation. Missing data stays inside the reader, outside extension exception handlers. */
+private class PendingRead<T>(val body: (QueryReads<EngineState>) -> T) : Query<EngineState, RuleAnswer<T>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): RuleAnswer<T> = try {
+        RuleAnswer.Ready(body(reads))
+    } catch (_: NotLoaded) {
+        RuleAnswer.Pending
+    }
 }

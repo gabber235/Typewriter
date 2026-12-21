@@ -55,6 +55,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 
 @TypewriterType(id = "a0000000000000000000000000000939")
 data class Smashed(
@@ -123,8 +124,8 @@ interface Shouts {
 suspend fun <E : CancelableEvent> E.rule(guard: Candidate<GuardEntry<E>>): Verdict = if (guard.cancel()) deny() else pass()
 
 @Rule
+context(shouts: Shouts)
 suspend fun Triggered<VaultEntry>.greet(
-    shouts: Shouts,
     protagonist: Protagonist,
     origin: Origin?,
     outcome: Outcome<TriggeredEvent<VaultEntry>>,
@@ -272,7 +273,7 @@ fun main(args: Array<String>) {
             greet.params ==
                 listOf(
                     Param.Triggered(VaultEntry::class),
-                    Param.Trait(Shouts::class),
+                    Param.Value("shouts", typeOf<Shouts>()),
                     Param.Identity(Protagonist::class),
                     Param.Origin(optional = true),
                     Param.Outcome,

@@ -1,10 +1,12 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.engine.session.PresenceFollow
+import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -13,7 +15,13 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
-import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleBindings
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.ruleType
+import com.typewritermc.events.HasChat
+import kotlin.reflect.typeOf
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
@@ -44,7 +52,7 @@ class EventParts(
     val handlers: List<HandlerPlan<*>>,
     val shapes: List<EventShape<*>>,
     val sources: List<Source<*, *>>,
-    val live: List<LiveResolver<*>>,
+    val providers: List<RuleProvider>,
 )
 
 /**
@@ -83,10 +91,12 @@ class EventRuntime(
     scope: CoroutineScope,
     grace: DemandGrace,
     ticks: TickEnds? = null,
+    private val stored: EngineStoredData? = null,
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
+    private val bindings = EventBindings(parts.providers)
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = LinkedHashMap<Source<*, *>, Served>()
@@ -95,15 +105,22 @@ class EventRuntime(
      * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no
      * claims: the first hold brings them, so each session arrives once.
      */
-    val graph = EngineGraph(holding.engine, emptyMap(), grace.grace, DemandListener(::demandChanged), grace.time)
+    val graph =
+        EngineGraph(
+            holding.engine,
+            emptyMap(),
+            grace.grace,
+            DemandListener(::demandChanged),
+            grace.time,
+        ).also { stored?.attach(it) }
     private val content: EngineContent get() = graph.state.content
     private val presence = PresenceFollow()
-    private val sessions = SessionEvents(graph, parts.handlers, fire = ::startHere)
+    private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, fire = ::startHere)
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
         parts.sources.map { source ->
-            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event]?.subjectType)
+            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
         }
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
 
@@ -121,7 +138,8 @@ class EventRuntime(
         }
 
     init {
-        // The sessions claimed before the runtime started arrive with it, as a reloaded engine takes its sessions over.
+        // Link every deployed occurrence signature before any source can invoke an extension.
+        parts.handlers.forEach { plan -> parts.shapes.filter { plan.event.java.isAssignableFrom(it.event.java) }.forEach { bindings.layout(plan, it) } }
         change(::holdClaims)
     }
 
@@ -132,6 +150,12 @@ class EventRuntime(
         if (claims == before) return
         graph.hold(claims)
         sessions.claimed(before, claims)
+    }
+
+    private val providerChanges = parts.providers.map { provider ->
+        scope.launch {
+            provider.changes.collect { change { graph.providersChanged(setOf(provider.id)) } }
+        }
     }
 
     private val expiring: Job =
@@ -148,7 +172,11 @@ class EventRuntime(
      * Makes [published] the content every following occurrence sees, in one advance of the engine graph, and finds each
      * source's keys again.
      */
-    fun publish(published: EngineContent) = change { graph.publish(published) }
+    fun publish(published: EngineContent) =
+        change {
+            graph.publish(published)
+            stored?.publish(published.values)
+        }
 
     @Synchronized
     private fun change(advance: () -> Unit) {
@@ -173,6 +201,7 @@ class EventRuntime(
         opened: Set<InputKey<*, *>>,
         closed: Set<InputKey<*, *>>,
     ) {
+        stored?.demandChanged(opened.filterIsInstance<StoredRows>().toSet(), closed.filterIsInstance<StoredRows>().toSet())
         // The rows of a follow that closes go once the reader half reports it closed, in order with what it reported.
         presence.open(opened.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
         presence.close(closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
@@ -193,6 +222,7 @@ class EventRuntime(
         reading.cancel()
         sessions.close()
         expiring.cancel()
+        providerChanges.forEach(Job::cancel)
         observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
         served.clear()
@@ -297,7 +327,10 @@ class EventRuntime(
                 runs(plan, Handling(event, origin, null, context, published)).map { run ->
                     val verdict =
                         try {
-                            occurrence.decide(plan.onTimeout) { plan.run(event, run.values) }
+                            occurrence.decide(plan.onTimeout) {
+                                val values = run.resolve() ?: return@decide pass()
+                                plan.run(event, values)
+                            }
                         } catch (
                             @Suppress("TooGenericExceptionCaught") failure: Exception,
                         ) {
@@ -337,7 +370,8 @@ class EventRuntime(
                 plan as AfterHandler<Event>
                 runs(plan, Handling(event, origin, decision.outcome, context, published)).forEach { run ->
                     try {
-                        plan.run(event, run.values)
+                        val values = run.resolve() ?: return@forEach
+                        plan.run(event, values)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (
@@ -358,19 +392,27 @@ class EventRuntime(
         val published: EngineContent,
         private val here: Identity?,
     ) : Emitter {
+        suspend fun chat(subject: Identity): HasChat? {
+            val plan = RuleBindings(parts.providers).link(
+                listOf(RuleInput("chat", typeOf<HasChat?>())),
+                listOf(RuleSlot("subject", subject::class.ruleType())),
+            )
+            return plan.resolve(mapOf("subject" to subject))?.single() as? HasChat
+        }
+
         override fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = here)
 
         /**
          * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
          * listed several times starts that many times.
          */
-        fun fire(
+        suspend fun fire(
             targets: List<ResourceId>,
             context: Context,
             subject: Identity,
         ) {
             val repeats = HashMap<ResourceId, Int>()
-            targets.mapNotNull(published::entry).filter { graph.read(AppliesTo(it.id, subject)) }.forEach { linked ->
+            targets.mapNotNull(published::entry).filter { graph.await(AppliesTo(it.id, subject)) }.forEach { linked ->
                 val repeat = repeats.getOrDefault(linked.id, 0)
                 repeats[linked.id] = repeat + 1
                 start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
@@ -381,7 +423,15 @@ class EventRuntime(
     private class Run(
         val values: List<Any?>,
         val priority: Int,
-    )
+        val context: EventBindings.BindingContext,
+        val valid: suspend () -> Boolean,
+    ) {
+        suspend fun resolve(): List<Any?>? {
+            val supplied = context.resolve() ?: return null
+            if (!valid()) return null
+            return values.toMutableList().also { resolved -> context.layout.indices.zip(supplied).forEach { (index, value) -> resolved[index] = value } }
+        }
+    }
 
     /** One occurrence the handlers run for: the [event], what raised it, its outcome once decided, and the chain's state. */
     private class Handling(
@@ -400,25 +450,10 @@ class EventRuntime(
         plan: HandlerPlan<*>,
         handling: Handling,
     ): List<Run> {
-        val subjects = subjectOf(handling.event)?.let(::listOf) ?: queried(plan, handling.event) ?: listOf(null)
-        return subjects.flatMap { runs(plan, handling, it) }
-    }
-
-    /**
-     * The identities a handler on an event without a subject runs for: the subjects this engine holds (the held set the
-     * sources read) of its first required identity parameter that no event field fills; null when it asks for none, so
-     * it runs once. A live trait it also asks for narrows each run to a subject live on this host.
-     */
-    private fun queried(
-        plan: HandlerPlan<*>,
-        event: Event,
-    ): List<Identity>? {
-        val fields = identitiesOf(event)
-        val param =
-            plan.params.filterIsInstance<Param.Identity>().firstOrNull { param ->
-                !param.optional && param.role == null && fields.values.none { param.type.isInstance(it) }
-            } ?: return null
-        return graph.read(HeldSubjects).filter { param.type.isInstance(it) }
+        val shape = shapes[handling.event::class]
+        return bindings.layout(plan, shape)
+            .contexts(subjectOf(handling.event), graph.read(HeldSubjects), graph.state.engine, handling.event, identitiesOf(handling.event))
+            .flatMap { context -> runs(plan, handling, context) }
     }
 
     /**
@@ -434,7 +469,7 @@ class EventRuntime(
         val subscription = if (param.ofSubscription) (handling.event as? SubscribedEvent<*>)?.subscription else null
         return handling.published
             .entries(param.entry, about)
-            .filter { param.matches(it, subscription) && graph.read(AppliesTo(it.id, subject)) }
+            .filter { param.matches(it, subscription) }
             .map { Candidate(it.id, it.entry, it.priority, subject, handling.context, graph.reader) }
     }
 
@@ -442,11 +477,13 @@ class EventRuntime(
     private fun runs(
         plan: HandlerPlan<*>,
         handling: Handling,
-        subject: Identity?,
+        context: EventBindings.BindingContext,
     ): List<Run> {
+        val subject = context.subject
         val options =
             plan.params.map { param ->
                 when (param) {
+                    is Param.Identity, is Param.Value -> listOf(null)
                     is Param.Candidate -> {
                         val found = candidates(param, handling, subject)
                         if (found.isEmpty() && param.optional) listOf(null) else found
@@ -460,7 +497,20 @@ class EventRuntime(
             }
         val combinations = options.fold(listOf(emptyList<Any?>())) { acc, values -> acc.flatMap { prefix -> values.map { prefix + it } } }
         return combinations.map { values ->
-            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY)
+            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY, context) {
+                plan.params.zip(values).all { (param, value) ->
+                    when {
+                        param is Param.Candidate && value is Candidate<*> -> {
+                            val current = content.entry(value.resource)
+                            current != null && param.entry.isInstance(current.entry) &&
+                                param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription) &&
+                                graph.await(AppliesTo(current.id, subject))
+                        }
+                        param is Param.Triggered && value is Triggered<*> -> graph.await(AppliesTo(value.resource, subject))
+                        else -> true
+                    }
+                }
+            }
         }
     }
 
@@ -470,18 +520,7 @@ class EventRuntime(
         subject: Identity?,
     ): Any? =
         when (param) {
-            is Param.Identity -> {
-                val fields = identitiesOf(handling.event)
-                if (param.role != null) {
-                    fields[param.role]?.takeIf(param.type::isInstance)
-                } else {
-                    subject?.takeIf(param.type::isInstance) ?: fields.values.singleOrNull(param.type::isInstance)
-                }
-            }
-
-            is Param.Trait -> {
-                subject?.let { liveOf(it) }?.takeIf { param.type.isInstance(it) }
-            }
+            is Param.Identity, is Param.Value -> error("Value inputs resolve through the binding plan")
 
             is Param.Triggered -> {
                 // The entry as the publication applied now holds it: a start whose entry it no longer holds runs no
@@ -528,20 +567,6 @@ class EventRuntime(
     @Suppress("UNCHECKED_CAST")
     private fun identitiesOf(event: Event): Map<String, Identity> =
         (shapes[event::class] as EventShape<Event>?)?.identities(event).orEmpty()
-
-    /** The live object of [identity] on this host; a resolver that fails counts as none, so the occurrence goes on. */
-    @Suppress("UNCHECKED_CAST")
-    private fun liveOf(identity: Identity): Any? {
-        val resolver = parts.live.firstOrNull { it.identity.isInstance(identity) } ?: return null
-        return try {
-            (resolver as LiveResolver<Identity>).live(identity)
-        } catch (
-            @Suppress("TooGenericExceptionCaught") failure: Exception,
-        ) {
-            log.log(Level.WARNING, "Resolving what is live of $identity failed.", failure)
-            null
-        }
-    }
 
     private fun nameOf(event: Event): String =
         when (event) {

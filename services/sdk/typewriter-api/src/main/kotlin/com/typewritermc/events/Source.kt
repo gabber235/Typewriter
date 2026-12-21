@@ -69,20 +69,6 @@ interface SubscribedEvent<S : Any> : Event {
     val subscription: S
 }
 
-/**
- * Gives handlers the live engine object of an identity, such as a Paper player for a protagonist. The runtime checks
- * the object against the trait a handler asks for; null or the wrong type means the handler does not apply.
- *
- * A resolver never decides who a handler runs for: the runtime runs for the subjects this engine holds, and a resolver
- * only narrows a run that asks for a live trait to a subject with a live object on this host. A player online here whose
- * session another engine holds gets no run, though [live] finds them.
- */
-interface LiveResolver<I : Identity> : EnginePart {
-    val identity: KClass<I>
-
-    fun live(identity: I): Any?
-}
-
 /** A live object that can show a chat line to its protagonist. */
 interface HasChat {
     fun send(message: String)
@@ -95,6 +81,7 @@ interface HasChat {
  */
 interface EventShape<E : Event> : EnginePart {
     val event: KClass<E>
+    val identityTypes: Map<String, KClass<out Identity>>
 
     /**
      * The kind of identity the event is about, the type of its only identity field, or null for an event without a

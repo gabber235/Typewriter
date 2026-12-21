@@ -83,7 +83,7 @@ class EngineDeployment(
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
-                    registrars = deployment.providers.registrars.map { it.registrar } + engine.registrars,
+                    registrars = listOf(engine.stored) + deployment.providers.registrars.map { it.registrar } + engine.registrars,
                     parentScope = deploymentScope,
                     // Only a primary engine runs the compiled content of its own implementation.
                     requiredImplementation =
@@ -139,4 +139,4 @@ private val EXECUTION_PROVIDER_KINDS =
 
 /** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
 private fun AdmittedPublication.values(formulas: EngineFormulas): PublishedValues =
-    PublishedValues(graph.records, graph.exports, catalog, bindings, formulas, contentTypes)
+    PublishedValues(graph.records, graph.exports, catalog, bindings, formulas, contentTypes, graph.variables)

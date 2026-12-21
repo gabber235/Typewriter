@@ -1,5 +1,6 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
+import com.typewritermc.stored.Changes
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.events.complete
@@ -33,6 +34,8 @@ class SimpleMessageActionEntry(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
     val message: Var<String, InteractionContext> = Var.Value(""),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /** Sends the entry's message to the protagonist the chain runs for, then continues the chain. */

@@ -43,7 +43,7 @@ internal class StoredWriter(
             for (operation in operations.subList(index, minOf(index + maxChain, operations.size))) {
                 if (repository.decision(operation.submission) != null) break
                 val view = repository.view(publication, operation.owners, proposed)
-                view.apply { operation.evaluate(this) }
+                try { view.apply { operation.evaluate(this) } } catch (waiting: StoredPending) { break }
                 val evaluation = view.result()
                 evaluations += operation to evaluation
                 proposed.putAll(evaluation.changes)
@@ -84,7 +84,7 @@ internal class StoredWriter(
                 continue
             }
             val view = repository.view(repository.publication() ?: publication, owners)
-            view.evaluate()
+            try { view.evaluate() } catch (waiting: StoredPending) { delay(1); continue }
             when (val commit = repository.commit(submission, view.result())) {
                 is StoredCommit.Decided -> return commit.decision
                 StoredCommit.Retry -> yield()

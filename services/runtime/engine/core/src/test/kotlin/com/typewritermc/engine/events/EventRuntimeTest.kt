@@ -1,6 +1,6 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.engine.events.testing.BrokenLive
+import com.typewritermc.engine.events.testing.BrokenProvider
 import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.GuardEntry
@@ -35,6 +35,28 @@ import java.util.concurrent.CopyOnWriteArrayList
 val EventRuntimeTest by testSuite {
     val alex = protagonist("alex")
     val sam = protagonist("sam")
+
+    test("an event resolves declared value providers after a cold input becomes ready") {
+        val pokes = plainSource(Poke::class)
+        val answer = kotlinx.coroutines.CompletableDeferred<String>()
+        val seen = CopyOnWriteArrayList<String>()
+        val provider = object : com.typewritermc.events.RuleProvider {
+            override val id = "greeting"
+            override val inputs = listOf(com.typewritermc.events.RuleInput("player", kotlin.reflect.typeOf<Protagonist>()))
+            override val result = kotlin.reflect.typeOf<String>()
+            override suspend fun resolve(values: List<Any?>): Any = answer.await()
+        }
+        EventHarness(
+            pokes, provider,
+            after(Poke::class, Param.Value("greeting", kotlin.reflect.typeOf<String>())) { _, values -> seen += values.single() as String },
+        ).use { events ->
+            events.publish()
+            pokes.fire(Poke(alex))
+            answer.complete("ready")
+            events.tick()
+            seen shouldContainExactly listOf("ready")
+        }
+    }
 
     test("a rule can ask for two different roles of the same identity kind") {
         val duels = plainSource(Duel::class)
@@ -163,21 +185,21 @@ val EventRuntimeTest by testSuite {
         }
     }
 
-    test("a live resolver that throws leaves its handler without the trait, and the occurrence still decided") {
+    test("a failed provider skips its invocation while another verdict still decides the occurrence") {
         val pokes = plainSource(Poke::class)
         val seen = CopyOnWriteArrayList<String>()
         EventHarness(
             pokes,
-            BrokenLive(),
-            verdict(Poke::class, Param.Trait(TestChat::class)) { _, _ -> allow { seen += "trait verdict" } },
+            BrokenProvider(),
+            verdict(Poke::class, Param.Value("chat", kotlin.reflect.typeOf<TestChat>())) { _, _ -> allow { seen += "trait verdict" } },
             verdict(Poke::class) { _, _ -> deny(reason("guarded")) },
-            after(Poke::class, Param.Trait(TestChat::class, optional = true), Param.Outcome) { _, _ -> seen += "after" },
+            after(Poke::class, Param.Value("chat", kotlin.reflect.typeOf<TestChat?>()), Param.Outcome) { _, _ -> seen += "after" },
         ).use { events ->
             events.publish()
             pokes.fire(Poke(alex)) shouldBe Outcome.Denied(Poke(alex), reason("guarded"))
             events.tick()
 
-            seen shouldContainExactly listOf("after")
+            seen shouldContainExactly emptyList()
         }
     }
 

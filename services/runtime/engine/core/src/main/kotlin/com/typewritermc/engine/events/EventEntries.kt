@@ -9,12 +9,14 @@ import com.typewritermc.events.Candidate
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.deny
 import com.typewritermc.events.pass
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
@@ -28,6 +30,8 @@ data class EventEntry<E : Event>(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
     val condition: Var<Boolean, EventContext<E>> = Var.Value(true),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /**
@@ -43,6 +47,8 @@ data class CancelableEventEntry<E : CancelableEvent>(
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
     val condition: Var<Boolean, EventContext<E>> = Var.Value(true),
     val cancel: Var<Boolean, EventContext<E>> = Var.Value(false),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /** An event entry about this event starts its chain while its condition holds. */

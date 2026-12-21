@@ -93,7 +93,16 @@ internal data class StoredEvaluation(
     val refusal: Refused?,
     val absentOwners: Set<String> = emptySet(),
     val reads: Set<StoredAddress> = expected.keys,
+    val production: StoredProduction? = null,
+    val pending: Set<StoredAddress> = emptySet(),
 )
+
+internal data class StoredProduction(
+    val key: String,
+    val outputs: Set<StoredAddress>,
+)
+
+internal class StoredPending(val addresses: Set<StoredAddress>) : RuntimeException("Stored answers are pending")
 
 internal sealed interface StoredCommit {
     data class Decided(
@@ -123,20 +132,28 @@ internal class StoredView(
     fun requireSubmittedOwners(address: StoredAddress) {
         require(submittedOwners.containsAll(address.owners), "Missing owner lifetime")
     }
+
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
+    private var production: StoredProduction? = null
+    private val pending = mutableSetOf<StoredAddress>()
 
     fun get(address: StoredAddress): JsonElement? {
         reads += address
-        return readValue(address)
+        return readValue(address, ready = true)
     }
 
-    private fun readValue(address: StoredAddress): JsonElement? {
+    private fun readValue(address: StoredAddress, ready: Boolean): JsonElement? {
         observeOwners(address.owners)
         if (changes.containsKey(address)) return changes[address]
         if (!expected.containsKey(address)) {
             expected[address] =
-                if (proposed.containsKey(address)) proposed[address] else repository.get(address)
+                if (proposed.containsKey(address)) proposed[address] else try {
+                    if (ready) repository.get(address) else repository.expected(address)
+                } catch (waiting: StoredPending) {
+                    pending += waiting.addresses
+                    throw waiting
+                }
         }
         return expected[address]
     }
@@ -165,7 +182,7 @@ internal class StoredView(
         address: StoredAddress,
         value: JsonElement?,
     ) {
-        readValue(address)
+        readValue(address, ready = false)
         changes[address] = value
     }
 
@@ -174,6 +191,20 @@ internal class StoredView(
         reason: String,
     ) {
         if (!condition && refusal == null) refusal = Refused(reason)
+    }
+
+    fun produce(
+        key: String,
+        address: StoredAddress?,
+        value: JsonElement?,
+    ) {
+        check(production == null) { "A maintained invocation produces one answer" }
+        val next = if (address != null && value != null) setOf(address) else emptySet()
+        for (old in repository.outputs(key) - next) {
+            if (readValue(old, ready = false) != null) set(old, null)
+        }
+        if (address != null && value != null) set(address, value)
+        production = StoredProduction(key, next)
     }
 
     private fun observeOwners(identities: Collection<String>) {
@@ -193,6 +224,8 @@ internal class StoredView(
             refusal,
             absentOwners.toSet(),
             reads.toSet(),
+            production,
+            pending.toSet(),
         )
 }
 

@@ -9,7 +9,8 @@ import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
-import com.typewritermc.events.EnginePartDependencies
+import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.events.EngineParts
 import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
@@ -27,7 +28,6 @@ import org.koin.dsl.binds
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.onClose
-import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -55,6 +55,9 @@ internal class EngineWiring(
 
     /** How this deployment follows the Realm's selected publication; an engine part may watch its health. */
     val contentDelivery: EngineContentDelivery get() = application.koin.get()
+
+    /** Stored persistence is acquired by activation, after the previous deployment quiesced. */
+    val stored: EngineStoredData get() = application.koin.get()
 
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
@@ -96,38 +99,38 @@ private fun engineCoreModule(
             online = get(),
         )
     } onClose { it?.close() } bind Holding::class
+    single(createdAtStart = true) { EngineStoredData(context, get()) } onClose { it?.close() }
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
-    single { Chains(context.host.work, get(), getOrNull()) } onClose { it?.close() }
+    single {
+        Chains(context.host.work, CoroutineScope(scope.coroutineContext + get<EngineStoredData>()), getOrNull())
+    } onClose { it?.close() }
     single(createdAtStart = true) {
         EventRuntime(
-            EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), live = getAll()),
+            EventParts(handlers = getAll(), shapes = getAll(), sources = getAll(), providers = getAll()),
             chains = get(),
             holding = get(),
             openTelemetry = context.host.openTelemetry,
             scope = get(),
             grace = DemandGrace(10.seconds),
             ticks = getOrNull(),
+            stored = get(),
         )
     } onClose { it?.close() }
 }
 
 /**
- * One single per generated engine part, bound to every type it is asked for by, so handlers, shapes, sources and live
- * resolvers are found by their role. A part's constructor parameters come from this Koin; one it cannot provide fails
- * the start and names both types.
+ * Each generated part is bound to its roles. The shared owner resolves part dependencies and closes their instances.
+ * Host services come from this deployment's Koin.
  */
 private fun enginePartModule(parts: List<EnginePartProvider>) =
     module {
+        single(createdAtStart = true) {
+            val services = this
+            EngineParts(parts) { type -> services.getOrNull(type, null, null) }
+        } onClose { it?.close() }
         parts.forEach { part ->
             single(named(part.type.java.name), createdAtStart = true) {
-                val scope = this
-                part.create(
-                    object : EnginePartDependencies {
-                        override fun <T : Any> get(type: KClass<T>): T =
-                            scope.getOrNull(type, null, null)
-                                ?: error("${part.type.simpleName} needs ${type.simpleName}, which this engine does not provide.")
-                    },
-                )
+                get<EngineParts>().part(part)
             } binds part.binds.toTypedArray()
         }
     }

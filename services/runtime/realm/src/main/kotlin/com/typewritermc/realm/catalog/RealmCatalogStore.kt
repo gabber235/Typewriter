@@ -7,6 +7,7 @@ import com.typewritermc.discovery.GeneratedProviderDeployment
 import com.typewritermc.discovery.OwnedCheckRecipe
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.discovery.RetainedOwnedProviderRegistry
+import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.operations.OperationCatalog
@@ -42,6 +43,7 @@ interface RealmCatalogLease : AuthoringCatalogLease {
     val editorCatalog: EditorCatalog
     val capabilities: List<RealmCapabilityProvider>
     val collectionProjections: List<CollectionProjectionSpec>
+    val engineParts: List<EnginePartProvider> get() = emptyList()
 }
 
 /**
@@ -144,6 +146,7 @@ class RealmCatalogStore : AutoCloseable {
             get() =
                 incarnation.deployment.providers.capabilities
                     .map { it.provider }
+        override val engineParts: List<EnginePartProvider> get() = incarnation.deployment.providers.engineParts
         override val collectionProjections: List<CollectionProjectionSpec>
             get() =
                 incarnation.deployment.providers.collectionProjections

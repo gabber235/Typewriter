@@ -7,6 +7,7 @@ import com.typewritermc.engine.session.names
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.events.Event
+import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.ProtagonistJoined
 import com.typewritermc.events.ProtagonistLeft
@@ -36,6 +37,8 @@ import kotlin.reflect.KClass
 internal class SessionEvents(
     private val graph: EngineGraph,
     plans: List<HandlerPlan<*>>,
+    private val bindings: EventBindings,
+    private val shapes: Map<KClass<out Event>, EventShape<*>>,
     private val fire: (Event) -> Unit,
 ) : AutoCloseable {
     private val joinPlans = plans.filter { it.event.java.isAssignableFrom(ProtagonistJoined::class.java) }
@@ -117,7 +120,7 @@ internal class SessionEvents(
         plans: List<HandlerPlan<*>>,
         event: KClass<out Event>,
         protagonist: Protagonist,
-    ): Boolean = plans.isNotEmpty() && graph.read(CouldRun(plans, event, protagonist))
+    ): Boolean = plans.isNotEmpty() && graph.read(CouldRun(plans, event, protagonist, shapes[event], bindings))
 
     /** Keeps exactly the protagonists a handler could need followed demanded. */
     private fun watch() {

@@ -51,5 +51,7 @@ internal class RealmValueReads(
         name: String,
     ): List<ResourceId> = reads.read(NameAt(at, name))
 
+    override fun writable(resource: ResourceId) = reads.read(DynamicOf(resource)).stored
+
     override fun export(resource: ResourceId): ValueLocation? = reads.read(DynamicOf(resource)).exports
 }

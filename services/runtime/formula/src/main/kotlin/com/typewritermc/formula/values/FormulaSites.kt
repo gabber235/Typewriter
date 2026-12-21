@@ -36,6 +36,7 @@ data class FormulaSite(
     val holder: ValueLocation,
     val body: Boolean,
     val computedAtFunction: Boolean = false,
+    val changes: Boolean = false,
 )
 
 /**
@@ -104,6 +105,7 @@ private class FormulaSitesVisitor(
                 holder = at,
                 body = false,
                 computedAtFunction = held is TypeUse.FunctionWrapper,
+                changes = held.named?.definition == com.typewritermc.stored.ChangesDefinition.id,
             )
     }
 

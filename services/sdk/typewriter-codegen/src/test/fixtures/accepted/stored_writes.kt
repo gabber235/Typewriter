@@ -30,6 +30,8 @@ fun pay(owner: Protagonist, price: Int) {
 
 fun main(args: Array<String>) {
     val player = Protagonist(PrincipalId("minecraft", "alex"))
+    val shape = CoinsStoredShape()
+    check(shape.address(shape.keys(Coins(player, 3))) == coins(player).place)
     val credit: Write = Credit(player, 8)
     val pay: GuardedWrite = Pay(player, 5)
     val ledger = com.typewritermc.stored.WriteEvaluation(emptyMap())

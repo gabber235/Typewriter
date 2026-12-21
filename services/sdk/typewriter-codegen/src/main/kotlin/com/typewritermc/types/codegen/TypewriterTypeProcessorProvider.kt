@@ -186,7 +186,7 @@ private class TypewriterTypeProcessor(
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)
-    private val stored = StoredProcessor(output, logger, apiFeatures)
+    private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
     private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true

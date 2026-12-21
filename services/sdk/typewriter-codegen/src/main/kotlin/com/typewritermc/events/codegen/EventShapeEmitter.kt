@@ -94,6 +94,19 @@ internal class EventShapeEmitter(
                 .addSuperinterface(Api.EventShape.parameterizedBy(event))
                 .addProperty(
                     PropertySpec.builder("event", kClass.parameterizedBy(event), KModifier.OVERRIDE).initializer(eventKClass).build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder(
+                            "identityTypes",
+                            MAP.parameterizedBy(STRING, kClass.parameterizedBy(WildcardTypeName.producerOf(Api.Identity))),
+                            KModifier.OVERRIDE,
+                        ).initializer(
+                            "mapOf(%L)",
+                            identities
+                                .map {
+                                    CodeBlock.of("%S to %T::class", it.simpleName.asString(), it.type.resolve().toClassName())
+                                }.joinToCode(),
+                        ).build(),
                 ).apply {
                     // The only identity field's type: a source of the event is served per subject of this kind.
                     identities.singleOrNull()?.let { field ->

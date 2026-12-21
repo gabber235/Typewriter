@@ -2,6 +2,12 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 
 void main() {
+  test("free route values use the same single token as Kotlin", () {
+    expect("local.realm".transportValue, "vbG9jYWwucmVhbG0");
+    expect(() => "".transportValue, throwsArgumentError);
+    expect("☃".transportValue, "v4piD");
+  });
+
   test("identities never split or widen a subject", () {
     expect("writers".transportIdentity, "writers");
     for (final invalid in ["", "a.b", "*", ">", "a b", "{user}"]) {

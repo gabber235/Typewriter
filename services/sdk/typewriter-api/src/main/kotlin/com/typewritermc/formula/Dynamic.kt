@@ -94,6 +94,9 @@ interface BindBuilder : AuthoredReads {
 /** What one hook says about one resource. It reads authored content through its own receiver. */
 @TypewriterDsl
 interface DynamicBuilder : AuthoredReads {
+    /** Declares a writable export with the key type of the first resource argument. */
+    fun stored(default: FieldPath)
+
     /** What the formulas of one own field can see. It wins over every container's contents. */
     fun scope(
         field: FieldPath,

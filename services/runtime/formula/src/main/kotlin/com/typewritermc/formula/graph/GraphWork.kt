@@ -20,6 +20,7 @@ class GraphWork
     ) {
         private val byKind = ConcurrentHashMap<String, Tally>()
         private val gained: MutableList<GraphKey<*>>? = if (listKeys) ArrayList() else null
+        private val invalid: MutableSet<GraphKey<*>>? = if (listKeys) linkedSetOf() else null
 
         @Volatile
         private var closed = false
@@ -34,6 +35,12 @@ class GraphWork
         fun recomputed(): List<GraphKey<*>> {
             val keys = checkNotNull(gained) { "This work was not asked to list the keys it recomputed." }
             return synchronized(keys) { keys.toList() }
+        }
+
+        /** The results whose dependencies this work invalidated, with each result listed once. */
+        fun invalidated(): Set<GraphKey<*>> {
+            val keys = checkNotNull(invalid) { "This work was not asked to list invalidated keys." }
+            return synchronized(keys) { keys.toSet() }
         }
 
         /** [key] ran its compute; [kept] when the graph it ran on is no fork, so the graph gained its result. */
@@ -53,7 +60,10 @@ class GraphWork
 
         internal fun cleaned(key: GraphKey<*>) = tallyOf(key).cleaned.incrementAndGet()
 
-        internal fun dirtied(key: GraphKey<*>) = tallyOf(key).dirtied.incrementAndGet()
+        internal fun dirtied(key: GraphKey<*>) {
+            tallyOf(key).dirtied.incrementAndGet()
+            invalid?.let { keys -> synchronized(keys) { keys += key } }
+        }
 
         internal fun walked(key: GraphKey<*>) = tallyOf(key).walked.incrementAndGet()
 

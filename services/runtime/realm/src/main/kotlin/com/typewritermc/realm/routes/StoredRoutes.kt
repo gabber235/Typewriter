@@ -1,0 +1,142 @@
+package com.typewritermc.realm.routes
+
+import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.EngineChangedAddress
+import com.typewritermc.protocol.transport.generated.engineChanged
+import com.typewritermc.protocol.transport.generated.storedCommit
+import com.typewritermc.protocol.transport.generated.storedFollow
+import com.typewritermc.protocol.transport.generated.storedPurge
+import com.typewritermc.realm.storage.StoredQuery
+import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.StoredStream
+import com.typewritermc.realm.storage.StoredSubmission
+import com.typewritermc.realm.storage.StoredView
+import com.typewritermc.realm.storage.StoredWriter
+import com.typewritermc.realm.storage.address
+import com.typewritermc.realm.storage.ownerKey
+import com.typewritermc.services.libs.communicator.client.Communicator
+import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Refused
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import skirout.editor.v1.stored.CommitStoredResponse
+import skirout.editor.v1.stored.FollowStoredRequest
+import skirout.editor.v1.stored.FollowStoredResponse
+import skirout.editor.v1.stored.PurgeKind
+import skirout.editor.v1.stored.PurgeStoredResponse
+import skirout.editor.v1.stored.StoredDecision
+import skirout.editor.v1.type_catalog.DataValue
+import kotlin.time.Duration.Companion.seconds
+
+/** One session owns the follower streams. Lost pushes and lost replies are recovered independently. */
+internal class StoredRoutes(
+    private val repository: StoredRepository,
+    private val address: RealmRouteScope,
+    private val communicator: Communicator,
+    scope: CoroutineScope,
+    private val evaluate: suspend StoredView.(DataValue) -> Unit,
+) {
+    private val writer = StoredWriter(repository)
+    private val changes = Channel<Unit>(Channel.CONFLATED)
+    private val mutex = Mutex()
+    private val followers = mutableMapOf<String, Follower>()
+
+    private inner class Follower(
+        request: FollowStoredRequest,
+    ) {
+        val engine = request.engine
+        val origin = origin(engine, request.epoch)
+        val owners = request.owners.map { it.ownerKey() }.toSet()
+        val queries =
+            request.demand.map { place ->
+                val key = place.address()
+                StoredQuery(key.declaration, key.keys, key.path)
+            }
+
+        fun read() = repository.follow(origin, queries, owners)
+
+        val stream = StoredStream(request.epoch, read())
+    }
+
+    private val sending =
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                withTimeoutOrNull(5.seconds) { changes.receive() }
+                val current = mutex.withLock { followers.values.toList() }
+                for (follower in current) {
+                    val batch = follower.stream.advance(follower.read())
+                    communicator.publish(
+                        address.engineChanged(follower.engine),
+                        EngineChangedAddress(address, follower.engine),
+                        batch,
+                    )
+                }
+            }
+        }
+
+    suspend fun close() {
+        sending.cancel()
+        sending.join()
+        changes.close()
+    }
+
+    fun register(builder: CommunicatorRoutesBuilder) =
+        with(builder) {
+            unary(address.storedFollow) { call ->
+                val snapshot =
+                    mutex.withLock {
+                        val follower = Follower(call.request)
+                        followers[follower.engine] = follower
+                        follower.stream.snapshot()
+                    }
+                FollowStoredResponse.SnapshotWrapper(snapshot)
+            }
+            unary(address.storedCommit) { call ->
+                val input = call.request
+                val submission = StoredSubmission(origin(input.engine, input.epoch), input.sequence)
+                val owners = input.lifetimes.associate { it.owner.ownerKey() to it.token }
+                require(owners.size == input.lifetimes.size)
+                val decision =
+                    writer.submit(submission, checkNotNull(repository.publication()), owners) {
+                        evaluate(input.call)
+                    }
+                changes.trySend(Unit)
+                CommitStoredResponse.DecidedWrapper(
+                    when (decision) {
+                        Committed -> StoredDecision.COMMITTED
+                        is Refused -> StoredDecision.RefusedWrapper(decision.message)
+                    },
+                )
+            }
+            unary(address.storedPurge) { call ->
+                val input = call.request
+                val forget =
+                    when (input.kind) {
+                        PurgeKind.FORGET -> true
+                        PurgeKind.RESET -> false
+                        else -> error("Unknown purge kind")
+                    }
+                if (repository.purge(input.lifetime.owner.ownerKey(), forget, input.lifetime.token)) {
+                    changes.trySend(Unit)
+                    PurgeStoredResponse.PURGED
+                } else {
+                    PurgeStoredResponse.STALE_ERROR
+                }
+            }
+        }
+
+    private fun origin(
+        engine: String,
+        epoch: String,
+    ): String {
+        require(engine.isNotBlank() && epoch.isNotBlank())
+        return "${engine.length}:$engine$epoch"
+    }
+}

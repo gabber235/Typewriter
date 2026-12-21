@@ -72,6 +72,7 @@ internal class HandlerPlanProcessor(
     private val apiFeatures: ApiFeatures,
 ) {
     private val seen = mutableSetOf<String>()
+    private val maintained = MaintainedRuleProcessor(output, engineParts, logger)
 
     /** Each plan name with the handler it was generated for, so two handlers never share one plan. */
     private val plans = mutableMapOf<String, String>()
@@ -96,6 +97,11 @@ internal class HandlerPlanProcessor(
 
     context(resolver: Resolver)
     private fun plan(function: KSFunctionDeclaration) {
+        val receiverType = function.extensionReceiver?.resolve()
+        if (receiverType != null && maintained.accepts(receiverType)) {
+            maintained.generate(function)
+            return
+        }
         val site = site(function) ?: return
         val receiver = site.receiver
         val declared = params(function, site) ?: return
@@ -187,10 +193,8 @@ internal class HandlerPlanProcessor(
     /** The handler's identity across rounds: its name, receiver and parameter types, so overloads differ. */
     private fun KSFunctionDeclaration.signature(): String =
         "${qualifiedName?.asString()}(${extensionReceiver?.resolve()?.planPrefix()}; " +
-            "${parameters.joinToString {
-                it.type
-                    .resolve()
-                    .declaration.qualifiedName
+            "${(contextParameters.map { it.type.resolve() } + parameters.map { it.type.resolve() }).joinToString { type ->
+                type.declaration.qualifiedName
                     ?.asString()
                     .orEmpty()
             }})"
@@ -304,16 +308,19 @@ internal class HandlerPlanProcessor(
     ): List<CodeBlock>? {
         val identities = mutableMapOf<ClassName, String>()
         val accessors = accessorsOf(function, site.receiver)
+        val parameters =
+            function.contextParameters.map { Triple(it.name?.asString().orEmpty(), it.type.resolve(), it as KSAnnotated) } +
+                function.parameters.map { Triple(it.name?.asString().orEmpty(), it.type.resolve(), it as KSAnnotated) }
         val params =
-            function.parameters.map { parameter ->
-                val accessor = accessors[parameter.name?.asString()]
+            parameters.map { (name, type, parameter) ->
+                val accessor = accessors[name]
                 val planned =
                     if (accessor != null) {
                         ParamPlan.Rejected(
                             "A handler reads entry values through accessors: read `$accessor` in the body instead of a parameter.",
                         )
                     } else {
-                        classify(parameter, site, identities)
+                        classify(type, name, site, identities)
                     }
                 when (planned) {
                     is ParamPlan.Planned -> {
@@ -396,10 +403,25 @@ internal class HandlerPlanProcessor(
         val offset = if (triggered) 1 else 0
         val arguments =
             function.parameters
-                .mapIndexed { index, parameter -> CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded()) }
-                .joinToCode(", ")
+                .mapIndexed {
+                    index,
+                    parameter,
+                    ->
+                    CodeBlock.of("values[%L] as %T", index + offset + function.contextParameters.size, parameter.type.resolve().bounded())
+                }.joinToCode(", ")
         val target = if (triggered) CodeBlock.of("(values[0] as %T)", receiver.bounded().copy(nullable = false)) else CodeBlock.of("event")
-        val call = CodeBlock.of("%L.%M(%L)", target, MemberName(function.packageName.asString(), function.simpleName.asString()), arguments)
+        val directCall =
+            CodeBlock.of(
+                "%L.%M(%L)",
+                target,
+                MemberName(function.packageName.asString(), function.simpleName.asString()),
+                arguments,
+            )
+        val contexts =
+            function.contextParameters.mapIndexed { index, parameter ->
+                CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded())
+            }
+        val call = if (contexts.isEmpty()) directCall else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), directCall)
         val run =
             FunSpec
                 .builder("run")
@@ -507,11 +529,11 @@ internal class HandlerPlanProcessor(
 
     /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
     private fun classify(
-        parameter: KSValueParameter,
+        type: KSType,
+        role: String,
         site: HandlerSite,
         identities: MutableMap<ClassName, String>,
     ): ParamPlan {
-        val type = parameter.type.resolve()
         val optional = type.isMarkedNullable
         val declaration = type.declaration
         val name = declaration.qualifiedName?.asString()
@@ -538,7 +560,6 @@ internal class HandlerPlanProcessor(
             }
 
             name == Api.Identity.canonicalName || classDeclaration.implements(Api.Identity) -> {
-                val role = checkNotNull(parameter.name).asString()
                 val fields =
                     site.receiver
                         .boundClass()
@@ -577,24 +598,13 @@ internal class HandlerPlanProcessor(
                 )
             }
 
-            classDeclaration.isTrait() -> {
-                ParamPlan.Planned(CodeBlock.of("%T.Trait(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional))
-            }
-
             else -> {
-                ParamPlan.Rejected(UNMATCHED)
+                ParamPlan.Planned(
+                    CodeBlock.of("%T.Value(%S, %M<%T>())", Api.Param, role, MemberName("kotlin.reflect", "typeOf"), type.bounded()),
+                )
             }
         }
     }
-
-    /**
-     * Whether [declaration] is an interface a live engine object can implement: not a platform type such as a collection,
-     * and not an event or entry, which a handler reaches through its receiver or a candidate.
-     */
-    private fun KSClassDeclaration.isTrait(): Boolean =
-        classKind == ClassKind.INTERFACE &&
-            !isPlatform() &&
-            listOf(Api.Event, Api.Entry).none { model -> qualifiedName?.asString() == model.canonicalName || implements(model) }
 
     /**
      * The subscription type of this subscribed event receiver: its type argument that the event is subscribed by,

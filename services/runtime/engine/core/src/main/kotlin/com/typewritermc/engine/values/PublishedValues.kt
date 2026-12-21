@@ -19,7 +19,14 @@ class PublishedValues(
     val bindings: NativeBindingRegistry,
     val formulas: EngineFormulas,
     val contentTypes: List<TypeDefinition>,
-)
+    val variables: Set<ResourceId> = emptySet(),
+) {
+    val execution by lazy {
+        com.typewritermc.formula.execution.ExecutionValues(
+            records, exports, catalog, bindings, formulas.functions, formulas.typeNames, formulas.typeExtensions, variables,
+        )
+    }
+}
 
 /** A value of an entry could not be read: it is not published, its formula has problems, or its evaluation failed. */
 class FormulaReadException(

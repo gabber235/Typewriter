@@ -1,0 +1,33 @@
+package com.typewritermc.engine.stored
+
+import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.stored.StoredCodec
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.StoredSubmission
+import java.nio.file.Files
+import okio.ByteString.Companion.toByteString
+
+val PredictedRowsTest by testSuite {
+    test("a reset drops old predicted operations even before the old decision arrives") {
+        val values = FormulaPublication(saidEntry("start")).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val player = protagonist("player")
+        val owner = codec.encode(player)
+        val place = codec.wire(playtestContent(player).place)
+        val old = StoredView(emptyMap(), mapOf(owner to "old"), 0L, true)
+        val write = SelectPlaytestContent(player, "attempt")
+        val captured = codec.capture(write, old)
+        val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
+        submission.lifetimes.single().owner shouldBe owner
+        val directory = Files.createTempDirectory("prediction")
+        DurableOutbox(directory.resolve("queue"), 4).use { outbox ->
+            outbox.admit(captured.payload)
+            codec.predicted(old, outbox.predictions())[place] shouldBe codec.encode(PlaytestContent(player, "attempt"))
+            val fresh = old.copy(lifetimes = mapOf(owner to "new"))
+            codec.predicted(fresh, outbox.predictions()) shouldBe emptyMap()
+        }
+    }
+}

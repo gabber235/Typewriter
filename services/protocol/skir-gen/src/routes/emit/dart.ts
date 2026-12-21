@@ -137,7 +137,7 @@ function scopeValues(route: ResolvedRoute, subject?: SubjectTemplate): Lines {
       ),
     ...routeFreeValues(route)
       .filter((name) => !subject || subject.freeValues().includes(name))
-      .map((name) => `final ${freeVariable(name)} = ${freeParameter(name)}.transportIdentity;`),
+      .map((name) => `final ${freeVariable(name)} = ${freeParameter(name)}.transportValue;`),
   ]);
 }
 

@@ -36,6 +36,14 @@ val RegisteredCompiledContentRepositoryTest by testSuite {
             attempts.phase(empty.publication, PublicationState.ACTIVATING)
             attempts.install(empty, empty.publishedPages())
             results.selected() shouldBe empty
+            val catalog = com.typewritermc.realm.testing.RealmCatalog(artifacts = listOf(com.typewritermc.realm.testing.RealmCatalog.engineCore)).activate("stored")
+            catalog.owner.use {
+                catalog.lease.use { lease ->
+                    val runtime = com.typewritermc.realm.storage.PublishedExecution(results, com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint())
+                    runtime.load(empty.publication.value, lease).records shouldBe emptyMap()
+                    shouldThrow<IllegalStateException> { runtime.load(second.publication.value, lease) }
+                }
+            }
         }
     }
     test("installing an attempt that never reached activation is refused and keeps the previous selection") {

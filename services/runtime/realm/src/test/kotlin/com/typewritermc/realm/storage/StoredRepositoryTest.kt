@@ -241,6 +241,26 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("a snapshot marks a maintained answer pending before its invalidation is scheduled") {
+        storedDatabase { store ->
+            val source = StoredAddress("source")
+            val output = StoredAddress("output")
+            val seed = store.view("publication", emptyMap())
+            seed.set(source, JsonPrimitive(1))
+            store.commit(StoredSubmission("engine", 1), seed.result()) shouldBe StoredCommit.Decided(Committed)
+            store.schedule(store.invalidations(10).single().id, "derived", emptyMap()) shouldBe true
+            val work = store.work(10).single()
+            val answer = store.view("publication", emptyMap())
+            answer.produce("derived", output, answer.get(source))
+            store.complete(work, answer.result()) shouldBe true
+            store.follow("engine", listOf(StoredQuery("output")), emptySet()).pending shouldBe emptySet()
+            val change = store.view("publication", emptyMap())
+            change.set(source, JsonPrimitive(2))
+            store.commit(StoredSubmission("engine", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
+            store.follow("engine", listOf(StoredQuery("output")), emptySet()).pending shouldBe setOf(output)
+        }
+    }
+
     test("resumable maintenance covers offline identities and insertions behind the scan cursor") {
         storedDatabase { store ->
             store.admit("b")

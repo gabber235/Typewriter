@@ -20,6 +20,7 @@ internal class RealmSessionsBucket(
     private val realmId: String,
     private val telemetry: ServiceTelemetry,
     private val retryPolicy: RetryPolicy,
+    private val admissions: SessionAdmissions,
 ) {
     suspend fun ensure(session: HostedMessagingSession) {
         var retry = 0L
@@ -30,7 +31,7 @@ internal class RealmSessionsBucket(
                     unhandledFailureSlug = ErrorSlug.of("realm-sessions-bucket-failed"),
                 ) {
                     when (val opened = session.buckets.ensure(SessionsBucket.declaration(realmId))) {
-                        is KeyValueOpen.Opened -> Unit
+                        is KeyValueOpen.Opened -> admissions.follow(opened.bucket)
                         is KeyValueOpen.Failed -> throw IllegalStateException("The sessions bucket could not be created", opened.cause)
                         KeyValueOpen.Missing -> error("The sessions bucket is missing after it was created")
                     }

@@ -336,7 +336,7 @@ class FormulaPublication(
     fun content(formulas: EngineFormulas = catalog.formulas): CompiledContent =
         CompiledContent(
             graph,
-            PublishedValues(graph.records, graph.exports, catalog.assembly.checked, catalog.assembly.bindings, formulas, emptyList()),
+            PublishedValues(graph.records, graph.exports, catalog.assembly.checked, catalog.assembly.bindings, formulas, emptyList(), graph.variables),
         )
 }
 
@@ -371,7 +371,7 @@ private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResou
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
         value = encoded.value,
-        export = export?.let(CompiledExport::ValueWrapper),
+        export = export?.let { if (value is com.typewritermc.engine.pages.Variable<*, *>) CompiledExport.StoredWrapper(it) else CompiledExport.ValueWrapper(it) },
     )
 }
 

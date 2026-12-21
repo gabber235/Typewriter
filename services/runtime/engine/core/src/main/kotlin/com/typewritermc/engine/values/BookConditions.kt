@@ -1,5 +1,7 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.events.RuleAnswer
+
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.elements.Entry
@@ -65,13 +67,19 @@ data class BookApplies(
  * each condition demanded from the moment a session is held, so an occurrence reads a kept answer, and a change of what
  * a condition reads reaches candidates and links before the next occurrence asks.
  */
-data object HeldBookConditions : Query<EngineState, Map<Pair<ResourceId, Protagonist>, Boolean>> {
+data object HeldBookConditions : Query<EngineState, Map<Pair<ResourceId, Protagonist>, RuleAnswer<Boolean>>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<Pair<ResourceId, Protagonist>, Boolean> {
+    override fun compute(): Map<Pair<ResourceId, Protagonist>, RuleAnswer<Boolean>> {
         val protagonists = reads.read(HeldSubjects).filterIsInstance<Protagonist>()
         val books = reads.read(AppliedContent).entries(Entry::class).mapNotNullTo(linkedSetOf()) { it.book }
         return books
             .flatMap { book -> protagonists.map { book to it } }
-            .associateWith { (book, protagonist) -> reads.read(BookApplies(book, protagonist)) }
+            .associateWith { (book, protagonist) ->
+                try {
+                    RuleAnswer.Ready(reads.read(BookApplies(book, protagonist)))
+                } catch (_: NotLoaded) {
+                    RuleAnswer.Pending
+                }
+            }
     }
 }

@@ -43,6 +43,7 @@ class CompiledResourceGraph private constructor(
     private val ownershipRelations: Set<RelationId>,
     val records: Map<ResourceId, AuthoringRecord>,
     val exports: Map<ResourceId, ValuePath>,
+    val variables: Set<ResourceId>,
     val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
 ) {
     val elements: Map<CompiledResourceKey, Element> =
@@ -135,39 +136,14 @@ class CompiledResourceGraph private constructor(
                 knownRelations.values
                     .filter { it.ownsResources }
                     .mapTo(linkedSetOf(), RelationContract::id)
-            val declared = facts.flatMap { it.types }.distinct()
-            val roots = records.values.filter { it.key.context == CompilationContext.Root }
-            val exports =
-                roots
-                    .mapNotNull { record -> (record.export as? CompiledExport.ValueWrapper)?.let { record.key.source to it.value } }
-                    .toMap()
-            val stored =
-                roots
-                    .associate { record ->
-                        record.key.source to
-                            AuthoringRecord(
-                                configuration =
-                                    TypeSelection(
-                                        definition = record.actualType.definition,
-                                        arguments =
-                                            record.actualType.arguments.mapIndexed {
-                                                index,
-                                                type,
-                                                ->
-                                                ChosenArgument(parameter = index, type = type)
-                                            },
-                                    ),
-                                fields = (record.value.payload as? DataValue.RecordWrapper)?.value?.fields.orEmpty(),
-                                types = declared.filter { it.id.contentOwner() == record.key.source },
-                            )
-                    }
+            val values = com.typewritermc.formula.execution.ExecutionRecords(records.values, facts.flatMap { it.types })
             val typeArguments =
                 records.mapValues { (_, record) ->
                     record.actualType.arguments.mapNotNull { argument ->
                         (catalog.resolve(argument) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
                     }
                 }
-            return CompiledResourceGraph(decoded, edges.toList(), ownership, stored, exports, typeArguments)
+            return CompiledResourceGraph(decoded, edges.toList(), ownership, values.records, values.exports, values.variables, typeArguments)
         }
     }
 }

@@ -46,5 +46,10 @@ val StoredWireTest by testSuite {
         val heartbeat = follower.advance(first.copy(sequence = 14, prefix = 3, rows = emptyMap()))
         heartbeat.sequence shouldBe changed.sequence + 1
         heartbeat.changes shouldBe emptyList()
+        val pending = first.copy(sequence = 15, prefix = 3, rows = emptyMap(), pending = setOf(place.address()))
+        follower.advance(pending).changes.single().pending shouldBe true
+        val retired = follower.advance(pending.copy(sequence = 16, pending = emptySet())).changes.single()
+        retired.pending shouldBe false
+        retired.value shouldBe null
     }
 }

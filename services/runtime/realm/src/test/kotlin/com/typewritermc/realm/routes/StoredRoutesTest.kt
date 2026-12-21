@@ -1,0 +1,142 @@
+package com.typewritermc.realm.routes
+
+import com.surrealdb.Surreal
+import com.typewritermc.engine.stored.NatsStoredTransport
+import com.typewritermc.engine.stored.PlaytestContent
+import com.typewritermc.engine.stored.SelectPlaytestContent
+import com.typewritermc.engine.stored.StoredDemand
+import com.typewritermc.engine.stored.SubmissionId
+import com.typewritermc.engine.stored.playtestContent
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.realm.session.SessionAdmissions
+import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.execute
+import com.typewritermc.realm.storage.openTestDatabase
+import com.typewritermc.realm.storage.ownerKey
+import com.typewritermc.realm.testing.RealmCatalog
+import com.typewritermc.services.libs.communicator.client.Communicator
+import com.typewritermc.services.libs.communicator.router.RouterResult
+import com.typewritermc.services.libs.communicator.router.communicatorRoutes
+import com.typewritermc.services.libs.communicator.testing.NatsTestServer
+import com.typewritermc.services.libs.communicator.testing.onBroker
+import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.StoredCodec
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeout
+import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.StoredSubmission
+import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
+
+val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    val broker = testFixture { NatsTestServer.start() }
+    test("a second engine receives the first engine's committed row over the broker") {
+        onBroker(broker().url) {
+            val telemetry = TelemetryTestHarness.create()
+
+            suspend fun client() = Communicator(transport("_INBOX.${UUID.randomUUID()}."), telemetry.telemetry, ContextPropagators.noop())
+            val address = RealmRouteScope("organization", "realm")
+            val realm = client()
+            val sender = NatsStoredTransport(client(), address, "writer")
+            val observer = NatsStoredTransport(client(), address, "reader")
+            val catalog = RealmCatalog(artifacts = listOf(RealmCatalog.engineCore)).activate("stored")
+            val codec = StoredCodec(catalog.lease.checked, catalog.lease.nativeBindings)
+            val player = Protagonist(PrincipalId("minecraft", "player"))
+            val owner = codec.encode(player)
+            val place = codec.wire(playtestContent(player).place)
+            val database = Surreal()
+            database.openTestDatabase("routes")
+            database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
+            val store = StoredRepository(database)
+            store.publication("published")
+            val admissions = SessionAdmissions(store) { codec.encode(it).ownerKey() }
+            val connection = java.time.Instant.EPOCH
+
+            fun held(time: java.time.Instant) =
+                skirout.service.v1.session.SessionEntry.serializer
+                    .toBytes(
+                        skirout.service.v1.session.SessionEntry(
+                            protagonist =
+                                skirout.service.v1.session.Protagonist(
+                                    principal =
+                                        skirout.service.v1.session
+                                            .PrincipalId(kind = "minecraft", id = "player"),
+                                ),
+                            since = connection,
+                            state =
+                                skirout.service.v1.session.SessionState.HeldWrapper(
+                                    skirout.service.v1.session.SessionHold(
+                                        holder =
+                                            skirout.service.v1.session
+                                                .EngineId(value = "writer"),
+                                        connected = time,
+                                    ),
+                                ),
+                        ),
+                    ).toByteArray()
+            val key = "minecraft.player.session"
+            admissions.accept(key, held(connection))
+            val session = com.typewritermc.identity.Session(player, com.typewritermc.identity.SessionId("session"))
+            val engine = com.typewritermc.identity.Engine(com.typewritermc.identity.EngineId("writer"))
+            val sessionOwner = codec.encode(session).ownerKey()
+            checkNotNull(store.lifetime(sessionOwner))
+            checkNotNull(store.lifetime(codec.encode(engine).ownerKey()))
+            val initial = checkNotNull(store.lifetime(owner.ownerKey()))
+            store.purge(owner.ownerKey(), true, initial) shouldBe true
+            SessionAdmissions(store) { codec.encode(it).ownerKey() }.accept(key, held(connection))
+            store.lifetime(owner.ownerKey()) shouldBe null
+            admissions.accept(key, held(connection.plusSeconds(1)))
+            val token = checkNotNull(store.lifetime(owner.ownerKey()))
+            admissions.expire(key)
+            store.lifetime(sessionOwner) shouldBe null
+            store.lifetime(owner.ownerKey()) shouldBe token
+            val routes = StoredRoutes(store, address, realm, this) { call -> execute(codec, call) }
+            val router = realm.createRouter(communicatorRoutes { routes.register(this) }, this)
+            try {
+                router.start() shouldBe RouterResult.Success
+                val request =
+                    StoredSubmission(
+                        engine = "",
+                        epoch = "",
+                        sequence = 0L,
+                        lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
+                        call = codec.encode(SelectPlaytestContent(player, "book")),
+                    )
+                var sent = false
+                val result =
+                    withTimeout(15.seconds) {
+                        observer
+                            .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place))))
+                            .onEach { state ->
+                                if (state.ready && !sent) {
+                                    sent = true
+                                    sender.commit(
+                                        SubmissionId(UUID.randomUUID(), 1),
+                                        StoredSubmission.serializer.toBytes(request).toByteArray(),
+                                    ) shouldBe
+                                        Committed
+                                }
+                            }.first { it.ready && place in it.values }
+                    }
+                codec.record(result.values.getValue(place)) shouldBe PlaytestContent(player, "book")
+            } finally {
+                router.stop()
+                routes.close()
+                database.close()
+                catalog.lease.close()
+                catalog.owner?.close()
+                telemetry.close()
+            }
+        }
+    }
+}

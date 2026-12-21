@@ -28,6 +28,7 @@ import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.events.codegen.EnginePartProviderProcessor
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
@@ -46,6 +47,7 @@ internal class StoredProcessor(
     private val output: GeneratedOutput,
     private val logger: KSPLogger,
     private val apiFeatures: ApiFeatures,
+    private val engineParts: EnginePartProviderProcessor,
 ) {
     private val calls = mutableSetOf<String>()
     private val seen = mutableSetOf<String>()
@@ -118,6 +120,76 @@ internal class StoredProcessor(
             fields.joinToCode(),
         )
         output.write(GeneratedFile.builder(record.packageName, record.simpleName + "Storage").addFunction(accessor.build()).build(), type)
+        val shape = ClassName(record.packageName, record.simpleName + "StoredShape")
+        val shapeContract = ClassName(PACKAGE, "StoredShape")
+        val keysType = ClassName(PACKAGE, "Keys")
+        val typeOf = MemberName("kotlin.reflect", "typeOf")
+        val shapeType =
+            TypeSpec
+                .classBuilder(shape)
+                .addSuperinterface(shapeContract.parameterizedBy(record))
+                .addProperty(
+                    PropertySpec
+                        .builder(
+                            "declaration",
+                            ClassName(PACKAGE, "Declaration"),
+                            KModifier.OVERRIDE,
+                        ).initializer("%T(%S)", declared, Uuid.parse(id).toHexString())
+                        .build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder(
+                            "type",
+                            ClassName("kotlin.reflect", "KType"),
+                            KModifier.OVERRIDE,
+                        ).initializer("%M<%T>()", typeOf, record)
+                        .build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder(
+                            "inputs",
+                            ClassName("kotlin.collections", "List").parameterizedBy(ClassName("com.typewritermc.events", "RuleInput")),
+                            KModifier.OVERRIDE,
+                        ).initializer(
+                            "listOf(%L)",
+                            keys
+                                .map { key ->
+                                    CodeBlock.of(
+                                        "%T(%S, %M<%T>())",
+                                        ClassName("com.typewritermc.events", "RuleInput"),
+                                        key.fieldName(),
+                                        typeOf,
+                                        key.type.toTypeName(),
+                                    )
+                                }.joinToCode(),
+                        ).build(),
+                ).addFunction(
+                    FunSpec
+                        .builder("keys")
+                        .addModifiers(KModifier.OVERRIDE)
+                        .addParameter("value", record)
+                        .returns(keysType)
+                        .addStatement("val row = value")
+                        .addStatement("return mapOf(%L)", fields.joinToCode())
+                        .build(),
+                ).addFunction(
+                    FunSpec
+                        .builder("address")
+                        .addModifiers(KModifier.OVERRIDE)
+                        .addParameter("keys", keysType)
+                        .returns(place)
+                        .addStatement("require(keys.keys == setOf(%L))", keys.map { CodeBlock.of("%S", it.fieldName()) }.joinToCode())
+                        .addStatement(
+                            "return %T(%T(%S), keys, %T.%M)",
+                            place,
+                            declared,
+                            Uuid.parse(id).toHexString(),
+                            ValuePath::class,
+                            root,
+                        ).build(),
+                ).build()
+        output.write(GeneratedFile.builder(record.packageName, shape.simpleName).addType(shapeType).build(), type)
+        engineParts.provideGenerated(shape, listOf(shapeContract, TypewriterApi.EnginePart), type)
     }
 
     private fun KSType.isIdentity(): Boolean =

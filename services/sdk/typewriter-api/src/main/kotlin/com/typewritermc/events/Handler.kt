@@ -7,10 +7,12 @@ import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /**
- * Marks a function as a handler: the event, or the [Triggered] step for a triggered entry, is its receiver, its
- * parameters say when and where it runs, and its return type says its phase. A [Verdict] decides before the source
+ * Marks a function as a rule. An event or [Triggered] receiver selects an occurrence. A [Values] or stored receiver
+ * selects a maintained computation, whose eligible bindings and result lifetime belong to its result policy.
+ * Parameters say when and where it runs, and an occurrence rule's return type says its phase. A [Verdict] decides before the source
  * returns; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
  * reads entry values through the generated accessors: bare on a [Triggered] receiver, on the candidate otherwise.
  *
@@ -46,11 +48,13 @@ sealed interface Param {
         val role: String? = null,
     ) : Param
 
-    /** The live engine object of the subject, checked against [type] (a capability trait such as [HasChat]). */
-    data class Trait(
-        val type: KClass<*>,
-        override val optional: Boolean = false,
-    ) : Param
+    /** An ordinary dependency resolved through the shared binding plan and declared providers. */
+    data class Value(
+        val name: String,
+        val type: KType,
+    ) : Param {
+        override val optional: Boolean get() = type.isMarkedNullable
+    }
 
     /**
      * One run per published entry of [entry] that applies to the subject. With [ofEvent], the entry's type argument is

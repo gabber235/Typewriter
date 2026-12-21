@@ -5,6 +5,9 @@ import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.variable
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.events.BlockBreak
@@ -236,6 +239,48 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) {
             player sees chat("Keeper beat")
             player.never sees chat("Interval beat")
+        }
+    }
+
+    requirement(
+        "GAME-S1",
+        "two block breaks add one coin each before the linked message reads the balance",
+        content = listOf(
+            content("s1-coins") {
+                val coins = pages.staticPage("wallet") {
+                    elements.variable<Protagonist, Int>(
+                        "coins", ProtagonistDefinition.id.use(), integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                    ) {
+                        name = "coins"
+                        default = Var.Value(0)
+                    }
+                }
+                val names = mapOf("coins" to coins.id.toSkir())
+                pages.sequencePage("mining") {
+                    val balance = elements.simpleMessageActionEntry("balance") {
+                        name = "balance"
+                        triggers = emptySet()
+                        message = Var.Computed(boundFormula("\"Coins: \${coins}\"", names))
+                    }
+                    elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
+                        name = "mine"
+                        condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
+                        cancel = Var.Value(false)
+                        changes = Var.Computed(boundFormula("coins += 1", names))
+                        triggers = setOf(balance)
+                    }
+                }
+            },
+        ),
+    ) {
+        probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 8), "stone")
+        probe.teleport(player, Position(0.5, 100.0, 0.5))
+        probe.gameMode(player, GameMode.SURVIVAL)
+        for (total in 1..2) {
+            val hay = probe.block(BlockPos(0, 101, total + 1), "hay_block")
+            player.aimAt(hay)
+            player.hold(Button.LEFT, 30.ticks)
+            eventually(5.seconds) { player sees chat("Coins: $total") }
         }
     }
 }

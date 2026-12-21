@@ -45,6 +45,7 @@ enum StoredDecision(84180007) {
 struct StoredRow(84180008) {
   place: StoredPlace = 0;
   value: DataValue? = 1;
+  pending: bool = 2;
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.

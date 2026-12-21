@@ -133,7 +133,7 @@ class Chains(
 }
 
 /** Whose work a chain for this subject is: a principal's, or null for every subject. */
-private val Identity.workSubjects: Set<WorkSubject>?
+internal val Identity.workSubjects: Set<WorkSubject>?
     get() =
         when (this) {
             is Protagonist -> setOf(WorkSubject(principal.kind, principal.id))

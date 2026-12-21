@@ -1,3 +1,5 @@
+import "dart:convert";
+
 /// Validates caller supplied values before generated routes place them in a
 /// NATS subject.
 ///
@@ -19,6 +21,26 @@ extension TransportSegment on String {
       throw ArgumentError.value(this, "identity", "Invalid identity segment");
     }
     return this;
+  }
+
+  /// Encodes a free route value as the canonical UTF-8 base64url subject token.
+  String get transportValue {
+    if (isEmpty) {
+      throw ArgumentError.value(
+        this,
+        "value",
+        "A subject parameter cannot be empty",
+      );
+    }
+    final bytes = utf8.encode(this);
+    if (utf8.decode(bytes) != this) {
+      throw ArgumentError.value(
+        this,
+        "value",
+        "Invalid Unicode subject parameter",
+      );
+    }
+    return "v${base64Url.encode(bytes).replaceAll("=", "")}";
   }
 
   /// This value as the 32 lowercase hexadecimal connection session of a

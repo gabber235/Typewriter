@@ -5,8 +5,12 @@ import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.ThisEngine
+import com.typewritermc.engine.values.NotLoaded
+import com.typewritermc.engine.values.ProviderVersion
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
@@ -72,11 +76,12 @@ internal data class AppliesTo(
 internal data class ServedKeys(
     val source: Source<*, *>,
     val plans: List<HandlerPlan<*>>,
-    val subjectType: KClass<out Identity>?,
+    val shape: EventShape<*>?,
+    val bindings: EventBindings,
 ) : Query<EngineState, Set<EventKey<Any>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Set<EventKey<Any>> {
-        val subjects: List<Identity?> = subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
+        val subjects: List<Identity?> = shape?.subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
         val keys =
             plans.flatMapTo(linkedSetOf()) { plan ->
                 val subscriptions: List<Any> =
@@ -86,7 +91,7 @@ internal data class ServedKeys(
                         is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
                     }
                 subjects.flatMap { subject ->
-                    subscriptions.filter { plan.couldRun(source.event, subject, it) }.map { EventKey(subject, it) }
+                    subscriptions.filter { plan.couldRun(source.event, subject, shape, bindings, it) }.map { EventKey(subject, it) }
                 }
             }
         keys.forEach { reads.read(Serves(source, it)) }
@@ -102,21 +107,22 @@ context(reads: QueryReads<EngineState>)
 private fun HandlerPlan<*>.couldRun(
     event: KClass<out Event>,
     subject: Identity?,
+    shape: EventShape<*>?,
+    bindings: EventBindings,
     subscription: Any? = null,
 ): Boolean {
     val candidates = params.filterIsInstance<Param.Candidate>().filterNot { it.optional }
-    val queried = params.filterIsInstance<Param.Identity>().firstOrNull { !it.optional }
-    // A subscribed entry with a free identity runs for a held subject, but its source owns one shared key.
-    val subjects =
-        if (subject == null && queried != null && candidates.any { it.ofSubscription }) {
-            reads.read(HeldSubjects).filter(queried.type::isInstance)
-        } else {
-            listOf(subject)
-        }
-    return subjects.any { identity ->
-        candidates.all { param ->
+    val layout = bindings.layout(this, shape)
+    layout.bound.providerIds.forEach { reads.read(ProviderVersion(it)) }
+    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine))
+    return contexts.any { context ->
+        context.possible() && candidates.all { param ->
             reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any {
-                param.matches(it, subscription) && reads.read(AppliesTo(it.id, identity))
+                param.matches(it, subscription) && try {
+                    reads.read(AppliesTo(it.id, context.subject))
+                } catch (_: NotLoaded) {
+                    true
+                }
             }
         }
     }
@@ -136,7 +142,9 @@ internal data class CouldRun(
     val plans: List<HandlerPlan<*>>,
     val event: KClass<out Event>,
     val subject: Identity,
+    val shape: EventShape<*>?,
+    val bindings: EventBindings,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Boolean = plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject) }
+    override fun compute(): Boolean = plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject, shape, bindings) }
 }

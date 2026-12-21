@@ -18,6 +18,10 @@ import skirout.kernel.v1.resource_id.ResourceId
  * publication.
  */
 interface ValueReads {
+    fun writable(resource: ResourceId): Boolean = false
+
+    fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? = error("Stored values require a runtime view")
+
     /** The reader's catalog: the code catalog with the types the source's records declare. */
     val catalog: CheckedCatalog
 

@@ -23,6 +23,7 @@ internal class VerdictWindow(
     private val allowance: Duration = 5.milliseconds,
 ) : AutoCloseable {
     private val clock = TimeSource.Monotonic
+
     @Volatile
     private var tick = AtomicLong(allowance.inWholeNanoseconds)
     private val reset = ticks?.each { tick = AtomicLong(allowance.inWholeNanoseconds) }

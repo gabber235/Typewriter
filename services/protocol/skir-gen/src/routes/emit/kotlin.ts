@@ -214,10 +214,10 @@ function addressing(route: ResolvedRoute, scope: string, reader: string): Addres
   const identities = scopeParameters(route.scope);
   const values = [
     ...identities.map((parameter) => `${kotlinString(parameter)} to it.scope.${scopeProperty(parameter)}`),
-    ...free.map((name) => `${kotlinString(name)} to it.${lowerCamel(name)}`),
+    ...free.map((name) => `${kotlinString(name)} to encodeSubjectToken(it.${lowerCamel(name)})`),
   ];
   const scopeValue = `${scope}(${identities.map((parameter) => `${scopeProperty(parameter)} = it.require(${kotlinString(parameter)})`).join(", ")})`;
-  const parsed = [`scope = ${scopeValue}`, ...free.map((name) => `${lowerCamel(name)} = it.require(${kotlinString(name)})`)];
+  const parsed = [`scope = ${scopeValue}`, ...free.map((name) => `${lowerCamel(name)} = decodeSubjectToken(it.require(${kotlinString(name)}))`)];
   const fields = free.map((name) => `val ${lowerCamel(name)}: String`);
   return {
     type,
@@ -260,7 +260,10 @@ function routeFile(
     const operation = kotlinString(route.operation);
     const address = addressing(route, scope, reader);
     if (address.declarations.length > 0) {
-      imports.push(`import ${COMMUNICATOR}.address.addressTemplate`, `import ${COMMUNICATOR}.address.addressValuesOf`);
+      imports.push(
+        `import ${COMMUNICATOR}.address.addressTemplate`, `import ${COMMUNICATOR}.address.addressValuesOf`,
+        `import ${COMMUNICATOR}.address.encodeSubjectToken`, `import ${COMMUNICATOR}.address.decodeSubjectToken`,
+      );
       blocks.push(...address.declarations);
     }
     const { flow } = route;
@@ -303,7 +306,7 @@ ${address.accessor(name)} = ${contract}(
         const payload = symbols.record(flow.payload).reference;
         blocks.push(`private val ${name}Address = ${address.template(serviceSubject(route, "event"))}
 ${address.accessor(name)} = ${contract}(
-    serializer = ${payload}.serializer, name = OperationName.of(${operation}), address = ${name}Address,
+    serializer = ${payload}.serializer, name = OperationName.of(${operation}), address = ${name}Address.subscribedAt(${address.bound}),
 )`);
         break;
       }

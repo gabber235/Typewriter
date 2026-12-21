@@ -144,4 +144,5 @@ method QueryCompiledResourceStatus(
 /// exports its own copy's value.
 enum CompiledExport(84100019) {
   value: ValuePath = 1;
+  stored: ValuePath = 2;
 }

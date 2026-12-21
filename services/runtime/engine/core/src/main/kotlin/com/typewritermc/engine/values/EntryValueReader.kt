@@ -35,7 +35,7 @@ import skirout.editor.v1.type_catalog.ValuePath
  * block at the newest revision when a newer one overtook it.
  */
 interface EntryReads {
-    fun <T> run(block: (values: QueryReads<EngineState>, facts: QueryReads<EngineState>) -> T): T
+    suspend fun <T> run(block: (values: QueryReads<EngineState>, facts: QueryReads<EngineState>) -> T): T
 }
 
 /**
@@ -97,12 +97,20 @@ internal fun valueAt(
     if (stored.isEmpty()) return null
     val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
     val checked = site?.let { facts.read(CheckFormula(it.at)) }
+    if (site?.changes == true) {
+        if (checked == null || checked.problems.isNotEmpty()) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
+        val environment = SourceEvaluationEnvironment(values)
+        val parameter = site.expected.context.singleOrNull { it.name == PROTAGONIST }
+        val subject = parameter?.let { bindingOf(it.type).fromValueAny(contextOf(it, environment), environment) as Protagonist }
+        return com.typewritermc.stored.Changes(owner, ValuePath.serializer.toJsonCode(at.path), subject, "require" in checked.reads.providers)
+    }
     val environment = SourceEvaluationEnvironment(values)
     val context =
         site
             ?.expected
             ?.context
             .orEmpty()
+            .filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
             .associate { it.name to contextOf(it, environment) }
     return when (val result = values.read(Evaluate(at, context))) {
         is Evaluation.Value -> {

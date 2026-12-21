@@ -14,7 +14,7 @@ internal class StoredStream(
     private var stream = UUID.randomUUID().toString()
     private var sequence = 0L
 
-    fun snapshot(): StoredBatch = batch(previous, previous.rows.keys)
+    fun snapshot(): StoredBatch = batch(previous, previous.rows.keys + previous.pending)
 
     fun advance(current: StoredSnapshot): StoredBatch {
         require(current.prefix >= previous.prefix)
@@ -23,7 +23,9 @@ internal class StoredStream(
             stream = UUID.randomUUID().toString()
             sequence = 0L
         }
-        val changed = (previous.rows.keys + current.rows.keys).filter { previous.rows[it] != current.rows[it] }
+        val changed = (previous.rows.keys + current.rows.keys + previous.pending + current.pending).filter {
+            previous.rows[it] != current.rows[it] || (it in previous.pending) != (it in current.pending)
+        }
         previous = current
         sequence = Math.incrementExact(sequence)
         return batch(current, changed)
@@ -39,7 +41,11 @@ internal class StoredStream(
         decidedThrough = current.prefix,
         changes =
             keys.map { key ->
-                StoredRow(place = key.wire(), value = current.rows[key]?.let { DataValue.serializer.fromJson(it) })
+                StoredRow(
+                    place = key.wire(),
+                    value = current.rows[key]?.let { DataValue.serializer.fromJson(it) },
+                    pending = key in current.pending,
+                )
             },
         lifetimes =
             current.lifetimes.map { (owner, token) ->

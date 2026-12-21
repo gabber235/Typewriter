@@ -1,0 +1,138 @@
+package com.typewritermc.events.codegen
+
+import com.google.devtools.ksp.isPrivate
+import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.Modifier
+import com.squareup.kotlinpoet.ANY
+import com.squareup.kotlinpoet.ClassName
+import com.squareup.kotlinpoet.CodeBlock
+import com.squareup.kotlinpoet.FunSpec
+import com.squareup.kotlinpoet.KModifier
+import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.joinToCode
+import com.typewritermc.codegen.GeneratedFile
+import com.typewritermc.codegen.GeneratedOutput
+import com.typewritermc.codegen.TypewriterApi
+import com.typewritermc.codegen.implements
+
+private val maintained = ClassName("com.typewritermc.events", "MaintainedRule")
+private val input = ClassName("com.typewritermc.events", "RuleInput")
+private val stored = ClassName("com.typewritermc.stored", "Stored")
+private val kType = ClassName("kotlin.reflect", "KType")
+private val typeOf = MemberName("kotlin.reflect", "typeOf")
+
+/** Generates direct calls for state driven rules through the same engine part discovery used for occurrences. */
+internal class MaintainedRuleProcessor(
+    private val output: GeneratedOutput,
+    private val engineParts: EnginePartProviderProcessor,
+    private val logger: KSPLogger,
+) {
+    private val names = mutableSetOf<String>()
+
+    fun accepts(receiver: KSType): Boolean =
+        receiver.declaration.qualifiedName?.asString() in setOf("com.typewritermc.events.Values", stored.canonicalName) ||
+            receiver.boundClass()?.implements(stored) == true
+
+    fun generate(function: KSFunctionDeclaration) {
+        if (function.parentDeclaration != null || function.isPrivate() || Modifier.SUSPEND !in function.modifiers) {
+            logger.error("A maintained rule must be a visible top level suspend function.", function)
+            return
+        }
+        val receiver = checkNotNull(function.extensionReceiver).resolve()
+        val result = checkNotNull(function.returnType).resolve()
+        val resultClass = result.boundClass()
+        if (resultClass == null ||
+            resultClass.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", TypewriterApi.Verdict.canonicalName)
+        ) {
+            logger.error("A maintained rule returns a value with a result policy.", function)
+            return
+        }
+        if (function.parameters.any { it.isVararg }) {
+            logger.error("A maintained rule input cannot be vararg.", function)
+            return
+        }
+        val parameters =
+            function.contextParameters.map { it.name?.asString() to it.type.resolve() } +
+                function.parameters.map { it.name?.asString() to it.type.resolve() }
+        val params =
+            parameters.mapIndexed { index, (parameterName, type) ->
+                val name = parameterName?.takeUnless { it == "_" } ?: "context$index"
+                CodeBlock.of("%T(%S, %M<%T>())", input, name, typeOf, type.bounded())
+            }
+        val receiverType = receiver.bounded().copy(nullable = false)
+        val resultType = result.bounded().copy(nullable = false)
+        val prefix =
+            receiver.boundClass()!!.simpleName.asString() +
+                receiver.arguments.joinToString("") {
+                    it.type
+                        ?.resolve()
+                        ?.boundClass()
+                        ?.simpleName
+                        ?.asString()
+                        .orEmpty()
+                }
+        val name = ClassName(function.packageName.asString(), "${prefix}_${function.simpleName.asString()}Rule")
+        if (!names.add(name.canonicalName)) {
+            logger.error("Maintained rule overloads must have distinct names.", function)
+            return
+        }
+        val args =
+            function.parameters.mapIndexed { index, parameter ->
+                CodeBlock.of("values[%L] as %T", index + function.contextParameters.size, parameter.type.resolve().bounded())
+            }
+        val contexts =
+            function.contextParameters.mapIndexed { index, parameter ->
+                CodeBlock.of("values[%L] as %T", index, parameter.type.resolve().bounded())
+            }
+        val call =
+            CodeBlock.of(
+                "receiver.%M(%L)",
+                MemberName(function.packageName.asString(), function.simpleName.asString()),
+                args.joinToCode(),
+            )
+        val invocation = if (contexts.isEmpty()) call else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), call)
+        val plan =
+            TypeSpec
+                .classBuilder(name)
+                .addSuperinterface(maintained.parameterizedBy(receiverType, resultType))
+                .addProperty(
+                    PropertySpec
+                        .builder("id", String::class, KModifier.OVERRIDE)
+                        .initializer("%S", "${function.qualifiedName!!.asString()}@$receiverType")
+                        .build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder("receiver", kType, KModifier.OVERRIDE)
+                        .initializer("%M<%T>()", typeOf, receiverType)
+                        .build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder("inputs", LIST.parameterizedBy(input), KModifier.OVERRIDE)
+                        .initializer("listOf(%L)", params.joinToCode())
+                        .build(),
+                ).addProperty(
+                    PropertySpec
+                        .builder("result", kType, KModifier.OVERRIDE)
+                        .initializer("%M<%T>()", typeOf, result.bounded())
+                        .build(),
+                ).addFunction(
+                    FunSpec
+                        .builder("run")
+                        .addModifiers(KModifier.OVERRIDE, KModifier.SUSPEND)
+                        .addParameter("receiver", receiverType)
+                        .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
+                        .returns(resultType.copy(nullable = true))
+                        .addStatement("return %L", invocation)
+                        .build(),
+                ).build()
+        if (output.write(GeneratedFile.builder(name.packageName, name.simpleName).addType(plan).build(), function)) {
+            engineParts.provideGenerated(name, listOf(maintained, TypewriterApi.EnginePart), function)
+        }
+    }
+}

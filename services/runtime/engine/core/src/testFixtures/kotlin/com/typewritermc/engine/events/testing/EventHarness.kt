@@ -15,7 +15,10 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
-import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleAnswer
+import kotlin.reflect.typeOf
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
@@ -71,7 +74,7 @@ class EventHarness(
                 handlers = parts.filterIsInstance<HandlerPlan<*>>(),
                 shapes = testShapes,
                 sources = parts.filterIsInstance<Source<*, *>>(),
-                live = parts.filterIsInstance<LiveResolver<*>>(),
+                providers = parts.filterIsInstance<RuleProvider>(),
             ),
             chains.chains,
             holding,
@@ -296,21 +299,27 @@ fun <E : Event> plainSource(event: KClass<E>): TestSource<E, Unit> = TestSource(
 /** The protagonists live on this test engine, each with a chat that keeps what it was sent. */
 class LivePlayers(
     vararg protagonists: Protagonist,
-) : LiveResolver<Protagonist> {
-    override val identity = Protagonist::class
+) : RuleProvider {
+    override val id = "test.chat"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<TestChat>()
+    override val effectful = true
     private val chats = protagonists.associateWith { TestChat() }
 
-    override fun live(identity: Protagonist): TestChat? = chats[identity]
+    override fun peek(values: List<Any?>) = RuleAnswer.Ready(chats[values.single()])
+    override suspend fun resolve(values: List<Any?>): TestChat? = chats[values.single()]
 
     /** The lines [protagonist] was sent, in order. */
     fun lines(protagonist: Protagonist): List<String> = chats.getValue(protagonist).lines.toList()
 }
 
 /** A live resolver of protagonists that fails on every lookup, as an extension's broken bridge would. */
-class BrokenLive : LiveResolver<Protagonist> {
-    override val identity = Protagonist::class
-
-    override fun live(identity: Protagonist): Any = error("broken bridge")
+class BrokenProvider : RuleProvider {
+    override val id = "test.broken"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<TestChat>()
+    override val effectful = true
+    override suspend fun resolve(values: List<Any?>): Any = error("broken bridge")
 }
 
 /** A chat that keeps every line it was sent. */

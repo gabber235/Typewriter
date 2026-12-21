@@ -24,10 +24,7 @@ class Poked : Event
 @Rule fun Poked.answer(): Int = 1 // error: A handler returns a Verdict to decide or Unit to run after the outcome.
 
 @Rule
-fun Poked.count(
-    times: Int, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
-) {
-}
+fun Poked.count(times: Int) {}
 
 @TypewriterType(id = "a0000000000000000000000000000956")
 data class Ticked<S : Any>(
@@ -99,13 +96,13 @@ fun Poked.decideLate(
 
 @Rule
 fun Poked.everyone(
-    players: List<com.typewritermc.identity.Protagonist>, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
+    players: List<com.typewritermc.identity.Protagonist>,
 ) {
 }
 
 @Rule
 fun Poked.another(
-    other: Event, // error: A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface.
+    other: Event,
 ) {
 }
 

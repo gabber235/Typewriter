@@ -62,6 +62,7 @@ val testShapes: List<EventShape<*>> =
     listOf(
         object : EventShape<Duel> {
             override val event = Duel::class
+            override val identityTypes = mapOf("attacker" to Protagonist::class, "defender" to Protagonist::class)
 
             override fun subject(event: Duel): Identity? = null
 
@@ -80,6 +81,7 @@ private inline fun <reified E : Event> shape(
     object : EventShape<E> {
         override val event = E::class
         override val subjectType = kind
+        override val identityTypes = kind?.let { mapOf("subject" to it) }.orEmpty()
 
         override fun subject(event: E): Identity? = subject(event)
 

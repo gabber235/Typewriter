@@ -1,8 +1,9 @@
 package com.typewritermc.extensions.basic.entries.sequence.actions
 
+import com.typewritermc.stored.Changes
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Triggerable
-import com.typewritermc.engine.events.fire
+import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
@@ -30,6 +31,8 @@ class RandomTriggerGateEntry(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
     val amount: Var<Int, InteractionContext> = Var.Value(1),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /**
@@ -38,8 +41,8 @@ class RandomTriggerGateEntry(
  */
 @Rule
 suspend fun Triggered<RandomTriggerGateEntry>.pickLinks() {
-    triggers()
+    complete(triggers()
         .shuffled()
         .take(amount().coerceAtLeast(0))
-        .fire(context, subject)
+    )
 }

@@ -35,6 +35,20 @@ val ChangeFormulaTest by testSuite {
         StoredFormula(source, refs).checkChanges(variables.keys)
     }
 
+    test("a captured field is evaluated against the current program and its own ordered view") {
+        val subject = com.typewritermc.identity.Protagonist(com.typewritermc.identity.PrincipalId("minecraft", "alex"))
+        val operation = com.typewritermc.stored.Changes("entry", "[]", subject, guarded = false)
+        var program = checked("coins += 3")
+        val ledger = WriteEvaluation(load = { null }, apply = { field ->
+            field.protagonist shouldBe subject
+            program.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+        })
+        ledger.evaluate(operation).refusal shouldBe null
+        program = checked("coins -= 5\nrequire(coins >= 0, \"Insufficient\")")
+        ledger.evaluate(operation).refusal?.message shouldBe "Insufficient"
+        ledger.read(balance) shouldBe 3
+    }
+
     test("a change reads earlier lines and a failed requirement rolls back the entire block") {
         val ledger = WriteEvaluation(emptyMap())
         fun submit(source: String) = ledger.evaluate(object : GuardedWrite {

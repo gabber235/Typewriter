@@ -36,7 +36,6 @@ import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
-import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.ResourceGraphShard
@@ -126,7 +125,7 @@ internal class OwnershipClosureCompiler(
                     append("|root:").append(root.value)
                     resources.forEach { (id, record) ->
                         append("|resource:").append(id.value).append(':').append(AuthoringRecord.serializer.toJsonCode(record))
-                        exports[id]?.let { append("|export:").append(id.value).append(':').append(ValuePath.serializer.toJsonCode(it)) }
+                        exports[id]?.let { append("|export:").append(id.value).append(':').append(skirout.editor.v1.compiled_content.CompiledExport.serializer.toJsonCode(it)) }
                     }
                     projectedEdges.sortedWith(compareBy({ it.source.source.value }, { it.target.source.value })).forEach { edge ->
                         append("|edge:").append(CompiledEdge.serializer.toJsonCode(edge))
@@ -235,7 +234,7 @@ private fun AuthoringRecord.compile(
         bindingProvider = binding.provider,
         bindingSignature = binding.signature,
         value = (readiness.value.value.mapTypeUses(checked::expand) as DataValue.NamedWrapper).value,
-        export = readiness.export?.let(CompiledExport::ValueWrapper),
+        export = readiness.export,
     )
 }
 

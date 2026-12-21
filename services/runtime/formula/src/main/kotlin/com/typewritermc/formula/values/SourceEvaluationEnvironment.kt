@@ -9,6 +9,13 @@ import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.execution.variablePlace
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.fromValueAny
+import com.typewritermc.types.use
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
@@ -55,6 +62,15 @@ class SourceEvaluationEnvironment private constructor(
 
     override fun exported(resource: ResourceId): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
+        if (values.writable(at.resource)) {
+            val type = (catalog.resolve(ProtagonistDefinition.id.use()) as Resolution.Ready).value
+            val subject = context["protagonist"] ?: throw dependency(at)
+            val player = values.bindings.bind(type).fromValueAny(subject, this) as Protagonist
+            val place = variablePlace(resource, at.path, player)
+            val wire = StoredCodec(catalog, values.bindings).wire(place)
+            val row = values.storedRow(wire)
+            if (row != null) return row.toFormulaValue(reads.read(NamedAs(at.resource)) ?: throw dependency(at), at, catalog)
+        }
         return with(reads) { evaluated(at, context) }.orThrowDependency(at)
     }
 

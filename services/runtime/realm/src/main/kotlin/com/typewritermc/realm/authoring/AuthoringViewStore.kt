@@ -1,5 +1,6 @@
 package com.typewritermc.realm.authoring
 
+import skirout.editor.v1.compiled_content.CompiledExport
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.graph.GraphLimits
@@ -214,7 +215,7 @@ internal interface ViewAnswers {
         view: AuthoringView,
         resource: ResourceId,
         work: GraphWork,
-    ): ValueLocation?
+    ): CompiledExport?
 
     companion object {
         val NONE: ViewAnswers =
@@ -250,7 +251,7 @@ internal interface ViewAnswers {
                     view: AuthoringView,
                     resource: ResourceId,
                     work: GraphWork,
-                ): ValueLocation? = throw IllegalStateException("Only a view of the realm's store can say what a resource exports.")
+                ): CompiledExport? = throw IllegalStateException("Only a view of the realm's store can say what a resource exports.")
             }
     }
 }
@@ -407,7 +408,11 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 resource: ResourceId,
                 work: GraphWork,
-            ): ValueLocation? = reading(view, work) { services.values.of(it).export(resource) }
+            ): CompiledExport? = reading(view, work) {
+                val values = services.values.of(it)
+                val path = values.export(resource)?.path ?: return@reading null
+                if (values.writable(resource)) CompiledExport.StoredWrapper(path) else CompiledExport.ValueWrapper(path)
+            }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)

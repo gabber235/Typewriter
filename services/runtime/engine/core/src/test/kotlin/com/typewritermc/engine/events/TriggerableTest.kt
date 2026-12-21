@@ -12,6 +12,10 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.Context
 import com.typewritermc.events.EventContext
 import com.typewritermc.formula.Var
+import com.typewritermc.stored.Local
+import com.typewritermc.stored.Refused
+import com.typewritermc.stored.Decision
+import kotlinx.coroutines.CompletableDeferred
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 
@@ -20,6 +24,25 @@ val TriggerableTest by testSuite {
     val alex = protagonist("alex")
     // A step is an event entry that never starts on the event itself, so only links reach it.
     val never = Var.Value<Boolean, EventContext<Said>>(false)
+
+    test("an advanced local chain never reopens and only a synchronous refusal selects the alternative") {
+        val history = mutableListOf<String>()
+        val pending = CompletableDeferred<Decision>()
+        suspend fun route(attempt: com.typewritermc.stored.Attempt, alternative: Boolean) {
+            attempt.advance(
+                Context.EMPTY,
+                alternative,
+                next = { history += "continue" },
+                refused = { history += it.get(RefusedWrite::class)!!.message },
+                chat = { history += "chat $it" },
+            )
+        }
+        route(Local(pending), true)
+        pending.complete(Refused("late"))
+        route(Refused("guard"), true)
+        route(Refused("balance"), false)
+        history shouldContainExactly listOf("continue", "guard", "chat balance")
+    }
 
     test("firing a chosen set of links starts only those entries") {
         val said = plainSource(Said::class)
