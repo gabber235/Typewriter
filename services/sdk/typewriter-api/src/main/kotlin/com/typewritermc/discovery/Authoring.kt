@@ -16,7 +16,7 @@ import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.PresentationId
 import skirout.editor.v1.type_catalog.TypeTemplate
 
-/** A group of named rules and presentations. Each property must be a stored contribution. */
+/** A group of named rules, presentations and configuration uses. Each property must be a stored contribution. */
 interface Authoring
 
 class RuleBlock internal constructor(

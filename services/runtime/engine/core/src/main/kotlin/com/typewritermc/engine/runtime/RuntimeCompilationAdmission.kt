@@ -2,7 +2,7 @@ package com.typewritermc.engine.runtime
 
 import com.typewritermc.authoring.descendants
 import com.typewritermc.engine.dataValue
-import com.typewritermc.engine.relation
+import com.typewritermc.types.relation
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution

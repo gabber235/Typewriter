@@ -1,5 +1,7 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -16,10 +18,11 @@ class PublishedValues(
     val bindings: NativeBindingRegistry,
     val formulas: EngineFormulas,
     val contentTypes: List<TypeDefinition>,
+    uses: List<OwnedConfigurationUse>,
 ) {
     val records = graph.values.records
     val exports = graph.values.exports
-    val owners = graph.rootOwners
+    val owners = graph.values.rootOwners
     val variables = graph.values.variables
 
     val execution by lazy {
@@ -32,8 +35,11 @@ class PublishedValues(
             formulas.typeNames,
             formulas.typeExtensions,
             variables,
+            owners = owners,
         )
     }
+    val configurations = records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key
+    val slots = uses.associate { it.use to it.origin.owner }
 }
 
 /** A value of an entry could not be read: it is not published, its formula has problems, or its evaluation failed. */

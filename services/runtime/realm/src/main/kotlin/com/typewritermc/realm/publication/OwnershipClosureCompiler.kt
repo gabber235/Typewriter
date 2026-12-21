@@ -12,7 +12,7 @@ import com.typewritermc.engine.ResourceGraphCompileResult
 import com.typewritermc.engine.Root
 import com.typewritermc.engine.canonicalized
 import com.typewritermc.engine.dataValue
-import com.typewritermc.engine.relation
+import com.typewritermc.types.relation
 import com.typewritermc.engine.semanticDigest
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.judgedLinksAt

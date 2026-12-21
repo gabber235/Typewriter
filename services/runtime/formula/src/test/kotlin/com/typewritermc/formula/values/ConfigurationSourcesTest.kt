@@ -42,6 +42,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
@@ -57,7 +58,12 @@ val ConfigurationSourcesTest by testSuite {
             val value = sourceRecord(style, RewardStyle(Var.Computed(Formula("reward(7)"))))
             change(realm, layer(global, "reward" to requireNotNull(value.field("reward"))))
             val path = ValuePath.root.field("reward")
-            val cursor = ConfigurationCursor(ConfigurationSources(section, style, a), "style", path.field("gold"))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, style, a),
+                    DeclarationOwner.partial(localIdentity = "style"),
+                    path.field("gold"),
+                )
             graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(7)
         }
     }
@@ -77,7 +83,12 @@ val ConfigurationSourcesTest by testSuite {
         with(ConfigurationWorld(BoxDefinition.id.use(listOf(score)))) {
             change(r, layer(requireNotNull(targets(book).field("scope")), "x" to functionBody("inherited(level + 1)")))
             change(realm, layer(global, "x" to functionBody("base * level")))
-            val cursor = ConfigurationCursor(ConfigurationSources(section, style, a), "score", ValuePath.root.field("x"))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, style, a),
+                    DeclarationOwner.partial(localIdentity = "score"),
+                    ValuePath.root.field("x"),
+                )
             val result = graph.read(EvaluateConfiguration(cursor, mapOf("base" to 10))) as Evaluation.Value
             val function = result.value as FunctionValue
             with(SourceEvaluationEnvironment(graph.pin(GraphWork()))) { function.call(listOf(3)) } shouldBe Evaluation.Value(40)
@@ -95,7 +106,12 @@ val ConfigurationSourcesTest by testSuite {
             }
             change(r, layer(requireNotNull(targets(book).field("scope")), "score" to body("inherited(level + 1)")))
             change(realm, layer(global, "score" to body("level * 2")))
-            val cursor = ConfigurationCursor(ConfigurationSources(section, style, a), "score", ValuePath.root.field("score"))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, style, a),
+                    DeclarationOwner.partial(localIdentity = "score"),
+                    ValuePath.root.field("score"),
+                )
             val result = graph.read(EvaluateConfiguration(cursor)) as Evaluation.Value
             val function = result.value as FunctionValue
 
@@ -111,7 +127,12 @@ val ConfigurationSourcesTest by testSuite {
             change(realm, layer(global))
 
             fun missing(subject: ResourceId): Evaluation.Failed {
-                val cursor = ConfigurationCursor(ConfigurationSources(section, style, subject), "reward", ValuePath.root.field("gold"))
+                val cursor =
+                    ConfigurationCursor(
+                        ConfigurationSources(section, style, subject),
+                        DeclarationOwner.partial(localIdentity = "reward"),
+                        ValuePath.root.field("gold"),
+                    )
                 return graph.read(EvaluateConfiguration(cursor)) as Evaluation.Failed
             }
             val failure = missing(a)
@@ -125,7 +146,8 @@ val ConfigurationSourcesTest by testSuite {
         with(ConfigurationWorld(RewardDefinition.id.use())) {
             change(realm, layer(global))
             val field = ValuePath.root.field("chest")
-            val cursor = ConfigurationCursor(ConfigurationSources(section, style, a), "reward", field)
+            val cursor =
+                ConfigurationCursor(ConfigurationSources(section, style, a), DeclarationOwner.partial(localIdentity = "reward"), field)
             graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(false)
             change(realm, layer(global, "chest" to DataValue.UNFILLED))
             val at = ValueLocation.of(realm).field("values").field("chest")
@@ -159,7 +181,12 @@ val ConfigurationSourcesTest by testSuite {
                 subject: ResourceId,
                 chain: Int,
             ): Evaluation<Any?> {
-                val cursor = ConfigurationCursor(ConfigurationSources(section, style, subject), "entry", ValuePath.root.field("chained"))
+                val cursor =
+                    ConfigurationCursor(
+                        ConfigurationSources(section, style, subject),
+                        DeclarationOwner.partial(localIdentity = "entry"),
+                        ValuePath.root.field("chained"),
+                    )
                 return graph.read(EvaluateConfiguration(cursor, mapOf("chain" to chain)))
             }
             result(a, 4) shouldBe Evaluation.Value(18)
@@ -187,7 +214,12 @@ val ConfigurationSourcesTest by testSuite {
             chain(b) shouldBe listOf(r, s, realm)
             val path = ValuePath.root.field("name")
 
-            fun cursor(subject: ResourceId) = ConfigurationCursor(ConfigurationSources(section, smithUse, subject), "style", path)
+            fun cursor(subject: ResourceId) =
+                ConfigurationCursor(
+                    ConfigurationSources(section, smithUse, subject),
+                    DeclarationOwner.partial(localIdentity = "style"),
+                    path,
+                )
 
             fun location(id: ResourceId) = ValueLocation.of(id).field("values").field("name")
             graph.read(cursor(a))?.at shouldBe location(realm)

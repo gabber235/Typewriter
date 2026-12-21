@@ -359,6 +359,7 @@ class GeneratedProviderLoader {
                 GeneratedProviderKind.NativeBinding -> NativeBindingFactory::class.java
                 GeneratedProviderKind.Relation -> GeneratedRelationProvider::class.java
                 GeneratedProviderKind.EndpointBindings -> GeneratedEndpointBindingsProvider::class.java
+                GeneratedProviderKind.ConfigurationUse -> GeneratedConfigurationUseProvider::class.java
                 GeneratedProviderKind.Rules -> GeneratedRulesProvider::class.java
                 GeneratedProviderKind.Presentation -> GeneratedPresentationProvider::class.java
                 GeneratedProviderKind.Check -> GeneratedCheckProvider::class.java
@@ -549,6 +550,7 @@ class GeneratedProviderLoader {
         val relations = mutableListOf<skirout.editor.v1.catalog.RelationContract>()
         val endpointBindings = mutableListOf<skirout.editor.v1.catalog.EndpointBindingTemplate>()
         val configurations = mutableListOf<OwnedConfiguration>()
+        val configurationUses = mutableListOf<OwnedConfigurationUse>()
         val presentations = mutableListOf<OwnedPresentation>()
         val nativeBindings = mutableListOf<OwnedNativeBinding>()
         val checks = mutableListOf<Pair<LoadedProvider, GeneratedCheckProvider>>()
@@ -590,6 +592,11 @@ class GeneratedProviderLoader {
                 GeneratedProviderKind.EndpointBindings -> {
                     endpointBindings +=
                         loadedProvider.require<GeneratedEndpointBindingsProvider>().bindings.onEach { it.requireValid() }
+                }
+
+                GeneratedProviderKind.ConfigurationUse -> {
+                    val use = loadedProvider.require<GeneratedConfigurationUseProvider>().use
+                    configurationUses += OwnedConfigurationUse(origin, use)
                 }
 
                 GeneratedProviderKind.Rules -> {
@@ -673,6 +680,7 @@ class GeneratedProviderLoader {
                     relations = relations,
                     endpointBindings = endpointBindings,
                     configurations = configurations,
+                    configurationUses = configurationUses,
                     presentations = presentations,
                     nativeBindings = nativeBindings,
                     checks = ownedChecks,

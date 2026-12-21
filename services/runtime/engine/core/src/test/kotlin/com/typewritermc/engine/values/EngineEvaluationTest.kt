@@ -1,13 +1,38 @@
+@file:OptIn(com.typewritermc.authoring.GeneratedSdkApi::class)
+
 package com.typewritermc.engine.values
 
+import com.typewritermc.authoring.ConcreteRecord
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.GraphPlacementDefinition
+import com.typewritermc.authoring.Patch
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.patch
+import com.typewritermc.authoring.root
+import com.typewritermc.authoring.x
+import com.typewritermc.configurations.ConfigurationScope
+import com.typewritermc.configurations.ConfigurationSet
+import com.typewritermc.configurations.ConfigurationSetDefinition
+import com.typewritermc.configurations.Configurations
+import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.configured
+import com.typewritermc.configurations.realmConfiguration
 import com.typewritermc.engine.events.EventEntry
+import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.pages.Definition
+import com.typewritermc.engine.pages.DefinitionDefinition
+import com.typewritermc.engine.pages.SequencePageDefinition
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.runtime.testing.edge
 import com.typewritermc.engine.runtime.testing.key
 import com.typewritermc.engine.values.testing.EngineValues
+import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.SaidDefinition
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
@@ -16,20 +41,123 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
 import com.typewritermc.events.Context
 import com.typewritermc.events.EventContext
+import com.typewritermc.events.RecordScope
+import com.typewritermc.events.configuration
+import com.typewritermc.events.readAt
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.values.OwnerChain
+import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.BookPages
+import com.typewritermc.library.PageDefinition
+import com.typewritermc.library.condition
+import com.typewritermc.types.Ref
+import com.typewritermc.types.ResourceId
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.functionUse
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import skirout.editor.v1.type_catalog.ValuePath
 
 /** Published entries' formulas evaluate on the engine, over the publication applied now. */
 val EngineEvaluationTest by testSuite {
     val alex = protagonist("alex")
     val hello = Context.EMPTY.with(Said(alex, "hello there"))
     val bye = Context.EMPTY.with(Said(alex, "bye"))
+
+    test("a Kotlin callable follows the current publication on every invocation") {
+        val signature = functionUse(parameters = listOf("level" to int), result = int)
+
+        fun publication(body: String) = FormulaPublication(definition("score", signature, Var.Value(formula(body))))
+        val engine = EngineValues().publish(publication("level * 2"))
+        val entry = engine.candidate<Definition<(Int) -> Int>>("score", hello)
+        val score = entry.readAt<suspend (Int) -> Int>(ValuePath.root.field("value"))
+        score(4) shouldBe 8
+        engine.publish(publication("level + 9"))
+        score(4) shouldBe 13
+        engine.publish(publication("level / 0"))
+        shouldThrow<FormulaReadException> { score(4) }
+    }
+
+    test("two declarations cannot alias the same configuration use") {
+        val style = realmConfiguration(GraphPlacementDefinition)
+        val catalog = FixtureCatalog(uses = mapOf("title" to style, "caption" to style))
+        shouldThrow<IllegalArgumentException> {
+            FormulaPublication(book("main", Var.Value(true)), catalog = catalog)
+        }.message shouldContain "title"
+    }
+
+    test("a literal with a contextual type can be read outside an entry") {
+        val style = BookDefinition
+        val scope = configuredRealm(style, style.patch { condition(true) })
+        scope.condition() shouldBe true
+    }
+
+    test("a realm formula needs only the player inputs it reads") {
+        val style = BookDefinition
+        val scope = configuredRealm(style, style.patch { condition(Var.Computed(formula("true"))) })
+        scope.condition() shouldBe true
+    }
+
+    test("a projected child uses its own native binding") {
+        val style = DefinitionDefinition.of(GraphPlacementDefinition)
+        val scope = configuredRealm(style, style.patch { value(Var.Value(GraphPlacement(x = 11))) })
+        val root = scope.recordRoot
+        root.reader.read(root, ValuePath.root.field("value").field("x")) shouldBe 11
+    }
+
+    test("entry and realm bindings read one publication through the generated accessor") {
+        val style = GraphPlacementDefinition
+        val local = EventEntryDefinition.of(SaidDefinition).configured(style)
+        val global = realmConfiguration(style)
+        val catalog = FixtureCatalog(uses = mapOf("local" to local, "global" to global))
+        val section = ResourceId("settings")
+
+        fun settings(
+            id: String,
+            scope: ConfigurationScope,
+            x: Int,
+        ) = PublishedResource(
+            id,
+            ConfigurationSetDefinition.of(style).typeUse,
+            ConfigurationSet(Ref(section), id, scope, style.patch { x(x) }),
+        )
+
+        fun publication(x: Int) =
+            FormulaPublication(
+                saidEntry("welcome"),
+                PublishedResource(
+                    section.value,
+                    ConfigurationsDefinition.typeUse,
+                    Configurations(listOf(Ref(ResourceId("base")), Ref(ResourceId("custom")))),
+                ),
+                settings("base", ConfigurationScope.Realm, 5),
+                settings("custom", ConfigurationScope.Targeted(setOf(Ref(ResourceId("welcome")))), x),
+                catalog = catalog,
+            )
+        val engine = EngineValues().publish(publication(9))
+        val entry = engine.candidate<EventEntry<Said>>("welcome", hello)
+        val appearance = entry.configuration(local)
+        appearance.x() shouldBe 9
+        engine.graph.reader
+            .configuration(global)
+            .x() shouldBe 5
+        engine.publish(publication(12))
+        appearance.x() shouldBe 12
+    }
+
+    test("the execution catalog keeps the default declared on the page contract") {
+        val catalog = FormulaPublication(book("main", Var.Value(true))).content().values.catalog
+        val page = (catalog.resolve(SequencePageDefinition.id.use()) as Resolution.Ready).value
+        page.schema.fields
+            .single { it.key == "priority" }
+            .fallback
+            ?.owner
+            ?.definition shouldBe PageDefinition.id
+    }
 
     test("a publication moves a page to its new owner without retaining its old chain") {
         fun publication(owner: String) =
@@ -40,6 +168,7 @@ val EngineEvaluationTest by testSuite {
                 edges = listOf(edge(BookPages.id).copy(source = key(owner), target = key("page"))),
             )
         val engine = EngineValues().publish(publication("first"))
+        publication("first").content().values.execution.owner(key("page").source) shouldBe key("first").source
         val owners = OwnerChain(key("page").source)
         engine.graph.observe(owners).use {
             engine.graph.read(owners) shouldBe listOf(key("first").source)
@@ -92,4 +221,26 @@ val EngineEvaluationTest by testSuite {
         shouldThrow<FormulaReadException> { values.candidate<EventEntry<Said>>("greeting", hello).condition() }.message shouldContain
             "`missing` is unknown"
     }
+}
+
+private fun <T> configuredRealm(
+    style: ConcreteRecord<T>,
+    patch: Patch<T>,
+): RecordScope<T> {
+    val global = realmConfiguration(style)
+    val catalog = FixtureCatalog(uses = mapOf("global" to global))
+    val publication =
+        FormulaPublication(
+            PublishedResource("settings", ConfigurationsDefinition.typeUse, Configurations(listOf(Ref(ResourceId("base"))))),
+            PublishedResource(
+                "base",
+                ConfigurationSetDefinition.of(style).typeUse,
+                ConfigurationSet(Ref(ResourceId("settings")), "base", ConfigurationScope.Realm, patch),
+            ),
+            catalog = catalog,
+        )
+    return EngineValues()
+        .publish(publication)
+        .graph.reader
+        .configuration(global)
 }

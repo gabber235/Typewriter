@@ -182,7 +182,7 @@ class Candidate<out E : Entry>(
     override val context: Context,
     @property:GeneratedSdkApi
     override val reader: ResourceReader,
-) : Values<E> {
+) : ConfiguredValues<E> {
     override fun toString(): String = "Candidate(${entry.name}, $subject)"
 }
 

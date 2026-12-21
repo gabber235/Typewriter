@@ -21,6 +21,7 @@ import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
@@ -165,6 +166,36 @@ data class Evaluate(
 internal data class DeferredQuery(
     val at: ValueLocation,
     val query: Query<ValueSource, Evaluation<Any?>>,
+)
+
+/** The inputs of reachable formulas, including lower sources only where inherited is read. */
+data class ConfigurationRequirements(
+    val start: ConfigurationCursor,
+) : Query<ValueSource, ConfigurationDependencies> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): ConfigurationDependencies {
+        val inputs = linkedSetOf<FunctionParameterUse>()
+        var cursor = start
+        while (true) {
+            val source = reads.read(cursor)
+            val defaultsOf = if (source == null) cursor.sources.style.named else null
+            val at = source?.at ?: ValueLocation(resource = cursor.sources.section, path = cursor.field)
+            val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: break
+            val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: break
+            for (slot in site.expected.context) {
+                if (site.inherits && slot.name == "inherited") continue
+                if (slot.name in used.context || (used.stored && slot.name == "protagonist")) inputs += slot
+            }
+            if (source == null || !site.inherits || "inherited" !in used.context) break
+            cursor = source.inherited
+        }
+        return ConfigurationDependencies(inputs, reads.read(cursor))
+    }
+}
+
+data class ConfigurationDependencies(
+    val inputs: Set<FunctionParameterUse>,
+    val terminal: ConfigurationContribution?,
 )
 
 data class EvaluateConfiguration(

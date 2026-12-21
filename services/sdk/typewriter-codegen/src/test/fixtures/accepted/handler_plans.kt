@@ -16,7 +16,7 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.ResourceReader
-import com.typewritermc.events.Values
+import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.EnginePartDependencies
 import com.typewritermc.events.Event
 import com.typewritermc.events.Rule
@@ -172,7 +172,7 @@ private val steve = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "steve"))
 private fun written(entry: Entry) =
     object : ResourceReader {
         override suspend fun read(
-            scope: Values<*>,
+            scope: RecordRoot,
             path: ValuePath,
         ): Any? =
             when (val held = valueAt(entry, path)) {
@@ -181,12 +181,12 @@ private fun written(entry: Entry) =
             }
 
         override suspend fun has(
-            scope: Values<*>,
+            scope: RecordRoot,
             path: ValuePath,
         ): Boolean = valueAt(entry, path) != null
 
         override suspend fun items(
-            scope: Values<*>,
+            scope: RecordRoot,
             path: ValuePath,
         ): List<ItemId> =
             when (val held = valueAt(entry, path)) {

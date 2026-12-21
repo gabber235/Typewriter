@@ -109,6 +109,7 @@ data class CatalogAssembly(
     val displays: com.typewritermc.authoring.ResourceDisplayCatalog = com.typewritermc.authoring.ResourceDisplayCatalog(),
     /** What the dynamic providers registered at load: their hooks, their binds, and the registrations load rejected. */
     val dynamics: CollectedDynamics = CollectedDynamics.NONE,
+    val configurationUses: List<OwnedConfigurationUse> = emptyList(),
 ) {
     /** The published relations. */
     val relations: List<RelationContract> get() = editorCatalog.relations
@@ -153,6 +154,12 @@ data class CatalogCallbackFailure(
  * their deployment separately when catalog consumers outlive deployment replacement.
  */
 fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssembly {
+    configurationUses.groupBy { it.use }.values.forEach { declarations ->
+        require(declarations.size == 1) {
+            val names = declarations.joinToString { it.origin.owner.localIdentity }
+            "Declare a separate configuration use for each slot. These properties share one use: $names."
+        }
+    }
     val standardDeclarations = StandardTypes.definitions.map { OwnedTypeDeclaration(STANDARD_TYPE_ORIGIN, it) }
     // Binds decide which parameters are computed, so they register before any catalog reads a definition.
     val collectedDynamics = collectDynamics(dynamics, declarations)
@@ -339,6 +346,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
                 .immutableListCopy(),
         displays = com.typewritermc.authoring.ResourceDisplayCatalog(displayCollection.displays, published),
         dynamics = collectedDynamics,
+        configurationUses = configurationUses.immutableListCopy(),
     )
 }
 

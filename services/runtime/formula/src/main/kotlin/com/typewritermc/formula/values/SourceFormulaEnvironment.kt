@@ -119,7 +119,7 @@ private val VAR_VALUE: TypeDefinitionId = VarValueDefinition.id
 private val CONTENT_REFERENCE: TypeDefinitionId = ContentReferences.Source.Definition.id
 
 /** The declared type of the field at [segments] inside this record type, following record fields only. */
-private fun CheckedType.fieldType(segments: List<PathSegment>): TypeUse? {
+fun CheckedType.fieldType(segments: List<PathSegment>): TypeUse? {
     var current: CheckedType = this
     var type: TypeUse? = null
     segments.forEachIndexed { index, segment ->

@@ -8,7 +8,6 @@ import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
-import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedNativeBinding
@@ -29,6 +28,7 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.runtime.CompiledResourceGraph
+import com.typewritermc.engine.runtime.EXECUTION_CATALOG_KINDS
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.CancelableEvent
@@ -98,7 +98,8 @@ data class Said(
 ) : CancelableEvent
 
 /** The catalog declaration of [Said], an event record with a protagonist and a message, as codegen declares one. */
-object SaidDefinition {
+object SaidDefinition : com.typewritermc.authoring.TypeArgument<Said> {
+    override val typeUse: TypeUse get() = id.use()
     val id: TypeDefinitionId = TypeDefinitionId.declared("e1f0000000000000000000000000a001")
 
     val definition: TypeDefinition =
@@ -314,8 +315,9 @@ val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
 class FixtureCatalog(
     types: List<GeneratedTypeProvider> = emptyList(),
     bindings: List<NativeBindingFactory> = emptyList(),
+    uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
 ) {
-    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings) }
+    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
     val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
@@ -344,6 +346,7 @@ class FormulaPublication(
                 catalog.assembly.bindings,
                 formulas,
                 emptyList(),
+                catalog.assembly.configurationUses,
             ),
         )
 }
@@ -402,6 +405,7 @@ private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResou
 private fun fixtureAssembly(
     types: List<GeneratedTypeProvider>,
     bindings: List<NativeBindingFactory>,
+    uses: Map<String, com.typewritermc.configurations.ConfigurationSlot>,
 ): CatalogAssembly {
     val deployment =
         GeneratedProviderLoader().load(
@@ -411,19 +415,17 @@ private fun fixtureAssembly(
             ),
             DeploymentFacts(),
             DiscoveryDomains.Execution,
-            acceptedKinds =
-                setOf(
-                    GeneratedProviderKind.Type,
-                    GeneratedProviderKind.NativeBinding,
-                    GeneratedProviderKind.Relation,
-                    GeneratedProviderKind.EndpointBindings,
-                    GeneratedProviderKind.Formula,
-                ),
+            acceptedKinds = EXECUTION_CATALOG_KINDS,
         )
     val loaded = deployment.providers.contributions
     val origin = loaded.declarations.first().origin
     return loaded
         .copy(
+            configurationUses =
+                loaded.configurationUses +
+                    uses.map { (id, use) ->
+                        com.typewritermc.discovery.OwnedConfigurationUse(origin.copy(owner = origin.owner.copy(localIdentity = id)), use)
+                    },
             declarations =
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +

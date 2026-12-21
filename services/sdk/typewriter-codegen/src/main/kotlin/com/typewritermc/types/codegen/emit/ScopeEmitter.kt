@@ -5,6 +5,8 @@ import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.LambdaTypeName
+import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.MAP
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
@@ -68,8 +70,16 @@ internal object ScopeEmitter : SdkEmitter {
     ): Pair<TypeName, CodeBlock> {
         val name = "item$depth"
         return when {
+            this is FieldShape.Function -> {
+                val parts = (native as ParameterizedTypeName).typeArguments
+                val callable = LambdaTypeName.get(parameters = parts.dropLast(1).toTypedArray(), returnType = parts.last()).copy(suspending = true)
+                callable to CodeBlock.of("%M<%T>(%L)", Api.readAt, callable, path)
+            }
+
             this is FieldShape.Record && isVar -> {
-                val value = arguments.first().native
+                val held = arguments.first()
+                if (held is FieldShape.Function) return held.read(path, depth)
+                val value = held.native
                 value to CodeBlock.of("%M<%T>(%L)", Api.readAt, value, path)
             }
 
@@ -112,7 +122,7 @@ internal object ScopeEmitter : SdkEmitter {
     private val FieldShape.readsThrough: Boolean
         get() =
             when (this) {
-                is FieldShape.Record -> true
+                is FieldShape.Record, is FieldShape.Function -> true
                 is FieldShape.Nullable -> value.readsThrough
                 is FieldShape.Sequence -> item.readsThrough
                 is FieldShape.Mapping -> value.readsThrough

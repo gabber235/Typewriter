@@ -2,7 +2,7 @@ package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
-import com.typewritermc.engine.relation
+import com.typewritermc.types.relation
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
 import com.typewritermc.types.qualified

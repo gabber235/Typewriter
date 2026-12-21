@@ -44,7 +44,7 @@ internal class AuthoringProcessor(
             }
             val kind = kinds[type.declaration.qualifiedName?.asString()]
             if (type.nullability == Nullability.NULLABLE || kind == null) {
-                logger.error("Keep the inferred rules or presentation type of a contribution.", property)
+                logger.error("Keep the inferred type of a rules, presentation or configuration declaration.", property)
                 return@forEach
             }
             emit(owner, property, kind)
@@ -53,6 +53,7 @@ internal class AuthoringProcessor(
 
     private val kinds =
         mapOf(
+            TypewriterApi.ConfigurationUse.canonicalName to GeneratedProviderKind.ConfigurationUse,
             TypewriterApi.RuleBlock.canonicalName to GeneratedProviderKind.Rules,
             TypewriterApi.ViewBlock.canonicalName to GeneratedProviderKind.Presentation,
         )
@@ -89,7 +90,10 @@ internal class AuthoringProcessor(
         val key = property.simpleName.asString()
         val name = obj.peerClass(obj.simpleNames.joinToString("_") + "_" + key + "_Provider")
         val adapter = TypeSpec.classBuilder(name)
-        if (kind == GeneratedProviderKind.Rules) {
+        if (kind == GeneratedProviderKind.ConfigurationUse) {
+            adapter.superclass(TypewriterApi.GeneratedConfigurationUseProvider)
+            adapter.addSuperclassConstructorParameter("%T.%N", obj, key)
+        } else if (kind == GeneratedProviderKind.Rules) {
             adapter.addSuperinterface(TypewriterApi.GeneratedRulesProvider, CodeBlock.of("%T.%N", obj, key))
         } else {
             adapter.primaryConstructor(FunSpec.constructorBuilder().addParameter("runtime", TypewriterApi.PresentationRuntime).build())

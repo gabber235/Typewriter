@@ -45,6 +45,10 @@ interface GeneratedEndpointBindingsProvider {
     val bindings: List<EndpointBindingTemplate>
 }
 
+open class GeneratedConfigurationUseProvider(
+    val use: com.typewritermc.configurations.ConfigurationSlot,
+)
+
 interface GeneratedRulesProvider : ConfigurationProvider {
     val target: TypeDefinitionId
 }

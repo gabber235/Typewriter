@@ -9,6 +9,7 @@ enum class GeneratedProviderKind(
     Relation("relation"),
     EndpointBindings("endpointBindings"),
     Rules("rules"),
+    ConfigurationUse("configurationUse"),
     Presentation("presentation"),
     Check("check"),
     Capability("capability"),

@@ -5,11 +5,13 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.configurations.ConfigurationSlot
+import com.typewritermc.configurations.ConfigurationUse
+import com.typewritermc.configurations.Configurations
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.Resource
-import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ValuePath
 
@@ -21,23 +23,23 @@ import skirout.editor.v1.type_catalog.ValuePath
  */
 interface RecordScope<out T> {
     /** The entry scope this record sits in; every accessor reads through its entry reader. */
-    val resourceScope: Values<*>
+    val recordRoot: RecordRoot
 
     /** Where this record sits inside the entry, from the entry's root. */
     val recordPath: ValuePath
 }
 
 /** A published resource at its root. Reads use the publication current when the leaf is called. */
-interface Values<out R : Resource> : RecordScope<R> {
+interface Values<out R : Resource> : RecordScope<R>, RecordRoot {
     val resource: ResourceIdentity<R>
     val subject: Identity?
     val context: Context
 
     /** The entry reader every accessor of this scope resolves through. */
     @GeneratedSdkApi
-    val reader: ResourceReader
+    override val reader: ResourceReader
 
-    override val resourceScope: Values<R> get() = this
+    override val recordRoot: Values<R> get() = this
     override val recordPath: ValuePath get() = ValuePath.root
 }
 
@@ -52,7 +54,7 @@ interface ResourceReader {
      * where nothing is stored. Throws when the value cannot be read, which fails the handler or derive reading it.
      */
     suspend fun read(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
     ): Any?
 
@@ -61,13 +63,13 @@ interface ResourceReader {
      * a value appears or goes, not when the value itself changes.
      */
     suspend fun has(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
     ): Boolean
 
     /** The items of the list, set or map at [path] in [scope]'s entry, by their stable item identity, in stored order. */
     suspend fun items(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
     ): List<ItemId>
 }
@@ -82,7 +84,7 @@ class Triggered<out E : Entry>(
     override val context: Context,
     @property:GeneratedSdkApi
     override val reader: ResourceReader,
-) : Values<E> {
+) : ConfiguredValues<E> {
     override val resource: ResourceIdentity<E> get() = event.resource
     override val subject: Identity get() = event.identity
 
@@ -103,23 +105,50 @@ fun RecordScope<*>.pathOf(field: FieldPath): ValuePath = recordPath.append(field
 @GeneratedSdkApi
 suspend fun <V> RecordScope<*>.readAt(path: ValuePath): V {
     @Suppress("UNCHECKED_CAST")
-    return resourceScope.reader.read(resourceScope, path) as V
+    return recordRoot.reader.read(recordRoot, path) as V
 }
 
 /** Whether the entry stores a value at [path]. */
 @GeneratedSdkApi
-suspend fun RecordScope<*>.hasAt(path: ValuePath): Boolean = resourceScope.reader.has(resourceScope, path)
+suspend fun RecordScope<*>.hasAt(path: ValuePath): Boolean = recordRoot.reader.has(recordRoot, path)
 
 /** The path of each item of the list, set or map at [path], in stored order; a map row's key and value sit below it. */
 @GeneratedSdkApi
-suspend fun RecordScope<*>.itemsAt(path: ValuePath): List<ValuePath> = resourceScope.reader.items(resourceScope, path).map(path::item)
+suspend fun RecordScope<*>.itemsAt(path: ValuePath): List<ValuePath> = recordRoot.reader.items(recordRoot, path).map(path::item)
 
 /** The record at [path] as its own scope. */
 @GeneratedSdkApi
-fun <R> RecordScope<*>.recordAt(path: ValuePath): RecordScope<R> = RecordAt(resourceScope, path)
+fun <R> RecordScope<*>.recordAt(path: ValuePath): RecordScope<R> = RecordAt(recordRoot, path)
 
-/** A record at [recordPath] inside the entry of [resourceScope]. Equal scopes read the same value. */
+/** A record at [recordPath] inside the entry of [recordRoot]. Equal scopes read the same value. */
 private data class RecordAt<out T>(
-    override val resourceScope: Values<*>,
+    override val recordRoot: RecordRoot,
     override val recordPath: ValuePath,
 ) : RecordScope<T>
+
+/** A generated accessor can start from an entry or a named configuration use. */
+sealed interface RecordRoot {
+    @GeneratedSdkApi
+    val reader: ResourceReader
+}
+
+class ConfigurationRoot internal constructor(
+    @property:GeneratedSdkApi override val reader: ResourceReader,
+    val slot: ConfigurationSlot,
+    val entry: Values<*>?,
+) : RecordRoot
+
+/**
+ * An engine rule can follow the live publication. Maintained storage rules receive [Values]
+ * because their inputs must be reproducible from the recorded transaction evidence.
+ */
+sealed interface ConfiguredValues<out R : Resource> : Values<R>
+
+/** Follow a declared style on this resource, including future publications. */
+@OptIn(GeneratedSdkApi::class)
+fun <E : Resource, T> ConfiguredValues<E>.configuration(use: ConfigurationUse<E, T>): RecordScope<T> =
+    RecordAt(ConfigurationRoot(reader, use, this), ValuePath.root)
+
+/** Read settings for code running outside an entry. */
+fun <T> ResourceReader.configuration(use: ConfigurationUse<Configurations, T>): RecordScope<T> =
+    RecordAt(ConfigurationRoot(this, use, null), ValuePath.root)

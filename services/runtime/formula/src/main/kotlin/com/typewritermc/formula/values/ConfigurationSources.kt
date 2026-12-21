@@ -15,6 +15,7 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.Row
 import com.typewritermc.types.StandardTypes
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -107,7 +108,7 @@ data class ConfigurationContribution(
 /** Follow a single field through the ordered sources for this use. A missing result leaves the catalog default. */
 data class ConfigurationCursor(
     val sources: ConfigurationSources,
-    val slot: String,
+    val slot: DeclarationOwner,
     val field: ValuePath,
     private val after: ResourceId? = null,
 ) : Query<ValueSource, ConfigurationContribution?> {

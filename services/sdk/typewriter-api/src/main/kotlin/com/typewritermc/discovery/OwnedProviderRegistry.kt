@@ -21,6 +21,11 @@ data class ProviderOrigin(
     val sourcePart: String,
 )
 
+data class OwnedConfigurationUse(
+    val origin: ProviderOrigin,
+    val use: com.typewritermc.configurations.ConfigurationSlot,
+)
+
 data class OwnedConfiguration(
     val origin: ProviderOrigin,
     val target: TypeDefinitionId,
@@ -101,6 +106,7 @@ data class CatalogContributions(
     val displays: List<OwnedResourceDisplay> = emptyList(),
     val dynamics: List<OwnedDynamic> = emptyList(),
     val formulas: List<OwnedFormulaFunction> = emptyList(),
+    val configurationUses: List<OwnedConfigurationUse> = emptyList(),
 )
 
 internal class ImmutableOwnedProviderRegistry(

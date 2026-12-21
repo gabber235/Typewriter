@@ -150,6 +150,8 @@ internal object TypewriterApi {
     val GeneratedCollectionProjectionProvider = ClassName(DISCOVERY, "GeneratedCollectionProjectionProvider")
     val Authoring = ClassName(DISCOVERY, "Authoring")
     val AuthoringType = ClassName(DISCOVERY, "AuthoringType")
+    val ConfigurationUse = ClassName("com.typewritermc.configurations", "ConfigurationUse")
+    val GeneratedConfigurationUseProvider = ClassName(DISCOVERY, "GeneratedConfigurationUseProvider")
     val RuleBlock = ClassName(DISCOVERY, "RuleBlock")
     val ViewBlock = ClassName(DISCOVERY, "ViewBlock")
     val GeneratedRulesProvider = ClassName(DISCOVERY, "GeneratedRulesProvider")

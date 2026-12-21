@@ -7,6 +7,7 @@ import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.Context
 import com.typewritermc.events.EngineParts
 import com.typewritermc.events.MaintainedRule
+import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
@@ -282,28 +283,30 @@ internal class StoredValuesRules(
                 override val context get() = values.values.filterNotNull().fold(Context.EMPTY) { context, value -> context.with(value) }
                 override val reader =
                     object : ResourceReader {
-                        private fun at(path: ValuePath) =
-                            ValueLocation(
+                        private fun at(scope: RecordRoot, path: ValuePath): ValueLocation {
+                            require(scope is Values<*> && scope.resource == resource) { "A stored rule reads only its bound resource" }
+                            return ValueLocation(
                                 resource =
                                     skirout.kernel.v1.resource_id
                                         .ResourceId(value = resource.resource.value),
                                 path = path,
                             )
+                        }
 
                         override suspend fun read(
-                            scope: Values<*>,
+                            scope: RecordRoot,
                             path: ValuePath,
-                        ): Any? = fields.read(at(path), fieldInputs())
+                        ): Any? = fields.read(at(scope, path), fieldInputs())
 
                         override suspend fun has(
-                            scope: Values<*>,
+                            scope: RecordRoot,
                             path: ValuePath,
-                        ) = fields.has(at(path))
+                        ) = fields.has(at(scope, path))
 
                         override suspend fun items(
-                            scope: Values<*>,
+                            scope: RecordRoot,
                             path: ValuePath,
-                        ) = fields.items(at(path))
+                        ) = fields.items(at(scope, path))
                     }
             }
         values["receiver:${rule.rule.id}"] = scope

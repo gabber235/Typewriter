@@ -13,10 +13,10 @@ object Bad : LibraryAuthoring {
     val computed get() = BookDefinition.presentation {} // error: Use a stored val for a contribution.
     val delayed by lazy { BookDefinition.rules {} } // error: Use a stored val for a contribution.
     private val hidden = BookDefinition.presentation {} // error: A contribution must be visible to its generated provider.
-    val widened: PresentationReference = BookDefinition.presentation {} // error: Keep the inferred rules or presentation type of a contribution.
-    val provider: com.typewritermc.configuration.ConfigurationProvider = BookDefinition.rules {} // error: Keep the inferred rules or presentation type of a contribution.
-    val optional: com.typewritermc.discovery.ViewBlock? = BookDefinition.presentation {} // error: Keep the inferred rules or presentation type of a contribution.
-    val nested = listOf(BookDefinition.presentation {}) // error: Keep the inferred rules or presentation type of a contribution.
+    val widened: PresentationReference = BookDefinition.presentation {} // error: Keep the inferred type of a rules, presentation or configuration declaration.
+    val provider: com.typewritermc.configuration.ConfigurationProvider = BookDefinition.rules {} // error: Keep the inferred type of a rules, presentation or configuration declaration.
+    val optional: com.typewritermc.discovery.ViewBlock? = BookDefinition.presentation {} // error: Keep the inferred type of a rules, presentation or configuration declaration.
+    val nested = listOf(BookDefinition.presentation {}) // error: Keep the inferred type of a rules, presentation or configuration declaration.
 }
 
 val outside = BookDefinition.rules {} // error: Declare authoring contributions on an Authoring object.
