@@ -30,8 +30,9 @@ val GeneratedProviderLoaderTest by testSuite {
             ).use { it.executionFingerprint }
         val original = fingerprint(first)
         fingerprint(relocated) shouldBe original
-        (fingerprint(changed) == original) shouldBe false
-        (fingerprint(first, DeploymentFacts(mapOf("mode" to "different"))) == original) shouldBe false
+        Files.copy(changed, first, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        (fingerprint(first) == original) shouldBe false
+        (fingerprint(relocated, DeploymentFacts(mapOf("mode" to "different"))) == original) shouldBe false
     }
 
     test("deployment owners share constructor dependencies and borrowed services") {
