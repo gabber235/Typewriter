@@ -60,10 +60,11 @@ import skirout.kernel.v1.resource_id.ResourceId
 internal class PublicationFixture(
     initial: Map<ResourceId, AuthoringRecord> = mapOf(PUBLICATION_PAGE_ID to publicationPageRecord("Quest")),
     producers: List<CompiledArtifactProducer> = listOf(ResourceGraphArtifactProducer),
+    catalog: com.typewritermc.realm.catalog.AuthoringCatalogLease = PUBLICATION_CATALOG.lease(),
 ) {
     /** What each operation's graph reads did, as a running Realm records it. */
     val telemetry = TelemetryTestHarness.create()
-    val views = viewStore(PUBLICATION_CATALOG.lease(), initial, checkingServices(), RealmGraphTelemetry(telemetry.telemetry))
+    val views = viewStore(catalog, initial, checkingServices(), RealmGraphTelemetry(telemetry.telemetry))
     private val checks = RealmCheckRuntime(views, telemetry.telemetry)
     private val database = publicationDatabase()
     val attempts = SurrealPublicationAttemptStore(database)

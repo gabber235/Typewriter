@@ -143,7 +143,15 @@ internal class TestCatalogLease private constructor(
         ): ExtensionCatalog =
             (
                 collected
-                    ?: CollectedExtensions { collectExtensions(checks, configuration, CollectedDynamics.NONE, providers) }.also {
+                    ?: CollectedExtensions {
+                        collectExtensions(
+                            checks,
+                            configuration,
+                            CollectedDynamics.NONE,
+                            providers,
+                            emptyList(),
+                        )
+                    }.also {
                         collected =
                             it
                     }

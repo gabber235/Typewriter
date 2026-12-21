@@ -20,7 +20,9 @@ import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.testing.BoxDefinition
 import com.typewritermc.formula.testing.Chained
 import com.typewritermc.formula.testing.ChainedDefinition
+import com.typewritermc.formula.testing.PrizesDefinition
 import com.typewritermc.formula.testing.RecordSource
+import com.typewritermc.formula.testing.Reward
 import com.typewritermc.formula.testing.RewardDefinition
 import com.typewritermc.formula.testing.RewardStyle
 import com.typewritermc.formula.testing.RewardStyleDefinition
@@ -53,6 +55,40 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 val ConfigurationSourcesTest by testSuite {
+    test("a nested patch uses the inner record default for an omitted sibling") {
+        val reward = RewardDefinition.id.use()
+        with(ConfigurationWorld(PrizesDefinition.id.use())) {
+            val gold = requireNotNull(sourceRecord(reward, Reward(8)).field("gold"))
+            val patch = DataValue.named(StandardTypes.Patch.id.namedUse(listOf(reward)), DataValue.record("gold" to gold))
+            change(realm, layer(global, "prize" to patch))
+            val sources = ConfigurationSources(section, style, a)
+            val slot = DeclarationOwner.partial(localIdentity = "box")
+            graph.read(MissingConfigurationFields(sources, slot)) shouldBe emptyList()
+            val cursor = ConfigurationCursor(sources, slot, ValuePath.root.field("prize").field("chest"))
+            graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(false)
+            change(section, order())
+            graph.read(MissingConfigurationFields(sources, slot)) shouldBe listOf("prize.gold")
+            graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(false)
+        }
+    }
+
+    test("publication follows only formulas that read inherited and tracks a retargeted tail") {
+        val score = functionUse(parameters = listOf("level" to int), result = int)
+        with(ConfigurationWorld(BoxDefinition.id.use(listOf(score)))) {
+            val check =
+                MissingConfigurationFields(ConfigurationSources(section, style, a), DeclarationOwner.partial(localIdentity = "score"))
+            val scope = requireNotNull(targets(book).field("scope"))
+            change(r, layer(scope, "x" to functionBody("inherited(level)")))
+            graph.read(check) shouldBe listOf("x")
+            change(realm, layer(global, "x" to functionBody("level * 2")))
+            graph.read(check) shouldBe emptyList()
+            change(realm, layer(requireNotNull(targets(b).field("scope")), "x" to functionBody("level * 2")))
+            graph.read(check) shouldBe listOf("x")
+            change(r, layer(scope, "x" to functionBody("level")))
+            graph.read(check) shouldBe emptyList()
+        }
+    }
+
     test("a contribution computing a whole record supplies the requested child") {
         with(ConfigurationWorld(RewardStyleDefinition.id.use())) {
             val value = sourceRecord(style, RewardStyle(Var.Computed(Formula("reward(7)"))))

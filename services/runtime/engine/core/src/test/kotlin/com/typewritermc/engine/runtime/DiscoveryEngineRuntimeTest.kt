@@ -65,6 +65,23 @@ val DiscoveryEngineRuntimeTest by testSuite {
         }
     }
 
+    test("a runtime rejection retains the last accepted compiled graph") {
+        runTest {
+            var reject = false
+            val gateway =
+                ResourceGraphContentGateway(
+                    emptyCatalog,
+                    FactoryNativeBindingRegistry(emptyCatalog, emptyList()),
+                    emptyList(),
+                ) { require(!reject) }
+            gateway.apply(content(1, '4'))
+            val previous = gateway.graph.shouldNotBeNull()
+            reject = true
+            shouldThrow<IllegalArgumentException> { gateway.apply(content(2, '5')) }
+            gateway.graph shouldBeSameInstanceAs previous
+        }
+    }
+
     test("admission failure retains the active compiled graph") {
         runTest {
             val gateway =

@@ -10,6 +10,7 @@ import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.engine.values.StoredRows
+import com.typewritermc.engine.values.requireConfigurations
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -193,6 +194,7 @@ class EventRuntime(
      */
     fun publish(published: EngineContent) =
         change {
+            graph.state.copy(content = published).requireConfigurations()
             graph.publish(published)
             stored?.publish(published.values)
         }

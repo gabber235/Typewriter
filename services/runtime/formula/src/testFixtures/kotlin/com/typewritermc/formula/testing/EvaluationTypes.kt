@@ -23,6 +23,12 @@ data class Box<T>(
     val x: T,
 )
 
+@TypewriterType(id = "f00000000000000000000000000000ff")
+data class Prizes(
+    val prize: Reward,
+    val settings: Settings,
+)
+
 /** Its Kotlin default deliberately differs from the checked catalog fallback. */
 @TypewriterType(id = "f0000000000000000000000000000003")
 data class Reward(

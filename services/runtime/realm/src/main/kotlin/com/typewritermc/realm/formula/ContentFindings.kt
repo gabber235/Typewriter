@@ -55,6 +55,7 @@ internal data class ContentFindings(
             hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
             reads.read(NoEngineRuns(resource))?.let(::add)
             addAll(reads.read(StructureOf(resource)))
+            addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->

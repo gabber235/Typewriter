@@ -207,8 +207,10 @@ data class EvaluateConfiguration(
         val contribution = reads.read(cursor)
         if (contribution != null) return supplied(contribution)
         val style = cursor.sources.style.named ?: return Evaluation.NotEvaluated
-        val result = reads.read(Evaluate(at, context, defaultsOf = style))
-        return if (result is Evaluation.Failed) result.copy(defaultsOf = style) else result
+        val fallback = reads.read(ConfigurationDefault(style, at))
+        val owner = fallback?.owner ?: style
+        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner))
+        return if (result is Evaluation.Failed) result.copy(defaultsOf = owner) else result
     }
 
     context(reads: QueryReads<ValueSource>)

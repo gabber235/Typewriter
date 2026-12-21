@@ -145,6 +145,7 @@ private val codeCatalog: DefaultCheckedCatalog =
                 RealmSectionDefinition.definition,
                 GoldDefinition.definition,
                 BoxDefinition.definition,
+                PrizesDefinition.definition,
                 RewardDefinition.definition.withDefaults("chest" to DataValue.BooleanWrapper(false)),
                 SettingsDefinition.definition.withDefaults(
                     "first" to DataValue.IntegerWrapper("1"),

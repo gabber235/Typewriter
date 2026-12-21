@@ -293,7 +293,8 @@ internal data class HoldsContent(
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||
-            reads.read(NoEngineRuns(resource)) != null
+            reads.read(NoEngineRuns(resource)) != null ||
+            reads.read(ConfigurationFindings(resource)).isNotEmpty()
 }
 
 /**

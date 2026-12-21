@@ -7,9 +7,12 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.Patch
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.height
 import com.typewritermc.authoring.patch
 import com.typewritermc.authoring.root
+import com.typewritermc.authoring.width
 import com.typewritermc.authoring.x
+import com.typewritermc.authoring.y
 import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.ConfigurationSet
 import com.typewritermc.configurations.ConfigurationSetDefinition
@@ -20,6 +23,7 @@ import com.typewritermc.configurations.realmConfiguration
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
@@ -107,6 +111,40 @@ val EngineEvaluationTest by testSuite {
         val scope = configuredRealm(style, style.patch { value(Var.Value(GraphPlacement(x = 11))) })
         val root = scope.recordRoot
         root.reader.read(root, ValuePath.root.field("value").field("x")) shouldBe 11
+    }
+
+    test("a rejected configuration replacement leaves the event runtime on the previous publication") {
+        val style = GraphPlacementDefinition
+        val catalog = FixtureCatalog(uses = mapOf("layout" to EventEntryDefinition.of(SaidDefinition).configured(style)))
+
+        fun publication(complete: Boolean) =
+            FormulaPublication(
+                saidEntry("welcome"),
+                PublishedResource("settings", ConfigurationsDefinition.typeUse, Configurations(listOf(Ref(ResourceId("base"))))),
+                PublishedResource(
+                    "base",
+                    ConfigurationSetDefinition.of(style).typeUse,
+                    ConfigurationSet(
+                        Ref(ResourceId("settings")),
+                        "base",
+                        ConfigurationScope.Targeted(setOf(Ref(ResourceId("welcome")))),
+                        style.patch {
+                            if (complete) x(1)
+                            y(2)
+                            width(3)
+                            height(4)
+                        },
+                    ),
+                ),
+                catalog = catalog,
+            ).content()
+        EventHarness().use { events ->
+            val previous = publication(true)
+            events.publish(previous)
+            val candidate = publication(false)
+            shouldThrow<IllegalArgumentException> { events.publish(candidate) }.message shouldContain "layout"
+            events.read(AppliedContent) shouldBe previous
+        }
     }
 
     test("entry and realm bindings read one publication through the generated accessor") {
