@@ -8,11 +8,11 @@
 //! backend reports that engine active, which the game pool awaits before any player joins. It keeps
 //! running, since Paper boots only once the game suite starts, after the stack is up.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use typewriter_component_test::binder::{
     self, GameEngine, OwnerRoutes, configure, deadline, paper_engine, topology,
 };
@@ -43,12 +43,18 @@ const REALM_HOST_WITHIN: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(500);
 
 /// What `bind` bound, written to `bound.json` in the stack's state directory and printed.
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 struct Bound {
     organization: String,
     service: String,
     host: String,
     realm: String,
+}
+
+/// The Realm selected by the stack's completed binding.
+pub(crate) fn bound_realm(state: &Path) -> Result<String> {
+    let bound: Bound = serde_json::from_slice(&std::fs::read(state.join("bound.json"))?)?;
+    Ok(bound.realm)
 }
 
 pub async fn run(args: BindArgs) -> Result<()> {
