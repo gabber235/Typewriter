@@ -20,6 +20,25 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
+/**
+ * The owners above a resource, nearest first: the one climb scopes share. It reads owners only, so a name changed in
+ * some scope never reruns it, and it remembers where it has been, so an ownership loop ends; the loop itself is a
+ * `relation_cycle` finding.
+ */
+data class OwnerChain(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    Query<ValueSource, List<ResourceId>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): List<ResourceId> {
+        val seen = linkedSetOf(resource)
+        val values = valuesOf(reads)
+        var owner = values.owner(resource)
+        while (owner != null && seen.add(owner)) owner = values.owner(owner)
+        return seen.drop(1)
+    }
+}
+
 /** The formulas [resource] stores, read from its whole record along its current schema. */
 data class FormulasOf(
     override val resource: ResourceId,

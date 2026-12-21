@@ -310,24 +310,6 @@ internal data class OwnerOf(
 }
 
 /**
- * The owners above a resource, nearest first: the one climb scopes share. It reads owners only, so a name changed in
- * some scope never reruns it, and it remembers where it has been, so an ownership loop ends; the loop itself is a
- * `relation_cycle` finding.
- */
-internal data class OwnerChain(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<List<ResourceId>> {
-    context(reads: RealmReads)
-    override fun compute(): List<ResourceId> {
-        val seen = linkedSetOf(resource)
-        var owner = reads.read(OwnerOf(resource))
-        while (owner != null && seen.add(owner)) owner = reads.read(OwnerOf(owner))
-        return seen.drop(1)
-    }
-}
-
-/**
  * What [name] means at a formula: the resources at the nearest level that has it, that level's own names and the names
  * of every level it includes together. The firewall between a scope and a formula: a changed scope reruns this, and
  * only a changed answer reruns the formula. It reads one row of each index per level it visits, so a name changed

@@ -1,5 +1,6 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -10,15 +11,16 @@ import skirout.editor.v1.type_catalog.TypeDefinition
  * [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
  */
 class PublishedValues(
-    content: com.typewritermc.formula.execution.ExecutionRecords,
+    graph: CompiledResourceGraph,
     val catalog: CheckedCatalog,
     val bindings: NativeBindingRegistry,
     val formulas: EngineFormulas,
     val contentTypes: List<TypeDefinition>,
 ) {
-    val records = content.records
-    val exports = content.exports
-    val variables = content.variables
+    val records = graph.values.records
+    val exports = graph.values.exports
+    val owners = graph.rootOwners
+    val variables = graph.values.variables
 
     val execution by lazy {
         com.typewritermc.formula.execution.ExecutionValues(

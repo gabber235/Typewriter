@@ -39,6 +39,8 @@ internal class RealmValueReads(
 
     override val typeExtensions: Set<ExtensionName> by lazy { with(reads) { formulaExtensions } }
 
+    override fun owner(resource: ResourceId): ResourceId? = reads.read(OwnerOf(resource))
+
     override fun record(resource: ResourceId): AuthoringRecord? = authored.record(resource)
 
     override fun value(at: ValueLocation): Availability<DataValue> = authored.authoredValue(at)

@@ -2,6 +2,7 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.IndexTable
+import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.formula.values.RecordValues
 import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.RealmEnvironment

@@ -26,6 +26,7 @@ import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.reflect.KClass
 
 /**
@@ -51,12 +52,24 @@ class CompiledResourceGraph private constructor(
                 (value as? Cue)?.let { key to it }
             }.toMap()
 
-    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? =
+    private val owners =
         edges
-            .singleOrNull { edge ->
-                edge.target == key &&
-                    edge.relation in ownershipRelations
-            }?.source
+            .filter { it.relation in ownershipRelations }
+            .groupBy({ it.target }, { it.source })
+            .mapValues { (_, sources) -> sources.singleOrNull() }
+
+    /** The owner edges visible to the root records in the shared value graph. */
+    val rootOwners: Map<ResourceId, ResourceId> =
+        owners
+            .mapNotNull { (child, owner) ->
+                if (child.context == CompilationContext.Root && owner?.context == CompilationContext.Root) {
+                    child.source to owner.source
+                } else {
+                    null
+                }
+            }.toMap()
+
+    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? = owners[key]
 
     fun pageOf(key: CompiledResourceKey): CompiledResourceKey? {
         val visited = hashSetOf<CompiledResourceKey>()

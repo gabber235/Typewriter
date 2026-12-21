@@ -64,6 +64,7 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.compiled_content.CompilationContext
+import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
@@ -328,16 +329,17 @@ class FixtureCatalog(
 /** [resources] published together, as an engine admits them: one compiled graph over [catalog]. */
 class FormulaPublication(
     vararg resources: PublishedResource,
+    edges: List<CompiledEdge> = emptyList(),
     private val catalog: FixtureCatalog = FixtureCatalog.CORE,
 ) {
-    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList())
+    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList(), edges)
 
     /** This publication as the engine applies it, its formulas calling what [formulas] gives. */
     fun content(formulas: EngineFormulas = catalog.formulas): CompiledContent =
         CompiledContent(
             graph,
             PublishedValues(
-                graph.values,
+                graph,
                 catalog.assembly.checked,
                 catalog.assembly.bindings,
                 formulas,
@@ -346,14 +348,17 @@ class FormulaPublication(
         )
 }
 
-private fun CatalogAssembly.assemble(resources: List<PublishedResource>): CompiledResourceGraph {
+private fun CatalogAssembly.assemble(
+    resources: List<PublishedResource>,
+    edges: List<CompiledEdge>,
+): CompiledResourceGraph {
     val compiled = resources.map { it.compiled(this) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
             root = compiled.first().key,
             resources = compiled,
-            edges = emptyList(),
+            edges = edges,
             types = emptyList(),
             relations = emptyList(),
         )
