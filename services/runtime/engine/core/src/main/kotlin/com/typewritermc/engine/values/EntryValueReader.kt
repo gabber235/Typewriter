@@ -2,8 +2,8 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
+import com.typewritermc.events.ResourceReader
+import com.typewritermc.events.Values
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -47,9 +47,9 @@ interface EntryReads {
  */
 class EntryValueReader(
     private val reads: EntryReads,
-) : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
+) : ResourceReader {
+    override suspend fun read(
+        scope: Values<*>,
         path: ValuePath,
     ): Any? =
         reads.run { values, facts ->
@@ -57,18 +57,18 @@ class EntryValueReader(
                 valueAt(
                     scope.locationOf(path),
                     facts,
-                    scope.entry.name,
+                    scope.resource.value,
                 ) { parameter, environment -> scope.contextValue(parameter, environment) }
             }
         }
 
-    override fun has(
-        scope: EntryScope<*>,
+    override suspend fun has(
+        scope: Values<*>,
         path: ValuePath,
     ): Boolean = reads.run { values, _ -> values.read(StoredAt(scope.locationOf(path)))?.second?.isEmpty() == false }
 
-    override fun items(
-        scope: EntryScope<*>,
+    override suspend fun items(
+        scope: Values<*>,
         path: ValuePath,
     ): List<ItemId> =
         reads.run { values, _ ->
@@ -135,7 +135,7 @@ internal data class StoredAt(
     }
 }
 
-private fun EntryScope<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.toSkir()).append(path)
+private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.toSkir()).append(path)
 
 private fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
 
@@ -158,7 +158,7 @@ internal fun bindingOf(type: TypeUse) =
  * in the scope's context.
  */
 context(reads: QueryReads<EngineState>)
-private fun EntryScope<*>.contextValue(
+private fun Values<*>.contextValue(
     parameter: FunctionParameterUse,
     environment: SourceEvaluationEnvironment,
 ): Any? {
@@ -172,7 +172,7 @@ private fun EntryScope<*>.contextValue(
             }
         } else {
             context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
-        } ?: throw FormulaReadException("${entry.name} reads ${parameter.name}, which this run does not have.")
+        } ?: throw FormulaReadException("${resource.value} reads ${parameter.name}, which this run does not have.")
     return binding.toValueAny(value, environment)
 }
 

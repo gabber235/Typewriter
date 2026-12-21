@@ -36,7 +36,7 @@ data class BlockBreak(
  * engine holds; it takes only after handlers.
  *
  * ```kotlin
- * @Handler
+ * @Rule
  * fun Tick<EveryTick>.animate(protagonist: Protagonist, chat: HasChat) = ...
  * ```
  */

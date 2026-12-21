@@ -52,9 +52,21 @@ fun reason(code: String): EventReason = EventReason(code = code, message = code)
 /** The core session events' generated shapes, as every engine loads them. */
 val sessionShapes: List<EventShape<*>> = listOf(SessionArrivedEventShape(), ProtagonistJoinedEventShape(), ProtagonistLeftEventShape())
 
+data class Duel(
+    val attacker: Protagonist,
+    val defender: Protagonist,
+) : Event
+
 /** The shapes of the test events, as KSP generates them for real events, and the core session events'. */
 val testShapes: List<EventShape<*>> =
     listOf(
+        object : EventShape<Duel> {
+            override val event = Duel::class
+
+            override fun subject(event: Duel): Identity? = null
+
+            override fun identities(event: Duel) = mapOf("attacker" to event.attacker, "defender" to event.defender)
+        },
         shape<Poke>(Protagonist::class) { it.protagonist },
         shape<Shove>(Protagonist::class) { it.protagonist },
         shape<Said>(Protagonist::class) { it.protagonist },
@@ -71,7 +83,7 @@ private inline fun <reified E : Event> shape(
 
         override fun subject(event: E): Identity? = subject(event)
 
-        override fun identities(event: E): List<Identity> = listOfNotNull(subject(event))
+        override fun identities(event: E): Map<String, Identity> = subject(event)?.let { mapOf("subject" to it) }.orEmpty()
     }
 
 private val testPage = Ref<PageElements.Element, Page>(ResourceId("page"))

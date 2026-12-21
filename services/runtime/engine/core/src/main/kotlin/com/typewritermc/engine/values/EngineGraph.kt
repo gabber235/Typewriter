@@ -3,7 +3,7 @@ package com.typewritermc.engine.values
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
-import com.typewritermc.events.EntryReader
+import com.typewritermc.events.ResourceReader
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
 import com.typewritermc.formula.graph.GraphKey
@@ -43,7 +43,7 @@ class EngineGraph(
     private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
-    val reader: EntryReader =
+    val reader: ResourceReader =
         EntryValueReader(
             object : EntryReads {
                 override fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T {

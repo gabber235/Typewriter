@@ -23,7 +23,7 @@ val TriggerableTest by testSuite {
 
     test("firing a chosen set of links starts only those entries") {
         val said = plainSource(Said::class)
-        val reached = StepsReached { step -> step.triggers.filter { it.target.value != "passed over" }.fire(step.context, step.subject) }
+        val reached = StepsReached { step -> step.triggers().filter { it.target.value != "passed over" }.fire(step.context, step.subject) }
         EventHarness(
             said,
             Event_startHandler(),

@@ -82,7 +82,9 @@ class EventRuntime(
     openTelemetry: OpenTelemetry,
     scope: CoroutineScope,
     grace: DemandGrace,
+    ticks: TickEnds? = null,
 ) : AutoCloseable {
+    private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
@@ -186,6 +188,7 @@ class EventRuntime(
 
     @Synchronized
     override fun close() {
+        window.close()
         following.close()
         reading.cancel()
         sessions.close()
@@ -286,6 +289,7 @@ class EventRuntime(
         context: Context,
         published: EngineContent,
     ): Decision<E> {
+        val occurrence = window.occurrence()
         val ranked =
             verdicts.filter { it.accepts(event) }.flatMap { plan ->
                 @Suppress("UNCHECKED_CAST")
@@ -293,7 +297,7 @@ class EventRuntime(
                 runs(plan, Handling(event, origin, null, context, published)).map { run ->
                     val verdict =
                         try {
-                            plan.run(event, run.values)
+                            occurrence.decide(plan.onTimeout) { plan.run(event, run.values) }
                         } catch (
                             @Suppress("TooGenericExceptionCaught") failure: Exception,
                         ) {
@@ -412,7 +416,7 @@ class EventRuntime(
         val fields = identitiesOf(event)
         val param =
             plan.params.filterIsInstance<Param.Identity>().firstOrNull { param ->
-                !param.optional && fields.none { param.type.isInstance(it) }
+                !param.optional && param.role == null && fields.values.none { param.type.isInstance(it) }
             } ?: return null
         return graph.read(HeldSubjects).filter { param.type.isInstance(it) }
     }
@@ -430,7 +434,7 @@ class EventRuntime(
         val subscription = if (param.ofSubscription) (handling.event as? SubscribedEvent<*>)?.subscription else null
         return handling.published
             .entries(param.entry, about)
-            .filter { (!param.ofSubscription || it.entry == subscription) && graph.read(AppliesTo(it.id, subject)) }
+            .filter { param.matches(it, subscription) && graph.read(AppliesTo(it.id, subject)) }
             .map { Candidate(it.id, it.entry, it.priority, subject, handling.context, graph.reader) }
     }
 
@@ -467,8 +471,12 @@ class EventRuntime(
     ): Any? =
         when (param) {
             is Param.Identity -> {
-                subject?.takeIf { param.type.isInstance(it) }
-                    ?: identitiesOf(handling.event).firstOrNull { param.type.isInstance(it) }
+                val fields = identitiesOf(handling.event)
+                if (param.role != null) {
+                    fields[param.role]?.takeIf(param.type::isInstance)
+                } else {
+                    subject?.takeIf(param.type::isInstance) ?: fields.values.singleOrNull(param.type::isInstance)
+                }
             }
 
             is Param.Trait -> {
@@ -518,7 +526,8 @@ class EventRuntime(
         }
 
     @Suppress("UNCHECKED_CAST")
-    private fun identitiesOf(event: Event): List<Identity> = (shapes[event::class] as EventShape<Event>?)?.identities(event).orEmpty()
+    private fun identitiesOf(event: Event): Map<String, Identity> =
+        (shapes[event::class] as EventShape<Event>?)?.identities(event).orEmpty()
 
     /** The live object of [identity] on this host; a resolver that fails counts as none, so the occurrence goes on. */
     @Suppress("UNCHECKED_CAST")

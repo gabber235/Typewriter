@@ -19,10 +19,10 @@ interface Triggerable : SequenceEntry {
  * Fires this entry's links, read through the entry reader, for its subject with its context: an event entry starts its
  * chain this way.
  */
-suspend fun Candidate<Triggerable>.fire() = triggers.fire(context, subject)
+suspend fun Candidate<Triggerable>.fire() = triggers().fire(context, subject)
 
 /** Ends this step and fires the entry's links, read through the entry reader, carrying the chain's context on. */
-suspend fun Triggered<Triggerable>.complete() = triggers.fire(context, subject)
+suspend fun Triggered<Triggerable>.complete() = triggers().fire(context, subject)
 
 /**
  * Fires these links for [subject] with [context]; an entry that picks which of its links go on fires its chosen ones

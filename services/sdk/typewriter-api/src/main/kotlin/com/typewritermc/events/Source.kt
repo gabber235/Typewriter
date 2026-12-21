@@ -105,6 +105,6 @@ interface EventShape<E : Event> : EnginePart {
     /** The identity the event is about: its only identity field, or null for an event without a subject. */
     fun subject(event: E): Identity?
 
-    /** Every identity field of the event, one per identity kind. */
-    fun identities(event: E): List<Identity>
+    /** The present identities of the event keyed by their declared roles. */
+    fun identities(event: E): Map<String, Identity>
 }

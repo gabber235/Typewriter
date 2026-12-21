@@ -40,6 +40,12 @@ data class Ticked(
 @TypewriterType(id = "a0000000000000000000000000000944")
 data object Started : Event
 
+@TypewriterType(id = "a0000000000000000000000000000951")
+data class Duel(
+    val attacker: Protagonist,
+    val defender: Protagonist,
+) : Event
+
 fun main(args: Array<String>) {
     val deployment =
         GeneratedProviderLoader().load(
@@ -59,22 +65,27 @@ fun main(args: Array<String>) {
                 .filter { part -> EventShape::class in part.binds }
                 .map { part -> part.create(noDependencies) as EventShape<*> }
                 .associateBy { shape -> shape.event }
-        check(shapes.keys == setOf(Waved::class, Reconnected::class, Ticked::class, Started::class)) { shapes.keys.toString() }
+        check(shapes.keys == setOf(Duel::class, Waved::class, Reconnected::class, Ticked::class, Started::class)) { shapes.keys.toString() }
 
         val steve = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "steve"))
         val session = Session(steve, SessionId("first"))
+
+        val sam = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "sam"))
+        @Suppress("UNCHECKED_CAST")
+        val duel = shapes.getValue(Duel::class) as EventShape<Duel>
+        check(duel.identities(Duel(steve, sam)) == mapOf("attacker" to steve, "defender" to sam))
 
         // The only identity field is the subject.
         @Suppress("UNCHECKED_CAST")
         val waved = shapes.getValue(Waved::class) as EventShape<Waved>
         check(waved.subject(Waved(steve, 3)) == steve) { "the protagonist is the subject" }
-        check(waved.identities(Waved(steve, 3)) == listOf(steve)) { "one identity field" }
+        check(waved.identities(Waved(steve, 3)) == mapOf("player" to steve)) { "one identity field" }
         check(waved.subjectType == Protagonist::class) { "a source of waves is served per protagonist" }
 
         // Two identity fields of different kinds: both are identities, neither is the only one.
         @Suppress("UNCHECKED_CAST")
         val reconnected = shapes.getValue(Reconnected::class) as EventShape<Reconnected>
-        check(reconnected.identities(Reconnected(steve, session)) == listOf(steve, session)) { "every identity field" }
+        check(reconnected.identities(Reconnected(steve, session)) == mapOf("player" to steve, "session" to session)) { "every identity field" }
         check(reconnected.subject(Reconnected(steve, session)) == null) { "no only identity field" }
         check(reconnected.subjectType == null) { "no subject kind without an only identity field" }
 

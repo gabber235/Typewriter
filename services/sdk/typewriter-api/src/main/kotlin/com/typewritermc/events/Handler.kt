@@ -10,21 +10,26 @@ import kotlin.reflect.KClass
 
 /**
  * Marks a function as a handler: the event, or the [Triggered] step for a triggered entry, is its receiver, its
- * parameters say when and where it runs, and its return type says its phase. A [Verdict] decides inline and never
- * suspends; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
+ * parameters say when and where it runs, and its return type says its phase. A [Verdict] decides before the source
+ * returns; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
  * reads entry values through the generated accessors: bare on a [Triggered] receiver, on the candidate otherwise.
  *
  * ```kotlin
- * @Handler
+ * @Rule
  * suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
- *     chat.send(message)
+ *     chat.send(message())
  *     complete()
  * }
  * ```
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-annotation class Handler
+annotation class Rule(
+    val onTimeout: Timeout = Timeout.Pass,
+)
+
+/** The verdict when waiting for an input exhausts the occurrence or tick budget. */
+enum class Timeout { Pass, Deny }
 
 /**
  * One parameter of a handler, as data: the runtime resolves each kind, computes demand from them, and places the
@@ -34,10 +39,11 @@ annotation class Handler
 sealed interface Param {
     val optional: Boolean
 
-    /** The subject, or the event's only field of [type]. */
+    /** An event field selected by [role], or the unique matching identity when the role is omitted. */
     data class Identity(
         val type: KClass<out com.typewritermc.identity.Identity>,
         override val optional: Boolean = false,
+        val role: String? = null,
     ) : Param
 
     /** The live engine object of the subject, checked against [type] (a capability trait such as [HasChat]). */
@@ -127,9 +133,11 @@ sealed interface HandlerSubscription {
     ) : HandlerSubscription
 }
 
-/** A decision handler: pure, inline, never suspends. A handler that throws counts as [pass] and is logged. */
+/** A decision handler: pure, with a bounded wait for cold inputs. A handler that throws counts as [pass] and is logged. */
 interface VerdictHandler<E : Event> : HandlerPlan<E> {
-    fun run(
+    val onTimeout: Timeout get() = Timeout.Pass
+
+    suspend fun run(
         event: E,
         values: List<Any?>,
     ): Verdict
@@ -144,19 +152,19 @@ interface AfterHandler<E : Event> : HandlerPlan<E> {
 }
 
 /**
- * A published entry a handler runs for, as the scope its generated accessors read through: `entry.cancel` reads a
+ * A published entry a handler runs for, as the scope its generated accessors read through: `entry.cancel()` reads a
  * formula as a plain value for [subject] and [context]. [priority] is the entry's inherited priority, which its verdict
  * carries.
  */
 class Candidate<out E : Entry>(
     override val resource: ResourceId,
-    override val entry: E,
+    val entry: E,
     val priority: Int,
     override val subject: Identity?,
     override val context: Context,
     @property:GeneratedSdkApi
-    override val reader: EntryReader,
-) : EntryScope<E> {
+    override val reader: ResourceReader,
+) : Values<E> {
     override fun toString(): String = "Candidate(${entry.name}, $subject)"
 }
 

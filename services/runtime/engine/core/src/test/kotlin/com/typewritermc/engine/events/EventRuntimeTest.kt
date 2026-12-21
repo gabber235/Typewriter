@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.engine.events.testing.BrokenLive
+import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.GuardEntry
 import com.typewritermc.engine.events.testing.Poke
@@ -17,6 +18,7 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.Timeout
 import com.typewritermc.events.allow
 import com.typewritermc.events.deny
 import com.typewritermc.events.emit
@@ -26,12 +28,69 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Verdicts decide an occurrence inline; what follows runs as chains of its subject once the engine kind's tick ends. */
 val EventRuntimeTest by testSuite {
     val alex = protagonist("alex")
     val sam = protagonist("sam")
+
+    test("a rule can ask for two different roles of the same identity kind") {
+        val duels = plainSource(Duel::class)
+        val seen = CopyOnWriteArrayList<Pair<Any?, Any?>>()
+        EventHarness(
+            duels,
+            after(
+                Duel::class,
+                Param.Identity(Protagonist::class, role = "defender"),
+                Param.Identity(Protagonist::class, role = "attacker"),
+            ) { _, values ->
+                seen += values[0] to values[1]
+            },
+        ).use { events ->
+            events.publish()
+            duels.fire(Duel(alex, sam))
+            events.tick()
+            seen shouldContainExactly listOf(sam to alex)
+        }
+    }
+
+    test("a timed out verdict passes by default and a late answer only affects the next event") {
+        val pokes = plainSource(Poke::class)
+        val protected = CompletableDeferred<Boolean>()
+        val seen = CopyOnWriteArrayList<Int>()
+        EventHarness(
+            pokes,
+            verdict(Poke::class) { poke, _ ->
+                if (protected.await()) deny(reason("guarded")) { seen += poke.strength } else pass()
+            },
+        ).use { events ->
+            events.publish()
+            pokes.fire(Poke(strength = 1)) shouldBe Outcome.Allowed(Poke(strength = 1))
+            protected.complete(true)
+            pokes.fire(Poke(strength = 2)) shouldBe Outcome.Denied(Poke(strength = 2), reason("guarded"))
+            events.tick()
+            seen shouldContainExactly listOf(2)
+        }
+    }
+
+    test("a protective rule can deny on timeout without overriding its next ready answer") {
+        val pokes = plainSource(Poke::class)
+        val ready = CompletableDeferred<Unit>()
+        EventHarness(
+            pokes,
+            verdict(Poke::class, onTimeout = Timeout.Deny) { _, _ ->
+                ready.await()
+                pass()
+            },
+        ).use { events ->
+            events.publish()
+            (pokes.fire(Poke()) is Outcome.Denied) shouldBe true
+            ready.complete(Unit)
+            pokes.fire(Poke()) shouldBe Outcome.Allowed(Poke())
+        }
+    }
 
     test("a verdict handler that throws counts as a pass") {
         val pokes = plainSource(Poke::class)

@@ -43,8 +43,8 @@ class StepsReached(
         after(TriggeredEvent::class, Param.Triggered(EventEntry::class)) { _, values ->
             @Suppress("UNCHECKED_CAST")
             val step = values.single() as Triggered<EventEntry<*>>
-            names += step.entry.name
-            runs += step.entry.name to step.subject
+            names += step.event.entry.name
+            runs += step.event.entry.name to step.subject
             onStep(step)
         }
 }

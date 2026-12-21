@@ -8,10 +8,11 @@ import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
-import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.MAP
 import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.WildcardTypeName
 import com.squareup.kotlinpoet.asClassName
@@ -66,18 +67,6 @@ internal class EventShapeEmitter(
                     val type = property.type.resolve().declaration as? KSClassDeclaration ?: return@filter false
                     type.qualifiedName?.asString() == Api.Identity.canonicalName || type.implements(Api.Identity)
                 }.toList()
-        val repeated =
-            identities
-                .groupBy {
-                    it.type
-                        .resolve()
-                        .declaration.qualifiedName
-                        ?.asString()
-                }.values
-                .flatMap { it.drop(1) }
-        repeated.forEach { logger.error("An event names one field per identity kind until typed roles arrive.", it) }
-        if (repeated.isNotEmpty()) return
-
         val event = declaration.starred()
         val name = declaration.toClassName()
         val shape = ClassName(name.packageName, name.simpleNames.joinToString("") + "EventShape")
@@ -89,7 +78,16 @@ internal class EventShapeEmitter(
                 CodeBlock.of("%T::class", name)
             }
         val subject = identities.singleOrNull()?.let { CodeBlock.of("event.%N", it.simpleName.asString()) } ?: CodeBlock.of("null")
-        val fields = identities.map { CodeBlock.of("event.%N", it.simpleName.asString()) }.joinToCode(", ")
+        val fields =
+            identities
+                .map { property ->
+                    val role = property.simpleName.asString()
+                    if (property.type.resolve().isMarkedNullable) {
+                        CodeBlock.of("event.%N?.let { put(%S, it) }", role, role)
+                    } else {
+                        CodeBlock.of("put(%S, event.%N)", role, role)
+                    }
+                }.joinToCode("\n")
         val type =
             TypeSpec
                 .classBuilder(shape)
@@ -122,8 +120,8 @@ internal class EventShapeEmitter(
                         .builder("identities")
                         .addModifiers(KModifier.OVERRIDE)
                         .addParameter("event", event)
-                        .returns(LIST.parameterizedBy(Api.Identity))
-                        .addStatement("return listOfNotNull(%L)", fields)
+                        .returns(MAP.parameterizedBy(STRING, Api.Identity))
+                        .addStatement("return buildMap {\n⇥%L\n⇤}", fields)
                         .build(),
                 ).build()
         if (output.write(GeneratedFile.builder(shape.packageName, shape.simpleName).addType(type).build(), declaration)) {

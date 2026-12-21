@@ -22,6 +22,7 @@ import com.typewritermc.events.Param
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.Timeout
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.formula.graph.GraphKey
@@ -213,13 +214,16 @@ fun <E : Entry> published(
 fun <E : Event> verdict(
     event: KClass<E>,
     vararg params: Param,
-    run: (E, List<Any?>) -> Verdict,
+    onTimeout: Timeout = Timeout.Pass,
+    run: suspend (E, List<Any?>) -> Verdict,
 ): VerdictHandler<E> =
     object : VerdictHandler<E> {
         override val event = event
         override val params = params.toList()
 
-        override fun run(
+        override val onTimeout = onTimeout
+
+        override suspend fun run(
             event: E,
             values: List<Any?>,
         ): Verdict = run(event, values)
@@ -245,24 +249,24 @@ fun <E : Event> after(
  * A plain source the test fires by hand: [keys] are the keys it serves now, [opens] how often it was opened and
  * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
  */
-class TestSource<E : Event>(
+class TestSource<E : Event, S : Any>(
     override val event: KClass<E>,
-) : Source<E, Unit> {
-    override val subscription: KClass<Unit> = Unit::class
+    override val subscription: KClass<S>,
+) : Source<E, S> {
     private var sink: Sink<E>? = null
     var opens: Int = 0
         private set
     val open: Boolean get() = sink != null
-    val keys: MutableSet<EventKey<Unit>> = linkedSetOf()
-    val changes: MutableList<Pair<Set<EventKey<Unit>>, Set<EventKey<Unit>>>> = mutableListOf()
+    val keys: MutableSet<EventKey<S>> = linkedSetOf()
+    val changes: MutableList<Pair<Set<EventKey<S>>, Set<EventKey<S>>>> = mutableListOf()
 
-    override fun open(sink: Sink<E>): Serving<Unit> {
+    override fun open(sink: Sink<E>): Serving<S> {
         opens++
         this.sink = sink
-        return object : Serving<Unit> {
+        return object : Serving<S> {
             override fun changed(
-                opened: Set<EventKey<Unit>>,
-                closed: Set<EventKey<Unit>>,
+                opened: Set<EventKey<S>>,
+                closed: Set<EventKey<S>>,
             ) {
                 changes += opened to closed
                 keys += opened
@@ -287,7 +291,7 @@ class TestSource<E : Event>(
 }
 
 /** A plain source of [event]: its keys are the subjects a handler could run for. */
-fun <E : Event> plainSource(event: KClass<E>): TestSource<E> = TestSource(event)
+fun <E : Event> plainSource(event: KClass<E>): TestSource<E, Unit> = TestSource(event, Unit::class)
 
 /** The protagonists live on this test engine, each with a chat that keeps what it was sent. */
 class LivePlayers(

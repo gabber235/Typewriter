@@ -85,9 +85,9 @@ internal data class ServedKeys(
                         is HandlerSubscription.Object -> listOf(subscription.instance)
                         is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
                     }
-                subjects
-                    .filter { plan.couldRun(source.event, it) }
-                    .flatMap { subject -> subscriptions.map { EventKey(subject, it) } }
+                subjects.flatMap { subject ->
+                    subscriptions.filter { plan.couldRun(source.event, subject, it) }.map { EventKey(subject, it) }
+                }
             }
         keys.forEach { reads.read(Serves(source, it)) }
         return keys
@@ -102,10 +102,30 @@ context(reads: QueryReads<EngineState>)
 private fun HandlerPlan<*>.couldRun(
     event: KClass<out Event>,
     subject: Identity?,
-): Boolean =
-    params.filterIsInstance<Param.Candidate>().filterNot { it.optional || it.ofSubscription }.all { param ->
-        reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any { reads.read(AppliesTo(it.id, subject)) }
+    subscription: Any? = null,
+): Boolean {
+    val candidates = params.filterIsInstance<Param.Candidate>().filterNot { it.optional }
+    val queried = params.filterIsInstance<Param.Identity>().firstOrNull { !it.optional }
+    // A subscribed entry with a free identity runs for a held subject, but its source owns one shared key.
+    val subjects =
+        if (subject == null && queried != null && candidates.any { it.ofSubscription }) {
+            reads.read(HeldSubjects).filter(queried.type::isInstance)
+        } else {
+            listOf(subject)
+        }
+    return subjects.any { identity ->
+        candidates.all { param ->
+            reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any {
+                param.matches(it, subscription) && reads.read(AppliesTo(it.id, identity))
+            }
+        }
     }
+}
+
+internal fun Param.Candidate.matches(
+    published: PublishedEntry<*>,
+    subscription: Any?,
+): Boolean = !ofSubscription || published.entry == subscription
 
 /**
  * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each

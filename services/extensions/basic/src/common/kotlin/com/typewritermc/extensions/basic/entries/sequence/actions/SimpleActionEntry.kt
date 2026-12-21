@@ -6,7 +6,7 @@ import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Color
@@ -30,5 +30,5 @@ class SimpleActionEntry(
 ) : Triggerable
 
 /** Continues the chain through every link of the action. */
-@Handler
+@Rule
 suspend fun Triggered<SimpleActionEntry>.proceed() = complete()

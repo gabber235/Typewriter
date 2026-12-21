@@ -9,7 +9,7 @@ import com.typewritermc.events.Candidate
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
-import com.typewritermc.events.Handler
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.deny
 import com.typewritermc.events.pass
@@ -46,17 +46,17 @@ data class CancelableEventEntry<E : CancelableEvent>(
 ) : Triggerable
 
 /** An event entry about this event starts its chain while its condition holds. */
-@Handler
+@Rule
 suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.fire()
+    if (entry.condition()) entry.fire()
 }
 
 /** A cancelable event entry about this event denies it while cancel holds, and starts its chain once the outcome stands. */
-@Handler
-fun <E : CancelableEvent> E.rule(entry: Candidate<CancelableEventEntry<E>>): Verdict =
+@Rule
+suspend fun <E : CancelableEvent> E.rule(entry: Candidate<CancelableEventEntry<E>>): Verdict =
     when {
-        !entry.condition -> pass()
-        entry.cancel -> deny(EventReason(code = "cancelled", message = "${entry.name} cancels this.")) { entry.fire() }
+        !entry.condition() -> pass()
+        entry.cancel() -> deny(EventReason(code = "cancelled", message = "${entry.name()} cancels this.")) { entry.fire() }
         else -> pass { entry.fire() }
     }
 

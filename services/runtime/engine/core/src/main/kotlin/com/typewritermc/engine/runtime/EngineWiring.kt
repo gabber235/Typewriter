@@ -106,6 +106,7 @@ private fun engineCoreModule(
             openTelemetry = context.host.openTelemetry,
             scope = get(),
             grace = DemandGrace(10.seconds),
+            ticks = getOrNull(),
         )
     } onClose { it?.close() }
 }

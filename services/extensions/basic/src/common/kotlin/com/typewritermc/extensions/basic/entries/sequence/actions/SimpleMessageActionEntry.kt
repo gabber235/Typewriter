@@ -6,9 +6,9 @@ import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
@@ -36,9 +36,9 @@ class SimpleMessageActionEntry(
 ) : Triggerable
 
 /** Sends the entry's message to the protagonist the chain runs for, then continues the chain. */
-@Handler
+@Rule
 suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
-    chat.send(message)
+    chat.send(message())
     complete()
 }
 
