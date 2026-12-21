@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 
 import { bucketGrants, grantSubject, grantText, routeGrants } from "../src/routes/grants.js";
 import { parseManifest } from "../src/routes/manifest.js";
 import { routeChannels, SubjectTemplate } from "../src/routes/subject.js";
-import { manifestSource } from "./support.js";
+import { MANIFEST_PATH, manifestSource } from "./support.js";
 
 const manifest = (routes: string, components: readonly string[]) =>
   parseManifest(manifestSource(routes, components), "routes.yaml");
@@ -107,6 +108,54 @@ describe("grant rule", () => {
     ]);
   });
 
+  test("a free parameter stays open for every party, so any engine of a realm reaches every engine's inbox", () => {
+    const parsed = parseManifest(
+      manifestSource(
+        `  - name: engine_event
+    scope: realm
+    callers: [{ role: realm_participant }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/catalog.skir:FetchEditorCatalog"
+      operation: engine.event
+      request: engine.{engine}.event
+`,
+        [],
+        "",
+        ["engine"],
+      ),
+      "routes.yaml",
+    );
+    const granted = parsed.routes.flatMap((route) =>
+      routeGrants(routeChannels(route, parsed.roles), parsed.roles).map(
+        (grant) => `${grant.role} ${grant.direction} ${grantText(grant.tokens)}`,
+      ),
+    );
+    expect(granted).toEqual([
+      "realm_participant publish service.to.{realm}.organization.{organization}.realm.engine.*.event",
+      "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.engine.*.event",
+    ]);
+  });
+
+  test("a realm actor route names its caller, and its server hears every member's requests", () => {
+    expect(
+      grants(`  - name: event_emit
+    scope: realm_actor
+    callers: [{ role: organization_member }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/catalog.skir:FetchEditorCatalog"
+      operation: event.emit
+      request: event.emit.user.{user}
+`),
+    ).toEqual([
+      "organization_member publish service.to.*.organization.{organization}.realm.event.emit.user.{user}",
+      "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.event.emit.user.*",
+    ]);
+  });
+
   test("a realm bucket's writers reach their own realm's keys and only its owner creates it", () => {
     const parsed = parseManifest(
       manifestSource(
@@ -192,4 +241,26 @@ describe("grant rule", () => {
       ),
     ).toThrow("persistent consumers of role realm_participant need a personal identifier");
   });
+});
+
+test("stored commits and follows go to the coordinator and only the coordinator publishes changed batches", () => {
+  const parsed = parseManifest(readFileSync(MANIFEST_PATH, "utf8"), MANIFEST_PATH);
+  const permissions = parsed.routes
+    .filter((route) => ["stored_commit", "stored_follow", "stored_purge", "engine_changed"].includes(route.name))
+    .flatMap((route) =>
+      routeGrants(routeChannels(route, parsed.roles), parsed.roles).map(
+        (grant) => `${grant.role} ${grant.direction} ${grantText(grant.tokens)}`,
+      ),
+    );
+  const realm = "{realm}.organization.{organization}.realm";
+  expect(permissions.sort()).toEqual(
+    [
+      ...["commit", "follow", "purge"].flatMap((operation) => [
+        `realm_participant publish service.to.${realm}.stored.${operation}`,
+        `realm_coordinator subscribe service.to.${realm}.stored.${operation}`,
+      ]),
+      `realm_coordinator publish service.from.${realm}.engine.*.changed`,
+      `realm_participant subscribe service.from.${realm}.engine.*.changed`,
+    ].sort(),
+  );
 });

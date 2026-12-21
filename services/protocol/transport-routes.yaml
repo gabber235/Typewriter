@@ -15,6 +15,8 @@
 # generator derives each service role's NATS response limit from the largest framed reply it serves.
 limits: { chunk_bytes: 524288, window_frames: 8, request_max_bytes: 524288, reply_max_bytes: 33554432, frame_inactivity_ms: 30000, reply_ttl_ms: 300000 }
 
+parameters: [engine]
+
 roles:
   authenticated_user: { side: panel, personal: user }
   organization_member: { side: panel, tenant: [organization], personal: user }
@@ -34,6 +36,47 @@ components:
   auth-callout: backend/access/auth-callout/deploy/base
 
 routes:
+  - name: stored_commit
+    scope: realm
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/stored.skir:CommitStored"
+      operation: stored.commit
+      request: stored.commit
+
+  - name: stored_follow
+    scope: realm
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/stored.skir:FollowStored"
+      operation: stored.follow
+      request: stored.follow
+
+  - name: stored_purge
+    scope: realm
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/stored.skir:PurgeStored"
+      operation: stored.purge
+      request: stored.purge
+
+  - name: engine_changed
+    scope: realm
+    publishers: [{ role: realm_coordinator }]
+    subscribers: [{ role: realm_participant }]
+    flow:
+      kind: event
+      payload: "editor/v1/stored.skir:StoredBatch"
+      operation: engine.changed
+      address: engine.{engine}.changed
+      delivery: { kind: transient }
+
   - name: user_organization_create
     scope: user
     callers: [{ role: authenticated_user }]
