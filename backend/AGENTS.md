@@ -1,12 +1,13 @@
-## Macros and code generation
+# Backend
 
-Prefer Rust macros when they make declarations and calling code more readable, remove boilerplate, or improve developer experience. Use macros to express repeated patterns and domain declarations concisely, with useful validation during compilation.
+## Macros
 
-Reuse and extend the existing macros exposed through `wasmcloud_utils`, including query declarations, response construction, and identifier validation. Response outcome classification is generated from Skir variant names; do not register it by hand. Shared procedural macros live in `wasmcloud-utils-macros`. Choose `macro_rules!`, derives, or procedural macros according to the transformation required.
-
-Keep macro inputs expressive and expansions deterministic and inspectable. Make generated types, control flow, ownership, and effects understandable from the declaration. Report invalid inputs with actionable compiler errors at the relevant source location. Use ordinary functions and traits for shared behavior when they provide an equally clear API with less machinery.
-
-When changing macros, update affected callers and verify representative expansions compile. Use the existing macro tests to cover meaningful behavior and diagnostics for invalid declarations.
+- Prefer ordinary functions or traits when equally clear. For repeated declarations,
+  extend `wasmcloud_utils` query, response and identifier macros. Shared procedural
+  macros live in `wasmcloud-utils-macros`. Skir generates response classification.
+- Keep expansions deterministic and inspectable. Make types, ownership, control flow
+  and effects clear at the call site. Report invalid inputs at their source. Compile
+  representative callers and cover behaviour and diagnostics in the macro tests.
 
 ## NATS subject translation
 

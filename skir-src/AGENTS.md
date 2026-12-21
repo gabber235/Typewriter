@@ -1,49 +1,29 @@
-# Skir Contracts
+# Skir contracts
 
-This directory contains the canonical Typewriter contracts. Design these files around durable product concepts, not as mirrors of current transport routes, database tables, or generated code.
+Define values exchanged across processes or languages here, including portable
+expressions, presentations and catalogs interpreted by Kotlin and Dart. Use generated
+types directly. Keep each context in its existing `v1/` folder. Product contexts are
+`kernel`, `access`, `organization`, `service` and `editor`. Reserve `harness` for tests.
 
-## Directory Structure
+## Product contracts
 
-Only use these top-level folders:
-
-- `kernel`
-- `access`
-- `organization`
-- `service`
-- `editor`
-- `harness` (the test harness's own values, not product concepts; see Harness)
-
-Each bounded context owns its own version folders, such as `editor/v1` or `service/v1`. These folders do not imply a stability promise before release.
-
-## Core Design Rules
-
-- Model Typewriter business concepts first. NATS subjects, HTTP paths, storage layout, and generated-code details belong in adapters, not in the core contract shape.
-- Use resource models for state and command models for mutation. Reads return durable resources; writes express intent such as create, rename, move, resize, link, replace, or update a field.
-- Keep read models and write models separate. Display-oriented shapes are often not safe mutation shapes.
-- Define full models only when consumers genuinely need them. Prefer summaries, references, commands, and focused result payloads for narrower workflows.
-- Separate query, command, and event surfaces. Queries read state, commands change state, and events describe completed state changes.
-- Model failures as typed outcomes, not string errors. Name every failure variant with an `_error` suffix (validation_error, not_found_error, permission_denied_error, conflict_error); any other variant is a success. Every request response is an enum with `internal_error: InternalError`. The repository Skir generator (`services/protocol/skir-gen`) derives outcome classification from these names.
-- Describe complete results. Never model transport framing such as chunks, transfer identities or size limits; the transport splits large requests and responses.
-- Do not model database internals. Contracts should survive database rewrites and must not be shaped around record layouts, indexes, storage-specific IDs, or query details.
+- Model durable concepts independently of routes, storage, indexes and generated code.
+  Describe complete results. Transport adapters own chunking, transfer IDs and limits.
+- Separate queries for state, commands for mutation intent and events for completed
+  changes. Keep read and write shapes separate. Use references, summaries or focused
+  payloads when callers need only part of a resource.
+- Every request response is an enum with `internal_error: InternalError`. Give every typed
+  failure an `_error` suffix. `services/protocol/skir-gen` treats all other variants as success.
 
 ## Harness
 
-- `harness` holds the run file (`test_run.skir`) that every test runner writes and `cargo xtask`
-  reads, the playtest wire (`wire.skir`): every message between the game verification framework,
-  the game pool, the Paper plugin and the client mod.
-- When a harness file on disk has a shape, declare it here and write it as readable Skir JSON.
-- The request rules above (`_error` variants, `internal_error`) do not apply to it.
-- When code or a test tells failure causes apart, model the failure as a kind enum plus a detail
-  string. When only a person reads it, keep one string. Never branch on or parse failure text.
+- `test_run.skir` defines the run file runners write for xtask. `wire.skir` defines the
+  game framework, pool, Paper plugin and client mod messages.
+- Declare structured harness files here and write readable Skir JSON. Product response
+  rules do not apply. Use a kind enum plus detail for machine-readable failures and one
+  string for human-only errors. Never parse failure text.
 
-## Contract boundary
-
-`skir-src` holds every value that crosses a process or language boundary between independently
-running parties (panel, backend components, services, Realm, hosts), and the portable data that
-Kotlin and Dart both interpret (expressions, presentations, catalogs). Kotlin, Dart and Rust use
-the generated types directly.
-
-### Imports between contexts
+## Imports between contexts
 
 - A context imports only its own files and `kernel`. `kernel` imports nothing.
 - `kernel` holds identities (`RecordId`, `ResourceId`), primitive values (`Color`, `Duration`,
@@ -52,7 +32,7 @@ the generated types directly.
 - Contexts refer to each other's entities by a kernel identity, never by importing another
   context's declarations.
 
-### Host API mirrors
+## Host API mirrors
 
 A hand written type that mirrors a contract is allowed only when all three hold:
 
@@ -67,7 +47,7 @@ A hand written type that mirrors a contract is allowed only when all three hold:
 Never mirror inside one deployable just to avoid importing `skirout`. Backend database row
 structs are storage adapters, not mirrors.
 
-### Known exception
+## Known exceptions
 
 - `kernel/v1/record_id.skir`: `RecordId` keeps SurrealDB's key shapes (number, uuid, array,
   object) although every producer uses a string key.
@@ -76,28 +56,13 @@ structs are storage adapters, not mirrors.
   resolves a stored or staged declaration as a type, it goes through `CheckedCatalog.withContent`,
   which validates each declaration it reaches.
 
-### Numbering
+## Numbering
 
-Every struct, enum and method number is derived from where it is declared:
-
-| Kind        | Number       | Example                                   |
-|-------------|--------------|-------------------------------------------|
-| declaration | `8 C FF NNNN` | `editor/v1/catalog.skir` (file 06), 1st struct: `84060001` |
-| method      | `9 C FF NN`   | same file, 1st method: `940601`|
-
-`C` is the context (kernel 0, access 1, organization 2, service 3, editor 4, harness 5), `FF` the file's
-position in its `v1` folder in byte order of the file name from 01, `NNNN` and `NN` the position in
-the file from 1. Write a new method with `= ?` (Skir requires the `=`) and a new type without a
-number; `cargo xtask generate` writes the numbers, rewrites stale ones and rejects forbidden
-imports. Never pick a number by hand. Variants run 1, 2, 3 and `removed` is not used before release.
-
-## Pre-release evolution
-
-- Typewriter has not been released. Make breaking contract changes directly in the existing `v1` folders when they improve the model, and update all consumers together.
-- Do not increment contract versions or revisions, or preserve unreleased shapes with migrations, compatibility aliases, deprecation stages, or parallel version folders.
-- Keep declaration IDs and field or variant numbers contiguous and ascending within their respective sequences. Renumber after changes instead of reserving gaps for compatibility.
-- Declaration and method numbers are derived; see Contract boundary, Numbering.
-- Define compatibility and versioning guarantees when a contract is actually published as stable.
+Write new types without numbers and new methods with `= ?`. Run `cargo xtask generate`
+to derive declaration and method IDs from context, byte-sorted filename and declaration
+order, and to check imports. Never assign those IDs by hand. Keep field and variant
+numbers contiguous and ascending. Variants start at 1. Renumber after edits without
+`removed` placeholders.
 
 ## Portable expression operations
 

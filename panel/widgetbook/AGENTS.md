@@ -1,20 +1,11 @@
-# Widgetbook guidance
+# Widgetbook
 
-## Story placement
+Mirror ownership under `panel/lib/` in `panel/widgetbook/lib/stories/`. Move stories
+with their component. Group shared components by owner even when only one feature
+uses them. Override `UseCase.path` only to clarify navigation within that ownership.
 
-Mirror the source ownership below `panel/lib` inside `panel/widgetbook/lib/stories`.
-
-For example, a component from `panel/lib/shared/editors/presentation` belongs in `panel/widgetbook/lib/stories/shared/editors/presentation`. A component owned by a feature belongs beneath the matching feature path.
-
-Do not place shared component stories beneath a feature merely because that feature currently consumes the component. When a component moves to a different owner, move its stories in the same change.
-
-Use a component directory when one component needs several story files or shared scenario support. Name annotated files with the `.stories.dart` suffix. Keep unannotated scenario builders and support files beside the stories that use them.
-
-## Widgetbook navigation
-
-Prefer navigation derived from correct source and story ownership. Use a custom `UseCase.path` only when a deliberate category improves navigation. A custom path must not suggest different ownership from the physical story location.
-
-Group variants by the component they demonstrate. Do not use feature terminology for shared protocol or design system components.
+Name annotated files `.stories.dart`. Keep scenario support beside its stories and use
+a component directory for multiple files.
 
 ## Story construction
 
@@ -38,8 +29,8 @@ different world. Keep knob labels unique within each use case.
 when one throws or overflows. Behaviour tests of a story pump it with
 `pumpStory` from `test/support/stories.dart` and act through the test kit's drivers.
 
-## Generated files and verification
+## Verification
 
-`lib/main.directories.g.dart` is generated and ignored by Git. `cargo xtask generate` (and every `cargo xtask check`) regenerates it after annotated stories are added, removed, renamed, or moved.
-
-Format changed Dart files. Run Widgetbook analysis and tests. Add behavioral tests for interactive stories and completeness tests for catalogs that represent an exhaustive protocol hierarchy.
+Format changed Dart files. After changing annotated stories, `cargo xtask generate`
+rebuilds `lib/main.directories.g.dart`. The `panel` check covers Widgetbook analysis
+and tests. Test distinct interactive story behaviour and exhaustive catalog coverage.

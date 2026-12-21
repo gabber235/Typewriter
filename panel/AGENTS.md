@@ -30,48 +30,24 @@ to its true owner or let the upper module pass it in (a parameter, an inherited 
 provider override in the composition root). `test/architecture/module_graph_test.dart` names
 every violating file, line and symbol.
 
-## Riverpod providers
+## Dart and widgets
 
-Prefer annotated generated Riverpod providers over manual provider declarations. Use manual declarations only when Riverpod generation cannot express the required behavior.
+- Prefer generated Riverpod providers and Freezed models, including unions. Use manual
+  providers or classes when generation cannot express the behaviour or a model must be
+  mutable. Never use typedef record aliases. Use `mapUnready` to preserve values on reload.
+- Prefer extensions on natural receivers. Reserve top-level functions for factories,
+  entry points and coordination.
+- Prefer `HookConsumerWidget` or `HookWidget` and hooks for state and lifecycle. Always use
+  block bodies for `build`. Watch providers in build and use `ref.read` only in callbacks.
+- Make every interaction usable by keyboard alone. Preserve visible focus and support
+  navigation, activation, editing, confirmation, cancellation and exit. Reuse existing
+  Intents so shortcuts share enablement and action paths.
+- Include a [Widgetbook story](widgetbook/AGENTS.md) with every new UI component.
 
-## Widgets
+## Tests
 
-Prefer `HookConsumerWidget` or `HookWidget` over `StatefulWidget` and `ConsumerStatefulWidget`. Keep local state, controllers, and lifecycles in hooks.
-
-Never write `build` with an expression body (`=>`). Always use a block body.
-
-In `build`, use `ref.watch`. Use `ref.read` only inside callbacks such as `onPressed`.
-
-## Extension methods
-
-Prefer extension methods and getters over top level functions when behavior has a clear primary receiver. Use top level functions only for factories, entry points, and coordination with no natural receiver.
-
-## Keyboard accessibility
-
-Every UI component and interaction must be fully usable with a keyboard alone. Users must never need a mouse to operate the web panel.
-
-When designing or changing UI, define how users can focus, navigate, activate, edit, confirm, cancel, and leave the interaction using only the keyboard. Preserve visible focus indicators and use established panel shortcut and focus patterns where available.
-
-When adding keyboard shortcuts, prefer invoking an existing Intent instead of handling the key binding directly. Reuse the Intent that represents the action whenever one already exists, so every shortcut follows the same action path and enablement rules. Introduce custom shortcut handling only when no suitable Intent exists.
-
-## Immutable models
-
-Prefer Freezed for immutable Dart models instead of manually implementing immutable classes or using typedef. This includes union and sealed model shapes, which should use Freezed unions instead of manually implemented class hierarchies. Use an ordinary class when the object is intentionally mutable or Freezed cannot express the required behavior cleanly.
-
-Never declare typedef record aliases. Use a Freezed value object.
-
-Use `mapUnready` instead of `whenData` so previous values survive reload.
-
-## Widgetbook stories
-
-Every new UI component must include an accompanying Widgetbook story in the same change so the component can always be inspected visually.
-
-Represent clear, distinct variants in Widgetbook. Prefer knobs within one use case when they can expose the variants clearly. Add separate use cases when variants need meaningfully different scenarios, state, layout, or supporting data.
-
-### Panel Testing
-`cargo xtask check panel panel-app` runs `flutter analyze` (not `dart analyze`) and `flutter test`
-in `panel/`, `panel/testkit/` and `panel/widgetbook/`; `panel-app` is the app's own tests in
-`panel/`, which CI runs on a runner of their own. Leave zero issues, including infos.
+`cargo xtask check panel panel-app` covers Flutter analysis and tests across the app,
+testkit and Widgetbook. The app tests run under `panel-app`. Leave zero issues, including infos.
 
 Import `package:typewriter_testkit/testing.dart`. Start widget tests with
 `tester.pumpPanel([traits], at: ...)`, which runs the real app router, theme and

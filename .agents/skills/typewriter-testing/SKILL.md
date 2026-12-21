@@ -5,32 +5,24 @@ description: Write, change or review Typewriter tests in services, backend, pane
 
 # Typewriter Testing
 
-A test protects one requirement: an outcome a player, author, operator or caller relies on. Its
-name states that outcome. It fails when the outcome is missed and keeps passing through every
-refactor that keeps the outcome.
+Apply the root test policy before writing or reviewing tests. Name the outcome a
+player, author, operator or caller relies on. Find the harness that observes it
+through a public boundary and reuse its setup.
 
-## Before writing
+## Choose a harness
 
-1. Say the requirement as one sentence: "a declined join request gives no access". If you cannot,
-   there is nothing to test yet.
-2. Pick the lowest layer that observes it through a public boundary without mocks. Climb a layer
-   only when the one below would need a pile of mocks, since then it no longer tests anything
-   real. The game layer covers only what goes wrong without a real client; event timing and
-   similar logic stay in unit or integration tests.
-3. Prove it at that one layer. A test at another layer that proves the same requirement goes.
-4. Find the harness that already builds that state, and use it.
-
-| Layer     | Proves                                                                                  | Harness                                                                                                                                 |
-|-----------|-----------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| Unit      | rules with many cases: expressions, parsing, framing, admission                         | plain tests beside the code                                                                                                             |
-| Property  | an invariant over generated inputs                                                      | proptest, bolero, kotest-property                                                                                                       |
-| Component | one backend component's contract on a real broker and database                          | `TestContext` in backend/tests                                                                                                          |
-| Realm     | authoring, commit and publication rules on a real Realm                                 | `setup(...)` with `withSetup`                                                                                                           |
-| Widget    | panel behaviour: keyboard, overlays, unsaved work, offline states                       | `pumpPanel(traits)` from testkit                                                                                                        |
-| Scenario  | a user journey through panel, backend and Realm; failures through faults                | the `Panel` driver in integration_test                                                                                                  |
-| Game      | what a player perceives in a real Minecraft client: chat, text, blocks, entities, input | `requirement(...)` in a module's `src/gameTest`, real clients on a Paper in normal time; `cargo xtask e2e game` and `cargo xtask e2e playtest` |
-| Harness   | CI runs the right checks, stacks clean up, uploads leak no secret                       | tests beside the xtask module                                                                                                           |
-| Scale     | a realm gate at full size; never in `:realm:test`                                       | the seeded realm measurement, run by `cargo xtask check realm-scale`                                                                    |
+- **Unit** — plain tests beside the code for parsing, framing, admission and timing.
+- **Property** — generated inputs for invariants (see Properties).
+- **Component** — `TestContext` in `backend/tests` for a real broker and database.
+- **Realm** — `setup(...)` with `withSetup` for authoring, commit and publication.
+- **Widget** — testkit's `pumpPanel` for keyboard, overlays, unsaved work and offline states.
+- **Scenario** — the `Panel` driver in `integration_test` for journeys through panel,
+  backend and Realm, including injected faults.
+- **Game** — `requirement` for what only a real Minecraft client can perceive.
+  See `typewriter-dev-loop` to run product and framework suites.
+- **Harness** — tests beside the xtask module for CI selection, cleanup and evidence safety.
+- **Scale** — seeded Realm measurement via `cargo xtask check realm-scale`. Keep full-size
+  gates out of `:realm:test`.
 
 ## What to assert
 
@@ -50,38 +42,14 @@ refactor that keeps the outcome.
 - **It repeats.** The same rule in several suites; one table driven suite holds them.
 - **It keeps dead code alive.** No production caller; delete both.
 
-## Examples
+## Example
+
+A credentials test that accepts any error also passes on timeout. Check both the
+specific denial and the absence of credentials.
 
 ```rust
-// Name: jwks_failure_does_not_issue_credentials. Passes on a timeout or a decode error too.
-assert!(result.is_err());
-// The requirement: the callout answers with a denial and issues nothing.
 assert_eq!(reply.decision, Decision::Denied(DenyReason::KeysUnavailable));
 assert!(reply.user_jwt.is_none());
-```
-
-```dart
-// Checks the six expectations the edit carries.
-expect(edit.prepare().expectations, hasLength(6));
-// Checks what they are for.
-expect(edit, refusedAfter(renameBook, saved: saved));
-```
-
-```dart
-// Cannot fail: overrides the provider, then reads the override.
-isAuthenticatedProvider.overrideWithValue(const AsyncValue.data(true));
-// A scenario signs in for real and sees the organization list.
-```
-
-```dart
-// Checks how: the key the fake recorded on each send.
-expect(realm.saves.last.submission, realm.saves.first.submission);
-// Checks what: a held save whose reply was lost ends saved, once, without a
-// review. The first save, since the resend is a second one.
-realm.saves.first.keepAndLoseReply();
-await eventually(() => expect(form.dirty, isFalse));
-expect(realm.document.valueAt(title), saved);
-expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
 ```
 
 ## Game requirements
@@ -109,8 +77,7 @@ expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
 - When a plugin keeps state per player, it resets that state on `PlayerWipeEvent`; a leak shows up as
   an unrelated requirement failing.
 - When the thing to prove is a harness flag or launch setting (a heap cap, a JVM option), write a unit
-  test of the command the pool builds, not a game requirement: a requirement must perceive something
-  (HEAP-1 read JVM flags with no perceived check and became a unit test).
+  test of the command the pool builds.
 
 ## Watch the harness
 
