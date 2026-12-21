@@ -79,9 +79,6 @@ class SinglePathStreamDisplay(
                 )).apply { tick() }
             }
         }
-        producers.values.forEach {
-            it.tick()
-        }
     }
 }
 
