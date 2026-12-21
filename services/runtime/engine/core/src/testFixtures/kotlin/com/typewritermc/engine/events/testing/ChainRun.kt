@@ -9,6 +9,7 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.EventContext
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Protagonist
 
 /**
  * Chains that reach [action], an extension's action published over [catalog], from a step that starts on [Said]: each
@@ -21,10 +22,12 @@ class ChainRun(
     steps: List<String>,
     catalog: FixtureCatalog,
     vararg parts: EnginePart,
+    resources: List<PublishedResource> = emptyList(),
+    held: Set<Protagonist> = setOf(protagonist("alex")),
 ) : AutoCloseable {
     private val said = plainSource(Said::class)
     private val reached = StepsReached()
-    private val events = EventHarness(said, Event_startHandler(), reached.handler, *parts)
+    private val events = EventHarness(said, Event_startHandler(), reached.handler, *parts, held = held)
 
     init {
         require(action.id == ACTION) { "The action's resource id is $ACTION." }
@@ -33,6 +36,7 @@ class ChainRun(
             FormulaPublication(
                 saidEntry("start", next = listOf(ACTION)),
                 action,
+                *resources.toTypedArray(),
                 *steps.distinct().map { saidEntry(it, never) }.toTypedArray(),
                 catalog = catalog,
             ).content(),
@@ -40,9 +44,9 @@ class ChainRun(
     }
 
     /** Starts one chain into the action and returns the steps it reached. */
-    suspend fun run(): List<String> {
+    suspend fun run(subject: Protagonist = protagonist("alex")): List<String> {
         reached.names.clear()
-        said.fire(Said(protagonist("alex"), "go"))
+        said.fire(Said(subject, "go"))
         // One tick per link level: the start, the action, and the steps the action fired.
         repeat(LEVELS) { events.tick() }
         return reached.names.toList()

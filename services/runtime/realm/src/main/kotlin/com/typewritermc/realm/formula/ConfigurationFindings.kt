@@ -2,8 +2,8 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
 import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.formula.values.ConfigurationProblems
 import com.typewritermc.formula.values.ConfigurationSources
-import com.typewritermc.formula.values.MissingConfigurationFields
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
@@ -28,10 +28,10 @@ internal data class ConfigurationFindings(
         return slots.flatMap { slot ->
             val sources = ConfigurationSources(section, slot.use.style.use, resource)
             val declaration = slot.origin.owner
-            reads.read(MissingConfigurationFields(sources, declaration)).map { field ->
+            reads.read(ConfigurationProblems(sources, declaration)).map { problem ->
                 ContentFinding(
-                    "configuration_missing",
-                    "Configuration ${declaration.localIdentity} needs a value for $field.",
+                    problem.code,
+                    "Configuration ${declaration.localIdentity} field ${problem.field}. ${problem.message}",
                     ValueLocation.of(resource),
                 )
             }

@@ -9,7 +9,9 @@ import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderLoader
+import com.typewritermc.discovery.GeneratedRulesProvider
 import com.typewritermc.discovery.GeneratedTypeProvider
+import com.typewritermc.discovery.OwnedConfiguration
 import com.typewritermc.discovery.OwnedNativeBinding
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
@@ -316,8 +318,9 @@ class FixtureCatalog(
     types: List<GeneratedTypeProvider> = emptyList(),
     bindings: List<NativeBindingFactory> = emptyList(),
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
+    rules: List<GeneratedRulesProvider> = emptyList(),
 ) {
-    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses) }
+    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
     val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
@@ -406,6 +409,7 @@ private fun fixtureAssembly(
     types: List<GeneratedTypeProvider>,
     bindings: List<NativeBindingFactory>,
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot>,
+    rules: List<GeneratedRulesProvider>,
 ): CatalogAssembly {
     val deployment =
         GeneratedProviderLoader().load(
@@ -421,6 +425,7 @@ private fun fixtureAssembly(
     val origin = loaded.declarations.first().origin
     return loaded
         .copy(
+            configurations = loaded.configurations + rules.map { OwnedConfiguration(origin, it.target, it) },
             configurationUses =
                 loaded.configurationUses +
                     uses.map { (id, use) ->

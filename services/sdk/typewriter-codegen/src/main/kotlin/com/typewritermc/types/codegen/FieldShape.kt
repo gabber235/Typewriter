@@ -276,3 +276,7 @@ internal fun KSType.erasedTypeName(): TypeName {
         }
     return if (isMarkedNullable) erased.copy(nullable = true) else erased
 }
+
+/** A creator writes the body of a function. Its Kotlin callable exists only when reading it at runtime. */
+internal val FieldShape.authoredType: TypeName
+    get() = if (this is FieldShape.Function) Api.Formula else native

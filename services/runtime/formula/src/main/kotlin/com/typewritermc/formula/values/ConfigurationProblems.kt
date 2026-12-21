@@ -16,51 +16,82 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 
+data class ConfigurationProblem(
+    val field: String,
+    val code: String,
+    val message: String,
+)
+
 /** Check effective presence without executing a player's expressions or materializing an effective record. */
-data class MissingConfigurationFields(
+data class ConfigurationProblems(
     val sources: ConfigurationSources,
     val slot: DeclarationOwner,
-) : Query<ValueSource, List<String>> {
+) : Query<ValueSource, List<ConfigurationProblem>> {
     context(reads: QueryReads<ValueSource>)
-    override fun compute(): List<String> {
+    override fun compute(): List<ConfigurationProblem> {
         val root = StandardTypes.Patch.id.use(listOf(sources.style))
-        return missing(root, ValuePath.root, emptyList())
+        return inspect(root, ValuePath.root, emptyList())
     }
 
     context(reads: QueryReads<ValueSource>)
-    private fun missing(
+    private fun inspect(
         patch: TypeUse,
         parent: ValuePath,
         names: List<String>,
         unopened: Set<TypeDefinitionId> = emptySet(),
-    ): List<String> {
+    ): List<ConfigurationProblem> {
         val catalog = valuesOf(reads).catalog
         val checked =
-            catalog.resolve(patch) as? Resolution.Ready ?: return listOf(names.joinToString(".").ifEmpty { "the configuration record" })
+            catalog.resolve(patch) as? Resolution.Ready
+                ?: return listOf(
+                    ConfigurationProblem(
+                        names.joinToString(".").ifEmpty {
+                            "record"
+                        },
+                        "configuration_invalid",
+                        "The configuration type cannot be resolved.",
+                    ),
+                )
         return checked.value.schema.fields.flatMap { field ->
             val path = parent.field(field.key)
             val label = names + field.key
             val source = terminal(ConfigurationCursor(sources, slot, path))
             val nested = field.type.named?.takeIf { it.definition == StandardTypes.Patch.id }
-            val absent = listOf(label.joinToString("."))
+            val name = label.joinToString(".")
             when {
                 source != null -> {
-                    if (nested != null && source.isPatch()) missing(field.type, path, label) else emptyList()
+                    if (nested != null && source.isPatch()) inspect(field.type, path, label) else emptyList()
                 }
 
                 nested != null -> {
                     // A required recursive record cannot be supplied by descending through the same absent field forever.
                     val target = requireNotNull(nested.arguments.single().named).definition
-                    if (target in unopened) absent else missing(field.type, path, label, unopened + target)
+                    if (target in unopened) missing(name) else inspect(field.type, path, label, unopened + target)
                 }
 
                 else -> {
                     val at = ValueLocation(resource = sources.section, path = path)
-                    val value = reads.read(ConfigurationDefault(requireNotNull(sources.style.named), at))?.stored?.second
-                    if (value == null || value == DataValue.UNFILLED) absent else emptyList()
+                    checkDefault(name, at)
                 }
             }
         }
+    }
+
+    private fun missing(name: String) = listOf(ConfigurationProblem(name, "configuration_missing", "A value is required."))
+
+    context(reads: QueryReads<ValueSource>)
+    private fun checkDefault(
+        name: String,
+        at: ValueLocation,
+    ): List<ConfigurationProblem> {
+        val fallback = reads.read(ConfigurationDefault(requireNotNull(sources.style.named), at)) ?: return missing(name)
+        if (fallback.stored.second == DataValue.UNFILLED) return missing(name)
+        val sites = reads.read(FormulasOf(at.resource, fallback.owner))
+        val site = sites.firstOrNull { it.holder == fallback.at } ?: return emptyList()
+        val checked =
+            reads.read(CheckFormula(site.at, fallback.owner))
+                ?: return listOf(ConfigurationProblem(name, "formula_computed_function", "A function needs a stored body."))
+        return checked.problems.map { ConfigurationProblem(name, it.code, it.message) }
     }
 
     context(reads: QueryReads<ValueSource>)

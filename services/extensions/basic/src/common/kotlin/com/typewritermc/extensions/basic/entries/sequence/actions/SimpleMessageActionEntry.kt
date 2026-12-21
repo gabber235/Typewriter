@@ -11,6 +11,7 @@ import com.typewritermc.events.HasChat
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.events.configuration
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.formula.Var
@@ -42,7 +43,9 @@ class SimpleMessageActionEntry(
 /** Sends the entry's message to the protagonist the chain runs for, then continues the chain. */
 @Rule
 suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
-    chat.send(message())
+    val style = configuration(MessageAuthoring.style)
+    val format = style.format()
+    chat.send(format(style.prefix(), message()))
     complete()
 }
 

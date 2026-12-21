@@ -11,6 +11,7 @@ import com.typewritermc.types.codegen.FieldShape
 import com.typewritermc.types.codegen.SdkDeclaration
 import com.typewritermc.types.codegen.SdkEmitter
 import com.typewritermc.types.codegen.SdkField
+import com.typewritermc.types.codegen.authoredType
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /** Ordinary assignments share an invariant owner. Links and placement have their own operations. */
@@ -34,7 +35,7 @@ internal object WritesEmitter : SdkEmitter {
                 .receiver(receiver.parameterizedBy(declaration.selfType))
         addFunction(
             accessor(Api.Writes)
-                .addParameter("input", shape.native)
+                .addParameter("input", shape.authoredType)
                 .addStatement("assignGenerated(%L, %S, input)", selector, field.property)
                 .build(),
         )
@@ -44,12 +45,12 @@ internal object WritesEmitter : SdkEmitter {
             if ((literal as? FieldShape.Nullable)?.value is FieldShape.Parameter || literal is FieldShape.Parameter) return
             addFunction(
                 accessor(Api.Writes)
-                    .addParameter("literal", literal.native)
+                    .addParameter("literal", literal.authoredType)
                     .addStatement(
                         "assignGenerated(%L, %S, %T(literal))",
                         selector,
                         field.property,
-                        Api.Var.nestedClass("Value").parameterizedBy(shape.arguments.map { it.native }),
+                        Api.Var.nestedClass("Value").parameterizedBy(literal.authoredType, shape.arguments.last().native),
                     ).build(),
             )
         } else if (!shape.abstract && shape.names.source != Api.Formula) {

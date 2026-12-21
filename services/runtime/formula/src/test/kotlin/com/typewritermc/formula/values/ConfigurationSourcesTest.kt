@@ -63,11 +63,11 @@ val ConfigurationSourcesTest by testSuite {
             change(realm, layer(global, "prize" to patch))
             val sources = ConfigurationSources(section, style, a)
             val slot = DeclarationOwner.partial(localIdentity = "box")
-            graph.read(MissingConfigurationFields(sources, slot)) shouldBe emptyList()
+            graph.read(ConfigurationProblems(sources, slot)) shouldBe emptyList()
             val cursor = ConfigurationCursor(sources, slot, ValuePath.root.field("prize").field("chest"))
             graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(false)
             change(section, order())
-            graph.read(MissingConfigurationFields(sources, slot)) shouldBe listOf("prize.gold")
+            graph.read(ConfigurationProblems(sources, slot)).map { it.field } shouldBe listOf("prize.gold")
             graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(false)
         }
     }
@@ -76,14 +76,14 @@ val ConfigurationSourcesTest by testSuite {
         val score = functionUse(parameters = listOf("level" to int), result = int)
         with(ConfigurationWorld(BoxDefinition.id.use(listOf(score)))) {
             val check =
-                MissingConfigurationFields(ConfigurationSources(section, style, a), DeclarationOwner.partial(localIdentity = "score"))
+                ConfigurationProblems(ConfigurationSources(section, style, a), DeclarationOwner.partial(localIdentity = "score"))
             val scope = requireNotNull(targets(book).field("scope"))
             change(r, layer(scope, "x" to functionBody("inherited(level)")))
-            graph.read(check) shouldBe listOf("x")
+            graph.read(check).map { it.field } shouldBe listOf("x")
             change(realm, layer(global, "x" to functionBody("level * 2")))
             graph.read(check) shouldBe emptyList()
             change(realm, layer(requireNotNull(targets(b).field("scope")), "x" to functionBody("level * 2")))
-            graph.read(check) shouldBe listOf("x")
+            graph.read(check).map { it.field } shouldBe listOf("x")
             change(r, layer(scope, "x" to functionBody("level")))
             graph.read(check) shouldBe emptyList()
         }

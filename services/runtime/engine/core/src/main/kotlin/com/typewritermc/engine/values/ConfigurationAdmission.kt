@@ -2,8 +2,8 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.TrackedGraph
+import com.typewritermc.formula.values.ConfigurationProblems
 import com.typewritermc.formula.values.ConfigurationSources
-import com.typewritermc.formula.values.MissingConfigurationFields
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.named
 import com.typewritermc.types.use
@@ -27,9 +27,10 @@ internal fun EngineState.requireConfigurations() {
             val owner = type.use.named
             for ((slot, id) in uses[owner].orEmpty()) {
                 val sources = ConfigurationSources(section, slot.style.use, subject)
-                val missing = reads.read(MissingConfigurationFields(sources, id))
-                require(missing.isEmpty()) {
-                    "Configuration ${id.localIdentity} on ${subject.value} needs values for ${missing.joinToString()}."
+                val problems = reads.read(ConfigurationProblems(sources, id))
+                require(problems.isEmpty()) {
+                    "Configuration ${id.localIdentity} on ${subject.value} has errors. " +
+                        problems.joinToString { "${it.field} ${it.message}" }
                 }
             }
         }

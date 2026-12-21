@@ -19,6 +19,7 @@ import com.typewritermc.discovery.GeneratedContract
 import com.typewritermc.types.codegen.FieldShape
 import com.typewritermc.types.codegen.SdkDeclaration
 import com.typewritermc.types.codegen.SdkEmitter
+import com.typewritermc.types.codegen.authoredType
 import com.typewritermc.types.codegen.configurationScope
 import com.typewritermc.types.codegen.configurationScopeCreation
 import com.typewritermc.types.codegen.constant
@@ -62,7 +63,7 @@ internal object RulesEmitter : SdkEmitter {
                     declaration.fields.map { field ->
                         val pattern = RelativeFieldPattern(segments = listOf(FieldPatternSegment.field(field.name)))
                         val variable = (field.shape as? FieldShape.Record)?.takeIf { it.names.source == Api.Var }
-                        val literal = variable?.arguments?.first()?.native ?: field.shape.native
+                        val literal = variable?.arguments?.first()?.authoredType ?: field.shape.authoredType
                         val wrap =
                             if (variable == null) {
                                 CodeBlock.of("it")
