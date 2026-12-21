@@ -17,7 +17,6 @@ import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
-import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedPresentation
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
@@ -52,19 +51,15 @@ import com.typewritermc.testkit.bytes
 import com.typewritermc.testkit.elementsOf
 import com.typewritermc.testkit.generatedProvider
 import com.typewritermc.testkit.generatedProviderEntries
-import com.typewritermc.testkit.generatedProviders
 import com.typewritermc.testkit.origin
 import com.typewritermc.testkit.ready
 import com.typewritermc.testkit.record
 import com.typewritermc.testkit.resourcesElement
-import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.Icon
 import com.typewritermc.types.IconIconifyDefinition
 import com.typewritermc.types.IconSvgDefinition
 import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.RESOURCE_OWNERSHIP_FAMILY_ID
-import com.typewritermc.types.StandardTypes
-import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.encodeGeneratedDefault
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
@@ -164,17 +159,15 @@ internal fun CatalogAssembly.resources(
 /** The framework catalog of the generated providers on the test classpath, with their native bindings. */
 internal class FrameworkFixture {
     val generation = CatalogGeneration(value = "framework creation")
-    val definitions =
-        generatedProviders<GeneratedTypeProvider>(GeneratedProviderKind.Type).map { it.definition }.distinctBy(TypeDefinition::id)
-    val catalog = DefaultCheckedCatalog(generation, StandardTypes.definitions + definitions)
-    private val factories =
-        generatedProviders<NativeBindingFactory>(GeneratedProviderKind.NativeBinding).distinctBy(NativeBindingFactory::provider)
-    private val bindings = FactoryNativeBindingRegistry(catalog, factories)
-    private val initializer = DefaultInitializationRuntime(catalog, bindings)
     val runtime = DefaultPresentationRuntime()
-
-    /** Describing every generated presentation registers the references other presentations invoke. */
-    private val presentations = frameworkContributions(runtime).presentations
+    private val contributions = frameworkContributions(runtime)
+    private val assembly = contributions.assemble(CatalogAssemblyContext(generation))
+    val definitions = contributions.declarations.map { it.definition }
+    val catalog = assembly.checked
+    private val factories = contributions.nativeBindings.map { it.factory }
+    private val bindings = assembly.bindings
+    private val initializer = DefaultInitializationRuntime(catalog, bindings)
+    private val presentations = contributions.presentations
     private val resourceTypes =
         factories
             .mapNotNull { factory ->

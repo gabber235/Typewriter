@@ -35,10 +35,8 @@ import com.typewritermc.types.codegen.SdkEmitter
 import com.typewritermc.types.codegen.erasedTypeName
 import com.typewritermc.types.codegen.parameterizedOrSelf
 import com.typewritermc.types.isInstantiable
-import com.typewritermc.types.ksp.OwnedFieldDeclaration
 import com.typewritermc.types.parameterKeys
 import com.typewritermc.types.template
-import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -57,7 +55,6 @@ internal object NativeBindingEmitter : SdkEmitter {
     context(_: DefinitionReferences)
     private fun SdkDeclaration.factory(): TypeSpec {
         val signature = names.source.canonicalName
-        val constructionPlan = constructionPlan()
         return TypeSpec
             .objectBuilder(names.nativeBindingFactory)
             .addSuperinterface(Api.NativeBindingFactory)
@@ -77,10 +74,8 @@ internal object NativeBindingEmitter : SdkEmitter {
                     .initializer("%T::class", names.source)
                     .build(),
             ).apply {
-                constructionPlan?.let {
-                    addProperty(
-                        PropertySpec.builder("constructionPlan", Api.NativeConstructionPlan, KModifier.OVERRIDE).initializer(it).build(),
-                    )
+                if (this@factory.typeVariables.isNotEmpty() && source.classKind == ClassKind.CLASS && ownedFields.isNotEmpty()) {
+                    addFunction(partialFieldReader())
                 }
             }.addFunction(
                 FunSpec
@@ -235,38 +230,23 @@ internal object NativeBindingEmitter : SdkEmitter {
         )
     }
 
-    /** Constructor defaults of concrete classes, which the authoring runtime samples to prefill new values. */
-    context(_: DefinitionReferences)
-    private fun SdkDeclaration.constructionPlan(): CodeBlock? {
-        if (source.classKind != ClassKind.CLASS || source.annotation<TypewriterString>() != null) return null
-        if (ownedFields.none(OwnedFieldDeclaration::hasConstructorDefault)) return null
-        val ordered =
-            source.primaryConstructor?.parameters.orEmpty().mapNotNull { parameter ->
-                ownedFields.singleOrNull { it.sourceName == parameter.name?.asString() }
-            }
-        val descriptors =
-            ordered.map { field ->
-                CodeBlock.of(
-                    "%T%L",
-                    Api.GeneratedConstructorField.parameterizedBy(nativeApplied),
-                    com.typewritermc.codegen.namedArguments(
-                        "owner" to CodeBlock.of("%T(definition·=·%L,♢name·=·%S)", FieldOwner::class, field.owner.kotlinCode(), field.name),
-                        "sourceName" to CodeBlock.of("%S", field.sourceName),
-                        "hasDefault" to CodeBlock.of("%L", field.hasConstructorDefault),
-                        "type" to CodeBlock.of("{ arguments·->♢%L }", field.template.nativeAppliedCode(definition.id)),
-                        "read" to CodeBlock.of("{ value·->♢value.%N }", field.sourceName),
-                    ),
-                )
-            }
-        return CodeBlock.of(
-            "(%T::class as %T).%M(\n⇥fields = %L,\nallowedOpaqueArguments = %L,\n⇤)",
-            names.source,
-            KClass::class.asClassName().parameterizedBy(nativeApplied),
-            Api.constructorDefaults,
-            descriptors.listCode(),
-            opaqueArguments(),
-        )
-    }
+    /** A partial application can read a field independent of its missing arguments through the star projection. */
+    private fun SdkDeclaration.partialFieldReader(): FunSpec =
+        FunSpec
+            .builder("readField")
+            .addModifiers(KModifier.OVERRIDE)
+            .addParameter("value", ANY)
+            .addParameter("key", STRING)
+            .returns(ANY.copy(nullable = true))
+            .addStatement("val record = value as %T", starType)
+            .beginControlFlow("return when (key)")
+            .apply {
+                for (field in ownedFields) {
+                    addStatement("%S -> record.%N", field.name, field.sourceName)
+                }
+            }.addStatement("else -> super.readField(value, key)")
+            .endControlFlow()
+            .build()
 
     private fun SdkDeclaration.ownProperties(): Map<String, KSPropertyDeclaration> =
         source.declarations

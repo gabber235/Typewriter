@@ -2,7 +2,6 @@ package com.typewritermc.types
 
 import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.GeneratedSdkApi
-import com.typewritermc.authoring.NativeConstructionPlan
 import com.typewritermc.authoring.complete
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.RecordValue
@@ -18,7 +17,11 @@ interface NativeBindingFactory {
     val provider: NativeBindingId
     val nativeClass: kotlin.reflect.KClass<*>? get() = null
 
-    val constructionPlan: NativeConstructionPlan? get() = null
+    /** Read one known field before the resource has enough arguments for a complete binding. */
+    fun readField(
+        value: Any,
+        key: String,
+    ): Any? = throw NativeBindingException("no_partial_native_fields", "$definition has no generated accessor for $key.")
 
     fun bind(
         actual: CheckedType,

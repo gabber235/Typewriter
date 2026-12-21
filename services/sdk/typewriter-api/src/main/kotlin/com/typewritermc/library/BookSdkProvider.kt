@@ -1,5 +1,6 @@
 package com.typewritermc.library
 
+import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
@@ -57,7 +58,12 @@ object BookConfigurationProvider : Authoring {
                 nonBlank()
                 singleLine()
             }
-            color { opaque() }
+            icon { initialize { Icon.Iconify("material-symbols:book") } }
+            color {
+                initialize { Color(0xff3f51b5u) }
+                opaque()
+            }
+            condition { initialize { true } }
         }
 }
 

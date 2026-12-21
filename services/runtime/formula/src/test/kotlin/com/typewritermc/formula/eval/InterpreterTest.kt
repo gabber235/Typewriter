@@ -206,7 +206,7 @@ val InterpreterTest by testSuite {
     }
 
     test(
-        "a code record constructor whose init check fails gives that message, and one that omits a defaulted field takes its Kotlin default",
+        "a code record constructor whose init check fails gives that message, and one that omits a defaulted field takes its catalog fallback",
     ) {
         run("Reward(gold = -1)", rewardUse).failure shouldBe FormulaFailure.ProviderThrew("A reward cannot take gold.")
         run("Reward(gold = 5).chest", boolean) shouldBe Evaluation.Value(false)

@@ -1,6 +1,7 @@
 package com.typewritermc.authoring
 
 import com.typewritermc.configuration.field
+import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.shortcuts.gte
@@ -32,8 +33,14 @@ private fun NumericInputScope<Int>.coordinateInput(
 object PlacementSdkProvider : Authoring, PresentationReference {
     val graphPlacementRules =
         GraphPlacementDefinition.rules {
-            width { positive() }
-            height { positive() }
+            width {
+                initialize { 1 }
+                positive()
+            }
+            height {
+                initialize { 1 }
+                positive()
+            }
         }
 
     val timelineEntryPlacementRules =

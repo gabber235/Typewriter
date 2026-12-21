@@ -1,6 +1,5 @@
 package com.typewritermc.types
 
-import com.typewritermc.authoring.CaptureResult
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
@@ -93,19 +92,10 @@ interface NativeBindingRegistry {
         type: TypeUse,
     ): DataValue?
 
-    fun defaultedFields(actual: CheckedType): Set<FieldOwner>
-
-    fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner>
-
     fun decode(
         value: CompleteValue,
         expected: TypeTemplate,
     ): Any? = bind(value.schema).decode(value)
-
-    fun sampleDefaults(
-        actual: CheckedType,
-        supplied: Map<FieldOwner, CompleteValue>,
-    ): CaptureResult
 
     /** The same bindings over [catalog], such as a view's catalog with its content types. */
     fun over(catalog: CheckedCatalog): NativeBindingRegistry
@@ -178,18 +168,17 @@ class FactoryNativeBindingRegistry(
         type: ResourceType.Partial,
         value: Any,
     ): Map<String, DataValue> {
-        val plan =
-            factoriesByDefinition[type.definition]?.singleOrNull()?.constructionPlan
+        val factory =
+            factoriesByDefinition[type.definition]?.singleOrNull()
                 ?: throw NativeBindingException(
                     "no_partial_native_fields",
                     "${type.definition} has no generated fields to encode a partial value from.",
                 )
-        val read = plan.read(value).mapKeys { (owner, _) -> owner.name }
         val known =
             type.schema.knownFields.associate { field ->
                 @Suppress("UNCHECKED_CAST")
                 val binding = bind(resolve(field.type)) as NativeBinding<Any?>
-                field.key to binding.encode(read.getValue(field.key))
+                field.key to binding.encode(factory.readField(value, field.key))
             }
         return known + type.schema.dependentFields.associate { it.owner.name to DataValue.UNFILLED }
     }
@@ -203,25 +192,6 @@ class FactoryNativeBindingRegistry(
         val encoded = bind(checked).encodeGenerated(create())
         require(checked.complete(encoded) is CompletenessResult.Complete) { "Incomplete initializer for $owner." }
         return encoded
-    }
-
-    override fun defaultedFields(actual: CheckedType): Set<FieldOwner> {
-        requireCurrentCatalog(actual)
-        val use = actual.use as? TypeUse.NamedWrapper ?: return emptySet()
-        return defaultedFields(use.value.definition)
-    }
-
-    override fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner> {
-        val candidates = factoriesByDefinition[definition].orEmpty()
-        if (candidates.isEmpty()) return emptySet()
-        require(candidates.size == 1) {
-            "Expected one native binding factory for $definition, found ${candidates.size}."
-        }
-        return candidates
-            .single()
-            .constructionPlan
-            ?.defaultedFields
-            .orEmpty()
     }
 
     override fun decode(
@@ -250,21 +220,6 @@ class FactoryNativeBindingRegistry(
         return bind(checked).decode(complete)
     }
 
-    override fun sampleDefaults(
-        actual: CheckedType,
-        supplied: Map<FieldOwner, CompleteValue>,
-    ): CaptureResult {
-        requireCurrentCatalog(actual)
-        val use = actual.use as? TypeUse.NamedWrapper ?: return CaptureResult.Captured(emptyMap())
-        val candidates = factoriesByDefinition[use.value.definition].orEmpty()
-        if (candidates.isEmpty()) return CaptureResult.Captured(emptyMap())
-        require(candidates.size == 1) {
-            "Expected one native binding factory for ${use.value.definition}, found ${candidates.size}."
-        }
-        val plan = candidates.single().constructionPlan ?: return CaptureResult.Captured(emptyMap())
-        return plan.sample(appliedArguments(use.value), supplied)
-    }
-
     override fun construct(
         actual: CheckedType,
         fields: Map<String, Any?>,
@@ -272,23 +227,21 @@ class FactoryNativeBindingRegistry(
     ): Any? {
         requireCurrentCatalog(actual)
         val binding = bind(actual)
-        val declared = actual.schema.fields
-        if (declared.all { it.key in fields }) {
-            return binding.toValueAny(
-                binding.fromValueAny(RecordValue(actual.use, fields), values),
-                values,
-            )
-        }
-        val use = actual.use as? TypeUse.NamedWrapper ?: values.fail("Only a record has a constructor.")
-        val plan =
-            factoriesByDefinition[use.value.definition]?.singleOrNull()?.constructionPlan
-                ?: values.fail("${actual.use.canonicalText} has no constructor defaults.")
-        val supplied =
-            declared.filter { it.key in fields }.associate { field ->
-                FieldOwner(definition = use.value.definition, name = field.key) to
-                    binding(resolve(field.type)).fromValueAny(fields[field.key], values)
+        val completed =
+            actual.schema.fields.associate { field ->
+                val value =
+                    fields.getOrElse(field.key) {
+                        val fallback = field.fallback ?: values.fail("Missing required field ${field.key}.")
+                        val type = resolve(field.type)
+                        val result = type.complete(fallback.value)
+                        if (result !is CompletenessResult.Complete) values.fail("Invalid fallback for ${field.key}.")
+                        val codec = bind(type)
+                        codec.toValueAny(codec.decode(result.value), values)
+                    }
+                field.key to value
             }
-        return binding.toValueAny(plan.construct(supplied), values)
+        val record = RecordValue(actual.use, completed)
+        return binding.toValueAny(binding.fromValueAny(record, values), values)
     }
 
     private fun requireCurrentCatalog(actual: CheckedType) {

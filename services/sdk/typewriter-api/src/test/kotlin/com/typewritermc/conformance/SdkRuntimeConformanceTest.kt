@@ -10,8 +10,8 @@ import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
-import com.typewritermc.authoring.of
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.CheckInput
 import com.typewritermc.checking.PartialSelection

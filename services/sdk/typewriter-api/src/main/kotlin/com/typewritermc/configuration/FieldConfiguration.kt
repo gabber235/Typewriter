@@ -6,7 +6,8 @@ import com.typewritermc.expression.MissingPolicy
 import skirout.editor.v1.type_catalog.RelativeFieldPattern
 
 /** The literal type comes from the field declaration, independently of its validation receiver. */
-typealias FieldRules<T, Scope> = context(FieldSource<T>) Scope.() -> Unit
+typealias FieldRules<T, Scope> = context(FieldSource<T>)
+Scope.() -> Unit
 
 @DslMarker
 annotation class FieldSourceDsl

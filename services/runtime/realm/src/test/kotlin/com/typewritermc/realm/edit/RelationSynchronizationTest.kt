@@ -138,7 +138,10 @@ val RelationSynchronizationTest by testSuite {
             realm.commit(EditIntent.UnsetFieldWrapper(at(source, "parent"))).shouldBeCommitted()
 
             realm.resources.getValue(target).links("children") shouldBe emptyList()
-            realm.resources.getValue(source).fields.none { it.name == "parent" } shouldBe true
+            realm.resources
+                .getValue(source)
+                .fields
+                .none { it.name == "parent" } shouldBe true
         }
     }
 

@@ -33,7 +33,9 @@ import com.typewritermc.types.catalog.contentField
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
@@ -101,6 +103,16 @@ private val prizeDeclaration: TypeDefinition =
             ),
     )
 
+private fun TypeDefinition.withDefaults(vararg defaults: Pair<String, DataValue>): TypeDefinition {
+    val record = (representation as RepresentationTemplate.RecordWrapper).value
+    val values = defaults.toMap()
+    val fields =
+        record.fields.map { field ->
+            field.copy(fallback = values[field.owner.name]?.let { FieldDefault.partial(owner = field.owner, value = it) })
+        }
+    return copy(representation = RepresentationTemplate.RecordWrapper(record.copy(fields = fields)))
+}
+
 private val codeCatalog: DefaultCheckedCatalog =
     DefaultCheckedCatalog(
         CatalogGeneration(value = "formula evaluation test"),
@@ -108,8 +120,14 @@ private val codeCatalog: DefaultCheckedCatalog =
             listOf(
                 GoldDefinition.definition,
                 BoxDefinition.definition,
-                RewardDefinition.definition,
-                SettingsDefinition.definition,
+                RewardDefinition.definition.withDefaults("chest" to DataValue.BooleanWrapper(false)),
+                SettingsDefinition.definition.withDefaults(
+                    "first" to DataValue.IntegerWrapper("1"),
+                    "second" to DataValue.IntegerWrapper("2"),
+                    "third" to DataValue.IntegerWrapper("3"),
+                    "fourth" to DataValue.IntegerWrapper("4"),
+                    "fifth" to DataValue.IntegerWrapper("5"),
+                ),
                 SeasonDefinition.definition,
                 CoinsDefinition.definition,
                 DoorDefinition.definition,

@@ -50,7 +50,6 @@ import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedField
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ScalarKind
-import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -59,12 +58,9 @@ import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 
 /**
- * Prepares editable values from catalog schemas, supplied content, and generated Kotlin constructor defaults.
- *
- * Ordinary defaults fill values that have no omitted constructor default. Omitted defaults are sampled only when
- * their constructor inputs are complete; otherwise their paths remain deferred in a caller owned continuation.
- * Resumption validates that continuation against this catalog before accepting answers and retrying deferred work.
- * Constructor sampling can execute user code. The runtime keeps no preparation session between calls.
+ * Prepares draft fields once and retains their values in the caller's continuation.
+ * A catalog fallback remains absent. An initializer produces stored content. A required
+ * reference with neither a supplied value nor an initializer prompts for input.
  */
 class DefaultInitializationRuntime(
     private val catalog: CheckedCatalog,
@@ -93,7 +89,7 @@ class DefaultInitializationRuntime(
                     value = (value.writeField(answer.path, answer.value) as ValueReplacement.Replaced).value
                 }
                 request = ValuePreparationRequest(catalog = draft.catalog, target = draft.target, suppliedValue = value)
-                context = DefaultInitializationContext(draft.pendingDefaults.toSet(), resuming = true)
+                context = DefaultInitializationContext(resuming = true)
             }
 
             else -> {
@@ -101,13 +97,12 @@ class DefaultInitializationRuntime(
             }
         }
         val prepared = evaluate(request, context)
-        val requirements = requiredInputs(request.target, prepared.content, context.deferred)
+        val requirements = requiredInputs(request.target, prepared.content)
         val draft =
             PreparationDraft(
                 catalog = request.catalog,
                 target = request.target,
                 content = prepared.content,
-                pendingDefaults = context.deferred.toList(),
                 requiredInputs = requirements,
                 findings = prepared.findings,
             )
@@ -135,7 +130,6 @@ class DefaultInitializationRuntime(
         return when {
             failed -> PrepareValueResult.UnavailableErrorWrapper(draft)
             requirements.isNotEmpty() -> PrepareValueResult.NeedsInputWrapper(draft)
-            context.deferred.isNotEmpty() -> PrepareValueResult.UnavailableErrorWrapper(draft)
             else -> PrepareValueResult.ReadyWrapper(PreparedValue(content = draft.content, findings = draft.findings))
         }
     }
@@ -164,14 +158,7 @@ class DefaultInitializationRuntime(
                 unknownVariant(target)
             }
         }
-        val validDefaults = linkedSetOf<ValuePath>()
-        walkPrepared(draft.target, draft.content) { path, _, value, owner ->
-            if (owner != null && value == DataValue.UNFILLED && owner.second in bindings.defaultedFields(owner.first)) {
-                validDefaults += path
-            }
-        }
-        if (!validDefaults.containsAll(draft.pendingDefaults)) return invalid("A pending default is not an omitted constructor field.")
-        val required = requiredInputs(draft.target, draft.content, draft.pendingDefaults.toSet())
+        val required = requiredInputs(draft.target, draft.content)
         if ((required.toSet() != draft.requiredInputs.toSet()) ||
             (required.size != draft.requiredInputs.size)
         ) {
@@ -245,69 +232,43 @@ class DefaultInitializationRuntime(
 
     /** A scalar or link that fit admits, finished or not. */
     private fun admissibleLeaf(position: Position): Boolean =
-        when (completeSample(position.declared.withoutNull, position.value)) {
+        when (inspectValue(position.declared.withoutNull, position.value)) {
             is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
             is CompletenessResult.Invalid, null -> false
+        }
+
+    private fun targetType(target: PreparationTarget): TypeUse? =
+        when (target) {
+            is PreparationTarget.ValueWrapper -> target.value
+            is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
+            else -> unknownVariant(target)
         }
 
     private fun requiredInputs(
         target: PreparationTarget,
         content: PreparedContent,
-        pending: Set<ValuePath>,
     ): List<RequiredInput> {
         val inputs = linkedMapOf<ValuePath, RequiredInput>()
-        walkPrepared(target, content) { path, type, value, _ ->
-            if ((value == DataValue.UNFILLED || (value is DataValue.NamedWrapper && value.payload == DataValue.UNFILLED)) &&
-                path !in pending
-            ) {
+
+        fun walk(position: Position) {
+            val value = position.value
+            val path = position.at.path
+            val type = position.declared
+            if (value == DataValue.UNFILLED || (value is DataValue.NamedWrapper && value.payload == DataValue.UNFILLED)) {
                 inputs[path] = RequiredInput(path = path, expected = type)
+                return
             }
+            val opened = catalog.open(position)
+            if (opened is Opened.Branch) opened.children.forEach(::walk)
         }
+        val type = targetType(target) ?: return emptyList()
+        walk(Position(type, content.portableValue(), ValueLocation.of(PREPARED_ROOT)))
         return inputs.values.toList()
     }
 
     /**
-     * Visits every position of [content] in pre order with the type its position declares, the value stored there, and
-     * the record definition and field that declare it when it is a field. It goes below each value by its own type,
-     * whether or not that type fits its position, and never below an unfilled or null value.
-     */
-    private fun walkPrepared(
-        target: PreparationTarget,
-        content: PreparedContent,
-        visit: (ValuePath, TypeUse, DataValue, Pair<TypeDefinitionId, FieldOwner>?) -> Unit,
-    ) {
-        fun walk(
-            position: Position,
-            owner: Pair<TypeDefinitionId, FieldOwner>? = null,
-        ) {
-            visit(position.at.path, position.declared, position.value, owner)
-            when (val opened = catalog.open(position)) {
-                is Opened.Record -> {
-                    val definition = (position.actual as? TypeUse.NamedWrapper)?.value?.definition ?: return
-                    opened.fields.forEach { field ->
-                        walk(opened.field(field), definition to FieldOwner(definition = field.declarationOwner, name = field.key))
-                    }
-                }
-
-                is Opened.Branch -> {
-                    opened.children.forEach { walk(it) }
-                }
-
-                else -> {}
-            }
-        }
-        val type =
-            when (target) {
-                is PreparationTarget.ValueWrapper -> target.value
-                is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
-                else -> unknownVariant(target)
-            } ?: return
-        walk(Position(type, content.portableValue(), ValueLocation.of(PREPARED_ROOT)))
-    }
-
-    /**
      * [value] at [type] rebuilt for a resumed preparation: each record is prepared again by its own type, so omitted
-     * defaults and answers land, and every list, set and map is rebuilt item by item. A value of a type that does not
+     * fields and answers land, and every list, set and map is rebuilt item by item. A value of a type that does not
      * resolve, or not of its type's form, stays as it is; a record with an undeclared field stays too, with a finding.
      */
     private fun resumeValue(
@@ -424,7 +385,7 @@ class DefaultInitializationRuntime(
 
                 is Resolution.Ready -> {
                     when (val type = resolution.value) {
-                        is ResourceType.Partial -> return preparePartial(request, selection, type.schema)
+                        is ResourceType.Partial -> return preparePartial(request, selection, type.schema, context)
                         is ResourceType.Complete -> type.checked
                     }
                 }
@@ -449,65 +410,29 @@ class DefaultInitializationRuntime(
         path: ValuePath,
     ): RecordPreparation {
         val fields = suppliedFields.toMutableMap()
-        val inputs = linkedMapOf<FieldOwner, CompleteValue>()
         val findings = mutableListOf<InitializationDiagnostic>()
-        val blockers = mutableListOf<InitializationDiagnostic>()
         for (field in checked.schema.fields) {
-            if (field.key in fields) continue
-            val initialized = initialize(field, context, findings) ?: continue
-            fields[field.key] = initialized
-        }
-        val defaulted = bindings.defaultedFields(checked)
-        val omitted =
-            checked.schema.fields.filter { field ->
-                field.fallback == null && (field.key !in fields || path.field(field.key) in context.pending) &&
-                    FieldOwner(definition = field.declarationOwner, name = field.key) in defaulted
-            }
-        checked.schema.fields.forEach { field ->
-            val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
-            if (field in omitted) return@forEach
-            if (field.fallback != null && field.key !in fields) return@forEach
-            val fieldFindings = mutableListOf<InitializationDiagnostic>()
-            val value =
-                (
-                    fields[field.key]?.let { supplied ->
-                        if (context.resuming) resumeValue(field.type, supplied, context, fieldFindings, path.field(field.key)) else supplied
-                    } ?: ordinaryDefault(field.type, context, fieldFindings, path.field(field.key))
-                ).also {
-                    fields[field.key] = it
+            val supplied = suppliedFields[field.key]
+            if (supplied == null && field.fallback != null) continue
+            val nested = mutableListOf<InitializationDiagnostic>()
+            val at = path.field(field.key)
+            fields[field.key] =
+                when {
+                    supplied == null -> initialize(field, context, findings) ?: ordinaryDefault(field.type, context, nested, at)
+                    context.resuming -> resumeValue(field.type, supplied, context, nested, at)
+                    else -> supplied
                 }
-            findings += fieldFindings.map { it.prepend(PathSegment.createField(name = field.key)) }
-            if (omitted.isEmpty()) return@forEach
-            val admittedValue = value
-            when (val result = completeSample(field.type, admittedValue)) {
-                is CompletenessResult.Complete -> {
-                    inputs[owner] = result.value
-                }
-
-                is CompletenessResult.Unfinished -> {
-                    blockers +=
-                        result.locations.map { location ->
-                            InitializationDiagnostic(
-                                field = owner,
-                                code = "unfinished_constructor_input",
-                                message = "A constructor input is unfinished, so omitted defaults cannot be evaluated.",
-                                relativePath =
-                                    ValuePath(
-                                        segments =
-                                            listOf(PathSegment.createField(name = field.key)) + location.path.segments,
-                                    ),
-                            )
-                        }
-                }
-
-                is CompletenessResult.Invalid -> {
+            findings += nested.map { it.prepend(PathSegment.createField(name = field.key)) }
+            if (supplied != null && !context.resuming) {
+                val result = inspectValue(field.type, supplied)
+                if (result is CompletenessResult.Invalid) {
                     context.unavailable = true
-                    blockers +=
+                    findings +=
                         result.problems.map { problem ->
                             InitializationDiagnostic(
-                                field = owner,
+                                field = FieldOwner(definition = field.declarationOwner, name = field.key),
                                 code = problem.code,
-                                message = "A constructor input is invalid, so omitted defaults cannot be evaluated.",
+                                message = "A supplied value does not match its field type.",
                                 relativePath =
                                     ValuePath(
                                         segments =
@@ -516,41 +441,7 @@ class DefaultInitializationRuntime(
                             )
                         }
                 }
-
-                null -> {
-                    context.unavailable = true
-                    blockers +=
-                        InitializationDiagnostic(
-                            field = owner,
-                            code = "constructor_input_type_mismatch",
-                            message = "A constructor input does not match its declared type.",
-                            relativePath = ValuePath.root.field(field.key),
-                        )
-                }
             }
-        }
-        val capture =
-            when {
-                omitted.isEmpty() -> {
-                    CaptureResult.Captured(emptyMap())
-                }
-
-                blockers.isNotEmpty() -> {
-                    CaptureResult.Unavailable(blockers)
-                }
-
-                else -> {
-                    bindings.sampleDefaults(checked, inputs).also {
-                        if (it is CaptureResult.Unavailable) context.unavailable = true
-                    }
-                }
-            }
-        findings += (capture as? CaptureResult.Unavailable)?.reasons.orEmpty().map { it.atOwnField() }
-        val captured = (capture as? CaptureResult.Captured)?.values.orEmpty()
-        omitted.forEach { field ->
-            val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
-            fields[field.key] = captured[owner] ?: DataValue.UNFILLED
-            if (owner !in captured) context.deferred += path.field(field.key)
         }
         return RecordPreparation(fields, findings.distinct())
     }
@@ -580,6 +471,7 @@ class DefaultInitializationRuntime(
         request: ValuePreparationRequest,
         selection: TypeSelection,
         partial: PartialSchema,
+        context: DefaultInitializationContext,
     ): PreparedValue {
         val supplied =
             suppliedRecord(request) ?: return unavailable(request, "invalid_supplied_value", "Record preparation requires a record value.")
@@ -598,21 +490,15 @@ class DefaultInitializationRuntime(
                 ),
             )
         }
-        val defaulted = bindings.defaultedFields(selection.definition)
         val findings = mutableListOf<InitializationDiagnostic>()
         val fields = linkedMapOf<String, DataValue>()
         partial.knownFields.forEach { field ->
             if (field.fallback != null && field.key !in supplied) return@forEach
-            val owner = FieldOwner(definition = field.declarationOwner, name = field.key)
             val fieldFindings = mutableListOf<InitializationDiagnostic>()
             fields[field.key] =
                 supplied[field.key]
-                    ?: initialize(field, DefaultInitializationContext(), findings)
-                    ?: if (owner in defaulted) {
-                        DataValue.UNFILLED
-                    } else {
-                        ordinaryDefault(field.type, DefaultInitializationContext(), fieldFindings, ValuePath.root.field(field.key))
-                    }
+                    ?: initialize(field, context, findings)
+                    ?: ordinaryDefault(field.type, context, fieldFindings, ValuePath.root.field(field.key))
             findings += fieldFindings.map { it.prepend(PathSegment.createField(name = field.key)) }
         }
         partial.dependentFields.forEach { field -> fields[field.owner.name] = DataValue.UNFILLED }
@@ -783,17 +669,10 @@ class DefaultInitializationRuntime(
         return if (payload == DataValue.UNFILLED) payload else DataValue.named(use, payload)
     }
 
-    private fun InitializationDiagnostic.atOwnField(): InitializationDiagnostic =
-        if (relativePath != null || field == null) {
-            this
-        } else {
-            copy(relativePath = ValuePath(segments = listOf(PathSegment.createField(name = requireNotNull(field).name))))
-        }
-
     private fun InitializationDiagnostic.prepend(segment: PathSegment): InitializationDiagnostic =
         copy(relativePath = ValuePath(segments = listOf(segment) + relativePath?.segments.orEmpty()))
 
-    private fun completeSample(
+    private fun inspectValue(
         expected: TypeUse,
         value: DataValue,
     ): CompletenessResult? {
@@ -839,10 +718,8 @@ private enum class DefaultEntry {
 }
 
 private class DefaultInitializationContext(
-    val pending: Set<ValuePath> = emptySet(),
     val resuming: Boolean = false,
 ) {
-    val deferred = linkedSetOf<ValuePath>()
     var unavailable = false
     private val stack = mutableListOf<TypeUse>()
 

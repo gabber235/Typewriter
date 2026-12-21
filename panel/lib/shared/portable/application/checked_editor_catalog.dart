@@ -273,8 +273,9 @@ final class CheckedEditorCatalog {
     final representation = published(owner.definition)
         ?.definition
         .representation;
-    if (representation is! skir.RepresentationTemplate_recordWrapper)
+    if (representation is! skir.RepresentationTemplate_recordWrapper) {
       return null;
+    }
     for (final field in representation.value.fields) {
       if (field.owner == owner) return field.fallback;
     }

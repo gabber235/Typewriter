@@ -427,8 +427,9 @@ PortablePathResult<skir.DataValue> _replaceField(
       } else {
         final field = skir.FieldValue(name: name, value: replacement);
         if (index < 0) {
-          fields.add(field);
-          fields.sort((a, b) => a.name.compareTo(b.name));
+          fields
+            ..add(field)
+            ..sort((a, b) => a.name.compareTo(b.name));
         } else {
           fields[index] = field;
         }

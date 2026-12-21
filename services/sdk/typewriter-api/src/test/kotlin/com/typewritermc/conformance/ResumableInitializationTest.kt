@@ -1,17 +1,13 @@
 package com.typewritermc.conformance
 
-import com.typewritermc.authoring.AppliedNativeArguments
-import com.typewritermc.authoring.CaptureResult
-import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.DefaultInitializationRuntime
-import com.typewritermc.authoring.NativeConstructionPlan
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.materialize
 import com.typewritermc.types.FactoryNativeBindingRegistry
-import com.typewritermc.types.NativeBinding
-import com.typewritermc.types.NativeBindingFactory
+import com.typewritermc.types.Ref
+import com.typewritermc.types.RelationshipEndpoint
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
-import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
@@ -22,42 +18,31 @@ import com.typewritermc.types.named
 import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.payload
-import com.typewritermc.types.qualified
 import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.template
-import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.PreparationOperation
-import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PrepareValueResult
 import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.RequiredInput
-import skirout.editor.v1.catalog.ValuePreparationRequest
-import skirout.editor.v1.diagnostic.InitializationDiagnostic
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.ItemId
-import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
-import skirout.editor.v1.type_catalog.NamedTypeUse
-import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
-import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValuePath
 
 val ResumableInitializationTest by testSuite {
@@ -100,7 +85,7 @@ val ResumableInitializationTest by testSuite {
             DataValue.StringValueWrapper("label 1")
     }
 
-    test("a nested default waits for its required input and is captured on resume while the earlier capture is kept") {
+    test("nested initializers survive an empty resume and a later answer") {
         val fixture = resumeFixture(defaultedSettings = true)
         val first = fixture.runtime.stepNow(PreparationOperation.StartWrapper(fixture.request)) as PrepareValueResult.NeedsInputWrapper
         val unchanged = fixture.runtime.stepNow(PreparationOperation.createResume(draft = first.value, answers = emptyList()))
@@ -113,7 +98,7 @@ val ResumableInitializationTest by testSuite {
             ) as PrepareValueResult.ReadyWrapper
         val fields = (resumed.value.content as PreparedContent.RecordWrapper).value.fieldMap
 
-        first.value.pendingDefaults shouldBe setOf(path("settings", "label"))
+        first.value.requiredInputs.map { it.path } shouldBe listOf(path("settings", "target"))
         unchanged shouldBe first
         ((fields.getValue("marker") as DataValue.NamedWrapper).payload as DataValue.RecordWrapper).field("id") shouldBe
             DataValue.StringValueWrapper("capture:1")
@@ -258,8 +243,8 @@ val ResumableInitializationTest by testSuite {
                         draft = first,
                         answers = listOf(InputAnswer(path = answer.path, value = DataValue.StringValueWrapper("wrong"))),
                     ),
-                "a forged pending default" to
-                    PreparationOperation.createResume(draft = first.copy(pendingDefaults = setOf(answer.path)), answers = listOf(answer)),
+                "a forged input list" to
+                    PreparationOperation.createResume(draft = first.copy(requiredInputs = emptyList()), answers = listOf(answer)),
                 "a draft from another catalog generation" to
                     PreparationOperation.createResume(
                         draft = first.copy(catalog = CatalogGeneration(value = "old")),
@@ -272,7 +257,7 @@ val ResumableInitializationTest by testSuite {
         "a duplicate answer" to "invalid_preparation_continuation: An input was answered more than once.",
         "an answer for an absent path" to "invalid_preparation_continuation: The answer does not belong to a pending input.",
         "an answer of the wrong type" to "invalid_preparation_continuation: The answer does not match its applied type.",
-        "a forged pending default" to "invalid_preparation_continuation: A pending default is not an omitted constructor field.",
+        "a forged input list" to "invalid_preparation_continuation: The preparation inputs do not match its typed content.",
         "a draft from another catalog generation" to "invalid_preparation_continuation: The preparation catalog changed.",
     ).forEach { (case, expected) ->
         test("resuming with $case is refused") {
@@ -355,13 +340,13 @@ val ResumableInitializationTest by testSuite {
             mapOf("choice" to DataValue.named(concreteUse, DataValue.record(mapOf("target" to reference()))))
         ready.value.findings shouldBe emptyList()
     }
-    test("ordinary preparation keeps a default that waits for a required input unfinished") {
+    test("ordinary preparation captures a sibling before a required input is available") {
         val fixture = resumeFixture(defaultedSettings = true)
-
-        fixture.runtime
-            .prepareNow(fixture.request)
-            .findings
-            .map { it.code } shouldBe listOf("unfinished_constructor_input")
+        val prepared = fixture.runtime.prepareNow(fixture.request)
+        prepared.findings shouldBe emptyList()
+        val fields = (prepared.content as PreparedContent.RecordWrapper).value.fieldMap
+        ((fields.getValue("settings") as DataValue.NamedWrapper).payload as DataValue.RecordWrapper).field("label") shouldBe
+            DataValue.StringValueWrapper("capture:1")
     }
 
     test("a failed capture still materializes the fields it could prepare and reports the failure") {
@@ -375,13 +360,13 @@ val ResumableInitializationTest by testSuite {
 
         fields.keys shouldBe setOf("settings", "marker")
         ((fields.getValue("marker") as DataValue.NamedWrapper).payload as DataValue.RecordWrapper).field("id") shouldBe DataValue.UNFILLED
-        unavailable.value.findings.map { it.code } shouldBe listOf("test_capture_failed")
+        unavailable.value.findings.map { it.code } shouldBe listOf("field_initializer_failed")
     }
 
     test("a valid default reference is retained without an input prompt") {
         val referenceId = id("DefaultReference")
         val field = FieldOwner(definition = referenceId, name = "target")
-        val plan = SamplingPlan(field, value = reference())
+        val target = Ref<RelationshipEndpoint<Resource, Resource>, Resource>(ResourceId("reserved-target"), null)
         val catalog =
             DefaultCheckedCatalog(
                 GENERATION,
@@ -402,7 +387,7 @@ val ResumableInitializationTest by testSuite {
                 ),
             )
         val runtime =
-            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan, referenceId))))
+            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(field to { target })))
         val ready = runtime.stepNow(PreparationOperation.StartWrapper(request(referenceId))) as PrepareValueResult.ReadyWrapper
         ((ready.value.content as PreparedContent.RecordWrapper).value.fieldMap.getValue("target")) shouldBe reference()
     }

@@ -287,16 +287,14 @@ struct RequiredInput(84060028) {
   expected: TypeUse = 1;
 }
 
-/// Caller retained continuation for deferred constructor defaults and required input.
-/// Resume validates catalog, target, pending default paths, and supplied answers. The runtime
-/// retains no preparation session behind this value, and constructor sampling may execute provider code.
+/// The caller retains the prepared fields, including initializer results, between prompts.
+/// Resume checks the catalog, target and outstanding inputs before applying answers.
 struct PreparationDraft(84060029) {
   catalog: CatalogGeneration = 0;
   target: PreparationTarget = 1;
   content: PreparedContent = 2;
-  pending_defaults: [ValuePath] = 3;
-  required_inputs: [RequiredInput] = 4;
-  findings: [InitializationDiagnostic] = 5;
+  required_inputs: [RequiredInput] = 3;
+  findings: [InitializationDiagnostic] = 4;
 }
 
 struct InputAnswer(84060030) {

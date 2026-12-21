@@ -123,11 +123,12 @@ val FrameworkCatalogCreationTest by testSuite {
         fallback?.value shouldBe DataValue.integer(BigInteger.ZERO)
         fallback?.owner?.definition shouldBe PageDefinition.id
 
-        val request = ValuePreparationRequest(
-            catalog = assembly.checked.generation,
-            target = PreparationTarget.RecordWrapper(TypeSelection.of(concrete)),
-            suppliedValue = null,
-        )
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(TypeSelection.of(concrete)),
+                suppliedValue = null,
+            )
         val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
         draft.fieldMap.containsKey("priority") shouldBe false
     }

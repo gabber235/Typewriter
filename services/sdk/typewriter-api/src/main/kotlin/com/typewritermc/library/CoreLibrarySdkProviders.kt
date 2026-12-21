@@ -1,7 +1,8 @@
 package com.typewritermc.library
 
-import com.typewritermc.configuration.default
 import com.typewritermc.authoring.PlacementSdkProvider
+import com.typewritermc.configuration.default
+import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.accent
 import com.typewritermc.expression.color
@@ -45,6 +46,13 @@ import skirout.editor.v1.presentation.PresentationInteractionState.FOCUSED
 import skirout.editor.v1.presentation.PresentationInteractionState.HOVERED
 import skirout.editor.v1.presentation.PresentationInteractionState.SELECTED
 import skirout.editor.v1.presentation.PresentationThemeColor.FOCUS_OUTLINE
+
+object TagRules : Authoring {
+    val rules =
+        TagDefinition.rules {
+            color { initialize { Color(0xff9e9e9eu) } }
+        }
+}
 
 object TagInspectorPresentation : Authoring {
     val tagView =

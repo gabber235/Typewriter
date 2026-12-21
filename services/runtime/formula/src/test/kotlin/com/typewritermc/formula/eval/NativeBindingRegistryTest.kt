@@ -147,7 +147,7 @@ val NativeBindingRegistryTest by testSuite {
         binding(box).toValueAny(Box(2..5), plain) shouldBe RecordValue(box, mapOf("x" to range))
     }
 
-    test("constructing a record with a defaulted field left out takes the Kotlin default") {
+    test("constructing a record with a defaulted field left out takes the catalog fallback") {
         val reward = RewardDefinition.id.use()
         construct(reward, mapOf("gold" to 5)) shouldBe RecordValue(reward, mapOf("gold" to 5, "chest" to false))
     }

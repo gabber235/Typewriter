@@ -33,13 +33,15 @@ internal class FieldDefaults(
         contributions
             .flatMap { contribution ->
                 val origin = contribution.owned.origin.owner
+
                 fun owner(name: String) = FieldOwner(definition = contribution.owned.target, name = name)
                 contribution.configuration.defaults.map { (name, value) ->
                     val field = owner(name)
                     Source(field, origin, fallback = FieldDefault(owner = field, origin = origin, value = value))
-                } + contribution.configuration.initializers.map { (name, create) ->
-                    Source(owner(name), origin, initialize = create)
-                }
+                } +
+                    contribution.configuration.initializers.map { (name, create) ->
+                        Source(owner(name), origin, initialize = create)
+                    }
             }.groupBy(Source::owner)
 
     private val problems = mutableListOf<DeclarationDiagnostic>()

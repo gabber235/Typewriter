@@ -210,7 +210,7 @@ internal fun Checker.construct(
         expect(value, wanted)
         built[field.key] = value
     }
-    for (field in fields.filterNot { it.key in built || it.hasConstructorDefault }) {
+    for (field in fields.filterNot { it.key in built || it.fallback != null }) {
         report(span, "formula_missing_argument", "`${field.key}` is missing")
         broken = true
     }
