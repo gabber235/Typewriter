@@ -51,6 +51,7 @@ internal class StoredValuesRules(
     declarations: List<MaintainedRule<*, *>>,
     providers: List<RuleProvider>,
     private val providerStates: StoredProviderStates,
+    private val keySpace: StoredRuleKeySpace,
     private val load: suspend (String, RealmCatalogLease) -> ExecutionValues,
 ) : StoredWorkPolicy {
     private val shapes = parts.of(StoredShape::class)
@@ -95,6 +96,8 @@ internal class StoredValuesRules(
                 "A stored rule requires a concrete addressable result: ${rule.result}"
             } as StoredShape<Stored>
         val outputKeys = RuleBindings(emptyList()).link(output.inputs, slots, pure = true)
+        val declaration = codec.wire(Place(output.declaration, emptyMap(), ValuePath.root)).address().declaration
+        keySpace.register(rule.id, declaration, setOf("resource") + free.map { it.name }, outputKeys)
         return Linked(rule, free, inputs, output, outputKeys)
     }
 
@@ -121,6 +124,8 @@ internal class StoredValuesRules(
         }
     }
 
+    override val outputs = rules.values.flatMap { it.declarations }.toSet()
+
     override fun scanKeys(publication: String): Map<String, Set<String>> =
         rules.values.associate {
             scanKey(it.rule.id, publication, emptyMap()) to it.declarations
@@ -136,7 +141,7 @@ internal class StoredValuesRules(
                 rule.free.forEachIndexed { index, input ->
                     if ((input.type.classifier as KClass<*>).isInstance(identity)) {
                         val scan = scanKey(rule.rule.id, publication, mapOf(index + 1 to encoded), event.id)
-                        repository.installScans(publication, setOf(scan), mapOf(scan to rule.declarations))
+                        repository.installScans(publication, setOf(scan), mapOf(scan to rule.declarations), incremental = true)
                     }
                 }
             }
@@ -368,7 +373,7 @@ internal class StoredValuesRules(
                 inputs,
             ) as? com.typewritermc.types.Ref<*, *>
                 ?: return false
-        return fields.read(
+        return fields.condition(
             ValueLocation(
                 resource =
                     skirout.kernel.v1.resource_id
@@ -376,8 +381,7 @@ internal class StoredValuesRules(
                 path = com.typewritermc.library.BookFields.condition.path,
             ),
             inputs,
-        ) as? Boolean
-            ?: false
+        )
     }
 
     private fun values(

@@ -18,6 +18,7 @@ import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.typed_value.PortableValue
 
 /** Uses the deployment's own record bindings for the same calls on the engine and the realm. */
 class StoredCodec(
@@ -39,6 +40,48 @@ class StoredCodec(
     fun record(value: DataValue): Stored = decode(StoredDefinition.id, value) as Stored
 
     fun identity(value: DataValue): Identity = decode(IdentityDefinition.id, value) as Identity
+
+    /** Captures all declared identity inputs, including branches a local prediction did not reach. */
+    fun identities(call: DataValue): Set<DataValue> {
+        val result = linkedSetOf<DataValue>()
+        val pending = ArrayDeque<DataValue>()
+        pending.add(call)
+        while (pending.isNotEmpty()) {
+            val value = pending.removeFirst()
+            if (value is DataValue.NamedWrapper) collectNamedIdentities(value, pending, result)
+            pending.addAll(identityChildren(value))
+        }
+        return result
+    }
+
+    private fun collectNamedIdentities(
+        value: DataValue.NamedWrapper,
+        pending: ArrayDeque<DataValue>,
+        result: MutableSet<DataValue>,
+    ) {
+        if (catalog.isReadableAs(value.value.actualType.use, IdentityDefinition.id.use())) {
+            result += encode(identity(value))
+        }
+        if (value.value.actualType.definition == ChangesDefinition.id) {
+            val changes = decode(ChangesDefinition.id, value) as Changes
+            changes.inputs.values.forEach { encoded ->
+                val saved = PortableValue.serializer.fromJsonCode(encoded)
+                val checked = (catalog.resolve(saved.actualType) as Resolution.Ready).value
+                val complete = checked.complete(saved.payload) as? CompletenessResult.Complete
+                pending.add(requireNotNull(complete) { "Invalid captured identity input" }.value.value)
+            }
+        }
+    }
+
+    private fun identityChildren(value: DataValue): List<DataValue> =
+        when (value) {
+            is DataValue.NamedWrapper -> listOf(value.value.payload)
+            is DataValue.RecordWrapper -> value.value.fields.map { it.value }
+            is DataValue.ListValueWrapper -> value.value.items.map { it.value }
+            is DataValue.SetValueWrapper -> value.value.items.map { it.value }
+            is DataValue.MapValueWrapper -> value.value.rows.flatMap { listOf(it.key, it.value) }
+            else -> emptyList()
+        }
 
     fun evaluate(
         call: DataValue,

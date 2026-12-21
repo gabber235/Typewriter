@@ -283,6 +283,20 @@ class BoundRuleInputs internal constructor(
 
     val providerIds: Set<String> get() = providers(inputs).mapTo(linkedSetOf()) { it.id }
 
+    /** Exact lexical inputs selected by this plan, including inputs consumed through providers. */
+    val slotNames: Set<String> get() {
+        fun selected(bound: List<BoundInput>): Set<String> =
+            bound
+                .flatMap { input ->
+                    when (val source = input.source) {
+                        is Direct -> setOf(source.name)
+                        is Provided -> selected(source.inputs)
+                        Absent -> emptySet()
+                    }
+                }.toSet()
+        return selected(inputs)
+    }
+
     /** A pure snapshot used to compose lexical binding stages without resolving providers. */
     fun peek(values: Map<String, Any?>): RuleAnswer<List<Any?>?> {
         val preview = Preview(values)

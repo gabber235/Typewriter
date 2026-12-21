@@ -43,11 +43,11 @@ internal class EventBindings(
     ): Layout? {
         val key = plan to shape
         if (key in unavailable) return null
-        return try {
-            layout(plan, shape)
+        try {
+            return layout(plan, shape)
         } catch (_: UnavailableRuleInputException) {
             unavailable += key
-            null
+            return null
         }
     }
 

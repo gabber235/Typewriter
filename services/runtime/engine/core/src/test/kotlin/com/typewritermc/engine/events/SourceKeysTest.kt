@@ -35,6 +35,34 @@ val SourceKeysTest by testSuite {
     val sam = protagonist("sam")
     val kai = protagonist("kai")
 
+    test("subscription subject policy can keep one global observation with zero or many held players") {
+        val delegate = plainSource(Poke::class)
+        var candidates = emptySet<com.typewritermc.identity.Identity>()
+        val source =
+            object : Source<Poke, Unit> by delegate {
+                override fun subjects(
+                    subscription: Unit,
+                    held: Set<com.typewritermc.identity.Identity>,
+                    shape: com.typewritermc.events.EventShape<Poke>?,
+                ): Set<com.typewritermc.identity.Identity?> {
+                    candidates = held
+                    return setOf(null)
+                }
+            }
+        EventHarness(source, after(Poke::class) { _, _ -> }, held = emptySet()).use { events ->
+            events.publish()
+            delegate.keys shouldBe setOf(EventKey(null, Unit))
+            candidates.any { it is com.typewritermc.identity.Engine } shouldBe true
+            events.join(alex)
+            events.join(sam)
+            delegate.keys shouldBe setOf(EventKey(null, Unit))
+            events.leave(alex)
+            events.leave(sam)
+            events.afterGrace()
+            delegate.keys shouldBe setOf(EventKey(null, Unit))
+        }
+    }
+
     test("initial provider version replay closes the demand gap before its observer starts") {
         val version = MutableStateFlow<RuleAnswer<String>>(RuleAnswer.Ready("allowed-0"))
         val delegate = plainSource(Poke::class)

@@ -508,6 +508,7 @@ Rules:
 
 - The result is saved, so it survives server moves, rejoins, and multiple servers.
 - A stored result has one concrete addressable type. Its key roles resolve from the invocation binding before the body runs. Name an ambiguous role explicitly through the binding plan. Returned keys must match that reserved address. Returning null keeps ownership of the address; removing the rule or its receiver retires ownership. Output identities cannot be invented inside the body.
+- One maintained declaration owns each stored result declaration. Its key plan retains every receiver and enumerated identity role, so distinct invocations cannot collapse onto one output. An aggregate needs its own receiver domain rather than competing per-entry producers. These checks run during linking. Unexpected conflicting bindings produce diagnostics without blocking other maintenance; a retiring owner delays admission while the scan yields its turn.
 - Replace the recorded dependencies even when the answer stays equal. Only a value change emits `Added`, `Changed` or `Removed`. Observe absence, query membership and closed gates so a later change can make the rule applicable.
 - Stored derives are pure over their tracked inputs and rerun only when an input changes.
 - A cycle between derives is a realm check error.

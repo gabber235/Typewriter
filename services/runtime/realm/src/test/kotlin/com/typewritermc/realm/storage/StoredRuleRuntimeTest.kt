@@ -1,6 +1,8 @@
 package com.typewritermc.realm.storage
 
 import com.surrealdb.Surreal
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.realm.catalog.RealmCatalogLease
@@ -15,6 +17,7 @@ import com.typewritermc.testing.routes.fixtureGiven
 import com.typewritermc.testing.routes.fixtureOwed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
@@ -94,7 +97,7 @@ val StoredRuleRuntimeTest by testSuite {
                                 .Value(false),
                     )
 
-                fun records(open: Boolean) =
+                fun records(open: Boolean?) =
                     mapOf(
                         skirout.kernel.v1.resource_id
                             .ResourceId(value = entryId.value) to
@@ -117,12 +120,11 @@ val StoredRuleRuntimeTest by testSuite {
                                     .use(),
                                 book.copy(
                                     condition =
-                                        com.typewritermc.formula.Var
-                                            .Value(open),
+                                        if (open == null) Var.Computed(Formula("engine == engine")) else Var.Value(open),
                                 ),
                             ),
                     )
-                var open = false
+                var open: Boolean? = false
                 Surreal().use { database ->
                     database.openTestDatabase("book_stored_rules")
                     database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
@@ -152,6 +154,11 @@ val StoredRuleRuntimeTest by testSuite {
                                         .place,
                                 ).address()
                         runtime.install("closed")
+                        withTimeout(5_000) { while (runtime.step()) Unit }
+                        store.get(output) shouldBe null
+                        open = null
+                        store.publication("engine")
+                        runtime.install("engine")
                         withTimeout(5_000) { while (runtime.step()) Unit }
                         store.get(output) shouldBe null
                         open = true
@@ -269,6 +276,75 @@ val StoredRuleRuntimeTest by testSuite {
         }
     }
 
+    test("a realm occurrence can write to a recipient outside the triggering keys using its publication") {
+        val active =
+            RealmCatalog(
+                artifacts = listOf(RealmCatalog.engineCore, RealmCatalog.extension("route-fixtures", FixtureBalance::class)),
+            ).activate("stored-recipient")
+        active.owner.use {
+            active.lease.use { lease ->
+                val codec = StoredCodec(lease.checked, lease.nativeBindings)
+                val player = Protagonist(PrincipalId("minecraft", "recipient"))
+                Surreal().use { database ->
+                    database.openTestDatabase("stored_recipient")
+                    database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
+                    val store = StoredRepository(database)
+                    store.publication("notice")
+                    store.admit(codec.encode(player).ownerKey())
+                    val notice =
+                        codec
+                            .wire(
+                                com.typewritermc.testing.routes
+                                    .fixtureNotice()
+                                    .place,
+                            ).address()
+                    val openings =
+                        codec
+                            .wire(
+                                com.typewritermc.testing.routes
+                                    .fixtureOpenings(player)
+                                    .place,
+                            ).address()
+                    val published =
+                        com.typewritermc.formula.execution.ExecutionValues(
+                            emptyMap(),
+                            emptyMap(),
+                            lease.checked,
+                            lease.nativeBindings,
+                            lease.extensions.functions,
+                            lease.formulaTypeNames,
+                            lease.formulaExtensions,
+                        )
+                    StoredRuleRuntime(store, lease as RealmCatalogLease, published = { id, _ ->
+                        id shouldBe "notice"
+                        published
+                    }).use { runtime ->
+                        runtime.install("notice")
+                        val initial = store.view("notice", emptyMap())
+                        initial.set(
+                            notice,
+                            DataValue.serializer.toJson(
+                                codec.encode(
+                                    com.typewritermc.testing.routes
+                                        .FixtureNotice(player),
+                                ),
+                            ),
+                        )
+                        store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
+                        withTimeout(5_000) { while (runtime.step()) Unit }
+                        store.get(openings) shouldBe
+                            DataValue.serializer.toJson(
+                                codec.encode(
+                                    com.typewritermc.testing.routes
+                                        .FixtureOpenings(player, 1),
+                                ),
+                            )
+                    }
+                }
+            }
+        }
+    }
+
     test("a discovered stored rule maintains an offline reward and retires it when fulfilled or its receiver disappears") {
         val active =
             RealmCatalog(
@@ -289,12 +365,15 @@ val StoredRuleRuntimeTest by testSuite {
                     val given = codec.wire(fixtureGiven(player).place).address()
                     val owed = codec.wire(fixtureOwed(player).place).address()
                     StoredRuleRuntime(store, lease as RealmCatalogLease).use { runtime ->
-                        runtime.install("publication")
+                        runtime.install("publication") shouldBe true
+                        shouldThrow<StoredPending> { store.get(owed) }
 
                         suspend fun drain() = withTimeout(5_000) { while (runtime.step()) Unit }
+                        drain()
                         val initial = store.view("publication", owners)
                         initial.set(balance, DataValue.serializer.toJson(codec.encode(FixtureBalance(player, 10))))
                         store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
+                        shouldThrow<StoredPending> { store.get(owed) }
                         drain()
                         codec.record(DataValue.serializer.fromJson(checkNotNull(store.get(owed)))) shouldBe FixtureOwed(player)
                         val openings =

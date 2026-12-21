@@ -175,19 +175,15 @@ class NatsStoredTransport(
         wanted.owners.mapTo(keys) { FollowKey.Owner(it) }
         while (currentCoroutineContext().isActive) {
             val request = state.begin(keys)
-            emit(state.view().copy(demand = wanted))
+            emit(state.view())
             try {
                 val batch = snapshot(epoch, wanted)
                 if (!state.install(request, batch.toSnapshot(), System.nanoTime())) {
                     retryFollow()
                     continue
                 }
-                emit(state.view().copy(demand = wanted))
-                if (wanted.owners.any { it !in state.view().lifetimes }) {
-                    retryFollow()
-                    continue
-                }
-                followChanges(state, wanted, changed, emit)
+                emit(state.view())
+                followChanges(state, changed, emit)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (
@@ -195,7 +191,7 @@ class NatsStoredTransport(
             ) {
                 Logger.getLogger(NatsStoredTransport::class.java.name).log(Level.FINE, "Stored follow awaits a fresh snapshot", failure)
                 state.invalidate()
-                emit(state.view().copy(demand = wanted))
+                emit(state.view())
             }
             if (!state.ready) retryFollow()
         }
@@ -233,7 +229,6 @@ class NatsStoredTransport(
 
     private suspend fun followChanges(
         state: StoredFollow<FollowKey, FollowValue>,
-        wanted: StoredDemand,
         changed: Channel<Unit>,
         emit: suspend (StoredView) -> Unit,
     ) {
@@ -243,7 +238,7 @@ class NatsStoredTransport(
             @Suppress("ForbiddenMethodCall/engineWaits")
             withTimeoutOrNull(1.seconds) { changed.receive() }
             state.checkHeartbeat(System.nanoTime())
-            emit(state.view().copy(demand = wanted))
+            emit(state.view())
         }
     }
 
@@ -325,6 +320,11 @@ private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
                 }.toMap(),
             coveredThrough,
             ready,
+            demand =
+                StoredDemand(
+                    coveredDemand.filterIsInstance<FollowKey.Row>().mapTo(linkedSetOf()) { it.place },
+                    coveredDemand.filterIsInstance<FollowKey.Owner>().mapTo(linkedSetOf()) { it.owner },
+                ),
             pending =
                 current.mapNotNullTo(linkedSetOf()) { (key, value) ->
                     if (key is FollowKey.Row && value == FollowValue.Pending) key.place else null

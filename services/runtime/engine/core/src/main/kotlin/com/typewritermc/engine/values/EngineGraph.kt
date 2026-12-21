@@ -264,13 +264,13 @@ class EngineGraph(
                 }
             val (fields, sources) = observed
             if (fields.isEmpty()) return sources.all { it() }
-            return try {
-                GraphWork.counted(record = {}) { work ->
+            try {
+                return GraphWork.counted(record = {}) { work ->
                     val reads = owner.graph.pin(work)
                     fields.all { it(reads) } && sources.all { it() } && reads.revision == owner.revision
                 }
             } catch (_: StaleRevision) {
-                false
+                return false
             }
         }
 

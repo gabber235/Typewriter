@@ -5,6 +5,23 @@ import io.kotest.matchers.shouldBe
 import java.util.UUID
 
 val StoredFollowTest by testSuite {
+    test("renewal and demand growth preserve covered warm answers while pushes continue") {
+        val stream = UUID.randomUUID()
+        val follow = StoredFollow<String, Int>()
+        follow.install(follow.begin(setOf("coins")), StoredSnapshot(stream, 1, mapOf("coins" to 10), 0), 0)
+        val renewal = follow.begin(setOf("coins", "quest"))
+        follow.ready shouldBe true
+        follow.coveredDemand shouldBe setOf("coins")
+        follow.push(StoredBatch(stream, 2, mapOf("coins" to 11), 0), 1)
+        follow.values["coins"] shouldBe 11
+        follow.install(renewal, StoredSnapshot(stream, 1, mapOf("coins" to 10, "quest" to 1), 0), 2) shouldBe true
+        follow.values shouldBe mapOf("coins" to 11, "quest" to 1)
+        follow.coveredDemand shouldBe setOf("coins", "quest")
+        follow.ready shouldBe true
+        follow.invalidate()
+        follow.ready shouldBe false
+    }
+
     test("a push concurrent with the snapshot is buffered and never applies twice") {
         val stream = UUID.randomUUID()
         val follow = StoredFollow<String, Int>()

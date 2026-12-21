@@ -46,7 +46,7 @@ val ChangeFormulaTest by testSuite {
         val ledger =
             WriteEvaluation(load = { null }, apply = { field ->
                 field.inputs shouldBe inputs
-                program.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+                program.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
             })
         ledger.evaluate(operation).refusal shouldBe null
         program = checked("coins -= 5\nrequire(coins >= 0, \"Insufficient\")")
@@ -63,7 +63,7 @@ val ChangeFormulaTest by testSuite {
                     override fun GuardedTransaction.run() {
                         val formula = checked(source)
                         check(formula.problems.isEmpty()) { formula.problems }
-                        formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+                        formula.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
                     }
                 },
             )
@@ -82,7 +82,7 @@ val ChangeFormulaTest by testSuite {
             ledger.evaluate(
                 object : GuardedWrite {
                     override fun GuardedTransaction.run() {
-                        formula.applyChanges(this, variables, world.evaluating, emptyMap(), evaluationSite)
+                        formula.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
                     }
                 },
             )

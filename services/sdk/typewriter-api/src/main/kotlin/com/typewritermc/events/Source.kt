@@ -23,6 +23,16 @@ interface Source<E : Event, S : Any> : EnginePart {
     /** The subscription class its keys carry: [Unit] for a plain event, the subscription type for a subscribed one. */
     val subscription: KClass<S>
 
+    /**
+     * Selects observation subjects from held identities and this engine. A null subject observes one global stream.
+     * Subscription metadata can restrict the event's broad subject type to its actual key roles.
+     */
+    fun subjects(
+        subscription: S,
+        held: Set<Identity>,
+        shape: EventShape<E>?,
+    ): Set<Identity?> = shape?.subjectType?.let { type -> held.filterTo(linkedSetOf(), type::isInstance) } ?: setOf(null)
+
     /** Starts producing into [sink]; the engine tells the returned [Serving] which keys to serve, starting with none. */
     fun open(sink: Sink<E>): Serving<S>
 }

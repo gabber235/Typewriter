@@ -32,6 +32,8 @@ internal class RealmStoredHandlers(
     parts: EngineParts,
     providers: List<RuleProvider>,
     private val providerStates: StoredProviderStates,
+    private val clock: java.time.Clock,
+    private val published: suspend (String) -> com.typewritermc.formula.execution.ExecutionValues?,
 ) : StoredWorkPolicy {
     private val shapes = parts.of(StoredShape::class)
     private val linker = RuleBindings(providers + storedRuleProviders(shapes))
@@ -118,13 +120,22 @@ internal class RealmStoredHandlers(
         val values = keys + mapOf(StoredReads.slot.name to reads, "row" to row)
         val inputs = plan.inputs.resolveStored(values, view, providerStates) ?: return
         val write = plan.handler.write(event, inputs) ?: return
+        execute(view, write)
+    }
+
+    private suspend fun execute(
+        view: StoredView,
+        write: com.typewritermc.stored.StoredCall,
+    ) {
         val call =
             when (write) {
                 is Write -> codec.encode(write)
                 is GuardedWrite -> codec.encode(write)
                 else -> error("Unknown stored call")
             }
-        view.execute(codec, call)
+        val execution = published(view.publication)
+        val active = execution?.let { StoredCodec(it.catalog, it.bindings) } ?: codec
+        view.execute(active, call, clock.instant(), execution, occurrence = true)
     }
 
     private companion object {

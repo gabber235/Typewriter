@@ -41,15 +41,16 @@ internal fun StoredCodec.capture(
 ): EncodedStoredCall {
     val result = probe(call, view, published)
     val owners =
-        result.expected.keys
-            .flatMap { wire(it).keys }
-            .flatMap { key ->
-                when (val owner = key.owner) {
-                    is StoredOwner.OneWrapper -> listOf(owner.value)
-                    is StoredOwner.GroupWrapper -> owner.value
-                    is StoredOwner.Unknown -> error("Unknown owner")
-                }
-            }.distinct()
+        identities(call) +
+            result.expected.keys
+                .flatMap { wire(it).keys }
+                .flatMap { key ->
+                    when (val owner = key.owner) {
+                        is StoredOwner.OneWrapper -> listOf(owner.value)
+                        is StoredOwner.GroupWrapper -> owner.value
+                        is StoredOwner.Unknown -> error("Unknown owner")
+                    }
+                }.distinct()
     val submission =
         StoredSubmission(
             engine = "",
@@ -111,14 +112,15 @@ internal fun StoredCodec.evaluation(
 private fun StoredCodec.prediction(
     call: DataValue,
     ledger: com.typewritermc.stored.WriteEvaluation,
-): EvaluatedWrite? =
+): EvaluatedWrite? {
     try {
-        evaluate(call, ledger)
+        return evaluate(call, ledger)
     } catch (_: IllegalArgumentException) {
-        null
+        return null
     } catch (failure: IllegalStateException) {
         if (failure is java.util.concurrent.CancellationException) throw failure
-        null
+        return null
     }
+}
 
 private fun StoredSubmission.belongsTo(view: StoredView) = lifetimes.all { view.lifetimes[it.owner] == it.token }

@@ -2,6 +2,7 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
@@ -9,6 +10,7 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.VariableDefinition
 import com.typewritermc.engine.pages.VariableFields
+import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.stored.probe
 import com.typewritermc.engine.values.testing.FormulaPublication
@@ -18,15 +20,26 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.execution.encodeRow
+import com.typewritermc.formula.execution.ledger
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.stored.Because
+import com.typewritermc.stored.BecauseDefinition
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -36,6 +49,103 @@ import kotlin.time.Duration
 
 @OptIn(GeneratedSdkApi::class)
 val ChangesFieldTest by testSuite {
+    test("native transactions and formula changes share Kotlin record and enum variable rows") {
+        val cases =
+            listOf(
+                GraphPlacementDefinition.id.use() to GraphPlacement(x = 7, y = 9),
+                BecauseDefinition.id.use() to Because.Value,
+            )
+        for ((type, native) in cases) {
+            val player = protagonist("alex")
+            val fixture = saidEntry("start")
+            val source = "saved = saved"
+            val expression =
+                Formula(
+                    source,
+                    Regex("saved")
+                        .findAll(source)
+                        .map {
+                            FormulaReference(
+                                TextSpan(it.range.first, it.range.last + 1),
+                                Ref<ContentReferences.Source, Resource>(ResourceId("saved")),
+                            )
+                        }.toList(),
+                )
+
+            @Suppress("UNCHECKED_CAST")
+            val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(expression))
+            val variable =
+                PublishedResource(
+                    "saved",
+                    VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
+                    Variable<Unit, Any>(Ref(ResourceId("page")), GraphPlacement(), "saved", Var.Value(native)),
+                    export = VariableFields.default.path,
+                )
+            val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
+            val values = publication.values
+            val codec = StoredCodec(values.catalog, values.bindings)
+            val address =
+                variableValue(
+                    ResourceIdentity<Variable<Unit, Any>>(ResourceId("saved")),
+                    Unit,
+                )
+            val resolved = (values.catalog.resolve(type) as Resolution.Ready).value
+
+            @Suppress("UNCHECKED_CAST")
+            val binding = values.bindings.bind(resolved) as NativeBinding<Any>
+            val data = binding.encode(native)
+            val ledger = codec.ledger(values.execution) { if (it == codec.wire(address.place)) data else null }
+            ledger.read(address) shouldBe native
+            codec.encodeRow(values.execution, address.place, native) shouldBe data
+            val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+            graph.publish(publication)
+            val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
+            val result = ledger.evaluate(changes)
+            result.refusal shouldBe null
+            result.changes[address.place] shouldBe native
+        }
+    }
+
+    test("a deferred resource field reads the refreshed transactional variable snapshot") {
+        val player = protagonist("alex")
+        val fixture = saidEntry("start")
+
+        @Suppress("UNCHECKED_CAST")
+        val entry =
+            (fixture.value as EventEntry<Said>).copy(
+                changes = Var.Computed(formula("coins += 1\nresult = shop.value", "coins", "result", "shop")),
+            )
+        val type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
+
+        fun variable(
+            id: String,
+            default: Int,
+        ) = PublishedResource(
+            id,
+            VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
+            Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, Var.Value(default)),
+            export = VariableFields.default.path,
+        )
+        val shop =
+            com.typewritermc.engine.values.testing
+                .definition(
+                    "shop",
+                    type,
+                    Var.Computed<Int, com.typewritermc.formula.DefinitionScope>(formula("coins * 2", "coins")),
+                ).copy(export = null)
+        val publication = FormulaPublication(fixture.copy(value = entry), variable("coins", 10), variable("result", 0), shop).content()
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        graph.publish(publication)
+        val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
+        val values = publication.values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val result = codec.probe(codec.encode(changes), StoredView(emptyMap(), emptyMap(), 0, true), values)
+        result.refusal shouldBe null
+        result.changes.entries.associate { (place, value) ->
+            (place.declaration as com.typewritermc.stored.Declaration.Content).resource.value to value
+        } shouldBe mapOf("coins" to 11, "result" to 22)
+    }
+
     test("a protagonist subscription skips a variable requiring a session") {
         val key =
             com.typewritermc.identity.SessionDefinition.id

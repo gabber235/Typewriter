@@ -4,6 +4,8 @@ package com.typewritermc.realm.storage
 internal interface StoredWorkPolicy : AutoCloseable {
     fun accepts(key: String): Boolean
 
+    val outputs: Set<String> get() = emptySet()
+
     fun scanKeys(publication: String): Map<String, Set<String>> = emptyMap()
 
     suspend fun enumerate(

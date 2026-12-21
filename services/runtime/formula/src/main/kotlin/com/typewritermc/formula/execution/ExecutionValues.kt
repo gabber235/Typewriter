@@ -25,7 +25,6 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.formula.values.storedAt
-import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
@@ -75,7 +74,9 @@ class ExecutionValues(
         reads: QueryReads<ValueSource>,
     ): Any? {
         val tx = transaction ?: return super.storedValue(place, at, reads)
-        return tx.read(Settable<Any>(place) { place.keys })
+        val native = tx.read(Settable<Any>(place) { place.keys }) ?: return null
+        val type = checkNotNull(reads.read(NamedAs(at.resource)))
+        return binding(type).toValueAny(native, SourceEvaluationEnvironment(reads))
     }
 
     private val graph = TrackedGraph<ValueSource>(this)
@@ -264,9 +265,14 @@ class ExecutionValues(
                 site.formula.references.mapNotNull { it.target }.distinct().filter { writable(it.toSkir()) }.associateWith { id ->
                     val at = checkNotNull(export(id.toSkir()))
                     val place = variablePlace(id, at.path, locals, environment)
-                    VariableBinding(Settable(place) { place.keys }) { snapshot.exported(id) }
+                    val codec = binding(checkNotNull(reads.read(NamedAs(id.toSkir()))))
+                    VariableBinding(
+                        Settable(place) { place.keys },
+                        toFormula = { codec.toValueAny(it, snapshot) },
+                        toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
+                    ) { snapshot.exported(id) }
                 }
-            checked.applyChanges(tx, targets, environment, locals, site.at, { snapshot.exported(it) }) {
+            checked.applyChanges(tx, targets, { snapshot }, locals, site.at) {
                 snapshot = SourceEvaluationEnvironment(TrackedGraph<ValueSource>(view).pin(work), locals)
             }
         }
@@ -295,13 +301,16 @@ class ExecutionValues(
             variablePlace(id, at.path, inputs, environment)
         }
 
+    /** Transaction rows retain native Kotlin values; formula representations exist only inside evaluation. */
     fun decode(
         place: Declaration.Content,
         data: DataValue,
     ): Any? =
         read { reads ->
-            val at = checkNotNull(export(place.resource.toSkir()))
-            data.toFormulaValue(checkNotNull(reads.read(NamedAs(at.resource))), at, catalog)
+            val type = checkNotNull(reads.read(NamedAs(place.resource.toSkir())))
+            val checked = (catalog.resolve(type) as Resolution.Ready).value
+            val complete = checked.complete(data) as? CompletenessResult.Complete
+            binding(type).decode(requireNotNull(complete) { "Invalid stored variable value" }.value)
         }
 
     fun encode(
@@ -310,7 +319,7 @@ class ExecutionValues(
     ): DataValue =
         read { reads ->
             val binding = binding(checkNotNull(reads.read(NamedAs(place.resource.toSkir()))))
-            binding.encode(requireNotNull(binding.fromValueAny(value, SourceEvaluationEnvironment(reads))))
+            binding.encode(value)
         }
 }
 

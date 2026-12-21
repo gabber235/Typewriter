@@ -11,6 +11,7 @@ DEFINE INDEX OVERWRITE stored_bindings ON stored_value FIELDS declaration, bindi
 DEFINE INDEX OVERWRITE stored_value_order ON stored_value FIELDS declaration, address;
 
 DEFINE TABLE OVERWRITE stored_owner SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE since ON stored_owner TYPE int;
 DEFINE FIELD OVERWRITE lifetime ON stored_owner TYPE string;
 DEFINE FIELD OVERWRITE parents ON stored_owner TYPE array<string>;
 DEFINE INDEX OVERWRITE stored_parents ON stored_owner FIELDS parents;
@@ -26,6 +27,8 @@ DEFINE TABLE OVERWRITE stored_progress SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE prefix ON stored_progress TYPE int;
 
 DEFINE TABLE OVERWRITE stored_invalidation SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE sources ON stored_invalidation TYPE array<string>;
+DEFINE INDEX OVERWRITE stored_invalidation_sources ON stored_invalidation FIELDS sources;
 DEFINE FIELD OVERWRITE sequence ON stored_invalidation TYPE int;
 DEFINE FIELD OVERWRITE changes ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE before ON stored_invalidation TYPE string;
@@ -100,3 +103,16 @@ DEFINE INDEX OVERWRITE stored_production_owners ON stored_production FIELDS owne
 
 DEFINE TABLE OVERWRITE stored_provider SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE token ON stored_provider TYPE option<string>;
+
+DEFINE TABLE OVERWRITE stored_binding_error SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE key ON stored_binding_error TYPE string;
+DEFINE FIELD OVERWRITE reason ON stored_binding_error TYPE string;
+DEFINE FIELD OVERWRITE executable ON stored_binding_error TYPE option<string>;
+DEFINE FIELD OVERWRITE owner_keys ON stored_binding_error TYPE array<string>;
+DEFINE FIELD OVERWRITE owners ON stored_binding_error TYPE string;
+DEFINE INDEX OVERWRITE stored_binding_error_key ON stored_binding_error FIELDS key UNIQUE;
+DEFINE INDEX OVERWRITE stored_binding_error_owners ON stored_binding_error FIELDS owner_keys;
+
+DEFINE TABLE OVERWRITE stored_discovery SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE publication ON stored_discovery TYPE option<string>;
+DEFINE FIELD OVERWRITE source ON stored_discovery TYPE string;

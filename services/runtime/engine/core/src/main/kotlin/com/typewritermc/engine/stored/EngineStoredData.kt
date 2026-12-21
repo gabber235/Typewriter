@@ -388,6 +388,7 @@ private class StoredActivation(
         val publication = publications.filterNotNull().first()
         val codec = StoredCodec(publication.catalog, publication.bindings)
         val encoded = call(codec)
+        val inputOwners = codec.identities(encoded)
         val held = RetainedDemand(StoredDemand())
         var transferred = false
         try {
@@ -395,7 +396,7 @@ private class StoredActivation(
             var view = if (guarded) current.first { it.ready } else lastReady.filterNotNull().first()
             while (true) {
                 codec.probe(encoded, view, publication) { queries += it }
-                val wanted = StoredDemand(queries.toSet(), queries.flatMapTo(linkedSetOf(), ::owners))
+                val wanted = StoredDemand(queries.toSet(), inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
                 held.update(wanted)
                 if (view.canPredict(wanted)) {
                     val result = codec.capture(encoded, view, guarded, publication).copy(retained = held)
@@ -449,8 +450,8 @@ private class StoredActivation(
         val predicted = if (codec == null) base.values else codec.predicted(base, pending, publication, unresolved) { places += it }
         val wanted = wanted(places, pending)
         demand.value = wanted
-        val ready = base.ready && base.demand == wanted
-        val view = base.copy(values = predicted, ready = ready, demand = wanted, pending = unresolved)
+        // Demand can grow while an installed stream still covers every previously warm read.
+        val view = base.copy(values = predicted, pending = unresolved)
         var accepted = false
         val install = {
             synchronized(lock) {
@@ -467,7 +468,7 @@ private class StoredActivation(
         if (target == null) {
             if (!install()) return
         } else {
-            target.followStored(view, wanted.places, install)
+            target.followStored(view, view.demand.places, install)
         }
         if (accepted) {
             current.value = view

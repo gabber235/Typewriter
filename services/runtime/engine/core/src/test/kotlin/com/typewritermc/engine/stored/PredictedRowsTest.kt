@@ -4,13 +4,57 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.StoredSubmission
 import java.nio.file.Files
 
+@OptIn(com.typewritermc.authoring.GeneratedSdkApi::class)
 val PredictedRowsTest by testSuite {
+    test("a locally refused portable Changes call fences all encoded identity inputs") {
+        val fixture = saidEntry("start")
+
+        @Suppress("UNCHECKED_CAST")
+        val entry =
+            (fixture.value as com.typewritermc.engine.events.EventEntry<com.typewritermc.engine.values.testing.Said>).copy(
+                changes =
+                    com.typewritermc.formula.Var.Computed(
+                        com.typewritermc.engine.values.testing
+                            .formula("require(false, \"local guard\")"),
+                    ),
+            )
+        val values = FormulaPublication(fixture.copy(value = entry)).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val first = codec.encode(protagonist("first"))
+        val second = codec.encode(protagonist("second"))
+
+        fun input(value: skirout.editor.v1.type_catalog.DataValue) =
+            skirout.editor.v1.typed_value.PortableValue.serializer.toJsonCode(
+                skirout.editor.v1.typed_value.PortableValue(
+                    actualType =
+                        com.typewritermc.identity.ProtagonistDefinition.id
+                            .use(),
+                    payload = value,
+                ),
+            )
+        val write =
+            com.typewritermc.stored.Changes(
+                "start",
+                skirout.editor.v1.type_catalog.ValuePath.serializer.toJsonCode(
+                    com.typewritermc.engine.events.EventEntryFields.changes.path,
+                ),
+                mapOf("protagonist" to input(first), "recipient" to input(second)),
+                guarded = true,
+            )
+        val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true)
+        codec.probe(codec.encode(write), view, values).refusal shouldBe com.typewritermc.stored.Refused("local guard")
+        val captured = codec.capture(write, view, values)
+        val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
+        submission.lifetimes.associate { it.owner to it.token } shouldBe view.lifetimes
+    }
+
     test("an outage allows local admission only for previously loaded queries and current owner tokens") {
         val values = FormulaPublication(saidEntry("start")).content().values
         val codec = StoredCodec(values.catalog, values.bindings)

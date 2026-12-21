@@ -25,3 +25,11 @@ fun countOpening(player: Protagonist) {
 
 @Rule
 suspend fun Added<FixtureBalance>.opened(): Write = CountOpening(value.player)
+
+@TypewriterType(id = "a0000000000000000000000000000944")
+data class FixtureNotice(
+    val recipient: Protagonist,
+) : Stored
+
+@Rule
+suspend fun Added<FixtureNotice>.notifyRecipient(): Write = CountOpening(value.recipient)

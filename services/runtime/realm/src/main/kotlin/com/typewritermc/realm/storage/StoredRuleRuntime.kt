@@ -45,6 +45,7 @@ internal class StoredRuleRuntime private constructor(
     private val providers: List<RuleProvider>,
     private val registration: RuleResultRegistration,
     private val providerStates: StoredProviderStates,
+    private val keySpace: StoredRuleKeySpace,
 ) : AutoCloseable {
     private val catalog = catalog
     private val codec = StoredCodec(this.catalog.checked, this.catalog.nativeBindings)
@@ -100,6 +101,13 @@ internal class StoredRuleRuntime private constructor(
         validateCycles()
     }
 
+    private val receivers = rules.values.flatMap { rule -> rule.outputDeclarations.map { it to rule.declaration } }.toMap()
+
+    private fun activate() {
+        val outputs = receivers.keys + policies.flatMap { it.outputs }
+        repository.executable(catalog.executionFingerprint, outputs)
+    }
+
     fun install(publication: String): Boolean {
         val scans =
             rules.values.associate { rule ->
@@ -111,7 +119,7 @@ internal class StoredRuleRuntime private constructor(
                 key to rule.outputDeclarations
             } + policies.flatMap { it.scanKeys(publication).entries }.associate { it.toPair() }
         val allScans = scans + (REFRESH_PREFIX + catalog.executionFingerprint + ":" + publication to emptySet())
-        return repository.installScans(publication, allScans.keys, allScans)
+        return repository.installScans(publication, allScans.keys, allScans, receivers)
     }
 
     suspend fun step(): Boolean = maintenance.step()
@@ -144,6 +152,7 @@ internal class StoredRuleRuntime private constructor(
             } as StoredShape<Stored>
         val outputSlots = keySlots
         val outputKeys = RuleBindings(emptyList()).link(output.inputs, outputSlots, pure = true)
+        keySpace.register(rule.id, declaration(output), receiver.inputs.mapTo(linkedSetOf()) { it.name }, outputKeys)
         return LinkedRule(rule, receiver, stored, inputs, output, outputKeys)
     }
 
@@ -335,6 +344,7 @@ internal class StoredRuleRuntime private constructor(
             catalog: RealmCatalogLease,
             published: (suspend (String, RealmCatalogLease) -> ExecutionValues)? = null,
             policies: List<StoredWorkPolicy> = emptyList(),
+            clock: java.time.Clock = java.time.Clock.systemUTC(),
         ): StoredRuleRuntime {
             val retained = catalog.retain() as RealmCatalogLease
             val codec = StoredCodec(retained.checked, retained.nativeBindings)
@@ -348,23 +358,27 @@ internal class StoredRuleRuntime private constructor(
                 val declarations = results.forHost(StoredRuleHost::class)
                 val providers = parts.of(RuleProvider::class) + installed.providers
                 val states = StoredProviderStates(repository, providers).also { providerStates = it }
+                val keySpace = StoredRuleKeySpace()
                 StoredRuleRuntime(
                     repository,
                     retained,
                     parts,
-                    policies + RealmStoredHandlers(codec, parts, providers, states) +
+                    policies + RealmStoredHandlers(codec, parts, providers, states, clock) { id -> published?.invoke(id, retained) } +
                         if (published ==
                             null
                         ) {
                             emptyList()
                         } else {
-                            listOf(StoredValuesRules(repository, retained, codec, parts, declarations, providers, states, published))
+                            listOf(
+                                StoredValuesRules(repository, retained, codec, parts, declarations, providers, states, keySpace, published),
+                            )
                         },
                     declarations,
                     providers,
                     installed,
                     states,
-                ).also { repository.executable(retained.executionFingerprint) }
+                    keySpace,
+                ).also { it.activate() }
             }.getOrElse { failure ->
                 providerStates?.let { runCatching { it.close() }.exceptionOrNull()?.let(failure::addSuppressed) }
                 registration?.let { runCatching { it.close() }.exceptionOrNull()?.let(failure::addSuppressed) }

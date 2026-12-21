@@ -12,6 +12,7 @@ internal fun StoredView.execute(
     call: DataValue,
     now: Instant = Instant.now(),
     execution: com.typewritermc.formula.execution.ExecutionValues? = null,
+    occurrence: Boolean = false,
 ) {
     val evaluation =
         codec.ledger(execution, now) { place ->
@@ -32,7 +33,7 @@ internal fun StoredView.execute(
     result.changes.forEach { (place, value) ->
         val payload = value?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
         val address = codec.wire(place).address()
-        requireSubmittedOwners(address)
+        if (occurrence) requireExistingOwners(address) else requireSubmittedOwners(address)
         set(address, payload)
     }
 }

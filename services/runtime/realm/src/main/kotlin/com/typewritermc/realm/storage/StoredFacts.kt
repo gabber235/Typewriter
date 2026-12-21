@@ -158,6 +158,11 @@ internal class StoredView(
         require(submittedOwners.containsAll(address.owners), "Missing owner lifetime")
     }
 
+    fun requireExistingOwners(address: StoredAddress) {
+        observeOwners(address.owners)
+        require(owners.keys.containsAll(address.owners), "Owner does not exist")
+    }
+
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
     private var production: StoredProduction? = null

@@ -64,6 +64,22 @@ internal class StoredFieldReads(
             observed.value
         }
 
+    /** A failed gate closes this book. Keep a marker so an edited condition is always retried. */
+    fun condition(
+        at: ValueLocation,
+        inputs: Map<String, Any?>,
+    ): Boolean =
+        try {
+            read(at, inputs) as? Boolean ?: true
+        } catch (failure: IllegalStateException) {
+            if (failure is java.util.concurrent.CancellationException) throw failure
+            view.field(StoredFieldEvidence("failed", at, emptyMap(), JsonNull))
+            java.util.logging.Logger
+                .getLogger(StoredFieldReads::class.java.name)
+                .warning("Stored book condition at $at failed: ${failure.message}")
+            false
+        }
+
     fun has(at: ValueLocation): Boolean =
         view.withinField {
             execution.has(at).also { view.field(StoredFieldEvidence("has", at, emptyMap(), JsonPrimitive(it))) }
@@ -81,6 +97,10 @@ internal class StoredFieldReads(
         view.withinField {
             val next =
                 when (prior.kind) {
+                    "failed" -> {
+                        return@withinField null
+                    }
+
                     "value" -> {
                         val answer = prior.answer.takeUnless { it == JsonNull }?.let(PortableValue.serializer::fromJson)
                         val observed = execution.replay(ExecutionFieldEvidence(prior.at, prior.inputs, answer)) ?: return@withinField null

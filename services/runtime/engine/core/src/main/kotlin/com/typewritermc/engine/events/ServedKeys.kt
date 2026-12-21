@@ -84,8 +84,7 @@ internal data class ServedKeys(
 ) : Query<EngineState, Set<EventKey<Any>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Set<EventKey<Any>> {
-        val subjects: List<Identity?> =
-            shape?.subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
+        val held = reads.read(HeldSubjects) + reads.read(ThisEngine)
         val keys =
             plans.flatMapTo(linkedSetOf()) { plan ->
                 val subscriptions: List<Any> =
@@ -94,14 +93,24 @@ internal data class ServedKeys(
                         is HandlerSubscription.Object -> listOf(subscription.instance)
                         is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
                     }
-                subjects.flatMap { subject ->
-                    subscriptions.filter { plan.couldRun(source.event, subject, shape, bindings, it) }.map { EventKey(subject, it) }
+                subscriptions.flatMap { subscription ->
+                    source
+                        .subjectsFor(subscription, held, shape)
+                        .filter { subject -> plan.couldRun(source.event, subject, shape, bindings, subscription) }
+                        .map { subject -> EventKey(subject, subscription) }
                 }
             }
         keys.forEach { reads.read(Serves(source, it)) }
         return keys
     }
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun Source<*, *>.subjectsFor(
+    subscription: Any,
+    held: Set<Identity>,
+    shape: EventShape<*>?,
+): Set<Identity?> = (this as Source<Event, Any>).subjects(subscription, held, shape as EventShape<Event>?)
 
 /**
  * Whether this handler could run for an occurrence of [event] about [subject]: each required candidate has a published

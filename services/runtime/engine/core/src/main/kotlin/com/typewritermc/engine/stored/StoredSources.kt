@@ -5,9 +5,12 @@ import com.typewritermc.engine.events.VariableChanged
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
+import com.typewritermc.events.RuleInput
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
@@ -34,6 +37,12 @@ internal fun EngineStoredData.sources(
         object : Source<E, StoredSubscription> {
             override val event = type
             override val subscription = StoredSubscription::class
+
+            override fun subjects(
+                subscription: StoredSubscription,
+                held: Set<Identity>,
+                shape: EventShape<E>?,
+            ): Set<Identity?> = declarations.getValue(subscription.declaration).subjects(held)
 
             override fun open(sink: Sink<E>) =
                 object : Serving<StoredSubscription> {
@@ -75,19 +84,19 @@ internal fun EngineStoredData.sources(
     return listOf(source(Added::class), source(Changed::class), source(Removed::class), variableSource(scope))
 }
 
+internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
+    if (inputs.isEmpty()) setOf(null) else held.filterTo(linkedSetOf()) { owner -> inputs.any { it.accepts(owner) } }
+
+private fun RuleInput.accepts(owner: Identity): Boolean {
+    val keyType = if (type.classifier == Set::class) type.arguments.single().type else type
+    return (keyType?.classifier as? KClass<*>)?.isInstance(owner) == true
+}
+
 private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place> {
     if (inputs.isEmpty()) return setOf(Place(declaration, emptyMap(), ValuePath.root))
     val owner = key.subject ?: return emptySet()
     return inputs.mapNotNullTo(linkedSetOf()) { role ->
-        val type =
-            if (role.type.classifier == Set::class) {
-                role.type.arguments
-                    .single()
-                    .type
-            } else {
-                role.type
-            }
-        if ((type?.classifier as? KClass<*>)?.isInstance(owner) == true) {
+        if (role.accepts(owner)) {
             Place(declaration, mapOf(role.name to Owner.One(owner)), ValuePath.root)
         } else {
             null

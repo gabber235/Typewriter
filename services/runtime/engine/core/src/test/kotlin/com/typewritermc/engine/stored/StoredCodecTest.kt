@@ -16,6 +16,7 @@ val StoredCodecTest by testSuite {
         val player = protagonist("alex")
         val write = SelectPlaytestContent(player, "story")
         val encoded = codec.encode(write)
+        codec.identities(encoded) shouldBe setOf(codec.encode(player))
         val decoded = codec.write(DataValue.serializer.fromJsonCode(DataValue.serializer.toJsonCode(encoded)))
         decoded shouldBe write
         val ledger = WriteEvaluation(emptyMap())

@@ -124,7 +124,8 @@ val StoredRepositoryTest by testSuite {
             store.executable("new-code")
             val replacement = store.startScan("replacement")
             val seed = listOf(StoredDependent("renamed-rule", emptyMap(), setOf(address)))
-            store.advanceScan(replacement, null, seed, finished = true) shouldBe false
+            store.advanceScan(replacement, null, seed, finished = true) shouldBe true
+            store.outputs("renamed-rule") shouldBe emptySet()
             store.advanceScan(
                 store.startScan("retirement"),
                 null,
@@ -332,6 +333,48 @@ val StoredRepositoryTest by testSuite {
             store.purge("source", false) shouldBe true
             val event = store.invalidations(1).single()
             store.dependencyPage(event, 10).bindings.map { it.key } shouldBe listOf("dependent")
+        }
+    }
+
+    test("a delayed occurrence cannot write to a recipient reset since the event") {
+        storedDatabase { store ->
+            store.admit("recipient")
+            store.acknowledge(store.invalidations(1).single().id)
+            val notice = StoredAddress("notice")
+            val target = StoredAddress("reward", mapOf("1owner" to setOf("recipient")))
+            val initial = store.view("publication", emptyMap())
+            initial.set(notice, JsonPrimitive(true))
+            store.commit(StoredSubmission("engine", 1), initial.result()) shouldBe StoredCommit.Decided(Committed)
+            val event = store.invalidations(1).single()
+            store.purge("recipient", false) shouldBe true
+            val seed = StoredDependent("delivery", emptyMap(), after = event.changes)
+            store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(seed)) shouldBe true
+            val work = store.work(1).single()
+            val delayed = store.view("publication", work.owners)
+            delayed.set(target, JsonPrimitive(1))
+            store.complete(work, delayed.result()) shouldBe true
+            store.get(target) shouldBe null
+            store.work(1) shouldBe emptyList()
+        }
+    }
+
+    test("admission and publication fence missing answers before discovery starts") {
+        storedDatabase { store ->
+            val address = StoredAddress("owed", mapOf("1owner" to setOf("player")))
+            val query = StoredQuery(address.declaration, address.keys)
+            val scans = mapOf("initial" to setOf("owed"))
+            store.installScans("publication", scans.keys, scans) shouldBe true
+            store.advanceScan(store.scans(1).single(), null, emptyList(), finished = true) shouldBe true
+            store.admit("player")
+            store.follow("engine", listOf(query), setOf("player")).pending shouldBe setOf(address)
+            shouldThrow<StoredPending> { store.get(address) }
+            store.get(StoredAddress("coins")) shouldBe null
+            store.acknowledge(store.invalidations(1).single().id)
+            store.get(address) shouldBe null
+            store.publication("next")
+            shouldThrow<StoredPending> { store.get(address) }
+            store.installScans("next", emptySet()) shouldBe true
+            store.get(address) shouldBe null
         }
     }
 

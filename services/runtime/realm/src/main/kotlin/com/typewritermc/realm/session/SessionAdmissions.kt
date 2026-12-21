@@ -22,7 +22,7 @@ internal class SessionAdmissions(
     private val encode: (Identity) -> String,
 ) {
     suspend fun follow(bucket: KeyValueBucket) {
-        val watch = bucket.watch(">")
+        val watch = bucket.watch("*.*.*")
         if (watch is KeyValueWatch.Failed) throw watch.cause
         val seen = mutableMapOf<String, ByteArray>()
         (watch as KeyValueWatch.Watching).changes.collect { change ->

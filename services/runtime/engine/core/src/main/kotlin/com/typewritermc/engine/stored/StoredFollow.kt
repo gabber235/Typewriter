@@ -44,6 +44,9 @@ class StoredFollow<K, V>(
     @Volatile var values: Map<K, V> = emptyMap()
         private set
 
+    @Volatile var coveredDemand: Set<K> = emptySet()
+        private set
+
     @Volatile var coveredThrough: Long = 0
         private set
 
@@ -58,7 +61,7 @@ class StoredFollow<K, V>(
     @Synchronized fun begin(demand: Set<K>): FollowRequest<K> {
         request = FollowRequest(Math.incrementExact(request.number), demand.toSet())
         values = values.filterKeys { accepts(request.demand, it) }
-        ready = false
+        coveredDemand = if (ready) coveredDemand.intersect(request.demand) else emptySet()
         installing = true
         buffered.clear()
         return request
@@ -71,10 +74,6 @@ class StoredFollow<K, V>(
     ): Boolean {
         if (expected !== request || !installing) return false
         require(snapshot.sequence >= 0 && snapshot.through >= 0)
-        if (obsolete(snapshot)) {
-            invalidate()
-            return false
-        }
         if (buffered.any { it.epoch != snapshot.epoch && it.epoch != epoch }) {
             invalidate()
             return false
@@ -92,7 +91,12 @@ class StoredFollow<K, V>(
             next = batch.sequence
             through = batch.through
         }
+        if (obsolete(snapshot.epoch, next, through)) {
+            invalidate()
+            return false
+        }
         values = result.toMap()
+        coveredDemand = request.demand
         epoch = snapshot.epoch
         sequence = next
         coveredThrough = through
@@ -108,7 +112,18 @@ class StoredFollow<K, V>(
         now: Long,
     ): BatchAcceptance {
         require(batch.sequence >= 0 && batch.through >= 0)
-        if (installing) return buffer(batch)
+        if (installing) {
+            val acceptance = buffer(batch)
+            if (acceptance != BatchAcceptance.Buffered || !ready) return acceptance
+            if (batch.epoch != epoch) return acceptance
+        }
+        return pushCurrent(batch, now)
+    }
+
+    private fun pushCurrent(
+        batch: StoredBatch<K, V>,
+        now: Long,
+    ): BatchAcceptance {
         if (!ready || batch.epoch != epoch) {
             invalidate()
             return BatchAcceptance.Reload
@@ -125,8 +140,11 @@ class StoredFollow<K, V>(
         return BatchAcceptance.Applied
     }
 
-    private fun obsolete(snapshot: StoredSnapshot<K, V>): Boolean =
-        snapshot.through < coveredThrough || (snapshot.epoch == epoch && snapshot.sequence < sequence)
+    private fun obsolete(
+        stream: UUID,
+        next: Long,
+        through: Long,
+    ): Boolean = through < coveredThrough || (stream == epoch && next < sequence)
 
     private fun buffer(batch: StoredBatch<K, V>): BatchAcceptance {
         if (buffered.size == bufferCapacity) {

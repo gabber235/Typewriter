@@ -85,16 +85,16 @@ internal class StoredWriter(
             return null
         }
         val view = repository.view(publication, operation.owners, proposed)
-        return try {
+        try {
             operation.evaluate(view)
-            view.result().takeIf { it.pending.isEmpty() }
+            return view.result().takeIf { it.pending.isEmpty() }
         } catch (_: StoredPending) {
-            null
+            return null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             request.result.completeExceptionally(failure)
-            null
+            return null
         }
     }
 
