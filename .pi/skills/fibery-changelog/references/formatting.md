@@ -18,9 +18,9 @@ function toDiscordHeading(text: string): string {
     .split(/\s+/)
     .map((word) =>
       [...word]
-        .filter((ch) => /[a-z]/.test(ch))
-        .map((ch) => `:m${ch}:`)
-        .join("::"),
+        .filter((ch) => /[a-z0-9]/.test(ch))
+        .map((ch) => /[0-9]/.test(ch) ? ch : `:m${ch}:`)
+        .join(""),
     )
     .join(" ");
 }
@@ -44,7 +44,7 @@ Do **not** group features or bugs under generic importance or priority headings 
 | Minor | Single shared `# :mf::me::ma::mt::mu::mr::me::ms:` heading; each minor item is a bullet + one-line explanation beneath it | **Omit** |
 | Internal | **Omit** | **Omit** |
 
-**Descriptive titles:** the heading for each Major or Notable feature must be a short, human changelog title distilled from the Fibery item (not the literal importance label "Major" or "Notable").
+**Descriptive titles:** each standalone feature heading must be a short, human changelog title distilled from the Fibery item (not the literal importance label "Major" or "Notable").
 
 Process Major and Notable features in importance order (Major before Notable). List all Minor features together under the shared `:mf::me::ma::mt::mu::mr::me::ms:` heading.
 
