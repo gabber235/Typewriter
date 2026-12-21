@@ -337,13 +337,11 @@ class FormulaPublication(
         CompiledContent(
             graph,
             PublishedValues(
-                graph.records,
-                graph.exports,
+                graph.values,
                 catalog.assembly.checked,
                 catalog.assembly.bindings,
                 formulas,
                 emptyList(),
-                graph.variables,
             ),
         )
 }

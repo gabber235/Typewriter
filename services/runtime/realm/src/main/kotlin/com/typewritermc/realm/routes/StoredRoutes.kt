@@ -19,7 +19,6 @@ import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuil
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
@@ -92,7 +91,7 @@ internal class StoredRoutes(
     }
 
     private val sending =
-        scope.launch(Dispatchers.IO) {
+        scope.launch {
             while (isActive) {
                 withTimeoutOrNull(5.seconds) { changes.receive() }
                 val current = mutex.withLock { followers.active() }

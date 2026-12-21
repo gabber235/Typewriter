@@ -59,7 +59,9 @@ class StoredUnavailable(
 /**
  * One send owner preserves engine order. Unguarded calls can return Local during an outage. A guarded call stays in
  * its live caller until dispatch. Once dispatch is admitted durably, its uncertain result belongs to this owner.
+ * Keep transport, durable admission and the visibility barrier independently injectable.
  */
+@Suppress("LongParameterList")
 class EngineSubmissions(
     scope: CoroutineScope,
     private val outbox: DurableOutbox,

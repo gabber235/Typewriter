@@ -91,7 +91,9 @@ class EventParts(
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
  * into a query: the handler runs once for every subject of that kind this engine holds, each as the run's subject; a
  * handler that asks for no player runs once.
+ * The composition root passes the host services explicitly so each runtime owns its observers.
  */
+@Suppress("LongParameterList")
 class EventRuntime(
     private val parts: EventParts,
     private val chains: Chains,

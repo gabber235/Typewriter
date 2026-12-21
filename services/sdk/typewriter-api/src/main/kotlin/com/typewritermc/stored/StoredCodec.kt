@@ -87,7 +87,7 @@ class StoredCodec(
         call: DataValue,
         view: WriteEvaluation,
     ): EvaluatedWrite {
-        val named = call as? DataValue.NamedWrapper ?: error("A stored call must be a named record")
+        val named = call as? DataValue.NamedWrapper ?: error("Stored operation is unavailable")
         return if (catalog.isReadableAs(named.value.actualType.use, GuardedWriteDefinition.id.use())) {
             view.evaluate(guarded(call))
         } else {

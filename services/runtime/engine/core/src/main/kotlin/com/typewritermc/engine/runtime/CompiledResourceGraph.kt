@@ -22,28 +22,21 @@ import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
-import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeSelection
-import skirout.editor.v1.type_catalog.ValuePath
-import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.reflect.KClass
 
 /**
- * Hydrated resource roles and the compiled links between them. [records] holds each resource as it was stored, by its
- * resource at its root compilation, with the content types it declares, so the engine graph reads its values as the
- * realm's do; [exports] holds, by the same resource, the path inside it a formula naming it reads, as the realm compiled
- * its exports; [typeArguments] holds each resource's type arguments as the Kotlin classes they bind to.
+ * Hydrated resource roles and compiled links. [values] keeps records, exports and variable addresses
+ * from the same publication. [typeArguments] holds each resource's type arguments as Kotlin classes.
  */
 class CompiledResourceGraph private constructor(
     val resources: Map<CompiledResourceKey, Any>,
     val edges: List<CompiledEdge>,
     private val ownershipRelations: Set<RelationId>,
-    val records: Map<ResourceId, AuthoringRecord>,
-    val exports: Map<ResourceId, ValuePath>,
-    val variables: Set<ResourceId>,
+    val values: com.typewritermc.formula.execution.ExecutionRecords,
     val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
 ) {
     val elements: Map<CompiledResourceKey, Element> =
@@ -149,9 +142,7 @@ class CompiledResourceGraph private constructor(
                 decoded,
                 edges.toList(),
                 ownership,
-                values.records,
-                values.exports,
-                values.variables,
+                values,
                 typeArguments,
             )
         }

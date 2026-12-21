@@ -44,7 +44,7 @@ val RegisteredCompiledContentRepositoryTest by testSuite {
             catalog.owner.use {
                 catalog.lease.use { lease ->
                     val runtime =
-                        com.typewritermc.realm.storage.PublishedExecution(
+                        PublishedExecution(
                             results,
                             com.typewritermc.services.libs.filetransfer.blob
                                 .InMemoryBlobEndpoint(),

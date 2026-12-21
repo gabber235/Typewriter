@@ -51,6 +51,9 @@ internal class VerdictWindow(
                 val reserved = shared?.getAndSet(0)?.nanoseconds ?: allowance
                 val end = deadline ?: (start + reserved).also { deadline = it }
                 val available = minOf(reserved, end - start)
+
+                // The synchronous callback already owns the work. This timer only limits its wait.
+                @Suppress("ForbiddenMethodCall/engineWaits")
                 val answer =
                     try {
                         withTimeoutOrNull(available) { decision.await() }

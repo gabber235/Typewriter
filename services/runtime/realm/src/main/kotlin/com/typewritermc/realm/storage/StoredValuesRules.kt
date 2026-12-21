@@ -43,6 +43,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.reflect.KClass
 
 /** Stored answers over published resources, with resumable lexicographic products of their identity domains. */
+@Suppress("LongParameterList")
 internal class StoredValuesRules(
     private val repository: StoredRepository,
     private val catalog: RealmCatalogLease,

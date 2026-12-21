@@ -42,6 +42,8 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainAll
@@ -66,6 +68,7 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Generated authoring sessions over the core types: books in the library, pages in books, tags in the taxonomy, tags on
@@ -79,7 +82,11 @@ val RealmInvariantsTest by testSuite {
     /** Long enough sessions that tags gain parents and books gain pages before they are unlinked or deleted again. */
     val stepCounts = 10..40
 
-    test("no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish") {
+    test(
+        "no sequence of author edits leaves a broken realm, disagrees with the model or hides broken structure from publish",
+        // The bound covers all 100 independently provisioned realms and up to 4000 edits.
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 10.minutes),
+    ) {
         checkAll(sessionConfig, Arb.list(step, stepCounts)) { steps ->
             RealmFixture.core(catalog = routeFixtureCatalog).use { realm ->
                 val model =

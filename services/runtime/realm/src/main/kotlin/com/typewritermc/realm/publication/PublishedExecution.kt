@@ -1,4 +1,4 @@
-package com.typewritermc.realm.storage
+package com.typewritermc.realm.publication
 
 import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.RESOURCE_GRAPH_MEDIA_TYPE
@@ -7,7 +7,6 @@ import com.typewritermc.engine.decodeResourceGraphShard
 import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
-import com.typewritermc.realm.publication.PublicationResults
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
 import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm

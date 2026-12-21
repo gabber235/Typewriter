@@ -36,6 +36,7 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
 /** A Stored result policy. Discovery and the shared linker supply the declaration and its inputs. */
+@Suppress("LongParameterList")
 internal class StoredRuleRuntime private constructor(
     private val repository: StoredRepository,
     catalog: RealmCatalogLease,

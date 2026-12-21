@@ -105,7 +105,7 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 val RealmLifecycleTest by testSuite {
-    /** Every editor request subject a started Realm answers for the fixture organization and Realm. */
+    /** Every request subject a started Realm answers for the fixture organization and Realm. */
     val realmRoutes =
         listOf(
             "editor.catalog.fetch",
@@ -128,6 +128,9 @@ val RealmLifecycleTest by testSuite {
             "editor.authoring.publish",
             "editor.authoring.publication.query",
             "editor.authoring.publication.watch",
+            "stored.commit",
+            "stored.follow",
+            "stored.purge",
         ).map { "service.to.realm.organization.organization.realm.$it" }.toSet()
 
     test("catalog activation completes before Realm routes are exposed") {

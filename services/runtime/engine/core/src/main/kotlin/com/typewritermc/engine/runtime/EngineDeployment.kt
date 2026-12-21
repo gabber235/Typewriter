@@ -150,4 +150,4 @@ private val EXECUTION_PROVIDER_KINDS =
 
 /** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
 private fun AdmittedPublication.values(formulas: EngineFormulas): PublishedValues =
-    PublishedValues(graph.records, graph.exports, catalog, bindings, formulas, contentTypes, graph.variables)
+    PublishedValues(graph.values, catalog, bindings, formulas, contentTypes)

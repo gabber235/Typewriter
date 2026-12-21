@@ -1,6 +1,6 @@
 package com.typewritermc.loader.api.work
 
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,11 +87,13 @@ class RuntimeWork internal constructor(
     /**
      * Waits for this runtime's prior work for [subjects]. The waiter runs uncounted, so it never waits on its own
      * dispatcher task. Call before beginning the reset's own work. A stalled item is reported with its owner and name.
+     * The timeout and polling interval only observe work. Counting them would make the barrier wait for itself.
      */
+    @Suppress("ForbiddenMethodCall/loaderWaits")
     suspend fun awaitIdle(
         subjects: Set<WorkSubject>,
         bound: Duration = 10.seconds,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(currentCoroutineContext().barrierDispatcher()) {
         require(bound.isPositive() && bound.isFinite())
 
         fun waitingFor() =

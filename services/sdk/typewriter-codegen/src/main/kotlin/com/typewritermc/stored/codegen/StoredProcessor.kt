@@ -181,8 +181,10 @@ internal class StoredProcessor(
                         .addModifiers(KModifier.OVERRIDE)
                         .addParameter("keys", keysType)
                         .returns(place)
-                        .addStatement("require(keys.keys == setOf<String>(%L))", keys.map { CodeBlock.of("%S", it.fieldName()) }.joinToCode())
                         .addStatement(
+                            "require(keys.keys == setOf<String>(%L))",
+                            keys.map { CodeBlock.of("%S", it.fieldName()) }.joinToCode(),
+                        ).addStatement(
                             "return %T(%T(%S), keys, %T.%M)",
                             place,
                             declared,

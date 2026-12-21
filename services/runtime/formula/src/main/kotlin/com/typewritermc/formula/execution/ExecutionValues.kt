@@ -54,6 +54,7 @@ import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** An immutable publication. Only checked expressions and published defaults are cached across submissions. */
+@Suppress("LongParameterList")
 class ExecutionValues(
     override val records: Map<ResourceId, AuthoringRecord>,
     val exports: Map<ResourceId, ValuePath>,

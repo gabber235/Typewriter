@@ -184,7 +184,7 @@ internal class Realm(
                 registrars.forEach { registrar -> registrar.register() }
             }
             val execution =
-                com.typewritermc.realm.storage
+                com.typewritermc.realm.publication
                     .PublishedExecution(compiledContent, host.sharedArtifacts)
             val stored = StoredRepository(connected)
             val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }

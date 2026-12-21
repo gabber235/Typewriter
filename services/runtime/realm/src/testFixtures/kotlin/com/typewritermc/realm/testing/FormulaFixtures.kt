@@ -247,7 +247,7 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
         val gateway = ResourceGraphContentGateway(view.catalog.checked, view.catalog.nativeBindings, view.catalog.relations)
         gateway.apply(content)
         val graph = checkNotNull(gateway.graph)
-        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.exports)
+        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports)
     }
 
 /** A static page holding what [block] declares, returning its handles by name. */
