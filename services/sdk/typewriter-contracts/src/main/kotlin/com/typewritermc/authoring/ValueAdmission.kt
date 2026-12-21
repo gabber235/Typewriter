@@ -130,7 +130,7 @@ private fun AuthoringRecord.inspectStructure(
     catalog: CheckedCatalog,
 ): ValueInspection {
     val root = ValueLocation.of(AUTHORING_ROOT)
-    val inspection = ValueInspection(allowOmission = true)
+    val inspection = ValueInspection()
     val walk = ValueWalk(catalog, inspection)
     when (val type = catalog.typeOf(owner, configuration)) {
         is Resolution.Invalid -> {
@@ -210,9 +210,6 @@ interface ValueVisitor<R> {
 
     /** What a node that failed a check stands for, so inspection can go on. A visitor that throws in [problem] never reaches it. */
     fun placeholder(at: ValueLocation): R
-
-    /** A draft can omit a required field. A complete value must supply it. */
-    fun missing(at: ValueLocation) = problem(at, "missing_field")
 
     fun unfinished(at: ValueLocation): R
 
@@ -377,12 +374,7 @@ class ValueWalk<R>(
             buildMap {
                 for (field in opened.fields) {
                     if (field.key !in present) {
-                        val fallback = field.fallback
-                        if (fallback == null) {
-                            visitor.missing(at.field(field.key))
-                            continue
-                        }
-                        onFallback?.invoke(at.field(field.key), fallback.value)
+                        field.fallback?.let { onFallback?.invoke(at.field(field.key), it.value) }
                     }
                     put(field.key, visit(opened.field(field)))
                 }
@@ -536,13 +528,7 @@ private val CollectionKind.expectedCode: String
  * complete(), validateStructure and the misfits: the walk as a visitor that collects. A use of a type that is gone or
  * invalid is a misfit only misfits read; every other one is also a structural problem.
  */
-private class ValueInspection(
-    private val allowOmission: Boolean = false,
-) : ValueVisitor<Unit> {
-    override fun missing(at: ValueLocation) {
-        if (!allowOmission) super.missing(at)
-    }
-
+private class ValueInspection : ValueVisitor<Unit> {
     val misfits = mutableListOf<Misfit>()
     val unfinished = mutableListOf<ValueLocation>()
 

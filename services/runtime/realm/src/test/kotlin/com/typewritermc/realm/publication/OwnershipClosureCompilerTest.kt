@@ -146,6 +146,13 @@ val OwnershipClosureCompilerTest by testSuite {
         ownershipBlockers(records).map { it.primary } shouldContain ValueLocation.of(pageId, ownershipChildPath(0))
     }
 
+    test("publication reports an unset required field as unfinished") {
+        val missing = AuthoringRecord.of(ownershipChildRecord("draft").configuration, emptyMap())
+        val records = mapOf(pageId to ownershipPageRecord(listOf(childId)), childId to missing)
+        val blocked = compileOwnershipClosure(records, pageId) as ResourceGraphCompileResult.Blocked
+        blocked.diagnostics.map { it.code to it.primary?.resource } shouldBe listOf("unfinished_value" to childId)
+    }
+
     test("a complete sibling cannot hide an unfinished owned resource") {
         val sibling = ResourceId(value = "sibling")
         val unfinished = AuthoringRecord.of(ownershipChildRecord("draft").configuration, mapOf("value" to DataValue.UNFILLED))

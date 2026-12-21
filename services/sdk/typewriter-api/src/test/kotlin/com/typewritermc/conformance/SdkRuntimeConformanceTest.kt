@@ -11,6 +11,7 @@ import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.CheckInput
 import com.typewritermc.checking.PartialSelection
@@ -809,7 +810,7 @@ val SdkRuntimeConformanceTest by testSuite {
                 .ready()
                 .complete(DataValue.named(testPortableRecordUse, DataValue.record(emptyMap())))
 
-        (invalid as CompletenessResult.Invalid).problems.map { it.code } shouldBe listOf("missing_field")
+        (invalid as CompletenessResult.Unfinished).locations.map { it.path } shouldBe listOf(ValuePath.root.field("label"))
     }
 
     test("complete() refuses canonical duplicate non data record values in a native set and map, before any binding decodes them") {
