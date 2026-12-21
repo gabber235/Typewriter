@@ -61,6 +61,7 @@ import com.typewritermc.events.codegen.HandlerPlanProcessor
 import com.typewritermc.formula.codegen.DynamicProviderProcessor
 import com.typewritermc.formula.codegen.FormulaProviderProcessor
 import com.typewritermc.presentation.codegen.CollectionProjectionProviderProcessor
+import com.typewritermc.stored.codegen.StoredProcessor
 import com.typewritermc.types.Color
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.EndpointSlot
@@ -185,6 +186,7 @@ private class TypewriterTypeProcessor(
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)
+    private val stored = StoredProcessor(output, logger, apiFeatures)
     private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true
@@ -252,6 +254,7 @@ private class TypewriterTypeProcessor(
         }
         deferred += formulaProviders.process(resolver)
         deferred += dynamicProviders.process(resolver)
+        deferred += stored.process(resolver)
         deferred += handlerPlans.process(resolver)
         // Events and engine parts are found by supertype: every class of this compilation's own sources.
         resolver
@@ -260,6 +263,7 @@ private class TypewriterTypeProcessor(
             .filter { it.origin == Origin.KOTLIN }
             .forEach { declaration ->
                 eventShapes.emit(declaration)
+                stored.record(declaration)
                 engineParts.provide(declaration)
             }
         return deferred.distinct()

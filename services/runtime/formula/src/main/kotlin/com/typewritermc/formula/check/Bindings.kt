@@ -39,6 +39,9 @@ internal fun Checker.ifExpression(
         }
     val then = infer(node.then, expected, thenScope)
     val written = node.otherwise
+    if (written == null && writable != null && then.type == CHANGE_UNIT) {
+        return If(condition, binding, then, Constant(Unit, CHANGE_UNIT, node.span), CHANGE_UNIT, node.span)
+    }
     if (written == null) {
         report(node.span, "formula_if_needs_else", "This `if` needs an `else`, since the formula needs a value either way")
         return Invalid(ERROR, node.span)

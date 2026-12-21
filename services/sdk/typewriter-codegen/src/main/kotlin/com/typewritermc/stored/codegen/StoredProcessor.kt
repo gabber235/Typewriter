@@ -1,0 +1,200 @@
+package com.typewritermc.stored.codegen
+
+import com.google.devtools.ksp.ApiFeatures
+import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.processing.Resolver
+import com.google.devtools.ksp.symbol.KSAnnotated
+import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSValueParameter
+import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.validate
+import com.squareup.kotlinpoet.AnnotationSpec
+import com.squareup.kotlinpoet.ClassName
+import com.squareup.kotlinpoet.CodeBlock
+import com.squareup.kotlinpoet.FunSpec
+import com.squareup.kotlinpoet.KModifier
+import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.TypeSpec
+import com.squareup.kotlinpoet.joinToCode
+import com.squareup.kotlinpoet.ksp.toClassName
+import com.squareup.kotlinpoet.ksp.toTypeName
+import com.typewritermc.codegen.GeneratedFile
+import com.typewritermc.codegen.GeneratedOutput
+import com.typewritermc.codegen.TypewriterApi
+import com.typewritermc.codegen.argument
+import com.typewritermc.codegen.implements
+import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.types.TypewriterType
+import skirout.editor.v1.type_catalog.ValuePath
+import java.util.UUID
+import kotlin.uuid.Uuid
+
+private const val PACKAGE = "com.typewritermc.stored"
+private val stored = ClassName(PACKAGE, "Stored")
+private val owner = ClassName(PACKAGE, "Owner")
+private val place = ClassName(PACKAGE, "Place")
+private val declared = ClassName(PACKAGE, "Declaration", "Declared")
+private val root = MemberName("com.typewritermc.authoring", "root")
+private val settable = ClassName(PACKAGE, "Settable")
+
+/** Lowers typed stored records to keyed addresses and transaction functions to portable call records. */
+internal class StoredProcessor(
+    private val output: GeneratedOutput,
+    private val logger: KSPLogger,
+    private val apiFeatures: ApiFeatures,
+) {
+    private val calls = mutableSetOf<String>()
+    private val seen = mutableSetOf<String>()
+
+    fun process(resolver: Resolver): List<KSAnnotated> {
+        val deferred = mutableListOf<KSAnnotated>()
+        resolver.getSymbolsWithAnnotation("$PACKAGE.Transaction").filterIsInstance<KSFunctionDeclaration>().forEach { function ->
+            if (!function.validate(apiFeatures = apiFeatures)) {
+                deferred += function
+            } else {
+                transaction(function)
+            }
+        }
+        return deferred
+    }
+
+    fun record(type: KSClassDeclaration) {
+        if (!type.implements(stored) || !seen.add(type.qualifiedName?.asString() ?: return)) return
+        val id = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
+        if (id == null || Uuid.parseOrNull(id) == null || type.typeParameters.isNotEmpty() || Modifier.DATA !in type.modifiers) {
+            logger.error("A stored value must be a concrete data class with a Typewriter type id.", type)
+            return
+        }
+        val record = type.toClassName()
+        val name = record.simpleName.replaceFirstChar { it.lowercase() }
+        val accessor = FunSpec.builder(name).returns(settable.parameterizedBy(record))
+        val keys =
+            type.primaryConstructor?.parameters.orEmpty().filter { parameter ->
+                parameter.annotations.any {
+                    it.annotationType
+                        .resolve()
+                        .declaration.qualifiedName
+                        ?.asString() == "$PACKAGE.Key"
+                }
+            }
+        val arguments = mutableListOf<CodeBlock>()
+        val fields = mutableListOf<CodeBlock>()
+        for (key in keys) {
+            val value = key.type.resolve()
+            val group = value.declaration.qualifiedName?.asString() == "kotlin.collections.Set"
+            val identity =
+                if (group) {
+                    value.arguments
+                        .singleOrNull()
+                        ?.type
+                        ?.resolve()
+                } else {
+                    value
+                }
+            if (value.isMarkedNullable || identity?.isIdentity() != true) {
+                logger.error("A stored key must be an identity or a set of identities.", key)
+                return
+            }
+            val field = key.fieldName()
+            val kind = owner.nestedClass(if (group) "Group" else "One")
+            accessor.addParameter(field, value.toTypeName())
+            val copy = if (group) ".toSet()" else ""
+            arguments += CodeBlock.of("%S to %T(%N%L)", field, kind, field, copy)
+            fields += CodeBlock.of("%S to %T(row.%N%L)", field, kind, field, copy)
+        }
+        accessor.addStatement(
+            "return %T(%T(%T(%S), mapOf(%L), %T.%M)) { row -> mapOf(%L) }",
+            settable,
+            place,
+            declared,
+            Uuid.parse(id).toHexString(),
+            arguments.joinToCode(),
+            ValuePath::class,
+            root,
+            fields.joinToCode(),
+        )
+        output.write(GeneratedFile.builder(record.packageName, record.simpleName + "Storage").addFunction(accessor.build()).build(), type)
+    }
+
+    private fun KSType.isIdentity(): Boolean =
+        !isMarkedNullable && (
+            declaration.qualifiedName?.asString() == TypewriterApi.Identity.canonicalName ||
+                (declaration as? KSClassDeclaration)?.implements(TypewriterApi.Identity) == true
+        )
+
+    private fun transaction(function: KSFunctionDeclaration) {
+        val context =
+            function.contextParameters
+                .singleOrNull()
+                ?.type
+                ?.resolve()
+        val guarded =
+            when (context?.declaration?.qualifiedName?.asString()) {
+                "$PACKAGE.WriteContext" -> {
+                    false
+                }
+
+                "$PACKAGE.GuardedTransaction" -> {
+                    true
+                }
+
+                else -> {
+                    logger.error("A transaction requires one WriteContext or GuardedTransaction context parameter.", function)
+                    return
+                }
+            }
+        if (function.parentDeclaration != null || function.extensionReceiver != null || function.typeParameters.isNotEmpty() ||
+            Modifier.SUSPEND in function.modifiers || Modifier.PRIVATE in function.modifiers ||
+            function.returnType
+                ?.resolve()
+                ?.declaration
+                ?.qualifiedName
+                ?.asString() != "kotlin.Unit" || context.isMarkedNullable
+        ) {
+            logger.error("A transaction must be a visible top level function returning Unit with concrete inputs.", function)
+            return
+        }
+        val name = function.simpleName.asString()
+        val call = name.replaceFirstChar { it.uppercase() }
+        val pkg = function.packageName.asString()
+        if (function.parameters.any { it.isVararg }) {
+            logger.error("A transaction must have fixed inputs without varargs.", function)
+            return
+        }
+        if (!calls.add("$pkg.$call")) {
+            logger.error("Transaction names must be unique within a package.", function)
+            return
+        }
+        val guardedType = ClassName(PACKAGE, if (guarded) "GuardedWrite" else "Write")
+        val type = if (function.parameters.isEmpty()) TypeSpec.objectBuilder(call) else TypeSpec.classBuilder(call)
+        val constructor = FunSpec.constructorBuilder()
+        val args =
+            function.parameters.map { parameter ->
+                val field = parameter.fieldName()
+                val kotlinType = parameter.type.toTypeName()
+                constructor.addParameter(field, kotlinType)
+                type.addProperty(PropertySpec.builder(field, kotlinType).initializer("%N", field).build())
+                CodeBlock.of("this@%N.%N", call, field)
+            }
+        if (args.isNotEmpty()) type.addModifiers(KModifier.DATA).primaryConstructor(constructor.build())
+        val id = UUID.nameUUIDFromBytes("typewriter.transaction.${function.qualifiedName!!.asString()}".toByteArray())
+        type
+            .addAnnotation(AnnotationSpec.builder(TypewriterType::class).addMember("id = %S", id.toString()).build())
+            .addSuperinterface(guardedType)
+            .addFunction(
+                FunSpec
+                    .builder("run")
+                    .addModifiers(KModifier.OVERRIDE)
+                    .receiver(context.toTypeName())
+                    .addStatement("context(this) { %M(%L) }", MemberName(pkg, name), args.joinToCode())
+                    .build(),
+            )
+        output.write(GeneratedFile.builder(pkg, call).addType(type.build()).build(), function)
+    }
+
+    private fun KSValueParameter.fieldName() = checkNotNull(name).asString()
+}

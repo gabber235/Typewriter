@@ -23,6 +23,7 @@ internal class FormulaParser(
     val problems: MutableList<SyntaxProblem>,
     private val nesting: Nesting = Nesting(),
 ) {
+    var changes = false
     private var index = 0
     private var newlinesIgnored = false
 

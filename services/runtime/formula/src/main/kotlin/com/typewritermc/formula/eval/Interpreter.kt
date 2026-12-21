@@ -8,6 +8,8 @@ import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.NotProvided
 import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.check.Assign
+import com.typewritermc.formula.check.Guard
 import com.typewritermc.formula.check.Block
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
@@ -93,6 +95,10 @@ private class Interpreter(
     ): Any? {
         step()
         return when (node) {
+            is Assign -> (environment as ChangeEnvironment).assign(node) { evaluate(node.value, locals) }
+            is Guard -> (environment as ChangeEnvironment).guard(evaluate(node.condition, locals) as Boolean) {
+                node.message?.let { evaluate(it, locals) as String }
+            }
             is Constant -> node.value
             is LocalRead -> environment.resolve(locals.getValue(node.name))
             is ResourceRead -> environment.resolve(environment.exported(node.id))

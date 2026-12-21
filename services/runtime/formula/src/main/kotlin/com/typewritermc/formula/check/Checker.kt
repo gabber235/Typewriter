@@ -1,6 +1,7 @@
 package com.typewritermc.formula.check
 
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.syntax.Assignment
 import com.typewritermc.formula.syntax.Binary
 import com.typewritermc.formula.syntax.Call
 import com.typewritermc.formula.syntax.ChainedComparison
@@ -71,6 +72,7 @@ internal class Checker(
     references: List<StoredReference>,
     private val context: List<FunctionParameterUse>,
     private val parameters: List<FunctionParameterUse>,
+    val writable: Set<com.typewritermc.types.ResourceId>? = null,
 ) {
     val referenceAt: Map<TextSpan, StoredReference> = references.associateBy { it.at }
     var trace = Trace()
@@ -180,6 +182,10 @@ internal class Checker(
         }
         depth++
         try {
+            if (expression is Assignment) return assignment(expression, scope)
+            if (writable != null && expression is Call && (expression.callee as? Name)?.text == "require") {
+                return requirement(expression, scope)
+            }
             return when (expression) {
                 is Literal, is Name, is Member, is Call, is Index, is StringTemplate -> inferValue(expression, expected, scope)
                 is Binary, is ChainedComparison, is Unary, is TypeTestNode, is SafeCastNode -> inferOperator(expression, expected, scope)
