@@ -1316,7 +1316,7 @@ val DefaultPresentationRuntimeTest by testSuite {
             Rejection("Binding search_selector.tag is already declared in this scope.") {
                 PresentationDataFixture.build { title ->
                     title {
-                        searchInput<String> {
+                        searchInput<String, String> {
                             selectors {
                                 selector("tag", "tag")
                                 selector("tag", "tag")
@@ -1324,10 +1324,9 @@ val DefaultPresentationRuntimeTest by testSuite {
                             provider(
                                 sources.staticValues(
                                     com.typewritermc.expression.portableLiteral<List<String>>(DataValue.listValue(emptyList())),
-                                ),
+                                ) { it },
                             )
                             result {
-                                key(row)
                                 selectedValue(row)
                                 presentation { text(row) }
                             }

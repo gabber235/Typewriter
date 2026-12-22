@@ -62,9 +62,10 @@ skir.SearchControl staticSearchControl({
           ],
         ),
       ),
+      key: rowRead,
       result: skir.SearchResultMapping(
-        binding: declareBinding(row, resultType ?? textTemplate),
-        key: rowRead,
+        rowBinding: declareBinding(row, resultType ?? textTemplate),
+        keyBinding: declareNamedBinding("key", resultType ?? textTemplate),
         selectedValue: rowRead,
         label: rowRead,
         presentation: presentationText("result", rowRead),

@@ -64,7 +64,7 @@ private class RuntimeChoiceControl<V>(
         configure: SelectInputScope<V>.() -> Unit,
     ) = binding.selectInput(options, configure)
 
-    override fun <Row> searchInput(configure: SearchInputScope<V, Row>.() -> Unit) = binding.searchInput(configure)
+    override fun <Row, Key> searchInput(configure: SearchInputScope<V, Row, Key>.() -> Unit) = binding.searchInput(configure)
 }
 
 private class RuntimeTextControl(

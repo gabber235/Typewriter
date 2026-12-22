@@ -274,7 +274,7 @@ final class PortableSearchCompiler {
 
 extension on SearchResult {
   Object get portableDistinctKey => switch (payload) {
-    PortableMappedSearchPayload(:final distinctKey) => distinctKey,
+    PortableMappedSearchPayload(:final key) => canonicalAuthoredValue(key),
     PortableCustomSearchPayload(:final selectedValue) => canonicalAuthoredValue(
       selectedValue,
     ),
@@ -415,11 +415,13 @@ final class PortableSearchBinding {
       PortableMappedSearchPayload(
         :final mapping,
         :final sourceValue,
+        :final key,
         :final contextBindings,
       ) =>
         base
             .copyWith(bindings: {...base.bindings, ...contextBindings})
-            .declare(mapping.binding, sourceValue),
+            .declare(mapping.rowBinding, sourceValue)
+            .declare(mapping.keyBinding, key),
       PortableCustomSearchPayload() => base,
     };
   }
@@ -444,7 +446,7 @@ final class _PortableSearchEvaluation {
     skir.ExpressionNode expression, {
     required SearchQueryContext query,
     required Iterable<skir.SearchSelectorDefinition> selectors,
-    (skir.BindingDeclaration, skir.DataValue)? row,
+    Iterable<(skir.BindingDeclaration, skir.DataValue)> row = const [],
   }) => environment.evaluate(
     expression,
     query: query,
@@ -465,6 +467,7 @@ final class _PortableSearchEvaluation {
         :final query,
         :final mapping,
         :final sourceValue,
+        :final key,
         :final contextBindings,
       ) =>
         _text(
@@ -475,9 +478,13 @@ final class _PortableSearchEvaluation {
               selectors: selectors,
             ),
             ...contextBindings,
-            mapping.binding.id: environment.declared(
-              mapping.binding,
+            mapping.rowBinding.id: environment.declared(
+              mapping.rowBinding,
               sourceValue,
+            ),
+            mapping.keyBinding.id: environment.declared(
+              mapping.keyBinding,
+              key,
             ),
           }, expression),
         ),
@@ -485,29 +492,23 @@ final class _PortableSearchEvaluation {
     };
   }
 
+  /// The result of the row [source] that its source identifies by [key].
   SearchResult? mapResult(
     skir.DataValue source,
+    skir.DataValue key,
     skir.SearchResultMapping mapping,
     SearchQueryContext query,
     Iterable<skir.SearchSelectorDefinition> selectors,
     String providerPath,
   ) {
-    final key = evaluate(
-      mapping.key,
-      query: query,
-      selectors: selectors,
-      row: (mapping.binding, source),
-    );
+    final row = [(mapping.rowBinding, source), (mapping.keyBinding, key)];
     final selected = evaluate(
       mapping.selectedValue,
       query: query,
       selectors: selectors,
-      row: (mapping.binding, source),
+      row: row,
     );
-    if (key is! PortableExpressionAvailable ||
-        selected is! PortableExpressionAvailable) {
-      return null;
-    }
+    if (selected is! PortableExpressionAvailable) return null;
     final label = mapping.label == null
         ? _dataText(selected.value)
         : _text(
@@ -515,15 +516,15 @@ final class _PortableSearchEvaluation {
               mapping.label!,
               query: query,
               selectors: selectors,
-              row: (mapping.binding, source),
+              row: row,
             ),
           );
-    final distinctKey = canonicalAuthoredValue(key.value);
     final result = SearchResult(
-      id: "$providerPath:$distinctKey",
+      id: "$providerPath:${canonicalAuthoredValue(key)}",
       type: portableSearchResultType,
       payload: PortableSearchPayload.mapped(
         sourceValue: source,
+        key: key,
         contextBindings: environment.expressionBindings(
           query: query,
           queryBinding: queryBinding,
@@ -532,7 +533,6 @@ final class _PortableSearchEvaluation {
         selectedValue: selected.value,
         mapping: mapping,
         providerPath: providerPath,
-        distinctKey: distinctKey,
         query: query,
       ),
       title: label ?? "Result",

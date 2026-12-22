@@ -98,9 +98,10 @@ final class _SearchInputStory extends HookWidget {
               ],
             ),
           ),
+          key: _rowRead,
           result: skir.SearchResultMapping(
-            binding: declareBinding(_row, textTemplate),
-            key: _rowRead,
+            rowBinding: declareBinding(_row, textTemplate),
+            keyBinding: declareNamedBinding("key", textTemplate),
             selectedValue: _rowRead,
             presentation: presentationText("reward.result", _rowRead),
             label: _rowRead,

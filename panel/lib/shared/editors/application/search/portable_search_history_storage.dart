@@ -64,7 +64,7 @@ final class PortableLocalSearchHistoryStorage implements SearchHistoryStorage {
         :final sourceValue,
         :final selectedValue,
         :final mapping,
-        :final distinctKey,
+        :final key,
       ) =>
         {
           ...common,
@@ -78,7 +78,7 @@ final class PortableLocalSearchHistoryStorage implements SearchHistoryStorage {
           "mapping": base64Encode(
             skir.SearchResultMapping.serializer.toBytes(mapping),
           ),
-          "distinctKey": distinctKey,
+          "key": base64Encode(skir.DataValue.serializer.toBytes(key)),
         },
       PortableCustomSearchPayload(:final selectedValue) => {
         ...common,
@@ -140,17 +140,17 @@ final class PortableLocalSearchHistoryStorage implements SearchHistoryStorage {
   ) {
     final source = encoded["source"];
     final mapping = encoded["mapping"];
-    final distinctKey = encoded["distinctKey"];
-    if (source is! String ||
-        mapping is! String ||
-        distinctKey is! String ||
-        distinctKey.isEmpty) {
+    final encodedKey = encoded["key"];
+    if (source is! String || mapping is! String || encodedKey is! String) {
       return null;
     }
     final sourceValue = skir.DataValue.serializer.fromBytes(
       base64Decode(source),
     );
-    if (!_availableNamedValue(sourceValue)) return null;
+    final key = skir.DataValue.serializer.fromBytes(base64Decode(encodedKey));
+    if (!_availableNamedValue(sourceValue) || !_availableNamedValue(key)) {
+      return null;
+    }
     return PortableSearchPayload.mapped(
       sourceValue: sourceValue,
       selectedValue: selectedValue,
@@ -158,7 +158,7 @@ final class PortableLocalSearchHistoryStorage implements SearchHistoryStorage {
         base64Decode(mapping),
       ),
       providerPath: provider,
-      distinctKey: distinctKey,
+      key: key,
       query: SearchQueryContext.empty,
     );
   }

@@ -622,7 +622,8 @@ Iterable<AuthoredBindingUse> _searchAuthoredBindingUses(
   ) sync* {
     final nested = {
       ...environment,
-      mapping.binding.id: foreign(mapping.binding.id),
+      mapping.rowBinding.id: foreign(mapping.rowBinding.id),
+      mapping.keyBinding.id: foreign(mapping.keyBinding.id),
     };
     yield* mapping.presentation.authoredBindingUses(
       nested,

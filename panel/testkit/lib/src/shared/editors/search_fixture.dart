@@ -5,6 +5,7 @@ import "package:typewriter_testkit/src/doubles/local_storage.dart";
 import "package:typewriter_testkit/src/doubles/search_history.dart";
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
+import "package:typewriter_testkit/src/support/tag_graph.dart";
 
 /// One search control bound through the portable search compiler over a
 /// [FakeSearchHost], offering the static result "Result".
@@ -25,10 +26,11 @@ final class SearchControlScenario {
   final SearchHistoryStorage storage;
   final String historyNamespace;
 
-  /// The value the search writes, the row a result maps and the context row
-  /// the invocation carries.
+  /// The value the search writes, the row a result maps, the key its source
+  /// identifies it by and the context row the invocation carries.
   static final targetBinding = skir.ExpressionBindingId(value: "target");
   static final rowBinding = skir.ExpressionBindingId(value: "row");
+  static final keyBinding = skir.ExpressionBindingId(value: "row_key");
   static final rowContextBinding = skir.ExpressionBindingId(
     value: "row_context",
   );
@@ -58,8 +60,8 @@ final class SearchControlScenario {
       path: skir.ValuePath(segments: const []),
     );
     final mapping = skir.SearchResultMapping(
-      binding: declareBinding(rowBinding, textTemplate),
-      key: rowRead,
+      rowBinding: declareBinding(rowBinding, textTemplate),
+      keyBinding: declareBinding(keyBinding, textTemplate),
       selectedValue: selected == null
           ? skir.ExpressionNode.createInput(
               binding: rowContextBinding,
@@ -127,17 +129,25 @@ final class SearchControlScenario {
     );
   }
 
-  /// Binds the control, fetching over [http] or a fresh client.
-  PortableSearchBinding bind({Client? http}) =>
+  /// Binds the control, fetching over [http] or a fresh client. [tags]
+  /// supplies the authored collections a collection provider reads.
+  PortableSearchBinding bind({Client? http, TagGraph? tags}) =>
       const PortableSearchCompiler().bindControl(
         control: control,
         environment: PortableSearchEnvironment(
-          catalog: catalog,
-          budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
-          context: invocation,
+          catalog: tags?.scope.catalog ?? catalog,
+          budget:
+              tags?.scope.budget ??
+              skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
+          context: tags?.scope.invocation ?? invocation,
           http: http ?? Client(),
           historyStorage: storage,
           historyNamespace: historyNamespace,
+          collectionHost: switch (tags?.scope.host) {
+            final PortableCollectionProjectionHost projecting => projecting,
+            _ => null,
+          },
+          material: tags?.material,
         ),
         host: host,
       );
@@ -165,14 +175,18 @@ skir.SearchProvider staticSearchProvider(
         ],
       ),
     ),
+    key: rowRead,
     result:
         mapping ??
         skir.SearchResultMapping(
-          binding: declareBinding(
+          rowBinding: declareBinding(
             SearchControlScenario.rowBinding,
             textTemplate,
           ),
-          key: rowRead,
+          keyBinding: declareBinding(
+            SearchControlScenario.keyBinding,
+            textTemplate,
+          ),
           selectedValue: rowRead,
           presentation: skir.PresentationNode.defaultInstance,
           label: rowRead,
@@ -335,16 +349,22 @@ SearchResult mappedSearchResult(String id, skir.DataValue value) {
     title: id,
     payload: PortableSearchPayload.mapped(
       sourceValue: value,
+      key: value,
       selectedValue: value,
       mapping: skir.SearchResultMapping(
-        binding: declareBinding(SearchControlScenario.rowBinding, textTemplate),
-        key: read,
+        rowBinding: declareBinding(
+          SearchControlScenario.rowBinding,
+          textTemplate,
+        ),
+        keyBinding: declareBinding(
+          SearchControlScenario.keyBinding,
+          textTemplate,
+        ),
         selectedValue: read,
         presentation: skir.PresentationNode.defaultInstance,
         label: read,
       ),
       providerPath: "root",
-      distinctKey: id,
       query: SearchQueryContext.empty,
     ),
   );

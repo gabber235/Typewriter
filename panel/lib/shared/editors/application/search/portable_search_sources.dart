@@ -104,23 +104,37 @@ abstract base class _PortableLeafSearchSource implements SearchSource {
     if (!disposed) _snapshots.add(snapshot);
   }
 
+  /// The results of [values], each identified by what [key] reads from it. A
+  /// value without a key is no result.
   List<SearchNode> mapValues(
     Iterable<skir.DataValue> values,
+    skir.ExpressionNode key,
     skir.SearchResultMapping mapping,
-    SearchQueryContext query,
-  ) => values
-      .map(
-        (value) => evaluation.mapResult(
-          value,
-          mapping,
-          query,
-          selectorDefinitions,
-          providerPath,
-        ),
-      )
-      .nonNulls
-      .map((result) => SearchNode.result(result: result))
-      .toList(growable: false);
+    SearchQueryContext query, {
+    _PortableSearchEvaluation? within,
+  }) {
+    final evaluation = within ?? this.evaluation;
+    return [
+      for (final value in values)
+        if (evaluation.evaluate(
+              key,
+              query: query,
+              selectors: selectorDefinitions,
+              row: [(mapping.rowBinding, value)],
+            )
+            case PortableExpressionAvailable(value: final key))
+          if (evaluation.mapResult(
+                value,
+                key,
+                mapping,
+                query,
+                selectorDefinitions,
+                providerPath,
+              )
+              case final result?)
+            SearchNode.result(result: result),
+    ];
+  }
 
   @override
   void dispose() {
@@ -153,6 +167,7 @@ final class _PortableStaticSearchSource extends _PortableLeafSearchSource {
           SearchSourceSnapshot.ready(
             nodes: mapValues(
               items.map((item) => item.value),
+              provider.key,
               provider.result,
               context,
             ),
@@ -192,6 +207,8 @@ final class _PortableCollectionSearchSource extends _PortableLeafSearchSource {
       emit(_searchError(providerPath, problem));
       return;
     }
+    final definition = projection.definition!;
+    final resourceBinding = definition.projection!.resourceBinding;
     final rows = provider.where == null
         ? projection.rows
         : projection.rows.where((row) {
@@ -200,7 +217,10 @@ final class _PortableCollectionSearchSource extends _PortableLeafSearchSource {
                 provider.where!,
                 query: context,
                 selectors: selectorDefinitions,
-                row: (provider.result.binding, row.row),
+                row: [
+                  (definition.rowBinding, row.row),
+                  (resourceBinding, row.resource.toExpressionValue()),
+                ],
               ),
             );
           });
@@ -210,6 +230,7 @@ final class _PortableCollectionSearchSource extends _PortableLeafSearchSource {
           for (final row in rows)
             if (evaluation.mapResult(
                   row.row,
+                  row.key,
                   provider.result,
                   context,
                   selectorDefinitions,

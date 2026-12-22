@@ -149,6 +149,7 @@ final class OperationInputDraft extends ChangeNotifier {
     skir.TypeTemplate template(skir.TypeUse? use) =>
         use?.portableTemplate ?? skir.TypeTemplate.unknown;
     final row = skir.ExpressionBindingId(value: "operation.input.$field.row");
+    final key = skir.ExpressionBindingId(value: "operation.input.$field.key");
     final id = skir.ExpressionNode.createInput(
       binding: row,
       path: editorRootPath.field("id"),
@@ -178,13 +179,20 @@ final class OperationInputDraft extends ChangeNotifier {
         provider: skir.SearchProvider.createRealmCallback(
           capabilityId: capability,
           payload: text(""),
+          key: id,
           result: skir.SearchResultMapping(
-            binding: skir.BindingDeclaration(
+            rowBinding: skir.BindingDeclaration(
               id: row,
               type: template(resultType),
             ),
-            key: id,
-            selectedValue: id,
+            keyBinding: skir.BindingDeclaration(
+              id: key,
+              type: template(applied.type),
+            ),
+            selectedValue: skir.ExpressionNode.createInput(
+              binding: key,
+              path: editorRootPath,
+            ),
             label: label,
             presentation: _node(
               "operation.input.$field.result",

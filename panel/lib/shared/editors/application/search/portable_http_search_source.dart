@@ -149,26 +149,18 @@ final class _PortableHttpSearchSource extends _PortableLeafSearchSource {
     SearchQueryContext query,
     Map<skir.ExpressionBindingId, PortableExpressionBinding> extraBindings,
   ) {
-    if (extraBindings.isEmpty) {
-      return mapValues(values, provider.result, query);
-    }
-    final mapper = _PortableSearchEvaluation(
-      environment: evaluation.environment.withBindings(extraBindings),
-      queryBinding: evaluation.queryBinding,
+    return mapValues(
+      values,
+      provider.key,
+      provider.result,
+      query,
+      within: extraBindings.isEmpty
+          ? null
+          : _PortableSearchEvaluation(
+              environment: evaluation.environment.withBindings(extraBindings),
+              queryBinding: evaluation.queryBinding,
+            ),
     );
-    return values
-        .map(
-          (value) => mapper.mapResult(
-            value,
-            provider.result,
-            query,
-            selectorDefinitions,
-            providerPath,
-          ),
-        )
-        .nonNulls
-        .map((result) => SearchNode.result(result: result))
-        .toList(growable: false);
   }
 
   @override

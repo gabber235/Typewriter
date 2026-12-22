@@ -77,7 +77,12 @@ final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
               );
               return;
             }
-            final nodes = mapValues(value.values, provider.result, context);
+            final nodes = mapValues(
+              value.values,
+              provider.key,
+              provider.result,
+              context,
+            );
             final guidance = [
               for (final (index, message) in value.guidance.indexed)
                 SearchGuidance(

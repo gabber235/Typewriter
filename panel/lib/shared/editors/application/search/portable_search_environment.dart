@@ -70,12 +70,13 @@ final class PortableSearchEnvironment {
   );
 
   /// The bindings search expressions see: the invocation context, the query,
-  /// every selector value and, for row expressions, the [row].
+  /// every selector value and, for row expressions, the
+  /// bindings of the [row].
   Map<skir.ExpressionBindingId, PortableExpressionBinding> expressionBindings({
     required SearchQueryContext query,
     required skir.BindingDeclaration queryBinding,
     required Iterable<skir.SearchSelectorDefinition> selectors,
-    (skir.BindingDeclaration, skir.DataValue)? row,
+    Iterable<(skir.BindingDeclaration, skir.DataValue)> row = const [],
   }) {
     final bindings = <skir.ExpressionBindingId, PortableExpressionBinding>{
       ...context.bindings,
@@ -83,7 +84,7 @@ final class PortableSearchEnvironment {
         queryBinding,
         skir.DataValue.wrapStringValue(query.normalizedQuery),
       ),
-      if (row case (final declaration, final value))
+      for (final (declaration, value) in row)
         declaration.id: declared(declaration, value),
     };
     for (final definition in selectors) {
@@ -130,7 +131,7 @@ final class PortableSearchEnvironment {
     required SearchQueryContext query,
     required skir.BindingDeclaration queryBinding,
     required Iterable<skir.SearchSelectorDefinition> selectors,
-    (skir.BindingDeclaration, skir.DataValue)? row,
+    Iterable<(skir.BindingDeclaration, skir.DataValue)> row = const [],
   }) => evaluateWith(
     expressionBindings(
       query: query,

@@ -32,13 +32,12 @@ object CoreIconSdkProvider : Authoring, PresentationReference {
             val current = expressions.value.orElse(literal(""))
             value {
                 semanticLabel(literal("Icon"))
-                searchInput<String> {
+                searchInput<String, String> {
                     placeholder(literal("Search icons"))
                     maximumExtent(literal(280.0))
                     initialQuery(current)
                     customValue(query)
                     result {
-                        key(row)
                         selectedValue(row)
                         label(row)
                         presentation {
@@ -60,7 +59,7 @@ object CoreIconSdkProvider : Authoring, PresentationReference {
                     }
                     val remote =
                         sources
-                            .httpJson<String> {
+                            .httpJson<String, String>(key = { it }) {
                                 uri(literal("https://api.iconify.design/search"))
                                 parameter("query", query)
                                 parameter("limit", literal("64"))
@@ -74,7 +73,7 @@ object CoreIconSdkProvider : Authoring, PresentationReference {
                             .section(id = "iconify.remote", label = literal("Iconify"))
                     val suggestions =
                         sources
-                            .staticValues(suggestedIcons)
+                            .staticValues(suggestedIcons) { it }
                             .section(id = "iconify.suggested", label = literal("Suggested"))
                     provider(sources.merge(remote, suggestions).distinct())
                 }

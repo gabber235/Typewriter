@@ -1,5 +1,8 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.expression.Expr
+import com.typewritermc.expression.Handled
+import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.presentation.BindingDeclaration
 import skirout.editor.v1.presentation.SearchProvider
 import skirout.editor.v1.presentation.SearchResultMapping
@@ -7,7 +10,7 @@ import skirout.editor.v1.presentation.SearchSelectorDefinition
 import skirout.editor.v1.type_catalog.TypeTemplate
 
 /** The type of the rows this provider yields, which the result mapping binds. */
-internal fun DefaultSearchProviderSpec<*>.rowType(state: PresentationBuildState): TypeTemplate = description.rowType(state)
+internal fun DefaultSearchProviderSpec<*, *>.rowType(state: PresentationBuildState): TypeTemplate = description.rowType(state)
 
 private fun SearchProviderDescription<*>.rowType(state: PresentationBuildState): TypeTemplate =
     when (this) {
@@ -28,15 +31,50 @@ private fun SearchProviderDescription<*>.rowType(state: PresentationBuildState):
         }
 
         is SearchProviderDescription.Merge<*> -> {
-            children.first().rowType(state)
+            children.map { it.rowType(state) }.distinct().singleOrNull()
+                ?: throw IllegalArgumentException("Merged search providers must yield rows of one type.")
         }
     }
+
+/** The type of the keys this provider identifies its rows by, which the result mapping binds. */
+internal fun DefaultSearchProviderSpec<*, *>.keyType(state: PresentationBuildState): TypeTemplate = description.keyType(state)
+
+private fun SearchProviderDescription<*>.keyType(state: PresentationBuildState): TypeTemplate =
+    when (this) {
+        is SearchProviderDescription.Static<*> -> {
+            state.resultKey(key, rowType(state)).second
+        }
+
+        is SearchProviderDescription.Collection<*> -> {
+            state.keyType(source)
+        }
+
+        is SearchProviderDescription.HttpJson<*> -> {
+            state.resultKey(key, resultType).second
+        }
+
+        is SearchProviderDescription.RealmCallback<*> -> {
+            state.resultKey(key, capability.row).second
+        }
+
+        is SearchProviderDescription.Merge<*> -> {
+            children.map { it.keyType(state) }.distinct().singleOrNull()
+                ?: throw IllegalArgumentException("Merged search providers must identify rows by one key type.")
+        }
+    }
+
+/** Lowers [key], which reads a result row of [rowType], with its type. */
+private fun PresentationBuildState.resultKey(
+    key: Expr<*, Handled>,
+    rowType: TypeTemplate,
+): Pair<ExpressionNode, TypeTemplate> =
+    declare(SEARCH_RESULT_ROW, rowType, mayBeMissing = false) { lowerInferred(key, "search result key") }
 
 /**
  * Lowers this provider for rows of [rowType]: its sources, then its decorations. Ranking reads the result row, so it
  * is lowered with the row bound.
  */
-internal fun DefaultSearchProviderSpec<*>.wire(
+internal fun DefaultSearchProviderSpec<*, *>.wire(
     state: PresentationBuildState,
     result: SearchResultMapping,
     selectors: List<SearchSelectorDefinition>,
@@ -56,6 +94,7 @@ private fun SearchProviderDescription<*>.wire(
         is SearchProviderDescription.Static<*> -> {
             SearchProvider.createStaticValues(
                 values = state.lower(values, listSlot(rowType)),
+                key = state.resultKey(key, rowType).first,
                 result = result,
                 selectors = selectors,
             )
@@ -63,7 +102,6 @@ private fun SearchProviderDescription<*>.wire(
 
         is SearchProviderDescription.Collection<*> -> {
             state.collection(source)
-            require(source.rowType == rowType) { "Merged search providers must yield rows of one type." }
             SearchProvider.createCollection(
                 sourceId = source.id,
                 result = result,
@@ -73,7 +111,6 @@ private fun SearchProviderDescription<*>.wire(
         }
 
         is SearchProviderDescription.HttpJson<*> -> {
-            require(resultType == rowType) { "Merged search providers must yield rows of one type." }
             state.declareContexts(contexts) { bindings ->
                 SearchProvider.createHttpJson(
                     uri = state.lower(uri, TEXT_SLOT),
@@ -87,6 +124,7 @@ private fun SearchProviderDescription<*>.wire(
                         },
                     resultPath = resultPath,
                     resultType = resultType,
+                    key = state.resultKey(key, rowType).first,
                     result = result,
                     contextBindings =
                         contexts.zip(bindings) { context, binding ->
@@ -100,11 +138,11 @@ private fun SearchProviderDescription<*>.wire(
         }
 
         is SearchProviderDescription.RealmCallback<*> -> {
-            require(capability.row == rowType) { "Merged search providers must yield rows of one type." }
             state.capability(capability.id)
             SearchProvider.createRealmCallback(
                 capabilityId = capability.id,
                 payload = state.lower(payload, capability.payload),
+                key = state.resultKey(key, rowType).first,
                 result = result,
                 selectors = selectors,
             )

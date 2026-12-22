@@ -13,10 +13,10 @@ part "portable_search_payload.freezed.dart";
 sealed class PortableSearchPayload with _$PortableSearchPayload {
   const factory PortableSearchPayload.mapped({
     required skir.DataValue sourceValue,
+    required skir.DataValue key,
     required skir.DataValue selectedValue,
     required skir.SearchResultMapping mapping,
     required String providerPath,
-    required String distinctKey,
     required SearchQueryContext query,
     @Default({})
     Map<skir.ExpressionBindingId, PortableExpressionBinding> contextBindings,

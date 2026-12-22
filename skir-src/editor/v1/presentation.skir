@@ -841,9 +841,11 @@ struct SearchSelectorDefinition(84140114) {
   color: int64? = 6;
 }
 
+/// Maps one row to the value a choice writes and to its presentation. The source states the key;
+/// a mapping only reads it, so every use of a row agrees on its identity.
 struct SearchResultMapping(84140115) {
-  binding: BindingDeclaration = 0;
-  key: ExpressionNode = 1;
+  row_binding: BindingDeclaration = 0;
+  key_binding: BindingDeclaration = 1;
   selected_value: ExpressionNode = 2;
   presentation: PresentationNode = 3;
   label: ExpressionNode? = 4;
@@ -862,10 +864,12 @@ struct HttpJsonContextBinding(84140117) {
 
 struct StaticSearchProvider(84140118) {
   values: ExpressionNode = 0;
-  result: SearchResultMapping = 1;
-  selectors: [SearchSelectorDefinition|selector_id] = 2;
+  key: ExpressionNode = 1;
+  result: SearchResultMapping = 2;
+  selectors: [SearchSelectorDefinition|selector_id] = 3;
 }
 
+/// The key comes from the collection. `where` reads the bindings the collection itself declares.
 struct CollectionSearchProvider(84140119) {
   source_id: string = 0;
   result: SearchResultMapping = 1;
@@ -878,17 +882,19 @@ struct HttpJsonSearchProvider(84140120) {
   parameters: [HttpQueryParameter|name] = 1;
   result_path: string = 2;
   result_type: TypeTemplate = 3;
-  result: SearchResultMapping = 4;
-  context_bindings: [HttpJsonContextBinding] = 5;
-  selectors: [SearchSelectorDefinition|selector_id] = 6;
-  timeout_milliseconds: int64 = 7;
+  key: ExpressionNode = 4;
+  result: SearchResultMapping = 5;
+  context_bindings: [HttpJsonContextBinding] = 6;
+  selectors: [SearchSelectorDefinition|selector_id] = 7;
+  timeout_milliseconds: int64 = 8;
 }
 
 struct RealmCallbackSearchProvider(84140121) {
   capability_id: CapabilityId = 0;
   payload: ExpressionNode = 1;
-  result: SearchResultMapping = 2;
-  selectors: [SearchSelectorDefinition|selector_id] = 3;
+  key: ExpressionNode = 2;
+  result: SearchResultMapping = 3;
+  selectors: [SearchSelectorDefinition|selector_id] = 4;
 }
 
 struct GatedSearchProvider(84140122) {

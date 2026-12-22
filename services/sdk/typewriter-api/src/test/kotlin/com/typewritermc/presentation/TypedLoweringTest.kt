@@ -141,18 +141,17 @@ val TypedLoweringTest by testSuite {
             .rowBinding.type shouldBe ScalarKind.TEXT.template
     }
 
-    test("a search input binds its query, summary, results and selector values with their types") {
+    test("a search input binds its query, summary, rows, keys and selector values with their types") {
         val layout =
             build { scope ->
                 with(scope) {
                     val title: PresentedField<String, TextControl> = field("title", TextControl::class)
                     title {
-                        searchInput<String> {
+                        searchInput<String, String> {
                             selectors { selector("tag", "tag") }
-                            provider(sources.staticValues(tags))
+                            provider(sources.staticValues(tags) { it })
                             result {
-                                key(row)
-                                selectedValue(row)
+                                selectedValue(key)
                                 presentation { text(row) }
                             }
                         }
@@ -169,12 +168,13 @@ val TypedLoweringTest by testSuite {
         listOf(
             search.queryBinding.type,
             search.summaryBinding.type,
-            provider.result.binding.type,
+            provider.result.rowBinding.type,
+            provider.result.keyBinding.type,
             provider.selectors
                 .single()
                 .valueBinding.type,
         ) shouldBe
-            List(4) { ScalarKind.TEXT.template }
+            List(5) { ScalarKind.TEXT.template }
     }
 
     test("a dropdown turns the typed query into the custom value it stores") {
