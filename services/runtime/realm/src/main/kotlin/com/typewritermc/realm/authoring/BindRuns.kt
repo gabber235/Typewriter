@@ -12,7 +12,6 @@ import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
@@ -46,7 +45,7 @@ internal fun CapturedAuthoringReads.boundType(
     val binding =
         authoredBinding(owner)
             ?: return DerivedTarget.Missing(DerivedFailure.Failed(bind.origin, "The resource's own type does not resolve."))
-    val record = BoundRecord(this, TypeDefinitionId.derived(owner, key), bind.declaration)
+    val record = BoundRecord(this, TypeDefinitionId.derived(owner, key))
     return runExtension({
         bind.run(record, binding)
         record.target()
@@ -84,7 +83,6 @@ internal data class DerivedTypeOf(
 private class BoundRecord(
     private val reads: CapturedAuthoringReads,
     private val id: TypeDefinitionId,
-    private val origin: DeclarationOwner,
 ) : BindBuilder,
     AuthoredReads by reads {
     private val fields = mutableListOf<FieldDeclaration>()
@@ -101,7 +99,7 @@ private class BoundRecord(
             FieldDeclaration.partial(
                 owner = owner,
                 type = type.toTemplate(),
-                fallback = fallback?.let { FieldDefault(owner = owner, origin = origin, value = it) },
+                fallback = fallback?.let { FieldDefault(owner = owner, value = it) },
             )
     }
 

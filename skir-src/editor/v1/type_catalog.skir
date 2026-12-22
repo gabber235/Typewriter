@@ -497,9 +497,9 @@ enum ResourceMatchTemplate(84190096) {
   type: TypeTemplate = 3;
 }
 
-/// An omitted field can follow this declaration. A present null remains a value.
+/// An omitted field can follow this declaration. A present null remains a value. It never names the artifact that
+/// supplied it: a realm and its engine package the same rules in different artifacts and must agree on the definition.
 struct FieldDefault(84190097) {
   owner: FieldOwner = 0;
-  origin: DeclarationOwner = 1;
-  value: DataValue = 2;
+  value: DataValue = 1;
 }

@@ -128,7 +128,6 @@ skir.PublishedType declaredRecord(
               fallback: switch (fallbacks[field]) {
                 final value? => skir.FieldDefault(
                   owner: owner(field),
-                  origin: skir.DeclarationOwner.defaultInstance,
                   value: value,
                 ),
                 null => null,

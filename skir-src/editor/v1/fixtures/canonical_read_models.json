@@ -3444,36 +3444,6 @@
               },
               "revision": 1
             },
-            "name": "origin"
-          },
-          "type": {
-            "kind": "named",
-            "value": {
-              "definition": {
-                "type_id": {
-                  "kind": "qualified",
-                  "value": {
-                    "namespace": "skir",
-                    "name": "editor/v1/type_catalog.skir:DeclarationOwner"
-                  }
-                },
-                "revision": 1
-              }
-            }
-          }
-        },
-        {
-          "owner": {
-            "definition": {
-              "type_id": {
-                "kind": "qualified",
-                "value": {
-                  "namespace": "skir",
-                  "name": "editor/v1/type_catalog.skir:FieldDefault"
-                }
-              },
-              "revision": 1
-            },
             "name": "value"
           },
           "type": {

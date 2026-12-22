@@ -53,7 +53,7 @@ Maintained storage rules receive `Values<R>` and read their own fields. They can
 
 A default is a checked catalog value or a checked formula. It remains available when a field is omitted. A one time initializer supplies authored data during preparation. Resuming a prompt reuses the captured result. A reset never runs an initializer. Kotlin constructors build complete native values. Reading a default never calls a constructor to discover what it would supply.
 
-A field can inherit a default from an interface. Follow the override graph, count a shared origin once and keep the most specific declaration. Two unrelated surviving origins require an explicit override. Check the winning value against the applied field type and accumulated rules. Include its origin and value in catalog identity.
+A field can inherit a default from an interface. Follow the override graph, count a shared origin once and keep the most specific declaration. Two unrelated surviving origins require an explicit override. Check the winning value against the applied field type and accumulated rules. Include the declaring field and the value in catalog identity. Leave out the artifact that supplied them, since a realm and its engine package the same rules in different artifacts and must agree on every definition.
 
 Setup and patch builders share generated functions on `Writes<T>`. Nested contribution blocks are available on `Contributions<T>`. Generic targets take typed arguments, for example `EnvelopeDefinition.of(CaptionDefinition)`.
 

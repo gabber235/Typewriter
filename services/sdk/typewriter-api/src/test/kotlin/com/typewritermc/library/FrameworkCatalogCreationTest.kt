@@ -113,6 +113,20 @@ val FrameworkCatalogCreationTest by testSuite {
         patch.value.payload shouldBe DataValue.record()
     }
 
+    test("a declaration is the same whichever runtime packages the rules that supply its defaults") {
+        val framework = frameworkContributions()
+
+        fun packagedBy(runtime: String) =
+            framework
+                .copy(configurations = framework.configurations.map { it.copy(origin = origin(runtime, artifact = runtime)) })
+                .assemble(CatalogAssemblyContext(CatalogGeneration(value = "packaged defaults")))
+                .checked
+
+        val realm = packagedBy("realm")
+        val engine = packagedBy("engine")
+        framework.declarations.map { it.definition.id }.forEach { engine.declaration(it) shouldBe realm.declaration(it) }
+    }
+
     test("page priority survives an unfinished book link") {
         val concrete = TypeDefinitionId.qualified("test", "UnfinishedPage")
         val page =

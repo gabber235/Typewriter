@@ -12,7 +12,7 @@ import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeDefinition
 
-/** Resolve once per declared field. Every host reads the resulting definition, including the original supplier. */
+/** Resolve once per declared field. Every host reads the resulting definition. */
 internal class FieldDefaults(
     definitions: Collection<TypeDefinition>,
     contributions: List<CollectedOwnedConfiguration>,
@@ -37,7 +37,7 @@ internal class FieldDefaults(
                 fun owner(name: String) = FieldOwner(definition = contribution.owned.target, name = name)
                 contribution.configuration.defaults.map { (name, value) ->
                     val field = owner(name)
-                    Source(field, origin, fallback = FieldDefault(owner = field, origin = origin, value = value))
+                    Source(field, origin, fallback = FieldDefault(owner = field, value = value))
                 } +
                     contribution.configuration.initializers.map { (name, create) ->
                         Source(owner(name), origin, initialize = create)
