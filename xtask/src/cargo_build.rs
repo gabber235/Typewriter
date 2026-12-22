@@ -995,18 +995,24 @@ mod tests {
                 .with("CARGO_INCREMENTAL", "0")
                 .with("GITHUB_RUN_ID", id)
                 .with("ACTIONS_RUNTIME_TOKEN", &format!("token of run {id}"))
-                .with("SCCACHE_GHA_RW_MODE", cache)
+                .with("SCCACHE_DIR", cache)
         };
         let run = |env: &Environment| {
             build
                 .run_with(&root.ctx, &mut cargo.command("one", READS), env)
                 .unwrap()
         };
-        assert_eq!(run(&ci_run("1", "READ_WRITE")), Outcome::Compiled);
+        assert_eq!(
+            run(&ci_run("1", "/home/one/.cache/sccache")),
+            Outcome::Compiled
+        );
 
         root.check_out_again_keeping(FINISHED_BUILDS);
         assert!(!root.path("target").exists());
-        assert_eq!(run(&ci_run("2", "READ_ONLY")), Outcome::Reused);
+        assert_eq!(
+            run(&ci_run("2", "/home/two/.cache/sccache")),
+            Outcome::Reused
+        );
         let finished = build.finished(&root.ctx, &cargo.artifact()).unwrap();
         assert_eq!(fs::read_to_string(finished).unwrap(), "one");
     }

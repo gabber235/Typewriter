@@ -5,8 +5,11 @@
 # A draft pull request runs the checks of the areas it touches. Marking it ready for review, and
 # every push while it is ready, also runs the end to end suites, so they pass before any merge:
 # GitHub never merges a draft. The desktop panel suite, the realm's scale gates and the full tier
-# run nightly (full.yml). Pushes to the long lived branches run the checks and save the tool caches
-# every pull request into them restores (.github/actions/devenv).
+# run nightly (full.yml).
+#
+# Runs only restore the tool caches (.github/actions/devenv/cache-policy.sh). What fills them is a
+# seeding run on the default branch: a push to it, or cache-seed.yml, which calls this workflow there
+# for features/v1 and runs only the checks that seed.
 name: CI
 
 on:
@@ -17,6 +20,12 @@ on:
   # The Flutter bump dispatches this on its branch: a pull request opened with the workflow token
   # starts no workflows.
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: The branch to seed the default branch's tool caches from.
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -32,6 +41,8 @@ env:
     ${{ github.event.pull_request.base.sha
     || (github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000' && github.event.before)
     || 'origin/develop' }}
+  # Whether this run seeds the tool caches.
+  SEEDS: ${{ inputs.ref != '' || (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
 
 jobs:
   # The jobs the change needs, straight from the check graph, and the pull request's title, which
@@ -46,15 +57,28 @@ jobs:
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
       # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
       - uses: ./.github/actions/devenv
         with:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-      # The last line only: the shell may print its own messages before the JSON.
+          seeds-caches: ${{ env.SEEDS }}
+      # The last line only: the shell may print its own messages before the JSON. A called run needs
+      # only the checks that seed, whatever changed.
       - id: plan
+        env:
+          CALLED: ${{ inputs.ref != '' }}
         run: |
-          echo "jobs=$(devenv shell -- cargo xtask check --list --base "$BASE_SHA" | tail -n 1)" >> "$GITHUB_OUTPUT"
-          echo "suites=$(devenv shell -- cargo xtask check --list --suites --base "$BASE_SHA" | tail -n 1)" >> "$GITHUB_OUTPUT"
+          if [[ $CALLED == true ]]; then
+            jobs=$(devenv shell -- cargo xtask check --list | tail -n 1 | jq -c 'map(select(.seeds))')
+            suites='[]'
+          else
+            jobs=$(devenv shell -- cargo xtask check --list --base "$BASE_SHA" | tail -n 1)
+            suites=$(devenv shell -- cargo xtask check --list --suites --base "$BASE_SHA" | tail -n 1)
+          fi
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -75,23 +99,24 @@ jobs:
     steps:
       # One commit: the quality gate fetches the history down to the merge base itself.
       - uses: actions/checkout@v6
-      # A push's seeding job also keeps the stacks' finished builds (see below).
+        with:
+          ref: ${{ inputs.ref }}
+      # A seeding run's components job also keeps the stacks' finished builds (see below).
       - uses: ./.github/actions/devenv
         with:
-          caches: ${{ matrix.job.caches }}${{ github.event_name == 'push' && matrix.job.seeds && ' cargo-builds' || '' }}
-          cache-scope: check-${{ matrix.job.job }}
-          gradle-outputs-from: ${{ matrix.job['gradle-outputs-from'] }}
+          seeds-caches: ${{ env.SEEDS == 'true' && matrix.job.seeds == true }}
+          caches: ${{ matrix.job.caches }}${{ env.SEEDS == 'true' && matrix.job.job == 'components' && ' cargo-builds' || '' }}
+          sccache-of: ${{ matrix.job.job }}
       # A CI checkout has no branch for the quality gate to infer its base from.
       - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
         env:
           XTASK_BASE: ${{ env.BASE_SHA }}
-      # The end to end jobs never run on a push, so the job that seeds (the components check, which
-      # builds the components anyway) builds the rest of what their stacks build of their own. Its
-      # last step keeps them in `cargo-builds`, which a pull request's end to end jobs restore from
-      # its base branch. It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds its
-      # display and browser libraries, and the stack binary's stamp records it (aws-lc-sys
+      # No end to end suite saves what its stack builds, so the seeding components check, which builds
+      # the components anyway, builds the rest too. Its last step keeps them in `cargo-builds`, which
+      # the end to end jobs restore. It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds
+      # its display and browser libraries, and the stack binary's stamp records it (aws-lc-sys
       # watches it), so one built in the base shell would never fit.
-      - if: github.event_name == 'push' && matrix.job.seeds
+      - if: env.SEEDS == 'true' && matrix.job.job == 'components'
         run: devenv --profile e2e shell -- cargo xtask stack build
       - if: failure()
         uses: actions/upload-artifact@v4
@@ -100,7 +125,8 @@ jobs:
           path: .xtask/logs/
           retention-days: 7
           if-no-files-found: ignore
-      # Last, and whatever happened before: a failed or timed out job still keeps its Gradle caches.
+      # Last, and whatever happened before: a failed or timed out seeding job still keeps its Gradle
+      # caches.
       - if: always()
         uses: ./.github/actions/devenv-save
 
@@ -110,7 +136,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.suite.name }})
     needs: plan
-    if: needs.plan.outputs.suites != '[]' && github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
+    if: needs.plan.outputs.suites != '[]' && github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Setup takes up to 5 minutes and the longest step limit is 30, so a hung suite still saves its logs.
     timeout-minutes: 45
@@ -120,12 +146,12 @@ jobs:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
       - uses: ./.github/actions/devenv
         with:
           caches: ${{ matrix.suite.caches }}
           profile: e2e
-          cache-scope: e2e-${{ matrix.suite.suite }}
-          gradle-outputs-from: ${{ matrix.suite['gradle-outputs-from'] }}
       # Below the job's limit, so a hung suite fails this step and the steps below still save its logs.
       # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
       - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --shard ${{ matrix.suite.shard }} --clips failed
@@ -156,7 +182,7 @@ jobs:
       - env:
           PLAN: ${{ needs.plan.result }}
           JOBS: ${{ needs.plan.outputs.jobs == '[]' && 'skipped' || 'success' }}
-          SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft)) && 'skipped' || 'success' }}
+          SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || github.event.pull_request.draft) && 'skipped' || 'success' }}
           CHECK: ${{ needs.check.result }}
           E2E: ${{ needs.e2e.result }}
         run: >-
