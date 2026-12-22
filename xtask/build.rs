@@ -11,23 +11,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The generator, its version and its patch.
-const GENERATOR_INPUTS: &[&str] = &[
-    "package.json",
-    "bun.lock",
-    "services/protocol/skir-gen/dependency-patches",
-];
+/// The generator and its version, which name the fork's commit.
+const GENERATOR_INPUTS: &[&str] = &["package.json", "bun.lock"];
 
 fn main() {
     let repository = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("..");
     let contracts = repository.join("skir-src/harness");
     for input in GENERATOR_INPUTS {
-        println!(
-            "cargo:rerun-if-changed={}",
-            repository.join(input).display()
-        );
+        watch(&repository.join(input));
     }
-    println!("cargo:rerun-if-changed={}", contracts.display());
+    watch(&contracts);
 
     let root = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("skir");
     if root.exists() {
@@ -64,6 +57,17 @@ fn main() {
     let mut modules = String::new();
     declare(&root.join("skirout/base"), &mut modules).unwrap();
     fs::write(root.join("modules.rs"), modules).unwrap();
+}
+
+/// Reruns this script when `path` changes. Cargo takes a missing path as changed on every build, so
+/// one that was moved or deleted fails here instead of rebuilding xtask each time it starts.
+fn watch(path: &Path) {
+    assert!(
+        path.exists(),
+        "xtask/build.rs watches {}, which does not exist",
+        path.display()
+    );
+    println!("cargo:rerun-if-changed={}", path.display());
 }
 
 /// Runs bun from `BUN`, which the git hooks set since they run outside the shell, or from PATH.

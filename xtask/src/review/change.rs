@@ -16,6 +16,10 @@ use crate::{CommandExt, Context};
 /// The legacy reference that is read, never changed (AGENTS.md), so neither indexed nor reviewed.
 const LEGACY: &str = "legacy/";
 
+/// The branches work merges into, which CI also runs on after each push (`ci.yml`). What they
+/// contain has been checked, unlike the commits a stacked branch contains.
+const TRUNKS: [&str; 2] = ["origin/develop", "origin/features/v1"];
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -195,9 +199,10 @@ fn default_base(ctx: &Context) -> Result<String> {
     }
 }
 
-/// Among remote branches that do not already contain `HEAD` (which excludes branches stacked on
-/// it and branches that merged it), the one missing the fewest of `HEAD`'s commits. The remote
-/// copy of the current branch is skipped too, since it lacks only the commits not pushed yet.
+/// The remote branch missing the fewest of `HEAD`'s commits. A trunk that contains `HEAD` misses
+/// none, so new work compares with the commit it starts on. Any other branch that contains `HEAD`
+/// is skipped, because it can be stacked on commits no trunk has yet. So is the remote copy of the
+/// current branch, which lacks only the commits not pushed yet, unless it is a trunk.
 /// `ahead-behind` counts both sides for every ref in one git call.
 fn nearest_base(ctx: &Context) -> Result<String> {
     let branch = git(ctx, &["symbolic-ref", "--quiet", "--short", "HEAD"])
@@ -224,7 +229,9 @@ fn nearest_base(ctx: &Context) -> Result<String> {
             let own = name
                 .split_once('/')
                 .is_some_and(|(_, name)| branch.as_deref() == Some(name));
-            (behind > 0 && !own && !name.ends_with("/HEAD")).then(|| (behind, name.to_owned()))
+            let candidate =
+                TRUNKS.contains(&name) || (behind > 0 && !own && !name.ends_with("/HEAD"));
+            candidate.then(|| (behind, name.to_owned()))
         })
         .min()
         .map(|(_, name)| name)
@@ -619,6 +626,34 @@ mod tests {
         // A branch stacked on this one, which already contains HEAD.
         root.git(&["update-ref", "refs/remotes/origin/features/y", "HEAD"]);
         assert_eq!(nearest_base(&root.ctx).unwrap(), "origin/features/v1");
+    }
+
+    #[test]
+    fn work_that_starts_on_the_trunk_compares_with_the_trunk() {
+        // `other` left the trunk at its first commit. The trunk then grew to where `HEAD` starts,
+        // and one commit past it.
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet", "--initial-branch=features/v1"]);
+        root.commit("first");
+        root.git(&["update-ref", "refs/remotes/origin/other", "HEAD"]);
+        root.commit("start");
+        let start = root.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let trunk = "refs/remotes/origin/features/v1";
+        root.commit("past the start");
+        root.git(&["update-ref", trunk, "HEAD"]);
+        // On the trunk's own branch and on a new one, which a stacked branch also contains.
+        root.git(&["reset", "--quiet", "--hard", &start]);
+        root.git(&["update-ref", "refs/remotes/origin/stacked", &start]);
+        for branch in ["features/v1", "fix/x"] {
+            root.git(&["checkout", "--quiet", "-B", branch]);
+            assert_eq!(nearest_base(&root.ctx).unwrap(), "origin/features/v1");
+        }
+        assert_eq!(merge_base(&root.ctx, "origin/features/v1").unwrap(), start);
+
+        // The first commit of its own leaves the trunk, and is all that the change holds.
+        root.commit("own work");
+        assert_eq!(nearest_base(&root.ctx).unwrap(), "origin/features/v1");
+        assert_eq!(merge_base(&root.ctx, "origin/features/v1").unwrap(), start);
     }
 
     #[test]
