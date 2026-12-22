@@ -8,14 +8,19 @@
 //! case count are fixed so every run checks the same inputs; a shrunk failure becomes an example
 //! test below.
 
+use std::sync::LazyLock;
+
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::validate_jwt_with;
 use crate::test_support::{
-    FixedClock, NOW, PUBLIC_KEY, check, identity_with, issuers, jwks, jwks_document, reheadered,
-    seeds, token,
+    FixedClock, NOW, PUBLIC_KEY, Seeds, check, identity_with, issuers, jwks, jwks_document,
+    reheadered, seeds, token,
 };
+
+/// Signing is deterministic, so every case can derive its token from the same seeds.
+static SEEDS: LazyLock<Seeds> = LazyLock::new(seeds);
 
 proptest! {
     #![proptest_config(Config {
@@ -29,8 +34,7 @@ proptest! {
     fn only_the_validly_signed_token_yields_an_identity(
         input in proptest::collection::vec(any::<u8>(), 0..=64),
     ) {
-        let seeds = seeds();
-        check(&token(&seeds.all, &input), &seeds, &issuers());
+        check(&token(&SEEDS.all, &input), &SEEDS, &issuers());
     }
 }
 
