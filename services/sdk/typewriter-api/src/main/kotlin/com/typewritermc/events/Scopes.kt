@@ -151,6 +151,12 @@ sealed interface ConfiguredValues<out R : Resource> : Values<R>
 fun <E : Resource, T> ConfiguredValues<E>.configuration(use: ConfigurationUse<E, T>): RecordScope<T> =
     RecordAt(ConfigurationRoot(reader, use, this), ValuePath.root)
 
-/** Read settings for code running outside an entry. */
-fun <T> ResourceReader.configuration(use: ConfigurationUse<Configurations, T>): RecordScope<T> =
-    RecordAt(ConfigurationRoot(this, use, null), ValuePath.root)
+/** Request this parameter on an occurrence rule to read named realm settings without an entry. */
+class RealmSettings
+    @GeneratedSdkApi
+    constructor(
+        private val reader: ResourceReader,
+    ) {
+        fun <T> configuration(use: ConfigurationUse<Configurations, T>): RecordScope<T> =
+            RecordAt(ConfigurationRoot(reader, use, null), ValuePath.root)
+    }

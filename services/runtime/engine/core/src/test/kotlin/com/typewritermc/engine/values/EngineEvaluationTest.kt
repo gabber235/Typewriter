@@ -24,6 +24,9 @@ import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.testing.EventHarness
+import com.typewritermc.engine.events.testing.Poke
+import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
@@ -45,6 +48,8 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
 import com.typewritermc.events.Context
 import com.typewritermc.events.EventContext
+import com.typewritermc.events.Param
+import com.typewritermc.events.RealmSettings
 import com.typewritermc.events.RecordScope
 import com.typewritermc.events.configuration
 import com.typewritermc.events.readAt
@@ -161,7 +166,17 @@ val EngineEvaluationTest by testSuite {
         ) = PublishedResource(
             id,
             ConfigurationSetDefinition.of(style).typeUse,
-            ConfigurationSet(Ref(section), id, scope, style.patch { x(x) }),
+            ConfigurationSet(
+                Ref(section),
+                id,
+                scope,
+                style.patch {
+                    x(x)
+                    y(1)
+                    width(2)
+                    height(3)
+                },
+            ),
         )
 
         fun publication(x: Int) =
@@ -180,9 +195,19 @@ val EngineEvaluationTest by testSuite {
         val entry = engine.candidate<EventEntry<Said>>("welcome", hello)
         val appearance = entry.configuration(local)
         appearance.x() shouldBe 9
-        engine.graph.reader
-            .configuration(global)
-            .x() shouldBe 5
+        val pokes = plainSource(Poke::class)
+        val seen = mutableListOf<Int>()
+        EventHarness(
+            pokes,
+            after(Poke::class, Param.Value("settings", kotlin.reflect.typeOf<RealmSettings>())) { _, values ->
+                seen += (values.single() as RealmSettings).configuration(global).x()
+            },
+        ).use { events ->
+            events.publish(publication(9).content())
+            pokes.fire(Poke(protagonist("alex")))
+            events.tick()
+            seen shouldBe listOf(5)
+        }
         engine.publish(publication(12))
         appearance.x() shouldBe 12
     }
@@ -280,8 +305,5 @@ private fun <T> configuredRealm(
             ),
             catalog = catalog,
         )
-    return EngineValues()
-        .publish(publication)
-        .graph.reader
-        .configuration(global)
+    return RealmSettings(EngineValues().publish(publication).graph.reader).configuration(global)
 }
