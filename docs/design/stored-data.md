@@ -93,7 +93,7 @@ Stored values carry no time limit of their own. Time based behaviour is built fr
 
 The realm offers one operation that removes every stored value keyed by a subject (a protagonist, or any identity), including pending rows and `Due` timers, as one transaction (decided 2026-11-07 for [game verification](game-verification/README.md#obligations-on-typewriter)). It fires `Removed` for each value like any clear. It is general, not a test feature: an operator deleting a player's data uses it too.
 
-The game verification framework wipes the same player before every requirement, so a requirement meets Typewriter as a player who never played. Spike K found that a wipe which lists kinds by hand leaks the kinds it forgot ([k-restarts.md](game-verification/spikes/k-restarts.md)), so the purge walks the subject's keys instead of a list. The engine clears its live state for the player on the same signal ([live-data.md](live-data.md#wiping-a-protagonist)).
+The game verification framework wipes the same player before every requirement, so a requirement meets Typewriter as a player who never played. A wipe that lists kinds by hand leaks the kinds it forgot: in a prototype, clearing only the plugin's store, chat, inventory, effects and position left 11 of 17 kinds of player state behind. So the purge walks the subject's keys instead of a list. The engine clears its live state for the player on the same signal ([live-data.md](live-data.md#wiping-a-protagonist)).
 
 ### Lifecycle events
 

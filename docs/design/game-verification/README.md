@@ -3,8 +3,8 @@
 Design record of Typewriter's in game verification: requirements that prove what a player perceives in
 a real Minecraft client. The harness lives in `services/playtest`; this file describes its current
 model. How to write a requirement is in the testing skill (`.agents/skills/typewriter-testing`), how to
-run one in the dev loop skill (`.agents/skills/typewriter-dev-loop`). `spikes/` and `research/` keep the
-search that led here, including the stepped tick model this harness replaced.
+run one in the dev loop skill (`.agents/skills/typewriter-dev-loop`). The experiments that led here,
+including the stepped tick model this harness replaced, are in the Git history.
 
 ## Goal
 
@@ -181,6 +181,26 @@ message repeats while published and stops once removed (`GAME-E5`).
   the message repeats and stops. `GAME-F1` (content runs when the body begins) went: the applied
   publication wait (`AppliedPublicationLogTest`) and every event requirement's first window prove it.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
+
+## Measured facts
+
+What the experiments found and the harness still relies on:
+
+- **Graphics preset.** `options.txt` pins `custom`, because the default preset raises the render distance
+  from 2 to 3 at start and every move then waits for 81 chunks.
+- **Quitting.** Use `disconnectFromWorld`. `disconnectWithProgressScreen` leaves the connection open, and
+  Paper keeps a ghost player for 30 seconds.
+- **Mouse.** While the game holds the mouse, moves must be relative. An absolute move turned the view
+  straight down and walked the player off the world.
+- **Typing.** One key per tick, because Paper answers suggestions on several threads and can return an old
+  answer last.
+- **Mining.** It is 5 times slower until the server sees the player on the ground, a few ticks after a
+  teleport. Paper times a break by the wall clock, while a hold counts client ticks.
+- **Regions.** At 16 blocks apart players perceived each other's entities, sounds and particles. At 1024
+  nothing leaked.
+- **Renderer.** On a virtual display outside devenv the client fell back from OpenGL to Vulkan without
+  saying so. The harness does not check which one it got, so keep both software drivers.
+- **Screenshots never decide a requirement.** One failed over 29 of 409,920 pixels.
 
 ## Obligations on Typewriter
 

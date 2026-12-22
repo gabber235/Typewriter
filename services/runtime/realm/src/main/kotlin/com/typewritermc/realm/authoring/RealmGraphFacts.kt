@@ -50,7 +50,10 @@ internal class RealmGraphFacts(
 
     override fun ownerOf(id: AuthorResourceId): AuthorResourceId? = ownerOf(id.toSkir())?.toResourceId()
 
-    /** The one owner of [id]: none and more than one both read as no owner, as they do everywhere. */
+    /**
+     * The one owner of [id]: none and more than one both read as no owner, as they do everywhere, since repairing a
+     * structure can need a save in between that is more broken than the one before.
+     */
     private fun ownerOf(id: ResourceId): ResourceId? = relations.owners(id).singleOrNull()
 
     override fun ownerCandidatesOf(id: AuthorResourceId): Sequence<AuthorResourceId> = ownerCandidatesOf(id.toSkir()).toResourceIds()
