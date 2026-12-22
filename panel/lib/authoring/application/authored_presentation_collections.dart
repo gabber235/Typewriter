@@ -61,6 +61,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
       catalog: authored.generation,
       target: skir.PreparationTarget.wrapRecord(selection),
       suppliedValue: skir.DataValue.createRecord(fields: const []),
+      presets: const [],
     );
     final result = await edit!.prepare(
       label: "Add collection item",
@@ -377,6 +378,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
         catalog: observation.generation,
         target: skir.PreparationTarget.wrapRecord(selectionOfUse(type.value)),
         suppliedValue: skir.DataValue.createRecord(fields: const []),
+        presets: const [],
       );
       final prepared = await prepare(request);
       if (_disposed || !enabled || readOnly) {

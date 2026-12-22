@@ -61,7 +61,8 @@ final class _ResourceCreationOperation {
     final initialization = skir.ValuePreparationRequest(
       catalog: base.generation,
       target: skir.PreparationTarget.wrapRecord(request.configuration),
-      suppliedValue: skir.DataValue.createRecord(fields: request.supplied),
+      suppliedValue: null,
+      presets: request.presets,
     );
     final at = skir.ValueLocation(resource: request.id, path: editorRootPath);
     await _prepare(
@@ -212,6 +213,7 @@ final class _ResourceCreationOperation {
           catalog: base.generation,
           target: skir.PreparationTarget.wrapRecord(selection),
           suppliedValue: null,
+          presets: const [],
         );
         final prepared = await _prepare(
           request,
@@ -568,6 +570,7 @@ final class _ResourceCreationOperation {
       catalog: base.generation,
       target: skir.PreparationTarget.wrapRecord(slot.selection),
       suppliedValue: null,
+      presets: const [],
     );
     ReferenceMaterialization materialize(skir.PreparedValue prepared) =>
         collection

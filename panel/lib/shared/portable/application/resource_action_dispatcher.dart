@@ -33,11 +33,11 @@ final class ResourceActionDispatcher {
   prepare;
 
   /// Creates a resource of the requested type that joins the link field at
-  /// the owner location, with evaluated preset fields.
+  /// the owner location, with evaluated presets addressed by their paths.
   final Future<void> Function(
     skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
-    List<skir.FieldValue> supplied,
+    List<skir.InputAnswer> presets,
   )?
   create;
 
@@ -115,15 +115,15 @@ final class ResourceActionDispatcher {
         if (value.owner != null && owner == null) {
           throw StateError("The creation owner is unavailable");
         }
-        final presets = <(skir.ValuePath, skir.DataValue)>[];
-        for (final preset in value.fields) {
-          // A preset that evaluates to missing leaves the field at its default.
-          if (_evaluateOptional(preset.value) case final evaluated?) {
-            presets.add((preset.path, evaluated));
-          }
-        }
+        final presets = [
+          for (final preset in value.fields)
+            // A preset that evaluates to missing leaves the field at its
+            // default.
+            if (_evaluateOptional(preset.value) case final evaluated?)
+              skir.InputAnswer(path: preset.path, value: evaluated),
+        ];
         if (!isCurrent()) return;
-        await create(value.type, owner, presetFields(presets));
+        await create(value.type, owner, presets);
       case skir.EditorAction_realmWrapper(:final value):
         await executePortableRealmAction(
           value,
@@ -135,48 +135,6 @@ final class ResourceActionDispatcher {
         throw StateError("A resource operation requires a resource action");
     }
   }
-}
-
-/// Initial field values from presets addressed by field paths, nesting partial
-/// records for deeper paths. A later preset for the same path wins.
-List<skir.FieldValue> presetFields(
-  Iterable<(skir.ValuePath, skir.DataValue)> presets,
-) {
-  final values = <String, Object>{};
-  for (final (path, value) in presets) {
-    final names = [
-      for (final segment in path.segments)
-        switch (segment) {
-          skir.PathSegment_fieldWrapper(:final value) => value.name,
-          _ => throw StateError("A creation preset must address a field"),
-        },
-    ];
-    if (names.isEmpty) {
-      throw StateError("A creation preset must address a field");
-    }
-    var level = values;
-    for (final name in names.take(names.length - 1)) {
-      final nested = level[name];
-      level = nested is Map<String, Object>
-          ? nested
-          : level[name] = <String, Object>{};
-    }
-    level[names.last] = value;
-  }
-  List<skir.FieldValue> fields(Map<String, Object> level) => [
-    for (final entry in level.entries)
-      skir.FieldValue(
-        name: entry.key,
-        value: switch (entry.value) {
-          final skir.DataValue value => value,
-          final Map<String, Object> nested => skir.DataValue.createRecord(
-            fields: fields(nested),
-          ),
-          _ => throw StateError("Unexpected preset value"),
-        },
-      ),
-  ];
-  return fields(values);
 }
 
 /// Shares Realm effect dispatch between presentations and resource operations.

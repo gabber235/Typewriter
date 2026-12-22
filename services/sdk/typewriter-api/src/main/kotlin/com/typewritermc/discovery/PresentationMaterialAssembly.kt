@@ -31,6 +31,7 @@ import com.typewritermc.types.fields
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.isEnum
+import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.isValid
 import com.typewritermc.types.mapTemplate
 import com.typewritermc.types.match
@@ -496,6 +497,24 @@ private fun TypeTemplate.presentationTemplate(
                         )
                     }
                 }
+
+            override fun isAbstractRecord(parent: TypeTemplate): Boolean =
+                parent
+                    .unwrapNullable()
+                    .representation(definitions)
+                    ?.first
+                    ?.isInstantiable() == false
+
+            override fun hasConstructorDefault(
+                parent: TypeTemplate,
+                name: String,
+            ): Boolean =
+                (parent.unwrapNullable() as? TypeTemplate.NamedWrapper)
+                    ?.let { definitions[it.value.definition] }
+                    ?.templateFields(definitions)
+                    ?.fields
+                    ?.singleOrNull { it.owner.name == name }
+                    ?.hasConstructorDefault == true
 
             override fun isNominalSubtype(
                 actual: TypeDefinitionId,

@@ -20,18 +20,18 @@ abstract class ResourceCreationRequest with _$ResourceCreationRequest {
     required skir.TypeDefinitionId type,
     required skir.TypeSelection configuration,
     skir.ResourceId? id,
-    List<skir.FieldValue> supplied = const [],
+    List<skir.InputAnswer> presets = const [],
   }) => ResourceCreationRequest.data(
     id: id ?? skir.newResourceId(),
     type: type,
     configuration: configuration,
-    supplied: supplied,
+    presets: presets,
   );
   const factory ResourceCreationRequest.data({
     required skir.ResourceId id,
     required skir.TypeDefinitionId type,
     required skir.TypeSelection configuration,
-    @Default([]) List<skir.FieldValue> supplied,
+    @Default([]) List<skir.InputAnswer> presets,
   }) = _ResourceCreationRequest;
 }
 
@@ -232,13 +232,13 @@ final class ResourceCreationSession {
 
 extension OwnedResourceCreation on ResourceCreationSession {
   /// Creates a resource of [type] that joins the owning link field at
-  /// [owner], when given, with [supplied] initial field values, then opens or
+  /// [owner], when given, with [presets] written at their paths, then opens or
   /// selects it as every creation does.
   Future<AuthoringResourceIdentifier?> createOwnedResource({
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
-    List<skir.FieldValue> supplied = const [],
+    List<skir.InputAnswer> presets = const [],
   }) {
     final document = ref.read(realmEditingProvider(scope)).document;
     final template = document.catalog.resourceCreationTemplate(type);
@@ -250,7 +250,7 @@ extension OwnedResourceCreation on ResourceCreationSession {
       request: ResourceCreationRequest(
         type: template.type,
         configuration: template.configuration,
-        supplied: supplied,
+        presets: presets,
       ),
       creationContext: owner == null
           ? null

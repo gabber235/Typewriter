@@ -10,13 +10,13 @@ extension ResourceCreationActions on WidgetRef {
   /// Creates [type] in the selected Realm and reveals the new resource.
   ///
   /// With an [owner], the new resource joins that owning link field, such as
-  /// a link field of the routed resource. [supplied] holds initial field
-  /// values.
+  /// a link field of the routed resource. [presets] hold initial values at
+  /// their paths.
   Future<void> createSelectedResource({
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
-    List<skir.FieldValue> supplied = const [],
+    List<skir.InputAnswer> presets = const [],
   }) async {
     final scope = read(selectedAuthoringScopeProvider);
     if (scope == null ||
@@ -27,7 +27,7 @@ extension ResourceCreationActions on WidgetRef {
       context: context,
       type: type,
       owner: owner,
-      supplied: supplied,
+      presets: presets,
     );
   }
 }

@@ -85,6 +85,7 @@ val FunctionTypeTest by testSuite {
                 catalog = formulaCatalog.generation,
                 target = PreparationTarget.ValueWrapper(levelToInt),
                 suppliedValue = null,
+                presets = emptyList(),
             )
         val asked = runtime.stepNow(PreparationOperation.StartWrapper(request)).shouldBeInstanceOf<PrepareValueResult.NeedsInputWrapper>()
         val named = formulaValue("level * 2")

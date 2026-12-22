@@ -19,6 +19,7 @@ import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
 /** Owns completion for one configured scope before its parent captures child nodes. */
@@ -209,16 +210,24 @@ private fun local(action: () -> LocalEditorAction): PresentationAction = Present
 private fun PresentationBuildState.itemOf(binding: BindingRef): TypeTemplate =
     requireNotNull(itemType(typeOf(binding))) { "List actions target a list." }
 
+/** One preset of a create action: [value] for the field at [path], whose typed path declares it [expected]. */
+internal data class CreatePreset(
+    val path: ValuePath,
+    val expected: TypeUse,
+    val value: Expr<*, *>,
+)
+
 /** Preset fields of a resource that a create action makes. */
 @TypewriterDsl
 class CreateResourceScope internal constructor() {
-    internal val fields = linkedMapOf<ValuePath, Expr<*, *>>()
+    internal val fields = mutableListOf<CreatePreset>()
 
-    /** Presets the field at this path of the created resource to [value]; a missing value keeps the creation default. */
+    /**
+     * Presets the field at this path of the created resource to [value]; a missing value keeps the creation default.
+     * Building rejects presets that write one place twice.
+     */
     operator fun <V> TypedPath<*, V>.invoke(value: Expr<V, com.typewritermc.expression.MissingPolicy>) {
-        val wirePath = path
-        require(wirePath !in fields) { "A create action presets each field once." }
-        fields[wirePath] = value
+        fields += CreatePreset(path, expected, value)
     }
 }
 
@@ -226,7 +235,8 @@ class CreateResourceScope internal constructor() {
  * Creates a resource of [type] and links it into [owner], a link field of the presentation subject on the owner side
  * of an ownership relation, such as `BookFields.pages` in a Book presentation. Without an owner the host chooses one,
  * for example the single instance of a realm section. [presets] fill fields of the created resource; building rejects
- * an owner that is not an owning link field of the subject and presets that are not fields of [type].
+ * an owner that is not an owning link field of the subject, presets that are not fields of [type], and presets that
+ * write one place twice.
  */
 fun createResource(
     type: TypeDefinitionId,
@@ -238,7 +248,7 @@ fun createResource(
         state.createResource(
             created = type,
             owner = owner?.let { BindingRef(path = it.path, bindingId = CONFIGURED_VALUE) },
-            presets = scope.fields.toMap(),
+            presets = scope.fields.toList(),
         )
     }
 }

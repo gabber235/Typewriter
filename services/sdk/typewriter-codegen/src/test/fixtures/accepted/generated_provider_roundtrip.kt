@@ -400,6 +400,7 @@ fun main(args: Array<String>) {
                         catalog = assembly.checked.generation,
                         target = PreparationTarget.RecordWrapper(TypeSelection.of(type)),
                         suppliedValue = DataValue.record(fields),
+                        presets = emptyList(),
                     ),
                 )
             fun fieldsOf(content: PreparedContent) = content.shouldBeInstanceOf<PreparedContent.RecordWrapper>().value.fieldMap
@@ -473,6 +474,7 @@ fun main(args: Array<String>) {
                             catalog = replacement.checked.generation,
                             target = PreparationTarget.RecordWrapper(TypeSelection.of(type)),
                             suppliedValue = DataValue.record(fields),
+                            presets = emptyList(),
                         ),
                     )
                 replacementCountBindings = 0

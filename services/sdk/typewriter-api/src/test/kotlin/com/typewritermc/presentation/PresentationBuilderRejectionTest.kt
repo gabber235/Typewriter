@@ -26,6 +26,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
+import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
@@ -103,6 +104,23 @@ val PresentationBuilderRejectionTest by testSuite {
                     }
                 }.single(),
         ).let { it.ready(subjectId.use()) }
+
+    val shapeId = TypeDefinitionId.qualified("test", "RejectionShape")
+    val shapedId = TypeDefinitionId.qualified("test", "RejectionShaped")
+
+    /** A subject whose `shape` field holds an abstract record and has no constructor default. */
+    val shaped =
+        DefaultCheckedCatalog(
+            CatalogGeneration(value = "abstract preset rejections"),
+            StandardTypes.definitions + com.typewritermc.types.ResourceIdDefinition.definition +
+                definitions {
+                    record(shapeId, form = RecordForm.OPEN)
+                    record(TypeDefinitionId.qualified("test", "RejectionCircle"), parents = listOf(shapeId.namedTemplate())) {
+                        field("radius", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template)
+                    }
+                    record(shapedId) { field("shape", shapeId.template()) }
+                },
+        ).let { it.ready(shapedId.use()) }
 
     val values =
         com.typewritermc.expression.portableLiteral<List<String>>(
@@ -243,6 +261,23 @@ val PresentationBuilderRejectionTest by testSuite {
                     ) { content(com.typewritermc.library.BookFields.title) }
                 } to
                     "Collection projection path owner ${com.typewritermc.library.BookDefinition.id} does not match ${com.typewritermc.library.TagDefinition.id}."
+            ),
+        "a create action preset under an abstract field that no constructor default fills" to
+            (
+                {
+                    buildPresentation(shaped, PresentationRole.INSPECTOR) {
+                        button(
+                            literal("Create"),
+                            createResource(type = shapedId) {
+                                com.typewritermc.authoring.typedPath<Any, Int>(
+                                    shapedId,
+                                    ValuePath.root.field("shape").field("radius"),
+                                    integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                                )(literal(2))
+                            },
+                        )
+                    }
+                } to "A create action preset shape.radius lies under the abstract field shape, which no constructor default fills."
             ),
     ).forEach { (case, rejection) ->
         test("$case is refused") {
