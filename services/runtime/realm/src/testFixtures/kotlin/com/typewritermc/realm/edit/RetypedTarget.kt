@@ -18,6 +18,8 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
 import com.typewritermc.types.qualified
 import com.typewritermc.types.template
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring_facts.EditExpectation
@@ -161,7 +163,8 @@ internal object RetypedTarget {
         )
 
     /** The links the saved state replies with, as an editor receives them. */
-    fun RealmFixture.repliedLinks(): List<LinkProjection> = unobserved { work -> views.read { it.savedState(emptyList(), work) } }.links
+    fun RealmFixture.repliedLinks(): List<LinkProjection> =
+        unobserved { work -> views.read { it.savedState({ emptyList() }, AuthoringScope.WHOLE, AdmissionWindow.partial(), work) } }.links
 
     /**
      * Deleting the target, guarded as the panel sends a delete: the target's record, existence and configuration, and the

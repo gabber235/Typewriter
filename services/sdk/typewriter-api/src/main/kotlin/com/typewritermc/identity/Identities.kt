@@ -32,6 +32,12 @@ data class PrincipalId(
 
         /** The kind of a panel user, whose id is the Typewriter user id. */
         const val USER: String = "user"
+
+        /** The kind of a registered service, such as the host of an engine, whose id is its service id. */
+        const val SERVICE: String = "service"
+
+        /** The kind of a Realm acting on its own, such as when it creates its root, whose id is the Realm id. */
+        const val REALM: String = "realm"
     }
 }
 

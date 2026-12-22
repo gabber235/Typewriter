@@ -3,7 +3,6 @@ package com.typewritermc.realm.testing
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.protocol.transport.RealmRouteScope
-import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
 import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
@@ -11,6 +10,8 @@ import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.testkit.setup.EditRefused
 import com.typewritermc.testkit.setup.SetupEdit
 import com.typewritermc.testkit.setup.SetupEditor
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
@@ -26,6 +27,9 @@ interface RealmWire {
         contract: RealmRouteScope.() -> UnaryContract<RealmRouteScope, Request, Response>,
         request: Request,
     ): Response
+
+    /** Sends [request] to the commit route, whose subject names the calling member. */
+    suspend fun commit(request: CommitPreparedEditRequest): CommitPreparedEditResponse
 }
 
 /**
@@ -42,11 +46,15 @@ class RemoteSetupEditor(
     private val catalog = RealmCatalog(realm = artifacts)
     private var active: ActiveCatalog? = null
 
+    /** The window of the state the last edit was planned on, which its commit carries. */
+    private var window: AdmissionWindow? = null
+
     override suspend fun <T> edit(
         name: String,
         block: suspend SetupEdit.() -> T,
     ): T {
         val state = currentState()
+        window = state.window
         val resources = state.resources.associate { it.id to it.content }
         return viewStore(activated(state.generation).lease.retain(), resources).use { store ->
             store.capture().use { lease ->
@@ -63,9 +71,11 @@ class RemoteSetupEditor(
         edit: PreparedEdit,
         submission: SubmissionKey,
     ): CommitPreparedEditResponse =
-        wire.call(
-            RealmRouteScope::authoringEditCommit,
-            CommitPreparedEditRequest(edit = edit, submission = submission.value),
+        wire.commit(
+            CommitPreparedEditRequest(
+                edit = edit,
+                submission = submissionOf(submission, checkNotNull(window) { "A commit needs an edit planned on a state." }),
+            ),
         )
 
     override fun close() {
@@ -80,7 +90,8 @@ class RemoteSetupEditor(
     private suspend fun currentState(): AuthoringState {
         var generation = CatalogGeneration(value = "")
         repeat(STATE_QUERIES) {
-            when (val queried = wire.call(RealmRouteScope::authoringStateQuery, QueryAuthoringStateRequest(generation = generation))) {
+            val request = QueryAuthoringStateRequest(generation = generation, scope = AuthoringScope.WHOLE)
+            when (val queried = wire.call(RealmRouteScope::authoringStateQuery, request)) {
                 is QueryAuthoringStateResponse.StateWrapper -> return queried.value
                 is QueryAuthoringStateResponse.CatalogChangedErrorWrapper -> generation = queried.value.actualGeneration
                 else -> error("the Realm answered its authoring state query with $queried")

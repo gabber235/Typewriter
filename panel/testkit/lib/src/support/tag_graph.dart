@@ -99,6 +99,8 @@ final class TagGraph {
     final one = skir.ResourceId(value: "tag:one");
     final two = skir.ResourceId(value: "tag:two");
     final snapshot = skir.AuthoringState(
+      window: skir.AdmissionWindow(epoch: "fixture", position: 1),
+      absent: const [],
       confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
       generation: generation,
       resources: graph == null

@@ -1,0 +1,4 @@
+DEFINE TABLE OVERWRITE authoring_log SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE epoch ON authoring_log TYPE string;
+DEFINE FIELD OVERWRITE position ON authoring_log TYPE int;
+DEFINE FIELD OVERWRITE retired ON authoring_log TYPE int;

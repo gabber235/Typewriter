@@ -476,6 +476,8 @@ final class AuthoredDoc {
 
   /// The saved state the Realm reports for the content.
   skir.AuthoringState get state => skir.AuthoringState(
+    window: skir.AdmissionWindow(epoch: "fixture", position: 1),
+    absent: const [],
     confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
     generation: generation,
     resources: resources,
@@ -486,6 +488,7 @@ final class AuthoredDoc {
   /// The document the panel reads the content through.
   AuthoringDocument get document => AuthoringDocument(
     confirmedObservation: state.confirmedObservation,
+    window: state.window,
     catalog: catalog,
     entries: {for (final resource in resources) resource.id: resource},
     links: links,

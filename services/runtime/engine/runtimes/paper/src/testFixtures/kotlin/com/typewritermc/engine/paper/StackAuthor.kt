@@ -6,7 +6,9 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.playtest.GamePlayer
+import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringPublish
 import com.typewritermc.protocol.transport.generated.storedCommit
@@ -23,6 +25,8 @@ import com.typewritermc.testkit.setup.SetupApplier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import skirout.editor.v1.authoring.CommitPreparedEditRequest
+import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublicationView
 import skirout.editor.v1.publication.PublicationViewId
@@ -48,7 +52,7 @@ import kotlin.time.TimeSource
 
 /**
  * Writes content into the stack's Realm and publishes it, as the stack owner does from the panel, with the author
- * credentials `cargo xtask e2e game` hands the test JVM: `STACK_AUTHOR_CREDS`, `STACK_AUTHOR_INBOX` (the prefix its
+ * credentials `cargo xtask e2e game` hands the test JVM: `STACK_AUTHOR_CREDS`, `STACK_AUTHOR_USER`, `STACK_AUTHOR_INBOX` (the prefix its
  * replies arrive below), `STACK_ORGANIZATION` and `STACK_REALM`. Setups are planned in this JVM by the Realm's own
  * planner over the state the Realm reports, with the artifacts the Realm loads (see [stackRealmArtifacts]).
  * Stored selections use the same credentials on the service reply prefix `STACK_AUTHOR_STORED_INBOX`.
@@ -57,6 +61,7 @@ internal class StackAuthor private constructor(
     private val stack: StackConnection,
     private val stored: StackConnection,
     private val scope: RealmRouteScope,
+    private val user: String,
     artifacts: List<GeneratedProviderArtifact>,
 ) : RealmWire {
     private val editor = RemoteSetupEditor(this, artifacts)
@@ -266,6 +271,14 @@ internal class StackAuthor private constructor(
             is CommunicationResult.Failure -> error("the author's request to the stack Realm failed: ${result.error}")
         }
 
+    override suspend fun commit(request: CommitPreparedEditRequest): CommitPreparedEditResponse {
+        val caller = RealmActorRouteScope(scope.organizationId, scope.realmId, user)
+        return when (val result = stack.communicator.request(caller.authoringEditCommit, caller, request)) {
+            is CommunicationResult.Success -> result.value
+            is CommunicationResult.Failure -> error("the author's commit to the stack Realm failed: ${result.error}")
+        }
+    }
+
     companion object {
         private val opening = Mutex()
 
@@ -285,6 +298,7 @@ internal class StackAuthor private constructor(
                         author,
                         stored,
                         RealmRouteScope(organizationId = stackValue("STACK_ORGANIZATION"), realmId = stackValue("STACK_REALM")),
+                        stackValue("STACK_AUTHOR_USER"),
                         stackRealmArtifacts(),
                     )
                 } catch (

@@ -18,6 +18,7 @@ import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
 import com.typewritermc.realm.edit.AuthoringRepository
+import com.typewritermc.realm.edit.EditAttempt
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
@@ -76,8 +77,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringCommit
+import skirout.editor.v1.authoring.AuthoringCommitId
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
+import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
+import skirout.kernel.v1.principal_id.PrincipalId
 
 /**
  * Owns the active Realm authoring services between activation and quiescence.
@@ -169,7 +176,7 @@ internal class Realm(
             this.editorUpdates = editorUpdates
             checkRuntime.start()
             val routedAuthoring = HintingAuthoringRepository(authoring, editorUpdates)
-            RealmStructureProvisioning(routedAuthoring).ensure(viewStore)
+            RealmStructureProvisioning(routedAuthoring, realmId).ensure(viewStore)
             publisher.recoverInterrupted()
             publisher.start(scope, viewStore.changes)
             val preparation =
@@ -406,13 +413,34 @@ private class HintingAuthoringRepository(
     private val delegate: AuthoringRepository,
     private val events: EditorUpdatePublisher,
 ) : AuthoringRepository {
+    override val window: AdmissionWindow get() = delegate.window
+
     override suspend fun commit(
         edit: PreparedEdit,
-        submission: SubmissionKey,
+        attempt: EditAttempt,
     ): CommitPreparedEditResponse =
-        delegate.commit(edit, submission).also { result ->
+        delegate.commit(edit, attempt).also { result ->
             if (result is CommitPreparedEditResponse.CommittedWrapper) events.committed()
         }
+
+    override suspend fun undo(
+        commit: AuthoringCommitId,
+        attempt: EditAttempt,
+    ): UndoAuthoringCommitResponse =
+        delegate.undo(commit, attempt).also { result ->
+            if (result is UndoAuthoringCommitResponse.CommittedWrapper) events.committed()
+        }
+
+    override suspend fun submission(
+        caller: PrincipalId,
+        key: SubmissionKey,
+        window: AdmissionWindow,
+    ): QueryAuthoringSubmissionResponse = delegate.submission(caller, key, window)
+
+    override suspend fun history(
+        before: Long?,
+        limit: Int,
+    ): List<AuthoringCommit> = delegate.history(before, limit)
 }
 
 private class RealmRuntimeScope(

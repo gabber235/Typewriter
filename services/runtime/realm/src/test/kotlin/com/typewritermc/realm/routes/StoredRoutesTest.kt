@@ -82,7 +82,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                             protagonist =
                                 skirout.service.v1.session.Protagonist(
                                     principal =
-                                        skirout.service.v1.session
+                                        skirout.kernel.v1.principal_id
                                             .PrincipalId(kind = "minecraft", id = "player"),
                                 ),
                             since = connection,

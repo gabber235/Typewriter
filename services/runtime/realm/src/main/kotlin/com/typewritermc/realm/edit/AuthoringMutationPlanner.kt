@@ -100,20 +100,44 @@ internal class AuthoringMutationPlanner(
         edit: PreparedEdit,
         repairs: List<EditIntent> = emptyList(),
     ): Replay {
-        val latestResources = saved.resources
         val staged = StagedRecords(saved)
-        val resources = staged.records
         val removed = linkedSetOf<ResourceId>()
         val problems = replayStaged(staged, removed, edit).toMutableList()
         if (problems.isNotEmpty()) return Replay.Refused(problems)
-        val emptied = emptiedManagedSets(edit.intents, resources)
+        val emptied = emptiedManagedSets(edit.intents, staged.records)
         if (emptied.isNotEmpty()) {
             delete(staged, removed, emptied, RelationValueSynchronizer(staged.view.catalog.checked, contracts), problems)
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
+        return settle(staged, removed, repairs)
+    }
+
+    /**
+     * Puts the records of [reversed] back as they are, then replays [repairs] on them. Relation counterparts are not
+     * synchronized: the commit that is taken back wrote both sides, so both sides go back.
+     */
+    fun replay(
+        reversed: Reversal.Reversed,
+        repairs: List<EditIntent> = emptyList(),
+    ): Replay {
+        val staged = StagedRecords(saved)
+        staged.records.putAll(reversed.resources)
+        reversed.removed.forEach(staged.records::remove)
+        return settle(staged, reversed.removed.toMutableSet(), repairs)
+    }
+
+    /** Finishes what is [staged] with what the realm owns in it. */
+    private fun settle(
+        staged: StagedRecords,
+        removed: MutableSet<ResourceId>,
+        repairs: List<EditIntent>,
+    ): Replay {
+        val latestResources = saved.resources
+        val resources = staged.records
         normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
-            problems += replayStaged(staged, removed, edit.copy(expectations = emptyList(), intents = repairs))
+            val edit = PreparedEdit(catalog = saved.catalog.generation, expectations = emptyList(), intents = repairs)
+            val problems = replayStaged(staged, removed, edit)
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
         dropUnreachableTypes(resources, latestResources)

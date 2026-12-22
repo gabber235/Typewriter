@@ -52,7 +52,7 @@
     <ID>TooGenericExceptionCaught:RealmPublicationCoordinator.kt:RealmPublicationCoordinator$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:ResourceOperationRuntime.kt:ResourceOperationRuntime$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:ResourceOperationRuntime.kt:failure: Exception</ID>
-    <ID>TooGenericExceptionCaught:SurrealAuthoringRepository.kt:RealmAuthoringOwner$failure: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RealmAuthoringOwner.kt:RealmAuthoringOwner$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:Transactions.kt:StorageRetryPolicy$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:Transactions.kt:failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:WorkingViewEditContext.kt:WorkingViewEditContext$failure: Exception</ID>

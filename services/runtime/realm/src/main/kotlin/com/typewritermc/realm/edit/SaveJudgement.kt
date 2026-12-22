@@ -35,6 +35,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 internal sealed interface Proposal {
     class Refused(
         val problems: List<ValueProblem>,
+        /** The links elsewhere a reversal would break; an edit is never refused for one. */
+        val reliedOn: List<ValueLocation> = emptyList(),
     ) : Proposal
 
     /** The plan and the proposed view, whose catalog lease the caller owns and closes when it does not install it. */
@@ -52,24 +54,38 @@ internal fun AuthoringView.propose(
     edit: PreparedEdit,
     operation: GraphOperation,
     repairs: List<EditIntent> = emptyList(),
-): Proposal = answers.counting(operation) { work -> propose(edit, repairs, work) }
+): Proposal = answers.counting(operation) { work -> judged(AuthoringMutationPlanner(this, work).replay(edit, repairs), work) }
 
-private fun AuthoringView.propose(
-    edit: PreparedEdit,
-    repairs: List<EditIntent>,
+/**
+ * Judges the saved state with [reversed] put back and [repairs] replayed on it, as [propose] judges an edit. A reversal is
+ * also refused when a link elsewhere breaks: what it takes away is relied on since.
+ */
+internal fun AuthoringView.propose(
+    reversed: Reversal.Reversed,
+    operation: GraphOperation,
+    repairs: List<EditIntent> = emptyList(),
+): Proposal =
+    answers.counting(operation) { work ->
+        judged(AuthoringMutationPlanner(this, work).replay(reversed, repairs), work, refusesBreaks = true)
+    }
+
+private fun AuthoringView.judged(
+    replay: Replay,
     work: GraphWork,
+    refusesBreaks: Boolean = false,
 ): Proposal {
     val replayed =
-        when (val replay = AuthoringMutationPlanner(this, work).replay(edit, repairs)) {
+        when (replay) {
             is Replay.Refused -> return Proposal.Refused(replay.problems)
             is Replay.Replayed -> replay
         }
     val proposed = derived(replayed.resources, replayed.removed, catalog.retain())
     try {
         val judgement = judgeSave(this, proposed, replayed.resources, work)
-        if (judgement.problems.isNotEmpty()) {
+        val reliedOn = if (refusesBreaks) judgement.broken else emptyList()
+        if (judgement.problems.isNotEmpty() || reliedOn.isNotEmpty()) {
             proposed.catalog.close()
-            return Proposal.Refused(judgement.problems)
+            return Proposal.Refused(judgement.problems, reliedOn)
         }
         return Proposal.Accepted(
             AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads),
@@ -106,6 +122,8 @@ internal class WrittenRows private constructor(
 /** What a save changed in the realm's judgement: the new problems that refuse it, and how its relations changed. */
 internal data class SaveJudgement(
     val problems: List<ValueProblem>,
+    /** Where a link the save did not write broke with it. */
+    val broken: List<ValueLocation>,
     val relations: RelationProjectionDelta,
 )
 
@@ -150,10 +168,11 @@ private class SaveJudge(
         val earlier = keys.associateWith(::beforeRow)
         val later = keys.associateWith { afterReads.read(LinkJudgements.row(it)) }
         val known = earlier.values.mapNotNullTo(hashSetOf()) { it?.problem?.let { problem -> problem.code to problem.location } }
-        val linkProblems =
+        val (linkProblems, elsewhere) =
             later.values
                 .mapNotNull { it?.problem }
-                .filter { isWritten(it.location) && (it.code to it.location) !in known }
+                .filter { (it.code to it.location) !in known }
+                .partition { isWritten(it.location) }
         val valueProblems =
             changed.keys.flatMap { id ->
                 val baseline = if (before.resources[id] == null) emptySet() else beforeReads.read(MisfitsOf(id)).toSet()
@@ -165,7 +184,11 @@ private class SaveJudge(
             }
         val misfiled = changed.flatMap { (id, record) -> record.misfiledDeclarations(id) }
         val managed = with(afterReads) { after.facts.managedProblems(changed) }
-        return SaveJudgement((misfiled + linkProblems + valueProblems + managed).distinct(), relations(keys, earlier, later))
+        return SaveJudgement(
+            problems = (misfiled + linkProblems + valueProblems + managed).distinct(),
+            broken = elsewhere.map { it.location }.distinct(),
+            relations = relations(keys, earlier, later),
+        )
     }
 
     /**

@@ -22,7 +22,7 @@ roles:
   organization_member: { side: panel, tenant: [organization], personal: user }
   registered_service: { side: service, personal: service }
   realm_coordinator: { side: service, tenant: [organization, realm] }
-  realm_participant: { side: service, tenant: [organization, realm] }
+  realm_participant: { side: service, tenant: [organization, realm], personal: service }
 
 # Backend components by deploy/base directory. For every component that serves or subscribes to
 # routes, the generator emits a typed dispatcher (transport_routes::<component>) and writes its
@@ -526,7 +526,7 @@ routes:
 
   - name: authoring_state_query
     scope: realm
-    callers: [{ role: organization_member }]
+    callers: [{ role: organization_member }, { role: realm_participant }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
@@ -534,15 +534,75 @@ routes:
       operation: editor.authoring.state.query
       request: editor.authoring.state.query
 
-  - name: authoring_edit_commit
+  - name: authoring_history_query
     scope: realm
+    callers: [{ role: organization_member }, { role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:QueryAuthoringHistory"
+      operation: editor.authoring.history.query
+      request: editor.authoring.history.query
+
+  - name: authoring_edit_commit
+    scope: realm_actor
     callers: [{ role: organization_member }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
       method: "editor/v1/authoring.skir:CommitPreparedEdit"
       operation: editor.authoring.edit.commit
-      request: editor.authoring.edit.commit
+      request: editor.authoring.edit.commit.user.{user}
+
+  - name: authoring_service_edit_commit
+    scope: realm_service
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:CommitPreparedEdit"
+      operation: editor.authoring.edit.commit
+      request: editor.authoring.edit.commit.service.{service}
+
+  - name: authoring_edit_undo
+    scope: realm_actor
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:UndoAuthoringCommit"
+      operation: editor.authoring.edit.undo
+      request: editor.authoring.edit.undo.user.{user}
+
+  - name: authoring_service_edit_undo
+    scope: realm_service
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:UndoAuthoringCommit"
+      operation: editor.authoring.edit.undo
+      request: editor.authoring.edit.undo.service.{service}
+
+  - name: authoring_submission_query
+    scope: realm_actor
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:QueryAuthoringSubmission"
+      operation: editor.authoring.submission.query
+      request: editor.authoring.submission.query.user.{user}
+
+  - name: authoring_service_submission_query
+    scope: realm_service
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:QueryAuthoringSubmission"
+      operation: editor.authoring.submission.query
+      request: editor.authoring.submission.query.service.{service}
 
   - name: authoring_type_preview
     scope: realm
@@ -577,7 +637,7 @@ routes:
   - name: authoring_changed
     scope: realm
     publishers: [{ role: realm_coordinator }]
-    subscribers: [{ role: organization_member }]
+    subscribers: [{ role: organization_member }, { role: realm_participant }]
     flow:
       kind: event
       payload: "editor/v1/authoring.skir:AuthoringChanged"

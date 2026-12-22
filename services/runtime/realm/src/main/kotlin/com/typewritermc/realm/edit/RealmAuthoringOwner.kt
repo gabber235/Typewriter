@@ -1,0 +1,479 @@
+package com.typewritermc.realm.edit
+
+import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.text
+import com.typewritermc.failures.findExceptional
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.loader.api.EngineCoverage
+import com.typewritermc.realm.authoring.AuthoringLease
+import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.AuthoringViewDelta
+import com.typewritermc.realm.authoring.AuthoringViewStore
+import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.authoring.conflicts
+import com.typewritermc.realm.authoring.counting
+import com.typewritermc.realm.authoring.savedState
+import com.typewritermc.realm.catalog.AuthoringCatalogLease
+import com.typewritermc.realm.formula.CommitRepairs
+import com.typewritermc.realm.formula.commitRepairs
+import com.typewritermc.services.libs.telemetry.ErrorSlug
+import com.typewritermc.services.libs.telemetry.EventProjection
+import com.typewritermc.services.libs.telemetry.LogSeverity
+import com.typewritermc.services.libs.telemetry.MainSpanScope
+import com.typewritermc.services.libs.telemetry.ServiceTelemetry
+import com.typewritermc.services.libs.telemetry.mainSpan
+import com.typewritermc.types.unknownVariant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringActor
+import skirout.editor.v1.authoring.AuthoringCommit
+import skirout.editor.v1.authoring.AuthoringCommitId
+import skirout.editor.v1.authoring.AuthoringInvalid
+import skirout.editor.v1.authoring.AuthoringReceipt
+import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitPreparedEditResponse
+import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
+import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
+import skirout.editor.v1.authoring.UndoConflict
+import skirout.editor.v1.authoring.UndoObstacle
+import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.checking.FindingSet
+import skirout.editor.v1.diagnostic.ValueProblem
+import skirout.editor.v1.type_catalog.ValueLocation
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
+
+/**
+ * Owns admission of prepared edits into the saved authoring state for one Realm.
+ *
+ * Admission serializes catalog checks, expected fact comparison, intent replay, mandatory guard validation,
+ * storage persistence, and replacement view installation. Missing guards are rejected even when the supplied
+ * expectations match. Storage failure invalidates the view for a coherent reload before further reads.
+ * A committed edit updates saved authoring only; checking and publication have separate owners.
+ *
+ * Every commit is remembered with what it changed, for [COMMITS_KEPT] commits. An undo is a commit that takes those
+ * changes back, admitted under the same lock.
+ */
+internal class RealmAuthoringOwner(
+    private val storage: AuthoringStorage,
+    private val views: AuthoringViewStore,
+    private val findings: () -> List<FindingSet>,
+    private val telemetry: ServiceTelemetry,
+    private val repairs: CommitRepairs = views.commitRepairs(),
+) : AuthoringRepository {
+    private val admission = Mutex()
+
+    /** The log as storage has it, or null when a failed write left that unknown. */
+    @Volatile
+    private var known: AuthoringLog? = storage.log()
+
+    /** The log for a writer, which holds admission. Only a writer keeps what it read, so a reader cannot put an older one back. */
+    private fun log(): AuthoringLog = known ?: storage.log().also { known = it }
+
+    override val window: AdmissionWindow get() = (known ?: storage.log()).window
+
+    suspend fun activateCatalog(
+        next: AuthoringCatalogLease,
+        install: () -> Unit,
+        publish: () -> Unit,
+    ) = admission.withLock {
+        views.read { current ->
+            if (current.catalog.generation != next.generation) {
+                val replacement = views.prepare(AuthoringViewDelta(catalog = next))
+                try {
+                    install()
+                } catch (failure: Throwable) {
+                    replacement.catalog.close()
+                    throw failure
+                }
+                views.install(replacement)
+                publish()
+            }
+        }
+    }
+
+    /**
+     * Installs a view that holds [coverage] when the current view holds another, under admission like [activateCatalog],
+     * so a commit sees one coverage from its checks to its reply. It refuses no save: edits read no coverage.
+     */
+    suspend fun cover(coverage: EngineCoverage) =
+        admission.withLock {
+            if (views.read { it.coverage } != coverage) views.install(views.prepare(AuthoringViewDelta(coverage = coverage)))
+        }
+
+    override suspend fun commit(
+        edit: PreparedEdit,
+        attempt: EditAttempt,
+    ): CommitPreparedEditResponse =
+        when (val submitted = submit(attempt) { current -> admit(current, edit) }) {
+            is Submitted.Committed -> CommitPreparedEditResponse.CommittedWrapper(submitted.receipt)
+            is Submitted.Refused -> submitted.response
+            is Submitted.Reused -> CommitPreparedEditResponse.InvalidErrorWrapper(submitted.problem)
+            Submitted.Forbidden -> CommitPreparedEditResponse.FORBIDDEN_ERROR
+            Submitted.Unknown -> CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
+        }
+
+    override suspend fun undo(
+        commit: AuthoringCommitId,
+        attempt: EditAttempt,
+    ): UndoAuthoringCommitResponse =
+        when (val submitted = submit(attempt) { current -> admitUndo(current, commit, attempt.actor) }) {
+            is Submitted.Committed -> UndoAuthoringCommitResponse.CommittedWrapper(submitted.receipt)
+            is Submitted.Refused -> submitted.response
+            is Submitted.Reused -> UndoAuthoringCommitResponse.InvalidErrorWrapper(submitted.problem)
+            Submitted.Forbidden -> UndoAuthoringCommitResponse.FORBIDDEN_ERROR
+            Submitted.Unknown -> UndoAuthoringCommitResponse.UNKNOWN_SUBMISSION_ERROR
+        }
+
+    override suspend fun submission(
+        caller: SkirPrincipalId,
+        key: SubmissionKey,
+        window: AdmissionWindow,
+    ): QueryAuthoringSubmissionResponse =
+        admission.withLock {
+            val receipt = storage.receipt(caller, key)
+            when {
+                receipt != null -> QueryAuthoringSubmissionResponse.CommittedWrapper(receipt.commit)
+                log().proves(window) -> QueryAuthoringSubmissionResponse.NOT_COMMITTED
+                else -> QueryAuthoringSubmissionResponse.UNKNOWN_SUBMISSION_ERROR
+            }
+        }
+
+    override suspend fun history(
+        before: Long?,
+        limit: Int,
+    ): List<AuthoringCommit> = storage.commits(after = 0, before = before, limit = limit)
+
+    /**
+     * Runs [admit] for an attempt that never committed, and saves what it accepts. Kept evidence comes first: an attempt
+     * that committed answers with its commit and applies nothing. The lookup runs under admission, so of concurrent
+     * resends one applies. Without a receipt, only an open window proves that the attempt never committed. Past that,
+     * the saved values cannot tell either, since they may have changed and changed back.
+     */
+    private suspend fun <Response : Any> submit(
+        attempt: EditAttempt,
+        admit: suspend (AuthoringView) -> Admission<Response>,
+    ): Submitted<Response> =
+        admission.withLock {
+            if (!attempt.actor.maySpeakForOthers && attempt.actor.namesOthers) return@withLock Submitted.Forbidden
+            val receipt = storage.receipt(attempt.actor.principal, attempt.key)
+            when {
+                receipt == null -> {
+                    if (!log().proves(attempt.window)) return@withLock Submitted.Unknown
+                }
+
+                receipt.request == attempt.request -> {
+                    return@withLock views.capture().use { Submitted.Committed(reply(receipt.commit.id, it.root, attempt.reply)) }
+                }
+
+                else -> {
+                    return@withLock Submitted.Reused(
+                        invalidRequest("submission_reused", "Submission ${attempt.key} was committed with a different request."),
+                    )
+                }
+            }
+            // Admission holds only the admission lock, which every writer takes, so the saved view cannot move while
+            // names are bound and readers are not blocked. Findings are read once the view lock is released, since the
+            // check runtime takes the view lock under its own.
+            views.capture().use { lease ->
+                when (val admitted = admit(lease.root)) {
+                    is Admission.Refused -> {
+                        Submitted.Refused(admitted.response)
+                    }
+
+                    is Admission.Accepted -> {
+                        val (commit, saved) = install(lease.root, admitted, attempt)
+                        saved.use { Submitted.Committed(reply(commit, it.root, attempt.reply)) }
+                    }
+                }
+            }
+        }
+
+    /** The receipt of [commit] with the part of [saved] the caller asked for, recording the graph work of judging it. */
+    private fun reply(
+        commit: AuthoringCommitId,
+        saved: AuthoringView,
+        scope: AuthoringScope,
+    ): AuthoringReceipt =
+        AuthoringReceipt(
+            commit = commit,
+            state = views.counting(GraphOperation.COMMIT_REPLY) { work -> saved.savedState(findings, scope, window, work) },
+        )
+
+    /** Checks [edit] on [current]. The first plan decides whether it is accepted, whatever binding names does later. */
+    private fun admit(
+        current: AuthoringView,
+        edit: PreparedEdit,
+    ): Admission<CommitPreparedEditResponse> {
+        if (edit.catalog != current.catalog.generation) {
+            return Admission.Refused(CommitPreparedEditResponse.CatalogChangedErrorWrapper(current.catalog.generation))
+        }
+        val values = current.facts
+        val conflicts = values.conflicts(edit.expectations)
+        if (conflicts.isNotEmpty()) return Admission.Refused(CommitPreparedEditResponse.ConflictErrorWrapper(conflicts))
+        val (plan, candidate) =
+            when (val proposed = current.propose(edit, GraphOperation.COMMIT_JUDGE)) {
+                is Proposal.Refused -> return Admission.Refused(CommitPreparedEditResponse.RejectedErrorWrapper(proposed.problems))
+                is Proposal.Accepted -> proposed.plan to proposed.view
+            }
+        val required =
+            values.requiredExpectations(
+                edit,
+                plan,
+            )
+        val given = edit.expectations.mapTo(hashSetOf()) { it.factKey() }
+        val missing = required.filter { it.factKey() !in given }
+        if (missing.isNotEmpty()) {
+            candidate.catalog.close()
+            return Admission.Refused(
+                CommitPreparedEditResponse.RejectedErrorWrapper(
+                    missing.map { ValueProblem(location = it.location(), code = "missing_expectation") },
+                ),
+            )
+        }
+        return Admission.Accepted(plan, candidate, undoes = null) { repairs ->
+            current.propose(edit, GraphOperation.COMMIT_JUDGE, repairs)
+        }
+    }
+
+    /**
+     * Checks that taking [commit] back leaves everything else as it is saved in [current]: nobody wrote what it wrote
+     * since, not even back to the same value, the saved values are the ones it left, and no link elsewhere would break.
+     */
+    private fun admitUndo(
+        current: AuthoringView,
+        commit: AuthoringCommitId,
+        actor: AuthoringActor,
+    ): Admission<UndoAuthoringCommitResponse> {
+        val remembered = storage.commits(after = 0, before = null, limit = COMMITS_KEPT)
+        val undone =
+            remembered.firstOrNull { it.id == commit }
+                ?: return Admission.Refused(UndoAuthoringCommitResponse.HISTORY_UNAVAILABLE_ERROR)
+        // The verified principal grants the undo. Who a service says it acts for is its own claim, so it only narrows
+        // what the service may undo: one player's commit is not undone in the name of another.
+        if (undone.actor.principal != actor.principal || undone.actor.initiatedBy != actor.initiatedBy) {
+            return Admission.Refused(UndoAuthoringCommitResponse.FORBIDDEN_ERROR)
+        }
+
+        fun refused(conflicts: List<UndoConflict>) = Admission.Refused(UndoAuthoringCommitResponse.UndoConflictErrorWrapper(conflicts))
+        val obstacles = undone.obstacles(remembered.takeWhile { it.position > undone.position })
+        if (obstacles.isNotEmpty()) return refused(obstacles)
+        val reversed =
+            when (val reversal = reverse(undone.changes, current.resources)) {
+                is Reversal.Differs -> return refused(reversal.at.map { UndoConflict(at = it, obstacle = UndoObstacle.DIFFERS) })
+                is Reversal.Reversed -> reversal
+            }
+        return when (val proposed = current.propose(reversed, GraphOperation.COMMIT_JUDGE)) {
+            is Proposal.Refused -> {
+                if (proposed.reliedOn.isEmpty()) {
+                    Admission.Refused(UndoAuthoringCommitResponse.RejectedErrorWrapper(proposed.problems))
+                } else {
+                    refused(proposed.reliedOn.map { UndoConflict(at = it, obstacle = UndoObstacle.RELIED_ON) })
+                }
+            }
+
+            is Proposal.Accepted -> {
+                Admission.Accepted(proposed.plan, proposed.view, undoes = commit) { repairs ->
+                    current.propose(reversed, GraphOperation.COMMIT_JUDGE, repairs)
+                }
+            }
+        }
+    }
+
+    /**
+     * Binds the names [accepted] makes resolve, then saves the result with its receipt and history and installs it under
+     * the view lock, retaining the installed view.
+     */
+    private suspend fun install(
+        current: AuthoringView,
+        accepted: Admission.Accepted,
+        attempt: EditAttempt,
+    ): Pair<AuthoringCommitId, AuthoringLease> {
+        val (final, next) = withRepairs(current, accepted, attempt.key)
+        val log = log().next(COMMITS_KEPT)
+        val commit =
+            AuthoringCommit(
+                id = AuthoringCommitId(value = UUID.randomUUID().toString()),
+                position = log.position,
+                actor = attempt.actor,
+                // Skir carries milliseconds, so a finer instant would read back differently than it was made.
+                committedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS),
+                changes =
+                    (final.resources.keys + final.removedResources).flatMap { id ->
+                        savedChanges(id, current.resources[id], final.resources[id])
+                    },
+                undoes = accepted.undoes,
+            )
+        try {
+            views.read { latest ->
+                check(latest === current) { "The view moved under the admission lock." }
+                storage.persistAtomic(final, commit, attempt, log)
+                known = log
+                views.install(next)
+            }
+        } catch (failure: Throwable) {
+            // The write may have landed before its result was lost, so the log is read again like the view.
+            known = null
+            views.invalidate(storage::readCoherent)
+            runCatching { next.catalog.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+        return commit.id to views.retain(next.readContext)
+    }
+
+    /**
+     * The plan and view the commit installs: the accepted plan with the realm owned writes that follow it, or that plan alone when
+     * there are none, they are rejected, or binding fails, so a broken extension never refuses a creator's edit. Hook
+     * failures are already values inside the graph. Only cancellation and fatal errors fail the commit, and every path
+     * closes the view it does not return.
+     */
+    private suspend fun withRepairs(
+        current: AuthoringView,
+        accepted: Admission.Accepted,
+        submission: SubmissionKey,
+    ): Pair<AuthoringMutationPlan, AuthoringView> =
+        telemetry.mainSpan("realm.commit.bind", BINDING_FAILED) { scope ->
+            val plan = accepted.plan
+            val candidate = accepted.view
+            val changed = plan.resources.keys + plan.removedResources
+            try {
+                val intents =
+                    views.counting(GraphOperation.COMMIT_BIND) { work ->
+                        logWhenSlow(
+                            scope,
+                            1.seconds,
+                            { "Binding names for commit ${submission.value}, editing ${changed.joinToString { it.value }}" },
+                        ) {
+                            repairs.intents(current, candidate, plan.resources.keys, work)
+                        }
+                    }
+                when (val repaired = if (intents.isEmpty()) null else accepted.with(intents)) {
+                    null -> {
+                        plan to candidate
+                    }
+
+                    is Proposal.Accepted -> {
+                        candidate.catalog.close()
+                        repaired.plan to repaired.view
+                    }
+
+                    is Proposal.Refused -> {
+                        val problems =
+                            repaired.problems.joinToString {
+                                "${it.location.resource.value} ${it.location.path.text}: ${it.code}"
+                            }
+                        scope.event(
+                            "realm.commit.bind.rejected",
+                            EventProjection.log(LogSeverity.WARN, "Repairs rejected for commit ${submission.value}: $problems"),
+                        )
+                        plan to candidate
+                    }
+                }
+            } catch (failure: Throwable) {
+                if (failure.findExceptional() != null) {
+                    candidate.catalog.close()
+                    throw failure
+                }
+                scope.event(
+                    "realm.commit.bind.skipped",
+                    EventProjection.log(LogSeverity.WARN, "Repairs skipped for commit ${submission.value}."),
+                ) {
+                    exception(failure)
+                }
+                plan to candidate
+            }
+        }
+
+    /** What admission decided about an attempt that never committed. */
+    private sealed interface Admission<out Response : Any> {
+        class Refused<Response : Any>(
+            val response: Response,
+        ) : Admission<Response>
+
+        /** The accepted [plan] and the [view] it makes, whose catalog the owner closes; [with] plans it with repairs. */
+        class Accepted(
+            val plan: AuthoringMutationPlan,
+            val view: AuthoringView,
+            val undoes: AuthoringCommitId?,
+            val with: (List<EditIntent>) -> Proposal,
+        ) : Admission<Nothing>
+    }
+
+    /** What became of one attempt. */
+    private sealed interface Submitted<out Response : Any> {
+        class Committed(
+            val receipt: AuthoringReceipt,
+        ) : Submitted<Nothing>
+
+        class Refused<Response : Any>(
+            val response: Response,
+        ) : Submitted<Response>
+
+        class Reused(
+            val problem: AuthoringInvalid,
+        ) : Submitted<Nothing>
+
+        data object Forbidden : Submitted<Nothing>
+
+        data object Unknown : Submitted<Nothing>
+    }
+}
+
+/** The transport proves who a user is, so only a service, which acts for people, may name others in an edit. */
+private val AuthoringActor.maySpeakForOthers: Boolean get() = principal.kind == PrincipalId.SERVICE
+
+private val AuthoringActor.namesOthers: Boolean get() = initiatedBy != null || participants.isNotEmpty()
+
+private val BINDING_FAILED = ErrorSlug.of("realm-commit-binding-failed")
+
+/**
+ * Logs [message] on [scope] once [after] has passed while [block] still runs. The warning is a child of the caller's
+ * scope, so the commit owns it and it ends with [block]; it runs on [Dispatchers.Default], so a [block] that blocks a
+ * single threaded dispatcher still gets its line. The one helper for a call that may hang under a lock.
+ */
+internal suspend fun <T> logWhenSlow(
+    scope: MainSpanScope,
+    after: Duration,
+    message: () -> String,
+    block: () -> T,
+): T =
+    coroutineScope {
+        val warning =
+            launch(Dispatchers.Default) {
+                delay(after)
+                scope.event("realm.slow", EventProjection.log(LogSeverity.WARN, "Still running after $after: ${message()}"))
+            }
+        try {
+            block()
+        } finally {
+            warning.cancel()
+        }
+    }
+
+/**
+ * Locates a required expectation for a missing-guard problem. Required expectations are always
+ * resource scoped; the realm-wide resource id set is only observed by reads and never required.
+ */
+internal fun EditExpectation.location(): ValueLocation =
+    when (this) {
+        is EditExpectation.ValueWrapper -> value.at
+        is EditExpectation.ConfigurationWrapper -> value.at
+        is EditExpectation.ResourceWrapper -> ValueLocation.of(value.id)
+        is EditExpectation.ExistsWrapper -> value.at
+        is EditExpectation.LinksWrapper -> ValueLocation.of(value.resource)
+        is EditExpectation.TypesWrapper -> ValueLocation.of(value.resource)
+        is EditExpectation.ResourceIdsWrapper -> error("Resource id set expectations are never required for commit admission.")
+        else -> unknownVariant(this)
+    }

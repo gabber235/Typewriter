@@ -9,8 +9,10 @@ import com.typewritermc.realm.publication.compilationDiagnostic
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.types.qualified
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring.EditSubmission
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.CheckEvidence
@@ -48,8 +50,19 @@ internal fun RealmFixture.edit(intent: EditIntent) =
     PreparedEdit(catalog = generation, expectations = emptyList(), intents = listOf(intent))
 
 /** [this] edit as one save attempt, as a client sends it. */
+context(realm: RealmFixture)
 internal fun PreparedEdit.submitted(submission: String = UUID.randomUUID().toString()) =
-    CommitPreparedEditRequest(edit = this, submission = submission)
+    CommitPreparedEditRequest(
+        edit = this,
+        submission =
+            EditSubmission(
+                key = submission,
+                window = realm.owner.window,
+                initiatedBy = null,
+                participants = emptyList(),
+                reply = AuthoringScope.WHOLE,
+            ),
+    )
 
 /** The wire bytes of [request], as a client sends a commit. */
 internal fun encode(request: CommitPreparedEditRequest): ByteArray = CommitPreparedEditRequest.serializer.toBytes(request).toByteArray()

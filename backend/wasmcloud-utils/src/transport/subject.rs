@@ -60,6 +60,25 @@ impl RealmScope {
     }
 }
 
+/// The service calling a realm route, within the realm it takes part in.
+#[derive(Clone, Debug)]
+pub struct RealmServiceScope {
+    pub organization: SubjectToken,
+    pub realm: SubjectToken,
+    pub service: SubjectToken,
+}
+
+impl RealmServiceScope {
+    /// Rebuilds the scope from the captured subject tokens.
+    pub fn from_tokens(organization: &str, realm: &str, service: &str) -> Result<Self, Error> {
+        Ok(Self {
+            organization: SubjectToken::try_from(organization)?,
+            realm: SubjectToken::try_from(realm)?,
+            service: SubjectToken::try_from(service)?,
+        })
+    }
+}
+
 /// The registered service of a service route.
 #[derive(Clone, Debug)]
 pub struct ServiceScope {

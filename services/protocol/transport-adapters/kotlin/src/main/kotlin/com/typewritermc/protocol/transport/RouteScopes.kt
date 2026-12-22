@@ -43,6 +43,25 @@ fun String.realmActorTemplate(): AddressTemplate<RealmActorRouteScope> =
     )
 
 /**
+ * The identities of a realm service route subject: the realm's organization, the realm, and the service that calls it.
+ *
+ * The broker binds the service to the caller's own id, as it binds the member of a [RealmActorRouteScope]. A server
+ * registers the contract of the same name on [RealmRouteScope], which hears every service of its realm.
+ */
+data class RealmServiceRouteScope(
+    val organizationId: String,
+    val realmId: String,
+    val serviceId: String,
+)
+
+/** Reads this subject as a typed address whose `{organization}`, `{realm}` and `{service}` tokens render a [RealmServiceRouteScope]. */
+fun String.realmServiceTemplate(): AddressTemplate<RealmServiceRouteScope> =
+    addressTemplate(
+        render = { addressValuesOf("organization" to it.organizationId, "realm" to it.realmId, "service" to it.serviceId) },
+        parse = { RealmServiceRouteScope(it.require("organization"), it.require("realm"), it.require("service")) },
+    )
+
+/**
  * The identity of a service route subject: the registered service the route belongs to.
  *
  * Every generated service registration contract is an extension on this scope.

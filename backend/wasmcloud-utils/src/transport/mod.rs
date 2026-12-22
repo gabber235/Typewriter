@@ -37,8 +37,8 @@ pub use route::{
 };
 pub use serve::{serve_event, serve_request, unmatched};
 pub use subject::{
-    InternalComponentScope, OrganizationActorScope, OrganizationScope, RealmScope, ServiceScope,
-    SubjectToken, UserScope,
+    InternalComponentScope, OrganizationActorScope, OrganizationScope, RealmScope,
+    RealmServiceScope, ServiceScope, SubjectToken, UserScope,
 };
 
 /// Validated connection discriminator shared by inbox names and persistent consumer identities.

@@ -33,17 +33,27 @@ final class RealmEditPersistence
   ) {
     final compiled = const RealmEditModel().compose(capture);
     final catalog = capture.baseline.catalog;
+    final window = capture.baseline.window;
+    if (window == null) {
+      throw StateError("The saved authoring window is unavailable");
+    }
     return request(
       skir.CommitPreparedEditRequest(
         edit: compiled.request,
-        submission: uuid.v4(),
+        submission: skir.EditSubmission(
+          key: uuid.v4(),
+          window: window,
+          initiatedBy: null,
+          participants: const [],
+          reply: skir.AuthoringScope.whole,
+        ),
       ),
     ).mapResponse(
       (response) => switch (response) {
         skir.CommitPreparedEditResponse_committedWrapper(:final value)
-            when value.generation == catalog.snapshot.generation =>
+            when value.state.generation == catalog.snapshot.generation =>
           EditSettlement.confirmed(
-            AuthoringDocument.fromState(value, catalog: catalog),
+            AuthoringDocument.fromState(value.state, catalog: catalog),
           ),
         // A resend after a catalog change answers with the saved state under
         // the new catalog, which this request's catalog cannot read. The save

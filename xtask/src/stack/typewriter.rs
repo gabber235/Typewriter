@@ -612,6 +612,7 @@ impl Service for Author {
         out.values.extend([
             ("STACK_AUTHOR_CREDS".into(), field(&author, "creds")?),
             ("STACK_AUTHOR_INBOX".into(), field(&author, "inbox")?),
+            ("STACK_AUTHOR_USER".into(), field(&author, "user")?),
             (
                 "STACK_AUTHOR_STORED_INBOX".into(),
                 field(&author, "stored_inbox")?,

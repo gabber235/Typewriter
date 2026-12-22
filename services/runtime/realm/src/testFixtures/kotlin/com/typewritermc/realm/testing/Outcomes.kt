@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringDiagnostic
+import skirout.editor.v1.authoring.AuthoringReceipt
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
@@ -81,7 +82,10 @@ private suspend fun RealmFixture.expectUnchanged(commit: suspend () -> CommitPre
 }
 
 /** Asserts the commit was admitted and returns the saved state its reply carried. */
-fun CommitPreparedEditResponse.shouldBeCommitted(): AuthoringState = shouldBeInstanceOf<CommitPreparedEditResponse.CommittedWrapper>().value
+fun CommitPreparedEditResponse.shouldBeCommitted(): AuthoringState = receipt().state
+
+/** Asserts the commit was admitted and returns its receipt. */
+fun CommitPreparedEditResponse.receipt(): AuthoringReceipt = shouldBeInstanceOf<CommitPreparedEditResponse.CommittedWrapper>().value
 
 /** Asserts the commit was refused as a request no editor may send, for at least [codes], and returns its diagnostics. */
 fun CommitPreparedEditResponse.shouldBeInvalid(vararg codes: String): List<AuthoringDiagnostic> {

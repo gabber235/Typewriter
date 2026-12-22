@@ -13,6 +13,7 @@ export const SCOPE_FIELDS: Record<ScopeKind, readonly Parameter[]> = {
   realm: ["organization", "realm"],
   // Realm actor routes connect roles only, so no component serves one and no runtime type exists.
   realm_actor: ["organization", "realm", "user"],
+  realm_service: ["organization", "realm", "service"],
   service: ["service"],
   organization_actor: ["user", "organization"],
   organization: ["organization"],
