@@ -28,8 +28,10 @@ pub(super) struct Turn {
     pub waited_for: Option<String>,
     /// Whether the work passed, where the holder says so.
     pub passed: Option<bool>,
-    /// The named parts of the time held, in milliseconds, such as a suite's build and scenarios.
+    /// The named parts of the time held, in milliseconds: a game suite's `build` and `suite`, each a
+    /// whole Gradle run, or the time the `scenarios` of a panel suite themselves took.
     pub parts: BTreeMap<String, u64>,
+    /// For a step of the check graph that ran Gradle.
     pub gradle: Option<GradleTasks>,
     #[serde(flatten)]
     pub memory: Memory,
@@ -201,24 +203,22 @@ mod tests {
         assert_eq!(GradleTasks::of("Compiling xtask\n"), None);
     }
 
+    /// Measures only a tree of its own, since every other test shares this process.
     #[test]
     #[cfg(target_os = "linux")]
-    fn a_child_s_memory_counts() {
-        let before = resident_mb(std::process::id()).unwrap();
-        let mut child = std::process::Command::new("sh")
-            .args([
-                "-c",
-                "x=$(head -c 60000000 /dev/zero | tr '\\0' a); echo; read _",
-            ])
+    fn the_memory_of_every_process_below_the_root_counts() {
+        let holds_60_mb = "x=$(head -c 60000000 /dev/zero | tr '\\0' a); echo; read _";
+        let mut root = std::process::Command::new("sh")
+            .args(["-c", "sh -c \"$1\"; exit", "sh", holds_60_mb])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
-        // The shell prints once it holds the text.
-        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut [0]).unwrap();
-        let during = resident_mb(std::process::id()).unwrap();
-        drop(child.stdin.take());
-        child.wait().unwrap();
-        assert!(during >= before + 50, "{before} MB, then {during} MB");
+        // The inner shell prints once it holds the text.
+        std::io::Read::read_exact(root.stdout.as_mut().unwrap(), &mut [0]).unwrap();
+        let below = resident_mb(root.id()).unwrap();
+        drop(root.stdin.take());
+        root.wait().unwrap();
+        assert!((57..200).contains(&below), "{below} MB");
     }
 }

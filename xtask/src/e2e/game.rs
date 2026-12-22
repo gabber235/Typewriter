@@ -160,7 +160,7 @@ fn in_turn(
         logs: &turn.logs,
     };
     // `build_then_run` starts the build's Gradle first and the suite's after it.
-    let mut parts = ["build", "scenarios"].into_iter();
+    let mut parts = ["build", "suite"].into_iter();
     Ok(Ran {
         file: turn.file.clone(),
         run_id: run_id.clone(),

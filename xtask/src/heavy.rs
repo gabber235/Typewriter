@@ -20,7 +20,7 @@ pub fn run(command: &[String]) -> Result<u8> {
     process::install_interrupt_handler();
     let mut shown = Command::new(&command[0]);
     shown.args(&command[1..]);
-    // The name goes into the lock's file and its history, so secrets are redacted.
+    // Named as errors and logs show a command, since the name stays in the lock's history.
     let mut lock = HeavyLock::acquire(&display(&shown))?;
     let code = run_holding(command)?;
     lock.record_outcome(code == 0);

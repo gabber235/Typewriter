@@ -2,8 +2,8 @@
 //! so `--print` can show the plain command and anyone can run it by hand.
 //!
 //! A `generate` step runs first whenever a selected step reads generated sources and one of the
-//! generators they need is stale; the other steps then run in parallel and heavy steps queue on
-//! the machine wide [`HeavyLock`]. Every step runs as a
+//! generators they need is stale; the light steps then run in parallel, and beside them the heavy
+//! steps one after another, each under the machine wide [`HeavyLock`]. Every step runs as a
 //! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
 //! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
 //! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
@@ -823,18 +823,32 @@ pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
         bail!("generate failed, so no step ran");
     }
     let failed = thread::scope(|scope| {
-        let running = steps
-            .iter()
-            .map(|step| (step, scope.spawn(|| run(step))))
+        let (heavy, light): (Vec<&Step>, Vec<&Step>) = steps.iter().partition(|step| step.heavy);
+        // The heavy steps never run together, so one thread runs them all and the run stands in
+        // the machine's line once.
+        let running = light
+            .into_iter()
+            .map(|step| vec![step])
+            .chain([heavy])
+            .map(|steps| {
+                let names: Vec<_> = steps.iter().map(|step| step.name).collect();
+                let failed = scope.spawn(|| {
+                    steps
+                        .into_iter()
+                        .filter(|step| !run(step))
+                        .map(|step| step.name)
+                        .collect::<Vec<_>>()
+                });
+                (names, failed)
+            })
             .collect::<Vec<_>>();
         running
             .into_iter()
-            .filter_map(|(step, handle)| {
-                let passed = handle.join().unwrap_or_else(|_| {
-                    eprintln!("{:<26} FAILED: the harness panicked", step.name);
-                    false
-                });
-                (!passed).then_some(step.name)
+            .flat_map(|(names, failed)| {
+                failed.join().unwrap_or_else(|_| {
+                    eprintln!("{}: FAILED: the harness panicked", names.join(", "));
+                    names
+                })
             })
             .collect::<Vec<_>>()
     });

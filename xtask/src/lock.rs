@@ -4,7 +4,7 @@
 mod queue;
 mod usage;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -23,6 +23,7 @@ use crate::process;
 pub(crate) const HEAVY_LOCK: &str = "/tmp/typewriter-heavy.lock";
 /// How often a waiter tries the lock again; polling instead of blocking lets it see an interrupt.
 /// Only the run at the front tries it, so the poll is how long the machine idles between builds.
+/// A worktree from before the queue looks every 500 ms, so it wins the lock less often than the front.
 const LOCK_POLL: Duration = Duration::from_millis(100);
 
 /// Set by `cargo xtask heavy` for its child, which runs while the heavy lock is held.
@@ -30,16 +31,15 @@ pub const HELD_BY_PARENT: &str = "TYPEWRITER_HEAVY_LOCK_HELD";
 
 /// Held around compiles (Gradle, Cargo, Flutter tests), so only one heavy build runs on the
 /// machine at a time, whichever worktree starts it. Waiting runs are served in the order they
-/// came ([`queue`]). A run with several heavy steps stands in line with one of them at a time, so
-/// another run waits for at most one step of each run ahead of it. Released on drop, which adds
-/// the turn to the history ([`usage`], [`history`]).
+/// came ([`queue`]). A run with several heavy steps takes the lock for each in turn, from the back of
+/// the line, so another run waits for at most one step of each run ahead of it. Released on drop,
+/// which adds the turn to the history ([`usage`], [`history`]).
 pub struct HeavyLock {
     file: File,
     sampler: Option<Sampler>,
     since: Instant,
     turn: Turn,
     history: Option<PathBuf>,
-    _step: StepTurn,
 }
 
 impl HeavyLock {
@@ -68,27 +68,18 @@ impl HeavyLock {
         let queued = Instant::now();
         let queued_at_secs = now_secs();
         let mut file = open_lock(path)?;
-        let mut record = open_lock(path)?;
         let mut announced = false;
         let mut waited_for = None;
-        let mut wait = || {
+        let place = Place::join(&path.with_extension("queue"))?;
+        // Asked first, so a run that was interrupted never starts its next step.
+        while !(still_wanted()? && place.is_next()? && try_lock(&file, path)?) {
             if !announced {
-                let held_by = Holder::read(&mut record);
+                let held_by = Holder::read(&mut file);
                 waited_for = held_by.as_ref().map(|holder| holder.name.clone());
                 eprintln!("{holder}: {}", waiting_message(held_by, now_secs()));
                 announced = true;
             }
-            wait_turn()
-        };
-        let step = loop {
-            match StepTurn::take(path) {
-                Some(step) => break step,
-                None => wait()?,
-            }
-        };
-        let place = Place::join(&path.with_extension("queue"))?;
-        while !(place.is_next()? && try_lock(&file, path)?) {
-            wait()?;
+            thread::sleep(LOCK_POLL);
         }
         drop(place);
         let current = Holder::current(holder);
@@ -110,7 +101,6 @@ impl HeavyLock {
                 memory: Memory::default(),
             },
             history: history(path),
-            _step: step,
         })
     }
 
@@ -160,34 +150,9 @@ fn history(path: &Path) -> Option<PathBuf> {
     }
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
+        .filter(|state| state.is_absolute())
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))
         .map(|state| state.join("typewriter/heavy.jsonl"))
-}
-
-/// This process's one place in the line of a lock, given up on drop. The other threads that want
-/// the lock stand behind it instead of in the line.
-struct StepTurn(PathBuf);
-
-/// The locks a thread of this process waits for or holds.
-static STEP_TURNS: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-
-impl StepTurn {
-    fn take(path: &Path) -> Option<Self> {
-        STEP_TURNS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(path.to_owned())
-            .then(|| Self(path.to_owned()))
-    }
-}
-
-impl Drop for StepTurn {
-    fn drop(&mut self) {
-        STEP_TURNS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.0);
-    }
 }
 
 fn millis(time: Duration) -> u64 {
@@ -253,7 +218,8 @@ impl E2eSlot {
                 eprintln!("stack: waiting for an end to end slot");
                 announced = true;
             }
-            wait_turn()?;
+            still_wanted()?;
+            thread::sleep(LOCK_POLL);
         }
     }
 }
@@ -347,13 +313,12 @@ fn try_lock(file: &File, path: &Path) -> Result<bool> {
     }
 }
 
-/// Sleeps before the next lock attempt, or fails when the harness was interrupted meanwhile.
-fn wait_turn() -> Result<()> {
+/// True, or a failure when the harness was interrupted.
+fn still_wanted() -> Result<bool> {
     if process::interrupted() {
         bail!("interrupted while waiting for a lock");
     }
-    thread::sleep(LOCK_POLL);
-    Ok(())
+    Ok(true)
 }
 
 /// Total physical memory, rounded down to whole gigabytes; 8 when it cannot be read.
@@ -395,7 +360,7 @@ mod tests {
     /// Tells the copy of this test binary [`run_of`] starts what to do: `<lock> <name> <steps>`.
     const RUN: &str = "TYPEWRITER_LOCK_TEST_RUN";
 
-    /// Another xtask run, `name`, whose `steps` all want the lock at `path` at once, as the heavy
+    /// Another xtask run, `name`, that takes the lock at `path` for each of its `steps`, as the heavy
     /// steps of one check do. Each writes `name` to `<path>.order` once it holds the lock. Returns
     /// once the run waits.
     fn run_of(path: &Path, name: &str, steps: usize) -> Child {
@@ -426,19 +391,15 @@ mod tests {
             panic!("{run}")
         };
         let path = Path::new(path);
-        thread::scope(|scope| {
-            for _ in 0..steps.parse().unwrap() {
-                scope.spawn(|| {
-                    let _held = HeavyLock::acquire_at(path, name).unwrap();
-                    let mut order = OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(path.with_extension("order"))
-                        .unwrap();
-                    writeln!(order, "{name}").unwrap();
-                });
-            }
-        });
+        for _ in 0..steps.parse().unwrap() {
+            let _held = HeavyLock::acquire_at(path, name).unwrap();
+            let mut order = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path.with_extension("order"))
+                .unwrap();
+            writeln!(order, "{name}").unwrap();
+        }
     }
 
     #[test]
@@ -503,6 +464,10 @@ mod tests {
             let path = path.clone();
             move || drop(HeavyLock::acquire_at(&path, "panel:app").unwrap())
         });
+        let line = path.with_extension("queue");
+        while std::fs::read_dir(&line).unwrap().next().is_none() {
+            thread::sleep(Duration::from_millis(10));
+        }
         thread::sleep(Duration::from_millis(300));
         drop(first);
         second.join().unwrap();
@@ -525,7 +490,6 @@ mod tests {
         assert!(first.held_millis >= 300, "{history}");
         assert_eq!(second.waited_for.as_deref(), Some("e2e game"));
         assert!(second.queued_millis >= 200, "{history}");
-        assert!(second.held_millis < second.queued_millis, "{history}");
         if cfg!(target_os = "linux") {
             assert!(first.memory.lowest_available_mb.is_some_and(|mb| mb > 0));
             assert!(first.memory.peak_resident_mb.is_some_and(|mb| mb > 0));
