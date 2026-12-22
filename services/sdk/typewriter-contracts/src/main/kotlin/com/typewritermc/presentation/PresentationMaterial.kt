@@ -247,11 +247,12 @@ private fun PresentationNode.writesWithinOwner(
                     result: skirout.editor.v1.presentation.SearchResultMapping,
                     nested: Map<String, FieldWriteScope>,
                 ): Boolean {
-                    val scoped = nested +
-                        mapOf(
-                            result.rowBinding.id.value to FieldWriteScope.Foreign,
-                            result.keyBinding.id.value to FieldWriteScope.Foreign,
-                        )
+                    val scoped =
+                        nested +
+                            mapOf(
+                                result.rowBinding.id.value to FieldWriteScope.Foreign,
+                                result.keyBinding.id.value to FieldWriteScope.Foreign,
+                            )
                     return child(result.presentation, scoped)
                 }
 

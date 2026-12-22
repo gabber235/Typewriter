@@ -276,7 +276,9 @@ val PresentationBuilderRejectionTest by testSuite {
                 staticValues(values) { it.length } as SearchProviderSpec<String, String>,
             )
         }
-        put("an HTTP search without a URI" to "HTTP search must declare a URI.") { httpJson<String, String>({ it }) { result("items", ScalarKind.TEXT.template) } }
+        put("an HTTP search without a URI" to "HTTP search must declare a URI.") {
+            httpJson<String, String>({ it }) { result("items", ScalarKind.TEXT.template) }
+        }
         put("an HTTP search without a result" to "HTTP search must declare a result path.") {
             httpJson<String, String>({ it }) { uri(literal("https://example.com")) }
         }

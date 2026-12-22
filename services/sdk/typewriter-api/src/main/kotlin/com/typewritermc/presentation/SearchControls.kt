@@ -138,14 +138,16 @@ fun <Row, Key> SearchProviderSpec<Row, Key>.gate(
     guidance: Expr<String, Handled>? = null,
 ): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Gate(condition, guidance))
 
-fun <Row, Key> SearchProviderSpec<Row, Key>.debounce(duration: Duration): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Debounce(duration))
+fun <Row, Key> SearchProviderSpec<Row, Key>.debounce(duration: Duration): SearchProviderSpec<Row, Key> =
+    decorate(SearchDecoration.Debounce(duration))
 
 fun <Row, Key> SearchProviderSpec<Row, Key>.cache(
     capacity: Int,
     retainStaleResults: Boolean,
 ): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Cache(capacity, retainStaleResults))
 
-fun <Row, Key> SearchProviderSpec<Row, Key>.limit(maximum: Expr<Int, Handled>): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Limit(maximum))
+fun <Row, Key> SearchProviderSpec<Row, Key>.limit(maximum: Expr<Int, Handled>): SearchProviderSpec<Row, Key> =
+    decorate(SearchDecoration.Limit(maximum))
 
 fun <Row, Key> SearchProviderSpec<Row, Key>.distinct(): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Distinct)
 
@@ -315,8 +317,7 @@ internal object DefaultSearchSources : SearchSources {
     override fun <Row, Key> staticValues(
         values: Expr<List<Row>, Handled>,
         key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
-    ): SearchProviderSpec<Row, Key> =
-        DefaultSearchProviderSpec(SearchProviderDescription.Static(values, key(resultRow())))
+    ): SearchProviderSpec<Row, Key> = DefaultSearchProviderSpec(SearchProviderDescription.Static(values, key(resultRow())))
 
     override fun <Row, Key> collection(
         source: CollectionSource<Row, Key>,
@@ -339,7 +340,8 @@ internal object DefaultSearchSources : SearchSources {
         capability: SearchCapability<Payload, Row>,
         payload: Expr<Payload, Handled>,
         key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
-    ): SearchProviderSpec<Row, Key> = DefaultSearchProviderSpec(SearchProviderDescription.RealmCallback(capability, payload, key(resultRow())))
+    ): SearchProviderSpec<Row, Key> =
+        DefaultSearchProviderSpec(SearchProviderDescription.RealmCallback(capability, payload, key(resultRow())))
 
     override fun <Row, Key> merge(vararg sources: SearchProviderSpec<Row, Key>): SearchProviderSpec<Row, Key> {
         val children = sources.map { it.runtime() }
