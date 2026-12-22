@@ -11,6 +11,7 @@ import com.typewritermc.operations.requireValid
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringActionPrepare
 import com.typewritermc.protocol.transport.generated.resourceDropCandidatesResolve
+import com.typewritermc.protocol.transport.generated.resourceInspect
 import com.typewritermc.protocol.transport.generated.resourceOperationsResolve
 import com.typewritermc.realm.operation.OperationCatalogChanged
 import com.typewritermc.realm.operation.OperationPreparationResult
@@ -30,6 +31,8 @@ import skirout.editor.v1.authoring.CounterpartChoice
 import skirout.editor.v1.resource_operations.AuthoringAction
 import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.ConfigurationChange
+import skirout.editor.v1.resource_operations.InspectResourceRequest
+import skirout.editor.v1.resource_operations.InspectResourceResult
 import skirout.editor.v1.resource_operations.OperationInputProblem
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.OperationWorkingContext
@@ -58,9 +61,40 @@ internal class ResourceOperationRoutes(
 ) {
     fun register(builder: CommunicatorRoutesBuilder) =
         with(builder) {
+            unary(address.resourceInspect) { call -> inspect(call.request) }
             unary(address.resourceOperationsResolve) { call -> resolve(call.request) }
             unary(address.resourceDropCandidatesResolve) { call -> resolveDropCandidates(call.request) }
             unary(address.authoringActionPrepare) { call -> prepare(call.request) }
+        }
+
+    internal fun inspect(request: InspectResourceRequest): InspectResourceResult =
+        try {
+            require(request.revision >= 0 && request.catalog.value.isNotBlank()) { "Invalid inspector observation." }
+            request.expand?.let {
+                it.section.subjectType.requireValid()
+                it.path.requireValid()
+            }
+            val sections =
+                runtime.inspect(
+                    request.subject.requireValid(),
+                    request.catalog,
+                    request.context.decodeWorkingContext(),
+                    request.expand,
+                )
+            InspectResourceResult.createResolved(revision = request.revision, sections = sections)
+        } catch (stale: StaleOperationObservation) {
+            InspectResourceResult.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
+        } catch (stale: OperationCatalogChanged) {
+            InspectResourceResult.createCatalogChangedError(actualGeneration = stale.actual)
+        } catch (denied: RealmCapabilityPermissionDeniedException) {
+            InspectResourceResult.createPermissionDeniedError(
+                diagnostics = listOf(operationDiagnostic("permission_denied", denied.message ?: "Permission denied")),
+            )
+        } catch (invalid: IllegalArgumentException) {
+            invalid.rethrowExceptional()
+            InspectResourceResult.createInvalidError(
+                diagnostics = listOf(operationDiagnostic("invalid_inspection", invalid.message ?: "Invalid inspector request")),
+            )
         }
 
     internal fun resolve(request: ResolveResourceOperationsRequest): ResolveResourceOperationsResult =

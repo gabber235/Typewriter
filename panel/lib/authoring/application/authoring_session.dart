@@ -290,6 +290,10 @@ class AuthoringSession extends _$AuthoringSession {
         realmId: _realmId,
       );
 
+  Future<skir.InspectResourceResult> inspectResource(
+    skir.InspectResourceRequest request,
+  ) => _resourceOperations.inspect(request);
+
   Future<skir.ResolveResourceOperationsResult> resolveResourceOperations(
     skir.ResolveResourceOperationsRequest request,
   ) => _resourceOperations.resolve(request);

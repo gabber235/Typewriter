@@ -32,6 +32,45 @@ final class RealmEditingBinding extends ChangeNotifier {
       )
       .toList(growable: false);
 
+  /// A null answer belongs to a former view or revision. An empty list is
+  /// a current answer and removes any sections that no longer apply.
+  Future<List<skir.InspectorSection>?> inspect(
+    AuthoredResourceCommands commands, {
+    skir.InspectorExpansion? expand,
+  }) async {
+    if (_detached) return null;
+    final capture = workspace.captureOperationContext();
+    final result = await commands.inspectResource(
+      skir.InspectResourceRequest(
+        subject: resource,
+        catalog: capture.document.generation,
+        revision: capture.revision,
+        context: capture.context,
+        expand: expand,
+      ),
+    );
+    if (_detached || workspace.workspace.revision != capture.revision) {
+      return null;
+    }
+    switch (result) {
+      case skir.InspectResourceResult_resolvedWrapper(:final value):
+        if (value.revision != capture.revision) {
+          throw StateError(
+            "The inspector response belongs to a different edit",
+          );
+        }
+        return value.sections.toList(growable: false);
+      case skir.InspectResourceResult_staleObservationErrorWrapper():
+      case skir.InspectResourceResult_catalogChangedErrorWrapper():
+        await workspace.refreshConfirmed();
+        return null;
+      case skir.InspectResourceResult_permissionDeniedErrorWrapper():
+        throw StateError("You cannot inspect this resource");
+      default:
+        throw StateError("Unable to load inspector sections");
+    }
+  }
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,

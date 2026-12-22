@@ -8,7 +8,6 @@ import com.typewritermc.authoring.ResourceDraft
 import com.typewritermc.authoring.ResourceDrafts
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.failures.rethrowExceptional
@@ -32,7 +31,6 @@ import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
-import com.typewritermc.types.template
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -46,6 +44,8 @@ import skirout.editor.v1.operation.ResolvedResourceOperations
 import skirout.editor.v1.resource_operations.AuthoringAction
 import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.resource_operations.DropCandidates
+import skirout.editor.v1.resource_operations.InspectorExpansion
+import skirout.editor.v1.resource_operations.InspectorSection
 import skirout.editor.v1.resource_operations.PreparationChoice
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CapabilityId
@@ -104,7 +104,20 @@ internal class OperationResolutionFailure(
  */
 internal class ResourceOperationRuntime(
     private val views: AuthoringViewStore,
+    contributions: List<InspectorContribution> = listOf(configurationInspector),
 ) {
+    private val inspectors = InspectorContributions(contributions)
+
+    fun inspect(
+        subject: ResourceId,
+        expectedCatalog: CatalogGeneration,
+        working: WorkingObservation,
+        expand: InspectorExpansion? = null,
+    ): List<InspectorSection> =
+        observe(expectedCatalog, working) { view ->
+            inspectors.inspect(view, subject, expand)
+        }
+
     fun resolve(
         invocation: OperationInvocation,
         expectedCatalog: CatalogGeneration,

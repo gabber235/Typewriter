@@ -131,6 +131,41 @@ void main() {
     host.dispose();
   });
 
+  test("an inspector drops a late answer after an unsaved change", () async {
+    final world = await signedInWorld(_heldLibrary);
+    final workspace = await world.openRealmEditing();
+    final inspector = workspace.form(_first);
+    final realm = world.requireRealm;
+    final requests = <skir.InspectResourceRequest>[];
+    final delayed = Completer<skir.InspectResourceResult>();
+    realm.answerInspection = (request) async {
+      requests.add(request);
+      if (requests.length == 1) return delayed.future;
+      return skir.InspectResourceResult.createResolved(
+        revision: request.revision,
+        sections: const [],
+      );
+    };
+    final old = inspector.inspect(realm.commands);
+    inspector.setText("Rename", _firstTitle, "Draft").requireAccepted();
+    final current = await inspector.inspect(realm.commands);
+    expect(current, isEmpty);
+    expect(requests.last.subject, _first);
+    expect(
+      requests.last.context.overlay.upserts.single.content.authoredField(
+        "title",
+      ),
+      textValue("Draft"),
+    );
+    delayed.complete(
+      skir.InspectResourceResult.createResolved(
+        revision: requests.first.revision,
+        sections: const [],
+      ),
+    );
+    expect(await old, isNull);
+  });
+
   test(
     "paired capture sends every working difference against its saved token",
     () async {

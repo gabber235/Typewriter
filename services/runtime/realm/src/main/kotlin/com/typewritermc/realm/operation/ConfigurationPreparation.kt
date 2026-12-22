@@ -5,7 +5,6 @@ package com.typewritermc.realm.operation
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.append
-import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
@@ -15,7 +14,6 @@ import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationSets
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.configurations.ManagedConfigurationTargets
-import com.typewritermc.elements.ElementDefinition
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.Row
@@ -23,8 +21,6 @@ import com.typewritermc.formula.values.ConfigurationCursor
 import com.typewritermc.formula.values.ConfigurationDefault
 import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.formula.values.RecordValues
-import com.typewritermc.library.BookDefinition
-import com.typewritermc.library.PageDefinition
 import com.typewritermc.operations.OperationIdentities
 import com.typewritermc.realm.authoring.Fact
 import com.typewritermc.realm.authoring.RelationReads
@@ -33,10 +29,8 @@ import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.ManagedKey
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.realm.edit.managedKey
-import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
-import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.encodeGeneratedDefault
@@ -56,7 +50,6 @@ import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NamedTypeUse
-import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -105,41 +98,12 @@ internal class ConfigurationPreparation(
         RelationReads(reads).observeForm(subject)
         val record = view.resources[subject] ?: reject("resource_missing")
         val owner = catalog.completeTypeOf(subject, record.configuration)?.use?.named ?: reject("configuration_owner_invalid")
-        val slots = view.catalog.extensions.configurations
-        // An empty book can configure future pages and elements, even before any are authored.
-        val candidates =
-            slots
-                .filterKeys { consumer ->
-                    when {
-                        consumer == owner -> {
-                            true
-                        }
-
-                        owner.definition != BookDefinition.id -> {
-                            false
-                        }
-
-                        else -> {
-                            catalog.isNominalSubtype(consumer.definition, PageDefinition.id) ||
-                                catalog.isNominalSubtype(consumer.definition, ElementDefinition.id)
-                        }
-                    }
-                }.values
-                .flatten()
-        return candidates.firstOrNull { it.use.style == style }?.origin?.owner ?: reject("configuration_unavailable")
+        return view.configurationStyles(owner)[style] ?: reject("configuration_unavailable")
     }
 
     private fun validatePath(action: ConfigurationChange) {
-        var current = patch.use
         if (field.segments.isEmpty()) reject("configuration_field_invalid")
-        for (segment in field.segments) {
-            val name = (segment as? PathSegment.FieldWrapper)?.value?.name ?: reject("configuration_field_invalid")
-            if (current.named?.definition != StandardTypes.Patch.id) reject("configuration_field_invalid")
-            val resolved = catalog.resolve(current) as? Resolution.Ready ?: reject("configuration_field_invalid")
-            current = resolved.value.schema.fields
-                .singleOrNull { it.key == name }
-                ?.type ?: reject("configuration_field_invalid")
-        }
+        val current = catalog.contributionType(style, field) ?: reject("configuration_field_invalid")
         // A sparse parent has no single supplying source. Pin each complete leaf independently.
         if (action is ConfigurationChange.PinWrapper && current.named?.definition == StandardTypes.Patch.id) {
             reject("configuration_pin_unavailable")
@@ -207,7 +171,7 @@ internal class ConfigurationPreparation(
         if (value == null || value == DataValue.UNFILLED) reject("configuration_pin_unavailable")
         if (value != displayed) reject("configuration_pin_changed")
         // Copying a formula would bind inherited at a different point in the chain.
-        if (value.descendants().any { (it.value as? DataValue.NamedWrapper)?.actualType == FORMULA_USE }) {
+        if (!value.isPinnable()) {
             reject("configuration_pin_unavailable")
         }
         return value

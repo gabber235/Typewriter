@@ -24,6 +24,7 @@ AuthoredResourceCommands authoredResourceCommands(
       return session.prepareTypeArguments(preview);
     },
     prepareValue: session.prepareValue,
+    inspectResource: session.inspectResource,
     resolveResourceOperations: session.resolveResourceOperations,
     resolveDropCandidates: session.resolveDropCandidates,
     prepareAuthoringAction: session.prepareAuthoringAction,
@@ -45,6 +46,7 @@ final class AuthoredResourceCommands {
     required this.watchSearch,
     required this.search,
     required this.reload,
+    required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
     this.resolveDropCandidates = _dropCandidatesUnavailable,
     this.prepareAuthoringAction = _preparationUnavailable,
@@ -80,6 +82,10 @@ final class AuthoredResourceCommands {
     skir.SearchAuthoringRequest request,
   )
   search;
+  final Future<skir.InspectResourceResult> Function(
+    skir.InspectResourceRequest request,
+  )
+  inspectResource;
   final Future<skir.ResolveResourceOperationsResult> Function(
     skir.ResolveResourceOperationsRequest request,
   )

@@ -116,6 +116,7 @@ val RealmLifecycleTest by testSuite {
             "editor.presentation.search.cancel",
             "editor.capability.computation.invoke",
             "editor.capability.command.invoke",
+            "editor.resources.inspect",
             "editor.resources.operations.resolve",
             "editor.resources.drops.resolve",
             "editor.resources.actions.prepare",

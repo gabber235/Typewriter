@@ -17,12 +17,15 @@ import {
   ResolvedResourceOperations,
   ResourceOperationId,
 } from "editor/v1/operation.skir";
+import { PresentationPartId } from "editor/v1/presentation.skir";
 import {
   AuthoringRecord,
   CapabilityId,
   CatalogGeneration,
   DataValue,
   NamedTypeUse,
+  TypeUse,
+  ValueLocation,
   ValuePath,
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
@@ -231,6 +234,67 @@ enum AuthoringAction(84160026) {
   } = 2;
 }
 
+/// A contribution keeps its identity as sources change or disappear.
+struct InspectorSectionId(84160027) {
+  part: PresentationPartId = 0;
+  subject_type: NamedTypeUse = 1;
+}
+
+struct InspectorExpansion(84160028) {
+  section: InspectorSectionId = 0;
+  path: ValuePath = 1;
+}
+
+/// A declaration default has no authored address. Expressions remain in stored form.
+struct InspectorLayer(84160029) {
+  at: ValueLocation? = 0;
+  value: DataValue = 1;
+}
+
+/// The path is relative to the contributed record. Layers are ordered with the winner first.
+/// Expandable rows request their children separately and have no combined stored value.
+struct InspectorField(84160030) {
+  path: ValuePath = 0;
+  type: TypeUse = 1;
+  layers: [InspectorLayer] = 2;
+  expandable: bool = 3;
+  can_pin: bool = 4;
+}
+
+enum InspectorWriter(84160031) {
+  read_only = 1;
+  configuration = 2;
+}
+
+/// Sources include resources with no contribution to the currently visible fields.
+struct InspectorSection(84160032) {
+  id: InspectorSectionId = 0;
+  sources: [ResourceId] = 1;
+  local: ResourceId? = 2;
+  fields: [InspectorField] = 3;
+  writer: InspectorWriter = 4;
+}
+
+struct InspectResourceRequest(84160033) {
+  subject: ResourceId = 0;
+  catalog: CatalogGeneration = 1;
+  context: OperationWorkingContext = 2;
+  revision: int32 = 3;
+  expand: InspectorExpansion? = 4;
+}
+
+enum InspectResourceResult(84160034) {
+  resolved: struct {
+    revision: int32 = 0;
+    sections: [InspectorSection] = 1;
+  } = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  invalid_error: ResourceOperationFailure = 3;
+  catalog_changed_error: CatalogChanged = 4;
+  permission_denied_error: ResourceOperationFailure = 5;
+  internal_error: InternalError = 6;
+}
+
 method ResolveResourceOperations(
   ResolveResourceOperationsRequest
 ): ResolveResourceOperationsResult = 941601;
@@ -242,3 +306,7 @@ method PrepareAuthoringAction(
 method ResolveDropCandidates(
   ResolveDropCandidatesRequest
 ): ResolveDropCandidatesResult = 941603;
+
+method InspectResource(
+  InspectResourceRequest
+): InspectResourceResult = 941604;
