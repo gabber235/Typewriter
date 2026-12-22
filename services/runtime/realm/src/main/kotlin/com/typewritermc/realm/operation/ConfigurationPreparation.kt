@@ -9,7 +9,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.configurations.ConfigurationScope
-import com.typewritermc.configurations.ConfigurationScopeManagedDefinition
+import com.typewritermc.configurations.ConfigurationScopeDefinition
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationSets
 import com.typewritermc.configurations.ConfigurationsDefinition
@@ -34,11 +34,13 @@ import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.encodeGeneratedDefault
+import com.typewritermc.types.items
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.record
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring_facts.TraversalDirection
@@ -47,6 +49,7 @@ import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DeclarationOwner
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NamedTypeUse
@@ -70,21 +73,19 @@ internal class ConfigurationPreparation(
     private val patch = StandardTypes.Patch.id.namedUse(listOf(style.use))
 
     suspend fun prepare(action: ConfigurationChange) {
+        if (action is ConfigurationChange.NewSetWrapper) return createShared(action.value)
         val slot = eligibleSlot()
         validatePath(action)
-        val local = localSet()
+        val direct = view.resources[subject]?.configuration?.definition == ConfigurationSetDefinition.id
+        if (direct && action is ConfigurationChange.PinWrapper) reject("configuration_pin_unavailable")
+        val local = if (direct) subject else localSet()
         if (action == ConfigurationChange.UNSET && local == null) return
         val section =
             view.read { it.read(Singletons.row(ConfigurationsDefinition.id))?.values?.singleOrNull() }
                 ?: reject("configurations_section_missing")
-        val value =
-            when (action) {
-                is ConfigurationChange.SetWrapper -> action.value
-                is ConfigurationChange.PinWrapper -> pin(section, slot, action.value)
-                ConfigurationChange.UNSET -> null
-                else -> reject("configuration_change_invalid")
-            }
-        val id = local ?: create(section)
+        val value = requested(action, section, slot)
+        val managed = ConfigurationScope.Managed(Ref(subject.toResourceId()))
+        val id = local ?: create(section, "Local override", managed, after = null)
         val at = ValueLocation.of(id).field("values").append(field)
         if (value == null) {
             if (view.facts.value(at) != null) edit.session.append(EditIntent.UnsetFieldWrapper(at))
@@ -93,6 +94,19 @@ internal class ConfigurationPreparation(
             if (result is CheckedWriteResult.Rejected) throw AuthoringPlanRejected(result.problems)
         }
     }
+
+    /** The value the change supplies, or null when it removes the field. */
+    private fun requested(
+        action: ConfigurationChange,
+        section: ResourceId,
+        slot: DeclarationOwner,
+    ): DataValue? =
+        when (action) {
+            is ConfigurationChange.SetWrapper -> action.value
+            is ConfigurationChange.PinWrapper -> pin(section, slot, action.value)
+            ConfigurationChange.UNSET -> null
+            else -> reject("configuration_change_invalid")
+        }
 
     private fun eligibleSlot(): DeclarationOwner {
         RelationReads(reads).observeForm(subject)
@@ -123,20 +137,36 @@ internal class ConfigurationPreparation(
         return matches.singleOrNull()
     }
 
-    private suspend fun create(section: ResourceId): ResourceId {
+    /** A new shared set goes last, so it never takes precedence over an existing one. */
+    private suspend fun createShared(request: ConfigurationChange.NewSet) {
+        RelationReads(reads).observeForm(subject)
+        val section = view.resources[subject] ?: reject("resource_missing")
+        val offered = section.configuration.definition == ConfigurationsDefinition.id && style in view.sharedStyles()
+        if (!offered || field.segments.isNotEmpty()) reject("configuration_unavailable")
+        if (request.name.isBlank()) reject("configuration_name_required")
+        val scope = if (request.realm) ConfigurationScope.Realm else ConfigurationScope.Targeted(emptySet())
+        val sets = view.facts.value(ValueLocation.of(subject).field("sets"))?.unwrapNamed() as? DataValue.ListValueWrapper
+        create(subject, request.name.trim(), scope, after = sets?.items?.lastOrNull()?.id)
+    }
+
+    private suspend fun create(
+        section: ResourceId,
+        name: String,
+        scope: ConfigurationScope,
+        after: ItemId?,
+    ): ResourceId {
         val id = identities.resource("configuration")
-        val scopeType = catalog.resolve(ConfigurationScopeManagedDefinition.use.use) as Resolution.Ready
-        val scope =
+        val scopeType = catalog.resolve(ConfigurationScopeDefinition.use.use) as Resolution.Ready
+        val storedScope =
             view.catalog.nativeBindings
-                .bind(
-                    scopeType.value,
-                ).encodeGeneratedDefault(ConfigurationScope.Managed(Ref(subject.toResourceId())))
+                .bind(scopeType.value)
+                .encodeGeneratedDefault(scope)
         val record =
             AuthoringRecord.of(
                 TypeSelection.of(ConfigurationSetDefinition.id, mapOf(0 to style.use)),
                 mapOf(
-                    "name" to DataValue.StringValueWrapper("Local override"),
-                    "scope" to scope,
+                    "name" to DataValue.StringValueWrapper(name),
+                    "scope" to storedScope,
                     "values" to DataValue.named(patch, DataValue.record()),
                 ),
             )
@@ -148,7 +178,7 @@ internal class ConfigurationPreparation(
                 target = LinkTarget(resource = id.toSkir(), opposite = null),
             )
         edit.session.append(
-            EditIntent.createInsert(at = at, after = null, item = ListItem(id = identities.item("configuration"), value = link)),
+            EditIntent.createInsert(at = at, after = after, item = ListItem(id = identities.item("configuration"), value = link)),
         )
         return id.toSkir()
     }

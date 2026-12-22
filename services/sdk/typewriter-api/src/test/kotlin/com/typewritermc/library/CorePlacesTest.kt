@@ -68,6 +68,12 @@ val CorePlacesTest by testSuite {
             assembly.checked.isNominalSubtype(resource, CompilationUnitDefinition.id) shouldBe true
         }
         assembly.checked.isNominalSubtype(section, RealmSectionDefinition.id) shouldBe true
+        val workspace = assembly.material(section, PresentationRole.WORKSPACE).layout.resourcesElement()
+        workspace.layout shouldBe ResourcesLayout.LIST
+        workspace.control.binding.path.segments shouldBe listOf(PathSegment.createField(name = "sets"))
+        val inspector = assembly.material(set, PresentationRole.INSPECTOR).layout.allNodes()
+        inspector.count { it.element is PresentationElement.TextInputWrapper } shouldBe 1
+        inspector.count { it.element is PresentationElement.PolymorphicInputWrapper } shouldBe 1
         val root = (assembly.checked.resolve(section.use()) as Resolution.Ready).value
         val sets =
             root.schema.fields

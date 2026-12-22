@@ -1,8 +1,10 @@
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.append
 import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
+import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.elements.ElementDefinition
 import com.typewritermc.formula.values.ConfigurationCursor
@@ -52,6 +54,17 @@ internal fun DataValue.isPinnable(): Boolean =
 /** Several slots can share a style. Editing it affects them all, so offer it once. */
 internal fun AuthoringView.configurationStyles(owner: NamedTypeUse): Map<NamedTypeUse, DeclarationOwner> {
     val slots = catalog.extensions.configurations
+    // The section holds shared sets for other subjects. It is never overridden itself.
+    if (owner.definition == ConfigurationsDefinition.id) return emptyMap()
+    if (owner.definition == ConfigurationSetDefinition.id) {
+        val style = owner.arguments.singleOrNull()?.named ?: return emptyMap()
+        val slot =
+            slots.values
+                .asSequence()
+                .flatten()
+                .firstOrNull { it.use.style == style } ?: return emptyMap()
+        return mapOf(style to slot.origin.owner)
+    }
     val candidates =
         if (owner.definition == BookDefinition.id) {
             // An empty book can configure future pages and elements.
@@ -67,6 +80,12 @@ internal fun AuthoringView.configurationStyles(owner: NamedTypeUse): Map<NamedTy
         }
     return candidates.distinctBy { it.use.style }.associate { it.use.style to it.origin.owner }
 }
+
+/** Every style with a consumer can get a shared set, wherever that consumer lives. */
+internal fun AuthoringView.sharedStyles(): Set<NamedTypeUse> =
+    catalog.extensions.configurations.values
+        .flatten()
+        .mapTo(linkedSetOf()) { it.use.style }
 
 /** Only a concrete nested patch opens into more fields. Collections and selected cases are atomic. */
 internal fun CheckedCatalog.contributionType(
@@ -98,8 +117,13 @@ private class ConfigurationInspector(
     ): List<InspectorSection> {
         val record = requireNotNull(view.resources[subject]) { "The inspected resource is missing." }
         val owner = requireNotNull(catalog.completeTypeOf(subject, record.configuration)?.use?.named)
+        if (owner.definition == ConfigurationsDefinition.id) {
+            require(style == null) { "A style offered for creation has no fields." }
+            return view.sharedStyles().map(::creation)
+        }
         val eligible = view.configurationStyles(owner)
         require(if (style == null) parent.segments.isEmpty() else style in eligible)
+        if (owner.definition == ConfigurationSetDefinition.id) return eligible.keys.map { contribution(it, parent) }
         return view.read { graph ->
             val section = graph.read(Singletons.row(ConfigurationsDefinition.id))?.values?.singleOrNull() ?: return@read emptyList()
             eligible.filterKeys { style == null || style == it }.map { (type, slot) ->
@@ -123,6 +147,40 @@ private class ConfigurationInspector(
                 )
             }
         }
+    }
+
+    private fun creation(style: NamedTypeUse) =
+        InspectorSection(
+            id = InspectorSectionId(part = configurationPart, subjectType = style),
+            sources = emptyList(),
+            local = null,
+            fields = emptyList(),
+            writer = InspectorWriter.NEW_CONFIGURATION,
+        )
+
+    /** A shared set may serve many contexts. Only its own contributions have a single meaning here. */
+    private fun contribution(
+        style: NamedTypeUse,
+        parent: ValuePath,
+    ): InspectorSection {
+        val patch = requireNotNull(catalog.contributionType(style, parent))
+        require(patch.named?.definition == StandardTypes.Patch.id)
+        val schema = requireNotNull(catalog.resolve(patch) as? Resolution.Ready).value.schema
+        val fields =
+            schema.fields.map { member ->
+                val path = parent.field(member.key)
+                val at = ValueLocation(resource = subject, path = ValuePath.root.field("values").append(path))
+                val expandable = member.type.named?.definition == StandardTypes.Patch.id
+                val layer = if (expandable) null else view.facts.value(at)?.let { InspectorLayer(at = at, value = it) }
+                InspectorField(path = path, type = member.type, layers = listOfNotNull(layer), expandable = expandable, canPin = false)
+            }
+        return InspectorSection(
+            id = InspectorSectionId(part = configurationPart, subjectType = style),
+            sources = listOf(subject),
+            local = subject,
+            fields = fields,
+            writer = InspectorWriter.CONFIGURATION,
+        )
     }
 
     private fun field(

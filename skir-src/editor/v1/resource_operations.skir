@@ -218,6 +218,11 @@ enum ConfigurationChange(84160025) {
   set: DataValue = 1;
   pin: DataValue = 2;
   unset = 3;
+  /// Only the configurations section accepts this. A set outside the realm scope starts without targets.
+  new_set: struct {
+    name: string = 0;
+    realm: bool = 1;
+  } = 4;
 }
 
 /// Configuration edits target the inspected subject. The realm chooses the destination.
@@ -264,6 +269,8 @@ struct InspectorField(84160030) {
 enum InspectorWriter(84160031) {
   read_only = 1;
   configuration = 2;
+  /// The section names a style that can get a new shared set. It has no fields.
+  new_configuration = 3;
 }
 
 /// Sources include resources with no contribution to the currently visible fields.

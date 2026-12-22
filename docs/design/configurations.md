@@ -47,7 +47,7 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
 }
 ```
 
-Maintained storage rules receive `Values<R>` and read their own fields. They cannot capture an engine configuration that could change outside the recorded transaction. Code without an owning entry uses an explicit realm binding with the section as subject. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
+Maintained storage rules receive `Values<R>` and read their own fields. They cannot capture an engine configuration that could change outside the recorded transaction. Code without an owning entry declares its use on `ConfigurationsDefinition` and asks for a `RealmSettings` parameter. Only rules that answer one occurrence can take it. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
 
 ## Defaults and authoring
 
@@ -105,6 +105,8 @@ Validate contributions independently, then check every required field at each us
 ## Inspector interactions
 
 The realm workspace lists all sets and makes realm scope and precedence visible. The book and entry inspectors show available styles even before the first set exists. Show the effective value and source first. A creator can inspect lower sources, navigate to a shared set and see affected targets before editing it. Without a player preview, show the expression and source.
+
+A creator adds a shared set from the workspace by choosing a style, a name and whether it applies to the entire realm. It starts empty and goes last, so it never overrides an existing set by appearing. A set for selected places applies nowhere until it gets a target. The set's own inspector edits its values and scope for every use. Clearing the last value keeps a shared set.
 
 Browsing and cancelling write nothing. The first override creates one managed set for the target and applied style ahead of reusable matches at that target. The set and leaf are one atomic edit. Check uniqueness at commit. A stale concurrent edit must refresh and prepare again. Guard the entire local patch before deleting its last field and guard observed inputs when pinning a displayed value.
 

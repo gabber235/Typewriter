@@ -99,6 +99,20 @@ import skirout.editor.v1.expression.ExpressionNode as WireExpressionNode
 import skirout.editor.v1.type_catalog.PathSegment as WirePathSegment
 
 val FrameworkCatalogCreationTest by testSuite {
+    test("initializing a configuration leaves all its contributions absent") {
+        val assembly = frameworkContributions().assemble(CatalogAssemblyContext(CatalogGeneration(value = "new configuration")))
+        val selection = TypeSelection.of(com.typewritermc.configurations.ConfigurationSetDefinition.id, mapOf(0 to BookDefinition.use.use))
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(selection),
+                suppliedValue = null,
+            )
+        val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
+        val patch = draft.fieldMap.getValue("values") as DataValue.NamedWrapper
+        patch.value.payload shouldBe DataValue.record()
+    }
+
     test("page priority survives an unfinished book link") {
         val concrete = TypeDefinitionId.qualified("test", "UnfinishedPage")
         val page =

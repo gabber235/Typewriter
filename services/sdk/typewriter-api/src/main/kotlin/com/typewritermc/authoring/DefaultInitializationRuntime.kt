@@ -3,6 +3,7 @@ package com.typewritermc.authoring
 import com.typewritermc.authoring.record
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.bytes
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -411,8 +412,11 @@ class DefaultInitializationRuntime(
     ): RecordPreparation {
         val fields = suppliedFields.toMutableMap()
         val findings = mutableListOf<InitializationDiagnostic>()
+        // Omission in a patch delegates to the next source, so only its supplied fields are prepared.
+        val sparse = checked.use.named?.definition == StandardTypes.Patch.id
         for (field in checked.schema.fields) {
             val supplied = suppliedFields[field.key]
+            if (supplied == null && sparse) continue
             if (supplied == null && field.fallback != null) continue
             val nested = mutableListOf<InitializationDiagnostic>()
             val at = path.field(field.key)

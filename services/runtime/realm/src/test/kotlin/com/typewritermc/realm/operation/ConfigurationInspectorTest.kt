@@ -29,8 +29,10 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.capability.InvocationId
 import skirout.editor.v1.presentation.PresentationPartId
 import skirout.editor.v1.resource_operations.AuthoringAction
+import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.resource_operations.InspectResourceRequest
 import skirout.editor.v1.resource_operations.InspectResourceResult
@@ -80,6 +82,105 @@ val ConfigurationInspectorTest by testSuite {
                 .value shouldBe draft
             section.fields.single().canPin shouldBe false
             realm.resources.getValue(id) shouldBe saved
+        }
+    }
+
+    test("the realm can create a named set for a consumer style without creating a local override") {
+        RealmFixture.core(catalog = catalog).use { realm ->
+            val owner = realm.singleOf(LibraryDefinition.id)
+            val section = realm.singleOf(ConfigurationsDefinition.id)
+            val runtime = ResourceOperationRuntime(realm.views)
+            val generation = realm.views.read { it.catalog.generation }
+            val driver = realm.operations
+
+            fun inspect(id: skirout.kernel.v1.resource_id.ResourceId) =
+                runtime.inspect(id, generation, WorkingObservation(realm.views.read { it.observationId })).single()
+
+            val available = inspect(section)
+            available.id.subjectType shouldBe style.appliedRecord
+            available.sources shouldBe emptyList()
+            val create =
+                AuthoringAction.createConfiguration(
+                    style = available.id.subjectType,
+                    field = ValuePath.root,
+                    change = ConfigurationChange.createNewSet(name = "Realm layout", realm = true),
+                )
+            driver.commit(driver.action(create, section))
+            val shared = realm.singleOf(ConfigurationSetDefinition.id)
+            inspect(owner).sources shouldBe listOf(shared)
+            inspect(owner).local shouldBe null
+            inspect(shared).fields.single { it.path == x }.layers shouldBe emptyList()
+        }
+    }
+
+    test("a new set goes last, applies nowhere until it has targets, and needs a name") {
+        RealmFixture.core(catalog = catalog).use { realm ->
+            val owner = realm.singleOf(LibraryDefinition.id)
+            val section = realm.singleOf(ConfigurationsDefinition.id)
+            val driver = realm.operations
+
+            fun create(
+                name: String,
+                everywhere: Boolean,
+                subject: skirout.kernel.v1.resource_id.ResourceId = section,
+            ) = driver
+                .action(
+                    AuthoringAction.createConfiguration(
+                        style = style.appliedRecord,
+                        field = ValuePath.root,
+                        change = ConfigurationChange.createNewSet(name = name, realm = everywhere),
+                    ),
+                    subject,
+                ).let { it.copy(invocation = it.invocation.copy(invocationId = InvocationId(value = name))) }
+            driver.commit(create("First", true))
+            val first = realm.singleOf(ConfigurationSetDefinition.id)
+            driver.commit(create("Second", true))
+            driver.commit(create("Nowhere", false))
+            val sources =
+                ResourceOperationRuntime(realm.views)
+                    .inspect(owner, realm.views.read { it.catalog.generation }, WorkingObservation(realm.views.read { it.observationId }))
+                    .single()
+                    .sources
+            sources.size shouldBe 2
+            sources.first() shouldBe first
+            driver.routes.prepare(create(" ", true)).shouldBeInstanceOf<AuthoringActionResult.InvalidErrorWrapper>()
+            driver.routes.prepare(create("Elsewhere", true, owner)).shouldBeInstanceOf<AuthoringActionResult.InvalidErrorWrapper>()
+        }
+    }
+
+    test("editing a named set changes all its consumers and clearing it keeps the set") {
+        RealmFixture.core(catalog = catalog).use { realm ->
+            val owner = realm.singleOf(LibraryDefinition.id)
+            val section = realm.singleOf(ConfigurationsDefinition.id)
+            val shared = ResourceId("shared")
+            val base =
+                realm.encoder.record(
+                    ConfigurationSetDefinition.of(style).typeUse,
+                    ConfigurationSet(Ref(section.toResourceId()), "Shared", ConfigurationScope.Realm, style.patch { x(4) }),
+                )
+            realm.commit { create(shared, base) }.shouldBeCommitted()
+            val runtime = ResourceOperationRuntime(realm.views)
+            val generation = realm.views.read { it.catalog.generation }
+            val driver = realm.operations
+
+            fun inspect(id: skirout.kernel.v1.resource_id.ResourceId) =
+                runtime.inspect(id, generation, WorkingObservation(realm.views.read { it.observationId })).single()
+
+            fun action(change: ConfigurationChange) =
+                driver.action(AuthoringAction.createConfiguration(style = style.appliedRecord, field = x, change = change), shared.toSkir())
+
+            inspect(shared.toSkir()).local shouldBe shared.toSkir()
+            val nine = DataValue.IntegerWrapper("9")
+            driver.commit(action(ConfigurationChange.SetWrapper(nine)))
+            inspect(owner)
+                .fields
+                .single { it.path == x }
+                .layers
+                .single()
+                .value shouldBe nine
+            driver.commit(action(ConfigurationChange.UNSET))
+            inspect(shared.toSkir()).fields.single { it.path == x }.layers shouldBe emptyList()
+            inspect(owner).sources shouldBe listOf(shared.toSkir())
         }
     }
 
