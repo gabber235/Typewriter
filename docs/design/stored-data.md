@@ -219,7 +219,7 @@ when (val paid = Pay(protagonist, 10).ensure()) {
 }
 ```
 
-A [requirement](#requirements) on a variable makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a requirement, so the engine sees it from the variables the call can write, also when the prediction skipped that branch ([node-7.md](node-7.md#one-variable-one-final-check)).
+A [requirement](#requirements) on a variable makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a requirement, so the engine asks the current publication at each submission (`ExecutionValues.canRefuse`), from the variables the call was given, also when the prediction skipped that branch ([node-7.md](node-7.md#one-variable-one-final-check)).
 
 A `Triggerable` entry gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
 
@@ -233,7 +233,7 @@ AddCoins(entry.coins(context), 5).attempt()
 
 ### Which fields are guarded
 
-The realm answers this on the query graph, next to `check(formula)`, and the engine gets the answers with the published content:
+The engine derives this from the publication it runs:
 
 ```kotlin
 fun guarded(field): Boolean =
@@ -288,7 +288,17 @@ A `VariableEventEntry` selects a variable. Its `VariableChanged<VariableEventEnt
 
 ## Requirements
 
-**Node 7, planned.** A variable lists requirements on its final value, such as `require(value >= 0, "Insufficient funds")` or `require(value >= previous)`. They run once after a transaction's body, on the whole resulting value, for every writer. The rules for defaults, clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
+A variable lists requirements on its final value. Each is a condition with an optional message:
+
+| Condition | Message |
+| --- | --- |
+| `value >= 0` | `Insufficient funds` |
+| `value.balance >= -value.creditLimit` | `"Your limit is ${value.creditLimit}"` |
+| `value >= previous` | |
+
+They run once after a transaction's body, on the whole resulting value, for every writer, Kotlin included. The first that does not hold refuses the write with its message, and nothing of the write is kept. An empty variable counts as its default on either side.
+
+A condition reads `value`, `previous` and content that never changes by itself. Reading a stored variable, a live value or the clock is a `requirement_reads_more` finding, also when a definition does it. So is a field that can be computed, on a resource known only through a reference, because which formula it runs is not known while writing. A default its own requirements refuse is a `default_refused` finding. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
 
 There are no variable reactions (decided 2026-12-22). A value that follows from others is a definition. A change that belongs to a write goes in the same `Changes`. A later consequence is an event entry, and a value that ends at a time stores that time.
 

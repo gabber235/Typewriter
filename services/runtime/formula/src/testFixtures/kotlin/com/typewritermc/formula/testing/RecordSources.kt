@@ -19,24 +19,24 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.payload
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 // A source of records that is not the realm, over the evaluation world, as an engine reads an applied publication: the
 // value queries run on a graph over it exactly as they run on the realm's.
 
 /**
- * Records by resource and the path inside each that naming it reads ([exports]), over [evaluationCatalog]. Every name a
+ * Records by resource and what naming each reads ([exports]), over [evaluationCatalog]. Every name a
  * stored formula holds is a reference, so a name without one names nothing.
  */
 data class RecordSource(
     override val records: Map<ResourceId, AuthoringRecord>,
-    val exports: Map<ResourceId, ValuePath> = emptyMap(),
+    val exports: Map<ResourceId, CompiledExport> = emptyMap(),
     val owners: Map<ResourceId, ResourceId> = emptyMap(),
 ) : ValueSource {
     override fun values(reads: QueryReads<ValueSource>): ValueReads = RecordSourceReads(reads)
@@ -96,8 +96,8 @@ private class RecordSourceReads(
         name: String,
     ): List<ResourceId> = emptyList()
 
-    override fun export(resource: ResourceId): ValueLocation? {
+    override fun exportOf(resource: ResourceId): CompiledExport? {
         record(resource)
-        return source.exports[resource]?.let { ValueLocation(resource = resource, path = it) }
+        return source.exports[resource]
     }
 }

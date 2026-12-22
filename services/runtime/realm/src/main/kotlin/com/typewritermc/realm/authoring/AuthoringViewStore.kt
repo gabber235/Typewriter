@@ -450,12 +450,7 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 resource: ResourceId,
                 work: GraphWork,
-            ): CompiledExport? =
-                reading(view, work) {
-                    val values = services.values.of(it)
-                    val path = values.export(resource)?.path ?: return@reading null
-                    if (values.writable(resource)) CompiledExport.StoredWrapper(path) else CompiledExport.ValueWrapper(path)
-                }
+            ): CompiledExport? = reading(view, work) { services.values.of(it).exportOf(resource) }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)

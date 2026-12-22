@@ -62,6 +62,7 @@ internal data class ContentFindings(
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
+            addAll(reads.read(RequirementFindings(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->
@@ -118,7 +119,7 @@ internal data class NoEngineRuns(
  * whether it fails is unknown; values that read each other do so at any moment, so a sample one finds them.
  */
 context(reads: RealmReads)
-private fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
+internal fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
     val timeless = reads.read(Evaluate(holder))
     if ((timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
     val sampled = reads.read(Evaluate(holder, now = SAMPLE_MOMENT))
@@ -146,7 +147,7 @@ private fun constantFailures(
 private val SAMPLE_MOMENT = Instant.fromEpochSeconds(0)
 
 /** What a creator reads about a failed evaluation, or null when it did not fail by itself. */
-private fun failureOf(evaluation: Evaluation<Any?>): String? =
+internal fun failureOf(evaluation: Evaluation<Any?>): String? =
     when (val reason = (evaluation as? Evaluation.Failed)?.reason) {
         null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue, FormulaFailure.NoTime -> null
         is FormulaFailure.ProviderThrew -> "This formula failed: ${reason.message}"

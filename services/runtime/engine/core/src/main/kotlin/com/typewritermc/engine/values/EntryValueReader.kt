@@ -224,18 +224,12 @@ internal class FieldRead(
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
         val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
         val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
-        if (site?.changes ==
-            true
-        ) {
-            return changes(site.expected.context, checked, SourceEvaluationEnvironment(values, time = time), instance, contextOf)
-        }
         val environment = SourceEvaluationEnvironment(values, time = time)
+        if (site?.changes == true) return changes(site.expected.context, checked, environment, instance, contextOf)
         val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
         val evaluated =
             timed(time) { now ->
-                if (cursor ==
-                    null
-                ) {
+                if (cursor == null) {
                     Evaluate(at, context, now = now)
                 } else {
                     EvaluateConfiguration(cursor, context, now)
@@ -275,7 +269,7 @@ internal class FieldRead(
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
     ): Changes {
         if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-        return captureChanges(at, slots, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+        return captureChanges(at, slots, { bindingOf(it) }, instance) { slot, codec ->
             codec.fromValueAny(contextOf(slot, environment), environment)
         }
     }

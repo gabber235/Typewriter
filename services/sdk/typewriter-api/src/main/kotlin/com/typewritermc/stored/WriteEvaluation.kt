@@ -11,11 +11,23 @@ data class EvaluatedWrite(
     val refusal: Refused?,
 )
 
-/** Evaluates ordered submissions on a private view. No extension code runs during database validation. */
+/** What one transaction leaves at [place], and what it found there. Null represents an absent row. */
+data class StoredWrite(
+    val place: Place,
+    val previous: Any?,
+    val value: Any?,
+)
+
+/**
+ * Evaluates ordered submissions on a private view. After the body of each, [accept] judges every place it wrote, once
+ * and in the order it first wrote them, so a rule sees only the final value whichever way it was reached. No extension
+ * code runs during database validation.
+ */
 class WriteEvaluation(
     private val load: (Place) -> Any?,
     now: Instant = Instant.now(),
     private val apply: GuardedTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
+    private val accept: GuardedTransaction.(StoredWrite) -> Unit = {},
 ) {
     constructor(snapshot: Map<Place, Any?>, now: Instant = Instant.now()) : this(snapshot::get, now)
 
@@ -38,6 +50,7 @@ class WriteEvaluation(
         val transaction = Evaluation()
         try {
             transaction.body()
+            if (transaction.refusal == null) transaction.written().forEach { transaction.accept(it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -58,6 +71,8 @@ class WriteEvaluation(
         val changes = mutableMapOf<Place, Any?>()
         var refusal: Refused? = null
             private set
+
+        fun written(): List<StoredWrite> = changes.map { (place, value) -> StoredWrite(place, expected.getValue(place), value) }
 
         fun refuse(message: String) {
             if (refusal == null) refusal = Refused(message)

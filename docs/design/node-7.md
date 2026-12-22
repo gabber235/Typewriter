@@ -25,7 +25,7 @@ Search for *finish later* and find how to schedule a stored change. Neither need
 
 ### A creator's walkthrough
 
-Declare a purse with default 0 and requirement `require(value >= 0, "Insufficient funds")`.
+Declare a purse with default 0 and requirement `value >= 0` with the message “Insufficient funds”.
 Declare Order(period, stage), initially an empty epoch range and Idle. Use a last
 free day (initially null) and a count of claimed goods (initially zero). Key all four
 variables by player. Set a positive price. Define freeToday(last, date) as
@@ -109,8 +109,8 @@ across them. Adding a live listener must never alter whether a stored change hap
 
 ### One variable, one final check
 
-On a variable, offer an ordered list of requirements with an optional refusal message
-per expression, using existing require semantics. Only value, previous, literals,
+On a variable, offer an ordered list of requirements, each a condition with an optional
+refusal message, using existing require semantics. Only value, previous, literals,
 pure deterministic providers and pure definitions over those inputs are in scope.
 Reject hidden mutable or live reads, writes, clock and random transitively at check time.
 Use the same checker for an unsaved edit and publication. Keep transaction-local
@@ -283,7 +283,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a, 7b and 7c.
+Built so far, each as a PR stacked on the one before: 7a to 7d.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour

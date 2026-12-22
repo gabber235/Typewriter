@@ -58,7 +58,7 @@ val ChangeFormulaTest by testSuite {
 
     test("a captured field is evaluated against the current program and its own ordered view") {
         val inputs = mapOf("role" to "captured")
-        val operation = com.typewritermc.stored.Changes("entry", "[]", inputs, guarded = false)
+        val operation = com.typewritermc.stored.Changes("entry", "[]", inputs)
         var program = checked("coins += 3")
         val ledger =
             WriteEvaluation(load = { null }, apply = { field ->

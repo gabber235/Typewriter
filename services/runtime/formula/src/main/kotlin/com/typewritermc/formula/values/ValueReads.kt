@@ -13,9 +13,11 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -37,7 +39,15 @@ interface ValueReads {
 
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
-    fun writable(resource: ResourceId): Boolean = false
+    /** What naming [resource] reads, as its hooks export it, or null when it exports nothing and naming it gives a reference. */
+    fun exportOf(resource: ResourceId): CompiledExport?
+
+    /** Whether [resource] exports a value formulas can change. */
+    fun writable(resource: ResourceId): Boolean = exportOf(resource) is CompiledExport.StoredWrapper
+
+    /** Where the list of requirements on the stored value of [resource] sits, or null when it can declare none. */
+    fun requirements(resource: ResourceId): ValueLocation? =
+        (exportOf(resource) as? CompiledExport.StoredWrapper)?.value?.requirements?.let { ValueLocation(resource = resource, path = it) }
 
     fun storedValue(
         place: Place,
@@ -82,8 +92,17 @@ interface ValueReads {
     ): List<ResourceId>
 
     /** Where the value [resource] exports sits, or null when it exports none and naming it gives a reference. */
-    fun export(resource: ResourceId): ValueLocation?
+    fun export(resource: ResourceId): ValueLocation? = exportOf(resource)?.path?.let { ValueLocation(resource = resource, path = it) }
 }
+
+/** The path inside its resource that naming it reads, or null for a kind of export this version does not know. */
+val CompiledExport.path: ValuePath?
+    get() =
+        when (this) {
+            is CompiledExport.ValueWrapper -> value
+            is CompiledExport.StoredWrapper -> value.default
+            else -> null
+        }
 
 /**
  * A graph key of one resource. Its hash mixes in the kind of key, so the many keys of one resource, which differ only in

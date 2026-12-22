@@ -47,6 +47,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeSelection
 
@@ -131,8 +132,8 @@ val DefinitionTest by testSuite {
         withSetup(definitions, catalog = routeFixtureCatalog) { page ->
             val exports = publishToEngine().exports
 
-            exports[page.baseReward] shouldBe DefinitionFields.value.path
-            exports[page.total] shouldBe DefinitionFields.value.path
+            exports[page.baseReward] shouldBe CompiledExport.ValueWrapper(DefinitionFields.value.path)
+            exports[page.total] shouldBe CompiledExport.ValueWrapper(DefinitionFields.value.path)
         }
     }
 

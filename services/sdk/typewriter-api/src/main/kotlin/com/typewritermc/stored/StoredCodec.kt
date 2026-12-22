@@ -7,10 +7,13 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventDefinition
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.IdentityDefinition
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.ResourceIdentityDefinition
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveDefinition
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.toSkir
@@ -24,6 +27,12 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
 import kotlin.reflect.KClass
+
+/** What a stored call was given that can name a variable. */
+data class StoredInputs(
+    val resources: Set<ResourceId>,
+    val changes: Set<Changes>,
+)
 
 /** Uses the deployment's own record bindings for the same calls on the engine and the realm. */
 class StoredCodec(
@@ -57,6 +66,23 @@ class StoredCodec(
     /** The Kotlin class of the values of type [id], or null when this deployment has none. */
     fun classOf(id: TypeDefinitionId): KClass<*>? =
         (catalog.resolve(id.use()) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
+
+    /** The variables and other resources [call] names, and the changes it carries, whichever branch would use them. */
+    fun inputs(call: DataValue): StoredInputs {
+        val resources = linkedSetOf<ResourceId>()
+        val changes = linkedSetOf<Changes>()
+        val pending = ArrayDeque(listOf(call))
+        while (pending.isNotEmpty()) {
+            val value = pending.removeFirst()
+            pending.addAll(identityChildren(value))
+            val named = value as? DataValue.NamedWrapper ?: continue
+            when (named.value.actualType.definition) {
+                ResourceIdentityDefinition.id -> resources += (identity(named) as ResourceIdentity<*>).resource
+                ChangesDefinition.id -> changes += decode(ChangesDefinition.id, named) as Changes
+            }
+        }
+        return StoredInputs(resources, changes)
+    }
 
     /** Captures all declared identity inputs, including branches a local prediction did not reach. */
     fun identities(call: DataValue): Set<DataValue> {

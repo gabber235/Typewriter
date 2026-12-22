@@ -31,6 +31,7 @@ import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
+import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.runtime.EXECUTION_CATALOG_KINDS
 import com.typewritermc.engine.values.EngineFormulas
@@ -78,6 +79,7 @@ import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
+import skirout.editor.v1.compiled_content.StoredExport
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
@@ -443,9 +445,7 @@ private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResou
         export =
             export?.let {
                 if (value is com.typewritermc.engine.pages.Variable<*, *>) {
-                    CompiledExport.StoredWrapper(
-                        it,
-                    )
+                    CompiledExport.StoredWrapper(StoredExport(default = it, requirements = VariableFields.requirements.path))
                 } else {
                     CompiledExport.ValueWrapper(it)
                 }

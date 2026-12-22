@@ -34,12 +34,12 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.completeTypeOf
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 
@@ -166,13 +166,13 @@ internal data class PublishedRecord(
 }
 
 /**
- * Where in [resource] a formula naming it reads, as the applied publication compiled its exports, or null when naming it
- * gives a reference.
+ * What a formula naming [resource] reads, as the applied publication compiled its exports, or null when naming it gives a
+ * reference.
  */
 internal data class PublishedExport(
     val resource: ResourceId,
-) : InputKey<EngineState, ValuePath?> {
-    override fun read(environment: EngineState): ValuePath? = environment.content.values?.exports[resource]
+) : InputKey<EngineState, CompiledExport?> {
+    override fun read(environment: EngineState): CompiledExport? = environment.content.values?.exports[resource]
 }
 
 /** The content types the applied publication declares: the catalog every value is read in changes only with them. */
@@ -218,11 +218,6 @@ private class EngineValueReads(
 
     override fun record(resource: ResourceId): AuthoringRecord? = reads.read(PublishedRecord(resource))
 
-    override fun writable(resource: ResourceId): Boolean {
-        reads.read(PublishedExport(resource))
-        return resource in published.variables
-    }
-
     override val hasStoredValues: Boolean get() = true
 
     override val hasLiveValues: Boolean get() = true
@@ -250,8 +245,7 @@ private class EngineValueReads(
         name: String,
     ): List<ResourceId> = emptyList()
 
-    override fun export(resource: ResourceId): ValueLocation? =
-        reads.read(PublishedExport(resource))?.let { ValueLocation(resource = resource, path = it) }
+    override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(PublishedExport(resource))
 }
 
 /** A provider availability signal. A source keeps this observed even while the provider reports absence. */

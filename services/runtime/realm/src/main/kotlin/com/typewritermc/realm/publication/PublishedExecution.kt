@@ -70,7 +70,6 @@ internal class PublishedExecution(
                 lease.extensions.functions,
                 lease.formulaTypeNames,
                 lease.formulaExtensions,
-                content.variables,
                 owners = content.rootOwners,
             ).also {
                 loaded =

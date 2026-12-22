@@ -76,7 +76,6 @@ val PredictedRowsTest by testSuite {
                     com.typewritermc.engine.events.EventEntryFields.changes.path,
                 ),
                 mapOf("protagonist" to input(first), "recipient" to input(second)),
-                guarded = true,
             )
         val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true)
         codec.probe(codec.encode(write), view, Instant.EPOCH, values).refusal shouldBe com.typewritermc.stored.Refused("local guard")

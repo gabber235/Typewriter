@@ -153,16 +153,7 @@ class EngineGraph(
                     .orEmpty()
             val exportsAfter = content.values?.exports.orEmpty()
             (exportsBefore.keys + exportsAfter.keys).forEach { resource ->
-                if (exportsBefore[resource] != exportsAfter[resource] ||
-                    (
-                        resource in
-                            before.content.values
-                                ?.variables
-                                .orEmpty()
-                    ) != (resource in content.values?.variables.orEmpty())
-                ) {
-                    changed += PublishedExport(resource)
-                }
+                if (exportsBefore[resource] != exportsAfter[resource]) changed += PublishedExport(resource)
             }
             advance(next, changed)
         }

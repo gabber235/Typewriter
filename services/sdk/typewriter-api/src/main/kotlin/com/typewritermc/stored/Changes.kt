@@ -10,7 +10,6 @@ data class Changes(
     val path: String,
     val inputs: Map<String, String>,
     val instance: InstancePath = InstancePath(),
-    val guarded: Boolean = false,
 ) : Write {
     override fun WriteContext.run() {
         if (this@Changes != NONE) (this as ChangeScope).applyChanges(this@Changes)
