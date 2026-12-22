@@ -11,6 +11,7 @@ use std::thread;
 
 use anyhow::{Context as _, Result, anyhow, ensure};
 
+use crate::review::change;
 use crate::{CommandExt, Context, display};
 
 pub fn check(ctx: &Context) -> Result<()> {
@@ -62,7 +63,8 @@ pub fn check(ctx: &Context) -> Result<()> {
 
 /// The paths in the index whose change against HEAD is one of `statuses` (`git diff
 /// --diff-filter` letters), relative to the repository root. Renames count as a deletion and an
-/// addition, so a file moved to a new path is added there.
+/// addition, so a file moved to a new path is added there. The legacy reference is left out: it is
+/// kept as it was, unformatted and generated files included.
 fn staged_files(ctx: &Context, statuses: &str) -> Result<Vec<String>> {
     let filter = format!("--diff-filter={statuses}");
     let names = ctx
@@ -81,7 +83,7 @@ fn staged_files(ctx: &Context, statuses: &str) -> Result<Vec<String>> {
         .output_text()?;
     Ok(names
         .split('\0')
-        .filter(|name| !name.is_empty())
+        .filter(|name| !name.is_empty() && change::reviewed(Path::new(name)))
         .map(str::to_owned)
         .collect())
 }
@@ -211,6 +213,16 @@ mod tests {
         assert!(error.contains("ignored files are staged"));
         assert!(error.contains("model.g.dart"));
         assert!(!error.contains("notes.txt"));
+    }
+
+    #[test]
+    fn a_legacy_reference_is_committed_as_it_is() {
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write(".gitignore", "*.g.dart\n");
+        root.write("legacy/app/model.g.dart", "void  main( ){}\n");
+        root.git(&["add", "--force", ".gitignore", "legacy/app/model.g.dart"]);
+        assert!(check(&root.ctx).is_ok());
     }
 
     #[test]

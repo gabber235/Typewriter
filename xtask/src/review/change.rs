@@ -13,8 +13,8 @@ use serde::Serialize;
 
 use crate::{CommandExt, Context};
 
-/// Legacy references that are read, never changed (AGENTS.md), so neither indexed nor reviewed.
-const LEGACY: &[&str] = &["engine/", "extensions/", "module-plugin/", "app/"];
+/// The legacy reference that is read, never changed (AGENTS.md), so neither indexed nor reviewed.
+const LEGACY: &str = "legacy/";
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -108,8 +108,7 @@ impl Change {
 
 /// Whether `path` is project code rather than a legacy reference.
 pub fn reviewed(path: &Path) -> bool {
-    let path = path.to_string_lossy();
-    !LEGACY.iter().any(|prefix| path.starts_with(prefix))
+    !path.starts_with(LEGACY)
 }
 
 /// Which of `paths` Git ignores.
@@ -384,9 +383,9 @@ pub fn working_paths(ctx: &Context) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-/// The legacy reference prefixes as Git pathspecs that exclude them.
-pub fn legacy_excludes() -> impl Iterator<Item = String> {
-    LEGACY.iter().map(|prefix| format!(":(exclude){prefix}"))
+/// The Git pathspec that leaves the legacy reference out.
+pub fn legacy_exclude() -> String {
+    format!(":(exclude){LEGACY}")
 }
 
 /// Every reviewed file of the working tree (tracked or untracked, not ignored, plus the generated
