@@ -172,3 +172,46 @@ The [build graph](build-graph.md#estimated) lists provisional dependencies for n
 - Rough designs still needed include world rules, path finding, the extension platform, debug and inspect, NPCs and entities, assets and artifacts, and the importer.
 - Layer 10 (2026-11-05): a shared parts shape for items and entities is dropped for now, and layer 21 can extract it. Decided: [domains.md](domains.md), [capture.md](capture.md), [generated-types.md](generated-types.md), [version layers](engines.md#version-layers), [event entries](events-and-handlers.md#event-entries).
 - Minecraft value types (layer 10, [minecraft-types.md](minecraft-types.md) Open): the value shapes and per id extras of registry ids and sounds.
+
+## Open work from finished topics
+
+Collected on 2026-12-22 from the working records of finished topics and from the game test experiments, then checked against the code. The records themselves are in the Git history. Remove a line when it is done or dropped.
+
+### Realm
+
+- **Sync:** send the panel only the rows a commit changed. A commit reply still carries the whole saved state (`authoring.skir`, `commit`). The plan so far is pull by revision, a digest to detect a loss, and no state per client on the server. A fuller design is on the branch `docs/collaboration-model`, which has no PR yet.
+- **Reply cost:** gate the size of a reply and the graph work behind it. `SeededRealmMeasurement` only prints them. The work also grew with the length of a chain (2,964 cleans at 5,000 records, 12,035 at 20,000), so decide where that cleaning belongs.
+- **Check pass under load:** every change cancels the running check pass, so constant commits may keep it from ever finishing. Not reproduced yet.
+- **Saving:** reuse the judgement of the preview, which `propose` now computes a second time.
+- **Forks:** a view off the staged chain still scans the whole realm (`AuthoringViewStore`, `changesFrom`).
+- **Relations:** derive the stored relation table from `LinkJudgements` (`DeclaredRelationStore` still takes a delta).
+- **Evidence:** `CheckEvidence` has no kind for a selection.
+- **View reads:** remove the unused `ViewAnswers.NONE` default, refuse a view read inside a query, gate the work of view reads, and record the readers that use a view's catalog without saying so (`FormulaBinder`, `TypeArgumentOperations`, `ResourceOperationRuntime`, `StoredFormulas`).
+- **Tests:** compare the graph after concurrent reads and merges on several threads, and keep `RealmInvariantsTest` further from its one minute limit.
+
+### Panel and authoring
+
+- **Nested creation presets** still send partial records (`resource_action_dispatcher.dart`).
+- **Cycle message** shows a raw relation id where an author expects a name (`StructureFindings`, `relation_cycle`).
+- **Tag parent picker:** check whether it offers a parent that closes a loop. Dragging refuses one.
+
+### Generator and loader
+
+- The Skir Kotlin generator makes a list on every `ResourceId` hash, which is slow.
+- Loader core gets `kotlin-reflect` only through `typewriter-api`. Drop that link if nothing needs it, or declare it.
+
+### CI and xtask
+
+- Share generated sources between CI jobs, about 14 runner minutes per run.
+- Let one check area split over several runners, so `check panel` can cover `panel-app` again.
+- Build the game suite beside the stack builds. The game build no longer needs a running stack.
+
+### Game tests
+
+- **Long chat lines:** the client draws a wrapped line as several texts, so `chat("...")` misses words across the wrap, and `never` passes wrongly.
+- **What counts as seen:** a block behind another block, and a title so faint that nobody can read it, both count.
+- **Camera (18b):** a smooth ride cannot be told from a jerky one below 60 samples a second, and clients draw at most 20 frames.
+- **New checks:** time of day, weather, light, sound, particles and boss bar fill, each with the feature that needs it.
+- **Probes:** let an extension add its own.
+- **Minecraft versions:** decide whether the harness must also run the oldest supported server. It runs only the newest.
+- **Machines:** run clients in CI without a virtual display, and measure input with several clients on a Mac.
