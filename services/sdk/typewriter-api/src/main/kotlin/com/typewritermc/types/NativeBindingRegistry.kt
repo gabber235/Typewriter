@@ -103,8 +103,8 @@ interface NativeBindingRegistry {
     fun over(catalog: CheckedCatalog): NativeBindingRegistry
 
     /**
-     * A code record of [actual] from the evaluation values a formula gave, each converted through its field's binding:
-     * the binding's constructor when every field is given, the construction plan's when a defaulted one is left out.
+     * A code record of [actual] from the evaluation values a formula gave, each converted through its field's binding.
+     * A field left out takes its catalog default. A default that only the Kotlin constructor has does not count.
      * Init checks run either way, and what they throw reaches the caller. The answer is the instance's evaluation value.
      */
     fun construct(
