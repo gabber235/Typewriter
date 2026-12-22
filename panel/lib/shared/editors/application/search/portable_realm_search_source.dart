@@ -60,12 +60,23 @@ final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
     );
     emit(SearchSourceSnapshot.loading());
     late final StreamSubscription<skir.RealmPresentationSearchUpdate> owned;
-    owned = watch(request).listen(
+    final updates = watch(request).forSubscription(subscriptionId);
+    owned = updates.listen(
       (update) {
         if (disposed || generation != _generation) return;
         switch (update) {
           case skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value):
-            if (value.subscriptionId != subscriptionId) return;
+            if (value.status != skir.RealmPresentationSearchStatus.loading &&
+                value.status != skir.RealmPresentationSearchStatus.ready) {
+              emit(
+                _searchError(
+                  providerPath,
+                  value.diagnostics.firstOrNull?.message ??
+                      "Realm search failed",
+                ),
+              );
+              return;
+            }
             final nodes = mapValues(value.values, provider.result, context);
             final guidance = [
               for (final (index, message) in value.guidance.indexed)
@@ -88,7 +99,6 @@ final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
           case skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
             :final value,
           ):
-            if (value.subscriptionId != subscriptionId) return;
             emit(
               _searchError(
                 providerPath,
@@ -135,6 +145,39 @@ final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
     unawaited(subscription?.cancel());
     super.dispose();
   }
+}
+
+/// The realm broadcasts updates on one subject. Only this subscription's
+/// loading snapshots keep its watch open.
+extension _RealmSearchUpdates on Stream<skir.RealmPresentationSearchUpdate> {
+  Stream<skir.RealmPresentationSearchUpdate> forSubscription(
+    String id,
+  ) => transform(
+    StreamTransformer.fromHandlers(
+      handleData: (update, sink) {
+        final subscription = switch (update) {
+          skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value) =>
+            value.subscriptionId,
+          skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
+            :final value,
+          ) =>
+            value.subscriptionId,
+          skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper(
+            :final value,
+          ) =>
+            value.subscriptionId,
+          skir.RealmPresentationSearchUpdate_internalErrorWrapper() ||
+          skir.RealmPresentationSearchUpdate_unknown() => null,
+        };
+        if (subscription != null && subscription != id) return;
+        sink.add(update);
+        if (update is! skir.RealmPresentationSearchUpdate_snapshotWrapper ||
+            update.value.status != skir.RealmPresentationSearchStatus.loading) {
+          sink.close();
+        }
+      },
+    ),
+  );
 }
 
 extension _PortableRealmSearchQuery on SearchQueryContext {

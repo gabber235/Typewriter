@@ -370,15 +370,17 @@ final class ResourceOperationRunner {
                       ))
                     .toFrozen();
             var stale = false;
-            await for (final update in commands.watchSearch(scoped)) {
-              if (!mutationAllowed || input.revision != revision) return;
+            // Delegate cancellation even while the realm has no update to send.
+            yield* commands.watchSearch(scoped).takeWhile((update) {
+              if (!mutationAllowed || input.revision != revision) return false;
               if (update
-                  is skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper) {
-                stale = true;
-                break;
+                  case skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper(
+                    :final value,
+                  )) {
+                stale = value.subscriptionId == scoped.subscriptionId;
               }
-              yield update;
-            }
+              return !stale;
+            });
             if (!stale) return;
             await workspace.refreshConfirmed();
             answers.clear();

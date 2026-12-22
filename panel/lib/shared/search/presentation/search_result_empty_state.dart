@@ -79,7 +79,7 @@ class _ErrorState extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.all(context.spacing.space2),
-      child: ErrorScreen(title: "", message: "", child: child),
+      child: SingleChildScrollView(child: child),
     );
   }
 }
