@@ -1,54 +1,63 @@
 ---
 name: typewriter-dev-loop
-description: Build and run Typewriter locally, diagnose harness failures, reproduce CI scenarios and inspect game or panel evidence.
+description: Runs Typewriter on this machine and finds out why a run failed. Use to start the panel, backend or game stack, run or repeat an end to end suite, reproduce a CI failure, or find logs, traces and screenshots.
 ---
 
 # Typewriter dev loop
 
-Use the root build and worktree rules. Run `cargo xtask doctor` for toolchain problems
-and `cargo xtask check --print` to inspect the commands behind the checks.
+xtask starts, stops and cleans up everything here. For a broken toolchain run `cargo xtask doctor`. To see
+the commands behind a check, use `cargo xtask check <area> --print`.
 
-## Worktree stack
+## Run something against a stack
 
-- `cargo xtask stack run -- <command>` owns startup and shutdown. The default panel
-  spec provisions an organization and bound Realm host. Use `--spec backend` for just
-  the backend or `--spec game` to add the engine binder to the panel stack.
-- Run `cargo xtask generate` first if the command needs generated sources beyond the
-  protocol. Look in `.xtask/state/stack/` for `panel.json`, `realm.properties` and
-  `logs/`. The child command also receives `STACK_*` variables.
-- After an interrupted run, check doctor for abandoned stacks. `cargo xtask stack gc`
-  kills orphaned processes and releases ports. Follow the root destructive action rule.
+`cargo xtask stack run -- <command>` starts this worktree's stack, runs the command and stops the stack.
 
-## End-to-end suites
+- The default stack has the panel's backend, an organization and a Realm host. `--spec backend` starts
+  only the backend, `--spec game` adds the engine.
+- The command gets `STACK_*` variables. `.xtask/state/stack/` holds `panel.json` and `realm.properties`.
+- Run `cargo xtask generate` first when the command needs generated sources beyond the protocol.
+- After an interrupted run, `cargo xtask doctor` shows stacks left behind and `cargo xtask stack gc` ends
+  them. Other worktrees run stacks too, so check whose they are first.
 
-Use `cargo xtask e2e <suite>` with `panel`, `panel-web`, `game` or `playtest`.
-The CI-only `full` suite deploys to a cluster and is forbidden in agent worktrees.
-Use `--only CONN-1` or comma-separated requirement IDs and `--repeat <n>` to
-investigate flakes. Inspect `.xtask/results/<suite>/` before rerunning.
+## Run an end to end suite
 
-- For panel CI failures, reproduce the job's shard with e.g. `--shard 2/2` to preserve
-  scenario order. A whole `panel-web --record-times` run rewrites
-  `panel/integration_test/scenario_times.toml` when shards need rebalancing.
-- Panel attempts keep screenshots, panel, driver and service logs and trace spans under
-  `attempts/<n>/[<drive>/]failures/<case>/`. CI uploads step logs and staged public
-  evidence only.
-- Traces are in `traces.jsonl` in `.xtask/state/stack/telemetry/` for `stack run` and in
-  `.xtask/state/e2e/<suite>/` for the suites. Failed panel cases keep `spans.otlp.jsonl`.
-- `game` runs product requirements against real clients on Paper inside the game stack.
-  `playtest` exercises the framework in `services/playtest` without a stack. Let xtask
-  manage the pool, Paper and clients. Direct product Gradle runs lack the stack environment.
-  Use `--clients 1` for a smaller pool when the requirements permit it (default 3).
-- Read `test_run.json` and `logs/<n>/` for pool, Paper and client logs. If a stuck pool
-  holds `pool.lock`, read the `pool.log` named by `GameUnavailable`.
+`cargo xtask e2e <suite>`:
+
+- `panel` and `panel-web`: the panel as a desktop app, and in Chrome.
+- `game`: the product with real Minecraft clients. `--clients 1` fits a busy machine, when the
+  requirements allow it.
+- `playtest`: the game test framework itself, without a stack.
+- `full`: CI only, because it deploys to a cluster. Never run it in an agent worktree.
+
+Use `--only CONN-1` for single requirements and `--repeat <n>` for a flaky one. To reproduce a CI job, give
+it the same `--shard 2/2`, so the scenarios run in the same order. Start game tests through xtask, never
+through Gradle, which lacks the stack's environment.
+
+## Find out why it failed
+
+Read the results before running again. CI uploads only step logs and public evidence, so reproduce the
+failure here when you need more.
+
+| Look for | In |
+|---|---|
+| Outcome of each case | `.xtask/results/<suite>/test_run.json` |
+| Screenshots, logs and spans of a failed panel case | `.xtask/results/<suite>/attempts/<n>/.../failures/<case>/` |
+| Logs of Paper, the pool and the clients | `.xtask/results/<suite>/logs/<n>/` |
+| Traces of a suite | `traces.jsonl` in `.xtask/state/e2e/<suite>/` |
+| Service logs and traces of `stack run` | `logs/` and `telemetry/traces.jsonl` in `.xtask/state/stack/` |
+
+- A successful reply only means the request was accepted. Follow the trace to the work that came after it.
+- A missing signal is not a missing event. Check that the newest record falls inside the run.
+- When `GameUnavailable` names a `pool.log`, a stuck pool holds `pool.lock`. Read that log.
 
 ## Main checkout only
-- Backend deploy: `cargo xtask deploy local`; builds, pushes, restarts on `k3d-seamlezz-local`.
-- Paper starts from the IntelliJ run configurations in `.run/` (`Paper Embedded`,
-  `Paper Kubernetes`), never from the command line.
-- Service artifacts without a Paper restart:
-  `cargo xtask heavy -- ./gradlew :engine-paper:stagePaperArtifacts` from `services/`; the loader
-  imports from `plugins/Typewriter/artifacts/inbox/manual`.
-- Run only one Realm locally.
-- Panel: from `panel/`, `cargo xtask heavy -- flutter run -d chrome --web-port=2350
-  --dart-define-from-file=config/local.json`, then `http://localhost:2350` (port required by the
-  auth redirect URIs).
+
+Never do these in an agent worktree.
+
+- **Backend:** `cargo xtask deploy local` builds, pushes and restarts it on `k3d-seamlezz-local`.
+- **Paper:** start it with the IntelliJ configurations `Paper Embedded` or `Paper Kubernetes`, never from
+  the command line. Run only one Realm.
+- **Services without a Paper restart:** from `services/`,
+  `cargo xtask heavy -- ./gradlew :engine-paper:stagePaperArtifacts`.
+- **Panel:** from `panel/`, `cargo xtask heavy -- flutter run -d chrome --web-port=2350
+  --dart-define-from-file=config/local.json`. Signing in only works on port 2350.

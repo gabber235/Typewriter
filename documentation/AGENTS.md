@@ -1,14 +1,11 @@
-# Starlight site
+# Documentation site
 
-Run `cargo xtask check docs` from the repository root for the frozen install, Biome,
-Astro type checks and production build. Never start the dev server.
+An Astro Starlight site. Check with `cargo xtask check docs`, which runs Biome, the type check and the
+production build. Never start the dev server.
 
-- Put components in `src/components/<name>/` and shared modules in `src/lib/` (`@lib/*`).
-  Follow [content guidance](src/content/AGENTS.md) for pages and glossary entries.
-- Use PascalCase for Astro components and follow adjacent TypeScript filenames.
-  Order imports by framework, local components, then types.
-- Use strict TypeScript, explicit public types and inferred locals. Destructure
-  `interface Props` from `Astro.props`. Prefer early returns and explain only non-obvious code.
-- Use semantic HTML, keyboard navigation and appropriate ARIA attributes. Reuse theme
-  variables and Tailwind `dark:` variants.
-- Reserve `<script is:inline>` for hydration-critical code. Use ordinary scripts otherwise.
+- Components live in `src/components/<name>/`, shared modules in `src/lib/` (import as `@lib/*`).
+- Everything interactive works by keyboard and has the right ARIA attributes.
+- Style with the theme variables and Tailwind's `dark:` variants, so both themes keep working.
+- Use `<script is:inline>` only for what must run before the page is interactive.
+
+Read [the content guide](src/content/AGENTS.md) before writing pages or glossary entries.

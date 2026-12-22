@@ -8,6 +8,7 @@ struct RecordId(80050001) {
 
 // Record identity keys support scalar and compound forms.
 // Arrays and objects are key structures, not interchangeable string encodings.
+// Every producer uses a string key today. The other forms are kept because SurrealDB has them.
 enum RecordIdKey(80050002) {
   number: int64;
   string: string;

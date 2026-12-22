@@ -197,6 +197,7 @@ Collected on 2026-12-22 from the working records of finished topics and from the
 
 ### Generator and loader
 
+- `skir-snapshot.json` is behind the contracts and no check reads it. Delete it, or check against it from the first release on.
 - The Skir Kotlin generator makes a list on every `ResourceId` hash, which is slow.
 - Loader core gets `kotlin-reflect` only through `typewriter-api`. Drop that link if nothing needs it, or declare it.
 

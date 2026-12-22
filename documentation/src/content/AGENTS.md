@@ -1,24 +1,16 @@
-# Starlight content
+# Documentation content
 
-Follow the collections in `../content.config.ts`.
+`docs/docs/` is for people who use Typewriter, `docs/develop/` for people who extend it. Each has its own
+sidebar. `../content.config.ts` defines the frontmatter.
 
-- Pages in `docs/` require `title` and `description`. Optional frontmatter includes
-  `badge` (new, experimental, deprecated) and `glossary: false` to disable term linking.
-- Place user pages under `docs/docs/` and developer pages under `docs/develop/`. Each has
-  its own sidebar. Only `index.mdx` and `glossary.mdx` belong at the collection root.
-- Glossary entries in `glossary/` require `title` and at least one entry in `aliases`.
-  Use `link` for an optional target.
-- Use numbered lowercase filenames such as `01-example.md` and `index.md` for group
-  landing pages. Prefer relative page links. Pagination is automatic.
-- Frontmatter supplies H1. Start at H2 and never skip heading levels. Use inline code for
-  symbols, language tags on fenced blocks and numbered lists for sequential steps.
-- Use Markdown unless importing components. In MDX, import `{ Steps }` from
-  `@components/steps` and wrap a numbered procedure in `<Steps>`.
-- Use aside directives with an optional title. See `../components/aside/aside-config.ts`
-  for supported variants.
-
-```markdown
-:::warning[Custom title]
-Callout text.
-:::
-```
+- Name files `01-example.md` so they sort, and `index.md` for the landing page of a group.
+- Give every page a `description`. The build does not check it.
+- The title in the frontmatter is the H1, so start at H2 and never skip a level.
+- Link pages relatively. Previous and next links are automatic.
+- Use Markdown, and MDX only when a page needs a component. Wrap a procedure in `<Steps>` from
+  `@components/steps`.
+- Give every code block a language.
+- Callouts are directives: `:::warning[Custom title]`, closed by `:::`. The variants are in
+  `../components/aside/aside-config.ts`.
+- The first use of a `glossary/` term on each page is linked, by its `aliases`. Turn that off for one page with
+  `glossary: false`.

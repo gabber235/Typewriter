@@ -1,56 +1,34 @@
-# Panel guidance
+# Panel
 
-## Dart imports
+The Flutter web panel. Check with `cargo xtask check panel panel-app` and leave zero issues, infos
+included. Run one test file with `cargo xtask heavy -- flutter test <file>` from `panel/`.
 
-For panel APIs and external runtime dependencies, use the main package barrel:
+## Imports and modules
 
-```dart
-import "package:typewriter_panel/typewriter_panel.dart";
-```
+- Import everything through one barrel, `package:typewriter_panel/typewriter_panel.dart`. Skir contracts
+  are the exception: import `infrastructure/protocols/skir/skir.dart` as `skir`. New dependencies are
+  exported in `lib/dependencies.dart`, never imported by the file that needs them. Test and Widgetbook
+  packages may be imported directly.
+- A module may use the modules below it, never one above or beside it.
+  `testkit/lib/src/support/architecture/module_graph.dart` declares the order and a test names every
+  violation. When you need something from above, move it down to its true owner or let the upper module
+  pass it in.
 
-Import Skir declarations and runtime APIs through their separate named library:
+## Code
 
-```dart
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart" as skir;
-```
-
-Keep dependency exports and collision names in `lib/dependencies.dart`. Keep
-generated protocol exports in the Skir library. These library boundaries own
-the direct dependency imports. Generated files retain their generator imports.
-Testing and Widgetbook tools stay in their own packages and may be imported
-directly. Do not add individual panel imports or named runtime imports to
-consumer files.
-
-## Module boundaries
-
-The panel's modules and their allowed dependencies are declared in
-`testkit/lib/src/support/architecture/module_graph.dart`. A module may use the modules below
-it, never above it or beside it. When code needs something from above, move the concept down
-to its true owner or let the upper module pass it in (a parameter, an inherited widget, or a
-provider override in the composition root). `test/architecture/module_graph_test.dart` names
-every violating file, line and symbol.
-
-## Dart and widgets
-
-- Prefer generated Riverpod providers and Freezed models, including unions. Use manual
-  providers or classes when generation cannot express the behaviour or a model must be
-  mutable. Never use typedef record aliases. Use `mapUnready` to preserve values on reload.
-- Prefer extensions on natural receivers. Reserve top-level functions for factories,
-  entry points and coordination.
-- Prefer `HookConsumerWidget` or `HookWidget` and hooks for state and lifecycle. Always use
-  block bodies for `build`. Watch providers in build and use `ref.read` only in callbacks.
-- Make every interaction usable by keyboard alone. Preserve visible focus and support
-  navigation, activation, editing, confirmation, cancellation and exit. Reuse existing
-  Intents so shortcuts share enablement and action paths.
-- Include a [Widgetbook story](widgetbook/AGENTS.md) with every new UI component.
+- Use generated Riverpod providers and Freezed models. Write one by hand only when generation cannot
+  express it or the model must be mutable. Never use a typedef for a record.
+- Pass loading and errors on with `mapUnready`. It keeps the current value on screen during a reload.
+- Use hooks for state and lifecycle, with a block body for `build`. Watch providers in `build` and use
+  `ref.read` only in callbacks.
+- Put behaviour in an extension on its natural receiver. Top level functions are for factories, entry
+  points and coordination.
+- Everything works by keyboard alone, with visible focus. Reuse the existing Intents, so a shortcut and
+  its button share one action and one enabled state.
+- Every new component gets a [Widgetbook story](widgetbook/AGENTS.md).
 
 ## Tests
 
-`cargo xtask check panel panel-app` covers Flutter analysis and tests across the app,
-testkit and Widgetbook. The app tests run under `panel-app`. Leave zero issues, including infos.
-
-Import `package:typewriter_testkit/testing.dart`. Start widget tests with
-`tester.pumpPanel([traits], at: ...)`, which runs the real app router, theme and
-shortcuts over fakes the traits configure. Read and act through its drivers, which
-find controls by semantics, and wait with `eventually`. Story data lives in
-`widgetbook/lib/data/`, not in the testkit.
+Import `package:typewriter_testkit/testing.dart` and start with `tester.pumpPanel([traits], at: ...)`. It
+runs the real router, theme and shortcuts over fakes that the traits set up. Act and read through its
+drivers, and wait with `eventually`.

@@ -1,106 +1,62 @@
 ---
 name: typewriter-testing
-description: Write, change or review Typewriter tests in services, backend, panel or xtask. Use before adding or editing a test, when judging whether a test proves anything, and when test code repeats setup a shared harness should own.
+description: Chooses the right harness for a Typewriter test and shows what makes a test prove something. Use before writing, changing or reviewing a test in services, backend, panel or xtask, including game tests, and when several tests repeat the same setup.
 ---
 
-# Typewriter Testing
+# Typewriter testing
 
-Apply the root test policy before writing or reviewing tests. Name the outcome a
-player, author, operator or caller relies on. Find the harness that observes it
-through a public boundary and reuse its setup.
+Name the outcome a player, author, operator or caller relies on. Then pick the lowest harness that can see
+it from the outside.
 
 ## Choose a harness
 
-- **Unit** — plain tests beside the code for parsing, framing, admission and timing.
-- **Property** — generated inputs for invariants (see Properties).
-- **Component** — `TestContext` in `backend/tests` for a real broker and database.
-- **Realm** — `setup(...)` with `withSetup` for authoring, commit and publication.
-- **Widget** — testkit's `pumpPanel` for keyboard, overlays, unsaved work and offline states.
-- **Scenario** — the `Panel` driver in `integration_test` for journeys through panel,
-  backend and Realm, including injected faults.
-- **Game** — `requirement` for what only a real Minecraft client can perceive.
-  See `typewriter-dev-loop` to run product and framework suites.
-- **Harness** — tests beside the xtask module for CI selection, cleanup and evidence safety.
-- **Scale** — seeded Realm measurement via `cargo xtask check realm-scale`. Keep full-size
-  gates out of `:realm:test`.
+| Harness | Use it for |
+|---|---|
+| Unit, beside the code | Parsing, framing, admission, timing |
+| Property | A rule that holds for every input |
+| Component, `TestContext` in `backend/tests` | A real broker and database |
+| Realm, `setup(...)` with `withSetup` | Authoring, commit and publication |
+| Widget, `pumpPanel` from the testkit | Keyboard, overlays, unsaved work, offline |
+| Scenario, `Panel` driver in `integration_test` | A journey through panel, backend and Realm, with faults |
+| Game, `requirement` in `src/gameTest` | What only a real Minecraft client can see. Read [game-tests.md](game-tests.md) first |
+| Beside the xtask module | CI selection, cleanup, what evidence may show |
+| `cargo xtask check realm-scale` | Size and speed of a large Realm. Keep these out of `:realm:test` |
 
-## What to assert
+For a property, use proptest or bolero in Rust, kotest-property in Kotlin and the testkit's seeded
+generator in Dart, with a fixed seed and count. Turn a shrunk failure into an example test. Rules that hold
+in several languages compare them on one generated set of inputs.
 
-- The outcome where its user sees it: the reply, the state after a reload, what the screen shows.
-- A refusal by its reason, and that nothing changed.
-- A count or an order only when it is the requirement itself: "never sent twice".
+## Assert the outcome
 
-## What to spot
+- Check what the user sees: the reply, the state after a reload, what is on screen.
+- Check a refusal by its reason, and that nothing changed.
+- Check a count or order only when that is the requirement, such as "never sent twice".
 
-- **The assertion is weaker than the name.** The name promises a denial; the test accepts any error.
-- **It checks how, not what.** Planner output, expectation lists, widget tree shape, private fields,
-  call logs on a fake.
-- **It cannot fail.** It reads back a value it set, or checks the type a typed function returns.
-- **It echoes.** Restated constants and slugs, generated code, the language, dependency wiring.
-- **It copies production.** Grants, math or acceptance rules rebuilt inside the test.
-- **It depends on the environment.** A skip or a branch on an environment variable.
-- **It repeats.** The same rule in several suites; one table driven suite holds them.
-- **It keeps dead code alive.** No production caller; delete both.
-
-## Example
-
-A credentials test that accepts any error also passes on timeout. Check both the
-specific denial and the absence of credentials.
+This credentials test would also pass on a timeout if it accepted any error:
 
 ```rust
 assert_eq!(reply.decision, Decision::Denied(DenyReason::KeysUnavailable));
 assert!(reply.user_jwt.is_none());
 ```
 
-## Game requirements
+## Tests that prove nothing
 
-- When a requirement is about what a player perceives, write it as `requirement(id, sentence) { }` in
-  the module's `src/gameTest`, inside `val X by testSuite(compartment = { GameCompartment }) { }`.
-- When it needs several players or a failure case, set `players = n` and
-  `demonstrates = Demonstrates.FAILURE` or `EDGE_CASE`.
-- Paper and the clients run in normal time. Every body makes a positive check, or it fails as
-  refused: an `eventually(5.seconds) { player sees ... }` that holds, or `shouldThrow<WindowMissed>`
-  (also `ClientLost`) for a framework outcome the requirement expects. A read after one check held is
-  not caught, so assert every read.
-- Set up the scene with `probe.*` and drive the player with its input (`typeInChat`, `press`,
-  `click`, `hold`, `aimAt`, `walkTo`); each is a stimulus. A window counts only the records each
-  client sent after the latest stimulus, so check right after the stimulus that causes the change.
-  Input durations (`20.ticks`) are client ticks; the window's timeout is wall clock, and a timed out
-  window names each missed check and what the player last saw.
-- When a player must leave and come back to the same Paper, call `player.quit()` and
-  `player.rejoin()`; while it is away, check only the players still on Paper (`stayer sees
-  unlisted(leaver)`), since a window or input of the away player is refused.
-- When something must not happen, add a broad `player.never sees anyChat()` beside a positive check
-  in the same window; once the positive checks hold, it is judged up to the record answering a marker
-  Paper sends that player then, so whatever Paper sent it before still counts. A window of only
-  `never` checks is refused.
-- When a plugin keeps state per player, it resets that state on `PlayerWipeEvent`; a leak shows up as
-  an unrelated requirement failing.
-- When the thing to prove is a harness flag or launch setting (a heap cap, a JVM option), write a unit
-  test of the command the pool builds.
+- **Weaker than its name.** It promises a denial and accepts any error.
+- **Checks how, not what.** Planner output, widget tree shape, private fields, calls on a fake.
+- **Cannot fail.** It reads back a value it set, or checks a type the compiler already checks.
+- **Echoes.** It repeats constants, generated code or dependency wiring.
+- **Copies production.** Grants, maths or rules are rebuilt inside the test.
+- **Depends on the machine.** It skips or branches on an environment variable.
+- **Repeats.** Several suites prove the same rule. Keep one table driven test.
+- **Keeps dead code alive.** Nothing in production calls it. Delete both.
 
-## Watch the harness
+## Shared setup
 
-A test file may keep small local helpers that make its cases read clearly. Harness pieces (pumps,
-fakes, drivers, page objects, stack setup) and any helper several files share live in the stack's
-kit: panel testkit (end to end support in `integration_test/support` and, for host side journeys,
-`test_driver/support`), Kotlin `testFixtures`, Rust `test_support` or `tests/support`. Test data
-stays inline. A page object for one widget may have one user. Generated fixtures are imported from
-the kit, never pasted as bytes or constants.
+Small helpers that make one file readable stay in that file, and test data stays inline. What several files
+share belongs in the kit: the panel testkit, Kotlin `testFixtures`, or Rust `test_support` and
+`tests/support`. Panel end to end support lives in `integration_test/support` and `test_driver/support`.
+Import generated fixtures, never paste them.
 
-Grow the kit, not the test, when you see:
-
-- The same setup or helper shape in several files, or a helper that hides what it sets up.
-- A fake that reimplements production.
-- Many narrow helpers (`createJoinCode`, `approveJoinRequest`, ...) where one general driver or
-  builder would read as well.
-
-Propose the growth to the user with the duplicated places before building it; never grow a large
-harness silently, and never add one more narrow helper to the kit.
-
-## Properties
-
-When a rule must hold for every input, state it as a property and generate the inputs:
-proptest or bolero in Rust, kotest-property in Kotlin, the seeded generator in testkit for Dart.
-Fixed seeds and iteration counts keep runs deterministic. A shrunk failure becomes an example
-test. Cross host rules (framing, expressions, Skir) compare hosts on one generated corpus.
+Repeated setup, a fake that rebuilds production, or a row of narrow helpers (`createJoinCode`,
+`approveJoinRequest`) means the kit needs one general driver or builder. Show the user the duplicated
+places and propose it before building it. Never add one more narrow helper.
