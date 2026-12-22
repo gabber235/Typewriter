@@ -1,6 +1,6 @@
 # Capture
 
-Capture copies a value from a player in the game into a field: a position, a held item, the block they look at. It is a formula run on the player's engine, with the result written into the field. Decided 2026-11-04 in the layer 10 rough design. `Capture` is an ordinary event sent through `emit`, so it is a convenience on top of what any event can do, not a replacement for it.
+An author can copy the exact value shown in the inspector, or ask a Minecraft tool to sample a value on the player’s engine. Both operations are [guarded draft edits](authoring-writes.md#editing-a-saved-draft). This example describes the latter.
 
 Nothing here is built yet. See [Not proven](#not-proven).
 
@@ -47,26 +47,28 @@ captureButton("Held item", "protagonist.heldItem")           // Item
 ```kotlin
 @TypewriterType(id = CAPTURE_TYPE_ID)
 data class Capture(
-    val player: Protagonist,
+    @EventSubject val player: Protagonist,
     val formula: Formula,
     val into: BoundPath<*>,
+    val baseline: EditBaseline,
 ) : Event
 
 fun HeaderScope.captureButton(text: String, formula: String) =
     button(HeaderItemId(text)) {
         icon(literal("crosshair"))
         label(literal(text))
-        action(emit(Capture) {
-            player(context.read(EditorContext.targetProtagonist))
-            formula(literal(Formula(formula, emptyList())))
-            into(valueLocation)
-        })
+        action(emit(CaptureAction(
+            player = context.read(EditorContext.targetProtagonist),
+            formula = literal(Formula(formula, emptyList())),
+            into = valueLocation,
+            baseline = savedBaseline,
+        )))
     }
 ```
 
 ### 4. The click
 
-The button is disabled while the target is offline or a publish is running. The click publishes if needed, waits until every engine running the content has applied it, then sends the event. The panel engine adds `Origin` and forwards it to the target's engine ([panel-engine-communication.md](panel-engine-communication.md) questions 7 and 8).
+Freeze the enabled target, field and saved baseline at the click. Flush pending local changes to this field first. Copying an already displayed value uses those exact bytes. For a live sample, the gateway validates the exposed operation and named session, attaches `Origin` and addresses that Minecraft connection. The engine validates the formula and type against the checked catalog. A capture requiring published behaviour also pins its publication. Ordinary draft writes can proceed while publication is blocked.
 
 ### 5. The engine runs the formula and saves
 
@@ -86,7 +88,7 @@ suspend fun Capture.write(
         is Evaluation.Failed -> fail(result.reason)
     }
     realm.edit(
-        scope = AuthoringScope.resources(listOf(into.location.resource)),
+        baseline = baseline,
         initiatedBy = origin.principal,
     ) { into.set(Var.value(value)) }
 }
@@ -94,28 +96,30 @@ suspend fun Capture.write(
 
 ### 6. The result comes back
 
-The commit lands in `AuthoringCommit` and history names the user, so undo works. The panel updates like any other edit, and the tab gets `Done` or `Failed(reason)`. The value never goes through the panel.
+An acknowledged commit returns its id for history and undo. Reconcile a lost reply using the same submission key and frozen bytes. Never resample on a retry. Show an uncertain result when no receipt can be recovered.
 
 ## Custom events stay
 
-`emit` works for any event, and a handler can do anything. Write your own event when a formula is not enough: the action triggers something in the game instead of capturing, it needs Kotlin steps, or it needs its own checks and messages.
+An extension can explicitly expose a typed action with its own validation. A custom capture still uses the baseline from the start of the gesture.
 
 ```kotlin
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
-data class CaptureLocation(val player: Protagonist, val into: BoundPath<Location>) : Event
+data class CaptureLocation(@EventSubject val player: Protagonist, val into: BoundPath<Location>, val baseline: EditBaseline) : Event
 
 @Rule
 suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin) {
     val location = target.location.fromPlatform()
     realm.edit(
-        scope = AuthoringScope.resources(listOf(into.location.resource)),
+        baseline = baseline,
         initiatedBy = origin.principal,
     ) { into.set(Var.value(location)) }
 }
 
 // In the type's presentation.
 button(HeaderItemId("capture")) {
-    action(emit(CaptureLocation) { into(valueLocation); player(context.read(targetProtagonist)) })
+    action(emit(CaptureLocationAction(
+        into = valueLocation, player = context.read(EditorContext.targetProtagonist), baseline = savedBaseline,
+    )))
 }
 ```
 
@@ -127,7 +131,7 @@ button(HeaderItemId("capture")) {
 | Looking at the sky | `LookingAt` has no value, so the bare read gives `Failed(NoValue)`. The panel needs a friendlier message than that. |
 | Field deleted meanwhile | The edit is refused, so the tab gets `Failed(reason)`. |
 | Field held a formula | Replaced by the plain value. Undo brings it back. |
-| Forged formula from a tab | Formulas have no side effects, and members can already edit and read this content. History records the user. |
+| Unapproved operation or invalid formula | Refuse before evaluation. Check the actor, exposed action, allowed inputs and field type. |
 | Item with a component that has no record yet | That component is not captured, with no notice. See [item components](minecraft-types.md#components). |
 | Started in game | Not in layer 10. Commands (layer 5) emit the same event later. |
 
@@ -141,4 +145,4 @@ Not part of this. A one time run is a different path from a value that keeps upd
 - **Formula text in a presentation.** KSP cannot check it. It should be checked when the catalog loads; whether that fits is not confirmed.
 - **`BoundPath<*>` as an event field.** KSP rejects `Ref<_, *>` (`star_reference_target.kt`), so this may need another form.
 - **Which engine.** `PaperPlayer` ties the handler to Paper, so another engine needs its own one line handler.
-- **Nothing here ran.** It rests on layers 1, 4, 8, and 9, none of which are built.
+- The generated bindings and game interaction still need real stack coverage.

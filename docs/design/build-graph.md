@@ -13,15 +13,16 @@ Which work can start once other work is done. It replaces the strict layer stack
 
 ## Where work can start · 2026-12-22
 
-Base `70573c44c56`. Local events landed in #602–#607. The original #580 remains open. The finish edges below are planning judgments based on the full demos and integration work.
+Base `b0f7964685`. Local events landed in #602 through #607. Stored data and inherited configurations landed in #630 and #629. The finish edges below reflect the full demos and integration work.
 
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
 | **7 · recommended next** | Use 6’s transaction clock to prove an overdue timer fires once after restart. Reschedule it and prove the old deadline cannot also fire. | No open prerequisite. Commit the timer transition and pending work together. Complete each handler’s write with its work token. |
 | 8 | Health and stored-input watches can start on 6. | [Clock reads](live-data.md#formula-changes) need 7. Prove a handler on another engine opens the source, receives the event via 9a, then releases demand when removed. |
 | 13 | Bind variables, assign instance keys and test link rebinding. | Test reactions on book variables with 7 and integrate the [configuration uses](configurations.md#publication-and-evaluation) from 12 before testing inherited values per instance. Thin copies belong here. |
-| 9a | Reconcile #582 with the merged sessions, rules and route generator on v1. | Retest panel emit and multiple holders, including [a lost first reply across restart](live-data.md#routing). |
-| 12 | Finish #629 against the merged resource reader. | Verify defaults, overrides and inspector edits after integrating #630. Draft status alone cannot unblock dependent stacks. |
+| 9a | Start fresh on v1 with [fixed destinations](live-data.md#routing). PR #582 is closed. | Prove two holders, a move after success and loss of the first reply across restart. |
+| 9b | Start scoped draft reads, guarded writes and undo on 6. | Finish client actions and watches with 9a and 8. See the [combined plan](live-gameplay-and-editing.md). |
+| 12 | Inherited configurations landed in #629. | Preserve the difference between unset and explicit values in 9b undo. |
 | Panel | Finish P. | 2 and 4p then have their server prerequisites. 9p also needs 9b. |
 
 ## Graph
@@ -51,9 +52,9 @@ graph LR
   L3 --> L9a[9a delivery between engines]
   L6 --> L9a
   L4 --> L9a
-  L9a --> L9b[9b engine communication]
+  L9a ==>|finish| L9b[9b engine communication]
   L6 --> L9b
-  L8 --> L9b
+  L8 ==>|finish| L9b
   L1 --> L10A[10A space, text, ids]
   L6 --> L10A
   L8 --> L10A
@@ -134,14 +135,14 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 4 | Events, keyed sources, subscriptions, local verdicts and chains, one-book conditions, session events and plugin activation | 1, 3, G | engine, realm, codegen | built (#602–#607, split from #580) |
 | 6 | Typed stored places, lifetime and reset, portable transactions, engine outbox, tracked reads, maintained rules, shared test books and `engine.{engine}.changed` | 4, G | realm, engine, codegen | built (#630) |
 | 7 | Time and reactions: `Due`, `Schedule`, `now`, `random`, `BoundPath` identity | 6, G | realm, engine, contract | roughly designed |
-| 8 | Live mirrors, generic `Mirror<K, V>`, health, audiences, watched formulas, remote demand including sources with only remote handlers | 6, G; finish 7, 9a | engine, realm | roughly designed |
-| 9a | One inbox per engine, holder lookup, retries, merged replies and caller-bound client emits through `event_emit`. Reuse 6’s free route parameter | 3, 4, 6, G | engine, realm, contract | building (#582 still targets the old node 4 branch) |
-| 9b | Engine communication: engine authoring writes, history and undo, `ContentDelivery` (engines report their active publication, "applied on N of M", replacing node 4's test only probe in the playtest bridge), `ChosenTarget`, `OnlinePlayer`, `EditorAction.emit` on 9a's `event_emit` and the result for the panel, caller bound authoring writes through 9a's `realm_actor` scope, the `WatchValues` server | 6, 8, 9a, G | realm, engine, contract | roughly designed |
+| 8 | Live mirrors, generic `Mirror<K, V>`, health, audiences, watched formulas, remote demand including sources with only remote handlers | 6, G; finish 7, 9a | engine, realm | approved |
+| 9a | Engine inboxes, activation checks, caller bound actions and outcomes per destination | 3, 4, 6, G | engine, realm, contract | approved |
+| 9b | Engine authoring, history, undo, publication visibility, targeting, typed actions and watches | 6, G; finish 8, 9a | realm, engine, contract | approved |
 | 10A | Space, text, and ids: the `Location` family, `PlayerPosition` on 8’s mirror, `RichText`, domain types and formula lookup, Paper events with their fields, formula reads of upstream chain records by name (`on_block_break.location`), the layer 10 actions | 1, 6, 8, G | engine, realm, codegen | roughly designed |
 | 10B | Items and generation: both generators, the shape lock, item components, `CustomData`, version layers | 10A, G | codegen, engine | roughly designed |
 | 10C | Known ids and capture: `KnownIds` reports, search, the domain check using 6’s tracked reads, capture | 7, 9b, 10A, G | realm, engine | roughly designed |
 | 11 | Groups, variables keyed by a group, `ContinueFor*`, the `GroupTrigger` action (from 4) | 1b, 6, 8, 9a, G; demo 10A (world group) | engine, realm, codegen | roughly designed |
-| 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | building (draft #629, integrate #630) |
+| 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |
@@ -167,7 +168,7 @@ Each waits on `P`, and none blocks a non panel node.
 | 4p | Creating event entries: one palette choice per allowed event ("On block break" creates `EventEntry<BlockBreak>`), or a type argument question during creation; until then a creator cannot author a trigger in the panel (node 4 PR, known issues; [events-and-handlers.md](events-and-handlers.md)) | 4, P | open |
 | 6p | Variable editor, `WatchGuards`, the refused row | 2, 6 | roughly designed |
 | 7p | Reaction and schedule editors | 2, 7 | roughly designed |
-| 9p | Target picker, emit buttons with results, "applied on N of M", disabled reasons, the `WatchValues` client | 9b, P, G | roughly designed |
+| 9p | Target picker, watches, actions in both directions, registered views, individual outcomes and publication progress | 9b, P, G | approved |
 | 10p | Domain value picker, per type editors, the Capture button | 2, 9p, 10C, G | roughly designed |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | Book variable type picker and instance editor | 2, 13 | open |

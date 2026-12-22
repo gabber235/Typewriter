@@ -1,8 +1,18 @@
 # Authoring writes from any client
 
-> **Status: decided** (actor, tier A, tier B). The Open questions at the end are not decided. Every name marked *(proposed)* does not exist yet; every other name refers to existing code.
+> **Decided** for the actor, tiers A and B and saved drafts. The open questions at the end remain. Names marked *(proposed)* do not exist yet.
 
 How any client writes authored state (entries, fields, resources, list items, records of any catalog type) to the realm through the one existing edit contract, `CommitPreparedEdit`. Related: [engines.md](engines.md#engine-communication) (engines write authored state directly), [stored-data.md](stored-data.md#transactions) (the optimistic transaction pattern this mirrors), [live-data.md](live-data.md#session) (sessions).
+
+## Editing a saved draft
+
+Approved for [live editing](live-gameplay-and-editing.md). Keep the existing admission path. The current realm already checks `EditExpectation.exists` for named items and remembers a submission key with the digest of the submitted edit. A matching retry returns a committed view. A different edit under that key gives `submission_reused`. That bounded receipt store is insufficient as an undo history.
+
+1. An editor activity observes the smallest authorized draft scope it needs. `Saved<T>` binds the stable resource id, catalog, saved value and original facts. Load it even if the resource has never been published. Treat `AuthoringChanged` as an invalidation hint. Subscribe before taking the snapshot, reread on hints and refresh on reconnect or gap. Close with the activity. Ordinary gameplay reads the published graph only.
+2. On grab, freeze the field or item identity, original facts and author. Temporary geometry is a replaceable Live value per gesture and creator. Draw both names on competing drags. A cancel discards the preview. On release keep the preview until the committed view catches up or the edit is refused.
+3. Build one `PreparedEdit` per completed gesture or accepted take. Submit the same bytes and key on uncertain delivery. Recheck authorization and resource scope on the realm. Under the admission lock append a receipt and the history item in the same durable transaction as the change. Track actor, initiating principal, participants, affected stable paths, original and resulting facts, and commit id. Reconcile a lost acknowledgement by key before offering to repeat. A receipt outside retention with no evidence gives unknown.
+4. For a human replacement, never rerun the gesture or sample on conflict. Show saved and proposed values. Allow an explicit new decision. Automatic replanning below is limited to repeatable operations whose intent does not depend on replacing an observed value.
+5. Undo is an authorized inverse commit by id. Check the last writer on each touched path, including structural dependencies, under the same lock. Value equality alone misses another author changing a value and changing it back. Preserve unrelated edits, unset versus explicit defaults, formulas, stable list positions and repairs. Redo guards the undo commit. A creator may undo their own game edit from the panel after the relevant authorization. Target selection alone grants no rights. Return a specific conflict or history unavailable when evidence is missing.
 
 ## Problem
 
@@ -106,19 +116,26 @@ struct Actor {
   initiated_by: PrincipalId? = 1;
 }
 
+struct AuthoringReceipt {
+  commit: CommitId = 0;
+  state: AuthoringState = 1;
+}
+
 method CommitPreparedEdit(
   struct {
     edit: PreparedEdit = 0;
-    initiated_by: PrincipalId? = 1;  // accepted only from service principals
+    submission: string = 1;
+    initiated_by: PrincipalId? = 2;  // accepted only from service principals
   }
 ): enum {
-  committed = 1;
+  committed: AuthoringReceipt = 1;
   conflict_error: [ExpectationConflict] = 2;
   rejected_error: [ValueProblem] = 3;
   catalog_changed_error: CatalogGeneration = 4;
-  forbidden_error = 5;
+  invalid_error: AuthoringInvalid = 5;
   internal_error: InternalError = 6;
-} = ?;
+  forbidden_error = 7;
+} = 940203;
 
 struct AuthoringChanged {
   generation: CatalogGeneration = 0;
@@ -165,7 +182,7 @@ interface RealmAuthoring {                                            // propose
     suspend fun catalog(): AuthoringCatalog
     suspend fun read(scope: AuthoringScope): ScopedRead
     suspend fun prepare(target: PreparationTarget, supplied: DataValue? = null): PrepareValueResult
-    suspend fun commit(edit: PreparedEdit, initiatedBy: PrincipalId? = null): CommitPreparedEditResponse
+    suspend fun commit(edit: PreparedEdit, submission: String, initiatedBy: PrincipalId? = null): CommitPreparedEditResponse
 }
 
 /** The checked catalog of one generation, built from FetchEditorCatalog. */
@@ -190,25 +207,33 @@ sealed interface ValueResult {                                        // propose
 }
 
 /**
- * Runs [block] against a fresh scoped read, commits its intents as one PreparedEdit, and reruns the whole
- * block on conflict_error with a new read, like apply() on stored data. Reads inside the block become
- * expectations; required guards are added automatically.
+ * Scoped planning reads once by default. Only opt in to replanning repeatable operations.
+ * For a gesture use the baseline overload below. A resend keeps the key and bytes unchanged.
  */
 suspend fun <R> RealmAuthoring.edit(                                  // proposed
     scope: AuthoringScope,
     initiatedBy: PrincipalId? = null,
-    attempts: Int = 5,
+    attempts: Int = 1,
+    block: suspend context(AuthoringTransaction) () -> R,
+): EditOutcome<R>
+
+// Saved reads supply the original facts. Each gesture adds its own stable submission key.
+// Admission derives required guards and checks access again even for client supplied facts.
+suspend fun <R> RealmAuthoring.edit(
+    baseline: EditBaseline,
+    initiatedBy: PrincipalId? = null,
     block: suspend context(AuthoringTransaction) () -> R,
 ): EditOutcome<R>
 
 sealed interface EditOutcome<out R> {                                 // proposed
-    data class Committed<R>(val result: R) : EditOutcome<R>
+    data class Committed<R>(val result: R, val commit: CommitId) : EditOutcome<R>
+    data class Unknown(val submission: String) : EditOutcome<Nothing>
     /** Invalid edit, conflicts after every attempt, or no right to write; `problems` is empty unless the edit was invalid. */
     data class Refused(val message: String, val problems: List<ValueProblem>) : EditOutcome<Nothing>
 }
 ```
 
-Authored writes stay a block and do not become transaction functions (decided 2026-11-04). The two have different needs: a stored write can run hundreds of times per tick across servers and must never be lost, so the realm decides it and the engine predicts it. An authored write runs a few times per second at most, and a lost one is no tragedy, so it runs on the writer and sends the result. They share only the words `Committed` and `Refused`.
+An authoring block prepares one edit. The realm decides admission, records the commit identity and returns the saved view. A repeated submission with identical input returns the same commit identity even if the current view has advanced. Surface an unresolved submission separately from refusal. Do not lose or resample a gesture when a reply disappears.
 
 The transaction is the existing `EditContext` (`typewriter-api/.../authoring/EditContext.kt`) plus untyped path access. Because it **is** an `EditContext`, every generated `XDraft.setX` works inside it unchanged.
 
@@ -394,10 +419,10 @@ Common captures use the core `Capture` event ([capture.md](capture.md)); this fo
 
 ```kotlin
 class CapturePositionTool(private val realm: RealmAuthoring) {
-    suspend fun capture(player: PaperPlayer, entry: ResourceId, origin: Origin) {
+    suspend fun capture(player: PaperPlayer, entry: ResourceId, origin: Origin, baseline: EditBaseline) {
         val position = player.bukkit.location.fromPlatform<Position>()
         val outcome = realm.edit(
-            scope = AuthoringScope.resources(listOf(entry)),
+            baseline = baseline,
             initiatedBy = origin.principal,
         ) {
             when (val draft = TeleportActionEntry.draft(entry)) {
@@ -408,6 +433,7 @@ class CapturePositionTool(private val realm: RealmAuthoring) {
         }
         when (outcome) {
             is EditOutcome.Committed -> player.sendMessage("Captured position into ${entry.value}")
+            is EditOutcome.Unknown -> player.sendMessage("Checking the original submission")
             is EditOutcome.Refused -> player.sendMessage("Capture refused: ${outcome.message}")
         }
     }
@@ -426,8 +452,8 @@ class RoadNetworkTool(private val realm: RealmAuthoring, private val network: Re
             draft.insertNodes(RoadNode(position = at), after = after)
         }.committedOrNull()
 
-    suspend fun moveNode(node: ItemId, to: Position) =
-        realm.edit(AuthoringScope.resources(listOf(network))) {
+    suspend fun moveNode(node: ItemId, to: Position, baseline: EditBaseline) =
+        realm.edit(baseline) {
             val nodes = RoadNetwork.draft(network).orThrow().nodes.orThrow()
             nodes.item(node).orThrow().setPosition(to)
         }
@@ -471,7 +497,7 @@ class NpcRecorder(private val realm: RealmAuthoring, private val cinematic: Reso
 
 One intent carries the whole segment; the binding allocates an `ItemId` per keyframe inside the encoded `ListPayload`. A long recording can exceed `request_max_bytes` (512 KiB, `transport-routes.yaml:16`), so `authoring_edit_commit` must raise its request ceiling (framed requests already exist).
 
-### 5. Conflict and rerun
+### 5. Concurrent edits
 
 Two builders add road nodes after the same node at the same moment.
 
@@ -484,7 +510,7 @@ What happens:
 
 1. Each insert guards only its `after` anchor: `exists{at: network.nodes + ItemPathSegment(n2), expected: true}`. This is the **required** guard for `insert`, so a client could not omit it; nothing guards the whole list.
 2. Both commit; neither conflicts. The two new nodes land after `n2` in commit order.
-3. A rerun happens only when the anchor was removed: if another edit removed `n2` first, the insert gets `conflict_error` on its `exists` guard, and `edit` reruns the block on a fresh scoped read. A tool that means "append" reads the last item **inside** the block, as example 4 does, so the rerun picks an anchor that still exists.
+3. A removed anchor gives `conflict_error`. Preserve the proposed insertion until the author chooses a new anchor. Never silently move a gesture.
 4. After `attempts` conflicts the outcome is `Refused`.
 
 Rule (as for transaction functions): every decision that depends on authored state belongs inside the block.
@@ -504,6 +530,7 @@ val outcome = realm.edit(AuthoringScope.resources(listOf(entry))) {
 when (outcome) {
     // Refused by the planner or admission: invalid intent, a new problem in a value or link the edit wrote, missing
     // guard, no right to write.
+    is EditOutcome.Unknown -> reconcile(outcome.submission)
     is EditOutcome.Refused -> log.warn(outcome.message)
     is EditOutcome.Committed -> Unit
 }
@@ -513,7 +540,7 @@ A save is refused only for a new problem in a row it wrote: a value misfit or a 
 
 Broken structure never refuses an edit. Deleting a realm section, leaving a resource without an owner, exceeding a relation's cardinality or closing a cycle of an acyclic relation commits, and the realm reports it as a content finding with error severity (`owner_required`, `singleton_required`, `relation_cycle`, ...) that blocks publish until an author fixes it.
 
-Catalog changed: the client sends `catalog = G1`; an extension reload produced `G2`; admission answers `catalog_changed_error(G2)` (`SurrealAuthoringRepository.kt:62-66`). `edit` fetches the `G2` catalog, rereads, and reruns the block once. If the field no longer exists in `G2`, the typed draft read returns `Unavailable` or the path write is rejected with `ValueProblem`, and the outcome is `Refused`. A catalog change never counts toward `attempts`.
+A catalog change returns `catalog_changed_error` and the current generation. Refresh the catalog and read scope. A human gesture must be reviewed against the new schema. Replan only operations declared repeatable.
 
 A missing guard (`missing_expectation`) means a client bug in a non SDK client; the SDK cannot produce it because it uses the same `requiredExpectations` as admission. A scoped read that missed a fact (for example a link outside the scope) is the one exception, covered by the scope widening rule.
 
@@ -528,14 +555,14 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 | `authoring.skir:255-263` | `CommitPreparedEdit` request struct with `initiated_by`; `forbidden_error` |
 | `authoring.skir` (new decls) | `Actor` |
 | `authoring.skir` (new decls) | `AuthoringCommit` and `ValueChange`, the realm commit history ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
-| `skir-src/editor/v1/authoring_facts.skir:34-58` | `EditExpectation.exists` replaces `resource_exists`; list operations guard only the items they name ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
+| `skir-src/editor/v1/authoring_facts.skir:34-58` | `EditExpectation.exists` already guards item existence; list operations guard only the items they name ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
 | representation and value contracts, `StandardTypes.kt` | `value_location` representation and `DataValue.value_location`; `BoundPath<T>` as a standard generic type ([panel-engine-communication.md](panel-engine-communication.md), Draft) |
 | `services/protocol/transport-routes.yaml:19-23` | `personal: service` on `realm_coordinator`, `realm_participant` |
 | `transport-routes.yaml:365-397, 465-525` | `realm_participant` callers on catalog fetch, value prepare, state query, edit commit, search; `caller: bound` on edit commit; higher `request_max_bytes` on edit commit |
 | `services/protocol/skir-gen/src/routes/manifest.ts:118-123`, `subject.ts:146-148`, `grants.ts:72-82` | `caller: bound` key, `by.<kind>.{id}` subject tokens, grants binding them |
 | `services/platform/messaging/.../CommunicatorRouter.kt:103-110` | `IncomingUnaryCall.caller` |
 | `services/runtime/realm/.../routes/AuthoringRoutes.kt:48-53, 56-87` | pass `Actor` to commit; filter the view by scope |
-| `.../edit/AuthoringRepository.kt:10-12`, `SurrealAuthoringRepository.kt:59-107` | `commit(edit, actor)`; reject `initiated_by` from non service principals and apply the authoring policy before planning; publish `AuthoringChanged{actor}` |
+| `.../edit/AuthoringRepository.kt:10-12`, `SurrealAuthoringRepository.kt:59-107` | `commit(edit, submission, actor)`; reject `initiated_by` from non service principals and apply the authoring policy before planning; publish `AuthoringChanged{actor}` |
 | `.../edit/EditExpectations.kt`, `AuthoringPlanningSession.kt`, `AuthoringMutationPlanner.kt`, `WorkingViewEditContext.kt`, parts of `authoring/ResourceValueMapper.kt`, `authoring/AuthoringFacts.kt` | move to the shared module over `AuthoringBaseline` |
 | `.../edit/RealmStructureProvisioning.kt:58-62` | use `InProcessRealmAuthoring.edit` *(proposed)* with the realm's own principal |
 | `services/sdk/typewriter-api/.../authoring/EditContext.kt` | `createNative`, `encode`; `AuthoredReads.resourceDraft` |
@@ -561,4 +588,4 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 5. Settled 2026-11-04: no generated `Var` shortcut. `setTo(Var.value(...))` stays until tools show it repeating.
 6. Settled 2026-11-04: a scoped read returns no findings, because engines do not use them.
 7. Settled 2026-11-04: an engine fetches the editor catalog on its first `edit` and caches it per `CatalogGeneration`, the same path as any other service. An engine that never writes never fetches it. Binding from the running publication was rejected: a second path, and writes fail whenever the editor catalog has moved ahead of the publication.
-8. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): list operations guard only the items they name through `EditExpectation.exists`, which replaces `resource_exists`.
+8. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): list operations guard only the items they name through the existing `EditExpectation.exists`.

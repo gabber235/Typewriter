@@ -89,7 +89,7 @@ once the game Paper's engine applied that publication, so a stimulus after it me
 Content the body removed is not removed again.
 
 The engine reports what it applied to no one yet (engine reports arrive as `ContentDelivery`, see
-[panel-engine-communication.md](../panel-engine-communication.md) question 10a), so the game stack
+[panel-engine-communication.md](../panel-engine-communication.md) question 10), so the game stack
 deploys a test only extension, the game bridge (`services/testing/game-bridge`). Its engine part follows
 the engine's local `EngineContentDeliveryHealth` and appends the id of each publication the engine
 applied (`Active`) to the file `TYPEWRITER_APPLIED_PUBLICATIONS_FILE` names, which the game Paper sets to

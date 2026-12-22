@@ -20,7 +20,7 @@ Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `R
 
 Events without a source are emitted by handlers. `emit()` queues: the emitted event is decided after the current event finishes. There is no nesting.
 
-The merged core dispatches locally for held subjects. Events without a subject stay local. In [node 9a](live-data.md#routing) the sender also resolves remote holders from the sessions copy. Each decides independently. Source verdicts stay inline on the originating engine. Handler emits and forwarded occurrences do not wait for remote results. Node 8 adds demand from remote handlers so a source can open even without a local consumer.
+The merged runtime dispatches locally for held subjects. Events without a subject stay local. The [delivery plan](live-data.md#routing) adds remote destinations and remote observations of subscribed sources. A source decides inline on its own engine. No network request can delay or amend that verdict.
 
 ```kotlin
 @Rule
@@ -332,25 +332,26 @@ The triggers fire exactly once either way. Deny and start goes through a deny fo
 
 By default an after handler only sees allowed events. A handler that asks for an `Outcome` parameter also sees denied ones.
 
-An event emitted from a session reports its result back to that session once its after handlers finish: `Done`, `Denied(reason)`, `Failed(reason)` (an after handler ended with a typed failure, such as an edit that could not commit), or `NotHandled`. A deny verdict carries the typed reason, so permission checks and unavailability are deny handlers ([panel-engine-communication.md](panel-engine-communication.md)). An engine that lacks the event's exact `TypeDefinitionId` (type and revision) or cannot decode it answers `Failed(reason)`, never stays silent. `NotHandled` means no engine holding the subject's sessions has a handler for the event; every holder answers, also without a handler.
+The gateway reports one outcome per intended destination. `Done` means a matching handler finished successfully for this occurrence. Starting a longer operation reports its identity and subsequent progress separately. `Denied(reason)` is an explicit refusal. `Failed(reason)` describes a known execution or validation failure, including a wrong type or publication. `NotHandled` means no eligible destination or handler. `Unknown` means the effect may have happened. Do not equate any failure with rolling back effects.
 
-Each engine decides for itself (decided 2026-11-03): no engine waits on another for a verdict. A source event decides inline on its source's engine; an emitted event is decided by each holder with its own handlers, and each holder sends one result. The sender reads the holders from the `sessions` KV and merges their results, the strongest winning: `Denied`, then `Failed`, then `Done`, then `NotHandled`. No holders gives `NotHandled` right away, because the protagonist is offline. With several holders, one engine's after handlers can run while another denied; in alpha a protagonist's sessions sit on one engine, so this first becomes possible with account linking.
+Keep local verdict merging inside one decision. Across recipients return the individual outcomes, including partial success. An observation can lead to further events, but never changes the original verdict. See [routing](live-data.md#routing).
 
 Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session and only engines can deliver to engine inboxes. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
-data class CaptureLocation(val player: Protagonist, val into: BoundPath<Location>) : Event
+data class CaptureLocation(@EventSubject val player: Protagonist, val into: BoundPath<Location>, val baseline: EditBaseline) : Event
 
 @Rule
-fun CaptureLocation.capture(player: PaperPlayer, origin: Origin) {
-    realm.edit(scope = AuthoringScope.resources(listOf(into.location.resource)), initiatedBy = origin.principal) { into.set(player.location.fromPlatform()) }
+suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin) {
+    val position = target.location.fromPlatform()
+    realm.edit(baseline = baseline, initiatedBy = origin.principal) { into.set(Var.value(position)) }
 }
 ```
 
-`player` is the event's only `Protagonist` field, so it is the subject and no roles are needed. Common captures use the core `Capture` event instead ([capture.md](capture.md)); an event of your own, like this one, is for what a formula cannot do.
+`player` is the explicit subject so a portable field location cannot change routing. Common captures use the core `Capture` event instead ([capture.md](capture.md)); an event of your own, like this one, is for what a formula cannot do.
 
-In 9a, `Emitter.send(event, origin?)` waits for the merged result. Origin identifies the cause. The sender asks each holder with the same occurrence id on retry. A holder answers with `running` or its final result. A missing answer becomes `no_response` after five seconds and the overall limit is 60 seconds. A timeout does not cancel a running handler. Use stored data for work that must survive disconnects. See [delivery and routes](live-data.md#routing) for ordering, failures and the client gateway.
+Keep `emit(event)` asynchronous. For an explicit action that needs feedback, `send(event)` waits for the addressed outcomes. The runtime binds the origin from the verified context. Resolve destinations once and retry only within the original activation. A timeout does not cancel a running handler.
 
 ### Threads
 

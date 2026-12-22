@@ -94,7 +94,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`BookConfiguration`**: the existing configuration system whose key rules apply to a book's `variables`. See [formula-language.md](formula-language.md#variables).
 
-**`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes or which reaction a `Due` runs; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#emit-without-extension-code-in-the-panel-engine-2026-11-01).
+**`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes or which reaction a `Due` runs; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
 **Bridge**: the conversion of one Typewriter value type to and from an engine's own type (`toPlatform`, `fromPlatform`), registered per engine kind. See [engines.md](engines.md#bridges).
 
@@ -280,7 +280,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`EventShape<E>`**: the engine part KSP generates for every concrete event class: its subject, the kind of that subject, and every identity field, so the runtime reads them without reflection. See [events-and-handlers.md](events-and-handlers.md#what-ksp-generates).
 
-**Event result**: what an event emitted from a session reports back to that session: `Done`, `Denied(reason)`, `Failed(reason)`, or `NotHandled`. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
+**Event result** records `Done`, `Denied(reason)`, `Failed(reason)`, `NotHandled` or `Unknown` for one intended destination. See [routing](live-data.md#routing).
 
 **Event without a subject**: an event such as `Tick` whose handler parameters become a query, running once per match. See [events-and-handlers.md](events-and-handlers.md#events-without-a-subject).
 
@@ -686,7 +686,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`RichText`**: text type whose `template` provider (MiniMessage) comes from the Minecraft capability. See [formula-language.md](formula-language.md#text-templates).
 
-**Routing** resolves holders by identity from the sessions copy. Each holder has one [event inbox](live-data.md#routes). Stored writes go to the realm.
+**Routing** resolves a fixed destination set from demand driven session queries, with [activation checks](live-data.md#routing) on each attempt. Stored writes go to the realm.
 
 **`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter or receiver; it is a `Values<E>`. See [interactions.md](interactions.md#steps).
 
@@ -820,7 +820,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`ValueAdmission`**: the structural fit of stored values to their type (misfits and completeness, `ValueAdmission.kt`); `FitOf` reports each misfit as a finding that blocks publish, on code and content records alike. See [formula-language.md](formula-language.md#bind).
 
-**`value_location`**: the representation and `DataValue` variant for a place in authored content, the portable form of `BoundPath<T>`; named so it never reads as the Minecraft `Location`. See [panel-engine-communication.md](panel-engine-communication.md#emit-without-extension-code-in-the-panel-engine-2026-11-01).
+**`value_location`**: the representation and `DataValue` variant for a place in authored content, the portable form of `BoundPath<T>`; named so it never reads as the Minecraft `Location`. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
 **`ValueResult`**: result of converting portable JSON to a `DataValue`: `Valid` with the value, or `Invalid` with problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
