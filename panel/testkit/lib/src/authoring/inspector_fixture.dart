@@ -1,0 +1,209 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+
+/// A message with a shared prefix. Its local override lives on a separate resource.
+final class InspectorFixture extends Trait {
+  InspectorFixture({this.applied = true, this.nested = false});
+
+  final bool applied;
+  final subject = skir.ResourceId(value: "message:gate");
+  final local = skir.ResourceId(value: "style:gate");
+  final shared = skir.ResourceId(value: "style:realm");
+  final bool nested;
+  final section = skir.ResourceId(value: "configurations");
+  skir.ValuePath get path =>
+      (nested ? editorRootPath.field("speech") : editorRootPath).field(
+        "prefix",
+      );
+
+  @override
+  Slot get slot => Slot.realm;
+  @override
+  String get description => "Message inspector";
+
+  @override
+  void applyTo(WorldBuilder world) {
+    final sets = valueAt(section, ["sets"]);
+    final item = skir.ListItem(
+      id: skir.ItemId(value: "local"),
+      value: skir.DataValue.createLink(
+        endpoint: skir.EndpointId(value: "configurations.sets"),
+        target: skir.LinkTarget(resource: local, opposite: null),
+      ),
+    );
+    skir.AuthoringRecord style(skir.DataValue prefix) => authoredRecord(local, {
+      if (nested)
+        "speech": typedValue(
+          "Speech",
+          skir.DataValue.createRecord(
+            fields: [skir.FieldValue(name: "prefix", value: prefix)],
+          ),
+        )
+      else
+        "prefix": prefix,
+    }, type: typeUse("Dialogue")).content;
+    final document = authoredDoc(
+      [
+        authoredRecord(subject, {
+          "title": textValue("At the gate"),
+        }, type: typeUse("Message")),
+        authoredRecord(section, {
+          "sets": typedValue(
+            "Sets",
+            skir.DataValue.createListValue(items: [if (nested) item]),
+          ),
+        }, type: typeUse("Configurations")),
+        if (nested)
+          skir.AuthoringResource(id: local, content: style(textValue("Local"))),
+        if (applied)
+          skir.AuthoringResource(
+            id: shared,
+            content: style(textValue("Welcome")),
+          ),
+      ],
+      catalog: authoredCatalog(
+        [
+          declaredRecord("Message", fields: {"title": skir.ScalarKind.text}),
+          declaredRecord(
+            "Dialogue",
+            fields: {
+              if (nested)
+                "speech": "Speech"
+              else
+                "prefix": skir.ScalarKind.text,
+            },
+          ),
+          declaredRecord("Speech", fields: {"prefix": skir.ScalarKind.text}),
+          declaredRecord("Configurations", fields: {"sets": "Sets"}),
+          declaredCollection("Sets", "SetLink"),
+          declaredLink(
+            "SetLink",
+            endpoint: "configurations.sets",
+            target: "Dialogue",
+          ),
+        ],
+        relations: [
+          declaredRelation(
+            "configurations.sets",
+            endpointOf(
+              "configurations.sets",
+              "Configurations",
+              cardinality: skir.EndpointCardinality.many,
+            ),
+            endpointOf("set.section", "Dialogue"),
+          ),
+        ],
+        endpoints: [
+          endpointBinding(
+            "configurations.sets",
+            resource: "Configurations",
+            path: ["sets", skir.FieldPatternSegment.items],
+            target: "Dialogue",
+          ),
+        ],
+      ),
+    ).document;
+    world.realm = RealmSeed(name: "Main", saved: document);
+    world.onStart((started) {
+      final realm = started.requireRealm;
+      AuthoringDocument working(skir.OperationWorkingContext context) =>
+          realm.document.copyWith(
+            entries: {
+              for (final entry in realm.document.entries.entries)
+                if (!context.overlay.removals.contains(entry.key))
+                  entry.key: entry.value,
+              for (final item in context.overlay.upserts)
+                item.resource: skir.AuthoringResource(
+                  id: item.resource,
+                  content: item.content,
+                ),
+            },
+          );
+      final at = skir.ValueLocation(resource: local, path: path);
+      realm.answerInspection = (request) async {
+        final record = working(request.context).resource(local);
+        final override = nested
+            ? record?.authoredField("speech")?.authoredField("prefix")
+            : record?.authoredField("prefix");
+        return skir.InspectResourceResult.createResolved(
+          revision: request.revision,
+          sections: [
+            skir.InspectorSection(
+              id: skir.InspectorSectionId(
+                part_: skir.PresentationPartId(
+                  owner: testTypeId("Configurations"),
+                  name: "styles",
+                ),
+                subjectType: typeUse("Dialogue"),
+              ),
+              writer: skir.InspectorWriter.configuration,
+              sources: [if (override != null) local, if (applied) shared],
+              local: override == null ? null : local,
+              fields: [
+                if (nested && request.expand == null)
+                  skir.InspectorField(
+                    path: editorRootPath.field("speech"),
+                    type: skir.TypeUse.wrapNamed(typeUse("Speech")),
+                    expandable: true,
+                    canPin: false,
+                    layers: const [],
+                  )
+                else
+                  skir.InspectorField(
+                    path: path,
+                    type: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
+                    expandable: false,
+                    canPin: override == null,
+                    layers: [
+                      if (override != null)
+                        skir.InspectorLayer(at: at, value: override),
+                      if (applied)
+                        skir.InspectorLayer(
+                          at: skir.ValueLocation(resource: shared, path: path),
+                          value: textValue("Welcome"),
+                        ),
+                      skir.InspectorLayer(at: null, value: textValue("Hello")),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+      };
+      realm.answerPrepareAction = (request) async {
+        final change =
+            (request.action as skir.AuthoringAction_configurationWrapper).value;
+        if (request.invocation.targets.single != subject ||
+            change.field != path ||
+            change.style != typeUse("Dialogue")) {
+          throw StateError("Unknown override");
+        }
+        final edit = AuthoringEdit.fromDocument(working(request.context));
+        switch (change.change) {
+          case skir.ConfigurationChange_pinWrapper(:final value):
+          case skir.ConfigurationChange_setWrapper(:final value):
+            if (edit.resource(local) == null) {
+              edit.create(local, style(value));
+              edit.insert(sets, null, item);
+            } else {
+              edit.set(at, value);
+            }
+          case skir.ConfigurationChange.unset:
+            edit.remove(sets, item.id);
+            edit.delete(local);
+          default:
+            throw StateError("Unknown change");
+        }
+        return skir.AuthoringActionResult.createPreview(
+          invocationId: request.invocation.invocationId,
+          inputRevision: request.inputRevision,
+          edit: edit.prepare(),
+          confirmation: null,
+          selection: skir.OperationSelectionEffect.unchanged,
+        );
+      };
+    });
+  }
+}

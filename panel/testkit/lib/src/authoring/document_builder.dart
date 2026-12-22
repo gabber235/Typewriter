@@ -486,6 +486,7 @@ final class AuthoredDoc {
 
   /// The document the panel reads the content through.
   AuthoringDocument get document => AuthoringDocument(
+    confirmedObservation: state.confirmedObservation,
     catalog: catalog,
     entries: {for (final resource in resources) resource.id: resource},
     links: links,

@@ -2,6 +2,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "inspector_sections.dart";
+
 /// Owns a view binding into retained Realm work, plus its review and apply
 /// controls. Rebinding or disposal detaches the view without discarding edits.
 /// Type argument changes require existing related work to be resolved first,
@@ -147,6 +149,14 @@ final class _AuthoredResourceInspectionState
           Expanded(child: editor)
         else
           editor,
+        if (widget.role == skir.PresentationRole.inspector &&
+            configuration != null)
+          _InspectorSections(
+            key: ObjectKey(_binding),
+            binding: _binding,
+            commands: widget.commands,
+            openResource: widget.openResource,
+          ),
         if (_binding.status case final message?) Text(message),
         ApplyControls(control: _binding.control),
         for (final group in _binding.relatedGroups.where(
