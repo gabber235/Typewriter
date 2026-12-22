@@ -1,0 +1,21 @@
+# Seeds the tool caches from features/v1 into the default branch's scope, the one scope every pull
+# request reads, stacked ones included. Nothing else saves them
+# (.github/actions/devenv/cache-policy.sh on features/v1).
+#
+# TODO: delete this once features/v1 merges into develop, whose own pushes then seed them.
+name: Cache seed
+
+on:
+  # GitHub starts scheduled runs only from the default branch's copy of this file.
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    uses: gabber235/Typewriter/.github/workflows/ci.yml@features/v1
+    with:
+      ref: features/v1
