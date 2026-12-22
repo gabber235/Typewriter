@@ -2,10 +2,12 @@ package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
-import com.typewritermc.engine.relation
+import com.typewritermc.types.fieldMap
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
+import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
+import com.typewritermc.types.relation
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
@@ -54,6 +56,17 @@ val OwnershipClosureCompilerTest by testSuite {
         second as ResourceGraphCompileResult.Success
         (second.inputFingerprint == first.inputFingerprint) shouldBe false
         (second.shard.digest == first.shard.digest) shouldBe false
+    }
+
+    test("a field the author left to its default is published with that default") {
+        val result = compileOwnershipClosure(mapOf(childId to ownershipChildRecord("first")), childId) as ResourceGraphCompileResult.Success
+        val published =
+            result.shard.facts.resources
+                .single()
+                .value.payload as DataValue.RecordWrapper
+
+        published.value.fieldMap shouldBe
+            mapOf("value" to DataValue.StringValueWrapper("first"), "caption" to DataValue.StringValueWrapper("untitled"))
     }
 
     test("a nested compilation unit is its own shard, not part of its owner's") {
@@ -144,6 +157,13 @@ val OwnershipClosureCompilerTest by testSuite {
             .shard.facts.resources
             .map { it.key.source } shouldBe listOf(pageId)
         ownershipBlockers(records).map { it.primary } shouldContain ValueLocation.of(pageId, ownershipChildPath(0))
+    }
+
+    test("publication reports an unset required field as unfinished") {
+        val missing = AuthoringRecord.of(ownershipChildRecord("draft").configuration, emptyMap())
+        val records = mapOf(pageId to ownershipPageRecord(listOf(childId)), childId to missing)
+        val blocked = compileOwnershipClosure(records, pageId) as ResourceGraphCompileResult.Blocked
+        blocked.diagnostics.map { it.code to it.primary?.resource } shouldBe listOf("unfinished_value" to childId)
     }
 
     test("a complete sibling cannot hide an unfinished owned resource") {

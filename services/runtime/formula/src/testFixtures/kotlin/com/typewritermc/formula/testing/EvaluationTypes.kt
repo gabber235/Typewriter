@@ -23,11 +23,17 @@ data class Box<T>(
     val x: T,
 )
 
-/** A record with a constructor default and an init check. */
+@TypewriterType(id = "f00000000000000000000000000000ff")
+data class Prizes(
+    val prize: Reward,
+    val settings: Settings,
+)
+
+/** Its Kotlin default deliberately differs from the checked catalog fallback. */
 @TypewriterType(id = "f0000000000000000000000000000003")
 data class Reward(
     val gold: Int,
-    val chest: Boolean = false,
+    val chest: Boolean = true,
 ) {
     init {
         require(gold >= 0) { "A reward cannot take gold." }
@@ -37,7 +43,7 @@ data class Reward(
 /** Five defaulted fields, so a constructor may leave out any number of them. */
 @TypewriterType(id = "f0000000000000000000000000000004")
 data class Settings(
-    val first: Int = 1,
+    val first: Int,
     val second: Int = 2,
     val third: Int = 3,
     val fourth: Int = 4,
@@ -114,6 +120,16 @@ data class Chained(
     val chained: Var<Int, ChainContext>,
 ) : Resource
 
+@TypewriterType(id = "f000000000000000000000000000000f")
+data class Scoring(
+    val score: Var<(level: Int) -> Int, DefinitionScope>,
+)
+
+@TypewriterType(id = "f0000000000000000000000000000010")
+data class RewardStyle(
+    val reward: Var<Reward, DefinitionScope>,
+)
+
 /** Providers the interpreter tests call, each stating what a provider receives or returns. */
 @TypewriterFormulaProvider
 object EvaluationFormulas {
@@ -146,7 +162,7 @@ object EvaluationFormulas {
     /** The level a Mood holds; fails unless the Var arrived as a Var.Value. */
     fun Mood.levelOf(): Int = (level as Var.Value).value
 
-    fun reward(gold: Int): Reward = Reward(gold)
+    fun reward(gold: Int): Reward = Reward(gold, chest = false)
 
     /** Twice the gold of [reward]; fails unless it got a Kotlin Reward. */
     fun bonusOf(reward: Reward): Int = reward.gold * 2

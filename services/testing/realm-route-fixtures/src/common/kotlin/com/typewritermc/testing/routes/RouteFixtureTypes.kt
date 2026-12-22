@@ -14,6 +14,8 @@ import com.typewritermc.capability.RealmCommandOutcome
 import com.typewritermc.capability.RealmComputationContext
 import com.typewritermc.checking.DraftType
 import com.typewritermc.checking.TypedSelection
+import com.typewritermc.configuration.default
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.pages.StaticEntry
 import com.typewritermc.engine.pages.StaticPage
@@ -42,6 +44,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.capability.NotificationSeverity
 import skirout.editor.v1.capability.PanelInstruction
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.ScalarKind
@@ -126,6 +129,16 @@ data class FixtureLoot(
     val givers: List<Ref<ContentReferences.Source, FixtureStockEntry>> = emptyList(),
     val extras: List<Var<Int, DefinitionScope>> = emptyList(),
 )
+
+object FixtureLootRules : Authoring {
+    val rules =
+        FixtureLootDefinition.rules {
+            gold { default(0) }
+            bonus { default(0) }
+            givers { default(emptyList()) }
+            extras { default(emptyList()) }
+        }
+}
 
 /** A code union whose other case holds a Var. */
 @TypewriterType(id = "c25dd9f1c4a3403cb94b110e85d77abd")
@@ -243,7 +256,11 @@ object FixtureSeekerRows : DynamicProvider {
         bind(FixtureSeekerBind.V) { seeker ->
             val own = TypeDefinitionId.derived(seeker.id.toSkir(), "V").namedUse()
             val holders = select(TypedSelection(BareDraft(ResourceMatch.TypeWrapper(own)))).knownMatches
-            field("holders", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, hasDefault = holders.isNotEmpty())
+            field(
+                "holders",
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                fallback = DataValue.IntegerWrapper(holders.size.toString()),
+            )
         }
     }
 }
@@ -263,7 +280,11 @@ object FixtureMirrorRows : DynamicProvider {
     override fun Dynamics.register() {
         bind(FixtureMirrorBind.V) {
             val mirrors = select(TypedSelection(BareDraft(ResourceMatch.DefinitionWrapper(FixtureMirrorDefinition.id)))).knownMatches
-            field("mirrors", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use, hasDefault = mirrors.isNotEmpty())
+            field(
+                "mirrors",
+                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                fallback = DataValue.IntegerWrapper(mirrors.size.toString()),
+            )
         }
     }
 }

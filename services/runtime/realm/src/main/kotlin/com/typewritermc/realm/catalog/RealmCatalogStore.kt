@@ -179,7 +179,9 @@ class RealmCatalogStore : AutoCloseable {
         val providers = RetainedOwnedProviderRegistry(incarnation.assembly.providers, incarnation.deployment)
         val extensions =
             CollectedExtensions {
-                collectExtensions(incarnation.assembly.checks, incarnation.assembly.configuration, incarnation.assembly.dynamics, providers)
+                incarnation.assembly.let {
+                    collectExtensions(it.checks, it.configuration, it.dynamics, providers, it.configurationUses)
+                }
             }
         var leases = 0
 

@@ -124,6 +124,63 @@ extension PortableValueTree on skir.DataValue {
 /// Adapts record fields to value paths. A direct field replacement may add a
 /// missing root field; nested replacements require existing parents.
 extension PortableRecordTree on skir.AuthoringRecord {
+  /// Only missing paths need a catalog lookup. Explicit null and unfinished input are present.
+  PortablePathResult<skir.DataValue> effectiveAt(
+    skir.ValuePath path,
+    CheckedEditorCatalog? catalog,
+  ) {
+    final stored = readAt(path);
+    if (catalog == null) return stored;
+    if (stored case PortablePathValue(:final value)
+        when value.authoredRecord == null) {
+      return stored;
+    }
+    final value = catalog.effectiveValueAt(
+      configuration,
+      path,
+      skir.DataValue.createRecord(fields: fields),
+    );
+    return value == null ? stored : PortablePathValue(value);
+  }
+
+  /// An empty parent is redundant only when the same record case is still supplied below it.
+  skir.AuthoringRecord pruneParents(
+    skir.ValuePath path,
+    CheckedEditorCatalog? catalog,
+  ) {
+    var record = this;
+    if (catalog == null) return record;
+    for (var length = path.segments.length - 1; length > 0; length--) {
+      final parent = skir.ValuePath(segments: path.segments.take(length));
+      if (parent.segments.last is! skir.PathSegment_fieldWrapper) break;
+      final current = record.readAt(parent);
+      if (current is! PortablePathValue<skir.DataValue> ||
+          current.value.authoredRecord?.fields.isEmpty != true) {
+        break;
+      }
+      final pruned = record.unsetAt(parent);
+      if (pruned is! PortablePathValue<skir.AuthoringRecord>) break;
+      if (current.value.authoredActualType?.isPatch == true && length > 1) {
+        final outer = record.readAt(
+          skir.ValuePath(segments: path.segments.take(length - 1)),
+        );
+        if (outer is PortablePathValue<skir.DataValue> &&
+            outer.value.authoredActualType?.isPatch == true) {
+          record = pruned.value;
+          continue;
+        }
+      }
+      final lower = pruned.value.effectiveAt(parent, catalog);
+      if (lower is! PortablePathValue<skir.DataValue> ||
+          lower.value.authoredRecord == null ||
+          lower.value.authoredActualType != current.value.authoredActualType) {
+        break;
+      }
+      record = pruned.value;
+    }
+    return record;
+  }
+
   skir.DataValue? authoredField(String name) =>
       fields.where((field) => field.name == name).firstOrNull?.value;
 
@@ -153,64 +210,40 @@ extension PortableRecordTree on skir.AuthoringRecord {
   PortablePathResult<skir.AuthoringRecord> replaceAt(
     skir.ValuePath path,
     skir.DataValue replacement,
+  ) => _editAt(path, replacement);
+
+  PortablePathResult<skir.AuthoringRecord> unsetAt(skir.ValuePath path) =>
+      _editAt(path, null);
+
+  PortablePathResult<skir.AuthoringRecord> _editAt(
+    skir.ValuePath path,
+    skir.DataValue? replacement,
   ) {
     final segments = path.segments.toList(growable: false);
-    if (segments.isEmpty) {
-      return const PortablePathUnavailable("A record path requires a field");
-    }
-    final first = segments.first;
-    final fieldName = switch (first) {
-      skir.PathSegment_fieldWrapper(:final value) => value.name,
-      _ => null,
-    };
-    if (fieldName == null) {
+    if (segments.firstOrNull is! skir.PathSegment_fieldWrapper) {
       return const PortablePathUnavailable(
         "A record path must begin with a field",
       );
     }
-    final current = fields.toList(growable: false);
-    final index = current.indexWhere((field) => field.name == fieldName);
-    if (segments.length == 1) {
-      final updated = skir.FieldValue(name: fieldName, value: replacement);
-      return PortablePathValue(
-        skir.AuthoringRecord(
-          configuration: configuration,
-          types: types,
-          fields: index < 0
-              ? [...current, updated]
-              : List.generate(
-                  current.length,
-                  (fieldIndex) =>
-                      fieldIndex == index ? updated : current[fieldIndex],
-                ),
-        ),
-      );
-    }
-    if (index < 0) {
-      return PortablePathUnavailable(
-        "The parent field $fieldName needs initialization",
-      );
-    }
-    final nested = current[index].value.replaceAt(
-      skir.ValuePath(segments: segments.skip(1)),
+    final result = _replaceValue(
+      skir.DataValue.createRecord(fields: fields),
+      segments,
+      0,
       replacement,
     );
-    return switch (nested) {
-      PortablePathValue(:final value) => PortablePathValue(
-        skir.AuthoringRecord(
-          configuration: configuration,
-          types: types,
-          fields: List.generate(
-            current.length,
-            (fieldIndex) => fieldIndex == index
-                ? skir.FieldValue(name: current[fieldIndex].name, value: value)
-                : current[fieldIndex],
+    return switch (result) {
+      PortablePathValue(value: skir.DataValue_recordWrapper(:final value)) =>
+        PortablePathValue(
+          skir.AuthoringRecord(
+            configuration: configuration,
+            types: types,
+            fields: value.fields,
           ),
         ),
-      ),
       PortablePathUnavailable(:final message) => PortablePathUnavailable(
         message,
       ),
+      _ => const PortablePathUnavailable("Expected a record"),
     };
   }
 
@@ -374,14 +407,18 @@ PortablePathResult<skir.DataValue> _replaceValue(
   skir.DataValue current,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (offset > _maximumAuthoredValueDepth) {
     return const PortablePathUnavailable(
       "The authored value exceeded its depth limit",
     );
   }
-  if (offset == segments.length) return PortablePathValue(replacement);
+  if (offset == segments.length) {
+    return replacement == null
+        ? const PortablePathUnavailable("Only a record field can be unset")
+        : PortablePathValue(replacement);
+  }
   if (current is skir.DataValue_namedWrapper) {
     final wrappers = <skir.NamedTypeUse>[];
     skir.DataValue payload = current;
@@ -436,13 +473,30 @@ PortablePathResult<skir.DataValue> _replaceField(
   String name,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (current case skir.DataValue_recordWrapper(:final value)) {
-    final fields = value.fields.toList();
+    final fields = List<skir.FieldValue>.of(value.fields);
     final index = fields.indexWhere((field) => field.name == name);
+    if (offset + 1 == segments.length) {
+      if (replacement == null) {
+        if (index >= 0) fields.removeAt(index);
+      } else {
+        final field = skir.FieldValue(name: name, value: replacement);
+        if (index < 0) {
+          fields
+            ..add(field)
+            ..sort((a, b) => a.name.compareTo(b.name));
+        } else {
+          fields[index] = field;
+        }
+      }
+      return PortablePathValue(skir.DataValue.createRecord(fields: fields));
+    }
     if (index < 0) {
-      return PortablePathUnavailable("The record field $name is absent");
+      return PortablePathUnavailable(
+        "The parent field $name needs initialization",
+      );
     }
     final nested = _replaceValue(
       fields[index].value,
@@ -475,7 +529,7 @@ PortablePathResult<skir.DataValue> _replaceItem(
   skir.ItemId id,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
 ) {
   if (current case skir.DataValue_listValueWrapper(:final value)) {
     return _replaceListItem(
@@ -538,7 +592,7 @@ PortablePathResult<skir.DataValue> _replaceListItem(
   skir.ItemId id,
   List<skir.PathSegment> segments,
   int offset,
-  skir.DataValue replacement,
+  skir.DataValue? replacement,
   skir.DataValue Function({required Iterable<skir.ListItem_orMutable> items})
   rebuild,
 ) {

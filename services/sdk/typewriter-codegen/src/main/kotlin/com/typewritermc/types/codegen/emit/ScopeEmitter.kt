@@ -5,7 +5,9 @@ import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.MAP
+import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.SET
@@ -69,8 +71,7 @@ internal object ScopeEmitter : SdkEmitter {
         val name = "item$depth"
         return when {
             this is FieldShape.Record && isVar -> {
-                val value = arguments.first().native
-                value to CodeBlock.of("%M<%T>(%L)", Api.readAt, value, path)
+                arguments.first().readLeaf(path)
             }
 
             this is FieldShape.Record -> {
@@ -101,9 +102,21 @@ internal object ScopeEmitter : SdkEmitter {
             }
 
             else -> {
-                native to CodeBlock.of("%M<%T>(%L)", Api.readAt, native, path)
+                readLeaf(path)
             }
         }
+    }
+
+    /** A creator function may wait for stored inputs again each time it is invoked. */
+    private fun FieldShape.readLeaf(path: CodeBlock): Pair<TypeName, CodeBlock> {
+        val type =
+            if (this is FieldShape.Function) {
+                val parts = (native as ParameterizedTypeName).typeArguments
+                LambdaTypeName.get(parameters = parts.dropLast(1).toTypedArray(), returnType = parts.last()).copy(suspending = true)
+            } else {
+                native
+            }
+        return type to CodeBlock.of("%M<%T>(%L)", Api.readAt, type, path)
     }
 
     private val FieldShape.Record.isVar: Boolean get() = names.source == Api.Var
@@ -112,7 +125,7 @@ internal object ScopeEmitter : SdkEmitter {
     private val FieldShape.readsThrough: Boolean
         get() =
             when (this) {
-                is FieldShape.Record -> true
+                is FieldShape.Record, is FieldShape.Function -> true
                 is FieldShape.Nullable -> value.readsThrough
                 is FieldShape.Sequence -> item.readsThrough
                 is FieldShape.Mapping -> value.readsThrough

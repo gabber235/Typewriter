@@ -5,6 +5,7 @@ import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.values.ValueReads
+import com.typewritermc.realm.authoring.OwnerOf
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
@@ -38,6 +39,8 @@ internal class RealmValueReads(
     override val typeNames: Map<String, List<CatalogType>> by lazy { with(reads) { formulaTypeNames } }
 
     override val typeExtensions: Set<ExtensionName> by lazy { with(reads) { formulaExtensions } }
+
+    override fun owner(resource: ResourceId): ResourceId? = reads.read(OwnerOf(resource))
 
     override fun record(resource: ResourceId): AuthoringRecord? = authored.record(resource)
 

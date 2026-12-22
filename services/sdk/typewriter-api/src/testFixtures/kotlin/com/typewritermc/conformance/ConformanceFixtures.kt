@@ -7,85 +7,29 @@ import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.BoundCollectionPath
 import com.typewritermc.authoring.BoundPath
-import com.typewritermc.authoring.CaptureResult
-import com.typewritermc.authoring.CompleteValue
-import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.DraftView
 import com.typewritermc.authoring.GeneratedSdkApi
-import com.typewritermc.authoring.MapDraft
-import com.typewritermc.authoring.NativeConstructionPlan
 import com.typewritermc.authoring.ReadContext
-import com.typewritermc.authoring.complete
-import com.typewritermc.authoring.draftViewProjection
 import com.typewritermc.authoring.field
-import com.typewritermc.authoring.fieldMap
-import com.typewritermc.authoring.item
-import com.typewritermc.authoring.listDraftProjection
-import com.typewritermc.authoring.mapDraftProjection
-import com.typewritermc.authoring.mapKey
-import com.typewritermc.authoring.mapValue
-import com.typewritermc.authoring.materialize
-import com.typewritermc.authoring.nativeReadProjection
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
-import com.typewritermc.authoring.validateStructure
-import com.typewritermc.checking.CheckInput
 import com.typewritermc.checking.PartialSelection
 import com.typewritermc.checking.TypedSelection
-import com.typewritermc.configuration.ConfigurationCollectionScope
-import com.typewritermc.configuration.ConfigurationProvider
-import com.typewritermc.configuration.DefaultConfigurationCollectionScope
 import com.typewritermc.configuration.field
 import com.typewritermc.configuration.name
 import com.typewritermc.configuration.root
-import com.typewritermc.discovery.CatalogAssemblyContext
-import com.typewritermc.discovery.CatalogContributions
-import com.typewritermc.discovery.OwnedConfiguration
-import com.typewritermc.discovery.OwnedNativeBinding
 import com.typewritermc.discovery.OwnedPresentation
-import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.ProviderOrigin
-import com.typewritermc.discovery.assemble
-import com.typewritermc.discovery.contributionKey
-import com.typewritermc.expression.DefaultExpressionEvaluator
-import com.typewritermc.expression.ExpressionBindings
-import com.typewritermc.expression.ExpressionValueReader
-import com.typewritermc.expression.PortableExpressionLimits
-import com.typewritermc.expression.eq
-import com.typewritermc.expression.literal
-import com.typewritermc.expression.operations.EvaluatorFailure
-import com.typewritermc.expression.operations.PortableOperationCatalog
-import com.typewritermc.expression.testInput
-import com.typewritermc.expression.testLiteral
-import com.typewritermc.expression.testPortableTypes
-import com.typewritermc.imprint.ArtifactId
-import com.typewritermc.imprint.ContributionName
-import com.typewritermc.imprint.ContributionSourceId
-import com.typewritermc.imprint.ProducerId
-import com.typewritermc.library.TagDefinition
-import com.typewritermc.library.TagDraftType
 import com.typewritermc.presentation.PresentationProvider
 import com.typewritermc.presentation.of
-import com.typewritermc.testkit.checkInputs
-import com.typewritermc.testkit.complete
-import com.typewritermc.testkit.configurationProvider
-import com.typewritermc.testkit.fieldDeclaration
-import com.typewritermc.testkit.fieldPattern
-import com.typewritermc.testkit.integerField
-import com.typewritermc.testkit.nullableTextField
-import com.typewritermc.testkit.ready
 import com.typewritermc.testkit.record
-import com.typewritermc.testkit.recordType
-import com.typewritermc.testkit.textField
-import com.typewritermc.testkit.unsignedIntegerField
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.GeneratedNativeField
 import com.typewritermc.types.GeneratedRecordNativeBinding
 import com.typewritermc.types.GeneratedScalarNativeBinding
 import com.typewritermc.types.NativeBinding
-import com.typewritermc.types.NativeBindingException
 import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
@@ -98,85 +42,45 @@ import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
-import com.typewritermc.types.floatScalar
-import com.typewritermc.types.integer
-import com.typewritermc.types.integerScalar
-import com.typewritermc.types.items
-import com.typewritermc.types.listValue
-import com.typewritermc.types.mapValue
 import com.typewritermc.types.named
-import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.nullable
 import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
 import com.typewritermc.types.record
-import com.typewritermc.types.rows
-import com.typewritermc.types.setValue
 import com.typewritermc.types.template
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
-import de.infix.testBalloon.framework.core.testSuite
-import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
-import skirout.editor.v1.catalog.DeclarationStatus
-import skirout.editor.v1.catalog.InputAnswer
-import skirout.editor.v1.catalog.PreparationOperation
 import skirout.editor.v1.catalog.PreparationTarget
-import skirout.editor.v1.catalog.PrepareValueResult
-import skirout.editor.v1.catalog.PreparedContent
-import skirout.editor.v1.catalog.PreparedValue
 import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.PresentationTarget
-import skirout.editor.v1.catalog.RequiredInput
 import skirout.editor.v1.catalog.ValuePreparationRequest
-import skirout.editor.v1.diagnostic.InitializationDiagnostic
-import skirout.editor.v1.diagnostic.StructuralResult
-import skirout.editor.v1.expression.EvaluationBudget
 import skirout.editor.v1.expression.EvaluationDiagnostic
-import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.expression.FailureId
-import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
-import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
-import skirout.editor.v1.type_catalog.FieldPatternSegment
-import skirout.editor.v1.type_catalog.FloatWidth
-import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
-import skirout.editor.v1.type_catalog.ListItem
-import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.NativeBindingId
-import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PartialSchema
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RecordForm
-import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ResourceMatchTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
-import skirout.editor.v1.typed_value.PortableValue
-import java.math.BigInteger
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
 
 internal class FixtureKeyDraft(
     private val binding: DraftBinding,
@@ -215,6 +119,8 @@ internal class FixtureDraftReads(
         @Suppress("UNCHECKED_CAST")
         return read(path as BoundPath<T>)
     }
+
+    override fun owner(resource: skirout.kernel.v1.resource_id.ResourceId): skirout.kernel.v1.resource_id.ResourceId? = null
 
     override fun presence(path: BoundPath<*>): Availability<Boolean> =
         when (values[path.location]) {
@@ -265,46 +171,6 @@ internal fun <T> failed(
         ),
     )
 
-/**
- * A construction plan that defaults [field]. Each sample counts the call, records what was supplied, and gives
- * [failure] when one is set, otherwise captures [value] (or a text naming the call when [value] is null).
- */
-internal class SamplingPlan(
-    val field: FieldOwner,
-    private val value: DataValue? = null,
-    private val failure: InitializationDiagnostic? = null,
-) : NativeConstructionPlan {
-    override val defaultedFields = setOf(field)
-    var calls = 0
-    var sampled: Map<FieldOwner, CompleteValue> = emptyMap()
-
-    override fun sample(
-        arguments: AppliedNativeArguments,
-        supplied: Map<FieldOwner, CompleteValue>,
-    ): CaptureResult {
-        calls++
-        sampled = supplied
-        return failure?.let { CaptureResult.Unavailable(listOf(it)) }
-            ?: CaptureResult.Captured(mapOf(field to (value ?: DataValue.StringValueWrapper("capture:$calls"))))
-    }
-
-    override fun construct(supplied: Map<FieldOwner, Any?>): Any = error("Initialization sampling builds no instance.")
-
-    override fun read(value: Any): Map<FieldOwner, Any?> = error("Initialization sampling reads no instance.")
-}
-
-internal class PlanFactory(
-    override val constructionPlan: NativeConstructionPlan,
-    override val definition: TypeDefinitionId = INITIALIZED_ID,
-) : NativeBindingFactory {
-    override val provider = NativeBindingId(value = "test.initialization")
-
-    override fun bind(
-        actual: com.typewritermc.types.catalog.CheckedType,
-        arguments: AppliedNativeArguments,
-    ): NativeBinding<*> = error("Initialization sampling does not bind a complete native record.")
-}
-
 internal val INITIALIZED_ID = TypeDefinitionId.qualified("test", "Initialized")
 
 internal val DEFAULTED_OWNER = FieldOwner(definition = INITIALIZED_ID, name = "defaulted")
@@ -326,38 +192,26 @@ internal fun recordRequest(
 internal data class ResumeFixture(
     val runtime: DefaultInitializationRuntime,
     val request: ValuePreparationRequest,
-    val marker: SamplingPlan,
-    val settings: SamplingPlan,
 )
 
 internal fun resumeFixture(
+    labelInitializer: (() -> String)? = null,
     defaultedSettings: Boolean = false,
     failMarker: Boolean = false,
 ): ResumeFixture {
     val root = id("Root")
     val settings = id("Settings")
     val marker = id("Marker")
-    val markerPlan =
-        FieldOwner(definition = marker, name = "id").let { field ->
-            SamplingPlan(
-                field,
-                failure =
-                    InitializationDiagnostic(field = field, code = "test_capture_failed", message = "Capture failed.", relativePath = null)
-                        .takeIf { failMarker },
-            )
-        }
-    val settingsPlan = SamplingPlan(FieldOwner(definition = settings, name = "label"))
     val settingsFields =
         buildList {
             add(
                 FieldDeclaration.partial(owner = FieldOwner(definition = settings, name = "target"), type = LINK_USE.template()),
             )
-            if (defaultedSettings) {
+            if (defaultedSettings || labelInitializer != null) {
                 add(
                     FieldDeclaration.partial(
                         owner = FieldOwner(definition = settings, name = "label"),
                         type = ScalarKind.TEXT.template,
-                        hasConstructorDefault = true,
                     ),
                 )
             }
@@ -399,7 +253,6 @@ internal fun resumeFixture(
                                     FieldDeclaration.partial(
                                         owner = FieldOwner(definition = marker, name = "id"),
                                         type = ScalarKind.TEXT.template,
-                                        hasConstructorDefault = true,
                                     ),
                                 ),
                             form = RecordForm.CONCRETE,
@@ -407,16 +260,21 @@ internal fun resumeFixture(
                 ),
             ),
         )
-    val factories =
-        buildList {
-            add(PlanFactory(markerPlan, marker))
-            if (defaultedSettings) add(PlanFactory(settingsPlan, settings))
+    var markerCount = 0
+    var labelCount = 0
+    val initializers =
+        buildMap<FieldOwner, () -> Any?> {
+            put(FieldOwner(definition = marker, name = "id")) {
+                if (failMarker) error("Capture failed.")
+                "capture:${++markerCount}"
+            }
+            if (defaultedSettings || labelInitializer != null) {
+                put(FieldOwner(definition = settings, name = "label"), labelInitializer ?: { "capture:${++labelCount}" })
+            }
         }
     return ResumeFixture(
-        DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, factories)),
+        DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, emptyList(), initializers)),
         request(root),
-        markerPlan,
-        settingsPlan,
     )
 }
 

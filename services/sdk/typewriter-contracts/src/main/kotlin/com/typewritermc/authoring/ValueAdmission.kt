@@ -151,11 +151,19 @@ private fun AuthoringRecord.inspectStructure(
 fun CheckedType.complete(value: DataValue): CompletenessResult {
     val inspection = ValueInspection()
     val root = ValueLocation.of(AUTHORING_ROOT)
-    ValueWalk(resolver, inspection).walkChecked(value, this, root)
+    var effective = value
+    ValueWalk(resolver, inspection) { at, fallback ->
+        val written = effective.writeField(at.path, fallback)
+        if (written is ValueReplacement.Replaced) {
+            effective = written.value
+        } else {
+            inspection.problem(at, "invalid_default_path")
+        }
+    }.walkChecked(value, this, root)
     return when {
         inspection.problems.isNotEmpty() -> CompletenessResult.Invalid(inspection.problems)
         inspection.unfinished.isNotEmpty() -> CompletenessResult.Unfinished(inspection.unfinished)
-        else -> CompletenessResult.Complete(CompleteValue(this, value))
+        else -> CompletenessResult.Complete(CompleteValue(this, effective))
     }
 }
 
@@ -173,7 +181,6 @@ private fun AuthoringRecord.inspectPartial(
     (present - expectedKeys).forEach { key ->
         problems += Misfit(ValueProblem(location = root.field(key), code = UNDECLARED_FIELD), MisfitCause.Undeclared)
     }
-    (expectedKeys - present).forEach { key -> problems += Misfit(ValueProblem(location = root.field(key), code = "missing_field")) }
     known.forEach { (name, field) ->
         val value = field(name) ?: return@forEach
         walk.walk(value, field.type, root.field(name))
@@ -265,6 +272,7 @@ interface ValueVisitor<R> {
 class ValueWalk<R>(
     private val catalog: CheckedCatalog,
     private val visitor: ValueVisitor<R>,
+    private val onFallback: ((ValueLocation, DataValue) -> Unit)? = null,
 ) {
     /** [value] at the declared [use]. */
     fun walk(
@@ -362,8 +370,16 @@ class ValueWalk<R>(
         val declared = opened.fields.mapTo(linkedSetOf()) { it.key }
         val present = opened.record.fields.mapView
         (present.keys - declared).forEach { name -> visitor.problem(at.field(name), UNDECLARED_FIELD, MisfitCause.Undeclared) }
-        (declared - present.keys).forEach { name -> visitor.problem(at.field(name), "missing_field") }
-        val answers = opened.fields.filter { it.key in present }.associate { it.key to visit(opened.field(it)) }
+        val answers =
+            buildMap {
+                for (field in opened.participatingFields) {
+                    val child = opened.field(field)
+                    if (field.fallback != null && child.value != present[field.key]?.value) {
+                        onFallback?.invoke(child.at, child.value)
+                    }
+                    put(field.key, visit(child))
+                }
+            }
         return visitor.record(opened.actual, answers, at)
     }
 

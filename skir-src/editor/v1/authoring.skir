@@ -170,6 +170,8 @@ enum EditIntent(84020022) {
   retag: RetagIntent = 9;
   configure_resource: ResourceConfigurationIntent = 10;
   set_types: ResourceTypesIntent = 11;
+  /// Remove a field's authored value. Explicit null and unfinished input remain set values.
+  unset_field: ValueLocation = 12;
 }
 
 /// Carries a proposed edit and the original saved facts that justify replaying it.

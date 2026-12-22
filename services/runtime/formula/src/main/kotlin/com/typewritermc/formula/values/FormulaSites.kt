@@ -6,9 +6,11 @@ import com.typewritermc.authoring.ValueWalk
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.field
@@ -17,6 +19,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeUse
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
@@ -37,6 +40,7 @@ data class FormulaSite(
     val body: Boolean,
     val computedAtFunction: Boolean = false,
     val changes: Boolean = false,
+    val inherits: Boolean = false,
 )
 
 /**
@@ -54,7 +58,21 @@ fun AuthoringRecord.formulaSites(
     val walk = ValueWalk(catalog, visitor)
     visitor.walk = walk
     walk.walk(DataValue.named(use, DataValue.RecordWrapper(payload)), type.use, ValueLocation.of(owner))
-    return sites
+    if (use.definition != ConfigurationSetDefinition.id) return sites
+    return sites.map { site ->
+        if (site.holder in visitor.contributions) site.withInherited() else site
+    }
+}
+
+/** A continuation is supplied on demand. Ordinary declared context remains required even if unused. */
+internal fun FormulaSite.inputs(used: Set<String>) = expected.context.filterNot { inherits && it.name == "inherited" && it.name !in used }
+
+private fun FormulaSite.withInherited(): FormulaSite {
+    if ((expected.context + expected.parameters).any { it.name == "inherited" }) return this
+    // A stored function closes over its context. Its caller supplies only the explicit parameters.
+    val type = if (body) TypeUse.FunctionWrapper(expected.copy(context = emptyList())) else expected.result
+    val slot = FunctionParameterUse(name = "inherited", type = type)
+    return copy(expected = expected.copy(context = expected.context + slot), inherits = true)
 }
 
 /**
@@ -65,6 +83,7 @@ fun AuthoringRecord.formulaSites(
 private class FormulaSitesVisitor(
     private val sites: MutableList<FormulaSite>,
 ) : ValueVisitor<Unit> {
+    val contributions = mutableSetOf<ValueLocation>()
     lateinit var walk: ValueWalk<Unit>
 
     override fun defers(use: TypeUse): Boolean = use.isVar() || use is TypeUse.FunctionWrapper
@@ -161,7 +180,11 @@ private class FormulaSitesVisitor(
         actual: TypeUse,
         fields: Map<String, Unit>,
         at: ValueLocation,
-    ) = Unit
+    ) {
+        if (actual.named?.definition == StandardTypes.Patch.id) {
+            fields.keys.mapTo(contributions) { at.field(it) }
+        }
+    }
 
     override fun named(
         actual: TypeUse,

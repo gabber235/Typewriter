@@ -483,6 +483,16 @@ routes:
       operation: editor.capability.command.invoke
       request: editor.capability.command.invoke
 
+  - name: resource_inspect
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/resource_operations.skir:InspectResource"
+      operation: editor.resources.inspect
+      request: editor.resources.inspect
+
   - name: resource_operations_resolve
     scope: realm
     callers: [{ role: organization_member }]

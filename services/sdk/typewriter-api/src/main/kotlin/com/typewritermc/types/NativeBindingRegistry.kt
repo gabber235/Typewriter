@@ -1,8 +1,9 @@
 package com.typewritermc.types
 
-import com.typewritermc.authoring.CaptureResult
+import com.typewritermc.authoring.Assignment
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
+import com.typewritermc.authoring.Patch
 import com.typewritermc.authoring.complete
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.RecordValue
@@ -87,26 +88,23 @@ interface NativeBindingRegistry {
         value: Any,
     ): Map<String, DataValue>
 
-    fun defaultedFields(actual: CheckedType): Set<FieldOwner>
-
-    fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner>
+    /** Returns null only when no initializer is declared. An explicit null has a portable representation. */
+    fun initialize(
+        owner: FieldOwner,
+        type: TypeUse,
+    ): DataValue?
 
     fun decode(
         value: CompleteValue,
         expected: TypeTemplate,
     ): Any? = bind(value.schema).decode(value)
 
-    fun sampleDefaults(
-        actual: CheckedType,
-        supplied: Map<FieldOwner, CompleteValue>,
-    ): CaptureResult
-
     /** The same bindings over [catalog], such as a view's catalog with its content types. */
     fun over(catalog: CheckedCatalog): NativeBindingRegistry
 
     /**
-     * A code record of [actual] from the evaluation values a formula gave, each converted through its field's binding:
-     * the binding's constructor when every field is given, the construction plan's when a defaulted one is left out.
+     * A code record of [actual] from the evaluation values a formula gave, each converted through its field's binding.
+     * A field left out takes its catalog default. A default that only the Kotlin constructor has does not count.
      * Init checks run either way, and what they throw reaches the caller. The answer is the instance's evaluation value.
      */
     fun construct(
@@ -141,11 +139,12 @@ sealed interface NativeValidationResult {
 class FactoryNativeBindingRegistry(
     private val catalog: CheckedCatalog,
     private val factories: List<NativeBindingFactory>,
+    private val initializers: Map<FieldOwner, () -> Any?> = emptyMap(),
 ) : NativeBindingRegistry {
     private val factoriesByDefinition = factories.groupBy(NativeBindingFactory::definition)
     private val bindings = mutableMapOf<TypeUse, DeferredNativeBinding>()
 
-    override fun over(catalog: CheckedCatalog): NativeBindingRegistry = FactoryNativeBindingRegistry(catalog, factories)
+    override fun over(catalog: CheckedCatalog): NativeBindingRegistry = FactoryNativeBindingRegistry(catalog, factories, initializers)
 
     override fun bind(actual: CheckedType): NativeBinding<*> {
         if (actual.catalog != catalog.generation) {
@@ -171,39 +170,30 @@ class FactoryNativeBindingRegistry(
         type: ResourceType.Partial,
         value: Any,
     ): Map<String, DataValue> {
-        val plan =
-            factoriesByDefinition[type.definition]?.singleOrNull()?.constructionPlan
+        val factory =
+            factoriesByDefinition[type.definition]?.singleOrNull()
                 ?: throw NativeBindingException(
                     "no_partial_native_fields",
                     "${type.definition} has no generated fields to encode a partial value from.",
                 )
-        val read = plan.read(value).mapKeys { (owner, _) -> owner.name }
         val known =
             type.schema.knownFields.associate { field ->
                 @Suppress("UNCHECKED_CAST")
                 val binding = bind(resolve(field.type)) as NativeBinding<Any?>
-                field.key to binding.encode(read.getValue(field.key))
+                field.key to binding.encode(factory.readField(value, field.key))
             }
         return known + type.schema.dependentFields.associate { it.owner.name to DataValue.UNFILLED }
     }
 
-    override fun defaultedFields(actual: CheckedType): Set<FieldOwner> {
-        requireCurrentCatalog(actual)
-        val use = actual.use as? TypeUse.NamedWrapper ?: return emptySet()
-        return defaultedFields(use.value.definition)
-    }
-
-    override fun defaultedFields(definition: TypeDefinitionId): Set<FieldOwner> {
-        val candidates = factoriesByDefinition[definition].orEmpty()
-        if (candidates.isEmpty()) return emptySet()
-        require(candidates.size == 1) {
-            "Expected one native binding factory for $definition, found ${candidates.size}."
-        }
-        return candidates
-            .single()
-            .constructionPlan
-            ?.defaultedFields
-            .orEmpty()
+    override fun initialize(
+        owner: FieldOwner,
+        type: TypeUse,
+    ): DataValue? {
+        val create = initializers[owner] ?: return null
+        val checked = resolve(type)
+        val encoded = bind(checked).encodeGenerated(create())
+        require(checked.complete(encoded) is CompletenessResult.Complete) { "Incomplete initializer for $owner." }
+        return encoded
     }
 
     override fun decode(
@@ -232,21 +222,6 @@ class FactoryNativeBindingRegistry(
         return bind(checked).decode(complete)
     }
 
-    override fun sampleDefaults(
-        actual: CheckedType,
-        supplied: Map<FieldOwner, CompleteValue>,
-    ): CaptureResult {
-        requireCurrentCatalog(actual)
-        val use = actual.use as? TypeUse.NamedWrapper ?: return CaptureResult.Captured(emptyMap())
-        val candidates = factoriesByDefinition[use.value.definition].orEmpty()
-        if (candidates.isEmpty()) return CaptureResult.Captured(emptyMap())
-        require(candidates.size == 1) {
-            "Expected one native binding factory for ${use.value.definition}, found ${candidates.size}."
-        }
-        val plan = candidates.single().constructionPlan ?: return CaptureResult.Captured(emptyMap())
-        return plan.sample(appliedArguments(use.value), supplied)
-    }
-
     override fun construct(
         actual: CheckedType,
         fields: Map<String, Any?>,
@@ -254,23 +229,23 @@ class FactoryNativeBindingRegistry(
     ): Any? {
         requireCurrentCatalog(actual)
         val binding = bind(actual)
-        val declared = actual.schema.fields
-        if (declared.all { it.key in fields }) {
-            return binding.toValueAny(
-                binding.fromValueAny(RecordValue(actual.use, fields), values),
-                values,
-            )
-        }
-        val use = actual.use as? TypeUse.NamedWrapper ?: values.fail("Only a record has a constructor.")
-        val plan =
-            factoriesByDefinition[use.value.definition]?.singleOrNull()?.constructionPlan
-                ?: values.fail("${actual.use.canonicalText} has no constructor defaults.")
-        val supplied =
-            declared.filter { it.key in fields }.associate { field ->
-                FieldOwner(definition = use.value.definition, name = field.key) to
-                    binding(resolve(field.type)).fromValueAny(fields[field.key], values)
+        val completed =
+            actual.schema.fields.associate { field ->
+                val value =
+                    if (field.key in fields) {
+                        fields[field.key]
+                    } else {
+                        val fallback = field.fallback ?: values.fail("Missing required field ${field.key}.")
+                        val type = resolve(field.type)
+                        val result = type.complete(fallback.value)
+                        if (result !is CompletenessResult.Complete) values.fail("Invalid fallback for ${field.key}.")
+                        val codec = bind(type)
+                        codec.toValueAny(codec.decode(result.value), values)
+                    }
+                field.key to value
             }
-        return binding.toValueAny(plan.construct(supplied), values)
+        val record = RecordValue(actual.use, completed)
+        return binding.toValueAny(binding.fromValueAny(record, values), values)
     }
 
     private fun requireCurrentCatalog(actual: CheckedType) {
@@ -295,7 +270,8 @@ class FactoryNativeBindingRegistry(
             }
 
             is TypeUse.NamedWrapper -> {
-                varBinding(actual, use.value) ?: rangeBinding(actual, use.value) ?: collectionBinding(actual, use.value)
+                patchBinding(actual, use.value) ?: varBinding(actual, use.value) ?: rangeBinding(actual, use.value)
+                    ?: collectionBinding(actual, use.value)
                     ?: namedBinding(actual, use.value)
             }
 
@@ -333,6 +309,27 @@ class FactoryNativeBindingRegistry(
         }
         require(candidates.size == 1) { "Expected one native binding factory for ${use.definition}, found ${candidates.size}." }
         return FactoryCheckedNativeBinding(actual, candidates.single().bind(actual, appliedArguments(use)))
+    }
+
+    private fun patchBinding(
+        actual: CheckedType,
+        use: NamedTypeUse,
+    ): NativeBinding<*>? {
+        if (use.definition != StandardTypes.Patch.id) return null
+        return PatchNativeBinding(use, actual, { binding(resolve(it)) }, ::wholeContribution)
+    }
+
+    /** Assigning an entire native record supplies every one of its fields, including nulls. */
+    private fun wholeContribution(
+        target: NamedTypeUse,
+        value: Any,
+    ): Patch<*> {
+        val factory = requireNotNull(factoriesByDefinition[target.definition]?.singleOrNull())
+        val fields =
+            resolve(target.use).schema.fields.associate { field ->
+                field.key to Assignment.Value(factory.readField(value, field.key))
+            }
+        return Patch<Any?>(target, fields)
     }
 
     /**
@@ -959,6 +956,95 @@ private class NullableNativeBinding(
         value: Any?,
         values: EvaluationValues,
     ): Any? = value?.let { inner.toValueAny(it, values) }
+}
+
+/** A patch keeps only supplied keys. Its checked field types determine where nested patches begin. */
+private class PatchNativeBinding(
+    private val application: NamedTypeUse,
+    override val checked: CheckedType,
+    private val binding: (TypeUse) -> NativeBinding<*>,
+    private val whole: (NamedTypeUse, Any) -> Patch<*>,
+) : NativeBinding<Patch<*>>,
+    CheckedNativeBinding {
+    private val target = requireNotNull(application.arguments.single().named)
+    override val actualType = application.use
+    override val provider = FRAMEWORK_NATIVE_BINDING
+    override val signature = actualType.canonicalText
+    override val nativeClass = Patch::class
+
+    override fun encode(value: Patch<*>): DataValue =
+        DataValue.named(application, DataValue.record(write(value) { type, child -> binding(type).encodeAny(child) }))
+
+    override fun decode(value: CompleteValue): Patch<*> =
+        read(value.payload<DataValue.RecordWrapper>().value.fieldMap) { type, child -> binding(type).decodeAuthoredAny(child) }
+
+    override fun fromValue(
+        value: Any?,
+        values: EvaluationValues,
+    ): Patch<*> {
+        val record = values.resolve(value) as? RecordValue ?: values.fail("Expected a patch of ${target.definition}.")
+        if (record.type != actualType) values.fail("Unexpected patch type ${record.type}.")
+        return read(record.fields) { type, child -> binding(type).fromValueAny(values.resolve(child), values) }
+    }
+
+    override fun toValue(
+        value: Patch<*>,
+        values: EvaluationValues,
+    ): RecordValue = RecordValue(actualType, write(value) { type, child -> binding(type).toValueAny(child, values) })
+
+    private fun <V> read(
+        fields: Map<String, V>,
+        convert: (TypeUse, V) -> Any?,
+    ): Patch<*> =
+        Patch<Any?>(
+            target,
+            fields.mapValues { (key, value) ->
+                val type = fieldType(key)
+                val child = convert(type, value)
+                if (type.named?.definition == StandardTypes.Patch.id) {
+                    val nested = child as Patch<*>
+                    Assignment.Nested(nested.type.definition, nested.fields)
+                } else {
+                    Assignment.Value(child)
+                }
+            },
+        )
+
+    private fun <V> write(
+        value: Patch<*>,
+        convert: (TypeUse, Any?) -> V,
+    ): Map<String, V> {
+        require(value.type == target) { "A patch for ${value.type} cannot supply $target." }
+        return value.fields.mapValues { (key, assignment) ->
+            val type = fieldType(key)
+            val child =
+                when (assignment) {
+                    is Assignment.Nested -> {
+                        val owner =
+                            requireNotNull(
+                                type.named
+                                    ?.arguments
+                                    ?.singleOrNull()
+                                    ?.named,
+                            )
+                        require(owner.definition == assignment.owner && type.named?.definition == StandardTypes.Patch.id)
+                        Patch<Any?>(owner, assignment.fields)
+                    }
+
+                    is Assignment.Value -> {
+                        val named = type.named
+                        if (named?.definition == StandardTypes.Patch.id) {
+                            whole(requireNotNull(named.arguments.single().named), requireNotNull(assignment.value))
+                        } else {
+                            assignment.value
+                        }
+                    }
+                }
+            convert(type, child)
+        }
+    }
+
+    private fun fieldType(key: String) = requireNotNull(checked.schema.fields.findByKey(key)) { "Unknown contribution field $key." }.type
 }
 
 private class IntRangeNativeBinding(

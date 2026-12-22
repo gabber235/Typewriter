@@ -22,6 +22,8 @@ object FixtureReads : AuthoredReads {
         representation: TypeUse,
     ): Availability<T> = error("Fixture expressions use ExpressionValueReader.")
 
+    override fun owner(resource: skirout.kernel.v1.resource_id.ResourceId): skirout.kernel.v1.resource_id.ResourceId? = null
+
     override fun presence(path: BoundPath<*>): Availability<Boolean> = error("Fixture expressions use ExpressionValueReader.")
 
     override fun binding(path: BoundPath<*>): Availability<com.typewritermc.authoring.DraftBinding> =

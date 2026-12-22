@@ -8,6 +8,7 @@ import com.typewritermc.authoring.requireValid
 import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.library.title
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
@@ -53,7 +54,7 @@ val AuthoringRoutesTest by testSuite {
         setup("tutorial") {
             library {
                 books.book("tutorial") {
-                    title = "Tutorial"
+                    title("Tutorial")
                     handle
                 }
             }

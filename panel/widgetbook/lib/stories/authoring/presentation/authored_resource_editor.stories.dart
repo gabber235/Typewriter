@@ -134,7 +134,7 @@ messageFixture({bool unfilled = false}) {
                   owner: skir.FieldOwner(definition: definition, name: "title"),
                   type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
                   overrides: const [],
-                  hasConstructorDefault: false,
+                  fallback: null,
                 ),
               ],
               form: skir.RecordForm.concrete,

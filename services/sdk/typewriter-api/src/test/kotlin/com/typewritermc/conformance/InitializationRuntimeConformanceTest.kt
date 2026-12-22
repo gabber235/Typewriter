@@ -1,10 +1,6 @@
 package com.typewritermc.conformance
 
-import com.typewritermc.authoring.AppliedNativeArguments
-import com.typewritermc.authoring.CaptureResult
-import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.DefaultInitializationRuntime
-import com.typewritermc.authoring.NativeConstructionPlan
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
@@ -12,8 +8,6 @@ import com.typewritermc.authoring.root
 import com.typewritermc.authoring.validateStructure
 import com.typewritermc.testkit.record
 import com.typewritermc.types.FactoryNativeBindingRegistry
-import com.typewritermc.types.NativeBinding
-import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.fields
@@ -32,7 +26,6 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PreparedContent
-import skirout.editor.v1.catalog.PreparedValue
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.diagnostic.InitializationDiagnostic
 import skirout.editor.v1.diagnostic.StructuralResult
@@ -42,7 +35,6 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
-import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RecordForm
@@ -53,9 +45,6 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValuePath
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.startCoroutine
 import skirout.kernel.v1.resource_id.ResourceId as SkirResourceId
 
 val InitializationRuntimeConformanceTest by testSuite {
@@ -75,7 +64,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                             FieldDeclaration.partial(
                                 owner = DEFAULTED_OWNER,
                                 type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                hasConstructorDefault = true,
                             ),
                         ),
                     form = RecordForm.CONCRETE,
@@ -117,14 +105,13 @@ val InitializationRuntimeConformanceTest by testSuite {
         prepared.findings shouldBe emptyList()
     }
 
-    test("partial supplied record fields merge with captured constructor defaults") {
+    test("partial supplied record fields merge with explicit initializers") {
         val generation = CatalogGeneration(value = "partial supplied record")
         val catalog = DefaultCheckedCatalog(generation, listOf(initializedDefinition))
-        val plan = SamplingPlan(DEFAULTED_OWNER, DataValue.integer(java.math.BigInteger.valueOf(3)))
         val runtime =
             DefaultInitializationRuntime(
                 catalog,
-                FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan))),
+                FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(DEFAULTED_OWNER to { 3 })),
             )
 
         val prepared =
@@ -136,7 +123,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                 ),
             )
 
-        plan.sampled.getValue(requiredOwner).value shouldBe DataValue.StringValueWrapper("authored")
         prepared.record.fieldMap shouldBe
             mapOf(
                 "required" to DataValue.StringValueWrapper("authored"),
@@ -167,7 +153,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                                     FieldDeclaration.partial(
                                         owner = pendingDefaulted,
                                         type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                        hasConstructorDefault = true,
                                     ),
                                     FieldDeclaration.partial(
                                         owner = FieldOwner(definition = pendingId, name = "dependent"),
@@ -180,11 +165,10 @@ val InitializationRuntimeConformanceTest by testSuite {
             ),
         )
     val pendingSelection = TypeSelection.of(pendingId)
-    val pendingPlan = SamplingPlan(pendingDefaulted)
     val pendingRuntime =
         DefaultInitializationRuntime(
             pendingCatalog,
-            FactoryNativeBindingRegistry(pendingCatalog, listOf(PlanFactory(pendingPlan, pendingId))),
+            FactoryNativeBindingRegistry(pendingCatalog, emptyList(), mapOf(pendingDefaulted to { 5 })),
         )
 
     test("pending generic creation fills every field it knows without its type argument and leaves the rest unfilled") {
@@ -195,13 +179,12 @@ val InitializationRuntimeConformanceTest by testSuite {
                 pendingSelection,
                 mapOf(
                     "independent" to DataValue.StringValueWrapper(""),
-                    "defaulted" to DataValue.UNFILLED,
+                    "defaulted" to DataValue.integer(java.math.BigInteger.valueOf(5)),
                     "dependent" to DataValue.UNFILLED,
                 ),
             )
         prepared.record.validateStructure(SkirResourceId(value = "prepared"), pendingCatalog) shouldBe StructuralResult.VALID
         prepared.findings.map(InitializationDiagnostic::code) shouldBe listOf("incomplete_type_selection")
-        pendingPlan.calls shouldBe 0
     }
 
     test("pending generic creation keeps a supplied field whose type depends on the missing argument and reports it") {
@@ -276,12 +259,11 @@ val InitializationRuntimeConformanceTest by testSuite {
         prepared.findings.map { it.code to it.message } shouldBe listOf("invalid_type_selection" to "unknown_definition")
     }
 
-    test("an invalid supplied constructor input blocks sampling and is reported at its field") {
+    test("an invalid supplied input is reported at its field") {
         val generation = CatalogGeneration(value = "mismatched input catalog")
         val catalog = DefaultCheckedCatalog(generation, listOf(initializedDefinition))
-        val plan = SamplingPlan(DEFAULTED_OWNER, DataValue.integer(java.math.BigInteger.valueOf(3)))
         val prepared =
-            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan))))
+            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(DEFAULTED_OWNER to { 3 })))
                 .prepareNow(
                     recordRequest(
                         generation,
@@ -290,10 +272,9 @@ val InitializationRuntimeConformanceTest by testSuite {
                     ),
                 )
 
-        plan.sampled shouldBe emptyMap()
         prepared.findings.map { Triple(it.code, it.field, it.relativePath) } shouldBe
             listOf(Triple("wrong_scalar", requiredOwner, ValuePath.root.field("required")))
-        prepared.findings.single().message shouldBe "A constructor input is invalid, so omitted defaults cannot be evaluated."
+        prepared.findings.single().message shouldBe "A supplied value does not match its field type."
     }
 
     test("an ordinary default nested deeper than the supported depth stops with a finding instead of overflowing") {
@@ -323,11 +304,10 @@ val InitializationRuntimeConformanceTest by testSuite {
             listOf("default_depth_limit" to "The ordinary default exceeds the supported nesting depth.")
     }
 
-    test("complete creation samples the constructor with authored defaults and keeps only the defaults it captured") {
+    test("creation stores an initializer alongside ordinary fields") {
         val generation = CatalogGeneration(value = "initialization catalog")
         val catalog = DefaultCheckedCatalog(generation, listOf(initializedDefinition))
-        val plan = SamplingPlan(DEFAULTED_OWNER, DataValue.integer(java.math.BigInteger.valueOf(3)))
-        val bindings = FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan)))
+        val bindings = FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(DEFAULTED_OWNER to { 3 }))
         val runtime = DefaultInitializationRuntime(catalog, bindings)
 
         val prepared =
@@ -341,7 +321,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                 )
             }
 
-        plan.sampled.getValue(requiredOwner).value shouldBe DataValue.StringValueWrapper("")
         prepared.record.fieldMap shouldBe
             mapOf(
                 "required" to DataValue.StringValueWrapper(""),
@@ -350,17 +329,17 @@ val InitializationRuntimeConformanceTest by testSuite {
         prepared.findings shouldBe emptyList()
     }
 
-    test("failed constructor sampling keeps declared defaults unfinished") {
+    test("a failing initializer leaves its field unfinished") {
         val generation = CatalogGeneration(value = "failed initialization catalog")
         val catalog = DefaultCheckedCatalog(generation, listOf(initializedDefinition))
         val diagnostic =
             InitializationDiagnostic(
                 field = DEFAULTED_OWNER,
-                code = "constructor_failed",
-                message = "The constructor failed.",
+                code = "field_initializer_failed",
+                message = "The initializer failed.",
                 relativePath = null,
             )
-        val bindings = FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(SamplingPlan(DEFAULTED_OWNER, failure = diagnostic))))
+        val bindings = FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(DEFAULTED_OWNER to { error(diagnostic.message) }))
 
         val prepared =
             runBlocking {
@@ -381,7 +360,7 @@ val InitializationRuntimeConformanceTest by testSuite {
             )
     }
 
-    test("missing abstract constructor inputs stay unfinished and block dependent defaults") {
+    test("missing abstract inputs stay unfinished without blocking independent initializers") {
         val generation = CatalogGeneration(value = "abstract sample catalog")
         val abstractDefinition =
             TypeDefinition.partial(
@@ -412,15 +391,13 @@ val InitializationRuntimeConformanceTest by testSuite {
                                 FieldDeclaration.partial(
                                     owner = ABSTRACT_DEFAULT_OWNER,
                                     type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                    hasConstructorDefault = true,
                                 ),
                             ),
                         form = RecordForm.CONCRETE,
                     ),
             )
         val catalog = DefaultCheckedCatalog(generation, listOf(abstractDefinition, concreteDefinition, ownerDefinition))
-        val plan = SamplingPlan(ABSTRACT_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(11)))
-        val bindings = FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan, abstractOwnerId)))
+        val bindings = FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(ABSTRACT_DEFAULT_OWNER to { 11 }))
 
         val prepared =
             runBlocking {
@@ -433,17 +410,12 @@ val InitializationRuntimeConformanceTest by testSuite {
                 )
             }
 
-        plan.sampled shouldBe emptyMap()
         prepared.record.fieldMap.getValue("input") shouldBe DataValue.UNFILLED
-        prepared.record.fieldMap.getValue("defaulted") shouldBe DataValue.UNFILLED
-        prepared.findings.map(InitializationDiagnostic::code) shouldBe listOf("unfinished_constructor_input")
-        prepared.findings
-            .single()
-            .relativePath
-            ?.segments shouldBe listOf(PathSegment.createField(name = "input"))
+        prepared.record.fieldMap.getValue("defaulted") shouldBe DataValue.integer(java.math.BigInteger.valueOf(11))
+        prepared.findings shouldBe emptyList()
     }
 
-    test("nested records include captured Kotlin defaults") {
+    test("nested records include initialized fields") {
         val generation = CatalogGeneration(value = "nested default catalog")
         val childDefinition =
             TypeDefinition.partial(
@@ -456,7 +428,6 @@ val InitializationRuntimeConformanceTest by testSuite {
                                 FieldDeclaration.partial(
                                     owner = CHILD_DEFAULT_OWNER,
                                     type = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template,
-                                    hasConstructorDefault = true,
                                 ),
                             ),
                         form = RecordForm.CONCRETE,
@@ -475,8 +446,7 @@ val InitializationRuntimeConformanceTest by testSuite {
                     ),
             )
         val catalog = DefaultCheckedCatalog(generation, listOf(childDefinition, parentDefinition))
-        val plan = SamplingPlan(CHILD_DEFAULT_OWNER, DataValue.integer(java.math.BigInteger.valueOf(7)))
-        val bindings = FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan, childId)))
+        val bindings = FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(CHILD_DEFAULT_OWNER to { 7 }))
 
         val prepared =
             runBlocking {
@@ -513,7 +483,7 @@ val InitializationRuntimeConformanceTest by testSuite {
                     RepresentationTemplate.createRecord(
                         fields =
                             listOf(
-                                FieldDeclaration.partial(owner = seed, type = ScalarKind.TEXT.template, hasConstructorDefault = true),
+                                FieldDeclaration.partial(owner = seed, type = ScalarKind.TEXT.template),
                             ),
                         form = RecordForm.CONCRETE,
                     ),
@@ -545,12 +515,11 @@ val InitializationRuntimeConformanceTest by testSuite {
         val diagnostic =
             InitializationDiagnostic(
                 field = seed,
-                code = "native_default_capture_failed",
+                code = "field_initializer_failed",
                 message = "Seed capture failed.",
                 relativePath = null,
             )
-        val plan = SamplingPlan(seed, failure = diagnostic)
-        val bindings = FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(plan, styleId)))
+        val bindings = FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(seed to { error(diagnostic.message) }))
 
         val prepared =
             DefaultInitializationRuntime(catalog, bindings).prepareNow(

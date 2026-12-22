@@ -2,15 +2,18 @@ package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.CompleteValue
+import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.fieldMap
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
-import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
+import com.typewritermc.discovery.GeneratedRulesProvider
 import com.typewritermc.discovery.GeneratedTypeProvider
+import com.typewritermc.discovery.OwnedConfiguration
 import com.typewritermc.discovery.OwnedNativeBinding
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
@@ -29,6 +32,7 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.runtime.CompiledResourceGraph
+import com.typewritermc.engine.runtime.EXECUTION_CATALOG_KINDS
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.CancelableEvent
@@ -63,7 +67,11 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
+import skirout.editor.v1.catalog.PreparationTarget
+import skirout.editor.v1.catalog.PreparedContent
+import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.compiled_content.CompilationContext
+import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
@@ -80,6 +88,7 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
@@ -97,7 +106,8 @@ data class Said(
 ) : CancelableEvent
 
 /** The catalog declaration of [Said], an event record with a protagonist and a message, as codegen declares one. */
-object SaidDefinition {
+object SaidDefinition : com.typewritermc.authoring.TypeArgument<Said> {
+    override val typeUse: TypeUse get() = id.use()
     val id: TypeDefinitionId = TypeDefinitionId.declared("e1f0000000000000000000000000a001")
 
     val definition: TypeDefinition =
@@ -126,7 +136,7 @@ fun recordDefinition(
                             owner = FieldOwner(definition = id, name = name),
                             type = type,
                             overrides = emptyList(),
-                            hasConstructorDefault = false,
+                            fallback = null,
                         )
                     },
                 form = RecordForm.CONCRETE,
@@ -313,11 +323,25 @@ val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
 class FixtureCatalog(
     types: List<GeneratedTypeProvider> = emptyList(),
     bindings: List<NativeBindingFactory> = emptyList(),
+    uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
+    rules: List<GeneratedRulesProvider> = emptyList(),
 ) {
-    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings) }
+    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
     val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
+
+    /** The fields a creator starts from when adding a record of [selection]. */
+    fun startingFields(selection: TypeSelection): Map<String, DataValue> {
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(selection),
+                suppliedValue = null,
+            )
+        val prepared = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request)
+        return (prepared.content as PreparedContent.RecordWrapper).value.fieldMap
+    }
 
     companion object {
         /** The catalog without extensions. */
@@ -328,9 +352,10 @@ class FixtureCatalog(
 /** [resources] published together, as an engine admits them: one compiled graph over [catalog]. */
 class FormulaPublication(
     vararg resources: PublishedResource,
+    edges: List<CompiledEdge> = emptyList(),
     private val catalog: FixtureCatalog = FixtureCatalog.CORE,
 ) {
-    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList())
+    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList(), edges)
 
     /** This publication as the engine applies it, its formulas calling what [formulas] gives. */
     fun content(formulas: EngineFormulas = catalog.formulas): CompiledContent =
@@ -342,18 +367,22 @@ class FormulaPublication(
                 catalog.assembly.bindings,
                 formulas,
                 emptyList(),
+                catalog.assembly.configurationUses,
             ),
         )
 }
 
-private fun CatalogAssembly.assemble(resources: List<PublishedResource>): CompiledResourceGraph {
+private fun CatalogAssembly.assemble(
+    resources: List<PublishedResource>,
+    edges: List<CompiledEdge>,
+): CompiledResourceGraph {
     val compiled = resources.map { it.compiled(this) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
             root = compiled.first().key,
             resources = compiled,
-            edges = emptyList(),
+            edges = edges,
             types = emptyList(),
             relations = emptyList(),
         )
@@ -397,6 +426,8 @@ private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResou
 private fun fixtureAssembly(
     types: List<GeneratedTypeProvider>,
     bindings: List<NativeBindingFactory>,
+    uses: Map<String, com.typewritermc.configurations.ConfigurationSlot>,
+    rules: List<GeneratedRulesProvider>,
 ): CatalogAssembly {
     val deployment =
         GeneratedProviderLoader().load(
@@ -406,19 +437,18 @@ private fun fixtureAssembly(
             ),
             DeploymentFacts(),
             DiscoveryDomains.Execution,
-            acceptedKinds =
-                setOf(
-                    GeneratedProviderKind.Type,
-                    GeneratedProviderKind.NativeBinding,
-                    GeneratedProviderKind.Relation,
-                    GeneratedProviderKind.EndpointBindings,
-                    GeneratedProviderKind.Formula,
-                ),
+            acceptedKinds = EXECUTION_CATALOG_KINDS,
         )
     val loaded = deployment.providers.contributions
     val origin = loaded.declarations.first().origin
     return loaded
         .copy(
+            configurations = loaded.configurations + rules.map { OwnedConfiguration(origin, it.target, it) },
+            configurationUses =
+                loaded.configurationUses +
+                    uses.map { (id, use) ->
+                        com.typewritermc.discovery.OwnedConfigurationUse(origin.copy(owner = origin.owner.copy(localIdentity = id)), use)
+                    },
             declarations =
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +

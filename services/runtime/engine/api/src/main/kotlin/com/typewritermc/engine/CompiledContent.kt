@@ -1,17 +1,13 @@
 package com.typewritermc.engine
 
-import com.typewritermc.types.unknownVariant
 import kotlinx.serialization.Serializable
 import skirout.editor.v1.compilation_root.CompilationProjectionId
 import skirout.editor.v1.compiled_content.CompilationContext
-import skirout.editor.v1.compiled_content.CompiledEdge
-import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.InstancePath
 import skirout.editor.v1.compiled_content.ResourceGraphShard
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.RelationId
 
 const val RESOURCE_GRAPH_FORMAT_REVISION = 1
 
@@ -33,14 +29,6 @@ private val ROOT_COMPILATION_CONTEXT = CompilationContext(instancePath = ROOT_IN
 
 /** The compiled value of this resource as the named data value native bindings decode. */
 val CompiledResource.dataValue: DataValue get() = DataValue.NamedWrapper(value)
-
-/** The declared relation this edge projects. */
-val CompiledEdge.relation: RelationId
-    get() =
-        when (val origin = origin) {
-            is CompiledEdgeOrigin.RelationWrapper -> origin.value.relation
-            else -> unknownVariant(origin)
-        }
 
 /**
  * Identifies compiled content using 64 lowercase SHA256 hexadecimal characters.

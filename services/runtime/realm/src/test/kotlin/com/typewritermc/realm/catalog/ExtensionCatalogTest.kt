@@ -12,7 +12,7 @@ import io.kotest.matchers.shouldBe
 val ExtensionCatalogTest by testSuite {
     test("collecting extensions that fails to retain a provider releases every retain it took") {
         val providers = TestCheckProviders(checksOf(30, RerunChecks).checks() + checksOf(31, RerunChecks).checks(), failOnRetain = 2)
-        val extensions = CollectedExtensions { collectExtensions(emptyList(), emptyList(), CollectedDynamics.NONE, providers) }
+        val extensions = CollectedExtensions { collectExtensions(emptyList(), emptyList(), CollectedDynamics.NONE, providers, emptyList()) }
 
         shouldThrow<IllegalStateException> { extensions.value }.message shouldBe "provider retain failed"
         providers.openLeases.get() shouldBe 0

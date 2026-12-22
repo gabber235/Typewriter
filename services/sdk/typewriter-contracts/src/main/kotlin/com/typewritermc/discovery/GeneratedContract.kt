@@ -19,8 +19,6 @@ annotation class GeneratedContract(
         val providerKind: GeneratedProviderKind,
         val suffix: String,
     ) {
-        Configuration(GeneratedProviderKind.Configuration, "Configuration"),
-        Presentation(GeneratedProviderKind.Presentation, "Presentation"),
         Check(GeneratedProviderKind.Check, "Check"),
         Operation(GeneratedProviderKind.ResourceOperation, "Operation"),
         Display(GeneratedProviderKind.ResourceDisplay, "Display"),

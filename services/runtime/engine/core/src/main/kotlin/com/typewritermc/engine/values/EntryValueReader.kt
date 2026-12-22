@@ -2,30 +2,42 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
+import com.typewritermc.events.ConfigurationRoot
+import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Values
+import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.eval.FunctionValue
+import com.typewritermc.formula.eval.call
 import com.typewritermc.formula.execution.captureChanges
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.ConfigurationCursor
+import com.typewritermc.formula.values.ConfigurationRequirements
 import com.typewritermc.formula.values.Evaluate
+import com.typewritermc.formula.values.EvaluateConfiguration
+import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
-import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
+import skirout.editor.v1.type_catalog.FunctionTypeUse
 import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -51,31 +63,62 @@ class EntryValueReader(
     private val reads: EntryReads,
 ) : ResourceReader {
     override suspend fun read(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
+    ): Any? {
+        val result = resolve(scope, path, null)
+        if (result !is CallableField) return result
+
+        // Keep only the address. Every invocation opens a fresh graph read, even after a republish.
+        suspend fun call(vararg arguments: Any?) = resolve(scope, path, Invocation(result.type, arguments.toList()))
+        val none: suspend () -> Any? = { call() }
+        val one: suspend (Any?) -> Any? = { a -> call(a) }
+        val two: suspend (Any?, Any?) -> Any? = { a, b -> call(a, b) }
+        val three: suspend (Any?, Any?, Any?) -> Any? = { a, b, c -> call(a, b, c) }
+        return when (result.type.parameters.size) {
+            0 -> none
+            1 -> one
+            2 -> two
+            3 -> three
+            else -> throw FormulaReadException("A formula callable takes at most three values.")
+        }
+    }
+
+    private suspend fun resolve(
+        scope: RecordRoot,
+        path: ValuePath,
+        invocation: Invocation?,
     ): Any? =
         reads.run { values, facts ->
             with(values) {
-                valueAt(
-                    scope.locationOf(path),
-                    facts,
-                    scope.resource.resource.value,
-                    scope.resource.path,
-                ) { parameter, environment -> scope.contextValue(parameter, environment) }
+                val field =
+                    when (scope) {
+                        is ConfigurationRoot -> scope.field(path, facts)
+                        is Values<*> -> entryField(scope.locationOf(path), scope.resource.resource.value)
+                    } ?: return@run null
+                val entry =
+                    when (scope) {
+                        is Values<*> -> scope
+                        is ConfigurationRoot -> scope.entry
+                    }
+                field.evaluate(facts, invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
+                    val current = entry ?: throw FormulaReadException("No entry supplies ${parameter.name}.")
+                    current.contextValue(parameter, environment)
+                }
             }
         }
 
     override suspend fun has(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
-    ): Boolean = reads.run { values, _ -> values.read(StoredAt(scope.locationOf(path)))?.second?.isEmpty() == false }
+    ): Boolean = reads.run { values, _ -> with(values) { scope.stored(path) }?.isEmpty() == false }
 
     override suspend fun items(
-        scope: Values<*>,
+        scope: RecordRoot,
         path: ValuePath,
     ): List<ItemId> =
         reads.run { values, _ ->
-            when (val stored = values.read(StoredAt(scope.locationOf(path)))?.second?.unwrapped()) {
+            when (val stored = with(values) { scope.stored(path) }?.unwrapped()) {
                 is DataValue.ListValueWrapper -> stored.value.items.map { it.id }
                 is DataValue.SetValueWrapper -> stored.value.items.map { it.id }
                 is DataValue.MapValueWrapper -> stored.value.rows.map { it.id }
@@ -96,41 +139,123 @@ internal fun valueAt(
     owner: String,
     instance: InstancePath = InstancePath(),
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
-): Any? {
+): Any? = entryField(at, owner)?.evaluate(facts, instance = instance, contextOf = contextOf)
+
+context(values: QueryReads<EngineState>)
+private fun entryField(
+    at: ValueLocation,
+    owner: String,
+): FieldRead? {
     val (declared, stored) = values.read(StoredAt(at)) ?: return null
-    if (stored.isEmpty()) return null
-    val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
-    val checked = site?.let { facts.read(CheckFormula(it.at)) }
-    if (site?.changes == true) {
-        if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-        val environment = SourceEvaluationEnvironment(values)
-        return captureChanges(at, site.expected.context, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
-            codec.fromValueAny(contextOf(slot, environment), environment)
-        }
+    return if (stored.isEmpty()) null else FieldRead(at, declared, owner)
+}
+
+private class CallableField(
+    val type: FunctionTypeUse,
+)
+
+internal class Invocation(
+    val type: FunctionTypeUse,
+    val arguments: List<Any?>,
+) {
+    fun call(
+        function: FunctionValue,
+        environment: SourceEvaluationEnvironment,
+    ): Evaluation<Any?> {
+        val inputs =
+            arguments.zip(type.parameters) { value, parameter ->
+                environment.binding(parameter.type).toValueAny(value, environment)
+            }
+        return with(environment) { function.call(inputs) }
     }
-    val environment = SourceEvaluationEnvironment(values)
-    val context =
-        site
+}
+
+/** The selected source, the requested result type and, for a configuration, the remaining sources. */
+internal class FieldRead(
+    private val at: ValueLocation,
+    private val declared: TypeUse,
+    private val owner: String,
+    private val cursor: ConfigurationCursor? = null,
+    private val defaultsOf: NamedTypeUse? = null,
+) {
+    context(values: QueryReads<EngineState>)
+    fun evaluate(
+        facts: QueryReads<EngineState>,
+        invocation: Invocation? = null,
+        instance: InstancePath = InstancePath(),
+        contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
+    ): Any? {
+        val type = readType(declared)
+        val signature = (type as? TypeUse.FunctionWrapper)?.value
+        if (signature != null && invocation == null) return CallableField(signature)
+        if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
+        val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
+        val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
+        if (site?.changes == true) return changes(site.expected.context, checked, instance, contextOf)
+        val environment = SourceEvaluationEnvironment(values)
+        val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
+        val query = if (cursor == null) Evaluate(at, context) else EvaluateConfiguration(cursor, context)
+        val evaluated = values.read(query)
+        val result =
+            if (invocation != null && evaluated is Evaluation.Value) {
+                val function = evaluated.value as? FunctionValue ?: throw FormulaReadException("$owner has no callable value at $at.")
+                invocation.call(function, environment)
+            } else {
+                evaluated
+            }
+        return native(result, signature?.result ?: type, environment, checked)
+    }
+
+    private fun inputs(
+        facts: QueryReads<EngineState>,
+        site: FormulaSite?,
+        checked: CheckedFormula?,
+    ): Collection<FunctionParameterUse> {
+        if (cursor != null) return facts.read(ConfigurationRequirements(cursor)).inputs
+        val used = checked?.reads?.context.orEmpty()
+        return site
             ?.expected
             ?.context
             .orEmpty()
-            .filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
-            .associate { it.name to contextOf(it, environment) }
-    return when (val result = values.read(Evaluate(at, context))) {
-        is Evaluation.Value -> {
-            val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
-            bindingOf(held).fromValueAny(environment.force(result.value), environment)
-        }
+            .filter { it.name == PROTAGONIST || it.name in used }
+    }
 
-        is Evaluation.Failed -> {
-            throw FormulaReadException("$owner failed to read ${at.path}: ${result.reason}.")
-        }
-
-        Evaluation.NotEvaluated -> {
-            val problems = checked?.problems.orEmpty().joinToString { it.message }
-            throw FormulaReadException("The formula of $owner at ${at.path} has problems: $problems.")
+    /** Capture inputs now. The stored transaction evaluates the changes when the chain completes. */
+    context(values: QueryReads<EngineState>)
+    private fun changes(
+        slots: List<FunctionParameterUse>,
+        checked: CheckedFormula?,
+        instance: InstancePath,
+        contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
+    ): Changes {
+        if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
+        val environment = SourceEvaluationEnvironment(values)
+        return captureChanges(at, slots, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+            codec.fromValueAny(contextOf(slot, environment), environment)
         }
     }
+
+    context(values: QueryReads<EngineState>)
+    private fun native(
+        result: Evaluation<Any?>,
+        type: TypeUse,
+        environment: SourceEvaluationEnvironment,
+        checked: CheckedFormula?,
+    ): Any? =
+        when (result) {
+            is Evaluation.Value -> {
+                result.value?.let { bindingOf(type).fromValueAny(environment.force(it), environment) }
+            }
+
+            is Evaluation.Failed -> {
+                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.")
+            }
+
+            Evaluation.NotEvaluated -> {
+                val problems = checked?.problems.orEmpty().joinToString { it.message }
+                throw FormulaReadException("The formula of $owner at ${at.path} has problems: $problems.")
+            }
+        }
 }
 
 /**
@@ -146,6 +271,13 @@ internal data class StoredAt(
         return values.record(at.resource)?.storedAt(at.resource, at.path, values.catalog)
     }
 }
+
+context(values: QueryReads<EngineState>)
+private fun RecordRoot.stored(path: ValuePath): DataValue? =
+    when (this) {
+        is Values<*> -> values.read(StoredAt(locationOf(path)))?.second
+        is ConfigurationRoot -> storedField(path)
+    }
 
 private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 

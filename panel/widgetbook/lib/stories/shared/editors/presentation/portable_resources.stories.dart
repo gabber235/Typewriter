@@ -464,7 +464,7 @@ skir.PublishedType _published(skir.TypeDefinitionId id, List<_Field> fields) =>
                 owner: skir.FieldOwner(definition: id, name: field.name),
                 type: field.type,
                 overrides: const [],
-                hasConstructorDefault: false,
+                fallback: null,
               ),
           ],
           form: skir.RecordForm.concrete,

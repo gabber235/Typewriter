@@ -69,7 +69,7 @@ class EngineDeployment(
                 artifacts = artifacts,
                 facts = DeploymentFacts(context.facts),
                 domain = DiscoveryDomains.Execution,
-                acceptedKinds = EXECUTION_PROVIDER_KINDS,
+                acceptedKinds = EXECUTION_CATALOG_KINDS + GeneratedProviderKind.Registrar + GeneratedProviderKind.EnginePart,
                 parentClassLoader = requireNotNull(javaClass.classLoader),
             )
         val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
@@ -101,7 +101,7 @@ class EngineDeployment(
                         implementation.fingerprint().takeIf { context.identity.placement == RuntimePlacement.PRIMARY_ENGINE },
                     contentGateway =
                         ResourceGraphContentGateway(assembly.checked, assembly.bindings, assembly.relations) { admitted ->
-                            engine.events.publish(CompiledContent(admitted.graph, admitted.values(formulas)))
+                            engine.events.publish(CompiledContent(admitted.graph, admitted.values(formulas, assembly.configurationUses)))
                         },
                     contentDelivery = engine.contentDelivery,
                 )
@@ -137,17 +137,20 @@ private class ScopedEngineRuntime(
 private fun executionCatalogIdentity(artifacts: List<GeneratedProviderArtifact>): String =
     artifacts.joinToString(separator = ",") { it.artifact.value }
 
-private val EXECUTION_PROVIDER_KINDS =
+/** Catalog contributions required by every engine reader, including publication fixtures. */
+val EXECUTION_CATALOG_KINDS =
     setOf(
         GeneratedProviderKind.Type,
         GeneratedProviderKind.NativeBinding,
         GeneratedProviderKind.Relation,
         GeneratedProviderKind.EndpointBindings,
-        GeneratedProviderKind.Registrar,
-        GeneratedProviderKind.EnginePart,
+        GeneratedProviderKind.Rules,
+        GeneratedProviderKind.ConfigurationUse,
         GeneratedProviderKind.Formula,
     )
 
 /** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
-private fun AdmittedPublication.values(formulas: EngineFormulas): PublishedValues =
-    PublishedValues(graph.values, catalog, bindings, formulas, contentTypes)
+private fun AdmittedPublication.values(
+    formulas: EngineFormulas,
+    uses: List<com.typewritermc.discovery.OwnedConfigurationUse>,
+): PublishedValues = PublishedValues(graph.values, catalog, bindings, formulas, contentTypes, uses)

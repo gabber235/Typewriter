@@ -392,6 +392,11 @@ final class FakeRealm {
     ),
   );
 
+  Future<skir.InspectResourceResult> Function(
+    skir.InspectResourceRequest request,
+  )?
+  answerInspection;
+
   /// The authoring commands, for components composed without the panel.
   late final AuthoredResourceCommands commands = AuthoredResourceCommands(
     previewTypeArguments: ({required resource, required requested}) async =>
@@ -413,6 +418,14 @@ final class FakeRealm {
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),
     reload: () async {},
+    inspectResource: (request) =>
+        answerInspection?.call(request) ??
+        _answer(
+          () => skir.InspectResourceResult.createResolved(
+            revision: request.revision,
+            sections: const [],
+          ),
+        ),
     resolveResourceOperations: (request) =>
         answerResourceOperations?.call(request) ??
         _answer(
@@ -439,10 +452,12 @@ final class FakeRealm {
     prepareAuthoringAction: (request) =>
         answerPrepareAction?.call(request) ??
         _answer(() {
+          final action =
+              (request.action as skir.AuthoringAction_operationWrapper).value;
           final operation = _operations.firstWhere(
-            (operation) => operation.capability == request.capability,
+            (operation) => operation.capability == action.capability,
             orElse: () => throw StateError(
-              "The Realm offers no operation for ${request.capability.value}",
+              "The Realm offers no operation for ${action.capability.value}",
             ),
           );
           final edit = AuthoringEdit.fromDocument(document);
@@ -779,7 +794,6 @@ extension RealmPreparation on AuthoringDocument {
         catalog: document.generation,
         target: target,
         content: content,
-        pendingDefaults: const [],
         requiredInputs: required,
         findings: const [],
       ),

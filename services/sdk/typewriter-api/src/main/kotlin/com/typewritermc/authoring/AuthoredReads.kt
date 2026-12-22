@@ -7,6 +7,7 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
 
 sealed interface Availability<out T> {
     data class Available<T>(
@@ -39,6 +40,9 @@ interface AuthoredReads {
         path: BoundPath<*>,
         representation: TypeUse,
     ): Availability<T>
+
+    /** The immediate owner in this observation, or null when there is no unique owner. */
+    fun owner(resource: ResourceId): ResourceId?
 
     fun presence(path: BoundPath<*>): Availability<Boolean>
 

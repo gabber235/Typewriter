@@ -73,7 +73,7 @@ fun inheritedPresentation(scope: ImportedEntryPresentationScope) {
     }
 }
 
-fun inheritedConfiguration(scope: ImportedEntryConfigurationScope) {
+fun inheritedConfiguration(scope: ImportedEntryRulesScope) {
     scope.name { nonEmpty() }
 }
 
@@ -95,7 +95,7 @@ fun <C> genericPresentation(scope: GenericChildPresentationScope<C>) {
     scope.payload { listInput() }
 }
 
-fun <C> genericConfiguration(scope: GenericChildConfigurationScope<C>) {
+fun <C> genericConfiguration(scope: GenericChildRulesScope<C>) {
     scope.payload {}
 }
 

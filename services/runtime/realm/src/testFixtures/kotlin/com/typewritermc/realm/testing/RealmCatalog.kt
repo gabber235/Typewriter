@@ -43,6 +43,7 @@ data class RealmCatalog(
     val operations: (ProviderOrigin) -> List<OperationDeclaration> = { emptyList() },
     val configurations: (ProviderOrigin) -> List<OwnedConfiguration> = { emptyList() },
     val dynamics: List<DynamicProvider> = emptyList(),
+    val uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
 ) : FixtureCatalog {
     override fun activate(generation: String): ActiveCatalog {
         val store = RealmCatalogStore().apply { replace(incarnation(generation)) }
@@ -65,6 +66,14 @@ data class RealmCatalog(
                 declarations = loaded.declarations + declarations(loaded),
                 operations = loaded.operations + operations(origin),
                 configurations = loaded.configurations + configurations(origin),
+                configurationUses =
+                    loaded.configurationUses +
+                        uses.map { (id, use) ->
+                            com.typewritermc.discovery.OwnedConfigurationUse(
+                                origin.copy(owner = origin.owner.copy(localIdentity = id)),
+                                use,
+                            )
+                        },
                 dynamics =
                     loaded.dynamics +
                         dynamics.mapIndexed { index, provider ->

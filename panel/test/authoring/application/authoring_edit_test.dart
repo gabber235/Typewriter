@@ -20,6 +20,175 @@ final mine = skir.ListItem(
 );
 
 void main() {
+  test(
+    "a nested patch stages only its leaf and prunes back to the root patch",
+    () {
+      final patch = skir.TypeDefinitionId(
+        typeId: skir.TypeId.createQualified(
+          namespace: "typewriter",
+          name: "Patch",
+        ),
+        revision: 1,
+      );
+      final use = skir.NamedTypeUse(
+        definition: patch,
+        arguments: [skir.TypeUse.wrapNamed(typeUse("Style"))],
+      );
+      final empty = skir.DataValue.createNamed(
+        actualType: use,
+        payload: skir.DataValue.createRecord(fields: const []),
+      );
+      final saved = authoredDoc(
+        [
+          authoredRecord("resource:1", {"values": empty}, type: typeUse("Set")),
+        ],
+        catalog: authoredCatalog([
+          declaredRecord(patch, parameters: {"T": []}),
+          declaredRecord(
+            "Set",
+            fields: {
+              "values": skir.NamedTypeTemplate(
+                definition: patch,
+                arguments: [typeTemplateOf("Style")],
+              ),
+            },
+          ),
+          declaredRecord("Style", fields: {"text": "Text"}),
+          declaredRecord(
+            "Text",
+            fields: {
+              "title": skir.ScalarKind.text,
+              "color": skir.ScalarKind.text,
+            },
+            fallbacks: {"color": textValue("blue")},
+          ),
+        ]),
+      );
+      final draft = saved.edit;
+      final target = valueAt("resource:1", ["values", "text", "title"]);
+      final sibling = valueAt("resource:1", ["values", "text", "color"]);
+      expect(
+        draft.set(target, textValue("Dragon")),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.read(target), PortablePathValue(textValue("Dragon")));
+      expect(draft.read(sibling), isA<PortablePathUnavailable>());
+      expect(
+        draft.unset(target),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.resource(target.resource)!.authoredField("values"), empty);
+    },
+  );
+
+  test("editing a default record follows its untouched sibling and prunes the last override", () {
+    final title = textValue("Dragon");
+    final color = textValue("blue");
+    final style = typedValue(
+      "Style",
+      skir.DataValue.createRecord(
+        fields: [
+          skir.FieldValue(name: "color", value: color),
+          skir.FieldValue(name: "title", value: textValue("Welcome")),
+        ],
+      ),
+    );
+    final saved = authoredDoc(
+      [authoredRecord("resource:1", {}, type: typeUse("Page"))],
+      catalog: authoredCatalog([
+        declaredRecord(
+          "Page",
+          fields: {"style": "Style"},
+          fallbacks: {"style": style},
+        ),
+        declaredRecord(
+          "Style",
+          fields: {
+            "color": skir.ScalarKind.text,
+            "title": skir.ScalarKind.text,
+          },
+        ),
+      ]),
+    );
+    final draft = saved.edit;
+    final target = valueAt("resource:1", ["style", "title"]);
+    final sibling = valueAt("resource:1", ["style", "color"]);
+    expect(
+      draft.set(target, title),
+      isA<PortablePathValue<skir.AuthoringRecord>>(),
+    );
+    expect(draft.read(target), PortablePathValue(title));
+    expect(draft.read(sibling), PortablePathValue(color));
+    final parent = draft.read(
+      valueAt("resource:1", ["style"]),
+    ) as PortablePathValue<skir.DataValue>;
+    expect(parent.value.authoredField("color"), color);
+    expect(
+      draft.resource(target.resource)!.readAt(sibling.path),
+      isA<PortablePathUnavailable>(),
+    );
+    final remote = saved.edit..set(sibling, textValue("red"));
+    expect(
+      remote.currentFacts.conflicts(draft.prepare().expectations),
+      isEmpty,
+    );
+    draft.unset(target);
+    expect(
+      draft.resource(target.resource),
+      saved.document.resource(target.resource),
+    );
+  });
+
+  test("saved and working reads follow a default without storing it", () {
+    final fallback = textValue("Default");
+    final saved = authoredDoc(
+      [authoredRecord("resource:1", {}, type: typeUse("Page"))],
+      catalog: authoredCatalog([
+        declaredRecord(
+          "Page",
+          fields: {"title": skir.ScalarKind.text},
+          fallbacks: {"title": fallback},
+        ),
+      ]),
+    );
+    final draft = saved.edit;
+    for (final view in <PortableAuthoringView>[saved.document, draft]) {
+      expect(view.read(titleAt), PortablePathValue(fallback));
+      expect(view.resource(titleAt.resource)!.fields, isEmpty);
+    }
+    draft.set(titleAt, fallback);
+    expect(draft.resource(titleAt.resource)!.fields, hasLength(1));
+    draft.unset(titleAt);
+    expect(draft.read(titleAt), PortablePathValue(fallback));
+    expect(draft.resource(titleAt.resource)!.fields, isEmpty);
+  });
+
+  test(
+    "unset removes only the override and protects the saved value on replay",
+    () {
+      final draft = listRecord.edit;
+      final items = draft.valueAt(itemsAt);
+      expect(
+        draft.unset(titleAt),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.read(titleAt), isA<PortablePathUnavailable>());
+      expect(draft.valueAt(itemsAt), items);
+      draft.unset(titleAt);
+      final prepared = draft.prepare();
+      expect(prepared.intents.single, skir.EditIntent.wrapUnsetField(titleAt));
+      final replay = listRecord.edit..applyPrepared(prepared);
+      expect(replay.resources, draft.resources);
+      expect(
+        draft,
+        refusedAfter(
+          (remote) => remote.set(titleAt, textValue("remote")),
+          saved: () => listRecord.edit,
+        ),
+      );
+    },
+  );
+
   test("expression edits enroll reads only after the mutation succeeds", () {
     final draft = listRecord.edit;
     final read = titleAt;

@@ -1,6 +1,8 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
 import com.typewritermc.types.items
@@ -8,15 +10,18 @@ import com.typewritermc.types.listValue
 import com.typewritermc.types.mapValue
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
+import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.setValue
 import com.typewritermc.types.unknownVariant
 import com.typewritermc.types.with
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
 import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 
 sealed interface LocatedPortableValue {
@@ -81,14 +86,44 @@ private data class ValueVisit(
 fun DataValue.locate(
     path: ValuePath,
     onStep: (StructuralStep) -> Unit = {},
+): LocatedPortableValue = walkPath(path, onStep) { null }
+
+/** Follow declared defaults only at absent fields. Keep observing the path through any supplied parent. */
+fun AuthoringRecord.locateEffective(
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    onStep: (StructuralStep) -> Unit = {},
+): LocatedPortableValue {
+    val result =
+        DataValue.RecordWrapper(payload).walkPath(location.path, onStep) { missing ->
+            typedAt(location.resource, missing, catalog)?.value?.takeUnless { it == DataValue.UNFILLED }
+        }
+    // Collection items replace as a unit. Resolving their enclosing type here can reenter a bind that reads them.
+    if (location.path.segments.lastOrNull() !is PathSegment.FieldWrapper) return result
+    val value = (result as? LocatedPortableValue.Value)?.value as? DataValue.NamedWrapper ?: return result
+    if (value.payload !is DataValue.RecordWrapper) return result
+    return typedAt(location.resource, location.path, catalog)?.let { LocatedPortableValue.Value(it.value) } ?: result
+}
+
+private inline fun DataValue.walkPath(
+    path: ValuePath,
+    onStep: (StructuralStep) -> Unit,
+    fallback: (ValuePath) -> DataValue?,
 ): LocatedPortableValue {
     var at = ValuePath.root
     var node: LocatedPortableValue = LocatedPortableValue.Value(this)
     for (segment in path.segments) {
         onStep(StructuralStep.Form(at))
         if (segment is PathSegment.ItemWrapper) onStep(StructuralStep.Membership(at))
-        node = node.child(segment, at)
-        if (node is LocatedPortableValue.Missing || node is LocatedPortableValue.Invalid) return node
+        val child = node.child(segment, at)
+        node =
+            when {
+                child is LocatedPortableValue.Invalid -> return child
+                child !is LocatedPortableValue.Missing -> child
+                segment !is PathSegment.FieldWrapper -> return child
+                (node.unwrap(at) as? LocatedPortableValue.Value)?.value !is DataValue.RecordWrapper -> return child
+                else -> LocatedPortableValue.Value(fallback(child.traversed) ?: return child)
+            }
         at = at.append(segment)
     }
     return node
@@ -152,7 +187,7 @@ fun DataValue.replace(
     path: ValuePath,
     value: DataValue,
 ): ValueReplacement =
-    rewrite(path.segments, 0) { existing -> existing?.let { value } }
+    rewrite(path.segments, 0, Change.Replace(value))
         ?.let(ValueReplacement::Replaced)
         ?: ValueReplacement.Unavailable(path)
 
@@ -161,7 +196,7 @@ fun DataValue.writeField(
     path: ValuePath,
     value: DataValue,
 ): ValueReplacement =
-    rewrite(path.segments, 0) { value }
+    rewrite(path.segments, 0, Change.Set(value))
         ?.let(ValueReplacement::Replaced)
         ?: ValueReplacement.Unavailable(path)
 
@@ -264,36 +299,135 @@ private fun LocatedPortableValue.readChild(
     }
 }
 
+/**
+ * A leaf edit keeps only the authored branch. Missing parents may follow an existing record
+ * default, but an absent collection item or an explicit null never creates a new branch.
+ */
+fun AuthoringRecord.editField(
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    replacement: DataValue?,
+): ValueReplacement {
+    val path = location.path
+    val root = DataValue.RecordWrapper(payload)
+    if (replacement != null) return writeThroughDefaults(root, location, catalog, replacement)
+    val removed = root.unsetField(path)
+    if (removed !is ValueReplacement.Replaced || removed.value == root) return removed
+    var value = removed.value
+    for (length in path.segments.lastIndex downTo 1) {
+        val parent = ValuePath(segments = path.segments.take(length))
+        if (parent.segments.last() !is PathSegment.FieldWrapper) break
+        value = pruneParent(value, location.copy(path = parent), catalog) ?: break
+    }
+    return ValueReplacement.Replaced(value)
+}
+
+private fun AuthoringRecord.writeThroughDefaults(
+    root: DataValue.RecordWrapper,
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+    replacement: DataValue,
+): ValueReplacement {
+    val path = location.path
+    var current = root
+    while (true) {
+        val written = current.writeField(path, replacement)
+        if (written is ValueReplacement.Replaced) return written
+        val missing = (current.locate(path) as? LocatedPortableValue.Missing)?.traversed ?: return written
+        if (missing == path || missing.segments.lastOrNull() !is PathSegment.FieldWrapper) return written
+        val parent = copy(fields = current.fields).typedAt(location.resource, missing, catalog) ?: return written
+        // A nested patch has a known concrete shape even though it deliberately declares no fallback.
+        val type =
+            parent.declared.named?.takeIf { it.definition == StandardTypes.Patch.id }
+                ?: (parent.value as? DataValue.NamedWrapper)?.takeIf { it.payload is DataValue.RecordWrapper }?.actualType
+                ?: return written
+        val empty = DataValue.named(type, DataValue.record())
+        current = (current.writeField(missing, empty) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper ?: return written
+    }
+}
+
+private fun AuthoringRecord.pruneParent(
+    root: DataValue,
+    parent: ValueLocation,
+    catalog: CheckedCatalog,
+): DataValue? {
+    val located = root.locate(parent.path) as? LocatedPortableValue.Value ?: return null
+    val current = located.value as? DataValue.NamedWrapper ?: return null
+    if ((current.payload as? DataValue.RecordWrapper)?.fields?.isEmpty() != true) return null
+    val pruned = (root.unsetField(parent.path) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper ?: return null
+    if (current.actualType.definition == StandardTypes.Patch.id) {
+        val enclosing = ValuePath(segments = parent.path.segments.dropLast(1))
+        val owner = (root.locate(enclosing) as? LocatedPortableValue.Value)?.value as? DataValue.NamedWrapper
+        if (owner?.actualType?.definition == StandardTypes.Patch.id) return pruned
+    }
+    val lower = copy(fields = pruned.fields).typedAt(parent.resource, parent.path, catalog)?.value as? DataValue.NamedWrapper ?: return null
+    return pruned.takeIf { lower.actualType == current.actualType && lower.payload is DataValue.RecordWrapper }
+}
+
+/** Remove a stored field. Its parent and any enclosing collection items retain their identities. */
+fun DataValue.unsetField(path: ValuePath): ValueReplacement =
+    rewrite(path.segments, 0, Change.Unset)
+        ?.let(ValueReplacement::Replaced)
+        ?: ValueReplacement.Unavailable(path)
+
+private sealed interface Change {
+    class Replace(
+        val value: DataValue,
+    ) : Change
+
+    class Set(
+        val value: DataValue,
+    ) : Change
+
+    data object Unset : Change
+}
+
 private fun DataValue.rewrite(
     path: List<PathSegment>,
     depth: Int,
-    leaf: (DataValue?) -> DataValue?,
+    change: Change,
 ): DataValue? {
     if (depth > MAXIMUM_VALUE_DEPTH) return null
-    if (path.isEmpty()) return leaf(this)
-    if (this is DataValue.NamedWrapper) return DataValue.named(actualType, payload.rewrite(path, depth + 1, leaf) ?: return null)
+    if (path.isEmpty()) {
+        return when (change) {
+            is Change.Replace -> change.value
+            is Change.Set -> change.value
+            Change.Unset -> null
+        }
+    }
+    if (this is DataValue.NamedWrapper) return DataValue.named(actualType, payload.rewrite(path, depth + 1, change) ?: return null)
     val tail = path.drop(1)
     return when (val segment = path.first()) {
         is PathSegment.FieldWrapper -> {
             val record = this as? DataValue.RecordWrapper ?: return null
             val previous = record.field(segment.name)
-            val changed =
-                if (tail.isEmpty()) {
-                    leaf(previous)
-                } else {
-                    previous?.rewrite(tail, depth + 1, leaf)
+            if (tail.isEmpty()) {
+                when (change) {
+                    Change.Unset -> return if (previous == null) {
+                        record
+                    } else {
+                        DataValue.RecordWrapper(
+                            record.value.copy(fields = record.value.fields.filterNot { it.name == segment.name }),
+                        )
+                    }
+
+                    is Change.Set -> return DataValue.RecordWrapper(record.value.with(segment.name, change.value))
+
+                    is Change.Replace -> Unit
                 }
+            }
+            val changed = previous?.rewrite(tail, depth + 1, change)
             DataValue.RecordWrapper(record.value.with(segment.name, changed ?: return null))
         }
 
         is PathSegment.ItemWrapper -> {
             when (this) {
                 is DataValue.ListValueWrapper -> {
-                    DataValue.listValue(items.rewriteItem(segment.id, tail, depth + 1, leaf) ?: return null)
+                    DataValue.listValue(items.rewriteItem(segment.id, tail, depth + 1, change) ?: return null)
                 }
 
                 is DataValue.SetValueWrapper -> {
-                    DataValue.setValue(items.rewriteItem(segment.id, tail, depth + 1, leaf) ?: return null)
+                    DataValue.setValue(items.rewriteItem(segment.id, tail, depth + 1, change) ?: return null)
                 }
 
                 is DataValue.MapValueWrapper -> {
@@ -302,8 +436,8 @@ private fun DataValue.rewrite(
                     val row = rows[index]
                     val changed =
                         when (tail.firstOrNull()) {
-                            PathSegment.MAP_KEY -> row.copy(key = row.key.rewrite(tail.drop(1), depth + 1, leaf) ?: return null)
-                            PathSegment.MAP_VALUE -> row.copy(value = row.value.rewrite(tail.drop(1), depth + 1, leaf) ?: return null)
+                            PathSegment.MAP_KEY -> row.copy(key = row.key.rewrite(tail.drop(1), depth + 1, change) ?: return null)
+                            PathSegment.MAP_VALUE -> row.copy(value = row.value.rewrite(tail.drop(1), depth + 1, change) ?: return null)
                             else -> return null
                         }
                     DataValue.mapValue(rows.toMutableList().also { it[index] = changed })
@@ -331,10 +465,10 @@ private fun List<ListItem>.rewriteItem(
     id: ItemId,
     tail: List<PathSegment>,
     depth: Int,
-    leaf: (DataValue?) -> DataValue?,
+    change: Change,
 ): List<ListItem>? {
     val index = indexOfFirst { it.id == id }
     if (index < 0) return null
-    val changed = this[index].value.rewrite(tail, depth, leaf) ?: return null
+    val changed = this[index].value.rewrite(tail, depth, change) ?: return null
     return toMutableList().also { it[index] = this[index].copy(value = changed) }
 }

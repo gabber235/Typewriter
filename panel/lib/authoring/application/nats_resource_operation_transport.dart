@@ -14,6 +14,12 @@ final class NatsResourceOperationTransport {
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
 
+  Future<skir.InspectResourceResult> inspect(
+    skir.InspectResourceRequest request,
+  ) => ref.requestSkir(
+    request.operation(organizationId: organizationId, realmId: realmId),
+  );
+
   Future<skir.ResolveResourceOperationsResult> resolve(
     skir.ResolveResourceOperationsRequest request,
   ) => ref.requestSkir(

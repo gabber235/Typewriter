@@ -106,6 +106,11 @@ internal class AuthoringMutationPlanner(
         val removed = linkedSetOf<ResourceId>()
         val problems = replayStaged(staged, removed, edit).toMutableList()
         if (problems.isNotEmpty()) return Replay.Refused(problems)
+        val emptied = emptiedManagedSets(edit.intents, resources)
+        if (emptied.isNotEmpty()) {
+            delete(staged, removed, emptied, RelationValueSynchronizer(staged.view.catalog.checked, contracts), problems)
+            if (problems.isNotEmpty()) return Replay.Refused(problems)
+        }
         normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
             problems += replayStaged(staged, removed, edit.copy(expectations = emptyList(), intents = repairs))
@@ -151,9 +156,16 @@ internal class AuthoringMutationPlanner(
                     delete(staged, removed, requested, relations, problems)
                 }
 
+                is EditIntent.UnsetFieldWrapper -> {
+                    val at = intent.value
+                    val before = resourceLinks(resources, at)
+                    editField(resources, at, null, catalog, problems)
+                    relations.synchronizeValueMutation(before, resources, at, ItemSeed(batchIdentity, index), problems)
+                }
+
                 is EditIntent.SetValueWrapper -> {
                     val before = resourceLinks(resources, intent.value.at)
-                    update(resources, intent.value.at, intent.value.value, problems)
+                    editField(resources, intent.value.at, intent.value.value, catalog, problems)
                     relations.synchronizeValueMutation(before, resources, intent.value.at, ItemSeed(batchIdentity, index), problems)
                 }
 
@@ -168,7 +180,7 @@ internal class AuthoringMutationPlanner(
                 is EditIntent.RemoveWrapper -> {
                     val item = intent.value.at.item(intent.value.item)
                     val before = resourceLinks(resources, item)
-                    remove(resources, intent, problems)
+                    remove(resources, intent, catalog, problems)
                     relations.synchronizeValueMutation(before, resources, item, ItemSeed(batchIdentity, index), problems)
                 }
 
@@ -301,7 +313,7 @@ internal class AuthoringMutationPlanner(
             problems += ValueProblem(location = intent.value.at, code = "item_cannot_follow_itself")
             return
         }
-        val current = resources[intent.value.at.resource]?.valueAt(intent.value.at.path)
+        val current = resources[intent.value.at.resource]?.effectiveValue(intent.value.at, catalog)
         if (current == null) {
             problems += ValueProblem(location = intent.value.at, code = "item_missing")
             return
@@ -319,7 +331,7 @@ internal class AuthoringMutationPlanner(
             return
         }
         val next = without.toMutableList().also { it.add(index, moving) }
-        update(resources, intent.value.at, current.withItems(next), problems)
+        editField(resources, intent.value.at, current.withItems(next), catalog, problems)
     }
 
     private fun retag(

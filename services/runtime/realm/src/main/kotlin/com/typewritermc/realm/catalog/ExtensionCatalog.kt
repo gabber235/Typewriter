@@ -4,6 +4,7 @@ import com.typewritermc.discovery.BindHook
 import com.typewritermc.discovery.CollectedDynamics
 import com.typewritermc.discovery.DynamicHook
 import com.typewritermc.discovery.OwnedCheckRecipe
+import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.discovery.ProviderLease
 import com.typewritermc.formula.CoreFormulas
@@ -24,7 +25,10 @@ class ExtensionCatalog internal constructor(
     /** The loaded formula providers' functions and the core functions, by name. */
     internal val functions: Map<String, List<FormulaFunction>>,
     private val leases: List<ProviderLease>,
+    configurationUses: List<OwnedConfigurationUse>,
 ) : AutoCloseable {
+    internal val configurations = configurationUses.groupBy { it.use.owner }
+
     override fun close() = leases.asReversed().closeAll()
 }
 
@@ -37,6 +41,7 @@ internal fun collectExtensions(
     configuration: List<ConfigurationRecipe>,
     dynamics: CollectedDynamics,
     providers: OwnedProviderRegistry,
+    configurationUses: List<OwnedConfigurationUse>,
 ): ExtensionCatalog {
     val leases = mutableListOf<ProviderLease>()
     return runCatching {
@@ -50,6 +55,7 @@ internal fun collectExtensions(
             binds = dynamics.binds,
             functions = (formulas.map { it.function } + CoreFormulas.functions).groupBy { it.name },
             leases = leases,
+            configurationUses = configurationUses,
         )
     }.onFailure { failure -> leases.asReversed().closeAll(failure) }
         .getOrThrow()

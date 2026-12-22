@@ -16,7 +16,7 @@ import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
-import com.typewritermc.authoring.locate
+import com.typewritermc.authoring.locateEffective
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
@@ -37,6 +37,7 @@ import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.catalog.ViewCatalogLease
 import com.typewritermc.realm.catalog.code
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.canonicalValueKey
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -72,6 +73,7 @@ import skirout.editor.v1.type_catalog.FieldPatternSegment
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.MapRow
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -234,6 +236,8 @@ class CapturedAuthoringReads internal constructor(
             ).cast()
         }
     }
+
+    override fun owner(resource: ResourceId): ResourceId? = recorder.answer(this, OwnerOf(resource))
 
     override fun presence(path: BoundPath<*>): Availability<Boolean> {
         observeResource(path.location.resource)
@@ -519,6 +523,35 @@ class CapturedAuthoringReads internal constructor(
             }.toList()
     }
 
+    /** The patch at [at] when it contributes to [owner]. It keeps that record's guarantees for the fields it supplies. */
+    internal fun contributionAt(
+        owner: TypeDefinitionId,
+        at: ValueLocation,
+        shape: ValueShape,
+    ): DraftBinding? {
+        if (at.path.segments.isEmpty()) return null
+        observe(InputIdentity.Catalog(catalog))
+        observe(InputIdentity.Form(at))
+        return (shape as? ValueShape.Named)?.let { contribution(it.type, owner, at) }
+    }
+
+    private fun contribution(
+        patch: NamedTypeUse,
+        owner: TypeDefinitionId,
+        at: ValueLocation,
+    ): DraftBinding? {
+        if (patch.definition != StandardTypes.Patch.id) return null
+        val target =
+            patch.arguments
+                .single()
+                .named
+                ?.takeIf { it.definition.couldRepresent(owner) } ?: return null
+        if (resolve(target.use, at)?.represents(owner) != true) return null
+        return resolve(patch.use, at)?.let { DraftBinding(catalog, readContext, at, ResourceType.Complete(it)) }
+    }
+
+    internal fun isSupplied(at: ValueLocation): Boolean = valueAt(at) is LocatedValue.Available
+
     /** [resource]'s root bound to its type when [type] matches it, else null. */
     fun <D> discoverResource(
         type: DraftType<D>,
@@ -603,7 +636,7 @@ class CapturedAuthoringReads internal constructor(
         observe(InputIdentity.Form(location))
         val named = located.value as? DataValue.NamedWrapper ?: return null
         val checked = resolve(named.actualType.use, location) ?: return null
-        if (!checked.represents(owner)) return null
+        if (!checked.represents(owner)) return contribution(named.actualType, owner, location)
         return DraftBinding(catalog, readContext, location, ResourceType.Complete(checked))
     }
 
@@ -667,7 +700,7 @@ class CapturedAuthoringReads internal constructor(
         }
         val segments = location.path.segments
         val result =
-            DataValue.RecordWrapper(record.payload).locate(location.path) { step ->
+            record.locateEffective(location, typeCatalog) { step ->
                 val next = segments[step.at.segments.size]
                 // Stepping into one item depends on that item's own row, present or gone, not on the collection's
                 // form, which lists every item: adding an item elsewhere in the list leaves this read alone.
@@ -675,7 +708,7 @@ class CapturedAuthoringReads internal constructor(
                     if (step is StructuralStep.Membership) {
                         observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at.append(next))))
                     }
-                    return@locate
+                    return@locateEffective
                 }
                 observe(InputIdentity.Form(ValueLocation(resource = location.resource, path = step.at)))
             }

@@ -4,28 +4,20 @@ import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
 import com.typewritermc.elements.Cue
 import com.typewritermc.elements.Element
-import com.typewritermc.engine.Root
 import com.typewritermc.engine.dataValue
-import com.typewritermc.engine.relation
+import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.library.Page
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
-import com.typewritermc.types.catalog.contentOwner
-import com.typewritermc.types.ownsResources
+import com.typewritermc.types.relation
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.RelationContract
-import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
-import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
-import skirout.editor.v1.type_catalog.ChosenArgument
-import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.TypeSelection
 import kotlin.reflect.KClass
 
 /**
@@ -35,8 +27,7 @@ import kotlin.reflect.KClass
 class CompiledResourceGraph private constructor(
     val resources: Map<CompiledResourceKey, Any>,
     val edges: List<CompiledEdge>,
-    private val ownershipRelations: Set<RelationId>,
-    val values: com.typewritermc.formula.execution.ExecutionRecords,
+    val values: ExecutionRecords,
     val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
 ) {
     val elements: Map<CompiledResourceKey, Element> =
@@ -51,12 +42,7 @@ class CompiledResourceGraph private constructor(
                 (value as? Cue)?.let { key to it }
             }.toMap()
 
-    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? =
-        edges
-            .singleOrNull { edge ->
-                edge.target == key &&
-                    edge.relation in ownershipRelations
-            }?.source
+    fun immediateOwner(key: CompiledResourceKey): CompiledResourceKey? = values.immediateOwner(key)
 
     fun pageOf(key: CompiledResourceKey): CompiledResourceKey? {
         val visited = hashSetOf<CompiledResourceKey>()
@@ -125,13 +111,7 @@ class CompiledResourceGraph private constructor(
                         "Compiled resource $key decoded to null."
                     }
                 }
-            val ownership =
-                knownRelations.values
-                    .filter { it.ownsResources }
-                    .mapTo(linkedSetOf(), RelationContract::id)
-            val values =
-                com.typewritermc.formula.execution
-                    .ExecutionRecords(records.values, facts.flatMap { it.types })
+            val values = ExecutionRecords(records.values, facts.flatMap { it.types }, edges, relations)
             val typeArguments =
                 records.mapValues { (_, record) ->
                     record.actualType.arguments.mapNotNull { argument ->
@@ -141,7 +121,6 @@ class CompiledResourceGraph private constructor(
             return CompiledResourceGraph(
                 decoded,
                 edges.toList(),
-                ownership,
                 values,
                 typeArguments,
             )

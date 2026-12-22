@@ -3,11 +3,10 @@ package com.typewritermc.formula
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.conformance.GENERATION
-import com.typewritermc.conformance.PlanFactory
-import com.typewritermc.conformance.SamplingPlan
 import com.typewritermc.conformance.recordRequest
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
@@ -32,6 +31,7 @@ import skirout.editor.v1.catalog.InputAnswer
 import skirout.editor.v1.catalog.PreparationOperation
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PrepareValueResult
+import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
@@ -108,10 +108,10 @@ val FunctionTypeTest by testSuite {
             .map { it.message } shouldBe listOf("The answer does not match its applied type.")
     }
 
-    test("a constructor input typed as a function takes a named formula and its omitted defaults are sampled with it") {
+    test("a named formula supplied alongside an initializer is retained") {
         val holder = TypeDefinitionId.qualified("test.formula", "Holder")
         val rule = FieldOwner(definition = holder, name = "rule")
-        val label = SamplingPlan(FieldOwner(definition = holder, name = "label"))
+        val label = FieldOwner(definition = holder, name = "label")
         val int32 = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template
         val catalog =
             DefaultCheckedCatalog(
@@ -131,16 +131,16 @@ val FunctionTypeTest by testSuite {
                                             type = functionTemplate(parameters = listOf("level" to int32), result = int32),
                                         ),
                                         FieldDeclaration.partial(
-                                            owner = label.field,
+                                            owner = label,
                                             type = ScalarKind.TEXT.template,
-                                            hasConstructorDefault = true,
                                         ),
                                     ),
                                 form = RecordForm.CONCRETE,
                             ),
                     ),
             )
-        val runtime = DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, listOf(PlanFactory(label, holder))))
+        val runtime =
+            DefaultInitializationRuntime(catalog, FactoryNativeBindingRegistry(catalog, emptyList(), mapOf(label to { "formula" })))
         val formula = formulaValue("level * 2")
 
         val prepared =
@@ -151,6 +151,7 @@ val FunctionTypeTest by testSuite {
             )
 
         prepared.shouldBeInstanceOf<PrepareValueResult.ReadyWrapper>().value.findings shouldBe emptyList()
-        label.sampled.keys shouldBe setOf(rule)
+        val record = (prepared.value.content as PreparedContent.RecordWrapper).value
+        record.fieldMap shouldBe mapOf("rule" to formula, "label" to DataValue.StringValueWrapper("formula"))
     }
 }

@@ -80,7 +80,7 @@ final class BoundPage {
       owner: skir.FieldOwner(definition: type, name: "name"),
       type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
       overrides: const [],
-      hasConstructorDefault: false,
+      fallback: null,
     );
     final page = skir.TypeDefinition(
       id: type,

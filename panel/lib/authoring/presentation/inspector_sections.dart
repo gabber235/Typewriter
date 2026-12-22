@@ -1,0 +1,479 @@
+part of "authored_resource_inspection.dart";
+
+/// The realm supplies ordered layers and write bindings. The panel only owns
+/// which unused sections the creator has opened and the current input draft.
+final class _InspectorSections extends HookWidget {
+  const _InspectorSections({
+    required this.binding,
+    required this.commands,
+    required this.openResource,
+    this.expand,
+    this.keepOpen,
+    this.creationOnly = false,
+    super.key,
+  });
+
+  final RealmEditingBinding binding;
+  final AuthoredResourceCommands commands;
+  final ValueChanged<skir.ResourceId>? openResource;
+  final skir.InspectorExpansion? expand;
+  final ValueChanged<skir.InspectorSectionId>? keepOpen;
+
+  /// A workspace shows the members, so it only needs the way to add one.
+  final bool creationOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final workspace = useListenable(binding.workspace);
+    final revision = workspace.workspace.revision;
+    final retry = useState(0);
+    final opened = useState(<skir.InspectorSectionId>{});
+    // A reset can remove the last source. Keep its section open at the
+    // inspector root, regardless of how deeply the edited field is nested.
+    final reveal =
+        keepOpen ??
+        (skir.InspectorSectionId id) {
+          opened.value = {...opened.value, id};
+        };
+    final response = useFuture(
+      useMemoized(() => binding.inspect(commands, expand: expand), [
+        binding,
+        commands,
+        revision,
+        expand,
+        retry.value,
+      ]),
+    );
+    // A refresh runs after every edit. The rows stay until newer ones replace
+    // them, so a slow or failed answer never takes away a value or a draft.
+    final latest = useRef<List<skir.InspectorSection>?>(null);
+    final done = response.connectionState == ConnectionState.done;
+    if (done) latest.value = response.data ?? latest.value;
+    final all = latest.value ?? const <skir.InspectorSection>[];
+    final styles = [
+      for (final section in all)
+        if (section.writer == skir.InspectorWriter.newConfiguration) section.id,
+    ];
+    final sections = creationOnly
+        ? const <skir.InspectorSection>[]
+        : all
+              .where(
+                (section) =>
+                    section.writer != skir.InspectorWriter.newConfiguration,
+              )
+              .toList();
+    final error = done ? response.error : null;
+    if (error == null && sections.isEmpty && styles.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final ready = done && error == null;
+    final unused = sections
+        .where(
+          (section) =>
+              section.writer == skir.InspectorWriter.configuration &&
+              section.sources.isEmpty &&
+              !opened.value.contains(section.id),
+        )
+        .toList();
+    String title(skir.InspectorSectionId id) => binding.document.catalog
+        .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
+        .titleCase();
+    Future<void> choose() async {
+      final id = await showDialog<skir.InspectorSectionId>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text("Add configuration"),
+          children: [
+            for (final section in unused)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, section.id),
+                child: Text(title(section.id)),
+              ),
+          ],
+        ),
+      );
+      if (id != null && context.mounted) reveal(id);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space2,
+      children: [
+        if (error != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  error is StateError
+                      ? error.message
+                      : "Unable to load inspector sections",
+                ),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.refresh),
+                onPressed: () => retry.value++,
+                label: const Text("Retry"),
+              ),
+            ],
+          ),
+        if (expand == null &&
+            sections.any((s) => s.writer == skir.InspectorWriter.configuration))
+          const SectionTitle(title: "Configurations"),
+        for (final section in sections)
+          if (expand != null || !unused.contains(section))
+            Column(
+              key: ValueKey(section.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (expand == null)
+                  Text(
+                    title(section.id),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                for (final field in section.fields)
+                  if (field.expandable)
+                    ExpansionTile(
+                      key: ValueKey(field.path),
+                      tilePadding: EdgeInsets.zero,
+                      title: Text(field.label),
+                      children: [
+                        _InspectorSections(
+                          binding: binding,
+                          commands: commands,
+                          openResource: openResource,
+                          keepOpen: reveal,
+                          expand: skir.InspectorExpansion(
+                            section: section.id,
+                            path: field.path,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    _InspectorField(
+                      key: ValueKey(field.path),
+                      binding: binding,
+                      commands: commands,
+                      section: section,
+                      field: field,
+                      openResource: openResource,
+                      enabled:
+                          ready &&
+                          !binding.blocked &&
+                          workspace.state.available,
+                      onChange: () => reveal(section.id),
+                    ),
+              ],
+            ),
+        if (expand == null && unused.isNotEmpty)
+          TextButton.icon(
+            onPressed: ready ? choose : null,
+            icon: const Icon(Icons.add),
+            label: const Text("Add configuration"),
+          ),
+        if (styles.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _NewConfigurationButton(
+              styles: {for (final style in styles) style: title(style)},
+              onCreate: ready && !binding.blocked && workspace.state.available
+                  ? (style, request) => binding.changeConfiguration(
+                      commands,
+                      style,
+                      editorRootPath,
+                      request,
+                    )
+                  : null,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+extension on skir.InspectorField {
+  String get label => switch (path.segments.last) {
+    skir.PathSegment_fieldWrapper(:final value) => value.name.titleCase(),
+    _ => "Value",
+  };
+}
+
+final class _InspectorField extends HookWidget {
+  const _InspectorField({
+    required this.binding,
+    required this.commands,
+    required this.section,
+    required this.field,
+    required this.openResource,
+    required this.enabled,
+    required this.onChange,
+    super.key,
+  });
+
+  final RealmEditingBinding binding;
+  final AuthoredResourceCommands commands;
+  final skir.InspectorSection section;
+  final skir.InspectorField field;
+  final ValueChanged<skir.ResourceId>? openResource;
+  final bool enabled;
+  final VoidCallback onChange;
+
+  String source(skir.InspectorLayer? layer) {
+    if (layer == null) return "No value";
+    final id = layer.at?.resource;
+    if (id == null) return "Extension default";
+    if (id == section.local) return "Overridden here";
+    final record = binding.document.resource(id);
+    return record == null
+        ? "Shared source"
+        : binding.document.catalog.appearanceOf(record).label;
+  }
+
+  String summary(skir.DataValue? stored) {
+    if (stored == null) return "No value";
+    final value = stored.authoredPayload;
+    final formula = stored.authoredActualType == skir.formulaUse
+        ? stored
+        : stored.authoredField("formula");
+    if (formula?.authoredField("source")?.authoredString
+        case final expression?) {
+      return expression;
+    }
+    return switch (value) {
+      skir.DataValue.unfilled => "Unfinished",
+      skir.DataValue.null_ => "None",
+      skir.DataValue_stringValueWrapper(:final value) =>
+        value.isEmpty ? "Empty text" : value,
+      skir.DataValue_integerWrapper(:final value) => value,
+      skir.DataValue_floatWrapper(:final value) => value.toString(),
+      skir.DataValue_decimalWrapper(:final value) => value,
+      skir.DataValue_booleanWrapper(:final value) => value ? "On" : "Off",
+      skir.DataValue_listValueWrapper(:final value) ||
+      skir.DataValue_setValueWrapper(
+        :final value,
+      ) => "${value.items.length} items",
+      skir.DataValue_mapValueWrapper(:final value) =>
+        "${value.rows.length} entries",
+      _ => binding.document.catalog.typeUseName(field.type),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = useState(false);
+    final expanded = useState(false);
+    final first = field.layers.firstOrNull;
+    final local = section.local != null && first?.at?.resource == section.local;
+    final editable = section.writer == skir.InspectorWriter.configuration;
+    final available = enabled && !busy.value;
+    final theme = Theme.of(context);
+    Future<EditStageResult> change(skir.ConfigurationChange action) async {
+      busy.value = true;
+      onChange();
+      try {
+        return await binding.changeConfiguration(
+          commands,
+          section.id,
+          field.path,
+          action,
+        );
+      } finally {
+        if (context.mounted) busy.value = false;
+      }
+    }
+
+    Widget origin(skir.InspectorLayer layer) {
+      final id = layer.at?.resource;
+      final linked = id != null && id != section.local && openResource != null;
+      final label = Text(
+        source(layer),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: linked
+              ? theme.colorScheme.primary
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+      if (!linked) return label;
+      return Tooltip(
+        message: "Open source for ${field.label}",
+        child: InkWell(
+          onTap: () => openResource!(id),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: label),
+              SizedBox(width: context.spacing.space1),
+              const Icon(Icons.open_in_new, size: 14),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(field.label, style: theme.textTheme.labelMedium),
+                    Text(
+                      summary(first?.value),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    if (first != null) origin(first),
+                  ],
+                ),
+              ),
+              if (editable && (local || field.canPin))
+                IconButton(
+                  tooltip: local
+                      ? "Reset ${field.label} to ${source(field.layers.elementAtOrNull(1))}"
+                      : "Pin ${field.label}",
+                  icon: Icon(
+                    local ? Icons.restart_alt : Icons.push_pin_outlined,
+                  ),
+                  onPressed: available
+                      ? () => change(
+                          local
+                              ? skir.ConfigurationChange.unset
+                              : skir.ConfigurationChange.wrapPin(first!.value),
+                        )
+                      : null,
+                ),
+              if (editable)
+                IconButton(
+                  tooltip: local
+                      ? "Edit ${field.label}"
+                      : "Override ${field.label}",
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: available ? () => _edit(context, change) : null,
+                ),
+            ],
+          ),
+          if (field.layers.length > 1)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => expanded.value = !expanded.value,
+                icon: Icon(
+                  expanded.value ? Icons.expand_less : Icons.expand_more,
+                ),
+                label: Text(
+                  expanded.value ? "Hide sources" : "Show all sources",
+                ),
+              ),
+            ),
+          if (expanded.value)
+            for (final layer in field.layers.skip(1))
+              Padding(
+                padding: EdgeInsets.only(left: context.spacing.space3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(summary(layer.value)), origin(layer)],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _edit(
+    BuildContext context,
+    Future<EditStageResult> Function(skir.ConfigurationChange) change,
+  ) async {
+    // A shared formula would bind inherited to a different source here.
+    final initial =
+        field.layers.firstWhereOrNull(
+          (layer) =>
+              section.local != null && layer.at?.resource == section.local,
+        ) ??
+        (field.canPin ? field.layers.firstOrNull : null);
+    final draft = OperationInputDraft(
+      catalog: binding.document.catalog,
+      type: field.type,
+      value: initial?.value ?? skir.DataValue.unfilled,
+    );
+    final host = draft.createHost(
+      capabilities: PortablePresentationCapabilities(
+        prepareValue: commands.prepareValue,
+        watchSearch: commands.watchSearch,
+        openResource: openResource,
+      ),
+    );
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => HookBuilder(
+          builder: (_) {
+            final sending = useState(false);
+            final error = useState<String?>(null);
+            return PopScope(
+              canPop: !sending.value,
+              child: AlertDialog(
+                title: Text("Override ${field.label}"),
+                content: SizedBox(
+                  width: 420,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AbsorbPointer(
+                          absorbing: sending.value,
+                          child: ExcludeFocus(
+                            excluding: sending.value,
+                            child: PortablePresentationRenderer(host: host),
+                          ),
+                        ),
+                        if (error.value case final message?) Text(message),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: sending.value
+                        ? null
+                        : () => Navigator.pop(dialog),
+                    child: const Text("Cancel"),
+                  ),
+                  FilledButton(
+                    onPressed: sending.value
+                        ? null
+                        : () async {
+                            if (!context.mounted) {
+                              error.value = "This field is no longer available. Copy your changes before closing.";
+                              return;
+                            }
+                            sending.value = true;
+                            final result = await change(
+                              skir.ConfigurationChange.wrapSet(draft.value),
+                            );
+                            if (!dialog.mounted) return;
+                            if (result case EditStageRejected(:final message)) {
+                              error.value = message;
+                              sending.value = false;
+                            } else {
+                              Navigator.pop(dialog);
+                            }
+                          },
+                    child: const Text("Set override"),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      host.dispose();
+      draft.dispose();
+    }
+  }
+}

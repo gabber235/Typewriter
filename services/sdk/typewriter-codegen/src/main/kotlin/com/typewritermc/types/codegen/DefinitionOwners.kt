@@ -52,6 +52,7 @@ internal class DefinitionOwners(
             val definition = SdkNames.of(declaration).definition
             if (emittedHere(declaration) || resolver.getClassDeclarationByName(definition.canonicalName) != null) owners[id] = definition
         }
+        owners[StandardTypes.Patch.id] = StandardTypes.Patch::class.asClassName()
         owners[StandardTypes.list] = StandardTypes.List::class.asClassName()
         owners[StandardTypes.set] = StandardTypes.Set::class.asClassName()
         owners[StandardTypes.map] = StandardTypes.Map::class.asClassName()

@@ -1,8 +1,11 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
@@ -11,7 +14,9 @@ import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookSetup
 import com.typewritermc.library.book
+import com.typewritermc.library.condition
 import com.typewritermc.library.library
+import com.typewritermc.library.title
 import com.typewritermc.playtest.AttemptContent
 import com.typewritermc.playtest.ContentLeftLive
 import com.typewritermc.playtest.GamePlayer
@@ -56,21 +61,21 @@ internal fun sharedSetup(
         library {
             val gate =
                 books.book("$key-audience") {
-                    title = "$key audience"
+                    title("$key audience")
                     pages.staticPage("selection") {
                         elements.variable<Protagonist, Boolean>(
                             "playtest-content",
                             ProtagonistDefinition.id.use(),
                             ScalarKind.BOOLEAN.use,
                         ) {
-                            name = "playtest_content"
-                            default = Var.Value(false)
+                            name("playtest_content")
+                            default(Var.Value(false))
                         }
                     }
                 }
             books.book(key) {
-                title = key
-                condition = Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir())))
+                title(key)
+                condition(Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir()))))
                 block()
             }
             gate
@@ -156,27 +161,28 @@ internal fun attemptSetup(
         library {
             val audience =
                 books.book("${copy.book}-audience") {
-                    title = "${copy.book} audience"
+                    title("${copy.book} audience")
                     pages.staticPage("audience") {
                         copy.players.mapIndexed { index, player ->
                             val name = "player${index + 1}"
                             name to
                                 elements.definition<Protagonist>(name, ProtagonistDefinition.id.use()) {
-                                    this.name = name
-                                    value = Var.Value(Protagonist(PrincipalId(PrincipalId.MINECRAFT, player.uuid.toString())))
+                                    this.name(name)
+                                    value(Var.Value(Protagonist(PrincipalId(PrincipalId.MINECRAFT, player.uuid.toString()))))
                                 }
                         }
                     }
                 }
             books.book(copy.book) {
-                title = copy.book
-                condition =
+                title(copy.book)
+                condition(
                     Var.Computed(
                         boundFormula(
                             audience.joinToString(" || ") { (name) -> "protagonist == $name" },
                             audience.associate { (name, definition) -> name to definition.id.toSkir() },
                         ),
-                    )
+                    ),
+                )
                 block(copy)
             }
         }

@@ -8,6 +8,7 @@ import com.typewritermc.checking.DraftType
 import com.typewritermc.dsl.TypewriterDsl
 import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.BindKey
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
@@ -70,11 +71,11 @@ class BindParameter<D>
  */
 @TypewriterDsl
 interface BindBuilder : AuthoredReads {
-    /** A field [name] of the computed record holding [type]; [hasDefault] lets a value leave it out. */
+    /** A field of [type]. An omitted field uses [fallback] when supplied. */
     fun field(
         name: String,
         type: TypeUse,
-        hasDefault: Boolean = false,
+        fallback: DataValue? = null,
     )
 
     /**

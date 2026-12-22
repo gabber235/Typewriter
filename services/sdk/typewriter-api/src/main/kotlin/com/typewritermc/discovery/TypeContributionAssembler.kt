@@ -109,6 +109,7 @@ data class CatalogAssembly(
     val displays: com.typewritermc.authoring.ResourceDisplayCatalog = com.typewritermc.authoring.ResourceDisplayCatalog(),
     /** What the dynamic providers registered at load: their hooks, their binds, and the registrations load rejected. */
     val dynamics: CollectedDynamics = CollectedDynamics.NONE,
+    val configurationUses: List<OwnedConfigurationUse> = emptyList(),
 ) {
     /** The published relations. */
     val relations: List<RelationContract> get() = editorCatalog.relations
@@ -153,13 +154,19 @@ data class CatalogCallbackFailure(
  * their deployment separately when catalog consumers outlive deployment replacement.
  */
 fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssembly {
+    configurationUses.groupBy { it.use }.values.forEach { declarations ->
+        require(declarations.size == 1) {
+            val names = declarations.joinToString { it.origin.owner.localIdentity }
+            "Declare a separate configuration use for each slot. These properties share one use: $names."
+        }
+    }
     val standardDeclarations = StandardTypes.definitions.map { OwnedTypeDeclaration(STANDARD_TYPE_ORIGIN, it) }
     // Binds decide which parameters are computed, so they register before any catalog reads a definition.
     val collectedDynamics = collectDynamics(dynamics, declarations)
     val assembledDeclarations = standardDeclarations + declarations.map { it.withBinds(collectedDynamics.bound) }
-    val definitions = assembledDeclarations.map(OwnedTypeDeclaration::definition)
+    val rawDefinitions = assembledDeclarations.map(OwnedTypeDeclaration::definition)
     val declarationGroups = assembledDeclarations.groupBy { it.definition.id }
-    val definitionIndex = declarationGroups.mapNotNull { (id, owned) -> owned.singleOrNull()?.definition?.let { id to it } }.toMap()
+    val rawIndex = declarationGroups.mapNotNull { (id, owned) -> owned.singleOrNull()?.definition?.let { id to it } }.toMap()
     val duplicateDiagnostics =
         declarationGroups.filterValues { it.size > 1 }.map { (id, owned) ->
             DeclarationDiagnostic.of(
@@ -183,9 +190,9 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             )
         }
     val symbolicDiagnostics =
-        definitionIndex.values.flatMap { definition -> definition.templateFields(definitionIndex).diagnostics }
+        rawIndex.values.flatMap { definition -> definition.templateFields(rawIndex).diagnostics }
     val providerRegistry = ImmutableOwnedProviderRegistry(configurations, presentations, nativeBindings, checks, dynamics, formulas)
-    val structural = DefaultCheckedCatalog(context.generation, definitions, quarantine = reservedDiagnostics)
+    val structural = DefaultCheckedCatalog(context.generation, rawDefinitions, quarantine = reservedDiagnostics)
     val resourceTypes = assembledDeclarations.filter { it.searchKey != null }.mapTo(linkedSetOf()) { it.definition.id }
     val publishedRelations = (relations + context.relations).distinctBy(RelationContract::id)
     val structureDiagnostics = realmStructureDiagnostics(assembledDeclarations, resourceTypes, publishedRelations, structural)
@@ -194,6 +201,9 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
     val constants = PortableConstantEncoder { expected, value -> encodeConstant(expected, value, structural, structuralBindings) }
     val collectionResults = configurations.map { collectConfiguration(it, constants) }
     val collectedCandidates = collectionResults.filterIsInstance<ConfigurationCollectionResult.Collected>().map { it.value }
+    val defaults = FieldDefaults(rawIndex.values, collectedCandidates)
+    val definitions = rawDefinitions.map(defaults::apply)
+    val definitionIndex = definitions.associateBy { it.id }.filterKeys { it in rawIndex }
     val configurationFailures = collectionResults.filterIsInstance<ConfigurationCollectionResult.Failed>()
     val ruleDiagnostics = configurationRuleDiagnostics(collectedCandidates, definitionIndex, structural)
     val opaqueParameters = OpaqueParameters(definitionIndex.values)
@@ -211,11 +221,11 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
         ).collect(presentations, assembledDeclarations, nativeBindings)
     val directFailures =
         configurationFailures.map { it.diagnostic } +
-            duplicateDiagnostics + reservedDiagnostics + symbolicDiagnostics + ruleDiagnostics +
+            duplicateDiagnostics + reservedDiagnostics + symbolicDiagnostics + ruleDiagnostics + defaults.diagnostics +
             materialCollection.failures + structureDiagnostics
     val checked = DefaultCheckedCatalog(context.generation, definitions, quarantine = directFailures)
     val bindingRegistry =
-        com.typewritermc.types.FactoryNativeBindingRegistry(checked, nativeBindings.map(OwnedNativeBinding::factory))
+        com.typewritermc.types.FactoryNativeBindingRegistry(checked, nativeBindings.map(OwnedNativeBinding::factory), defaults.initializers)
     val collected = collectedCandidates.filter { checked.isReady(it.owned.target) }
     val recipes = collected.flatMap { it.configuration.recipes }
     val simpleChecks =
@@ -247,7 +257,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
     val placementFields = linkedMapOf<TypeDefinitionId, ValuePath>()
     val published =
         declarationGroups.entries.sortedBy { it.key.canonicalText }.map { (id, owned) ->
-            val definition = owned.first().definition
+            val definition = definitionIndex[id] ?: owned.first().definition
             val status = checked.definition(id)
             val ready = status == DeclarationStatus.READY
             val ancestry = if (ready) definition.transitiveAncestors(definitionIndex) else emptyList()
@@ -336,6 +346,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
                 .immutableListCopy(),
         displays = com.typewritermc.authoring.ResourceDisplayCatalog(displayCollection.displays, published),
         dynamics = collectedDynamics,
+        configurationUses = configurationUses.immutableListCopy(),
     )
 }
 

@@ -600,7 +600,7 @@ CheckedEditorCatalog _interactionCatalog() {
                   owner: skir.FieldOwner(definition: root, name: field.key),
                   type: field.value,
                   overrides: const [],
-                  hasConstructorDefault: false,
+                  fallback: null,
                 ),
             ],
           ),

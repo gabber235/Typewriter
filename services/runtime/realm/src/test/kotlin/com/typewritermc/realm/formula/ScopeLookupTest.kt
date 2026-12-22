@@ -1,6 +1,8 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.with
+import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.testing.BrokenDynamics
 import com.typewritermc.realm.testing.ItemFailingDynamics
 import com.typewritermc.realm.testing.UnlinkableDynamics
@@ -86,6 +88,16 @@ val ScopeLookupTest by testSuite {
             }
         }
     val catalog = hookCatalog()
+
+    test("an extension can follow direct ownership from an entry through its page to its book") {
+        withSetup(library, catalog = catalog) { lib ->
+            views.capture().use { lease ->
+                val reads: AuthoredReads = CapturedAuthoringReads(lease.root)
+                reads.owner(lib.named("user")) shouldBe lib.named("first")
+                reads.owner(lib.named("first")) shouldBe lib.named("main")
+            }
+        }
+    }
 
     test("an element on the same page is in scope") {
         withSetup(library, catalog = catalog) { lib -> meaningOf(lib.named("user"), "bystander") shouldBe listOf(lib.named("bystander")) }

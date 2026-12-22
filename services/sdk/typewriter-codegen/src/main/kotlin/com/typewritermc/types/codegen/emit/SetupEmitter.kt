@@ -87,7 +87,7 @@ internal object SetupEmitter : SdkEmitter {
                 settable.map { field ->
                     PropertySpec
                         .builder(field.property, field.shape.setupType())
-                        .mutable()
+                        .mutable(field.link != null)
                         .delegate("field()")
                         .build()
                 },

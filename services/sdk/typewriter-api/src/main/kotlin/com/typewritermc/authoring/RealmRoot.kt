@@ -1,5 +1,6 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.Many
 import com.typewritermc.types.One
@@ -53,13 +54,12 @@ interface RealmSectionsContract : Owning {
 const val REALM_SECTIONS_RELATION_ID = "da73861f6cae48bd8df1c834be4bff65"
 
 /** The shell sidebar: every section of the realm, each opening its own workspace. Sections are never unlinked. */
-object RealmNavigator : RealmRootPresentation {
-    override val roles = setOf(PresentationRole.NAVIGATOR)
-
-    override fun RealmRootPresentationScope.present() {
-        sections {
-            readOnly(true)
-            list()
+object RealmNavigator : Authoring {
+    val realmRootView =
+        RealmRootDefinition.presentation(roles = setOf(PresentationRole.NAVIGATOR)) {
+            sections {
+                readOnly(true)
+                list()
+            }
         }
-    }
 }

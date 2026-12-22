@@ -57,8 +57,8 @@ class ResourceGraphContentGateway(
         val publishedBindings = if (declared.isEmpty()) bindings else bindings.over(published)
         decoded.forEach { it.requireAccepted(published, relations) }
         val assembled = CompiledResourceGraph.assemble(decoded, relations, published, publishedBindings)
-        graph = assembled
         applied(AdmittedPublication(content.descriptor.publication, assembled, published, publishedBindings, declared))
+        graph = assembled
     }
 
     private fun LoadedCompiledArtifact.decodedFacts(): RuntimeCompilationFacts {

@@ -39,7 +39,7 @@ import com.typewritermc.types.ResourceId as AuthorResourceId
  * [NamedAs].
  */
 class SourceFormulaEnvironment(
-    private val at: ValueLocation,
+    private val at: ValueLocation?,
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads = valuesOf(reads),
 ) : FormulaEnvironment {
@@ -52,11 +52,19 @@ class SourceFormulaEnvironment(
     override fun unappliedType(definition: TypeDefinitionId): Resolution<ResourceType> =
         checked.authoredTypeOf(TypeSelection.of(definition))
 
-    override fun inScope(name: String): List<AuthorResourceId> = values.names(at, name).map { it.toResourceId() }
+    override fun inScope(name: String): List<AuthorResourceId> =
+        if (at ==
+            null
+        ) {
+            emptyList()
+        } else {
+            values.names(at, name).map { it.toResourceId() }
+        }
 
     override fun functions(name: String): List<FormulaFunction> = values.functions[name].orEmpty()
 
     override fun reference(target: AuthorResourceId): ReferencedValue? {
+        if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
         if (!values.writable(target.toSkir())) return ReferencedValue(type)
         return ReferencedValue(type, values.variableContext(target), stored = true)
@@ -66,7 +74,7 @@ class SourceFormulaEnvironment(
 
     override fun extensions(): Set<ExtensionName> = values.typeExtensions
 
-    override fun typeValue(target: AuthorResourceId): TypeUse? = reads.read(TypeValueOf(target.toSkir()))
+    override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
 
     override fun isMissing(id: TypeDefinitionId): Boolean = checked.definition(id) is DeclarationStatus.UnavailableWrapper
 }
@@ -111,7 +119,7 @@ private val VAR_VALUE: TypeDefinitionId = VarValueDefinition.id
 private val CONTENT_REFERENCE: TypeDefinitionId = ContentReferences.Source.Definition.id
 
 /** The declared type of the field at [segments] inside this record type, following record fields only. */
-private fun CheckedType.fieldType(segments: List<PathSegment>): TypeUse? {
+fun CheckedType.fieldType(segments: List<PathSegment>): TypeUse? {
     var current: CheckedType = this
     var type: TypeUse? = null
     segments.forEachIndexed { index, segment ->

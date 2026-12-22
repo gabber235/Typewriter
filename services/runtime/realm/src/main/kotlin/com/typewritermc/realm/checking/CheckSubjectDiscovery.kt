@@ -64,7 +64,7 @@ private fun CapturedAuthoringReads.subjectsOf(
                 } else {
                     expand(binding.location, plan.recipe.relativePath).map { location -> plan.subject(location, binding.location) }
                 }
-            }
+            } + contributionSubjects(plan, at, shape)
         }
 
         is CheckPlan.Each<*> -> {
@@ -79,6 +79,19 @@ private fun CapturedAuthoringReads.subjectsOf(
             emptyList()
         }
     }
+}
+
+/** A patch is partial, so a rule about the whole record has no subject here and an omitted field has nothing to check. */
+private fun CapturedAuthoringReads.contributionSubjects(
+    plan: CheckPlan.Portable,
+    at: ValueLocation,
+    shape: ValueShape,
+): List<CheckSubject> {
+    val path = plan.recipe.relativePath
+    if (path.segments.isEmpty()) return emptyList()
+    val patch = contributionAt(plan.recipe.origin.owner, at, shape) ?: return emptyList()
+    if (!matchesRepresentation(patch, path, plan.recipe.representationCondition)) return emptyList()
+    return expand(at, path).filter(::isSupplied).map { location -> plan.subject(location, at) }
 }
 
 /**

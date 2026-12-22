@@ -3,7 +3,6 @@
 package fixture
 
 import build.skir.JsonFlavor
-import com.typewritermc.authoring.CaptureResult
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.complete
@@ -12,7 +11,9 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.configuration.initialize
 import com.typewritermc.configuration.name
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
@@ -45,6 +46,7 @@ import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.TypewriterTypeImports
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.fields
 import com.typewritermc.types.integer
 import com.typewritermc.types.integerScalar
@@ -111,22 +113,7 @@ data class Example(
     val rows: List<ExampleRow> = emptyList(),
     val labels: Map<String, ExampleRow> = emptyMap(),
     val children: List<Ref<ExampleChildren.Parent, Example>> = emptyList(),
-) : Resource {
-    companion object : ExampleConfiguration {
-        override fun ExampleConfigurationScope.configure() {
-            title { nonBlank() }
-            details { whenPresent { title { nonBlank() } } }
-            rows {
-                items { title { rule { value eq value }.error("self equal") } }
-                uniqueBy { title }
-            }
-            labels {
-                keys { nonBlank() }
-                values { title { nonBlank() } }
-            }
-        }
-    }
-}
+) : Resource
 
 private fun failingDefault(): String = error("fixture default failure")
 
@@ -191,6 +178,11 @@ data class DependentDefaults(
     init { constructorEvaluations += 1 }
 }
 
+@TypewriterType(id = "a0000000000000000000000000000199")
+data class Pending<T>(@SerialName("caption") val title: String, val item: T)
+
+fun pendingValue(): Any = Pending("known", 42)
+
 @TypewriterType(id = "a0000000000000000000000000000101")
 data class GenericDefaults<T>(val value: T, val duplicate: T = value)
 
@@ -229,10 +221,28 @@ fun exampleCollectionProjection(): CollectionProjection<Example, ExampleRow, Exa
 @TypewriterTypeImports(ResourceId::class, Resource::class)
 private object FixtureTypeImports
 
-object ExampleInspector : ExamplePresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
+object ExampleAuthoring : Authoring, com.typewritermc.presentation.PresentationReference {
+    val wrapper = WrappedDefaultsDefinition.rules {
+        count { initialize { DefaultCount(8) } }
+    }
+    val cancel = CancelledDefaultsDefinition.rules {
+        value { initialize { throw kotlinx.coroutines.CancellationException("cancel initializer") } }
+    }
+    val validation = ExampleDefinition.rules {
+        unstable { initialize { failingDefault() } }
+        title { nonBlank() }
+        details { whenPresent { title { nonBlank() } } }
+        rows {
+            items { title { rule { value eq value }.error("self equal") } }
+            uniqueBy { title }
+        }
+        labels {
+            keys { nonBlank() }
+            values { title { nonBlank() } }
+        }
+    }
 
-    override fun ExamplePresentationScope.present() {
+    val inspector = ExampleDefinition.presentation(shared = this) {
         val examples =
             exampleCollectionProjection().projectedCollectionSource {
                 relation("identity", resource)
@@ -316,6 +326,17 @@ fun main(args: Array<String>) {
     }
     val runtime = DefaultPresentationRuntime()
     val artifact = Path.of(args.single())
+    GeneratedProviderLoader().load(
+        artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:generated-provider"), artifact)),
+        facts = DeploymentFacts(),
+        domain = DiscoveryDomains.Realm,
+        acceptedKinds = setOf(GeneratedProviderKind.Rules),
+        parentClassLoader = FixtureParent(requireNotNull(Example::class.java.classLoader)),
+    ).use { deployment ->
+        val contributions = deployment.providers.contributions
+        check(contributions.configurations.any { it.target == ExampleDefinition.id })
+        check(contributions.presentations.isEmpty())
+    }
     GeneratedProviderLoader()
         .load(
             artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:generated-provider"), artifact)),
@@ -327,7 +348,7 @@ fun main(args: Array<String>) {
                     GeneratedProviderKind.NativeBinding,
                     GeneratedProviderKind.Relation,
                     GeneratedProviderKind.EndpointBindings,
-                    GeneratedProviderKind.Configuration,
+                    GeneratedProviderKind.Rules,
                     GeneratedProviderKind.Presentation,
                     GeneratedProviderKind.ResourceDisplay,
                 ),
@@ -364,7 +385,7 @@ fun main(args: Array<String>) {
                 names[RewardBonusDefinition.id] shouldBe "Bonus"
             }
             requirement("configuration rules reach nested, item, key and value paths") {
-                contributions.configurations shouldHaveSize 1
+                contributions.configurations shouldHaveSize 3
                 val configuredPaths =
                     assembly.configuration.filter { it.rules.isNotEmpty() }.map { recipe ->
                         recipe.relativePath.segments.joinToString(".") { segment ->
@@ -379,20 +400,21 @@ fun main(args: Array<String>) {
                     }
                 configuredPaths.shouldContainAll("title", "details.title", "rows.items.title", "labels.keys", "labels.values.title")
             }
-            requirement("sampling defaults reports a failing native default instead of throwing") {
-                val checked =
-                    when (val resolved = assembly.checked.resolve(ExampleDefinition.id.use())) {
-                        is Resolution.Ready -> resolved.value
-                        is Resolution.Invalid -> error(resolved.diagnostics.joinToString())
-                    }
-                assembly.bindings.sampleDefaults(checked, emptyMap()).shouldBeInstanceOf<CaptureResult.Unavailable>()
-                    .reasons.single().code shouldBe "native_default_capture_failed"
-            }
             val probeLoader =
                 contributions.nativeBindings.single { it.factory.definition == DependentDefaultsDefinition.id }
                     .factory.nativeClass!!.java.classLoader
             fun counts(): Pair<*, *> =
                 probeLoader.loadClass("fixture.GeneratedProviderRoundtrip").getMethod("evaluationCounts").invoke(null) as Pair<*, *>
+            requirement("a partial application with no optional constructor parameters reads only known fields") {
+                val selection = TypeSelection.of(PendingDefinition.id)
+                val partial = when (val type = assembly.checked.authoredTypeOf(selection)) {
+                    is Resolution.Ready -> type.value as ResourceType.Partial
+                    is Resolution.Invalid -> error(type.diagnostics.joinToString())
+                }
+                val instance = probeLoader.loadClass("fixture.GeneratedProviderRoundtrip").getMethod("pendingValue").invoke(null)
+                assembly.bindings.encodePartial(partial, instance) shouldBe
+                    mapOf("caption" to DataValue.StringValueWrapper("known"), "item" to DataValue.UNFILLED)
+            }
             val initializer = DefaultInitializationRuntime(assembly.checked, assembly.bindings)
             fun prepare(type: NamedTypeUse, fields: Map<String, DataValue>) =
                 initializer.prepareNow(
@@ -404,41 +426,34 @@ fun main(args: Array<String>) {
                 )
             fun fieldsOf(content: PreparedContent) = content.shouldBeInstanceOf<PreparedContent.RecordWrapper>().value.fieldMap
             val supplied = mapOf("seed" to integer(7), "nullable" to DataValue.NULL, "guarded" to integer(20))
-            requirement("dependent defaults compute from supplied fields once and never for complete or blocked input") {
-                val preparedDefaults = prepare(DependentDefaultsDefinition.use, supplied)
-                preparedDefaults.findings.shouldBeEmpty()
-                val defaults = fieldsOf(preparedDefaults.content)
-                defaults["derived"] shouldBe integer(21)
-                defaults["nullable"] shouldBe DataValue.NULL
-                counts() shouldBe (1 to 1)
-
-                val completeInputs = defaults + ("derived" to DataValue.UNFILLED)
-                val explicitUnfinished = prepare(DependentDefaultsDefinition.use, completeInputs)
-                explicitUnfinished.findings.shouldBeEmpty()
-                fieldsOf(explicitUnfinished.content) shouldBe completeInputs
-                counts() shouldBe (1 to 1)
-
-                val blocked = prepare(DependentDefaultsDefinition.use, supplied + ("seed" to DataValue.UNFILLED))
-                blocked.findings.single().relativePath?.segments shouldBe listOf(PathSegment.createField(name = "seed"))
-                counts() shouldBe (1 to 1)
-
-                prepare(DependentDefaultsDefinition.use, mapOf("derived" to integer(99))).findings.single().message shouldBe
-                    "guarded must be supplied"
-                counts() shouldBe (1 to 1)
+            requirement("preparing omitted inputs executes neither native defaults nor the record constructor") {
+                val draft = prepare(DependentDefaultsDefinition.use, supplied)
+                counts() shouldBe (0 to 0)
+                draft.findings.shouldBeEmpty()
+                fieldsOf(draft.content)["derived"] shouldBe integer(0)
             }
-            requirement("transient, generic and value class defaults prepare their computed fields") {
-                val transient = prepare(TransientDefaultsDefinition.use, emptyMap())
-                transient.findings.shouldBeEmpty()
-                fieldsOf(transient.content) shouldBe mapOf("derived" to integer(10))
+            requirement("explicit unfinished and null inputs are retained") {
+                val fields = supplied + ("derived" to DataValue.UNFILLED)
+                fieldsOf(prepare(DependentDefaultsDefinition.use, fields).content) shouldBe fields
+                counts() shouldBe (0 to 0)
+            }
+            requirement("initializer errors are reported at their field") {
+                val failed = prepare(ExampleDefinition.use, emptyMap())
+                failed.findings.single { it.code == "field_initializer_failed" }.relativePath?.segments shouldBe
+                    listOf(PathSegment.createField(name = "unstable"))
+            }
+            requirement("generic and transient constructor expressions are ignored and a wrapped initializer is encoded") {
+                fieldsOf(prepare(TransientDefaultsDefinition.use, emptyMap()).content) shouldBe mapOf("derived" to integer(0))
                 val intType = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
                 val generic = prepare(GenericDefaultsDefinition.applied(listOf(intType)), mapOf("value" to integer(9)))
                 generic.findings.shouldBeEmpty()
-                fieldsOf(generic.content)["duplicate"] shouldBe integer(9)
-                val wrapped = prepare(WrappedDefaultsDefinition.use, mapOf("count" to DataValue.named(DefaultCountDefinition.use, integer(8))))
+                fieldsOf(generic.content)["duplicate"] shouldBe integer(0)
+                val wrapped = prepare(WrappedDefaultsDefinition.use, emptyMap())
                 wrapped.findings.shouldBeEmpty()
-                fieldsOf(wrapped.content)["doubled"] shouldBe integer(16)
+                fieldsOf(wrapped.content)["count"] shouldBe DataValue.named(DefaultCountDefinition.use, integer(8))
+                fieldsOf(wrapped.content)["doubled"] shouldBe integer(0)
             }
-            requirement("a cancelled default cancels preparation") {
+            requirement("a cancelled initializer cancels preparation") {
                 shouldThrow<kotlinx.coroutines.CancellationException> { prepare(CancelledDefaultsDefinition.use, emptyMap()) }
             }
             requirement("generated providers operate under a freshly assembled catalog and resolver") {
@@ -477,17 +492,26 @@ fun main(args: Array<String>) {
                     )
                 replacementCountBindings = 0
                 val replacementWrapped =
-                    prepareReplacement(WrappedDefaultsDefinition.use, mapOf("count" to DataValue.named(DefaultCountDefinition.use, integer(8))))
+                    prepareReplacement(WrappedDefaultsDefinition.use, emptyMap())
                 replacementWrapped.findings.shouldBeEmpty()
-                fieldsOf(replacementWrapped.content)["doubled"] shouldBe integer(16)
+                fieldsOf(replacementWrapped.content)["count"] shouldBe DataValue.named(DefaultCountDefinition.use, integer(8))
                 replacementCountBindings shouldBe 1
                 val replacementDefaults = prepareReplacement(DependentDefaultsDefinition.use, supplied)
                 replacementDefaults.findings.shouldBeEmpty()
-                fieldsOf(replacementDefaults.content)["derived"] shouldBe integer(21)
-                counts() shouldBe (2 to 2)
+                fieldsOf(replacementDefaults.content)["derived"] shouldBe integer(0)
+                counts() shouldBe (0 to 0)
+            }
+            requirement("named_authoring_keeps_distinct_origins") {
+                contributions.presentations shouldHaveSize 1
+                val view = contributions.presentations.single()
+                view.references shouldHaveSize 2
+                view.references.all { view.accepts(it) } shouldBe true
+                view.accepts(object : com.typewritermc.presentation.PresentationReference {}) shouldBe false
+                check(view.origin != contributions.configurations.single { it.target == ExampleDefinition.id }.origin)
+                check(view.origin.owner.localIdentity.contains("inspector"))
+                check(contributions.configurations.single { it.target == ExampleDefinition.id }.origin.owner.localIdentity.contains("validation"))
             }
             requirement("the inspector draws one collection graph per declared root field") {
-                contributions.presentations shouldHaveSize 1
                 val material = assembly.editorCatalog.presentationMaterials.single()
                 material.dependencies.collections.single().relations.single().relationId shouldBe "identity"
                 material.layout.collectionGraphRootFields() shouldContainExactlyInAnyOrder listOf("selectedTag", "selectedTags")

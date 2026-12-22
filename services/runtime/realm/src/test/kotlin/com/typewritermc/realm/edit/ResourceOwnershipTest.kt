@@ -18,6 +18,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.fixtureTimelinePage
+import com.typewritermc.testing.routes.name
 import com.typewritermc.types.Ref
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.use
@@ -34,7 +35,7 @@ val ResourceOwnershipTest by testSuite {
                     books.book("first") {
                         handle to
                             pages.fixtureTimelinePage("start") {
-                                name = "Start"
+                                name("Start")
                                 handle
                             }
                     }

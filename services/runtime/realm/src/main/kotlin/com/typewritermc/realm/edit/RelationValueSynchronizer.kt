@@ -458,7 +458,7 @@ internal class RelationValueSynchronizer(
         val last = location.path.segments.lastOrNull()
         if (last is PathSegment.ItemWrapper) {
             val parent = location.copy(path = ValuePath(segments = location.path.segments.dropLast(1)))
-            remove(resources, EditIntent.createRemove(at = parent, item = last.id), problems)
+            remove(resources, EditIntent.createRemove(at = parent, item = last.id), catalog, problems)
             return
         }
         val position = resources[location.resource]?.typedAt(location.resource, location.path, catalog)

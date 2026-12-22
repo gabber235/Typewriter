@@ -6,7 +6,6 @@ import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
-import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeName
@@ -17,26 +16,19 @@ import com.squareup.kotlinpoet.ksp.toClassName
 import com.typewritermc.codegen.DefinitionReferences
 import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.kotlinCode
-import com.typewritermc.codegen.listCode
 import com.typewritermc.codegen.namedArguments
 import com.typewritermc.codegen.sentenceCase
 import com.typewritermc.discovery.GeneratedContract
 import com.typewritermc.types.Resource
-import skirout.editor.v1.catalog.PresentationDescriptor
-import skirout.editor.v1.catalog.PresentationTarget
-import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NamedTypeUse
-import skirout.editor.v1.type_catalog.ParameterKey
-import skirout.editor.v1.type_catalog.PresentationId
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
-import skirout.editor.v1.type_catalog.TypeTemplate
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
  * The generated provider of one authored object for one generated contract.
  *
- * The provider is where the owner's concrete type arguments (operations) and runtime services (presentation) meet the
+ * The provider is where the owner's concrete type arguments for operations meet the
  * generic loader, so there is one per authored object and contract, as for capabilities and registrars.
  */
 internal class ProviderAdapter(
@@ -51,80 +43,6 @@ internal class ProviderAdapter(
     /** Unique per package: owner nested name, target and contract kind. */
     val name: ClassName =
         ClassName(ownerClass.packageName, "${ownerClass.simpleNames.joinToString("")}_${targetNames.baseName}${kind.suffix}Provider")
-
-    /** Stable presentation identity derived from declarations, not from the adapter class name. */
-    private val presentationName = "${ownerClass.canonicalName}/${targetNames.baseName}"
-
-    fun configuration(): FileSpec =
-        file(
-            TypeSpec
-                .classBuilder(name)
-                .addSuperinterface(Api.GeneratedConfigurationProvider)
-                .addProperty(targetProperty())
-                .addFunction(
-                    FunSpec
-                        .builder("collect")
-                        .addModifiers(KModifier.OVERRIDE)
-                        .addParameter("scope", Api.ConfigurationCollectionScope)
-                        .returns(Api.CollectedConfiguration)
-                        .addStatement("with(%T) { %T(scope).configure() }", ownerClass, targetNames.configurationScopeImpl)
-                        .addStatement("return scope.collected()")
-                        .build(),
-                ),
-        )
-
-    fun presentation(): FileSpec =
-        file(
-            TypeSpec
-                .classBuilder(name)
-                .primaryConstructor(FunSpec.constructorBuilder().addParameter("runtime", Api.PresentationRuntime).build())
-                .addProperty(PropertySpec.builder("runtime", Api.PresentationRuntime, KModifier.PRIVATE).initializer("runtime").build())
-                .addSuperinterface(Api.GeneratedPresentationProvider)
-                .addProperty(
-                    PropertySpec
-                        .builder("reference", Api.PresentationReference, KModifier.OVERRIDE)
-                        .getter(FunSpec.getterBuilder().addStatement("return %T", ownerClass).build())
-                        .build(),
-                ).addFunction(
-                    FunSpec
-                        .builder("descriptor")
-                        .addModifiers(KModifier.OVERRIDE)
-                        .addParameter("origin", Api.ProviderOrigin)
-                        .returns(PresentationDescriptor::class.asClassName())
-                        .addCode(
-                            """
-                            |return with(%T) {
-                            |    %T.%M(
-                            |        id = %T(namespace = origin.artifact.value,♢name = %S),
-                            |        owner = origin.owner,
-                            |        target = %T(%L),
-                            |        roles = roles,
-                            |        priority = priority,
-                            |    ).also { runtime.register(this,♢it) }
-                            |}
-                            |
-                            """.trimMargin(),
-                            ownerClass,
-                            PresentationDescriptor::class.asClassName(),
-                            PRESENTATION_DESCRIPTOR_OF,
-                            PresentationId::class,
-                            presentationName,
-                            PresentationTarget.NamedWrapper::class,
-                            symbolicTarget(),
-                        ).build(),
-                ).addFunction(
-                    FunSpec
-                        .builder("build")
-                        .addModifiers(KModifier.OVERRIDE)
-                        .addParameter("binding", Api.PresentationBuildBinding)
-                        .returns(Api.PresentationBuildResult)
-                        .addStatement(
-                            "return runtime.build(binding) { build·->♢with(%T) { %T(build).present() } }",
-                            ownerClass,
-                            targetNames.presentationScopeImpl,
-                        ).build(),
-                ),
-        )
 
     fun check(): FileSpec =
         file(
@@ -275,18 +193,6 @@ internal class ProviderAdapter(
             .initializer("%T.id", targetNames.definition)
             .build()
 
-    /** `NamedTypeTemplate(TargetDefinition.id, [ParameterWrapper(ParameterKey(TargetDefinition.id, i))...])`. */
-    private fun symbolicTarget(): CodeBlock {
-        val id = CodeBlock.of("%T.id", targetNames.definition)
-        val parameters =
-            (0 until targetParameters).map { index ->
-                CodeBlock.of("%T(%T(owner·=·%L,♢index·=·%L))", TypeTemplate.ParameterWrapper::class, ParameterKey::class, id, index)
-            }
-        return CodeBlock.of("%T(definition·=·%L,♢arguments·=·%L)", NamedTypeTemplate::class, id, parameters.listCode())
-    }
-
     private fun file(type: TypeSpec.Builder): FileSpec =
         GeneratedFile.builder(name.packageName, name.simpleName).addType(type.build()).build()
 }
-
-private val PRESENTATION_DESCRIPTOR_OF = MemberName("com.typewritermc.presentation", "of", isExtension = true)

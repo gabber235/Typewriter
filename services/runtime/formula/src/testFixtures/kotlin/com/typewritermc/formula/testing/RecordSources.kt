@@ -37,6 +37,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 data class RecordSource(
     override val records: Map<ResourceId, AuthoringRecord>,
     val exports: Map<ResourceId, ValuePath> = emptyMap(),
+    val owners: Map<ResourceId, ResourceId> = emptyMap(),
 ) : ValueSource {
     override fun values(reads: QueryReads<ValueSource>): ValueReads = RecordSourceReads(reads)
 }
@@ -52,6 +53,12 @@ fun sourceRecord(
 }
 
 /** Each answer a tracked read: a record and a value through the rows of [RecordValues] under them. */
+private data class TestOwner(
+    val resource: ResourceId,
+) : com.typewritermc.formula.graph.InputKey<RecordSource, ResourceId?> {
+    override fun read(environment: RecordSource): ResourceId? = environment.owners[resource]
+}
+
 private class RecordSourceReads(
     private val reads: QueryReads<ValueSource>,
 ) : ValueReads {
@@ -67,6 +74,8 @@ private class RecordSourceReads(
     override val typeNames: Map<String, List<CatalogType>> get() = evaluationTypeNames
 
     override val typeExtensions: Set<ExtensionName> get() = setOf(EVALUATION_EXTENSION)
+
+    override fun owner(resource: ResourceId): ResourceId? = reads.read(TestOwner(resource))
 
     override fun record(resource: ResourceId): AuthoringRecord? {
         reads.follow(RecordValues, ValueLocation.of(resource).valuePrefix)

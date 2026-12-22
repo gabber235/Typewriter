@@ -66,6 +66,7 @@ class ExecutionValues(
     val variables: Set<ResourceId> = emptySet(),
     private val rowReader: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
     private val transaction: GuardedTransaction? = null,
+    private val owners: Map<ResourceId, ResourceId> = emptyMap(),
 ) : ValueSource,
     ValueReads {
     @OptIn(GeneratedSdkApi::class)
@@ -93,6 +94,8 @@ class ExecutionValues(
             "Stored values require a runtime view"
         }(query)
 
+    override fun owner(resource: ResourceId) = owners[resource]
+
     override fun record(resource: ResourceId) = records[resource]
 
     override fun resourceType(resource: ResourceId) = record(resource)?.let { catalog.completeTypeOf(resource, it.configuration) }
@@ -115,7 +118,7 @@ class ExecutionValues(
 
     /** A run owns its graph and its tracked row callback. Cached publications never retain a transaction view. */
     fun withStoredRows(read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?): ExecutionValues =
-        ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, variables, read)
+        ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, variables, read, owners = owners)
 
     fun read(
         at: ValueLocation,
@@ -259,7 +262,19 @@ class ExecutionValues(
                 slot.name to binding.toValueAny(binding.decode(complete.value), environment)
             }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
-        val view = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, variables, transaction = tx)
+        val view =
+            ExecutionValues(
+                records,
+                exports,
+                catalog,
+                bindings,
+                functions,
+                typeNames,
+                typeExtensions,
+                variables,
+                transaction = tx,
+                owners = owners,
+            )
         GraphWork.counted(record = {}) { work ->
             var snapshot = SourceEvaluationEnvironment(view.graph.pin(work), locals)
             val targets =

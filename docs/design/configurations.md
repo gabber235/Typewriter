@@ -35,13 +35,25 @@ object MessageAuthoring : Authoring {
 }
 ```
 
-A handler reads the effective style through its entry reader. Code without an owning entry uses an explicit realm binding with the section as subject. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
+An engine rule on a candidate or triggered entry reads a style through the same suspending reader as its other fields. A creator function suspends on each invocation so a cold stored input can load before the function returns.
+
+```kotlin
+@Rule
+suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
+    val style = configuration(MessageAuthoring.style)
+    val format = style.format()
+    chat.send(format(style.prefix(), message()))
+    complete()
+}
+```
+
+Maintained storage rules receive `Values<R>` and read their own fields. They cannot capture an engine configuration that could change outside the recorded transaction. Code without an owning entry declares its use on `ConfigurationsDefinition` and asks for a `RealmSettings` parameter. Only rules that answer one occurrence can take it. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
 
 ## Defaults and authoring
 
 A default is a checked catalog value or a checked formula. It remains available when a field is omitted. A one time initializer supplies authored data during preparation. Resuming a prompt reuses the captured result. A reset never runs an initializer. Kotlin constructors build complete native values. Reading a default never calls a constructor to discover what it would supply.
 
-A field can inherit a default from an interface. Follow the override graph, count a shared origin once and keep the most specific declaration. Two unrelated surviving origins require an explicit override. Check the winning value against the applied field type and accumulated rules. Include its origin and value in catalog identity.
+A field can inherit a default from an interface. Follow the override graph, count a shared origin once and keep the most specific declaration. Two unrelated surviving origins require an explicit override. Check the winning value against the applied field type and accumulated rules. Include the declaring field and the value in catalog identity. Leave out the artifact that supplied them, since a realm and its engine package the same rules in different artifacts and must agree on every definition.
 
 Setup and patch builders share generated functions on `Writes<T>`. Nested contribution blocks are available on `Contributions<T>`. Generic targets take typed arguments, for example `EnvelopeDefinition.of(CaptionDefinition)`.
 
@@ -93,6 +105,8 @@ Validate contributions independently, then check every required field at each us
 ## Inspector interactions
 
 The realm workspace lists all sets and makes realm scope and precedence visible. The book and entry inspectors show available styles even before the first set exists. Show the effective value and source first. A creator can inspect lower sources, navigate to a shared set and see affected targets before editing it. Without a player preview, show the expression and source.
+
+A creator adds a shared set from the workspace by choosing a style, a name and whether it applies to the entire realm. It starts empty and goes last, so it never overrides an existing set by appearing. A set for selected places applies nowhere until it gets a target. The set's own inspector edits its values and scope for every use. Clearing the last value keeps a shared set.
 
 Browsing and cancelling write nothing. The first override creates one managed set for the target and applied style ahead of reusable matches at that target. The set and leaf are one atomic edit. Check uniqueness at commit. A stale concurrent edit must refresh and prepare again. Guard the entire local patch before deleting its last field and guard observed inputs when pinning a displayed value.
 

@@ -146,6 +146,11 @@ internal class AuthoringPlanningSession(
                 }
             }
 
+            is EditIntent.UnsetFieldWrapper -> {
+                clearReferences(intent.value)
+                emit(intent)
+            }
+
             is EditIntent.SetValueWrapper -> {
                 val set = intent.value
                 val references = mutableListOf<LinkOccurrence>()
@@ -193,6 +198,8 @@ internal class AuthoringPlanningSession(
      * breaks a planner rule, such as a value that no longer fits its schema; broken structure is a finding, not a refusal.
      */
     fun finish(): Pair<PreparedEdit, AuthoringMutationPlan> {
+        val emptied = emptiedManagedSets(intents, resources)
+        if (emptied.isNotEmpty()) deleteAll(emptied.toList())
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = intents)
         val plan =
             when (val proposed = baseline.propose(edit, GraphOperation.PREVIEW_JUDGE)) {

@@ -10,6 +10,7 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.RelationshipEndpoint
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 
@@ -23,6 +24,7 @@ sealed interface Evaluation<out T> {
     data class Failed(
         val at: ValueLocation,
         val reason: FormulaFailure,
+        val defaultsOf: NamedTypeUse? = null,
     ) : Evaluation<Nothing>
 
     /** The formula has problems, or needs a context the realm lacks, so it was not run. Not an error. */
@@ -37,6 +39,7 @@ sealed interface Evaluation<out T> {
 class FailedEvaluation(
     val reason: FormulaFailure,
     cause: Throwable? = null,
+    val origin: Evaluation.Failed? = null,
 ) : RuntimeException(reason.toString(), cause, false, false)
 
 /**
@@ -78,7 +81,7 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /**
      * A record of [type] from the fields a constructor call gave: a content record is its RecordValue at its expanded
-     * type; a code record runs its Kotlin constructor, with omitted defaulted fields taking their Kotlin defaults.
+     * type; a code record runs its Kotlin constructor, with omitted fields supplied by the checked catalog.
      */
     fun construct(
         type: TypeUse,

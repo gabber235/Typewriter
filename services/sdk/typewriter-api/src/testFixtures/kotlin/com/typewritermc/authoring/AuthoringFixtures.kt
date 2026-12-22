@@ -41,13 +41,6 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
-internal class Sampled(
-    val name: String,
-    val count: String = "three",
-)
-
-internal interface SampledShape
-
 /** A binding standing for a portable type argument the Kotlin type cannot see into. */
 internal object OpaqueBinding : NativeBinding<Any?> {
     override val provider = NativeBindingId(value = "test.opaque")
@@ -97,8 +90,8 @@ internal object ValueFieldExpressionsFactory : ExpressionFactory<ValueFieldExpre
         }
 }
 
-internal object ConditionalPlacementPresentation : TimelineSegmentPlacementPresentation {
-    override fun TimelineSegmentPlacementPresentationScope.present() {
+internal object ConditionalPlacementPresentation {
+    fun TimelineSegmentPlacementPresentationScope.present() {
         showIf(
             condition = { (endFrame gte startFrame).orElse(literal(false)) },
         ) {

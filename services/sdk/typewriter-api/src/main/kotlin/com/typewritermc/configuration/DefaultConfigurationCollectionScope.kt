@@ -102,7 +102,30 @@ class DefaultConfigurationCollectionScope internal constructor(
             skipNull,
         )
 
-    override fun collected(): CollectedConfiguration = CollectedConfiguration(state.recipes.toList(), state.checks.toList())
+    override fun <T> source(
+        name: String,
+        expected: TypeTemplate,
+        wrap: (T) -> Any?,
+    ): FieldSource<T> {
+        fun checkDeclaration() {
+            require(prefix.segments.isEmpty() && !skipNull) { "Declare a source on a direct field of its owning type." }
+            require(name !in state.defaults && name !in state.initializers) { "Multiple sources for $name." }
+        }
+        return FieldSource(
+            fallback = { value ->
+                checkDeclaration()
+                val encoder = requireNotNull(constants) { "Missing constant encoder for $target.$name." }
+                state.defaults[name] = encoder.encode(expected, wrap(value))
+            },
+            initializer = { create ->
+                checkDeclaration()
+                state.initializers[name] = { wrap(create()) }
+            },
+        )
+    }
+
+    override fun collected(): CollectedConfiguration =
+        CollectedConfiguration(state.recipes.toList(), state.checks.toList(), state.defaults.toMap(), state.initializers.toMap())
 }
 
 // Authoring DSL runtime scope: it composes the build state and every author facing scope it delegates to.
@@ -243,6 +266,8 @@ internal class RuntimeConfigurationBinding(
 internal class ConfigurationCollectionState(
     val recipes: MutableList<ConfigurationRecipe> = mutableListOf(),
     val checks: MutableList<CheckRecipe> = mutableListOf(),
+    val defaults: MutableMap<String, DataValue> = linkedMapOf(),
+    val initializers: MutableMap<String, () -> Any?> = linkedMapOf(),
     var nextRule: Int = 0,
 )
 

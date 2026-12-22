@@ -1,8 +1,11 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.ValueReplacement
+import com.typewritermc.authoring.editField
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.item
+import com.typewritermc.authoring.locateEffective
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
@@ -10,7 +13,6 @@ import com.typewritermc.authoring.record
 import com.typewritermc.authoring.typedAt
 import com.typewritermc.authoring.writeField
 import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.fields
@@ -49,16 +51,35 @@ internal fun update(
     value: DataValue,
     problems: MutableList<ValueProblem>,
 ) {
+    editRecord(resources, location, problems) { DataValue.RecordWrapper(it.payload).writeField(location.path, value) }
+}
+
+internal fun editField(
+    resources: MutableMap<ResourceId, AuthoringRecord>,
+    location: ValueLocation,
+    value: DataValue?,
+    catalog: CheckedCatalog,
+    problems: MutableList<ValueProblem>,
+) {
+    editRecord(resources, location, problems) { it.editField(location, catalog, value) }
+}
+
+private inline fun editRecord(
+    resources: MutableMap<ResourceId, AuthoringRecord>,
+    location: ValueLocation,
+    problems: MutableList<ValueProblem>,
+    edit: (AuthoringRecord) -> ValueReplacement,
+) {
     val record = resources[location.resource]
     if (record == null) {
         problems += ValueProblem(location = location, code = "resource_missing")
         return
     }
-    val updated = record.set(location.path, value)
+    val updated = (edit(record) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper
     if (updated == null) {
         problems += ValueProblem(location = location, code = "location_missing")
     } else {
-        resources[location.resource] = updated
+        resources[location.resource] = record.copy(fields = updated.value.fields)
     }
 }
 
@@ -85,15 +106,16 @@ internal fun insert(
         return
     }
     val next = items.toMutableList().also { it.add(index, intent.value.item) }
-    update(resources, intent.value.at, current.withItems(next), problems)
+    editField(resources, intent.value.at, current.withItems(next), catalog, problems)
 }
 
 internal fun remove(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     intent: EditIntent.RemoveWrapper,
+    catalog: CheckedCatalog,
     problems: MutableList<ValueProblem>,
 ) {
-    val current = resources[intent.value.at.resource]?.valueAt(intent.value.at.path)
+    val current = resources[intent.value.at.resource]?.effectiveValue(intent.value.at, catalog)
     if (current == null) {
         problems += ValueProblem(location = intent.value.at, code = "expected_collection")
         return
@@ -107,15 +129,20 @@ internal fun remove(
         problems += ValueProblem(location = intent.value.at, code = "item_missing")
         return
     }
-    update(resources, intent.value.at, current.withItems(items.filterNot { it.id == intent.value.item }), problems)
+    editField(resources, intent.value.at, current.withItems(items.filterNot { it.id == intent.value.item }), catalog, problems)
 }
+
+internal fun AuthoringRecord.effectiveValue(
+    location: ValueLocation,
+    catalog: CheckedCatalog,
+): DataValue? = (locateEffective(location, catalog) as? LocatedPortableValue.Value)?.value
 
 internal fun AuthoringRecord.collectionValue(
     location: ValueLocation,
     catalog: CheckedCatalog,
     problems: MutableList<ValueProblem>,
 ): DataValue? {
-    val current = valueAt(location.path)
+    val current = effectiveValue(location, catalog)
     if (current == null) {
         problems += ValueProblem(location = location, code = "expected_collection")
         return null
@@ -153,18 +180,6 @@ private fun AuthoringRecord.declaredCollection(
     val representation = opened.shape as? ResolvedRepresentation.SequenceWrapper ?: return null
     val type = opened.position.actual.namedType() ?: return null
     return AuthoredCollection(type, representation.value)
-}
-
-private fun AuthoringRecord.set(
-    path: ValuePath,
-    value: DataValue,
-): AuthoringRecord? {
-    if (path.segments.isEmpty()) return (value as? DataValue.RecordWrapper)?.let { copy(fields = it.value.fields) }
-    val updated =
-        (DataValue.RecordWrapper(payload).writeField(path, value) as? ValueReplacement.Replaced)
-            ?.value as? DataValue.RecordWrapper
-            ?: return null
-    return copy(fields = updated.value.fields)
 }
 
 internal fun DataValue?.itemsOrNull(): List<ListItem>? =

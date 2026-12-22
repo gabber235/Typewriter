@@ -1,13 +1,24 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.engine.events.cancel
 import com.typewritermc.engine.events.cancelableEventEntry
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.extensions.basic.entries.sequence.actions.message
+import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.events.interval
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
+import com.typewritermc.extensions.basic.entries.sequence.events.name
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
 import com.typewritermc.extensions.basic.events.PlayerChat
@@ -47,19 +58,19 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                     val total =
                         pages.staticPage("values") {
                             elements.definition<Int>("total", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
-                                name = "total"
-                                value = Var.Value(3)
+                                name("total")
+                                value(Var.Value(3))
                             }
                         }
                     pages.sequencePage("join") {
                         val reward =
                             elements.simpleMessageActionEntry("reward") {
-                                name = "reward"
+                                name("reward")
                                 triggers = emptySet()
-                                message = Var.Computed(boundFormula("\"Reward: \${total}\"", mapOf("total" to total.id.toSkir())))
+                                message(Var.Computed(boundFormula("\"Reward: \${total}\"", mapOf("total" to total.id.toSkir()))))
                             }
                         elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
-                            name = "joined"
+                            name("joined")
                             triggers = setOf(reward)
                         }
                     }
@@ -80,17 +91,17 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                     pages.sequencePage("break") {
                         val kept =
                             elements.simpleMessageActionEntry("kept") {
-                                name = "kept"
+                                name("kept")
                                 triggers = emptySet()
-                                message = Var.Value("This block stays")
+                                message(Var.Value("This block stays"))
                             }
                         // Only hay: the copy's book applies to this attempt's player alone, and the condition keeps
                         // the guard to the block the requirement is about.
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
-                            name = "guard"
+                            name("guard")
                             triggers = setOf(kept)
-                            condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
-                            cancel = Var.Value(true)
+                            condition(Var.Computed(Formula("event.material == \"minecraft:hay_block\"")))
+                            cancel(Var.Value(true))
                         }
                     }
                 },
@@ -120,14 +131,14 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                     pages.sequencePage("break") {
                         val noticed =
                             elements.simpleMessageActionEntry("noticed") {
-                                name = "noticed"
+                                name("noticed")
                                 triggers = emptySet()
-                                message = Var.Value("A break was noticed")
+                                message(Var.Value("A break was noticed"))
                             }
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
-                            name = "guard"
+                            name("guard")
                             triggers = setOf(noticed)
-                            cancel = Var.Value(!copy.changed)
+                            cancel(Var.Value(!copy.changed))
                         }
                     }
                 },
@@ -165,14 +176,14 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                     pages.sequencePage("chat") {
                         val heard =
                             elements.simpleMessageActionEntry("heard") {
-                                name = "heard"
+                                name("heard")
                                 triggers = emptySet()
-                                message = Var.Value("Hello to you too")
+                                message(Var.Value("Hello to you too"))
                             }
                         elements.eventEntry<PlayerChat>("greeting", PlayerChatDefinition.id.use()) {
-                            name = "greeting"
+                            name("greeting")
                             triggers = setOf(heard)
-                            condition = Var.Computed(Formula("event.message.contains(\"hello\")"))
+                            condition(Var.Computed(Formula("event.message.contains(\"hello\")")))
                         }
                     }
                 },
@@ -202,26 +213,26 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         // the keeper's message.
                         val kept =
                             elements.simpleMessageActionEntry("kept") {
-                                name = "kept"
+                                name("kept")
                                 triggers = emptySet()
-                                message = Var.Value("Keeper beat")
+                                message(Var.Value("Keeper beat"))
                             }
                         elements.intervalEventEntry("keeper") {
-                            name = "keeper"
+                            name("keeper")
                             triggers = setOf(kept)
-                            interval = 20
+                            interval(20)
                         }
                         if (!copy.changed) {
                             val beat =
                                 elements.simpleMessageActionEntry("beat") {
-                                    name = "beat"
+                                    name("beat")
                                     triggers = emptySet()
-                                    message = Var.Value("Interval beat")
+                                    message(Var.Value("Interval beat"))
                                 }
                             elements.intervalEventEntry("every") {
-                                name = "every"
+                                name("every")
                                 triggers = setOf(beat)
-                                interval = 20
+                                interval(20)
                             }
                         }
                     }
@@ -255,23 +266,23 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 ProtagonistDefinition.id.use(),
                                 integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                             ) {
-                                name = "coins"
-                                default = Var.Value(0)
+                                name("coins")
+                                default(Var.Value(0))
                             }
                         }
                     val names = mapOf("coins" to coins.id.toSkir())
                     pages.sequencePage("mining") {
                         val balance =
                             elements.simpleMessageActionEntry("balance") {
-                                name = "balance"
+                                name("balance")
                                 triggers = emptySet()
-                                message = Var.Computed(boundFormula("\"Coins: \${coins}\"", names))
+                                message(Var.Computed(boundFormula("\"Coins: \${coins}\"", names)))
                             }
                         elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
-                            name = "mine"
-                            condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
-                            cancel = Var.Value(false)
-                            changes = Var.Computed(boundFormula("coins += 1", names))
+                            name("mine")
+                            condition(Var.Computed(Formula("event.material == \"minecraft:hay_block\"")))
+                            cancel(Var.Value(false))
+                            changes(Var.Computed(boundFormula("coins += 1", names)))
                             triggers = setOf(balance)
                         }
                     }

@@ -6,6 +6,264 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   testWidgets(
+    "a named configuration is staged only after choosing its scope and confirming",
+    (tester) async {
+      final fixture = InspectorFixture(applied: false);
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        fixture,
+      ]);
+      final workspace = await panel.openEditing();
+      await panel.showAbove(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: fixture.section,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+              commitPolicy: EditorCommitPolicy.applyResource,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await panel.tapOn(find.text("New configuration"));
+      await panel.tapOn(find.text("Dialogue"));
+      expect(workspace.hasPendingWork, isFalse);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(EditableText),
+        ),
+        "Welcome messages",
+      );
+      await panel.tapOn(find.text("Entire realm"));
+      await panel.tapOn(find.text("Create configuration"));
+      await panel.eventually(
+        () => expect(
+          workspace.document
+              .resource(fixture.local)
+              ?.authoredField("prefix")
+              ?.authoredString,
+          "Welcome messages",
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "browsing an unused style creates nothing until an override is accepted",
+    (tester) async {
+      final fixture = InspectorFixture(applied: false);
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        fixture,
+      ]);
+      final workspace = await panel.openEditing();
+      await panel.showAbove(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: fixture.subject,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+              commitPolicy: EditorCommitPolicy.applyResource,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(workspace.document.resource(fixture.local), isNull);
+      await tester.tap(find.text("Add configuration"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Dialogue"));
+      await tester.pumpAndSettle();
+      expect(find.text("Hello"), findsOneWidget);
+      expect(workspace.hasPendingWork, isFalse);
+      await tester.tap(find.byTooltip("Override Prefix"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Cancel"));
+      await tester.pumpAndSettle();
+      expect(workspace.hasPendingWork, isFalse);
+      await tester.tap(find.byTooltip("Override Prefix"));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(EditableText),
+        ),
+        "Beware",
+      );
+      await tester.pump();
+      final realm = panel.world.requireRealm;
+      final prepare = realm.answerPrepareAction;
+      realm.answerPrepareAction = (_) async =>
+          skir.AuthoringActionResult.createInvalidError(
+            diagnostics: [
+              skir.AuthoringDiagnostic(
+                code: "invalid",
+                message: "Review this prefix",
+                resource: fixture.subject,
+                path: fixture.path,
+              ),
+            ],
+          );
+      await tester.tap(find.text("Set override"));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text("Review this prefix"),
+        ),
+        findsOneWidget,
+      );
+      expect(workspace.hasPendingWork, isFalse);
+      realm.answerPrepareAction = prepare;
+      await tester.tap(find.text("Set override"));
+      await tester.pumpAndSettle();
+      expect(
+        workspace.document.resource(fixture.local)!.authoredField("prefix"),
+        textValue("Beware"),
+      );
+      expect(
+        workspace.document
+            .resource(fixture.section)!
+            .authoredField("sets")!
+            .authoredItems,
+        hasLength(1),
+      );
+      expect(find.text("Beware"), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "the inspector pins a shared value and resets it without changing its source",
+    (tester) async {
+      final fixture = InspectorFixture();
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        fixture,
+      ]);
+      final workspace = await panel.openEditing();
+      final opened = <skir.ResourceId>[];
+      await panel.showAbove(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: fixture.subject,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+              commitPolicy: EditorCommitPolicy.applyResource,
+              openResource: opened.add,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text("Welcome"), findsOneWidget);
+      await tester.tap(find.byTooltip("Open source for Prefix"));
+      expect(opened, [fixture.shared]);
+      Focus.of(tester.element(find.byIcon(Icons.push_pin_outlined)))
+          .requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(
+        workspace.document.resource(fixture.local)!.authoredField("prefix"),
+        textValue("Welcome"),
+      );
+      expect(find.text("Overridden here"), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.restart_alt));
+      await tester.pumpAndSettle();
+      expect(workspace.document.resource(fixture.local), isNull);
+      expect(
+        workspace.document
+            .resource(fixture.section)!
+            .authoredField("sets")!
+            .authoredItems,
+        isEmpty,
+      );
+      expect(
+        workspace.document.resource(fixture.shared)!.authoredField("prefix"),
+        textValue("Welcome"),
+      );
+      expect(find.text("Welcome"), findsOneWidget);
+    },
+  );
+
+  testWidgets("a failed refresh keeps the values on screen and says why", (
+    tester,
+  ) async {
+    final fixture = InspectorFixture();
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      fixture,
+    ]);
+    final workspace = await panel.openEditing();
+    final realm = panel.world.requireRealm;
+    await panel.showAbove(
+      Scaffold(
+        body: SingleChildScrollView(
+          child: AuthoredResourceInspection(
+            resource: fixture.subject,
+            workspace: workspace,
+            commands: realm.commands,
+            commitPolicy: EditorCommitPolicy.applyResource,
+          ),
+        ),
+      ),
+    );
+    await panel.eventually(() => expect(find.text("Welcome"), findsOneWidget));
+
+    final answer = realm.answerInspection!;
+    realm.answerInspection = (_) async => throw StateError("The realm is away");
+    await panel.tapOn(find.byTooltip("Pin Prefix"));
+    await panel.eventually(
+      () => expect(find.text("The realm is away"), findsOneWidget),
+    );
+    expect(find.text("Welcome"), findsOneWidget);
+
+    realm.answerInspection = answer;
+    await panel.tapOn(find.text("Retry"));
+    await panel.eventually(
+      () => expect(find.text("Overridden here"), findsOneWidget),
+    );
+    expect(find.text("The realm is away"), findsNothing);
+  });
+
+  testWidgets("resetting the last nested override keeps its fallback visible", (
+    tester,
+  ) async {
+    final fixture = InspectorFixture(applied: false, nested: true);
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      fixture,
+    ]);
+    final workspace = await panel.openEditing();
+    await panel.showAbove(
+      Scaffold(
+        body: SingleChildScrollView(
+          child: AuthoredResourceInspection(
+            resource: fixture.subject,
+            workspace: workspace,
+            commands: panel.world.requireRealm.commands,
+            commitPolicy: EditorCommitPolicy.applyResource,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Speech"));
+    await tester.pumpAndSettle();
+    expect(find.text("Local"), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.restart_alt));
+    await tester.pumpAndSettle();
+    expect(workspace.document.resource(fixture.local), isNull);
+    expect(find.text("Hello"), findsOneWidget);
+    expect(find.text("Extension default"), findsOneWidget);
+  });
+
+  testWidgets(
     "conflict preserves the focused field and exposes group recovery",
     (tester) async {
       final fixture = AuthoredDraft.titled(

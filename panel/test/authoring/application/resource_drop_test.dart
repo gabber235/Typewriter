@@ -313,7 +313,7 @@ final _document = realmDocument(
                       owner: owner,
                       type: type,
                       overrides: const [],
-                      hasConstructorDefault: false,
+                      fallback: null,
                     ),
                 ],
               ),

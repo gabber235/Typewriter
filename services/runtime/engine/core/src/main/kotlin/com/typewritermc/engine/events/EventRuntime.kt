@@ -10,6 +10,7 @@ import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.engine.values.StoredRows
+import com.typewritermc.engine.values.requireConfigurations
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -22,6 +23,8 @@ import com.typewritermc.events.HasChat
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.RealmSettings
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
@@ -107,8 +110,6 @@ class EventRuntime(
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
-    private val providers = parts.providers + storedRuleProviders(parts.storedShapes)
-    private val bindings = EventBindings(providers)
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
     private val afters = parts.handlers.filterIsInstance<AfterHandler<*>>()
     private val served = LinkedHashMap<Source<*, *>, Served>()
@@ -125,6 +126,8 @@ class EventRuntime(
             DemandListener(::demandChanged),
             grace.time,
         )
+    private val providers = parts.providers + storedRuleProviders(parts.storedShapes) + realmSettings(graph)
+    private val bindings = EventBindings(providers)
     private val content: EngineContent get() = graph.state.content
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, fire = ::startHere)
@@ -193,6 +196,7 @@ class EventRuntime(
      */
     fun publish(published: EngineContent) =
         change {
+            graph.state.copy(content = published).requireConfigurations()
             graph.publish(published)
             stored?.publish(published.values)
         }
@@ -652,3 +656,18 @@ class EventRuntime(
         val log: Logger = Logger.getLogger(EventRuntime::class.java.name)
     }
 }
+
+/** Only occurrence rules can depend on live settings. A maintained rule must use recorded inputs. */
+@OptIn(com.typewritermc.authoring.GeneratedSdkApi::class)
+private fun realmSettings(graph: EngineGraph): RuleProvider =
+    object : RuleProvider {
+        private val settings = RealmSettings(graph.reader)
+        override val id = "typewriter:realm_settings"
+        override val result = typeOf<RealmSettings>()
+        override val inputs = emptyList<RuleInput>()
+        override val effectful = true
+
+        override fun peek(values: List<Any?>) = RuleAnswer.Ready(settings)
+
+        override suspend fun resolve(values: List<Any?>) = settings
+    }

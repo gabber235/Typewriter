@@ -14,6 +14,7 @@ import com.typewritermc.imprint.ContributionName
 import com.typewritermc.imprint.ContributionSourceId
 import com.typewritermc.imprint.ProducerId
 import com.typewritermc.library.TagDefinition
+import com.typewritermc.library.name
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
 import com.typewritermc.operations.AnyResourceSubjects
@@ -55,7 +56,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.resource_operations.OperationInvocation as WireInvocation
 
 val ResourceOperationRuntimeTest by testSuite {
-    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name = "Quest" } } }
+    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name("Quest") } } }
 
     /** The origin the suffix operation is declared under, so failures can name it. */
     val origin =

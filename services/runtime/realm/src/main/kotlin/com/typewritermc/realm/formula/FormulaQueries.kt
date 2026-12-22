@@ -293,38 +293,8 @@ internal data class HoldsContent(
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||
-            reads.read(NoEngineRuns(resource)) != null
-}
-
-/**
- * The resource that owns [resource], or null when it has none or more than one: a resource with two owners reads as
- * unowned everywhere, and its `multiple_immediate_owners` finding says why. An equal answer stops here, so an owner
- * gained or lost elsewhere in [OwnersOf] reruns no scope that already read null.
- */
-internal data class OwnerOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<ResourceId?> {
-    context(reads: RealmReads)
-    override fun compute(): ResourceId? = reads.read(OwnersOf(resource)).singleOrNull()
-}
-
-/**
- * The owners above a resource, nearest first: the one climb scopes share. It reads owners only, so a name changed in
- * some scope never reruns it, and it remembers where it has been, so an ownership loop ends; the loop itself is a
- * `relation_cycle` finding.
- */
-internal data class OwnerChain(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<List<ResourceId>> {
-    context(reads: RealmReads)
-    override fun compute(): List<ResourceId> {
-        val seen = linkedSetOf(resource)
-        var owner = reads.read(OwnerOf(resource))
-        while (owner != null && seen.add(owner)) owner = reads.read(OwnerOf(owner))
-        return seen.drop(1)
-    }
+            reads.read(NoEngineRuns(resource)) != null ||
+            reads.read(ConfigurationFindings(resource)).isNotEmpty()
 }
 
 /**

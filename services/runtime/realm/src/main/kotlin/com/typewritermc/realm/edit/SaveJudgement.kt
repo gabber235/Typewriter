@@ -164,7 +164,8 @@ private class SaveJudge(
                     .map { it.problem }
             }
         val misfiled = changed.flatMap { (id, record) -> record.misfiledDeclarations(id) }
-        return SaveJudgement((misfiled + linkProblems + valueProblems).distinct(), relations(keys, earlier, later))
+        val managed = with(afterReads) { after.facts.managedProblems(changed) }
+        return SaveJudgement((misfiled + linkProblems + valueProblems + managed).distinct(), relations(keys, earlier, later))
     }
 
     /**

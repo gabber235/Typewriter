@@ -184,7 +184,7 @@ class TypeDefinitionBuilder internal constructor(
                 owner = FieldOwner(definition = owner, name = name),
                 type = type.toTemplate(),
                 overrides = emptyList(),
-                hasConstructorDefault = false,
+                fallback = null,
             )
     }
 

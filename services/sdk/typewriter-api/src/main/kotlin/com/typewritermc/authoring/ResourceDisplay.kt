@@ -72,8 +72,8 @@ fun ResourceDisplayScope.defaultIcon(): Expr<Icon, Handled> = type.display.icon
  * formulas:
  *
  * ```kotlin
- * object BookItemPresentation : BookPresentation {
- *     override fun BookPresentationScope.present() {
+ * object BookItemPresentation : Authoring {
+ *     val item = BookDefinition.presentation {
  *         text(appearance.label)
  *     }
  * }

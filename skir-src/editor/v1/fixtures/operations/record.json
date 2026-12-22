@@ -82,7 +82,7 @@
                   },
                   "type": {"kind": "scalar", "value": "text"},
                   "overrides": [],
-                  "has_constructor_default": false
+                  "fallback": null
                 }
               ]
             }
@@ -213,7 +213,7 @@
                   },
                   "type": {"kind": "scalar", "value": "text"},
                   "overrides": [],
-                  "has_constructor_default": false
+                  "fallback": null
                 }
               ]
             }

@@ -9,7 +9,9 @@ import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.name
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.GeneratedProviderIndex
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
@@ -97,6 +99,68 @@ import skirout.editor.v1.expression.ExpressionNode as WireExpressionNode
 import skirout.editor.v1.type_catalog.PathSegment as WirePathSegment
 
 val FrameworkCatalogCreationTest by testSuite {
+    test("initializing a configuration leaves all its contributions absent") {
+        val assembly = frameworkContributions().assemble(CatalogAssemblyContext(CatalogGeneration(value = "new configuration")))
+        val selection = TypeSelection.of(com.typewritermc.configurations.ConfigurationSetDefinition.id, mapOf(0 to BookDefinition.use.use))
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(selection),
+                suppliedValue = null,
+            )
+        val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
+        val patch = draft.fieldMap.getValue("values") as DataValue.NamedWrapper
+        patch.value.payload shouldBe DataValue.record()
+    }
+
+    test("a declaration is the same whichever runtime packages the rules that supply its defaults") {
+        val framework = frameworkContributions()
+
+        fun packagedBy(runtime: String) =
+            framework
+                .copy(configurations = framework.configurations.map { it.copy(origin = origin(runtime, artifact = runtime)) })
+                .assemble(CatalogAssemblyContext(CatalogGeneration(value = "packaged defaults")))
+                .checked
+
+        val realm = packagedBy("realm")
+        val engine = packagedBy("engine")
+        framework.declarations.map { it.definition.id }.forEach { engine.declaration(it) shouldBe realm.declaration(it) }
+    }
+
+    test("page priority survives an unfinished book link") {
+        val concrete = TypeDefinitionId.qualified("test", "UnfinishedPage")
+        val page =
+            TypeDefinition.partial(
+                id = concrete,
+                representation = RepresentationTemplate.createRecord(fields = emptyList(), form = RecordForm.CONCRETE),
+                parents = listOf(PageDefinition.id.namedTemplate()),
+            )
+        val framework = frameworkContributions()
+        val assembly =
+            framework
+                .copy(
+                    declarations = framework.declarations + OwnedTypeDeclaration(origin("page"), page),
+                ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "page defaults")))
+        val fields =
+            assembly.checked
+                .resolve(concrete.use())
+                .ready()
+                .schema.fields
+        fields.single { it.key == "book" }.fallback shouldBe null
+        val fallback = fields.single { it.key == "priority" }.fallback
+        fallback?.value shouldBe DataValue.integer(BigInteger.ZERO)
+        fallback?.owner?.definition shouldBe PageDefinition.id
+
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(TypeSelection.of(concrete)),
+                suppliedValue = null,
+            )
+        val draft = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request).record
+        draft.fieldMap.containsKey("priority") shouldBe false
+    }
+
     test("the element graph presentation reaches every concrete element unless a concrete presentation targets it") {
         val concreteId = TypeDefinitionId.qualified("test", "ConcreteEntry")
         val catalog =
@@ -112,7 +176,7 @@ val FrameworkCatalogCreationTest by testSuite {
         val checked = catalog.resolve(concreteId.use()).ready()
         val inherited =
             com.typewritermc.elements
-                .ElementGraphNodePresentation_ElementPresentationProvider(DefaultPresentationRuntime())
+                .ElementGraphNodePresentation_elementView_Provider(DefaultPresentationRuntime())
                 .descriptor(origin("element_graph"))
         val concrete =
             inherited.copy(
@@ -159,7 +223,7 @@ val FrameworkCatalogCreationTest by testSuite {
     test("every iconify search source shows its results with one presentation") {
         val layout =
             framework.build(
-                "CoreIconSdkProvider_IconIconifyPresentationProvider",
+                "CoreIconSdkProvider_iconIconifyView_Provider",
                 IconIconifyDefinition.use,
                 PresentationRole.INSPECTOR,
             )
@@ -176,29 +240,29 @@ val FrameworkCatalogCreationTest by testSuite {
     }
 
     test("the book inspector shows title, icon, color, direct tags and effective tags in order") {
-        val layout = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
+        val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
 
         layout.sections() shouldContainInOrder
             listOf("Title" to "title", "Icon" to "icon", "Color" to "color", "Direct Tags" to "tags", "Effective Tags" to null)
     }
 
     test("the tag inspector shows name, color, direct parents, inheritance and placement in order") {
-        val layout = framework.build("TagInspectorPresentation_TagPresentationProvider", TagDefinition.use)
+        val layout = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         layout.sections() shouldContainInOrder
             listOf("Name" to "name", "Color" to "color", "Direct Parents" to "parents", "Inheritance" to null, "Placement" to "placement")
     }
 
     test("the page inspector shows book, name, chapter and priority in order") {
-        val layout = framework.build("PageInspectorPresentation_PagePresentationProvider", PageDefinition.use)
+        val layout = framework.build("PageInspectorPresentation_pageView_Provider", PageDefinition.use)
 
         layout.sections() shouldContainInOrder listOf("Book" to "book", "Name" to "name", "Chapter" to "chapter", "Priority" to "priority")
     }
 
     test("the book icon field offers the iconify and svg icon editors") {
-        val iconify = framework.presentation("CoreIconSdkProvider_IconIconifyPresentationProvider").descriptor
-        val svg = framework.presentation("CoreIconSdkProvider_IconSvgPresentationProvider").descriptor
-        val layout = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
+        val iconify = framework.presentation("CoreIconSdkProvider_iconIconifyView_Provider").descriptor
+        val svg = framework.presentation("CoreIconSdkProvider_iconSvgView_Provider").descriptor
+        val layout = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
         val options =
             layout
                 .elementsOf<PresentationElement.PolymorphicInputWrapper>()
@@ -211,8 +275,8 @@ val FrameworkCatalogCreationTest by testSuite {
     }
 
     test("effective tags of a book and the inheritance of a tag draw the tag parents graph") {
-        val book = framework.build("BookInspectorPresentation_BookPresentationProvider", BookDefinition.use)
-        val tag = framework.build("TagInspectorPresentation_TagPresentationProvider", TagDefinition.use)
+        val book = framework.build("BookInspectorPresentation_bookView_Provider", BookDefinition.use)
+        val tag = framework.build("TagInspectorPresentation_tagView_Provider", TagDefinition.use)
 
         for (layout in listOf(book, tag)) {
             val graph = layout.elementsOf<PresentationElement.CollectionGraphWrapper>().single().value
@@ -225,13 +289,13 @@ val FrameworkCatalogCreationTest by testSuite {
         val previews =
             listOf(
                 framework.build(
-                    "BookReferencePresentation_BookPresentationProvider",
+                    "BookReferencePresentation_bookView_Provider",
                     BookDefinition.use,
                     PresentationRole.REFERENCE_PREVIEW,
                 ),
-                framework.build("TagReferencePresentation_TagPresentationProvider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
+                framework.build("TagReferencePresentation_tagView_Provider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
                 framework.build(
-                    "PageReferencePresentation_PagePresentationProvider",
+                    "PageReferencePresentation_pageView_Provider",
                     PageDefinition.use,
                     PresentationRole.REFERENCE_PREVIEW,
                 ),
@@ -253,7 +317,7 @@ val FrameworkCatalogCreationTest by testSuite {
     test("the placement inspector labels its fields X, Y, W and H") {
         val layout =
             framework.build(
-                "PlacementSdkProvider_GraphPlacementPresentationProvider",
+                "PlacementSdkProvider_graphPlacementView_Provider",
                 GraphPlacementDefinition.use,
             )
         val prefixes =

@@ -12,7 +12,6 @@ import com.google.devtools.ksp.processing.SymbolProcessorProvider
 import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
@@ -82,7 +81,6 @@ import com.typewritermc.types.TypewriterTypeImports
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.codegen.emit.BindEmitter
 import com.typewritermc.types.codegen.emit.CheckEmitter
-import com.typewritermc.types.codegen.emit.ConfigurationEmitter
 import com.typewritermc.types.codegen.emit.DefinitionEmitter
 import com.typewritermc.types.codegen.emit.DisplayEmitter
 import com.typewritermc.types.codegen.emit.DraftEmitter
@@ -91,10 +89,12 @@ import com.typewritermc.types.codegen.emit.FieldsEmitter
 import com.typewritermc.types.codegen.emit.NativeBindingEmitter
 import com.typewritermc.types.codegen.emit.OperationEmitter
 import com.typewritermc.types.codegen.emit.PresentationEmitter
+import com.typewritermc.types.codegen.emit.RulesEmitter
 import com.typewritermc.types.codegen.emit.ScopeEmitter
 import com.typewritermc.types.codegen.emit.SdkEndpoint
 import com.typewritermc.types.codegen.emit.SdkRelation
 import com.typewritermc.types.codegen.emit.SetupEmitter
+import com.typewritermc.types.codegen.emit.WritesEmitter
 import com.typewritermc.types.codegen.emit.endpointBindingsFile
 import com.typewritermc.types.codegen.emit.file
 import com.typewritermc.types.codegen.emit.hasNativeBinding
@@ -139,10 +139,11 @@ class TypewriterTypeProcessorProvider : SymbolProcessorProvider {
 internal val SDK_EMITTERS: List<SdkEmitter> =
     listOf(
         FieldsEmitter,
+        WritesEmitter,
         ScopeEmitter,
         BindEmitter,
         ExpressionsEmitter,
-        ConfigurationEmitter,
+        RulesEmitter,
         OperationEmitter,
         PresentationEmitter,
         DisplayEmitter,
@@ -176,6 +177,7 @@ private class TypewriterTypeProcessor(
     private val generatedRelations = mutableSetOf<String>()
     private val generatedEndpointBindingRoots = mutableSetOf<String>()
     private val explicitlyImportedTypes = mutableSetOf<String>()
+    private val authoring = AuthoringProcessor(output, logger)
     private val registrarProviders = RegistrarProviderProcessor(output, logger)
     private val collectionProjectionProviders = CollectionProjectionProviderProcessor(output, logger)
     private val capabilityProviders = CapabilityProviderProcessor(output, owners, logger, options[SOURCE_PART_OPTION].orEmpty())
@@ -243,13 +245,15 @@ private class TypewriterTypeProcessor(
             .sortedBy { it.qualifiedName?.asString() }
             .forEach { generateType(it) }
         resolver.getAllFiles().forEach { file ->
-            classes(file.declarations).filter { it.classKind == ClassKind.OBJECT }.forEach { declaration ->
+            authoring.checkUnowned(file.declarations)
+            classes(file.declarations).forEach { declaration ->
                 val unresolved = declaration.superTypes.any { it.resolve().isError }
                 if (unresolved) {
                     if (declaration.origin.name == "KOTLIN") deferred += declaration
                     return@forEach
                 }
-                generateAdapters(declaration)
+                authoring.process(declaration, deferred)
+                if (declaration.classKind == ClassKind.OBJECT) generateAdapters(declaration)
             }
         }
         deferred += formulaProviders.process(resolver)
@@ -674,14 +678,6 @@ private class TypewriterTypeProcessor(
             val adapter = ProviderAdapter(owner, target, kind)
             val file =
                 when (kind) {
-                    GeneratedContract.Kind.Configuration -> {
-                        adapter.configuration()
-                    }
-
-                    GeneratedContract.Kind.Presentation -> {
-                        adapter.presentation()
-                    }
-
                     GeneratedContract.Kind.Check -> {
                         adapter.check()
                     }

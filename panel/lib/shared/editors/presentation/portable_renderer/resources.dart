@@ -59,7 +59,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
         layout: value,
         view: view,
       ),
-      _ => _ResourceList(view: view),
+      _ => _ResourceList(view: view, element: element),
     };
     return PortableResourcesInteractionScope.maybeOf(context)
             ?.layoutBuilder(context, view, layout) ??
@@ -511,27 +511,76 @@ class _EmptyResources extends StatelessWidget {
 
 /// Members as rows in link or order key order.
 class _ResourceList extends StatelessWidget {
-  const _ResourceList({required this.view});
+  const _ResourceList({required this.view, required this.element});
 
   final PortableResourcesView view;
+  final skir.ResourcesElement element;
+
+  // A move needs a one to one correspondence between visible rows and list
+  // items. A projection, sort or missing link must never change precedence.
+  List<skir.ItemId>? get _order {
+    final scope = view.scope;
+    if (element.order != null || !scope.canExecuteAction) return null;
+    final value = scope.read(element.control.binding)?.authoredPayload;
+    if (value is! skir.DataValue_listValueWrapper) return null;
+    final items = value.value.items.toList();
+    if (items.length != view.members.length || items.length < 2) return null;
+    for (final (index, member) in view.members.indexed) {
+      final last = member.occurrence.id.location.path.segments.lastOrNull;
+      if (last != skir.PathSegment.createItem(id: items[index].id)) return null;
+    }
+    return items.map((item) => item.id).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     if (view.members.isEmpty) return const _EmptyResources();
+    final order = _order;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final member in view.members)
+        for (final (index, member) in view.members.indexed)
           KeyedSubtree(
             key: ValueKey(member.resource),
-            child: _wrapResourceItem(
-              context,
-              view,
-              member,
-              _resourceItem(context, member, view),
-            ),
+            child: _row(context, member, index, order),
           ),
+      ],
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    PortableResourceMember member,
+    int index,
+    List<skir.ItemId>? order,
+  ) {
+    final content = _wrapResourceItem(
+      context,
+      view,
+      member,
+      _resourceItem(context, member, view),
+    );
+    if (order == null) return content;
+    void move(skir.ItemId? after) =>
+        view.scope.moveListItem(element.control.binding, order[index], after);
+    return Row(
+      children: [
+        Expanded(child: content),
+        IconButton(
+          tooltip: "Move ${member.appearance.label} up",
+          icon: const Icon(Icons.arrow_upward),
+          onPressed: index == 0
+              ? null
+              : () => move(index == 1 ? null : order[index - 2]),
+        ),
+        IconButton(
+          tooltip: "Move ${member.appearance.label} down",
+          icon: const Icon(Icons.arrow_downward),
+          onPressed: index == order.length - 1
+              ? null
+              : () => move(order[index + 1]),
+        ),
       ],
     );
   }

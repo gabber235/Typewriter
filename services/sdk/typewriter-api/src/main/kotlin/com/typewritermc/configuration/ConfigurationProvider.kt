@@ -6,6 +6,7 @@ import skirout.editor.v1.catalog.ConfigurationRecipe
 import skirout.editor.v1.catalog.RepresentationKind
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.expression.EvaluationDiagnostic
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldPatternSegment
 import skirout.editor.v1.type_catalog.RelativeFieldPattern
 import skirout.editor.v1.type_catalog.TypeTemplate
@@ -14,6 +15,8 @@ import skirout.editor.v1.type_catalog.ValueLocation
 data class CollectedConfiguration(
     val recipes: List<ConfigurationRecipe>,
     val checks: List<CheckRecipe>,
+    val defaults: Map<String, DataValue> = emptyMap(),
+    val initializers: Map<String, () -> Any?> = emptyMap(),
 )
 
 data class NestedConfigurationScope(
@@ -25,6 +28,12 @@ data class NestedConfigurationScope(
 )
 
 interface ConfigurationCollectionScope {
+    fun <T> source(
+        name: String,
+        expected: TypeTemplate,
+        wrap: (T) -> Any?,
+    ): FieldSource<T>
+
     fun <S : Any> field(
         path: RelativeFieldPattern,
         representation: RepresentationKind,

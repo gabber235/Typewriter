@@ -49,6 +49,9 @@ interface ValueReads {
     /** The extensions formulas qualify code types by. */
     val typeExtensions: Set<ExtensionName>
 
+    /** The single immediate owner, or null for a root, missing resource or ambiguous ownership. */
+    fun owner(resource: ResourceId): ResourceId?
+
     /** The whole record of [resource], or null when it has none. */
     fun record(resource: ResourceId): AuthoringRecord?
 

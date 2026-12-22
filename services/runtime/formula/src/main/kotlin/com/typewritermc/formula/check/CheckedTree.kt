@@ -80,7 +80,7 @@ data class Invoke(
     override val span: TextSpan,
 ) : CheckedExpression
 
-/** A record of [type] built from [fields] by name, code or content alike; a field with a constructor default may be absent. */
+/** A record of [type] built from [fields] by name, code or content alike; a field with a catalog default may be absent. */
 data class Construct(
     val fields: Map<String, CheckedExpression>,
     override val type: TypeUse,

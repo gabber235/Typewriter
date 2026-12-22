@@ -1,10 +1,10 @@
 package fixture
 
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.literal
 import com.typewritermc.library.coreTagCollectionProjection
 import com.typewritermc.presentation.projectedCollectionSource
 import com.typewritermc.types.One
-import skirout.editor.v1.catalog.PresentationRole
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.Resource
@@ -27,10 +27,8 @@ interface LookupRelationContract {
     interface Target : One<LookupTarget>
 }
 
-object LookupHostInspector : LookupHostPresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
-
-    override fun LookupHostPresentationScope.present() {
+object LookupHostInspector : Authoring {
+    val inspector = LookupHostDefinition.presentation {
         val targets = coreTagCollectionProjection().projectedCollectionSource()
 
         collectionLookup(targets, selected.input) { // error: Argument type mismatch

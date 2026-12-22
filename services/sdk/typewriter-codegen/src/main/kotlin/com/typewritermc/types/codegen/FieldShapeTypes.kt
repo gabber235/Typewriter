@@ -91,7 +91,7 @@ internal val FieldShape.configurationScope: TypeName
                 names.configurationScope.parameterizedOrSelf(arguments.map(FieldShape::native))
             }
 
-            is FieldShape.Parameter -> {
+            is FieldShape.Parameter, is FieldShape.Contribution -> {
                 Api.GenericValueConfigurationScope.parameterizedBy(configurationValue)
             }
 
@@ -164,7 +164,7 @@ internal val FieldShape.expressionScope: TypeName
                 names.expressions.parameterizedOrSelf(arguments.map(FieldShape::native))
             }
 
-            is FieldShape.Parameter -> {
+            is FieldShape.Parameter, is FieldShape.Contribution -> {
                 Api.GenericValueExpressions.parameterizedBy(configurationValue)
             }
 
@@ -230,7 +230,7 @@ internal val FieldShape.presentationControl: TypeName
                 }
             }
 
-            is FieldShape.Parameter -> {
+            is FieldShape.Parameter, is FieldShape.Contribution -> {
                 Api.Control
             }
 
@@ -262,14 +262,21 @@ internal val FieldShape.representationKind: RepresentationKind
             is FieldShape.Sequence -> if (kind == CollectionKind.LIST) RepresentationKind.LIST else RepresentationKind.SET
             is FieldShape.Mapping -> RepresentationKind.MAP
             is FieldShape.Enumeration -> RepresentationKind.ENUMERATION
-            is FieldShape.Record, is FieldShape.Parameter, is FieldShape.Function -> RepresentationKind.RECORD
+            is FieldShape.Record, is FieldShape.Parameter, is FieldShape.Contribution, is FieldShape.Function -> RepresentationKind.RECORD
         }
+
+private val FieldShape.Sequence.draftContainer
+    get() = if (kind == CollectionKind.LIST) Api.DraftList else Api.DraftSet
 
 /** The read side type exposed on drafts; type parameters map to the draft's `D<index>` variables. */
 internal fun FieldShape.draftType(draftVariables: List<TypeVariableName>): TypeName =
     when (this) {
         is FieldShape.Nullable -> {
             value.draftType(draftVariables).copy(nullable = true)
+        }
+
+        is FieldShape.Contribution -> {
+            Api.Patch.parameterizedBy(com.squareup.kotlinpoet.STAR)
         }
 
         is FieldShape.Parameter -> {
@@ -293,7 +300,7 @@ internal fun FieldShape.draftType(draftVariables: List<TypeVariableName>): TypeN
         }
 
         is FieldShape.Sequence -> {
-            (if (kind == CollectionKind.LIST) Api.DraftList else Api.DraftSet).parameterizedBy(item.draftType(draftVariables))
+            draftContainer.parameterizedBy(item.draftType(draftVariables))
         }
 
         is FieldShape.Mapping -> {
@@ -313,6 +320,15 @@ internal fun FieldShape.draftType(draftVariables: List<TypeVariableName>): TypeN
 context(_: TypeParameterBindings, _: DefinitionReferences)
 internal fun FieldShape.draftProjection(): CodeBlock =
     when (this) {
+        is FieldShape.Contribution -> {
+            CodeBlock.of(
+                "%M<%T>(%L)",
+                Api.nativeReadProjection,
+                Api.Patch.parameterizedBy(com.squareup.kotlinpoet.STAR),
+                template.appliedUseCode(),
+            )
+        }
+
         is FieldShape.Parameter -> {
             CodeBlock.of("argument%L", index)
         }
@@ -429,7 +445,7 @@ internal fun FieldShape.configurationScopeCreation(
     if (this is FieldShape.Function) {
         stored.configurationScopeCreation(collection, pattern)
     } else if (this is FieldShape.Record) {
-        val implementation = names.configurationScopeImpl.parameterizedOrSelf(arguments.map(FieldShape::native))
+        val implementation = names.configurationScope.parameterizedOrSelf(arguments.map(FieldShape::native))
         if (pattern.segments.isEmpty()) {
             CodeBlock.of("%T(%N)", implementation, collection)
         } else {
@@ -475,7 +491,7 @@ private fun FieldShape.nestedPresentationDescriptor(): CodeBlock =
             Api.NestedPresentationScope,
             names.presentationScope,
             KClass::class.asClassName().parameterizedBy(presentationScope),
-            names.presentationScopeImpl.parameterizedOrSelf(arguments.map(FieldShape::native)),
+            names.presentationScope.parameterizedOrSelf(arguments.map(FieldShape::native)),
         )
     } else {
         CodeBlock.of(

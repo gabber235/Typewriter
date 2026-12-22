@@ -9,6 +9,7 @@ import com.typewritermc.authoring.RealmRootFields
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.of
+import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.library.BookFields
 import com.typewritermc.library.BookTags
@@ -18,6 +19,7 @@ import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.TaxonomyDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.library.name
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
 import com.typewritermc.realm.testing.Blocker
@@ -57,7 +59,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 val RealmStructureTest by testSuite {
-    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name = "Quest" } } }
+    val questTag = setup("quest-tag") { taxonomy { tags.tag("quest") { name("Quest") } } }
 
     val shelf =
         setup("shelf") {
@@ -70,14 +72,15 @@ val RealmStructureTest by testSuite {
     /** A Tag value whose owner link is not filled in, which no author's create may leave so. */
     val unownedTagValue = Tag(taxonomy = Ref(com.typewritermc.types.ResourceId("unowned")), placement = GraphPlacement())
 
-    test("a fresh realm gets its root and one instance of every section in display name order") {
+    test("a fresh realm opens on its library, followed by one instance of every other section in display name order") {
         RealmFixture.core().use { realm ->
             val resources = realm.resources
             resources.typesOf(RealmRootDefinition.id).size shouldBe 1
+            val configurations = resources.typesOf(ConfigurationsDefinition.id).single()
             val library = resources.typesOf(LibraryDefinition.id).single()
             val taxonomy = resources.typesOf(TaxonomyDefinition.id).single()
             val root = resources.getValue(resources.typesOf(RealmRootDefinition.id).single())
-            root.links("sections") shouldBe listOf(library, taxonomy)
+            root.links("sections") shouldBe listOf(library, configurations, taxonomy)
         }
     }
 

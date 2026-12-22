@@ -115,13 +115,18 @@ fun evaluated(
     context: Map<String, Any?>,
 ): Evaluation<Any?> {
     if (context.isEmpty()) return reads.read(Evaluate(at))
-    val declared =
-        reads
-            .read(FormulasOf(at.resource))
-            .firstOrNull { it.holder == at }
-            ?.expected
-            ?.context
-            .orEmpty()
+    val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return reads.read(Evaluate(at))
+    val used =
+        if (site.inherits) {
+            reads
+                .read(CheckFormula(site.at))
+                ?.reads
+                ?.context
+                .orEmpty()
+        } else {
+            emptySet()
+        }
+    val declared = site.inputs(used)
     return reads.read(Evaluate(at, declared.mapNotNull { slot -> slot.name.takeIf { it in context } }.associateWith { context[it] }))
 }
 

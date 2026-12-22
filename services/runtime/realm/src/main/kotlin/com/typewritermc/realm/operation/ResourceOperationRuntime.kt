@@ -8,7 +8,6 @@ import com.typewritermc.authoring.ResourceDraft
 import com.typewritermc.authoring.ResourceDrafts
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.failures.rethrowExceptional
@@ -32,7 +31,6 @@ import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
-import com.typewritermc.types.template
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -43,13 +41,18 @@ import skirout.editor.v1.operation.OperationCardinality
 import skirout.editor.v1.operation.OperationConfirmation
 import skirout.editor.v1.operation.ResolvedResourceOperation
 import skirout.editor.v1.operation.ResolvedResourceOperations
+import skirout.editor.v1.resource_operations.AuthoringAction
+import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.resource_operations.DropCandidates
+import skirout.editor.v1.resource_operations.InspectorExpansion
+import skirout.editor.v1.resource_operations.InspectorSection
 import skirout.editor.v1.resource_operations.PreparationChoice
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CapabilityId
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -101,7 +104,20 @@ internal class OperationResolutionFailure(
  */
 internal class ResourceOperationRuntime(
     private val views: AuthoringViewStore,
+    contributions: List<InspectorContribution> = listOf(configurationInspector),
 ) {
+    private val inspectors = InspectorContributions(contributions)
+
+    fun inspect(
+        subject: ResourceId,
+        expectedCatalog: CatalogGeneration,
+        working: WorkingObservation,
+        expand: InspectorExpansion? = null,
+    ): List<InspectorSection> =
+        observe(expectedCatalog, working) { view ->
+            inspectors.inspect(view, subject, expand)
+        }
+
     fun resolve(
         invocation: OperationInvocation,
         expectedCatalog: CatalogGeneration,
@@ -165,6 +181,24 @@ internal class ResourceOperationRuntime(
                 }
         }
 
+    suspend fun prepareConfiguration(
+        invocation: OperationInvocation,
+        expectedCatalog: CatalogGeneration,
+        working: WorkingObservation,
+        action: AuthoringAction.Configuration,
+    ): OperationPreparationResult =
+        observe(expectedCatalog, working) { baseline ->
+            require(invocation.targets.size == 1) { "A configuration edit requires one subject." }
+            val edit = WorkingViewEditContext(baseline, invocation.invocationId)
+            validateOrigin(invocation, baseline, edit.capturedReads)
+            try {
+                RuntimeOperationPreparation(invocation, PreparationChoices(), edit).configure(action.style, action.field, action.change)
+                OperationPreparationResult.Preview(edit.finish(), null, null)
+            } catch (rejected: AuthoringPlanRejected) {
+                OperationPreparationResult.Invalid(rejected.problems)
+            }
+        }
+
     suspend fun prepare(
         invocation: OperationInvocation,
         expectedCatalog: CatalogGeneration,
@@ -173,9 +207,7 @@ internal class ResourceOperationRuntime(
         input: DataValue?,
         choices: PreparationChoices,
     ): OperationPreparationResult =
-        views.capture().use { lease ->
-            if (lease.root.catalog.generation != expectedCatalog) throw OperationCatalogChanged(lease.root.catalog.generation)
-            val baseline = lease.operationObservation(working)
+        observe(expectedCatalog, working) { baseline ->
             val edit = WorkingViewEditContext(baseline, invocation.invocationId)
             val operation = baseline.catalog.operations.requireAuthoring(capability)
             if (operation !in invocation.applicableIn(baseline, edit.capturedReads)) {
@@ -227,7 +259,7 @@ internal class ResourceOperationRuntime(
         }
 
     /** Runs [body] against the caller's working observation once its catalog and saved observation are confirmed. */
-    private fun <T> observe(
+    private inline fun <T> observe(
         expectedCatalog: CatalogGeneration,
         working: WorkingObservation,
         body: (AuthoringView) -> T,
@@ -326,6 +358,12 @@ internal class RuntimeOperationPreparation(
 ) : OperationPreparation,
     EditContext by edit,
     AuthoringGraphFacts by RealmGraphFacts(relations) {
+    suspend fun configure(
+        style: NamedTypeUse,
+        field: ValuePath,
+        action: ConfigurationChange,
+    ) = ConfigurationPreparation(edit, identities, invocation.targets.single().toSkir(), style, field).prepare(action)
+
     private val relationEdits = OperationRelationPreparation(relations)
     private val layouts = OperationLayoutPreparation(relations)
     private val cloner = OperationClonePreparation(relations, relationEdits, layouts)

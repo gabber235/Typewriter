@@ -46,8 +46,10 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
@@ -108,7 +110,7 @@ private fun record(
     fields: List<Pair<String, TypeUse>> = emptyList(),
     form: RecordForm = RecordForm.CONCRETE,
     parents: List<TypeDefinitionId> = emptyList(),
-    defaulted: Set<String> = emptySet(),
+    defaulted: Map<String, DataValue> = emptyMap(),
 ): TypeDefinition =
     TypeDefinition.partial(
         id = id,
@@ -119,7 +121,13 @@ private fun record(
                         FieldDeclaration.partial(
                             owner = FieldOwner(definition = id, name = name),
                             type = type.toTemplate(),
-                            hasConstructorDefault = name in defaulted,
+                            fallback =
+                                defaulted[name]?.let {
+                                    FieldDefault.partial(
+                                        owner = FieldOwner(definition = id, name = name),
+                                        value = it,
+                                    )
+                                },
                         )
                     },
                 form = form,
@@ -235,7 +243,7 @@ private val testCatalog =
                 record(npcId, listOf("name" to string), parents = listOf(entityId, namedId)),
                 record(playerId),
                 record(itemId, listOf("is_ok" to boolean)),
-                record(rewardId, listOf("gold" to int, "chest" to boolean), defaulted = setOf("chest")),
+                record(rewardId, listOf("gold" to int, "chest" to boolean), defaulted = mapOf("chest" to DataValue.BooleanWrapper(false))),
                 closed(doorId, "Open", "Closed"),
                 unitCase(doorId.member("Open")),
                 unitCase(doorId.member("Closed")),

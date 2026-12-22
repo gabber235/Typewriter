@@ -335,7 +335,7 @@ skir.PublishedType _published(
             ? nameType ?? skir.TypeTemplate.wrapScalar(skir.ScalarKind.text)
             : skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
         overrides: const [],
-        hasConstructorDefault: false,
+        fallback: null,
       ),
   ];
   return (skir.PublishedType.mutable()
@@ -375,7 +375,7 @@ skir.PublishedType _envelopePublished() {
         owner: skir.FieldOwner(definition: _envelopeDefinition, name: name),
         type: _template(inheritedActionDefinition),
         overrides: const [],
-        hasConstructorDefault: false,
+        fallback: null,
       ),
   ];
   return (skir.PublishedType.mutable()

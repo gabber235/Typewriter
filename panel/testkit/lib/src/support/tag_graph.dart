@@ -415,7 +415,7 @@ skir.FieldDeclaration _field(
   owner: skir.FieldOwner(definition: type, name: name),
   type: fieldType,
   overrides: const [],
-  hasConstructorDefault: false,
+  fallback: null,
 );
 
 skir.EffectiveFieldTemplate _effective(

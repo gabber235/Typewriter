@@ -88,6 +88,14 @@ class EngineGraph(
                     changed += valueChanges(resource, was, now)
                 }
             }
+            val previousOwners =
+                before.content.values
+                    ?.owners
+                    .orEmpty()
+            val owners = content.values?.owners.orEmpty()
+            (previousOwners.keys + owners.keys).forEach { resource ->
+                if (previousOwners[resource] != owners[resource]) changed += PublishedOwner(resource)
+            }
             val exportsBefore =
                 before.content.values
                     ?.exports

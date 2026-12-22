@@ -464,7 +464,7 @@ final class AuthoredGraphFixture {
   late final Map<skir.ResourceId, skir.LinkOccurrence> memberships;
   bool mutable = true;
 
-  final preparations = <skir.PrepareAuthoringActionRequest>[];
+  final preparations = <skir.AuthoringAction_Operation>[];
 
   /// Every drop candidate request, one per drag.
   final dropResolutions = <skir.ResolveDropCandidatesRequest>[];
@@ -508,17 +508,19 @@ final class AuthoredGraphFixture {
   Future<skir.AuthoringActionResult> _prepare(
     skir.PrepareAuthoringActionRequest request,
   ) async {
-    preparations.add(request);
-    final field = request.capability.value == "linkWith"
+    final operation =
+        (request.action as skir.AuthoringAction_operationWrapper).value;
+    preparations.add(operation);
+    final field = operation.capability.value == "linkWith"
         ? "target"
         : "destination";
-    final identity = request.input?.authoredField(field)?.authoredString;
-    if (request.capability.value != "delete" &&
+    final identity = operation.input?.authoredField(field)?.authoredString;
+    if (operation.capability.value != "delete" &&
         (identity == null || identity.isEmpty)) {
       return skir.AuthoringActionResult.createNeedsInput(
         invocationId: request.invocation.invocationId,
         inputRevision: request.inputRevision,
-        normalizedInput: request.input,
+        normalizedInput: operation.input,
         problems: [
           skir.OperationInputProblem(
             path: editorRootPath.field(field),
@@ -531,11 +533,11 @@ final class AuthoredGraphFixture {
     }
     final edit = AuthoringEdit.fromDocument(workspace.document);
     for (final resource in request.invocation.targets) {
-      if (request.capability.value == "delete") {
+      if (operation.capability.value == "delete") {
         edit.delete(resource);
         continue;
       }
-      final linking = request.capability.value == "linkWith";
+      final linking = operation.capability.value == "linkWith";
       final path = linking
           ? skir.ValuePath(
               segments: [

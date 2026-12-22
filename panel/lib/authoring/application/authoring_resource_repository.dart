@@ -292,6 +292,8 @@ extension PreparedEditResources on skir.PreparedEdit {
           yield value.id;
         case skir.EditIntent_deleteResourceWrapper(:final value):
           yield value.id;
+        case skir.EditIntent_unsetFieldWrapper(:final value):
+          yield value.resource;
         case skir.EditIntent_setValueWrapper(:final value):
           yield value.at.resource;
         case skir.EditIntent_insertWrapper(:final value):

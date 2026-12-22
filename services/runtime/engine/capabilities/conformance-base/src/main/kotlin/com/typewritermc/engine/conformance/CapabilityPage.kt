@@ -2,6 +2,7 @@ package com.typewritermc.engine.conformance
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.HierarchyPath
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Element
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
@@ -35,10 +36,9 @@ data class CapabilityPage(
     override val elements: List<Ref<PageElements.Page, CapabilityElement>> = emptyList(),
 ) : Page
 
-object CapabilityPageEditor : CapabilityPagePresentation {
-    override val roles = setOf(PresentationRole.WORKSPACE)
-
-    override fun CapabilityPagePresentationScope.present() {
-        elements { graph(GraphDirection.LEFT_TO_RIGHT) }
-    }
+object CapabilityPageEditor : Authoring {
+    val capabilityPageView =
+        CapabilityPageDefinition.presentation(roles = setOf(PresentationRole.WORKSPACE)) {
+            elements { graph(GraphDirection.LEFT_TO_RIGHT) }
+        }
 }

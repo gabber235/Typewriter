@@ -1,5 +1,17 @@
 package com.typewritermc.formula.testing
 
+import com.typewritermc.authoring.CompilationUnitDefinition
+import com.typewritermc.authoring.RealmSectionDefinition
+import com.typewritermc.configurations.ConfigurationDefinition
+import com.typewritermc.configurations.ConfigurationScopeDefinition
+import com.typewritermc.configurations.ConfigurationScopeManagedDefinition
+import com.typewritermc.configurations.ConfigurationScopeRealmDefinition
+import com.typewritermc.configurations.ConfigurationScopeTargetedDefinition
+import com.typewritermc.configurations.ConfigurationSetDefinition
+import com.typewritermc.configurations.ConfigurationSets
+import com.typewritermc.configurations.ConfigurationTargets
+import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.configurations.ManagedConfigurationTargets
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaDefinition
@@ -33,7 +45,9 @@ import com.typewritermc.types.catalog.contentField
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
@@ -101,15 +115,45 @@ private val prizeDeclaration: TypeDefinition =
             ),
     )
 
+private fun TypeDefinition.withDefaults(vararg defaults: Pair<String, DataValue>): TypeDefinition {
+    val record = (representation as RepresentationTemplate.RecordWrapper).value
+    val values = defaults.toMap()
+    val fields =
+        record.fields.map { field ->
+            field.copy(fallback = values[field.owner.name]?.let { FieldDefault.partial(owner = field.owner, value = it) })
+        }
+    return copy(representation = RepresentationTemplate.RecordWrapper(record.copy(fields = fields)))
+}
+
 private val codeCatalog: DefaultCheckedCatalog =
     DefaultCheckedCatalog(
         CatalogGeneration(value = "formula evaluation test"),
         formulaCoreDefinitions +
             listOf(
+                ConfigurationSetDefinition.definition,
+                ConfigurationDefinition.definition,
+                ConfigurationsDefinition.definition,
+                ConfigurationScopeDefinition.definition,
+                ConfigurationScopeManagedDefinition.definition,
+                ConfigurationScopeTargetedDefinition.definition,
+                ConfigurationScopeRealmDefinition.definition,
+                ConfigurationSets.Section.Definition.definition,
+                ConfigurationSets.Member.Definition.definition,
+                ConfigurationTargets.Source.Definition.definition,
+                ManagedConfigurationTargets.Source.Definition.definition,
+                CompilationUnitDefinition.definition,
+                RealmSectionDefinition.definition,
                 GoldDefinition.definition,
                 BoxDefinition.definition,
-                RewardDefinition.definition,
-                SettingsDefinition.definition,
+                PrizesDefinition.definition,
+                RewardDefinition.definition.withDefaults("chest" to DataValue.BooleanWrapper(false)),
+                SettingsDefinition.definition.withDefaults(
+                    "first" to DataValue.IntegerWrapper("1"),
+                    "second" to DataValue.IntegerWrapper("2"),
+                    "third" to DataValue.IntegerWrapper("3"),
+                    "fourth" to DataValue.IntegerWrapper("4"),
+                    "fifth" to DataValue.IntegerWrapper("5"),
+                ),
                 SeasonDefinition.definition,
                 CoinsDefinition.definition,
                 DoorDefinition.definition,
@@ -126,6 +170,8 @@ private val codeCatalog: DefaultCheckedCatalog =
                 SignalQuietDefinition.definition,
                 SignalTunedDefinition.definition,
                 ChainedDefinition.definition,
+                ScoringDefinition.definition,
+                RewardStyleDefinition.definition,
             ) + SeasonDefinition.cases,
     )
 
@@ -189,6 +235,7 @@ val evaluationBindings: NativeBindingRegistry =
             SignalQuietNativeBindingFactory,
             SignalTunedNativeBindingFactory,
             ChainedNativeBindingFactory,
+            RewardStyleNativeBindingFactory,
         ),
     ).over(evaluationCatalog)
 

@@ -143,7 +143,7 @@ fun contentRecord(
                             owner = FieldOwner(definition = id, name = name),
                             type = type.toTemplate(),
                             overrides = emptyList(),
-                            hasConstructorDefault = false,
+                            fallback = null,
                         )
                     },
                 form = RecordForm.CONCRETE,

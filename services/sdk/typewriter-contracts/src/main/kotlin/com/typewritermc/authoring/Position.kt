@@ -1,13 +1,16 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.field
+import com.typewritermc.types.fieldMap
 import com.typewritermc.types.items
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
+import com.typewritermc.types.record
 import com.typewritermc.types.rows
 import com.typewritermc.types.storedUse
 import com.typewritermc.types.unknownVariant
@@ -117,7 +120,7 @@ sealed class Opened(
         val segment = path.segments.getOrNull(index) ?: return null
         val located = LocatedPortableValue.Value(payload).child(segment, ValuePath.root)
         return when (segment) {
-            is PathSegment.FieldWrapper -> fieldToward(segment, located.storedValue)
+            is PathSegment.FieldWrapper -> fieldToward(segment, located)
             is PathSegment.ItemWrapper -> itemToward(segment, located, path.segments.getOrNull(index + 1))
             PathSegment.MAP_KEY, PathSegment.MAP_VALUE -> null
             else -> unknownVariant(segment)
@@ -126,11 +129,11 @@ sealed class Opened(
 
     private fun fieldToward(
         segment: PathSegment.FieldWrapper,
-        stored: DataValue,
+        located: LocatedPortableValue,
     ): Position? {
         val record = (shape as? ResolvedRepresentation.RecordWrapper)?.value ?: return null
         val field = record.fields.firstOrNull { it.key == segment.value.name } ?: return null
-        return fieldBelow(field, stored)
+        return if (this is Record) field(field) else fieldBelow(field, located.storedValue)
     }
 
     /** The item [segment] names; for a map, the key or value of its row that [part] picks. */
@@ -238,10 +241,19 @@ sealed class Opened(
     ) : Branch(position, ResolvedRepresentation.RecordWrapper(representation), record, judge) {
         val fields: List<ResolvedField> = representation.fields
 
-        /** The position of [field], unfilled when the record does not store it. */
-        fun field(field: ResolvedField): Position = fieldBelow(field, record.field(field.key) ?: DataValue.UNFILLED)
+        /** The effective position of [field]. Explicit unfinished input masks the fallback. */
+        fun field(field: ResolvedField): Position = fieldBelow(field, field.effective(record.field(field.key)))
 
-        override val children get() = fields.asSequence().map(::field)
+        /** Sparse records expose every field for editing, but only authored fields participate in a walk. */
+        internal val participatingFields: Sequence<ResolvedField>
+            get() =
+                if (actual.named?.definition == StandardTypes.Patch.id) {
+                    fields.asSequence().filter { record.field(it.key) != null }
+                } else {
+                    fields.asSequence()
+                }
+
+        override val children get() = participatingFields.map(::field)
     }
 
     /**
@@ -427,8 +439,8 @@ fun AuthoringRecord.rootPosition(
         is ResourceType.Partial -> {
             val first = path.segments.firstOrNull() as? PathSegment.FieldWrapper ?: return null
             val name = first.value.name
-            val known = resolved.knownFields.singleOrNull { it.key == name }?.type ?: return null
-            Position(known, field(name) ?: DataValue.UNFILLED, root.field(name), depth = 1)
+            val known = resolved.knownFields.singleOrNull { it.key == name } ?: return null
+            Position(known.type, known.effective(field(name)), root.field(name), depth = 1)
         }
     }
 }
@@ -443,7 +455,7 @@ fun AuthoringRecord.fieldPositions(
 ): List<Position> {
     val type = catalog.typeOf(owner, configuration) as? Resolution.Ready ?: return emptyList()
     val root = ValueLocation.of(owner)
-    return type.value.knownFields.map { Position(it.type, field(it.key) ?: DataValue.UNFILLED, root.field(it.key), depth = 1) }
+    return type.value.knownFields.map { Position(it.type, it.effective(field(it.key)), root.field(it.key), depth = 1) }
 }
 
 /** The type a value at [path] of this record on [owner] has; null when no schema reaches it or the path stops at a map row. */
@@ -458,3 +470,25 @@ internal const val MAX_AUTHORED_VALUE_DEPTH = 512
 private const val EXPECTED_NAMED = "expected_named"
 private const val WRONG_SCALAR = "wrong_scalar"
 private const val UNREADABLE_ACTUAL_TYPE = "unreadable_actual_type"
+
+/** A missing key follows its declaration. Even unfinished input is a stored value. */
+private fun ResolvedField.effective(stored: DataValue?): DataValue {
+    val lower = fallback?.value ?: return stored ?: DataValue.UNFILLED
+    return stored?.over(lower, 0) ?: lower
+}
+
+/** Only two records of the same applied type compose. Every other value replaces the lower value as a unit. */
+private fun DataValue.over(
+    lower: DataValue,
+    depth: Int,
+): DataValue {
+    if (depth >= MAX_AUTHORED_VALUE_DEPTH || this !is DataValue.NamedWrapper || lower !is DataValue.NamedWrapper) return this
+    if (actualType != lower.actualType) return this
+    val current = payload as? DataValue.RecordWrapper ?: return this
+    val base = lower.payload as? DataValue.RecordWrapper ?: return this
+    val fields = base.value.fieldMap.toMutableMap()
+    for (field in current.value.fields) {
+        fields[field.name] = fields[field.name]?.let { field.value.over(it, depth + 1) } ?: field.value
+    }
+    return DataValue.named(actualType, DataValue.record(fields))
+}

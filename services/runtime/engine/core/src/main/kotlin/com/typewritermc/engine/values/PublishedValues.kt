@@ -1,5 +1,8 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.configurations.ConfigurationsDefinition
+import com.typewritermc.discovery.OwnedConfigurationUse
+import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -10,14 +13,16 @@ import skirout.editor.v1.type_catalog.TypeDefinition
  * [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
  */
 class PublishedValues(
-    content: com.typewritermc.formula.execution.ExecutionRecords,
+    content: ExecutionRecords,
     val catalog: CheckedCatalog,
     val bindings: NativeBindingRegistry,
     val formulas: EngineFormulas,
     val contentTypes: List<TypeDefinition>,
+    uses: List<OwnedConfigurationUse>,
 ) {
     val records = content.records
     val exports = content.exports
+    val owners = content.rootOwners
     val variables = content.variables
 
     val execution by lazy {
@@ -30,8 +35,11 @@ class PublishedValues(
             formulas.typeNames,
             formulas.typeExtensions,
             variables,
+            owners = owners,
         )
     }
+    val configurations = records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key
+    val slots = uses.associate { it.use to it.origin.owner }
 }
 
 /** A value of an entry could not be read: it is not published, its formula has problems, or its evaluation failed. */

@@ -13,6 +13,7 @@ import com.typewritermc.capability.RealmSearch
 import com.typewritermc.capability.RealmSearchContext
 import com.typewritermc.capability.RealmSearchRequest
 import com.typewritermc.capability.realmSearch
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.discovery.TypewriterRegistrar
@@ -66,14 +67,13 @@ interface ConformanceEntry : Entry {
     override val placement: GraphPlacement
 }
 
-object ConformanceEntryInspector : ConformanceEntryPresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun ConformanceEntryPresentationScope.present() {
-        name()
-        remainingFields()
-        placement(using = PlacementSdkProvider)
-    }
+object ConformanceEntryInspector : Authoring {
+    val conformanceEntryView =
+        ConformanceEntryDefinition.presentation {
+            name()
+            remainingFields()
+            placement(using = PlacementSdkProvider)
+        }
 }
 
 /** Conformance fixture connecting generated element discovery to polymorphic authoring metadata. */
@@ -104,12 +104,11 @@ data class SyntheticPage(
 ) : Page,
     GraphLayout
 
-object SyntheticPageEditor : SyntheticPagePresentation {
-    override val roles = setOf(PresentationRole.WORKSPACE)
-
-    override fun SyntheticPagePresentationScope.present() {
-        elements { graph(GraphDirection.LEFT_TO_RIGHT) }
-    }
+object SyntheticPageEditor : Authoring {
+    val syntheticPageView =
+        SyntheticPageDefinition.presentation(roles = setOf(PresentationRole.WORKSPACE)) {
+            elements { graph(GraphDirection.LEFT_TO_RIGHT) }
+        }
 }
 
 /** Exposes search, computation, and command fixtures for generated Realm capability discovery. */
@@ -144,86 +143,80 @@ class SyntheticRealmCapabilities {
         )
 }
 
-object LiteralMessageEditorPresentation : LiteralMessagePresentation {
-    override val priority: Int = 100
-
-    override fun LiteralMessagePresentationScope.present() {
-        value { textInput { lines(TextLines.Multiple()) } }
-    }
-}
-
-object RepeatedMessageEditorPresentation : RepeatedMessagePresentation {
-    override val priority: Int = 100
-
-    override fun RepeatedMessagePresentationScope.present() {
-        value { textInput() }
-        repetitions { numericInput() }
-    }
-}
-
-object LiteralMessageCompactPresentation : LiteralMessagePresentation {
-    override val priority: Int = 10
-
-    override fun LiteralMessagePresentationScope.present() {
-        value { textInput() }
-    }
-}
-
-object RepeatedMessageCompactPresentation : RepeatedMessagePresentation {
-    override val priority: Int = 10
-
-    override fun RepeatedMessagePresentationScope.present() {
-        value { textInput() }
-    }
-}
-
-object SyntheticEntryEditorPresentation : SyntheticEntryPresentation {
-    override val priority: Int = 100
-
-    override fun SyntheticEntryPresentationScope.present() {
-        resourceHeading(
-            title = expressions.name.orElse(literal("Unnamed entry")),
-            color = literal(SyntheticEntryDefinition.display.color),
-        )
-        message {
-            label("Message")
-            polymorphicInput {
-                form(
-                    AppliedPresentation(LiteralMessageDefinition.use, LiteralMessageEditorPresentation),
-                    literal("Literal"),
-                )
-                form(
-                    AppliedPresentation(RepeatedMessageDefinition.use, RepeatedMessageEditorPresentation),
-                    literal("Repeated"),
-                )
-            }
+object LiteralMessageEditorPresentation : Authoring {
+    val literalMessageView =
+        LiteralMessageDefinition.presentation(priority = 100) {
+            value { textInput { lines(TextLines.Multiple()) } }
         }
-        remainingFields()
-    }
 }
 
-object SyntheticEntryCompactPresentation : SyntheticEntryPresentation {
-    override val priority: Int = 10
-
-    override fun SyntheticEntryPresentationScope.present() {
-        resourceHeading(
-            title = expressions.name.orElse(literal("Unnamed entry")),
-            color = literal(SyntheticEntryDefinition.display.color),
-        )
-        message {
-            polymorphicInput {
-                form(
-                    AppliedPresentation(LiteralMessageDefinition.use, LiteralMessageCompactPresentation),
-                    literal("Literal"),
-                )
-                form(
-                    AppliedPresentation(RepeatedMessageDefinition.use, RepeatedMessageCompactPresentation),
-                    literal("Repeated"),
-                )
-            }
+object RepeatedMessageEditorPresentation : Authoring {
+    val repeatedMessageView =
+        RepeatedMessageDefinition.presentation(priority = 100) {
+            value { textInput() }
+            repetitions { numericInput() }
         }
-        remainingFields()
-    }
+}
+
+object LiteralMessageCompactPresentation : Authoring {
+    val literalMessageView =
+        LiteralMessageDefinition.presentation(priority = 10) {
+            value { textInput() }
+        }
+}
+
+object RepeatedMessageCompactPresentation : Authoring {
+    val repeatedMessageView =
+        RepeatedMessageDefinition.presentation(priority = 10) {
+            value { textInput() }
+        }
+}
+
+object SyntheticEntryEditorPresentation : Authoring {
+    val syntheticEntryView =
+        SyntheticEntryDefinition.presentation(priority = 100) {
+            resourceHeading(
+                title = expressions.name.orElse(literal("Unnamed entry")),
+                color = literal(SyntheticEntryDefinition.display.color),
+            )
+            message {
+                label("Message")
+                polymorphicInput {
+                    form(
+                        AppliedPresentation(LiteralMessageDefinition.use, LiteralMessageEditorPresentation.literalMessageView),
+                        literal("Literal"),
+                    )
+                    form(
+                        AppliedPresentation(RepeatedMessageDefinition.use, RepeatedMessageEditorPresentation.repeatedMessageView),
+                        literal("Repeated"),
+                    )
+                }
+            }
+            remainingFields()
+        }
+}
+
+object SyntheticEntryCompactPresentation : Authoring {
+    val syntheticEntryView =
+        SyntheticEntryDefinition.presentation(priority = 10) {
+            resourceHeading(
+                title = expressions.name.orElse(literal("Unnamed entry")),
+                color = literal(SyntheticEntryDefinition.display.color),
+            )
+            message {
+                polymorphicInput {
+                    form(
+                        AppliedPresentation(LiteralMessageDefinition.use, LiteralMessageCompactPresentation.literalMessageView),
+                        literal("Literal"),
+                    )
+                    form(
+                        AppliedPresentation(RepeatedMessageDefinition.use, RepeatedMessageCompactPresentation.repeatedMessageView),
+                        literal("Repeated"),
+                    )
+                }
+            }
+            remainingFields()
+        }
 }
 
 /** Registers the conformance runtime scope and owns no external resources. */

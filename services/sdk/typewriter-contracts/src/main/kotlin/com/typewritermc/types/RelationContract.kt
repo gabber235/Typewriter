@@ -6,6 +6,8 @@ import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.compiled_content.CompiledEdge
+import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.RelationFamilyId
 import skirout.editor.v1.type_catalog.RelationId
@@ -104,3 +106,11 @@ fun RelationId.endpointId(slot: CatalogEndpointSlot): EndpointId =
                     else -> throw IllegalArgumentException("Unknown endpoint slot.")
                 },
     )
+
+/** The declared relation this edge projects. */
+val CompiledEdge.relation: RelationId
+    get() =
+        when (val origin = origin) {
+            is CompiledEdgeOrigin.RelationWrapper -> origin.value.relation
+            else -> unknownVariant(origin)
+        }

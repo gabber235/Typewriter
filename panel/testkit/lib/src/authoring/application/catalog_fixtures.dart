@@ -697,7 +697,7 @@ final class AuthoredDraft {
                 owner: placementOwner,
                 type: collection ? placementListTemplate : placementTemplate,
                 overrides: const [],
-                hasConstructorDefault: false,
+                fallback: null,
               ),
             ],
             effectiveFields: [
@@ -716,7 +716,7 @@ final class AuthoredDraft {
                 owner: widthOwner,
                 type: integer,
                 overrides: const [],
-                hasConstructorDefault: false,
+                fallback: null,
               ),
             ],
             effectiveFields: [

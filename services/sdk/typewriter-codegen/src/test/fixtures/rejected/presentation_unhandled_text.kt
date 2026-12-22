@@ -1,6 +1,6 @@
 package fixture
 
-import skirout.editor.v1.catalog.PresentationRole
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
 
@@ -9,10 +9,8 @@ data class ComputedView(
     val name: String,
 ) : Resource
 
-object ComputedViewEditor : ComputedViewPresentation {
-    override val roles: Set<PresentationRole> = setOf(PresentationRole.INSPECTOR)
-
-    override fun ComputedViewPresentationScope.present() {
+object ComputedViewEditor : Authoring {
+    val inspector = ComputedViewDefinition.presentation {
         text(expressions.name) // error: but 'Expr<String, Handled>' was expected.
     }
 }

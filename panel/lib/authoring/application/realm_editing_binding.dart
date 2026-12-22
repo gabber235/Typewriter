@@ -32,6 +32,117 @@ final class RealmEditingBinding extends ChangeNotifier {
       )
       .toList(growable: false);
 
+  /// A null answer belongs to a former view or revision. An empty list is
+  /// a current answer and removes any sections that no longer apply.
+  Future<List<skir.InspectorSection>?> inspect(
+    AuthoredResourceCommands commands, {
+    skir.InspectorExpansion? expand,
+  }) async {
+    if (_detached) return null;
+    final capture = workspace.captureOperationContext();
+    final result = await commands.inspectResource(
+      skir.InspectResourceRequest(
+        subject: resource,
+        catalog: capture.document.generation,
+        revision: capture.revision,
+        context: capture.context,
+        expand: expand,
+      ),
+    );
+    if (_detached || workspace.workspace.revision != capture.revision) {
+      return null;
+    }
+    switch (result) {
+      case skir.InspectResourceResult_resolvedWrapper(:final value):
+        if (value.revision != capture.revision) {
+          throw StateError(
+            "The inspector response belongs to a different edit",
+          );
+        }
+        return value.sections.toList(growable: false);
+      case skir.InspectResourceResult_staleObservationErrorWrapper():
+      case skir.InspectResourceResult_catalogChangedErrorWrapper():
+        await workspace.refreshConfirmed();
+        return null;
+      case skir.InspectResourceResult_permissionDeniedErrorWrapper():
+        throw StateError("You cannot inspect this resource");
+      default:
+        throw StateError("Unable to load inspector sections");
+    }
+  }
+
+  /// Keep the change in this inspector's group even when the realm edits
+  /// a related resource. Capture the working view before awaiting a preview.
+  Future<EditStageResult> changeConfiguration(
+    AuthoredResourceCommands commands,
+    skir.InspectorSectionId section,
+    skir.ValuePath path,
+    skir.ConfigurationChange change,
+  ) {
+    final capture = workspace.captureOperationContext();
+    final invocation = captureResourceOperationInvocation(
+      document: capture.document,
+      targets: [resource],
+    );
+    return prepare(
+      label: switch (change) {
+        skir.ConfigurationChange.unset => "Reset override",
+        skir.ConfigurationChange_newSetWrapper() => "New configuration",
+        _ => "Set override",
+      },
+      from: capture.document,
+      apply: (draft) async {
+        final response = await commands.prepareAuthoringAction(
+          skir.PrepareAuthoringActionRequest(
+            invocation: invocation,
+            context: capture.context,
+            inputRevision: capture.revision,
+            action: skir.AuthoringAction.createConfiguration(
+              style: section.subjectType,
+              field: path,
+              change: change,
+            ),
+          ),
+        );
+        if (_detached || workspace.workspace.revision != capture.revision) {
+          throw const EditPreparationFailure(
+            "The inspector changed. Review the current value and try again.",
+          );
+        }
+        switch (response) {
+          case skir.AuthoringActionResult_previewWrapper(:final value):
+            if (value.invocationId != invocation.invocationId ||
+                value.inputRevision != capture.revision ||
+                value.confirmation != null) {
+              throw const EditPreparationFailure(
+                "This preview does not match the requested change.",
+              );
+            }
+            draft.applyPrepared(value.edit);
+          case skir.AuthoringActionResult_invalidErrorWrapper(:final value):
+          case skir.AuthoringActionResult_permissionDeniedErrorWrapper(
+            :final value,
+          ):
+          case skir.AuthoringActionResult_unavailableErrorWrapper(:final value):
+          case skir.AuthoringActionResult_failedErrorWrapper(:final value):
+            throw EditPreparationFailure(
+              value.diagnostics.map((item) => item.message).join("\n"),
+            );
+          case skir.AuthoringActionResult_staleObservationErrorWrapper():
+          case skir.AuthoringActionResult_catalogChangedErrorWrapper():
+            await workspace.refreshConfirmed();
+            throw const EditPreparationFailure(
+              "The realm changed. Review the current value and try again.",
+            );
+          default:
+            throw const EditPreparationFailure(
+              "The realm could not prepare this override.",
+            );
+        }
+      },
+    );
+  }
+
   EditStageResult edit({
     required String label,
     required void Function(AuthoringEdit edit) apply,

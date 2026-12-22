@@ -22,7 +22,11 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       catalog: catalog,
       records: records,
       links: projections,
-      baseline: AuthoringFacts.capture(resources: records, links: projections),
+      baseline: AuthoringFacts.capture(
+        catalog: catalog,
+        resources: records,
+        links: projections,
+      ),
     );
   }
 
@@ -152,6 +156,33 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     skir.ValueLocation location,
     skir.DataValue value,
   ) => _recordResult(_set(location, value));
+  @override
+  PortablePathResult<skir.AuthoringRecord> unset(skir.ValueLocation location) =>
+      _recordResult(_unset(location));
+
+  PortablePathResult<skir.AuthoringRecord> _unset(skir.ValueLocation location) {
+    final record = _resources[location.resource];
+    if (record == null) {
+      return const PortablePathUnavailable("The resource is absent");
+    }
+    final current = record.readAt(location.path);
+    if (current case PortablePathValue(:final value)
+        when _containsLink(value)) {
+      return const PortablePathUnavailable(
+        "Link values must be changed through relation operations",
+      );
+    }
+    final result = record.unsetAt(location.path);
+    if (result case PortablePathValue(:final value) when value != record) {
+      _observeWrite(location);
+      final pruned = value.pruneParents(location.path, catalog);
+      _resources[location.resource] = pruned;
+      _intents.add(skir.EditIntent.wrapUnsetField(location));
+      return PortablePathValue(pruned);
+    }
+    return result;
+  }
+
   PortablePathResult<skir.AuthoringRecord> setPayload(
     skir.ValueLocation location,
     skir.DataValue payload,
@@ -222,8 +253,11 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     _adopt(branch);
   }
 
-  AuthoringFacts get currentFacts =>
-      AuthoringFacts.capture(resources: _resources, links: _links);
+  AuthoringFacts get currentFacts => AuthoringFacts.capture(
+    catalog: catalog,
+    resources: _resources,
+    links: _links,
+  );
 
   @override
   skir.AuthoringRecord? resource(skir.ResourceId id) => _resources[id];
@@ -240,7 +274,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (record == null) {
       return const PortablePathUnavailable("The resource is absent");
     }
-    return record.readAt(location.path);
+    return record.effectiveAt(location.path, catalog);
   }
 
   PortablePathResult<skir.AuthoringRecord> _set(
@@ -740,6 +774,8 @@ final class AuthoringEdit implements PortableAuthoringEdit {
         create(value.id, value.record);
       case skir.EditIntent_deleteResourceWrapper(:final value):
         delete(value.id);
+      case skir.EditIntent_unsetFieldWrapper(:final value):
+        result = _unset(value);
       case skir.EditIntent_setValueWrapper(:final value):
         result = _set(value.at, value.value);
       case skir.EditIntent_insertWrapper(:final value):
@@ -893,7 +929,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     if (checked == null || target.path.segments.length < 2) {
       return PortablePathValue(_resources[target.resource]!);
     }
-    final record = _resources[target.resource]!;
+    var record = _resources[target.resource]!;
     var selection = record.configuration;
     var currentPath = <skir.PathSegment>[];
     for (final segment in target.path.segments.take(
@@ -914,7 +950,34 @@ final class AuthoringEdit implements PortableAuthoringEdit {
           resource: target.resource,
           path: skir.ValuePath(segments: currentPath),
         );
-        final child = record.readAt(location.path);
+        final stored = record.readAt(location.path);
+        final expectedParent = _concreteNamed(field.type);
+        final child =
+            stored is PortablePathUnavailable &&
+                expectedParent != null &&
+                expectedParent.isPatch
+            ? PortablePathValue(
+                skir.DataValue.createNamed(
+                  actualType: expectedParent,
+                  payload: skir.DataValue.createRecord(fields: const []),
+                ),
+              )
+            : record.effectiveAt(location.path, checked);
+        if (stored is PortablePathUnavailable &&
+            child is PortablePathValue<skir.DataValue> &&
+            child.value.authoredRecord != null &&
+            child.value.authoredActualType != null) {
+          final empty = skir.DataValue.createNamed(
+            actualType: child.value.authoredActualType!,
+            payload: skir.DataValue.createRecord(fields: const []),
+          );
+          final updated = record.replaceAt(location.path, empty);
+          if (updated is! PortablePathValue<skir.AuthoringRecord>) {
+            return updated;
+          }
+          record = updated.value;
+          _resources[target.resource] = record;
+        }
         final childValue = switch (child) {
           PortablePathValue(:final value) => value,
           PortablePathUnavailable() => skir.DataValue.unfilled,

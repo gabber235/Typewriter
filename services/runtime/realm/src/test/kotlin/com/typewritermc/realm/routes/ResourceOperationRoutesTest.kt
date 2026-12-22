@@ -16,8 +16,10 @@ import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.library.Page
 import com.typewritermc.library.book
 import com.typewritermc.library.library
+import com.typewritermc.library.name
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
+import com.typewritermc.library.title
 import com.typewritermc.operations.Delete
 import com.typewritermc.operations.Duplicate
 import com.typewritermc.operations.LinkWith
@@ -41,10 +43,13 @@ import com.typewritermc.realm.testing.value
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.chapter
 import com.typewritermc.testing.routes.fixtureGraphEntry
 import com.typewritermc.testing.routes.fixtureGraphPage
 import com.typewritermc.testing.routes.fixtureTimelineEntry
 import com.typewritermc.testing.routes.fixtureTimelinePage
+import com.typewritermc.testing.routes.name
+import com.typewritermc.testing.routes.priority
 import com.typewritermc.types.fieldMap
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
@@ -64,20 +69,20 @@ val ResourceOperationRoutesTest by testSuite {
         setup("tag-graph") {
             val (parent, tag, loose) =
                 taxonomy {
-                    val parent = tags.tag("parent") { name = "Adventure" }
+                    val parent = tags.tag("parent") { name("Adventure") }
                     Triple(
                         parent,
                         tags.tag("tag") {
-                            name = "Quest"
+                            name("Quest")
                             parents = setOf(parent)
                         },
-                        tags.tag("loose") { name = "Loose" },
+                        tags.tag("loose") { name("Loose") },
                     )
                 }
             val book =
                 library {
                     books.book("book") {
-                        title = "Tutorial"
+                        title("Tutorial")
                         handle
                     }
                 }
@@ -89,38 +94,38 @@ val ResourceOperationRoutesTest by testSuite {
             library {
                 val moved =
                     books.book("source") {
-                        title = "Source"
+                        title("Source")
                         listOf(
                             pages.fixtureTimelinePage("first") {
-                                chapter = HierarchyPath.parse("intro")
-                                priority = 100
+                                chapter(HierarchyPath.parse("intro"))
+                                priority(100)
                                 handle
                             },
                             pages.fixtureTimelinePage("second") {
-                                chapter = HierarchyPath.parse("intro")
-                                priority = 1
+                                chapter(HierarchyPath.parse("intro"))
+                                priority(1)
                                 handle
                             },
                             pages.fixtureTimelinePage("other") {
-                                chapter = HierarchyPath.parse("outro")
-                                priority = 77
+                                chapter(HierarchyPath.parse("outro"))
+                                priority(77)
                                 handle
                             },
                         )
                     }
                 val (destination, residents) =
                     books.book("destination") {
-                        title = "Destination"
+                        title("Destination")
                         handle to
                             listOf(
                                 pages.fixtureTimelinePage("resident") {
-                                    chapter = HierarchyPath.parse("intro")
-                                    priority = 9
+                                    chapter(HierarchyPath.parse("intro"))
+                                    priority(9)
                                     handle
                                 },
                                 pages.fixtureTimelinePage("peer") {
-                                    chapter = HierarchyPath.parse("outro")
-                                    priority = 3
+                                    chapter(HierarchyPath.parse("outro"))
+                                    priority(3)
                                     handle
                                 },
                             )
@@ -133,22 +138,22 @@ val ResourceOperationRoutesTest by testSuite {
         setup("canvas") {
             library {
                 books.book("elements") {
-                    title = "Library"
+                    title("Library")
                     val (graph, graphEntry) =
                         pages.fixtureGraphPage("graph") {
-                            name = "Page 0"
+                            name("Page 0")
                             handle to elements.fixtureGraphEntry("graph-entry") { placement = GraphPlacement(0, 0, 2, 2) }
                         }
                     val (canvas, residentEntry) =
                         pages.fixtureGraphPage("canvas") {
-                            name = "Page 1"
-                            priority = 1
+                            name("Page 1")
+                            priority(1)
                             handle to elements.fixtureGraphEntry("resident-entry") { placement = GraphPlacement(0, 0, 2, 2) }
                         }
                     val (timeline, timelineEntry) =
                         pages.fixtureTimelinePage("timeline") {
-                            name = "Page 2"
-                            priority = 2
+                            name("Page 2")
+                            priority(2)
                             handle to elements.fixtureTimelineEntry("timeline-entry") { placement = TimelineEntryPlacement(0) }
                         }
                     Canvas(handle, graph, canvas, timeline, graphEntry, residentEntry, timelineEntry)

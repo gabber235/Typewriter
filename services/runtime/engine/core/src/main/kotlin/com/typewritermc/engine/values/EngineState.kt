@@ -94,6 +94,12 @@ internal data class FollowedSessions(
         environment.followed[protagonist] ?: throw NotLoaded("The sessions of ${protagonist.principal}")
 }
 
+internal data class PublishedOwner(
+    val resource: ResourceId,
+) : InputKey<EngineState, ResourceId?> {
+    override fun read(environment: EngineState): ResourceId? = environment.content.values?.owners[resource]
+}
+
 /** The whole stored record of [resource] in the applied publication, or null when it holds none. */
 internal data class PublishedRecord(
     val resource: ResourceId,
@@ -149,6 +155,8 @@ private class EngineValueReads(
     override val typeNames: Map<String, List<CatalogType>> get() = published.formulas.typeNames
 
     override val typeExtensions: Set<ExtensionName> get() = published.formulas.typeExtensions
+
+    override fun owner(resource: ResourceId): ResourceId? = reads.read(PublishedOwner(resource))
 
     override fun record(resource: ResourceId): AuthoringRecord? = reads.read(PublishedRecord(resource))
 

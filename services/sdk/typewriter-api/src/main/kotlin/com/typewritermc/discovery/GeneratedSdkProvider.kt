@@ -45,12 +45,16 @@ interface GeneratedEndpointBindingsProvider {
     val bindings: List<EndpointBindingTemplate>
 }
 
-interface GeneratedConfigurationProvider : ConfigurationProvider {
+open class GeneratedConfigurationUseProvider(
+    val use: com.typewritermc.configurations.ConfigurationSlot,
+)
+
+interface GeneratedRulesProvider : ConfigurationProvider {
     val target: TypeDefinitionId
 }
 
 interface GeneratedPresentationProvider : PresentationProvider {
-    val reference: com.typewritermc.presentation.PresentationReference? get() = null
+    val references: List<com.typewritermc.presentation.PresentationReference> get() = emptyList()
 
     fun descriptor(origin: ProviderOrigin): PresentationDescriptor
 }

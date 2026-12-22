@@ -27,7 +27,7 @@ final class ParentFieldFixture {
         "timestamp": skir.ScalarKind.timestamp,
         if (includeItems) "items": "List",
       },
-      defaulted: {"repetitions"},
+      fallbacks: {"repetitions": skir.DataValue.wrapInteger("0")},
       parents: [if (inheritedBold) "BaseStyle"],
     );
     final saved = authoredDoc(
@@ -52,7 +52,7 @@ final class ParentFieldFixture {
           declaredRecord(
             "BaseStyle",
             fields: {"bold": skir.ScalarKind.boolean},
-            defaulted: {"bold"},
+            fallbacks: {"bold": skir.DataValue.wrapBoolean(false)},
           ),
         if (includeItems) declaredCollection("List", skir.ScalarKind.text),
       ], generation: generation),
@@ -444,7 +444,7 @@ final class CollectionRepairFixture {
         declaredRecord(
           "CollectionItem",
           fields: {"name": skir.ScalarKind.text},
-          defaulted: {"name"},
+          fallbacks: {"name": skir.DataValue.wrapStringValue("")},
         ),
       ], generation: "catalog:collection-repair"),
     );

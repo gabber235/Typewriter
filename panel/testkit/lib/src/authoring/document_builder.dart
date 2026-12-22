@@ -85,7 +85,7 @@ skir.TypeDisplay typeDisplay(
 
 /// The record type [type], a test type name or a [skir.TypeDefinitionId],
 /// declaring [fields], each a type as [typeTemplateOf] reads it: those in
-/// [defaulted] have a constructor default and each checks the [rules]
+/// [fallbacks] have a catalog fallback and each checks the [rules]
 /// listed under its name. With [inheritedFrom] the fields are not its own
 /// but those it inherits from that type.
 ///
@@ -98,7 +98,7 @@ skir.TypeDisplay typeDisplay(
 skir.PublishedType declaredRecord(
   Object type, {
   Map<String, Object> fields = const {},
-  Set<String> defaulted = const {},
+  Map<String, skir.DataValue> fallbacks = const {},
   Map<String, List<skir.RuleId>> rules = const {},
   Object? inheritedFrom,
   bool open = false,
@@ -125,7 +125,13 @@ skir.PublishedType declaredRecord(
               owner: owner(field),
               type: typeTemplateOf(type),
               overrides: const [],
-              hasConstructorDefault: defaulted.contains(field),
+              fallback: switch (fallbacks[field]) {
+                final value? => skir.FieldDefault(
+                  owner: owner(field),
+                  value: value,
+                ),
+                null => null,
+              },
             ),
       ],
       form: cases != null
@@ -479,6 +485,7 @@ final class AuthoredDoc {
 
   /// The document the panel reads the content through.
   AuthoringDocument get document => AuthoringDocument(
+    confirmedObservation: state.confirmedObservation,
     catalog: catalog,
     entries: {for (final resource in resources) resource.id: resource},
     links: links,

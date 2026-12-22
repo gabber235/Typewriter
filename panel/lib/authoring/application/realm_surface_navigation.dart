@@ -128,7 +128,7 @@ List<ResourceCreationField> resourceCreationFields(
   return [
     for (final field in catalog.owningFields(configuration))
       if (field.memberType case final memberType?
-          when catalog.resourceCreationTemplate(memberType) != null)
+          when catalog.createsWithoutTypeArguments(memberType))
         ResourceCreationField(
           owner: skir.ValueLocation(resource: resource, path: field.path),
           type: memberType,

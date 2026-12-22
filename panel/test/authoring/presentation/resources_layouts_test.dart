@@ -31,6 +31,58 @@ void main() {
     chapter: "act2",
   );
 
+  testWidgets("a list move changes stored order and preserves both links", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(
+        books: [atlas, zebra],
+        catalog: libraryCatalog(booksLayout: skir.ResourcesLayout.list),
+      ),
+    ]);
+    await panel.openSurface(libraryId);
+    await panel.tapOn(find.tooltip("Move Zebra up"));
+    await panel.eventually(
+      () => expect(
+        panel.resources.row("Zebra").rect.top,
+        lessThan(panel.resources.row("Atlas").rect.top),
+      ),
+    );
+    await panel.tapOn(find.tooltip("Move Zebra down"));
+    await panel.eventually(
+      () => expect(
+        panel.resources.row("Atlas").rect.top,
+        lessThan(panel.resources.row("Zebra").rect.top),
+      ),
+    );
+  });
+
+  testWidgets("a section workspace offers its new configurations", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [atlas]),
+    ]);
+    panel.world.requireRealm.answerInspection = (request) async =>
+        skir.InspectResourceResult.createResolved(
+          revision: request.revision,
+          sections: [
+            newConfigurationSection(
+              skir.NamedTypeUse(
+                definition: libraryType("tag"),
+                arguments: const [],
+              ),
+            ),
+          ],
+        );
+    await panel.openSurface(libraryId);
+    await panel.eventually(
+      () => expect(find.text("New configuration"), findsOneWidget),
+    );
+  });
+
   testWidgets("the Library shows every Book", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),

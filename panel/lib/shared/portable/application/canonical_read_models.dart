@@ -670,7 +670,7 @@ skir.TypeDefinition _readRecordDefinition(
           owner: skir.FieldOwner(definition: id, name: name),
           type: type,
           overrides: const [],
-          hasConstructorDefault: false,
+          fallback: null,
         ),
     ],
     form: form,

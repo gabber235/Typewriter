@@ -1,8 +1,8 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.realm.authoring.evidenceNow
 import com.typewritermc.realm.authoring.readNow
-import com.typewritermc.realm.formula.OwnerChain
 import com.typewritermc.realm.formula.StructureOf
 import com.typewritermc.realm.testing.Blocker
 import com.typewritermc.realm.testing.RealmFixture

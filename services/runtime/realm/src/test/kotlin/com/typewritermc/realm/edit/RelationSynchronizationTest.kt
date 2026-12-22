@@ -132,6 +132,19 @@ val RelationSynchronizationTest by testSuite {
         }
     }
 
+    test("unsetting a link removes both the key and its inverse occurrence") {
+        RealmFixture.of(nodeCatalog(parentRelation()), mapOf(target to node(), source to node())).use { realm ->
+            realm.commit(EditIntent.createSetValue(at = at(source, "parent"), value = link(PARENT_SECOND, target))).shouldBeCommitted()
+            realm.commit(EditIntent.UnsetFieldWrapper(at(source, "parent"))).shouldBeCommitted()
+
+            realm.resources.getValue(target).links("children") shouldBe emptyList()
+            realm.resources
+                .getValue(source)
+                .fields
+                .none { it.name == "parent" } shouldBe true
+        }
+    }
+
     test("removing a collection item clears its scalar inverse") {
         val item = ItemId(value = "page_occurrence")
         val seed =

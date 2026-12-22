@@ -8,10 +8,32 @@ part "realm_structure.dart";
 part "field_presentation_catalog.dart";
 part "reference_discovery_catalog.dart";
 
+final _patchId = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createQualified(namespace: "typewriter", name: "Patch"),
+  revision: 1,
+);
+
+final _rangeId = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createQualified(
+    namespace: "typewriter",
+    name: "IntRange",
+  ),
+  revision: 1,
+);
+
+extension PatchApplication on skir.NamedTypeUse {
+  bool get isPatch => definition == _patchId && arguments.length == 1;
+}
+
 final class AppliedEditorField {
-  const AppliedEditorField({required this.template, required this.type});
+  const AppliedEditorField({
+    required this.template,
+    required this.type,
+    this.fallback,
+  });
 
   final skir.EffectiveFieldTemplate template;
+  final skir.FieldDefault? fallback;
   final skir.TypeUse? type;
 
   bool get isAvailable => type != null;
@@ -253,11 +275,69 @@ final class CheckedEditorCatalog {
         definition.status != skir.DeclarationStatus.ready) {
       return const [];
     }
+    if (selection.definition == _patchId) {
+      final use = completeUse(selection);
+      if (use == null || !use.isPatch) return const [];
+      final target = use.arguments.single;
+      if (target is! skir.TypeUse_namedWrapper ||
+          !_canContribute(target.value.definition)) {
+        return const [];
+      }
+      return fields(selectionOfUse(target.value))
+          .map(_contribution)
+          .toList(growable: false);
+    }
     final bindings = _bindings(selection, definition);
     return [
       for (final field in definition.effectiveFields)
-        AppliedEditorField(template: field, type: _apply(field.type, bindings)),
+        AppliedEditorField(
+          template: field,
+          type: _apply(field.type, bindings),
+          fallback: _fallback(field.owner),
+        ),
     ];
+  }
+
+  // Match CheckedCatalog.resolvePatch. A type parameter is atomic even when
+  // its argument happens to be a concrete record.
+  AppliedEditorField _contribution(AppliedEditorField field) {
+    final owner = field.template.owner;
+    final record = published(owner.definition)?.definition.representation;
+    final declared = record is skir.RepresentationTemplate_recordWrapper
+        ? record.value.fields.where((f) => f.owner == owner).firstOrNull?.type
+        : null;
+    final type = field.type;
+    final nested =
+        declared is skir.TypeTemplate_namedWrapper &&
+        _canContribute(declared.value.definition);
+    return AppliedEditorField(
+      template: field.template,
+      type: nested && type != null
+          ? skir.TypeUse.createNamed(definition: _patchId, arguments: [type])
+          : type,
+    );
+  }
+
+  bool _canContribute(skir.TypeDefinitionId id) {
+    if (id == _patchId || id == _rangeId || id == skir.formulaUse.definition) {
+      return false;
+    }
+    final record = published(id)?.definition.representation;
+    return record is skir.RepresentationTemplate_recordWrapper &&
+        record.value.form == skir.RecordForm.concrete;
+  }
+
+  skir.FieldDefault? _fallback(skir.FieldOwner owner) {
+    final representation = published(owner.definition)
+        ?.definition
+        .representation;
+    if (representation is! skir.RepresentationTemplate_recordWrapper) {
+      return null;
+    }
+    for (final field in representation.value.fields) {
+      if (field.owner == owner) return field.fallback;
+    }
+    return null;
   }
 
   /// Resolves a nested value path, using concrete named values when available.
@@ -267,7 +347,20 @@ final class CheckedEditorCatalog {
     skir.TypeSelection root,
     skir.ValuePath path, {
     skir.DataValue? value,
-  }) {
+  }) => _positionAt(root, path, value)?.type;
+
+  /// Resolve missing fields through the same applied types used to check the path.
+  skir.DataValue? effectiveValueAt(
+    skir.TypeSelection root,
+    skir.ValuePath path,
+    skir.DataValue value,
+  ) => _positionAt(root, path, value)?.value;
+
+  ({skir.TypeUse type, skir.DataValue? value})? _positionAt(
+    skir.TypeSelection root,
+    skir.ValuePath path,
+    skir.DataValue? value,
+  ) {
     var selection = root;
     skir.TypeUse? current;
     var currentValue = value;
@@ -285,7 +378,12 @@ final class CheckedEditorCatalog {
               .firstOrNull;
           current = field?.type;
           if (current == null) return null;
-          currentValue = _fieldValue(currentValue, value.name);
+          final stored = _fieldValue(currentValue, value.name);
+          final fallback =
+              _namedPayload(currentValue) is skir.DataValue_recordWrapper
+              ? field?.fallback?.value
+              : null;
+          currentValue = stored == null ? fallback : _over(stored, fallback, 0);
           index++;
         case skir.PathSegment_itemWrapper():
           final named = _namedValueUse(
@@ -343,7 +441,42 @@ final class CheckedEditorCatalog {
         selection = nested;
       }
     }
-    return current;
+    return current == null ? null : (type: current, value: currentValue);
+  }
+
+  // Only like records share children. A collection, explicit null or different case replaces the entire value.
+  skir.DataValue _over(
+    skir.DataValue stored,
+    skir.DataValue? lower,
+    int depth,
+  ) {
+    if (depth >= _maximumCheckedTypeDepth ||
+        lower is! skir.DataValue_namedWrapper ||
+        stored is! skir.DataValue_namedWrapper ||
+        stored.value.actualType != lower.value.actualType) {
+      return stored;
+    }
+    final current = stored.value.payload;
+    final base = lower.value.payload;
+    if (current is! skir.DataValue_recordWrapper ||
+        base is! skir.DataValue_recordWrapper) {
+      return stored;
+    }
+    final fields = {
+      for (final field in base.value.fields) field.name: field.value,
+    };
+    for (final field in current.value.fields) {
+      fields[field.name] = _over(field.value, fields[field.name], depth + 1);
+    }
+    return skir.DataValue.createNamed(
+      actualType: stored.value.actualType,
+      payload: skir.DataValue.createRecord(
+        fields: [
+          for (final name in fields.keys.toList()..sort())
+            skir.FieldValue(name: name, value: fields[name]!),
+        ],
+      ),
+    );
   }
 
   skir.NamedTypeUse? _namedValueUse(skir.TypeUse? type) {
