@@ -20,7 +20,7 @@ import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardWatchEventKinds
@@ -148,7 +148,7 @@ class ArtifactInboxReconciler(
     /**
      * Reconciles now and again on every change of the inbox, and at least every [scanInterval]. Each pass runs in the
      * caller's context; the thread that waits for the next file event blocks on [waits], which a host keeps uncounted,
-     * since a wait is no work.
+     * since a wait is no work. Cancelling interrupts that wait at once, while a pass ends only where it suspends.
      */
     suspend fun run(waits: CoroutineContext) =
         inbox.fileSystem.newWatchService().use { watchService ->
@@ -164,7 +164,7 @@ class ArtifactInboxReconciler(
             reconcile()
             while (true) {
                 currentCoroutineContext().ensureActive()
-                withContext(waits) { watchService.poll(scanInterval.inWholeMilliseconds, TimeUnit.MILLISECONDS)?.reset() }
+                runInterruptible(waits) { watchService.poll(scanInterval.inWholeMilliseconds, TimeUnit.MILLISECONDS)?.reset() }
                 reconcile()
             }
         }
