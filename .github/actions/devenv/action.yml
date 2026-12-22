@@ -31,11 +31,22 @@ inputs:
       The devenv profile the job's steps enter (`devenv --profile <profile> shell`), such as
       `e2e` for the end to end suites' display, recorder and browser; empty for the base shell.
     default: ""
+  finds-sccache:
+    description: >-
+      `true` for a job that only asks whether the compiler cache `sccache-of` names exists (the
+      output `has-sccache`).
+    default: "false"
   sccache-of:
     description: >-
       The check whose copy of the Rust compiler cache this job restores, and saves where it seeds:
       `components`, whose build a stack shares, or `backend`.
     default: components
+
+outputs:
+  has-sccache:
+    description: >-
+      Whether `finds-sccache` found a compiler cache of this toolchain, `true` or `false`.
+    value: ${{ steps.find-sccache.outputs.cache-matched-key != '' }}
 
 runs:
   using: composite
@@ -204,6 +215,15 @@ runs:
         path: ~/.cache/sccache
         key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
         restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
+    # `lookup-only` downloads nothing. The keys are the ones above.
+    - id: find-sccache
+      if: inputs.finds-sccache == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        lookup-only: true
+        path: ~/.cache/sccache
+        key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
+        restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
     # The server starts here, so one that cannot start costs the job its cache rather than its
     # build: Cargo then compiles without the wrapper, as before, with a warning that names the
     # cause. A shell without sccache is a broken devenv.nix and fails the step. It never stops when
@@ -230,6 +250,9 @@ runs:
         fi
         if ! "$sccache" --start-server > "$log" 2>&1; then
           cat "$log"
+          # Gone, so a seeding job saves nothing: what it restored belongs to other lock files, and
+          # an entry is not replaced.
+          rm -rf "$SCCACHE_DIR"
           # The first error line: a failed start ends with a backtrace.
           echo "::warning::Rust compiles without sccache in this job, so it builds every crate: $(grep -m 1 'error' "$log" || tail -n 1 "$log")"
         else
@@ -249,15 +272,12 @@ runs:
     # build it reused would run no Cargo, and leave its crates out of the compiler cache it saves
     # too. It builds in the e2e profile (ci.yml), since the stack binary's stamp records
     # PKG_CONFIG_PATH, which that profile extends; the components fit either shell.
-    - if: contains(inputs.caches, 'cargo-builds') && steps.trust.outputs.save-caches != 'true'
+    - if: contains(inputs.caches, 'cargo-builds')
       uses: actions/cache/restore@v4
       with:
         path: .xtask/builds
         key: finished-builds-${{ runner.os }}-
         restore-keys: finished-builds-${{ runner.os }}-
-    - if: contains(inputs.caches, 'cargo-builds')
-      shell: bash
-      run: echo "DEVENV_CARGO_BUILDS_PREFIX=finished-builds-${{ runner.os }}-" >> "$GITHUB_ENV"
 
     # The Gradle caches are only restored here; the job's last step saves them through the
     # devenv-save action with `if: always()`. A save in actions/cache's post step happens only

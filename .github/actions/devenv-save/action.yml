@@ -25,23 +25,16 @@ runs:
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
-    # xtask's finished Cargo builds, named by the stamps the job leaves: the same builds make the
-    # same name, which the cache refuses to save twice. A stamp is written only once its build
-    # succeeded and vouches for each artifact's contents, so what a failed job leaves is safe to
-    # keep.
+    # xtask's finished Cargo builds, in the job that built everything a stack needs (ci.yml): the
+    # suites restore the newest entry, so one that held a part would hide a whole one. Named by the
+    # stamps, so the same builds make the same name, which the cache refuses to save twice.
     - id: cargo-builds
-      if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_CARGO_BUILDS_PREFIX != ''
+      if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_STACK_BUILT == 'true'
       shell: bash
       run: |
-        shopt -s nullglob
-        stamps=(.xtask/builds/*.stamp)
-        if (( ${#stamps[@]} == 0 )); then
-          echo "No finished Cargo build to keep"
-          exit 0
-        fi
-        stamped=$(sha256sum "${stamps[@]}" | sha256sum | cut -c 1-32)
         du -sh .xtask/builds
-        echo "key=$DEVENV_CARGO_BUILDS_PREFIX$stamped" >> "$GITHUB_OUTPUT"
+        stamped=$(sha256sum .xtask/builds/*.stamp | sha256sum | cut -c 1-32)
+        echo "key=finished-builds-$RUNNER_OS-$stamped" >> "$GITHUB_OUTPUT"
     - if: steps.cargo-builds.outputs.key != ''
       uses: actions/cache/save@v4
       with:

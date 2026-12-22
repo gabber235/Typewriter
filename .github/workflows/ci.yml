@@ -54,14 +54,17 @@ jobs:
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       suites: ${{ steps.plan.outputs.suites }}
+      build-stack: ${{ steps.plan.outputs.build-stack }}
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
       # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
-      - uses: ./.github/actions/devenv
+      - id: devenv
+        uses: ./.github/actions/devenv
         with:
+          finds-sccache: true
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           seeds-caches: ${{ env.SEEDS }}
       # The last line only: the shell may print its own messages before the JSON. A called run needs
@@ -69,6 +72,8 @@ jobs:
       - id: plan
         env:
           CALLED: ${{ inputs.ref != '' }}
+          RUNS_SUITES: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
+          HAS_SCCACHE: ${{ steps.devenv.outputs.has-sccache }}
         run: |
           if [[ $CALLED == true ]]; then
             jobs=$(devenv shell -- cargo xtask check --list | tail -n 1 | jq -c 'map(select(.seeds))')
@@ -79,6 +84,10 @@ jobs:
           fi
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          # Without a compiler cache each suite spends most of its limit building the stack's Rust.
+          if [[ $RUNS_SUITES == true && $suites != '[]' && $HAS_SCCACHE != true ]]; then
+            echo "build-stack=true" >> "$GITHUB_OUTPUT"
+          fi
       - if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -101,23 +110,25 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
-      # A seeding run's components job also keeps the stacks' finished builds (see below).
       - uses: ./.github/actions/devenv
         with:
           seeds-caches: ${{ env.SEEDS == 'true' && matrix.job.seeds == true }}
-          caches: ${{ matrix.job.caches }}${{ env.SEEDS == 'true' && matrix.job.job == 'components' && ' cargo-builds' || '' }}
+          caches: ${{ matrix.job.caches }}
           sccache-of: ${{ matrix.job.job }}
       # A CI checkout has no branch for the quality gate to infer its base from.
       - run: devenv shell -- cargo xtask check ${{ join(matrix.job.areas, ' ') }}
         env:
           XTASK_BASE: ${{ env.BASE_SHA }}
       # No end to end suite saves what its stack builds, so the seeding components check, which builds
-      # the components anyway, builds the rest too. Its last step keeps them in `cargo-builds`, which
-      # the end to end jobs restore. It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds
+      # the components anyway, builds the rest too. Its last step saves them for the end to end jobs
+      # to restore (`cargo-builds`). It builds in their shell: the e2e profile's PKG_CONFIG_PATH holds
       # its display and browser libraries, and the stack binary's stamp records it (aws-lc-sys
       # watches it), so one built in the base shell would never fit.
       - if: env.SEEDS == 'true' && matrix.job.job == 'components'
-        run: devenv --profile e2e shell -- cargo xtask stack build
+        run: |
+          devenv --profile e2e shell -- cargo xtask stack build
+          # Only a whole set is saved: the end to end jobs restore the newest.
+          echo "DEVENV_STACK_BUILT=true" >> "$GITHUB_ENV"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -130,13 +141,48 @@ jobs:
       - if: always()
         uses: ./.github/actions/devenv-save
 
+  # The stack's own Rust builds, once for every suite, in a run that finds no compiler cache, such as
+  # one that changes the toolchain. Beside each other and a Gradle build on one runner they took 28
+  # of a suite's 30 minutes. Every other run skips this, so its suites wait for nothing.
+  stack:
+    name: stack (${{ matrix.part }})
+    needs: plan
+    if: needs.plan.outputs.build-stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [components, binary]
+    steps:
+      - uses: actions/checkout@v6
+      # The suites' compiler wrapper, though it starts empty: a build's stamp records RUSTC_WRAPPER,
+      # so a suite would build again what a job without it built.
+      - uses: ./.github/actions/devenv
+        with:
+          caches: sccache
+          profile: e2e
+      # An archive, since an artifact drops the stack binary's executable bit.
+      - run: |
+          devenv --profile e2e shell -- cargo xtask stack build ${{ matrix.part }}
+          tar -cf "$RUNNER_TEMP/stack-${{ matrix.part }}.tar" .xtask/builds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stack-${{ matrix.part }}
+          path: ${{ runner.temp }}/stack-${{ matrix.part }}.tar
+          retention-days: 1
+          if-no-files-found: error
+
   # One runner per shard of each end to end suite the change affects, on a ready pull request; a
   # suite that runs whole has one shard named after it. The display, Mesa, Vulkan, GTK and Chromium
   # come from the devenv e2e profile, not apt.
   e2e:
     name: e2e (${{ matrix.suite.name }})
-    needs: plan
-    if: needs.plan.outputs.suites != '[]' && github.event_name != 'push' && !github.event.pull_request.draft
+    needs: [plan, stack]
+    # `!cancelled()` lets it run past a skipped `stack`, not past a failed one.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.stack.result != 'failure'
+      && needs.plan.outputs.suites != '[]' && github.event_name != 'push' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Setup takes up to 5 minutes and the longest step limit is 30, so a hung suite still saves its logs.
     timeout-minutes: 45
@@ -152,6 +198,16 @@ jobs:
         with:
           caches: ${{ matrix.suite.caches }}
           profile: e2e
+      # This run's own stack builds. xtask's stamps check them like restored ones: a build whose
+      # inputs or contents differ builds again.
+      - if: needs.stack.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stack-*
+          path: ${{ runner.temp }}/stack
+          merge-multiple: true
+      - if: needs.stack.result == 'success'
+        run: for part in "$RUNNER_TEMP"/stack/*.tar; do tar -xf "$part"; done
       # Below the job's limit, so a hung suite fails this step and the steps below still save its logs.
       # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
       - run: devenv --profile e2e shell -- cargo xtask e2e ${{ matrix.suite.suite }} --shard ${{ matrix.suite.shard }} --clips failed
@@ -175,7 +231,7 @@ jobs:
   # Skipped jobs pass only when the plan found nothing to check, or no suite to run, or the run is
   # one that runs no suites (a draft or a push).
   gate:
-    needs: [plan, check, e2e]
+    needs: [plan, check, stack, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -183,7 +239,9 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           JOBS: ${{ needs.plan.outputs.jobs == '[]' && 'skipped' || 'success' }}
           SUITES: ${{ (needs.plan.outputs.suites == '[]' || github.event_name == 'push' || github.event.pull_request.draft) && 'skipped' || 'success' }}
+          STACK: ${{ needs.plan.outputs.build-stack == 'true' && 'success' || 'skipped' }}
           CHECK: ${{ needs.check.result }}
+          BUILT: ${{ needs.stack.result }}
           E2E: ${{ needs.e2e.result }}
         run: >-
-          test "$PLAN" = success && test "$CHECK" = "$JOBS" && test "$E2E" = "$SUITES"
+          test "$PLAN" = success && test "$CHECK" = "$JOBS" && test "$BUILT" = "$STACK" && test "$E2E" = "$SUITES"

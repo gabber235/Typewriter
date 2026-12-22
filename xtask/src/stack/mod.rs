@@ -22,10 +22,12 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
+use clap::ValueEnum as _;
 use serde::{Deserialize, Serialize};
 
 use self::spec::{
-    Built, DynService, Generation, PortLease, Probe, Published, Registry, StackContext, StackSpec,
+    AnyBuild, Built, DynService, Generation, PortLease, Probe, Published, Registry, StackContext,
+    StackSpec,
 };
 use crate::e2e::failures::StackEvidence;
 use crate::lock::{E2eSlot, HeavyLock};
@@ -462,11 +464,45 @@ pub enum StackCommand {
         command: Vec<String>,
     },
     /// Builds what every stack builds of its own (the stack binary and the backend components)
-    /// without starting one, so CI's push runs keep these finished builds for the end to end jobs
-    /// of the pull requests, which restore them instead of building.
-    Build,
+    /// without starting one. CI's end to end jobs reuse these finished builds, from a seeding run
+    /// or, without a compiler cache, from jobs of their own run that each build one part.
+    Build {
+        /// Only these parts; all of them when none is named.
+        #[arg(value_enum)]
+        parts: Vec<Part>,
+    },
     /// Kills the processes of stacks whose supervisor was killed and releases their ports.
     Gc,
+}
+
+/// What a stack builds of its own, besides its Gradle run.
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum Part {
+    /// The release wasm of every backend component.
+    Components,
+    /// The stack binary.
+    Binary,
+}
+
+impl Part {
+    fn build(self) -> &'static dyn AnyBuild {
+        match self {
+            Self::Components => &typewriter::COMPONENTS,
+            Self::Binary => &typewriter::STACK_BINARY,
+        }
+    }
+}
+
+/// The builds of `parts`, or every build the stacks do on their own when none is named.
+fn own_builds(parts: &[Part]) -> Vec<&'static dyn AnyBuild> {
+    if parts.is_empty() {
+        let specs: Vec<StackSpec> = Spec::value_variants()
+            .iter()
+            .map(|spec| spec.services())
+            .collect();
+        return spec::own_builds(&specs);
+    }
+    parts.iter().map(|part| part.build()).collect()
 }
 
 /// The compositions `stack run` can start.
@@ -512,17 +548,12 @@ pub fn command(ctx: &Context, command: StackCommand) -> Result<()> {
             }
             Ok(())
         }
-        StackCommand::Build => {
-            use clap::ValueEnum as _;
+        StackCommand::Build { parts } => {
             // Each Cargo build brings the protocol's sources it compiles against up to date.
-            let specs: Vec<StackSpec> = Spec::value_variants()
-                .iter()
-                .map(|spec| spec.services())
-                .collect();
             let _lock = HeavyLock::acquire("stack: building")?;
             spec::build(
                 ctx,
-                &spec::own_builds(&specs),
+                &own_builds(&parts),
                 Generation {
                     before: Box::new(|| Ok(())),
                     beside: Box::new(|| Ok(())),
@@ -555,6 +586,27 @@ mod tests {
 
     use super::*;
     use crate::test_support::{answering, dead_pid, stack_record};
+
+    /// CI builds each part on a runner of its own when no compiler cache exists, and a suite builds
+    /// again what no part covers.
+    #[test]
+    fn the_parts_of_a_stack_build_cover_everything_stacks_build_of_their_own_once() {
+        let names = |parts: &[Part]| -> Vec<_> {
+            own_builds(parts).iter().map(|build| build.name()).collect()
+        };
+        assert_eq!(names(&[Part::Components]), [typewriter::COMPONENTS.name]);
+        assert_eq!(names(&[Part::Binary]), [typewriter::STACK_BINARY.name]);
+
+        let sorted = |mut names: Vec<&'static str>| {
+            names.sort_unstable();
+            names
+        };
+        let every_part: Vec<_> = Part::value_variants()
+            .iter()
+            .flat_map(|part| names(&[*part]))
+            .collect();
+        assert_eq!(sorted(every_part), sorted(names(&[])));
+    }
 
     #[test]
     fn gc_stops_what_a_killed_supervisor_left_and_keeps_live_stacks() {
