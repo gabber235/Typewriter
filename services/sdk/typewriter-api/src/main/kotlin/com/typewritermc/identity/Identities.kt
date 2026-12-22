@@ -1,13 +1,14 @@
 package com.typewritermc.identity
 
+import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import java.util.UUID
 
 /**
  * Something Typewriter tracks across engines by a stable id: values keyed by an identity end when it ends.
  */
-@TypewriterType(id = IDENTITY_TYPE_ID)
-sealed interface Identity
+@TypewriterRecordContract
+interface Identity
 
 /**
  * Who an identity acts for: a Minecraft player is `PrincipalId("minecraft", <uuid>)`, a panel user
@@ -96,7 +97,6 @@ data class Session(
 fun minecraftSession(uuid: UUID): Session =
     Session(Protagonist(PrincipalId(PrincipalId.MINECRAFT, uuid.toString())), SessionId(uuid.toString()))
 
-const val IDENTITY_TYPE_ID = "99b0ffad447d402f92548db846b1d189"
 const val PRINCIPAL_ID_TYPE_ID = "60a703e94ff44e5caf8fadef597476a1"
 const val PROTAGONIST_TYPE_ID = "81f43d035dbf4f93b6f01d2e7148b692"
 const val ENGINE_ID_TYPE_ID = "1964edcd729c4036a064eb4c6694b16e"

@@ -3,6 +3,7 @@ package com.typewritermc.types.codegen.emit
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
+import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.MAP
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
@@ -16,18 +17,18 @@ import skirout.editor.v1.type_catalog.CollectionKind
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
- * The accessors of a record type: one extension property per field on `RecordScope<X>`, each reading through the entry
+ * The accessors of a record type: record addresses and suspending value reads on `RecordScope<X>`, each reading through the entry
  * reader at the field's path below the scope. The read follows the field's shape to any depth: a `Var<T, C>` reads as
  * `T`, a record gives its own scope, a list, set or map holding either reads item by item in stored order, and an
- * optional one reads as null while nothing is stored. Anything else reads as stored. So `spoken.minLines`,
- * `options[0].text` and a list of formulas all read as plain values.
+ * optional one reads as null while nothing is stored. Anything else reads as stored. So `spoken.minLines()`,
+ * `options()[0].text()` and a list of formulas all read as plain values.
  */
 internal object ScopeEmitter : SdkEmitter {
     /** The scope every record's accessors are read on; a field named like one of its members never reaches its accessor. */
     val RECORD_SCOPES = listOf(Api.RecordScope)
 
     /** The scopes an entry is read through at its root, which add their own members to [RECORD_SCOPES]. */
-    val ENTRY_SCOPES = RECORD_SCOPES + listOf(Api.EntryScope, Api.Candidate, Api.Triggered)
+    val ENTRY_SCOPES = RECORD_SCOPES + listOf(Api.Values, Api.Candidate, Api.Triggered)
 
     override fun FileSpec.Builder.emit(declaration: SdkDeclaration) {
         if (!declaration.record) return
@@ -35,14 +36,28 @@ internal object ScopeEmitter : SdkEmitter {
         declaration.fields.forEach { field ->
             val path = CodeBlock.of("%M(%T.%N)", Api.pathOf, declaration.names.fields, field.property)
             val (type, read) = field.shape.read(path, depth = 0)
-            addProperty(
-                PropertySpec
-                    .builder(field.property, type)
-                    .addTypeVariables(declaration.typeVariables)
-                    .receiver(receiver)
-                    .getter(FunSpec.getterBuilder().addStatement("return %L", read).build())
-                    .build(),
-            )
+            val shape = field.shape
+            if (shape is FieldShape.Record && !shape.isVar) {
+                addProperty(
+                    PropertySpec
+                        .builder(field.property, type)
+                        .addTypeVariables(declaration.typeVariables)
+                        .receiver(receiver)
+                        .getter(FunSpec.getterBuilder().addStatement("return %L", read).build())
+                        .build(),
+                )
+            } else {
+                addFunction(
+                    FunSpec
+                        .builder(field.property)
+                        .addModifiers(KModifier.SUSPEND)
+                        .addTypeVariables(declaration.typeVariables)
+                        .receiver(receiver)
+                        .returns(type)
+                        .addStatement("return %L", read)
+                        .build(),
+                )
+            }
         }
     }
 

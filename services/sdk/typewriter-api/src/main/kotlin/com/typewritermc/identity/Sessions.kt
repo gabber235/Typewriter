@@ -1,6 +1,16 @@
 package com.typewritermc.identity
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
+import java.util.UUID
+
+/** One immutable online-session view and its opaque change token. */
+data class SessionSnapshot internal constructor(
+    val sessions: Map<Session, Instant>,
+    val token: String = UUID.randomUUID().toString(),
+)
 
 /**
  * The sessions an engine has right now, as its engine kind sees them: Paper's online players, the panel's open tabs.
@@ -27,11 +37,14 @@ interface OnlineSessions {
 open class SessionSet(
     initial: Map<Session, Instant> = emptyMap(),
 ) : OnlineSessions {
-    private var current: Map<Session, Instant> = initial
+    private val current = MutableStateFlow(SessionSnapshot(initial.toMap()))
     private val observers = ArrayList<(Map<Session, Instant>) -> Unit>()
 
     /** The sessions now, each with the instant it connected. */
-    val sessions: Map<Session, Instant> get() = synchronized(this) { current }
+    val sessions: Map<Session, Instant> get() = current.value.sessions
+
+    /** Published before synchronous observers run, so their provider reads see this same change. */
+    val snapshots: StateFlow<SessionSnapshot> = current.asStateFlow()
 
     /** [session] connected at [connected]. */
     fun connect(
@@ -48,16 +61,16 @@ open class SessionSet(
     /** Changes the set by [by]; an unchanged set tells nobody. */
     @Synchronized
     fun change(by: (Map<Session, Instant>) -> Map<Session, Instant>) {
-        val next = by(current)
-        if (next == current) return
-        current = next
+        val next = by(sessions).toMap()
+        if (next == sessions) return
+        current.value = SessionSnapshot(next)
         observers.toList().forEach { it(next) }
     }
 
     @Synchronized
     override fun observe(changed: (Map<Session, Instant>) -> Unit): AutoCloseable {
         observers += changed
-        changed(current)
+        changed(sessions)
         return AutoCloseable { synchronized(this) { observers -= changed } }
     }
 }

@@ -7,6 +7,10 @@ import io.kotest.matchers.booleans.shouldBeFalse
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -14,6 +18,22 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 
 val ManagedRuntimeScopeTest by testSuite {
+    test("a failed activation worker fails its deployment instead of leaving it healthy") {
+        val deployment = Job()
+        val scope =
+            ManagedRuntimeScope(
+                CoroutineScope(deployment + Dispatchers.Unconfined + CoroutineExceptionHandler { _, _ -> }),
+                DeploymentFacts(),
+            )
+        try {
+            scope.coroutineScope.launch { error("Stored file is unavailable") }
+            deployment.isCancelled shouldBe true
+        } finally {
+            scope.close()
+            deployment.cancel()
+        }
+    }
+
     test("a closing scope refuses new cleanup and new resources") {
         runTest {
             val scope = ManagedRuntimeScope(this, DeploymentFacts())

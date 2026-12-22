@@ -6,9 +6,12 @@ import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
+import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
+import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
@@ -27,8 +30,10 @@ class SimpleActionEntry(
     override val name: String,
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /** Continues the chain through every link of the action. */
-@Handler
+@Rule
 suspend fun Triggered<SimpleActionEntry>.proceed() = complete()

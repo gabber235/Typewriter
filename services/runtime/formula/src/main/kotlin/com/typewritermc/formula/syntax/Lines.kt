@@ -38,7 +38,25 @@ internal fun FormulaParser.parseLines(closer: TokenKind?): List<Line> {
     }
 }
 
-private fun FormulaParser.parseLine(): Line = if (at(TokenKind.Let)) parseLet() else parseExpression()
+private fun FormulaParser.parseLine(): Line = if (at(TokenKind.Let)) parseLet() else parseStatement()
+
+private fun FormulaParser.parseStatement(): Expression {
+    val target = parseExpression()
+    if (!changes || peek().kind !in changeOperators) return target
+    val token = advance().kind
+    val operation =
+        when (token) {
+            TokenKind.PlusAssign -> BinaryOperator.Plus
+            TokenKind.MinusAssign -> BinaryOperator.Minus
+            TokenKind.TimesAssign -> BinaryOperator.Times
+            TokenKind.DivideAssign -> BinaryOperator.Divide
+            else -> null
+        }
+    val right = parseExpression()
+    val span = spanFrom(target.span.start, right)
+    val value = operation?.let { Binary(it, target, right, span) } ?: right
+    return Assignment(target, value, token == TokenKind.QuestionAssign, span)
+}
 
 private fun FormulaParser.parseRestOfLine(): Error {
     val start = peek().start
@@ -122,7 +140,7 @@ private fun FormulaParser.parseLetCondition(trailingLambdas: Boolean): LetCondit
 }
 
 /** A branch is a braced block or a single expression. */
-private fun FormulaParser.parseBranch(): Expression = if (at(TokenKind.LeftBrace)) parseBraceBlock() else parseExpression()
+private fun FormulaParser.parseBranch(): Expression = if (at(TokenKind.LeftBrace)) parseBraceBlock() else parseStatement()
 
 private fun FormulaParser.parseBraceBlock(): Block {
     val start = advance().start

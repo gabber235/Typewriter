@@ -4,6 +4,8 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.stored.StoredView
+import com.typewritermc.engine.stored.covers
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -23,6 +25,7 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.completeTypeOf
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -41,6 +44,9 @@ data class EngineState(
     val content: EngineContent,
     val claims: Map<Session, SessionClaim>,
     val followed: Map<Protagonist, FollowedRows> = emptyMap(),
+    val stored: StoredView = StoredView(emptyMap(), emptyMap(), 0, false),
+    val storedQueries: Set<StoredPlace> = emptySet(),
+    val providerVersions: Map<String, Long> = emptyMap(),
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys
@@ -48,6 +54,23 @@ data class EngineState(
     override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
 
     override fun values(reads: QueryReads<ValueSource>): ValueReads = EngineValueReads(reads)
+}
+
+/** A missing follow is pending. A loaded empty result is authoritative absence. */
+internal data class StoredRows(
+    val query: StoredPlace,
+) : InputKey<EngineState, Map<StoredPlace, DataValue>> {
+    internal fun answer(environment: EngineState): Map<StoredPlace, DataValue>? =
+        if (environment.stored.ready && environment.storedQueries.any { covers(it, query) } &&
+            environment.stored.pending.none { covers(query, it) }
+        ) {
+            environment.stored.values.filterKeys { covers(query, it) }
+        } else {
+            null
+        }
+
+    override fun read(environment: EngineState): Map<StoredPlace, DataValue> =
+        answer(environment) ?: throw NotLoaded("Stored rows at $query")
 }
 
 /** The applied content, which changes with each publication. */
@@ -129,6 +152,15 @@ private class EngineValueReads(
 
     override fun record(resource: ResourceId): AuthoringRecord? = reads.read(PublishedRecord(resource))
 
+    override fun writable(resource: ResourceId): Boolean {
+        reads.read(PublishedExport(resource))
+        return resource in published.variables
+    }
+
+    override val hasStoredValues: Boolean get() = true
+
+    override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
+
     override fun value(at: ValueLocation): Availability<DataValue> {
         reads.follow(RecordValues, at.valuePrefix)
         val stored =
@@ -148,4 +180,11 @@ private class EngineValueReads(
 
     override fun export(resource: ResourceId): ValueLocation? =
         reads.read(PublishedExport(resource))?.let { ValueLocation(resource = resource, path = it) }
+}
+
+/** A provider availability signal. A source keeps this observed even while the provider reports absence. */
+internal data class ProviderVersion(
+    val id: String,
+) : InputKey<EngineState, Long> {
+    override fun read(environment: EngineState): Long = environment.providerVersions[id] ?: 0
 }

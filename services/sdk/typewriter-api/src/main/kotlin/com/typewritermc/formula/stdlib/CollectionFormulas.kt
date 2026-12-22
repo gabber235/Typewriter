@@ -36,6 +36,15 @@ object CollectionFormulas {
     @TypewriterFormulaName("distinct")
     fun <T> List<T>.withoutRepeats(): List<T> = distinct()
 
+    @TypewriterFormulaName("forEach")
+    fun <T> List<T>.visit(action: (T) -> Unit): Unit = forEach(action)
+
+    @TypewriterFormulaName("forEach")
+    fun <T> Set<T>.visit(action: (T) -> Unit): Unit = forEach(action)
+
+    @TypewriterFormulaName("forEach")
+    fun IntRange.visit(action: (Int) -> Unit): Unit = forEach(action)
+
     @TypewriterFormulaName("map")
     fun <T, R> List<T>.mapped(transform: (T) -> R): List<R> = map(transform)
 

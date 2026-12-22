@@ -5,6 +5,7 @@ import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
 import com.typewritermc.testkit.generatedProviders
@@ -35,7 +36,7 @@ val TriggeredEventTest by testSuite {
                 override val name = "greeting"
                 override val placement = GraphPlacement()
             }
-        val fired = TriggeredEvent(ResourceId("greeting"), greeting, steve)
+        val fired = TriggeredEvent(ResourceIdentity(ResourceId("greeting")), greeting, steve)
 
         shapes.getValue(TriggeredEvent::class).subject(fired) shouldBe steve
     }

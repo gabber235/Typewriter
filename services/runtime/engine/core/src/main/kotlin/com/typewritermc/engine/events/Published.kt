@@ -3,6 +3,8 @@ package com.typewritermc.engine.events
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.Book
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
 
@@ -12,11 +14,11 @@ import kotlin.reflect.KClass
  * decides whom it applies to; null when its page is not known, so it applies to everyone.
  */
 class PublishedEntry<out E : Entry>(
-    val id: ResourceId,
+    val id: ResourceIdentity<E>,
     val entry: E,
     val priority: Int,
     val about: KClass<out Event>? = null,
-    val book: ResourceId? = null,
+    val book: ResourceIdentity<Book>? = null,
 )
 
 /**
@@ -34,7 +36,7 @@ interface EngineContent {
     ): List<PublishedEntry<E>>
 
     /** The published entry [id], or null when this publication does not hold it. */
-    fun entry(id: ResourceId): PublishedEntry<*>?
+    fun entry(id: ResourceIdentity<*>): PublishedEntry<*>?
 
     companion object {
         /** No content: what an engine runs before its first publication. */
@@ -45,7 +47,7 @@ interface EngineContent {
                     about: KClass<out Event>?,
                 ): List<PublishedEntry<E>> = emptyList()
 
-                override fun entry(id: ResourceId): PublishedEntry<*>? = null
+                override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = null
             }
     }
 }

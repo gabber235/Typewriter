@@ -28,3 +28,5 @@ interface TargetBoundsContract {
     interface Target : One<ExpectedTarget>
 }
 
+
+// generated error: TargetBounds.kt: Unresolved reference 'BoundSourceDefinition'.

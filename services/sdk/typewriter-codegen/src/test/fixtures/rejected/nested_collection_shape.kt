@@ -23,3 +23,5 @@ interface NestedShapeContract {
     interface Target : One<NestedTarget>
 }
 
+
+// generated error: NestedShape.kt: Unresolved reference 'NestedSourceDefinition'.

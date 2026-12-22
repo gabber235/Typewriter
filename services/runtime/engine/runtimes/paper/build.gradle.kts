@@ -90,6 +90,9 @@ dependencies {
     testFixturesApi(libs.paper.api)
     testFixturesApi(project(":engine-core"))
     testFixturesApi(project(":typewriter-api"))
+    testFixturesImplementation(project(":game-bridge")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
     // The stack author writes and publishes a requirement's content over the Realm's routes, planning its setups with
     // the Realm's own planner over the artifacts the stack's Realm host committed.
     testFixturesApi(project(":playtest"))
@@ -114,6 +117,7 @@ gamePaper {
     environment.put("TYPEWRITER_CONFIG_FILE", fromRun("TYPEWRITER_CONFIG_FILE"))
     environment.put("TYPEWRITER_REGISTRATION_TOKEN_FILE", "${fromRun("STACK_GAME_ENGINE")}/registration-token")
     environment.put("TYPEWRITER_APPLIED_PUBLICATIONS_FILE", "${fromRun("STACK_GAME_ENGINE")}/applied-publications")
+    environment.put("TYPEWRITER_STORED_VALUES_FILE", "${fromRun("STACK_GAME_ENGINE")}/stored-values")
     awaits.put("the backend to report Typewriter's engine on this Paper active", "${fromRun("STACK_GAME_ENGINE")}/active")
 }
 

@@ -104,6 +104,14 @@ data class Argument(
     override val span: TextSpan,
 ) : FormulaNode
 
+/** One assignment in a changes field. Compound operations use the existing typed binary operators. */
+data class Assignment(
+    val target: Expression,
+    val value: Expression,
+    val onlyIfAbsent: Boolean,
+    override val span: TextSpan,
+) : Expression
+
 data class Binary(
     val operator: BinaryOperator,
     val left: Expression,
@@ -348,6 +356,12 @@ data class Parsed<T : FormulaNode>(
 
 /** Parses a formula. Never throws: what does not parse becomes an [Error] node and a problem. */
 fun parseExpression(source: String): Parsed<Expression> = parse(source) { parseFormula() }
+
+internal fun parseChanges(source: String): Parsed<Expression> =
+    parse(source) {
+        changes = true
+        parseFormula()
+    }
 
 /** Parses a written type, such as a parameter's or a Definition's. Never throws. */
 fun parseType(source: String): Parsed<TypeNode> = parse(source) { parseWholeType() }

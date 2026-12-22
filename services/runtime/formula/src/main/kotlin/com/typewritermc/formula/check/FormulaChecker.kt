@@ -34,7 +34,7 @@ interface FormulaEnvironment {
     fun functions(name: String): List<FormulaFunction>
 
     /** What naming [target] gives, or null when it gives no type, which its own finding reports. */
-    fun reference(target: ResourceId): TypeUse?
+    fun reference(target: ResourceId): ReferencedValue?
 
     /** Code types with this source name, each with its extension. A content type's name is a reference to its Definition instead. */
     fun catalogTypeNamed(name: String): List<CatalogType>
@@ -49,6 +49,13 @@ interface FormulaEnvironment {
     fun isMissing(id: TypeDefinitionId): Boolean
 }
 
+/** The value an exported resource gives and the execution inputs that reading it requires. */
+data class ReferencedValue(
+    val type: TypeUse,
+    val context: Map<String, TypeUse> = emptyMap(),
+    val stored: Boolean = false,
+)
+
 /** One problem the checker found, at [span] of the source. */
 data class FormulaProblem(
     val span: TextSpan,
@@ -56,12 +63,13 @@ data class FormulaProblem(
     val message: String,
 )
 
-/** The context parameters a formula reads and the functions it calls. A formula reading no context is pure. */
+/** The inputs a formula needs. Stored data remains a runtime input even when its key has no context roles. */
 data class FormulaReads(
     val context: Set<String>,
     val providers: Set<String>,
+    val stored: Boolean = false,
 ) {
-    val isPure: Boolean get() = context.isEmpty()
+    val isPure: Boolean get() = context.isEmpty() && !stored
 
     companion object {
         val None: FormulaReads = FormulaReads(emptySet(), emptySet())

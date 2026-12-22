@@ -22,12 +22,86 @@ import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.jar.JarFile
 
+/**
+ * One immutable artifact in a deployment. Keep its bytes fixed while in use and create a fresh
+ * descriptor for a replacement, even when it occupies the same path.
+ */
 data class GeneratedProviderArtifact(
     val artifact: ArtifactId,
     val path: Path,
     val source: ContributionSourceId = ContributionSourceId(artifact.value),
     val acceptedSourceParts: Set<String>? = null,
-)
+) {
+    // A catalog can be activated many times from the same artifacts. Never cache by path.
+    internal val fingerprint by lazy { ExecutionFingerprint().artifact(this) }
+}
+
+private class ExecutionFingerprint {
+    private val digest = MessageDigest.getInstance("SHA-256")
+
+    fun frame(bytes: ByteArray) {
+        digest.update(
+            java.nio.ByteBuffer
+                .allocate(Int.SIZE_BYTES)
+                .putInt(bytes.size)
+                .array(),
+        )
+        digest.update(bytes)
+    }
+
+    fun text(value: String) = frame(value.toByteArray(Charsets.UTF_8))
+
+    fun finish(): ByteArray = digest.digest()
+
+    fun artifact(artifact: GeneratedProviderArtifact): ByteArray {
+        val buffer = ByteArray(8192)
+
+        fun content(stream: java.io.InputStream) {
+            val hash = MessageDigest.getInstance("SHA-256")
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                hash.update(buffer, 0, count)
+            }
+            frame(hash.digest())
+        }
+        text(artifact.artifact.value)
+        text(artifact.source.value)
+        text(artifact.acceptedSourceParts?.size?.toString() ?: "all")
+        artifact.acceptedSourceParts?.sorted()?.forEach(::text)
+        if (Files.isDirectory(artifact.path)) {
+            Files.walk(artifact.path).use { paths ->
+                val files = paths.filter { Files.isRegularFile(it) }.sorted().toList()
+                text(files.size.toString())
+                files.forEach { path ->
+                    text(
+                        artifact.path
+                            .relativize(path)
+                            .toString()
+                            .replace('\\', '/'),
+                    )
+                    Files.newInputStream(path).use(::content)
+                }
+            }
+        } else {
+            JarFile(artifact.path.toFile()).use { jar ->
+                val files =
+                    jar
+                        .entries()
+                        .asSequence()
+                        .filterNot { it.isDirectory }
+                        .sortedBy { it.name }
+                        .toList()
+                text(files.size.toString())
+                files.forEach { entry ->
+                    text(entry.name)
+                    jar.getInputStream(entry).use(::content)
+                }
+            }
+        }
+        return finish()
+    }
+}
 
 fun interface GeneratedProviderInstantiator {
     fun instantiate(providerClass: Class<*>): Any
@@ -68,6 +142,7 @@ data class LoadedGeneratedProviders(
 class GeneratedProviderDeployment internal constructor(
     val providers: LoadedGeneratedProviders,
     val facts: DeploymentFacts,
+    val executionFingerprint: String,
     private val classLoader: URLClassLoader,
 ) : AutoCloseable {
     private val lock = Any()
@@ -211,12 +286,38 @@ class GeneratedProviderLoader {
                         requireProviderType(providerClass, entry.kind)
                         LoadedProvider(entry, origin(artifact, entry), owners.resolve(providerClass))
                     }.sortedWith(compareBy({ it.origin.artifact.value }, { it.entry.sourcePart }, { it.entry.providerClass }))
-            GeneratedProviderDeployment(with(owners) { assemble(loaded, domain) }, facts, classLoader)
+            GeneratedProviderDeployment(
+                with(owners) { assemble(loaded, domain) },
+                facts,
+                executionFingerprint(artifacts, facts, domain, acceptedKinds),
+                classLoader,
+            )
         } catch (failure: Throwable) {
             runCatching { classLoader.close() }.exceptionOrNull()?.let(failure::addSuppressed)
             throw failure
         }
     }
+
+    /** Identifies executable content without depending on installation paths or archive timestamps. */
+    private fun executionFingerprint(
+        artifacts: List<GeneratedProviderArtifact>,
+        facts: DeploymentFacts,
+        domain: DiscoveryDomainId,
+        kinds: Set<GeneratedProviderKind>,
+    ): String =
+        with(ExecutionFingerprint()) {
+            text(domain.value)
+            text(kinds.size.toString())
+            kinds.sortedBy { it.key }.forEach { text(it.key) }
+            text(facts.values.size.toString())
+            facts.values.toSortedMap().forEach { (key, value) ->
+                text(key)
+                text(value)
+            }
+            text(artifacts.size.toString())
+            artifacts.sortedBy { it.artifact.value }.forEach { frame(it.fingerprint) }
+            finish().joinToString("") { "%02x".format(it) }
+        }
 
     private fun requirePhysicalOwner(
         providerClass: Class<*>,

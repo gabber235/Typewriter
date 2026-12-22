@@ -5,6 +5,9 @@ import com.typewritermc.engine.Root
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.events.Event
+import com.typewritermc.identity.InstancePath
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.Book
 import com.typewritermc.library.Page
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toResourceId
@@ -28,7 +31,13 @@ class CompiledContent(
 
             @Suppress("UNCHECKED_CAST")
             val about = graph.typeArguments[key].orEmpty().firstOrNull { Event::class.java.isAssignableFrom(it.java) } as KClass<out Event>?
-            PublishedEntry(key.source.toResourceId(), entry, page?.priority ?: 0, about, page?.book?.target)
+            PublishedEntry(
+                ResourceIdentity(key.source.toResourceId(), InstancePath(key.context.instancePath.segments)),
+                entry,
+                page?.priority ?: 0,
+                about,
+                page?.book?.target?.let { ResourceIdentity<Book>(it, InstancePath(key.context.instancePath.segments)) },
+            )
         }
     private val byId = published.associateBy { it.id }
 
@@ -41,5 +50,5 @@ class CompiledContent(
             type.isInstance(it.entry) && (about == null || it.about == about)
         } as List<PublishedEntry<E>>
 
-    override fun entry(id: ResourceId): PublishedEntry<*>? = byId[id]
+    override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = byId[id]
 }

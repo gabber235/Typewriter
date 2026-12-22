@@ -40,6 +40,7 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.checking.CheckOutcome
 import skirout.editor.v1.checking.FindingSet
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.publication.DiagnosticEvidence
@@ -103,7 +104,7 @@ internal sealed interface ResourceReadiness {
     data class Ready(
         val value: CompleteValue,
         val binding: NativeBindingRequirement,
-        val export: ValuePath?,
+        val export: CompiledExport?,
     ) : ResourceReadiness
 
     data class Blocked(
@@ -302,7 +303,7 @@ internal class AuthoringAcceptance(
             views.counting(GraphOperation.CAPTURE_EVALUATION) { work ->
                 val answers = snapshot.root.answering(work)
                 resources.replaceAll { id, readiness ->
-                    if (readiness is ResourceReadiness.Ready) readiness.copy(export = answers.export(id)?.path) else readiness
+                    if (readiness is ResourceReadiness.Ready) readiness.copy(export = answers.export(id)) else readiness
                 }
             }
             if (!report.complete) {

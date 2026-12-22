@@ -10,6 +10,11 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.SubscribedEvent
 
 @TypewriterTypeImports(
+    com.typewritermc.identity.Identity::class,
+    com.typewritermc.stored.Stored::class,
+    com.typewritermc.stored.StoredCall::class,
+    com.typewritermc.stored.Write::class,
+    com.typewritermc.stored.GuardedWrite::class,
     Color::class,
     CompilationUnit::class,
     Entry::class,

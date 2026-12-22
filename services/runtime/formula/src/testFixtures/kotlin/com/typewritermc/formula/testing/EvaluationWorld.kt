@@ -12,6 +12,7 @@ import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
@@ -226,7 +227,12 @@ class EvaluationWorld(
 
             override fun functions(name: String): List<FormulaFunction> = evaluationFunctions[name].orEmpty()
 
-            override fun reference(target: ResourceId): TypeUse? = resources.firstOrNull { it.id == target }?.naming
+            override fun reference(target: ResourceId): ReferencedValue? =
+                resources
+                    .firstOrNull {
+                        it.id == target
+                    }?.naming
+                    ?.let { ReferencedValue(it) }
 
             override fun catalogTypeNamed(name: String): List<CatalogType> = evaluationTypeNames[name].orEmpty()
 

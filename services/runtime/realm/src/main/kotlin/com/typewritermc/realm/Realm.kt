@@ -38,13 +38,21 @@ import com.typewritermc.realm.routes.RealmCapabilityInvocationSource
 import com.typewritermc.realm.routes.RealmCatalogInvalidationProcess
 import com.typewritermc.realm.routes.RealmRouteFactory
 import com.typewritermc.realm.routes.RetainedRealmEditorCatalogSource
+import com.typewritermc.realm.routes.StoredRoutes
 import com.typewritermc.realm.search.SurrealAuthoringSearchRepository
 import com.typewritermc.realm.session.RealmSessionsBucket
+import com.typewritermc.realm.session.SessionAdmissions
 import com.typewritermc.realm.storage.RealmDatabaseProvider
+import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.StoredRuleRuntime
+import com.typewritermc.realm.storage.execute
+import com.typewritermc.realm.storage.ownerKey
 import com.typewritermc.services.libs.communicator.router.CommunicatorRouter
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.RouterState
 import com.typewritermc.services.libs.telemetry.ErrorSlug
+import com.typewritermc.services.libs.telemetry.EventProjection
+import com.typewritermc.services.libs.telemetry.LogSeverity
 import com.typewritermc.services.libs.telemetry.MainSpanScope
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 import com.typewritermc.services.libs.telemetry.childSpan
@@ -52,14 +60,19 @@ import com.typewritermc.services.libs.telemetry.mainSpan
 import com.typewritermc.services.libs.utils.DelayScheduler
 import com.typewritermc.services.libs.utils.RetryPolicy
 import com.typewritermc.services.libs.utils.closeAll
+import com.typewritermc.stored.StoredCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -109,6 +122,8 @@ internal class Realm(
     private var serviceMonitor: Job? = null
     private var sessionsBucket: Job? = null
     private var coverageFollower: Job? = null
+    private var storedRuntime: StoredRuleRuntime? = null
+    private var storedWorkers: List<Job> = emptyList()
 
     context(main: MainSpanScope)
     suspend fun start(realmId: String) {
@@ -168,8 +183,23 @@ internal class Realm(
             with(activeRegistrarScope) {
                 registrars.forEach { registrar -> registrar.register() }
             }
+            val execution =
+                com.typewritermc.realm.publication
+                    .PublishedExecution(compiledContent, host.sharedArtifacts)
+            val stored = StoredRepository(connected)
+            val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }
+            storedRuntime = storedRules
+            storedWorkers = maintainStored(stored, storedRules)
             routeFactory =
                 RealmRouteFactory(
+                    stored = { address, communicator ->
+                        StoredRoutes(stored, address, communicator, scope) { call, now ->
+                            catalogs.captureCurrent().use { lease ->
+                                val values = execution.load(publication, lease)
+                                execute(StoredCodec(values.catalog, values.bindings), call, now, execution = values)
+                            }
+                        }
+                    },
                     authoring = routedAuthoring,
                     authoringSearch = SurrealAuthoringSearchRepository(connected),
                     views = viewStore,
@@ -185,7 +215,11 @@ internal class Realm(
                 )
             // Which entry types no engine runs comes from the deployment, and the view holds it under admission.
             coverageFollower = scope.launch { host.engineCoverage.collect { authoring.cover(it) } }
-            val bucket = RealmSessionsBucket(realmId, telemetry, retryPolicy)
+            val admissions =
+                SessionAdmissions(stored) { player ->
+                    catalogs.captureCurrent().use { lease -> StoredCodec(lease.checked, lease.nativeBindings).encode(player).ownerKey() }
+                }
+            val bucket = RealmSessionsBucket(realmId, telemetry, retryPolicy, admissions)
             sessionsBucket = scope.launch { host.messaging.collectLatest { session -> session?.let { bucket.ensure(it) } } }
             val routesReady = CompletableDeferred<Unit>()
             serviceMonitor =
@@ -204,6 +238,40 @@ internal class Realm(
         }
     }
 
+    // A failing extension must leave its durable work available for the next turn.
+    @Suppress("TooGenericExceptionCaught")
+    private fun maintainStored(
+        stored: StoredRepository,
+        storedRules: StoredRuleRuntime,
+    ) = List(2) {
+        scope.launch(Dispatchers.IO) {
+            var observed: String? = null
+            while (isActive) {
+                try {
+                    val current = stored.publication()
+                    if (current != null && current != observed) {
+                        if (storedRules.install(current)) observed = current
+                    }
+                    if (current == null || !storedRules.step()) delay(20)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    telemetry.mainSpan(
+                        "realm.stored.maintenance.failed",
+                        ErrorSlug.of("realm-stored-maintenance-failed"),
+                    ) { span ->
+                        span.annotate { operationOutcome("failed") }
+                        span.event(
+                            "stored.maintenance.failed",
+                            EventProjection.log(LogSeverity.WARN, "Stored computation failed"),
+                        ) { exception(failure) }
+                    }
+                    delay(100)
+                }
+            }
+        }
+    }
+
     suspend fun shutdown() {
         if (database == null && router == null && serviceMonitor == null && sessionsBucket == null && coverageFollower == null) return
         telemetry.mainSpan(
@@ -218,6 +286,10 @@ internal class Realm(
     /** Closes started resources in reverse dependency order, suppressing failures into [primary] when given. */
     private suspend fun closeStartedResources(primary: Throwable? = null) =
         closeAll(primary) {
+            storedWorkers.forEach { worker -> attempt { worker.cancelAndJoin() } }
+            storedWorkers = emptyList()
+            attempt { storedRuntime?.close() }
+            storedRuntime = null
             attempt { serviceMonitor?.cancelAndJoin() }
             serviceMonitor = null
             attempt { sessionsBucket?.cancelAndJoin() }
@@ -233,6 +305,7 @@ internal class Realm(
                     active?.closeIfNeeded("stop")
                 }
             }
+            attempt { routeFactory?.disconnect() }
             routeFactory = null
             attempt { publication?.close() }
             publication = null
@@ -259,6 +332,7 @@ internal class Realm(
             router = null
             routerSession = null
             previous?.closeIfNeeded("replace")
+            routeFactory?.disconnect()
             editorUpdates?.unconfigure()
             if (session == null) {
                 catalogInvalidations.stop()

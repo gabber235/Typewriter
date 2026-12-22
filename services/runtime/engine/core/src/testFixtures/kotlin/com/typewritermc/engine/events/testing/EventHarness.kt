@@ -10,29 +10,39 @@ import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.events.AfterHandler
+import com.typewritermc.events.ComputedRules
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
-import com.typewritermc.events.LiveResolver
+import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleAnswer
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
+import com.typewritermc.events.RuleResultHost
+import com.typewritermc.events.RuleResultPolicy
+import com.typewritermc.events.RuleResults
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.Timeout
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import com.typewritermc.stored.StoredShape
 import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +53,7 @@ import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -64,13 +75,19 @@ class EventHarness(
 
     /** The clock demand grace is measured on, which moves only when the test says so. */
     private val time = TestTimeSource()
+    private val results =
+        RuleResults(
+            parts.filterIsInstance<MaintainedRule<*, *>>(),
+            parts.filterIsInstance<RuleResultPolicy>(),
+        ).install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
     private val runtime =
         EventRuntime(
             EventParts(
                 handlers = parts.filterIsInstance<HandlerPlan<*>>(),
                 shapes = testShapes,
                 sources = parts.filterIsInstance<Source<*, *>>(),
-                live = parts.filterIsInstance<LiveResolver<*>>(),
+                providers = parts.filterIsInstance<RuleProvider>() + results.providers,
+                storedShapes = parts.filterIsInstance<StoredShape<*>>(),
             ),
             chains.chains,
             holding,
@@ -121,9 +138,7 @@ class EventHarness(
     }
 
     override fun close() {
-        runtime.close()
-        chains.close()
-        telemetry.close()
+        telemetry.use { chains.use { results.use { runtime.close() } } }
     }
 }
 
@@ -199,7 +214,7 @@ private class TestContent(
             type.isInstance(it.entry) && (about == null || it.about == about)
         } as List<PublishedEntry<E>>
 
-    override fun entry(id: ResourceId): PublishedEntry<*>? = published.firstOrNull { it.id == id }
+    override fun entry(id: ResourceIdentity<*>): PublishedEntry<*>? = published.firstOrNull { it.id == id }
 }
 
 /** [entry] as published on a page of [priority], about [about]. */
@@ -207,19 +222,22 @@ fun <E : Entry> published(
     entry: E,
     about: KClass<out Event>? = null,
     priority: Int = 0,
-): PublishedEntry<E> = PublishedEntry(ResourceId(entry.name), entry, priority, about)
+): PublishedEntry<E> = PublishedEntry(ResourceIdentity(ResourceId(entry.name)), entry, priority, about)
 
 /** A verdict handler on [event] with [params]. */
 fun <E : Event> verdict(
     event: KClass<E>,
     vararg params: Param,
-    run: (E, List<Any?>) -> Verdict,
+    onTimeout: Timeout = Timeout.Pass,
+    run: suspend (E, List<Any?>) -> Verdict,
 ): VerdictHandler<E> =
     object : VerdictHandler<E> {
         override val event = event
         override val params = params.toList()
 
-        override fun run(
+        override val onTimeout = onTimeout
+
+        override suspend fun run(
             event: E,
             values: List<Any?>,
         ): Verdict = run(event, values)
@@ -245,24 +263,24 @@ fun <E : Event> after(
  * A plain source the test fires by hand: [keys] are the keys it serves now, [opens] how often it was opened and
  * [changes] each change it was told; [fire] returns the applied outcome, or null while closed.
  */
-class TestSource<E : Event>(
+class TestSource<E : Event, S : Any>(
     override val event: KClass<E>,
-) : Source<E, Unit> {
-    override val subscription: KClass<Unit> = Unit::class
+    override val subscription: KClass<S>,
+) : Source<E, S> {
     private var sink: Sink<E>? = null
     var opens: Int = 0
         private set
     val open: Boolean get() = sink != null
-    val keys: MutableSet<EventKey<Unit>> = linkedSetOf()
-    val changes: MutableList<Pair<Set<EventKey<Unit>>, Set<EventKey<Unit>>>> = mutableListOf()
+    val keys: MutableSet<EventKey<S>> = linkedSetOf()
+    val changes: MutableList<Pair<Set<EventKey<S>>, Set<EventKey<S>>>> = mutableListOf()
 
-    override fun open(sink: Sink<E>): Serving<Unit> {
+    override fun open(sink: Sink<E>): Serving<S> {
         opens++
         this.sink = sink
-        return object : Serving<Unit> {
+        return object : Serving<S> {
             override fun changed(
-                opened: Set<EventKey<Unit>>,
-                closed: Set<EventKey<Unit>>,
+                opened: Set<EventKey<S>>,
+                closed: Set<EventKey<S>>,
             ) {
                 changes += opened to closed
                 keys += opened
@@ -287,26 +305,34 @@ class TestSource<E : Event>(
 }
 
 /** A plain source of [event]: its keys are the subjects a handler could run for. */
-fun <E : Event> plainSource(event: KClass<E>): TestSource<E> = TestSource(event)
+fun <E : Event> plainSource(event: KClass<E>): TestSource<E, Unit> = TestSource(event, Unit::class)
 
 /** The protagonists live on this test engine, each with a chat that keeps what it was sent. */
 class LivePlayers(
     vararg protagonists: Protagonist,
-) : LiveResolver<Protagonist> {
-    override val identity = Protagonist::class
+) : RuleProvider {
+    override val id = "test.chat"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<TestChat>()
+    override val effectful = true
     private val chats = protagonists.associateWith { TestChat() }
 
-    override fun live(identity: Protagonist): TestChat? = chats[identity]
+    override fun peek(values: List<Any?>) = RuleAnswer.Ready(chats[values.single()])
+
+    override suspend fun resolve(values: List<Any?>): TestChat? = chats[values.single()]
 
     /** The lines [protagonist] was sent, in order. */
     fun lines(protagonist: Protagonist): List<String> = chats.getValue(protagonist).lines.toList()
 }
 
-/** A live resolver of protagonists that fails on every lookup, as an extension's broken bridge would. */
-class BrokenLive : LiveResolver<Protagonist> {
-    override val identity = Protagonist::class
+/** A protagonist capability provider that fails on every lookup, as an extension's broken bridge would. */
+class BrokenProvider : RuleProvider {
+    override val id = "test.broken"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<TestChat>()
+    override val effectful = true
 
-    override fun live(identity: Protagonist): Any = error("broken bridge")
+    override suspend fun resolve(values: List<Any?>): Any = error("broken bridge")
 }
 
 /** A chat that keeps every line it was sent. */

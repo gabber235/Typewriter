@@ -1,7 +1,6 @@
 [versions]
 kotlin = "2.4.21"
-# Held: kctfork 0.14.0 embeds the KSP 2.3.12 engine; move with the kctfork release that embeds a newer one.
-ksp = "2.3.12"
+ksp = "2.3.14"
 ktlint = "1.8.0"
 ktlint-gradle = "14.2.0"
 detekt = "2.0.0-alpha.6"
@@ -40,7 +39,7 @@ gradle-buildconfig = "6.1.2"
 # Held: the 1.2.0 Gradle plugin drops exclude patterns from tasks without include patterns.
 test-balloon = "1.1.0"
 kotest = "6.2.7"
-kctfork = "0.14.0"
+kctfork = "0.15.0"
 
 run-task = "3.1.0"
 fabric-loom = "1.19.4"

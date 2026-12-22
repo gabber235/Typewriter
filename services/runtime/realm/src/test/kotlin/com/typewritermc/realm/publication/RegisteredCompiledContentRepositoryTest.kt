@@ -28,11 +28,31 @@ val RegisteredCompiledContentRepositoryTest by testSuite {
             attempts.phase(second.publication, PublicationState.ACTIVATING)
             attempts.install(second, second.publishedPages())
             results.selected() shouldBe second
+            com.typewritermc.realm.storage
+                .StoredRepository(database)
+                .publication() shouldBe second.publication.value
             val empty = second.copy(publication = PublicationId(value = "empty"), outputs = emptyList())
             attempts.start(empty.publication, empty.catalog, testEngineInputs())
             attempts.phase(empty.publication, PublicationState.ACTIVATING)
             attempts.install(empty, empty.publishedPages())
             results.selected() shouldBe empty
+            val catalog =
+                com.typewritermc.realm.testing
+                    .RealmCatalog(
+                        artifacts = listOf(com.typewritermc.realm.testing.RealmCatalog.engineCore),
+                    ).activate("stored")
+            catalog.owner.use {
+                catalog.lease.use { lease ->
+                    val runtime =
+                        PublishedExecution(
+                            results,
+                            com.typewritermc.services.libs.filetransfer.blob
+                                .InMemoryBlobEndpoint(),
+                        )
+                    runtime.load(empty.publication.value, lease).records shouldBe emptyMap()
+                    shouldThrow<IllegalStateException> { runtime.load(second.publication.value, lease) }
+                }
+            }
         }
     }
     test("installing an attempt that never reached activation is refused and keeps the previous selection") {

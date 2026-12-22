@@ -8,10 +8,17 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
+import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -55,6 +62,10 @@ class SourceEvaluationEnvironment private constructor(
 
     override fun exported(resource: ResourceId): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
+        if (values.writable(at.resource)) {
+            val place = values.variablePlace(resource, at.path, context, this)
+            values.storedValue(place, at, reads)?.let { return it }
+        }
         return with(reads) { evaluated(at, context) }.orThrowDependency(at)
     }
 

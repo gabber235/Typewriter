@@ -1,14 +1,24 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.discovery.GeneratedProviderArtifact
+import com.typewritermc.engine.pages.Variable
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringPublish
+import com.typewritermc.protocol.transport.generated.storedCommit
+import com.typewritermc.protocol.transport.generated.storedFollow
+import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmWire
 import com.typewritermc.realm.testing.RemoteSetupEditor
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.setup.Setup
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.testing.gamebridge.SelectPlaytestGate
 import com.typewritermc.testkit.setup.SetupApplier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -19,8 +29,15 @@ import skirout.editor.v1.publication.PublicationViewId
 import skirout.editor.v1.publication.PublishAuthoringRequest
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
+import skirout.editor.v1.stored.CommitStoredResponse
+import skirout.editor.v1.stored.FollowStoredRequest
+import skirout.editor.v1.stored.FollowStoredResponse
+import skirout.editor.v1.stored.StoredDecision
+import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.PublicationId
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
 import kotlin.time.Duration
@@ -34,9 +51,11 @@ import kotlin.time.TimeSource
  * credentials `cargo xtask e2e game` hands the test JVM: `STACK_AUTHOR_CREDS`, `STACK_AUTHOR_INBOX` (the prefix its
  * replies arrive below), `STACK_ORGANIZATION` and `STACK_REALM`. Setups are planned in this JVM by the Realm's own
  * planner over the state the Realm reports, with the artifacts the Realm loads (see [stackRealmArtifacts]).
+ * Stored selections use the same credentials on the service reply prefix `STACK_AUTHOR_STORED_INBOX`.
  */
 internal class StackAuthor private constructor(
     private val stack: StackConnection,
+    private val stored: StackConnection,
     private val scope: RealmRouteScope,
     artifacts: List<GeneratedProviderArtifact>,
 ) : RealmWire {
@@ -47,6 +66,100 @@ internal class StackAuthor private constructor(
 
     /** Where the game bridge appends each publication the game Paper's engine applied, one id per line. */
     private val appliedPublications: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "applied-publications")
+
+    private val storedEditing = Mutex()
+    private val storedEpoch = UUID.randomUUID().toString()
+    private val storedEngine = "game-author-$storedEpoch"
+    private var nextStoredSequence = 1L
+    private var pendingStored: StoredSubmission? = null
+    private val storedCatalog = RealmCatalog(realm = artifacts).activate("game-bridge")
+    private val storedCodec = StoredCodec(storedCatalog.lease.checked, storedCatalog.lease.nativeBindings)
+    private val appliedStored: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "stored-values")
+
+    /** Selects one shared book and waits for the game engine to apply its ordinary stored variable. */
+    suspend fun select(
+        player: GamePlayer,
+        gate: ResourceIdentity<Variable<Protagonist, Boolean>>,
+        selected: Boolean,
+        awaitApplied: Boolean = true,
+    ) = storedEditing.withLock {
+        val started = TimeSource.Monotonic.markNow()
+        // A timed out request remains uncertain. Recover its exact bytes before assigning another operation.
+        if (pendingStored != null) recoverStored(started)
+        val protagonist =
+            Protagonist(
+                PrincipalId(PrincipalId.MINECRAFT, player.uuid.toString()),
+            )
+        val owner = storedCodec.encode(protagonist)
+        var lifetime: String? = null
+        while (lifetime == null && started.elapsedNow() < PUBLISH_LIMIT) {
+            when (
+                val reply =
+                    stored.communicator.request(
+                        scope.storedFollow,
+                        scope,
+                        FollowStoredRequest(engine = storedEngine, epoch = storedEpoch, demand = emptyList(), owners = listOf(owner)),
+                    )
+            ) {
+                is CommunicationResult.Success -> {
+                    lifetime =
+                        (reply.value as? FollowStoredResponse.SnapshotWrapper)
+                            ?.value
+                            ?.lifetimes
+                            ?.singleOrNull { it.owner == owner }
+                            ?.token
+                }
+
+                is CommunicationResult.Failure -> {
+                    Unit
+                }
+            }
+            if (lifetime == null) delay(POLL)
+        }
+        val token = checkNotNull(lifetime) { "No authoritative stored lifetime for ${player.uuid} after $PUBLISH_LIMIT" }
+        val submission =
+            StoredSubmission(
+                engine = storedEngine,
+                epoch = storedEpoch,
+                sequence = nextStoredSequence,
+                lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
+                call = storedCodec.encode(SelectPlaytestGate(protagonist, gate, selected)),
+            )
+        pendingStored = submission
+        recoverStored(started)
+        if (awaitApplied) {
+            val key = "${player.uuid}\t${gate.resource.value}\t$token\t"
+            while (started.elapsedNow() < PUBLISH_LIMIT) {
+                val last = if (appliedStored.exists()) appliedStored.readLines().lastOrNull { it.startsWith(key) } else null
+                if (last == "$key$selected") return@withLock
+                delay(POLL)
+            }
+            error("The game engine did not apply book selection ${gate.resource.value} for ${player.uuid} within $PUBLISH_LIMIT")
+        }
+    }
+
+    private suspend fun recoverStored(started: TimeMark) {
+        val submission = checkNotNull(pendingStored)
+        while (started.elapsedNow() < PUBLISH_LIMIT) {
+            when (val reply = stored.communicator.request(scope.storedCommit, scope, submission)) {
+                is CommunicationResult.Success -> {
+                    val decision = (reply.value as? CommitStoredResponse.DecidedWrapper)?.value
+                    if (decision != null) {
+                        nextStoredSequence++
+                        pendingStored = null
+                        check(decision == StoredDecision.COMMITTED) { "The Realm refused a game book selection: $decision" }
+                        return
+                    }
+                }
+
+                is CommunicationResult.Failure -> {
+                    Unit
+                }
+            }
+            delay(POLL)
+        }
+        error("The Realm did not recover game book selection $storedEngine/${submission.sequence} within $PUBLISH_LIMIT")
+    }
 
     /** Saves [setup] in the stack's Realm as one author edit, and returns once the game Paper's engine applied it. */
     suspend fun write(setup: Setup<*>) = published { SetupApplier(editor).apply(setup) }
@@ -163,12 +276,30 @@ internal class StackAuthor private constructor(
         suspend fun shared(): StackAuthor = shared ?: opening.withLock { shared ?: fromEnvironment().also { shared = it } }
 
         /** Connects to the stack the environment names. */
-        private suspend fun fromEnvironment(): StackAuthor =
-            StackAuthor(
-                StackConnection.open("author", "STACK_AUTHOR_CREDS", "STACK_AUTHOR_INBOX"),
-                RealmRouteScope(organizationId = stackValue("STACK_ORGANIZATION"), realmId = stackValue("STACK_REALM")),
-                stackRealmArtifacts(),
-            )
+        private suspend fun fromEnvironment(): StackAuthor {
+            val author = StackConnection.open("author", "STACK_AUTHOR_CREDS", "STACK_AUTHOR_INBOX")
+            try {
+                val stored = StackConnection.open("stored author", "STACK_AUTHOR_CREDS", "STACK_AUTHOR_STORED_INBOX")
+                try {
+                    return StackAuthor(
+                        author,
+                        stored,
+                        RealmRouteScope(organizationId = stackValue("STACK_ORGANIZATION"), realmId = stackValue("STACK_REALM")),
+                        stackRealmArtifacts(),
+                    )
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") failure: Throwable,
+                ) {
+                    stored.close()
+                    throw failure
+                }
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Throwable,
+            ) {
+                author.close()
+                throw failure
+            }
+        }
 
         /** How long publishing and the engine applying it may take before it fails, the Realm checking and compiling meanwhile. */
         private val PUBLISH_LIMIT: Duration = 2.minutes

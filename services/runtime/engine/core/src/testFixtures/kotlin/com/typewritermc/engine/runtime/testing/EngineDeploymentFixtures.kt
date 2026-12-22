@@ -17,6 +17,7 @@ import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
+import java.nio.file.Files
 import java.nio.file.Path
 
 private val manifest =
@@ -68,14 +69,16 @@ fun wiredDeploymentContext(
     buckets: com.typewritermc.services.libs.communicator.kv.KeyValueBuckets =
         com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
     runtimeArtifact: Path = Path.of("engine.jar"),
+    stateDirectory: Path = Files.createTempDirectory("engine-state"),
 ) = deploymentContext(RuntimePlacement.PRIMARY_ENGINE, RuntimePlacement.PRIMARY_ENGINE).let {
     it.copy(
         host = MessagingHost(buckets),
+        directories = it.directories.copy(state = stateDirectory),
         artifacts = it.artifacts.copy(runtimeArtifact = it.artifacts.runtimeArtifact.copy(path = runtimeArtifact)),
     )
 }
 
-/** A host whose messaging session reaches [buckets], whose communicator is never used and whose shared artifacts refuse every call. */
+/** A host whose messaging reaches [buckets] and whose shared artifacts refuse every call. */
 private class MessagingHost(
     buckets: com.typewritermc.services.libs.communicator.kv.KeyValueBuckets,
 ) : HostedRuntimeHost {

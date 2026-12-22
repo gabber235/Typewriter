@@ -27,6 +27,9 @@ internal fun engineScope(
     telemetry: ServiceTelemetry,
 ): CoroutineScope = CoroutineScope(Dispatchers.Default.countedIn(work, "engine task") + reportedTo(telemetry))
 
+/** File persistence can block a worker, so it uses the host count on the IO dispatcher. */
+internal fun RuntimeWork.storedIO() = Dispatchers.IO.countedIn(this, "stored IO")
+
 private val scopeFailedSlug = ErrorSlug.of("engine-deployment-scope-failed")
 
 /** Records the failure that failed a deployment scope, with its stack trace; its health reports it to the host. */

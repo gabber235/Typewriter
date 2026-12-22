@@ -9,10 +9,11 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import java.util.UUID
 
 val StackContentTest by testSuite {
-    test("the books an attempt's copy of its content is written into, applying to its players, block no publication on their own") {
+    test("shared and editable game books publish together without blockers") {
         RealmFixture.core(catalog = RealmCatalog(artifacts = listOf(RealmCatalog.engineCore))).use { realm ->
             val player = GamePlayer("gv-1", UUID.fromString("00000000-0000-0000-0000-000000000001"))
-            realm.withSetup(attemptSetup(AttemptCopy(players = listOf(player), book = "e0-empty-1234abcd")) {})
+            val editable = attemptSetup(AttemptCopy(players = listOf(player), book = "e0-empty-1234abcd")) {}
+            realm.withSetup(sharedSetup("e0-shared") {} + editable)
 
             realm.blockers().shouldBeEmpty()
         }

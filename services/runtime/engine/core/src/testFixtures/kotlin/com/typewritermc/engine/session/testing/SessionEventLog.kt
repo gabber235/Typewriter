@@ -41,7 +41,7 @@ class SessionEventLog(
                 handlers = kinds.map(::recorder),
                 shapes = sessionShapes,
                 sources = emptyList(),
-                live = emptyList(),
+                providers = emptyList(),
             ),
             chains,
             engine.keeper,

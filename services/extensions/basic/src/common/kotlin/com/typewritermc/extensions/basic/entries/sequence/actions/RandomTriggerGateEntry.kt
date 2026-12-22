@@ -2,15 +2,16 @@ package com.typewritermc.extensions.basic.entries.sequence.actions
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.Triggerable
-import com.typewritermc.engine.events.fire
+import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
@@ -30,16 +31,19 @@ class RandomTriggerGateEntry(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
     val amount: Var<Int, InteractionContext> = Var.Value(1),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /**
  * Fires [amount] distinct links of the gate, chosen at random, for the subject the chain runs for; with fewer links, all
  * of them. The draw uses an unseeded random until the chain carries its seed record.
  */
-@Handler
+@Rule
 suspend fun Triggered<RandomTriggerGateEntry>.pickLinks() {
-    triggers
-        .shuffled()
-        .take(amount.coerceAtLeast(0))
-        .fire(context, subject)
+    complete(
+        triggers()
+            .shuffled()
+            .take(amount().coerceAtLeast(0)),
+    )
 }

@@ -5,9 +5,8 @@ import com.typewritermc.engine.events.fire
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
 import com.typewritermc.events.InteractionContext
-import com.typewritermc.events.RecordScope
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
@@ -47,16 +46,16 @@ data class WeightedLink(
  * Fires [amount] links drawn by weight, with replacement, for the subject the chain runs for; a gate whose weights are
  * all zero fires nothing. The draw uses an unseeded random until the chain carries its seed record.
  */
-@Handler
+@Rule
 suspend fun Triggered<WeightedRandomTriggerGateEntry>.pickWeighted() {
-    val drawable = links.filter { it.weight > 0 }
+    val drawable = links().mapNotNull { item -> item.weight().takeIf { it > 0 }?.let { WeightedLink(item.link(), it) } }
     if (drawable.isEmpty()) return
     val total = drawable.sumOf { it.weight.toLong() }
-    List(amount.coerceAtLeast(0)) { drawable.drawn(Random.nextLong(total)) }.fire(context, subject)
+    List(amount().coerceAtLeast(0)) { drawable.drawn(Random.nextLong(total)) }.fire(context, subject)
 }
 
 /** The link whose share of the cumulative weights holds [roll], a number from zero up to the total weight. */
-private fun List<RecordScope<WeightedLink>>.drawn(roll: Long): Ref<SequenceTriggers.Entry, SequenceEntry> {
+private fun List<WeightedLink>.drawn(roll: Long): Ref<SequenceTriggers.Entry, SequenceEntry> {
     var remaining = roll
     return first { link -> (remaining < link.weight).also { remaining -= link.weight } }.link
 }

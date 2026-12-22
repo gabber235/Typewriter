@@ -4,12 +4,18 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
+import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.ProviderVersion
+import com.typewritermc.engine.values.ThisEngine
+import com.typewritermc.engine.values.answerOf
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Param
+import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.Source
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
@@ -17,6 +23,7 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.types.ResourceId
 import kotlin.reflect.KClass
@@ -47,7 +54,7 @@ internal data class EntriesOf(
  * and any subject without a protagonist, such as an engine or none, gets it.
  */
 internal data class AppliesTo(
-    val entry: ResourceId,
+    val entry: ResourceIdentity<*>,
     val subject: Identity?,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
@@ -58,7 +65,7 @@ internal data class AppliesTo(
             when (subject) {
                 is Protagonist -> subject
                 is Session -> subject.protagonist
-                is Engine, null -> return true
+                else -> return true
             }
         return reads.read(BookApplies(book, protagonist))
     }
@@ -72,11 +79,12 @@ internal data class AppliesTo(
 internal data class ServedKeys(
     val source: Source<*, *>,
     val plans: List<HandlerPlan<*>>,
-    val subjectType: KClass<out Identity>?,
+    val shape: EventShape<*>?,
+    val bindings: EventBindings,
 ) : Query<EngineState, Set<EventKey<Any>>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Set<EventKey<Any>> {
-        val subjects: List<Identity?> = subjectType?.let { kind -> reads.read(HeldSubjects).filter(kind::isInstance) } ?: listOf(null)
+        val held = reads.read(HeldSubjects) + reads.read(ThisEngine)
         val keys =
             plans.flatMapTo(linkedSetOf()) { plan ->
                 val subscriptions: List<Any> =
@@ -85,14 +93,24 @@ internal data class ServedKeys(
                         is HandlerSubscription.Object -> listOf(subscription.instance)
                         is HandlerSubscription.Entries -> reads.read(EntriesOf(subscription.type, null)).map { it.entry }
                     }
-                subjects
-                    .filter { plan.couldRun(source.event, it) }
-                    .flatMap { subject -> subscriptions.map { EventKey(subject, it) } }
+                subscriptions.flatMap { subscription ->
+                    source
+                        .subjectsFor(subscription, held, shape)
+                        .filter { subject -> plan.couldRun(source.event, subject, shape, bindings, subscription) }
+                        .map { subject -> EventKey(subject, subscription) }
+                }
             }
         keys.forEach { reads.read(Serves(source, it)) }
         return keys
     }
 }
+
+@Suppress("UNCHECKED_CAST")
+private fun Source<*, *>.subjectsFor(
+    subscription: Any,
+    held: Set<Identity>,
+    shape: EventShape<*>?,
+): Set<Identity?> = (this as Source<Event, Any>).subjects(subscription, held, shape as EventShape<Event>?)
 
 /**
  * Whether this handler could run for an occurrence of [event] about [subject]: each required candidate has a published
@@ -102,10 +120,30 @@ context(reads: QueryReads<EngineState>)
 private fun HandlerPlan<*>.couldRun(
     event: KClass<out Event>,
     subject: Identity?,
-): Boolean =
-    params.filterIsInstance<Param.Candidate>().filterNot { it.optional || it.ofSubscription }.all { param ->
-        reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).any { reads.read(AppliesTo(it.id, subject)) }
+    shape: EventShape<*>?,
+    bindings: EventBindings,
+    subscription: Any? = null,
+): Boolean {
+    val layout = bindings.availableLayout(this, shape) ?: return false
+    layout.providerIds.forEach { reads.read(ProviderVersion(it)) }
+    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), EngineStoredReads(reads))
+    return contexts.any { context ->
+        candidateCombinations { param ->
+            reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).filter {
+                param.matches(it, subscription) &&
+                    when (val answer = answerOf { reads.read(AppliesTo(it.id, context.subject)) }) {
+                        is RuleAnswer.Ready -> answer.value
+                        RuleAnswer.Pending -> true
+                    }
+            }
+        }.any { candidates -> context.possible(layout.addresses(candidates)) }
     }
+}
+
+internal fun Param.Candidate.matches(
+    published: PublishedEntry<*>,
+    subscription: Any?,
+): Boolean = !ofSubscription || published.entry == subscription
 
 /**
  * Whether some handler of [plans] could run for an occurrence of [event] about [subject]: it takes the event, and each
@@ -116,7 +154,10 @@ internal data class CouldRun(
     val plans: List<HandlerPlan<*>>,
     val event: KClass<out Event>,
     val subject: Identity,
+    val shape: EventShape<*>?,
+    val bindings: EventBindings,
 ) : Query<EngineState, Boolean> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Boolean = plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject) }
+    override fun compute(): Boolean =
+        plans.any { it.event.java.isAssignableFrom(event.java) && it.couldRun(event, subject, shape, bindings) }
 }

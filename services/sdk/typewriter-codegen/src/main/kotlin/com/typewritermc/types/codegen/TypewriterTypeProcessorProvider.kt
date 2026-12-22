@@ -1,5 +1,6 @@
 package com.typewritermc.types.codegen
 
+import com.google.devtools.ksp.KSApiFeatures
 import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.processing.CodeGenerator
@@ -60,6 +61,7 @@ import com.typewritermc.events.codegen.HandlerPlanProcessor
 import com.typewritermc.formula.codegen.DynamicProviderProcessor
 import com.typewritermc.formula.codegen.FormulaProviderProcessor
 import com.typewritermc.presentation.codegen.CollectionProjectionProviderProcessor
+import com.typewritermc.stored.codegen.StoredProcessor
 import com.typewritermc.types.Color
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.EndpointSlot
@@ -165,6 +167,8 @@ private class TypewriterTypeProcessor(
     private val logger: KSPLogger,
     private val options: Map<String, String>,
 ) : SymbolProcessor {
+    override val apiFeatures = KSApiFeatures(enableBackingFields = false, enableContextParameters = true)
+
     private val output = GeneratedOutput(codeGenerator, logger, options[SOURCE_PART_OPTION].orEmpty())
     private val owners = DefinitionOwners(logger, ::isEmittedHere)
     private val generatedTypes = mutableSetOf<String>()
@@ -182,7 +186,8 @@ private class TypewriterTypeProcessor(
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)
-    private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger)
+    private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
+    private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true
     private var optionsValidated = false
@@ -205,7 +210,7 @@ private class TypewriterTypeProcessor(
             .getSymbolsWithAnnotation(TypewriterTypeImports::class)
             .filterIsInstance<KSClassDeclaration>()
             .forEach { carrier ->
-                if (!carrier.validate()) {
+                if (!carrier.validate(apiFeatures = apiFeatures)) {
                     deferred += carrier
                     return@forEach
                 }
@@ -221,7 +226,7 @@ private class TypewriterTypeProcessor(
         resolver
             .getSymbolsWithAnnotation(ReferenceContract::class)
             .filterIsInstance<KSClassDeclaration>()
-            .forEach { relation -> if (relation.validate()) generateRelation(relation) else deferred += relation }
+            .forEach { relation -> if (relation.validate(apiFeatures = apiFeatures)) generateRelation(relation) else deferred += relation }
         val directlyAnnotated = resolver.getSymbolsWithAnnotation(TypewriterType::class).filterIsInstance<KSClassDeclaration>().toList()
         val nestedAnnotated =
             directlyAnnotated
@@ -249,6 +254,7 @@ private class TypewriterTypeProcessor(
         }
         deferred += formulaProviders.process(resolver)
         deferred += dynamicProviders.process(resolver)
+        deferred += stored.process(resolver)
         deferred += handlerPlans.process(resolver)
         // Events and engine parts are found by supertype: every class of this compilation's own sources.
         resolver
@@ -257,6 +263,7 @@ private class TypewriterTypeProcessor(
             .filter { it.origin == Origin.KOTLIN }
             .forEach { declaration ->
                 eventShapes.emit(declaration)
+                stored.record(declaration)
                 engineParts.provide(declaration)
             }
         return deferred.distinct()
@@ -457,7 +464,7 @@ private class TypewriterTypeProcessor(
     /**
      * Reports every field whose accessor a member of a generated scope would hide; true when there is none. Every record
      * is read on `RecordScope` and presented on its presentation scope, a `Layout`; an entry is also read at its root
-     * through `EntryScope`, `Candidate` and `Triggered`.
+     * through `Values`, `Candidate` and `Triggered`.
      */
     context(resolver: Resolver)
     private fun SdkDeclaration.accessorsReachable(): Boolean {

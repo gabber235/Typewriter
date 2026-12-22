@@ -1,0 +1,102 @@
+package com.typewritermc.formula.eval
+
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.root
+import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.check.StoredReference
+import com.typewritermc.formula.check.checkChanges
+import com.typewritermc.formula.testing.EvaluationResource
+import com.typewritermc.formula.testing.EvaluationWorld
+import com.typewritermc.formula.testing.evaluationSite
+import com.typewritermc.formula.testing.int
+import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.GuardedTransaction
+import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.Place
+import com.typewritermc.stored.Settable
+import com.typewritermc.stored.WriteEvaluation
+import com.typewritermc.types.ResourceId
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.ValuePath
+
+@OptIn(GeneratedSdkApi::class)
+val ChangeFormulaTest by testSuite {
+    val coins = ResourceId("coins")
+    val world = EvaluationWorld(listOf(EvaluationResource("coins", int, 0)))
+    val balance = Settable<Any>(Place(Declaration.Content(coins, ValuePath.root), emptyMap(), ValuePath.root)) { emptyMap() }
+    val variables = mapOf(coins to VariableBinding(balance) { 0 })
+
+    fun checked(source: String) =
+        with(world.checking) {
+            val refs =
+                Regex("coins")
+                    .findAll(source)
+                    .map {
+                        StoredReference(TextSpan(it.range.first, it.range.last + 1), coins)
+                    }.toList()
+            StoredFormula(source, refs).checkChanges(variables.keys)
+        }
+
+    test("a captured field is evaluated against the current program and its own ordered view") {
+        val inputs = mapOf("role" to "captured")
+        val operation = com.typewritermc.stored.Changes("entry", "[]", inputs, guarded = false)
+        var program = checked("coins += 3")
+        val ledger =
+            WriteEvaluation(load = { null }, apply = { field ->
+                field.inputs shouldBe inputs
+                program.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
+            })
+        ledger.evaluate(operation).refusal shouldBe null
+        program = checked("coins -= 5\nrequire(coins >= 0, \"Insufficient\")")
+        ledger.evaluate(operation).refusal?.message shouldBe "Insufficient"
+        ledger.read(balance) shouldBe 3
+    }
+
+    test("a change reads earlier lines and a failed requirement rolls back the entire block") {
+        val ledger = WriteEvaluation(emptyMap())
+
+        fun submit(source: String) =
+            ledger.evaluate(
+                object : GuardedWrite {
+                    override fun GuardedTransaction.run() {
+                        val formula = checked(source)
+                        check(formula.problems.isEmpty()) { formula.problems }
+                        formula.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
+                    }
+                },
+            )
+
+        submit("coins ?= 4\nif (coins > 2) coins += coins\ncoins ?= 17").refusal shouldBe null
+        ledger.read(balance) shouldBe 8
+        submit("coins -= 6\nrequire(coins >= 5, \"Not enough\")").refusal?.message shouldBe "Not enough"
+        ledger.read(balance) shouldBe 8
+    }
+
+    test("each item in a changes loop sees all preceding assignments") {
+        val formula = checked("[1, 2, 3].forEach { coins += it }")
+        check(formula.problems.isEmpty()) { formula.problems }
+        val ledger = WriteEvaluation(emptyMap())
+        val result =
+            ledger.evaluate(
+                object : GuardedWrite {
+                    override fun GuardedTransaction.run() {
+                        formula.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
+                    }
+                },
+            )
+        result.refusal shouldBe null
+        ledger.read(balance) shouldBe 6
+    }
+
+    test("guard discovery follows a branch even when its condition currently fails") {
+        checked("if (coins > 100) require(false, \"Closed\")").guarded shouldBe true
+        checked("coins += 1").guarded shouldBe false
+    }
+
+    test("a change cannot assign a local name or a value of the wrong type") {
+        checked("let total = 5\ntotal = 0").problems.any { it.code == "formula_not_writable" } shouldBe true
+        checked("coins = \"many\"").problems.any { it.code == "formula_type_mismatch" } shouldBe true
+    }
+}

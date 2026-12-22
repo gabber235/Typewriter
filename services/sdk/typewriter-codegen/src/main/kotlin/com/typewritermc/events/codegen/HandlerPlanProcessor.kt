@@ -1,5 +1,6 @@
 package com.typewritermc.events.codegen
 
+import com.google.devtools.ksp.ApiFeatures
 import com.google.devtools.ksp.isPrivate
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -34,6 +35,7 @@ import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 import com.typewritermc.codegen.GeneratedFile
 import com.typewritermc.codegen.GeneratedOutput
+import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.isPlatform
 import com.typewritermc.codegen.rawAnnotation
@@ -48,7 +50,7 @@ import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
- * Emits a handler plan for each top level `@Handler` function: an engine part that names the event it takes, describes
+ * Emits a handler plan for each top level `@Rule` function: an engine part that names the event it takes, describes
  * each parameter as a `Param`, and calls the function with the values the runtime resolved. A `Verdict` return makes a
  * `VerdictHandler`, a `Unit` return an `AfterHandler`. A handler on a subscribed event (`Tick<EveryTick>`) records its
  * subscription type as the plan's `HandlerSubscription`, the (event, subscription type) pair the runtime builds demand from:
@@ -67,8 +69,10 @@ internal class HandlerPlanProcessor(
     private val output: GeneratedOutput,
     private val engineParts: EnginePartProviderProcessor,
     private val logger: KSPLogger,
+    private val apiFeatures: ApiFeatures,
 ) {
     private val seen = mutableSetOf<String>()
+    private val maintained = MaintainedRuleProcessor(output, engineParts, logger)
 
     /** Each plan name with the handler it was generated for, so two handlers never share one plan. */
     private val plans = mutableMapOf<String, String>()
@@ -79,10 +83,10 @@ internal class HandlerPlanProcessor(
     fun process(resolver: Resolver): List<KSAnnotated> {
         val deferred = mutableListOf<KSAnnotated>()
         resolver
-            .getSymbolsWithAnnotation(Api.Handler.canonicalName)
+            .getSymbolsWithAnnotation(Api.Rule.canonicalName)
             .filterIsInstance<KSFunctionDeclaration>()
             .forEach { function ->
-                if (!function.validate()) {
+                if (!function.validate(apiFeatures = apiFeatures)) {
                     deferred += function
                     return@forEach
                 }
@@ -93,13 +97,34 @@ internal class HandlerPlanProcessor(
 
     context(resolver: Resolver)
     private fun plan(function: KSFunctionDeclaration) {
+        val receiverType = function.extensionReceiver?.resolve()
+        if (receiverType != null && maintained.accepts(receiverType)) {
+            maintained.generate(function)
+            return
+        }
         val site = site(function) ?: return
         val receiver = site.receiver
         val declared = params(function, site) ?: return
         val triggered = receiver.triggeredEntry()
-        val params = listOfNotNull(triggered?.let { CodeBlock.of("%T.Triggered(%T::class)", Api.Param, it.toClassName()) }) + declared
+        val params =
+            listOfNotNull(
+                triggered?.let {
+                    CodeBlock.of(
+                        "%T.Triggered(%M<%T>())",
+                        Api.Param,
+                        MemberName("kotlin.reflect", "typeOf"),
+                        checkNotNull(receiver.arguments.single().type).resolve().bounded(),
+                    )
+                },
+            ) +
+                declared
         val plan = planName(function) ?: return
-        val kind = if (site.verdict) Api.VerdictHandler else Api.AfterHandler
+        val kind =
+            when {
+                site.verdict -> Api.VerdictHandler
+                function.returnsWrite() -> storedHandler
+                else -> Api.AfterHandler
+            }
         val eventType = eventType(receiver, checkNotNull(receiver.boundClass()), site.generic)
         val type = planType(PlanShape(plan, kind, eventType, params, site.subscription), function, receiver)
         if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
@@ -145,27 +170,39 @@ internal class HandlerPlanProcessor(
     private fun site(function: KSFunctionDeclaration): HandlerSite? {
         if (!callable(function)) return null
         val receiver = eventReceiver(function) ?: return null
-        val verdict = returnsVerdict(function) ?: return null
+        val verdict = if (function.returnsWrite()) false else returnsVerdict(function) ?: return null
         val generic = receiver.declaration as? KSTypeParameter
         val subscribed = generic == null && checkNotNull(receiver.boundClass()).implements(Api.SubscribedEvent)
         val subscription = if (subscribed) receiver.subscription() else null
-        val rejection =
-            when {
-                subscribed && subscription == null -> {
-                    "A subscribed event's subscription must be a Typewriter type object or an entry type."
-                }
-
-                receiver.triggeredEntry() != null && !receiver.triggeredArgumentsOpen() -> {
-                    "A Triggered step's entry type arguments must be `*` or type parameters of the handler."
-                }
-
-                else -> {
-                    return HandlerSite(receiver, generic, subscription, verdict)
-                }
-            }
+        val rejection = siteRejection(function, receiver, subscribed, subscription)
+        if (rejection == null) return HandlerSite(receiver, generic, subscription, verdict)
         logger.error(rejection, function)
         return null
     }
+
+    private fun siteRejection(
+        function: KSFunctionDeclaration,
+        receiver: KSType,
+        subscribed: Boolean,
+        subscription: Subscription?,
+    ): String? =
+        when {
+            function.returnsWrite() && subscription !is Subscription.Stored -> {
+                "A transaction result requires a stored event."
+            }
+
+            subscribed && subscription == null -> {
+                "A subscribed event's subscription must be a Typewriter type object or an entry type."
+            }
+
+            receiver.triggeredEntry() != null && !receiver.triggeredArgumentsOpen() -> {
+                "A Triggered step's entry type arguments must be `*` or type parameters of the handler."
+            }
+
+            else -> {
+                null
+            }
+        }
 
     /** The plan class of [function], named by its whole receiver; null, reported, when another handler already has it. */
     private fun planName(function: KSFunctionDeclaration): ClassName? {
@@ -184,10 +221,8 @@ internal class HandlerPlanProcessor(
     /** The handler's identity across rounds: its name, receiver and parameter types, so overloads differ. */
     private fun KSFunctionDeclaration.signature(): String =
         "${qualifiedName?.asString()}(${extensionReceiver?.resolve()?.planPrefix()}; " +
-            "${parameters.joinToString {
-                it.type
-                    .resolve()
-                    .declaration.qualifiedName
+            "${(contextParameters.map { it.type.resolve() } + parameters.map { it.type.resolve() }).joinToString { type ->
+                type.declaration.qualifiedName
                     ?.asString()
                     .orEmpty()
             }})"
@@ -261,9 +296,14 @@ internal class HandlerPlanProcessor(
     }
 
     /**
-     * Whether [function] is a verdict handler (returns a `Verdict`, never suspends) rather than an after handler (returns
+     * Whether [function] is a verdict handler (returns a `Verdict`) rather than an after handler (returns
      * `Unit`); null, reported, otherwise.
      */
+    private fun KSFunctionDeclaration.returnsWrite(): Boolean {
+        val result = returnType?.resolve()?.declaration as? KSClassDeclaration ?: return false
+        return result.qualifiedName?.asString() == storedCall.canonicalName || result.implements(storedCall)
+    }
+
     private fun returnsVerdict(function: KSFunctionDeclaration): Boolean? =
         when (
             function.returnType
@@ -273,12 +313,7 @@ internal class HandlerPlanProcessor(
                 ?.asString()
         ) {
             Api.Verdict.canonicalName -> {
-                if (Modifier.SUSPEND in function.modifiers) {
-                    logger.error("A verdict handler decides inline and never suspends.", function)
-                    null
-                } else {
-                    true
-                }
+                true
             }
 
             "kotlin.Unit" -> {
@@ -304,17 +339,21 @@ internal class HandlerPlanProcessor(
         function: KSFunctionDeclaration,
         site: HandlerSite,
     ): List<CodeBlock>? {
+        val identities = mutableMapOf<ClassName, String>()
         val accessors = accessorsOf(function, site.receiver)
+        val parameters =
+            function.contextParameters.map { Triple(it.name?.asString().orEmpty(), it.type.resolve(), it as KSAnnotated) } +
+                function.parameters.map { Triple(it.name?.asString().orEmpty(), it.type.resolve(), it as KSAnnotated) }
         val params =
-            function.parameters.map { parameter ->
-                val accessor = accessors[parameter.name?.asString()]
+            parameters.map { (name, type, parameter) ->
+                val accessor = accessors[name]
                 val planned =
                     if (accessor != null) {
                         ParamPlan.Rejected(
                             "A handler reads entry values through accessors: read `$accessor` in the body instead of a parameter.",
                         )
                     } else {
-                        classify(parameter, site)
+                        classify(type, name, site, identities)
                     }
                 when (planned) {
                     is ParamPlan.Planned -> {
@@ -397,18 +436,35 @@ internal class HandlerPlanProcessor(
         val offset = if (triggered) 1 else 0
         val arguments =
             function.parameters
-                .mapIndexed { index, parameter -> CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded()) }
-                .joinToCode(", ")
+                .mapIndexed {
+                    index,
+                    parameter,
+                    ->
+                    CodeBlock.of("values[%L] as %T", index + offset + function.contextParameters.size, parameter.type.resolve().bounded())
+                }.joinToCode(", ")
         val target = if (triggered) CodeBlock.of("(values[0] as %T)", receiver.bounded().copy(nullable = false)) else CodeBlock.of("event")
-        val call = CodeBlock.of("%L.%M(%L)", target, MemberName(function.packageName.asString(), function.simpleName.asString()), arguments)
+        val directCall =
+            CodeBlock.of(
+                "%L.%M(%L)",
+                target,
+                MemberName(function.packageName.asString(), function.simpleName.asString()),
+                arguments,
+            )
+        val contexts =
+            function.contextParameters.mapIndexed { index, parameter ->
+                CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded())
+            }
+        val call = if (contexts.isEmpty()) directCall else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), directCall)
         val run =
             FunSpec
-                .builder("run")
+                .builder(if (kind == storedHandler) "write" else "run")
                 .addModifiers(KModifier.OVERRIDE)
                 .addParameter("event", eventType)
                 .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
-        if (verdict) {
-            run.returns(Api.Verdict).addStatement("return %L", call)
+        if (kind == storedHandler) {
+            run.addModifiers(KModifier.SUSPEND).returns(storedCall.copy(nullable = true)).addStatement("return %L", call)
+        } else if (verdict) {
+            run.addModifiers(KModifier.SUSPEND).returns(Api.Verdict).addStatement("return %L", call)
         } else {
             run.addModifiers(KModifier.SUSPEND).addStatement("%L", call)
         }
@@ -426,6 +482,9 @@ internal class HandlerPlanProcessor(
                     .initializer("listOf(\n⇥%L\n⇤)", params.joinToCode(",\n"))
                     .build(),
             ).apply {
+                if (verdict) {
+                    addProperty(timeoutPolicy(function))
+                }
                 if (subscription != null) {
                     addProperty(
                         PropertySpec
@@ -438,6 +497,27 @@ internal class HandlerPlanProcessor(
             .build()
     }
 
+    private fun timeoutPolicy(function: KSFunctionDeclaration): PropertySpec {
+        val rule =
+            function.annotations.single {
+                it.annotationType
+                    .resolve()
+                    .declaration.qualifiedName
+                    ?.asString() ==
+                    Api.Rule.canonicalName
+            }
+        val policy =
+            when (val value = rule.argument("onTimeout")) {
+                is KSClassDeclaration -> value.simpleName.asString()
+                is KSType -> value.declaration.simpleName.asString()
+                else -> error("Missing timeout policy for ${function.qualifiedName}")
+            }
+        return PropertySpec
+            .builder("onTimeout", Api.Timeout, KModifier.OVERRIDE)
+            .initializer("%T.%N", Api.Timeout, policy)
+            .build()
+    }
+
     /**
      * The `Param.Candidate` of a `Candidate<E>` parameter of [type]. Each type argument of its entry is `*`, or the
      * handler's event, which narrows the candidates to entries about the occurring event; any other argument is rejected,
@@ -447,6 +527,7 @@ internal class HandlerPlanProcessor(
         type: KSType,
         site: HandlerSite,
         optional: Boolean,
+        name: String,
     ): ParamPlan {
         val entry =
             type.arguments
@@ -466,12 +547,14 @@ internal class HandlerPlanProcessor(
         val ofSubscription = (site.subscription as? Subscription.Entries)?.declaration?.qualifiedName == entryClass.qualifiedName
         return ParamPlan.Planned(
             CodeBlock.of(
-                "%T.Candidate(%T::class, ofEvent = %L, ofSubscription = %L, optional = %L)",
+                "%T.Candidate(%M<%T>(), ofEvent = %L, ofSubscription = %L, optional = %L, name = %S)",
                 Api.Param,
-                entryClass.toClassName(),
+                MemberName("kotlin.reflect", "typeOf"),
+                checkNotNull(entry).bounded(),
                 true in ofEvent,
                 ofSubscription,
                 optional,
+                name,
             ),
         )
     }
@@ -486,17 +569,18 @@ internal class HandlerPlanProcessor(
 
     /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
     private fun classify(
-        parameter: KSValueParameter,
+        type: KSType,
+        role: String,
         site: HandlerSite,
+        identities: MutableMap<ClassName, String>,
     ): ParamPlan {
-        val type = parameter.type.resolve()
         val optional = type.isMarkedNullable
         val declaration = type.declaration
         val name = declaration.qualifiedName?.asString()
         val classDeclaration = declaration as? KSClassDeclaration
         return when {
             name == Api.Candidate.canonicalName -> {
-                candidateParam(type, site, optional)
+                candidateParam(type, site, optional, role)
             }
 
             name == Api.EventOrigin.canonicalName -> {
@@ -516,9 +600,7 @@ internal class HandlerPlanProcessor(
             }
 
             name == Api.Identity.canonicalName || classDeclaration.implements(Api.Identity) -> {
-                ParamPlan.Planned(
-                    CodeBlock.of("%T.Identity(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional),
-                )
+                identityParam(type, role, site, identities, classDeclaration)
             }
 
             site.subscription?.isA(classDeclaration) == true -> {
@@ -527,24 +609,58 @@ internal class HandlerPlanProcessor(
                 )
             }
 
-            classDeclaration.isTrait() -> {
-                ParamPlan.Planned(CodeBlock.of("%T.Trait(%T::class, optional = %L)", Api.Param, classDeclaration.toClassName(), optional))
-            }
-
             else -> {
-                ParamPlan.Rejected(UNMATCHED)
+                ParamPlan.Planned(
+                    CodeBlock.of("%T.Value(%S, %M<%T>())", Api.Param, role, MemberName("kotlin.reflect", "typeOf"), type.bounded()),
+                )
             }
         }
     }
 
-    /**
-     * Whether [declaration] is an interface a live engine object can implement: not a platform type such as a collection,
-     * and not an event or entry, which a handler reaches through its receiver or a candidate.
-     */
-    private fun KSClassDeclaration.isTrait(): Boolean =
-        classKind == ClassKind.INTERFACE &&
-            !isPlatform() &&
-            listOf(Api.Event, Api.Entry).none { model -> qualifiedName?.asString() == model.canonicalName || implements(model) }
+    private fun identityParam(
+        type: KSType,
+        role: String,
+        site: HandlerSite,
+        identities: MutableMap<ClassName, String>,
+        declaration: KSClassDeclaration,
+    ): ParamPlan {
+        val fields =
+            site.receiver
+                .boundClass()
+                ?.getAllProperties()
+                ?.filter { type.makeNotNullable().isAssignableFrom(it.type.resolve().makeNotNullable()) }
+                ?.map { it.simpleName.asString() }
+                ?.sorted()
+                ?.toList()
+                .orEmpty()
+        if (fields.size > 1) {
+            if (role !in fields) {
+                return ParamPlan.Rejected("Ambiguous identity for $role. Use one of the event roles: ${fields.joinToString()}.")
+            }
+            return ParamPlan.Planned(
+                CodeBlock.of(
+                    "%T.Identity(%M<%T>(), role = %S)",
+                    Api.Param,
+                    MemberName("kotlin.reflect", "typeOf"),
+                    type.bounded(),
+                    role,
+                ),
+            )
+        }
+        val previous = identities.putIfAbsent(declaration.toClassName(), role)
+        if (previous != null) {
+            return ParamPlan.Rejected("Ambiguous identity binding for $role and $previous. Specify distinct roles.")
+        }
+        return ParamPlan.Planned(
+            CodeBlock.of(
+                "%T.Identity(%M<%T>()%L)",
+                Api.Param,
+                MemberName("kotlin.reflect", "typeOf"),
+                type.bounded(),
+                fields.singleOrNull()?.let { CodeBlock.of(", role = %S", it) } ?: CodeBlock.of(""),
+            ),
+        )
+    }
 
     /**
      * The subscription type of this subscribed event receiver: its type argument that the event is subscribed by,
@@ -554,6 +670,10 @@ internal class HandlerPlanProcessor(
      */
     context(resolver: Resolver)
     private fun KSType.subscription(): Subscription? {
+        val stored = "com.typewritermc.stored"
+        if (declaration.qualifiedName?.asString() in setOf("$stored.Added", "$stored.Changed", "$stored.Removed")) {
+            return storedSubscription()
+        }
         val argument =
             arguments
                 .mapNotNull { it.type?.resolve() }
@@ -574,6 +694,26 @@ internal class HandlerPlanProcessor(
         }
     }
 
+    context(resolver: Resolver)
+    private fun KSType.storedSubscription(): Subscription? {
+        val stored = "com.typewritermc.stored"
+        val row =
+            arguments
+                .singleOrNull()
+                ?.type
+                ?.resolve()
+                ?.declaration as? KSClassDeclaration ?: return null
+        if (!row.implements(ClassName(stored, "Stored"))) return null
+        val id = row.rawAnnotation(TypewriterType::class)?.argument("id") as? String ?: return null
+        val subscription = resolver.getClassDeclarationByName(resolver.getKSNameFromString("$stored.StoredSubscription")) ?: return null
+        return Subscription.Stored(
+            subscription,
+            kotlin.uuid.Uuid
+                .parse(id)
+                .toHexString(),
+        )
+    }
+
     /** The subscription type of a subscribed event handler, as KSP found it. */
     private sealed interface Subscription {
         /** The subscription's own class. */
@@ -586,6 +726,13 @@ internal class HandlerPlanProcessor(
         fun isA(type: KSClassDeclaration): Boolean =
             declaration.qualifiedName?.asString() == type.qualifiedName?.asString() ||
                 declaration.implements(type.toClassName())
+
+        data class Stored(
+            override val declaration: KSClassDeclaration,
+            val typeId: String,
+        ) : Subscription {
+            override fun plan(): CodeBlock = CodeBlock.of("%T.Object(%T(%S))", Api.HandlerSubscription, declaration.toClassName(), typeId)
+        }
 
         data class Object(
             override val declaration: KSClassDeclaration,
@@ -694,3 +841,6 @@ internal fun KSType.bounded(): TypeName {
 }
 
 private const val UNMATCHED = "A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface."
+
+private val storedCall = ClassName("com.typewritermc.stored", "StoredCall")
+private val storedHandler = ClassName("com.typewritermc.events", "StoredHandler")

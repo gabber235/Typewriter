@@ -3,6 +3,7 @@ package com.typewritermc.extensions.basic.entries.sequence.events
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
@@ -24,6 +25,7 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 
 /** An interval entry starts its links for every player this engine holds whom its book applies to, at each of its ticks. */
 val IntervalEventEntryTest by testSuite {
@@ -34,6 +36,21 @@ val IntervalEventEntryTest by testSuite {
     val never = Var.Value<Boolean, EventContext<Said>>(false)
     val every = IntervalEventEntry(Ref(ResourceId("ticks page")), "every", GraphPlacement(), links(listOf("beat")), interval = 20)
     val interval = PublishedResource("every", IntervalEventEntryDefinition.id.use(), every)
+
+    test("the interval opens only while a held player qualifies for its book") {
+        val ticks = TestSource(Tick::class, IntervalEventEntry::class)
+        EventHarness(ticks, TickIntervalEventEntry_startHandler(), held = setOf(alex)).use { events ->
+            val condition = Var.Computed<Boolean, BookContext>(formula("protagonist.principal.id == \"sam\""))
+            events.publish(FormulaPublication(*pagedBook("ticks", condition), interval, catalog = basic).content())
+            ticks.open shouldBe false
+
+            events.join(sam)
+            ticks.keys.map { it.subscription } shouldContainExactly listOf(every)
+            events.leave(sam)
+            events.afterGrace()
+            ticks.open shouldBe false
+        }
+    }
 
     listOf(
         Triple(

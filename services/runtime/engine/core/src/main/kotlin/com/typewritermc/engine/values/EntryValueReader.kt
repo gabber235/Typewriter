@@ -2,9 +2,10 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
+import com.typewritermc.events.ResourceReader
+import com.typewritermc.events.Values
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.execution.captureChanges
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
@@ -15,6 +16,7 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.types.catalog.Resolution
@@ -35,7 +37,7 @@ import skirout.editor.v1.type_catalog.ValuePath
  * block at the newest revision when a newer one overtook it.
  */
 interface EntryReads {
-    fun <T> run(block: (values: QueryReads<EngineState>, facts: QueryReads<EngineState>) -> T): T
+    suspend fun <T> run(block: (values: QueryReads<EngineState>, facts: QueryReads<EngineState>) -> T): T
 }
 
 /**
@@ -47,9 +49,9 @@ interface EntryReads {
  */
 class EntryValueReader(
     private val reads: EntryReads,
-) : EntryReader {
-    override fun read(
-        scope: EntryScope<*>,
+) : ResourceReader {
+    override suspend fun read(
+        scope: Values<*>,
         path: ValuePath,
     ): Any? =
         reads.run { values, facts ->
@@ -57,18 +59,19 @@ class EntryValueReader(
                 valueAt(
                     scope.locationOf(path),
                     facts,
-                    scope.entry.name,
+                    scope.resource.resource.value,
+                    scope.resource.path,
                 ) { parameter, environment -> scope.contextValue(parameter, environment) }
             }
         }
 
-    override fun has(
-        scope: EntryScope<*>,
+    override suspend fun has(
+        scope: Values<*>,
         path: ValuePath,
     ): Boolean = reads.run { values, _ -> values.read(StoredAt(scope.locationOf(path)))?.second?.isEmpty() == false }
 
-    override fun items(
-        scope: EntryScope<*>,
+    override suspend fun items(
+        scope: Values<*>,
         path: ValuePath,
     ): List<ItemId> =
         reads.run { values, _ ->
@@ -91,18 +94,27 @@ internal fun valueAt(
     at: ValueLocation,
     facts: QueryReads<EngineState>,
     owner: String,
+    instance: InstancePath = InstancePath(),
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
 ): Any? {
     val (declared, stored) = values.read(StoredAt(at)) ?: return null
     if (stored.isEmpty()) return null
     val site = facts.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
     val checked = site?.let { facts.read(CheckFormula(it.at)) }
+    if (site?.changes == true) {
+        if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
+        val environment = SourceEvaluationEnvironment(values)
+        return captureChanges(at, site.expected.context, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+            codec.fromValueAny(contextOf(slot, environment), environment)
+        }
+    }
     val environment = SourceEvaluationEnvironment(values)
     val context =
         site
             ?.expected
             ?.context
             .orEmpty()
+            .filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
             .associate { it.name to contextOf(it, environment) }
     return when (val result = values.read(Evaluate(at, context))) {
         is Evaluation.Value -> {
@@ -135,7 +147,7 @@ internal data class StoredAt(
     }
 }
 
-private fun EntryScope<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.toSkir()).append(path)
+private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 
 private fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
 
@@ -158,7 +170,7 @@ internal fun bindingOf(type: TypeUse) =
  * in the scope's context.
  */
 context(reads: QueryReads<EngineState>)
-private fun EntryScope<*>.contextValue(
+private fun Values<*>.contextValue(
     parameter: FunctionParameterUse,
     environment: SourceEvaluationEnvironment,
 ): Any? {
@@ -172,7 +184,7 @@ private fun EntryScope<*>.contextValue(
             }
         } else {
             context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
-        } ?: throw FormulaReadException("${entry.name} reads ${parameter.name}, which this run does not have.")
+        } ?: throw FormulaReadException("${resource.resource.value} reads ${parameter.name}, which this run does not have.")
     return binding.toValueAny(value, environment)
 }
 

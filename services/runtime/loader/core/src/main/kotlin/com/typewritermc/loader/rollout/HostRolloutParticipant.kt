@@ -183,7 +183,7 @@ class HostRolloutParticipant(
             } catch (failure: Throwable) {
                 failure.rethrowExceptional()
                 span?.recordDegraded(ErrorSlug.of("artifact-rollout-command-internal-failure"), failure)
-                val reason = failure.message ?: "Rollout command failed."
+                val reason = failure.rolloutFailureReason()
                 observe(
                     attempt,
                     ParticipantPhase.createFailed(command = command.commandKind, recoverable = localState.toRecoverable(), reason = reason),

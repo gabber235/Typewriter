@@ -6,6 +6,7 @@ import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.check
+import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
@@ -14,6 +15,7 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.field
+import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
@@ -39,7 +41,19 @@ data class CheckFormula(
     override fun compute(): CheckedFormula? {
         val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.at == at } ?: return null
         if (site.computedAtFunction) return null
-        return with(SourceFormulaEnvironment(at, reads)) { site.formula.check(site.expected) }
+        return with(SourceFormulaEnvironment(at, reads)) {
+            if (site.changes) {
+                val values = valuesOf(reads)
+                val writable =
+                    site.formula.references
+                        .mapNotNull { it.target }
+                        .filter { values.writable(it.toSkir()) }
+                        .toSet()
+                site.formula.checkChanges(writable, site.expected.context).formula
+            } else {
+                site.formula.check(site.expected)
+            }
+        }
     }
 }
 
@@ -65,13 +79,14 @@ data class Evaluate(
     context(reads: QueryReads<ValueSource>)
     private fun evaluate(): Evaluation<Any?> {
         val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
-        if (site.computedAtFunction) return Evaluation.NotEvaluated
+        if (site.computedAtFunction || site.changes) return Evaluation.NotEvaluated
         val checked = reads.read(CheckFormula(site.at)) ?: return Evaluation.NotEvaluated
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
-        // Every context the formula declares or reads must be given; with none given, only a pure formula runs.
+        if (checked.reads.stored && !valuesOf(reads).hasStoredValues) return Evaluation.NotEvaluated
+        // Each read must have an input. An unused slot does not require the capability on this host.
         val slots = site.expected.context
-        if (slots.any { it.name !in context } || checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
-        val locals = slots.associate { it.name to context[it.name] }
+        if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
+        val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
             val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
             return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at))

@@ -33,8 +33,8 @@ val EngineEvaluationTest by testSuite {
                 ),
             )
 
-        values.candidate<EventEntry<Said>>("greeting", hello).condition shouldBe true
-        values.candidate<EventEntry<Said>>("greeting", bye).condition shouldBe false
+        values.candidate<EventEntry<Said>>("greeting", hello).condition() shouldBe true
+        values.candidate<EventEntry<Said>>("greeting", bye).condition() shouldBe false
     }
 
     test("an entry's formula reads the protagonist it runs for") {
@@ -45,8 +45,8 @@ val EngineEvaluationTest by testSuite {
                 ),
             )
 
-        values.candidate<EventEntry<Said>>("greeting", hello, subject = alex).condition shouldBe true
-        values.candidate<EventEntry<Said>>("greeting", hello, subject = protagonist("sam")).condition shouldBe false
+        values.candidate<EventEntry<Said>>("greeting", hello, subject = alex).condition() shouldBe true
+        values.candidate<EventEntry<Said>>("greeting", hello, subject = protagonist("sam")).condition() shouldBe false
     }
 
     test("a formula reads the Definitions it names, and a Definition's formula the Definitions it names") {
@@ -57,7 +57,7 @@ val EngineEvaluationTest by testSuite {
                 saidEntry("greeting", Var.Computed<Boolean, EventContext<Said>>(formula("bonus * 2 == 8", "bonus"))),
             )
 
-        EngineValues().publish(publication).candidate<EventEntry<Said>>("greeting", hello).condition shouldBe true
+        EngineValues().publish(publication).candidate<EventEntry<Said>>("greeting", hello).condition() shouldBe true
     }
 
     test("a formula with a problem fails its read with the problem") {
@@ -66,7 +66,7 @@ val EngineEvaluationTest by testSuite {
                 FormulaPublication(saidEntry("greeting", Var.Computed<Boolean, EventContext<Said>>(formula("missing + 1 == 2")))),
             )
 
-        shouldThrow<FormulaReadException> { values.candidate<EventEntry<Said>>("greeting", hello).condition }.message shouldContain
+        shouldThrow<FormulaReadException> { values.candidate<EventEntry<Said>>("greeting", hello).condition() }.message shouldContain
             "`missing` is unknown"
     }
 }

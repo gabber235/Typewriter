@@ -30,8 +30,9 @@ class ChainKit(
 ) : AutoCloseable {
     val work = InFlightWork()
     private val ticks = ManualTicks()
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(work.of(WorkRuntime("engine")), "engine task"))
-    val chains = Chains(work.of(WorkRuntime("engine")), scope, if (ticked) ticks else null)
+    val runtime = work.of(WorkRuntime("engine"))
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(runtime, "engine task"))
+    val chains = Chains(runtime, scope, if (ticked) ticks else null)
 
     /** Ends the current tick on the engine kind's thread, as Paper's tick end does. */
     fun tickEnds() = ticks.end()

@@ -21,6 +21,7 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
  */
 @Suppress("LongParameterList")
 internal class RealmRouteFactory(
+    private val stored: (RealmRouteScope, Communicator) -> StoredRoutes,
     private val authoring: AuthoringRepository,
     private val authoringSearch: AuthoringSearchRepository,
     private val views: AuthoringViewStore,
@@ -34,10 +35,20 @@ internal class RealmRouteFactory(
     private val capabilityInvocations: RealmCapabilityInvocationSource,
     private val editorUpdates: EditorUpdatePublisher,
 ) {
+    private var activeStore: StoredRoutes? = null
+
+    suspend fun disconnect() {
+        activeStore?.close()
+        activeStore = null
+    }
+
     fun create(
         address: RealmRouteScope,
         communicator: Communicator,
     ): CommunicatorRoutes {
+        check(activeStore == null)
+        val storedRoutes = stored(address, communicator)
+        activeStore = storedRoutes
         editorUpdates.configure(address, communicator)
         val authoringRoutes = AuthoringRoutes(authoring, views, checks::findings, address = address)
         val authoringSearchRoutes = AuthoringSearchRoutes(authoringSearch, views, address)
@@ -53,6 +64,7 @@ internal class RealmRouteFactory(
                 address,
             )
         return communicatorRoutes {
+            storedRoutes.register(this)
             authoringRoutes.register(this)
             authoringSearchRoutes.register(this)
             compiledContentRoutes.register(this)

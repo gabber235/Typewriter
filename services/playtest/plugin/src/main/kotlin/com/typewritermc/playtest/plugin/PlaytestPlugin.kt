@@ -26,6 +26,7 @@ import skirout.harness.v1.wire.Request
 import skirout.harness.v1.wire.Role
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ThreadPoolExecutor
 import kotlin.math.min
 
@@ -146,17 +147,33 @@ class PlaytestPlugin :
         attempts.claim(attempt, ids)
         ground.claim(attempt, claim.region)
         probes.forget(players.online)
-        for (player in players.online) {
-            wipe.wipe(player)
-            Bukkit.getPluginManager().callEvent(PlayerWipeEvent(player))
+        val reset =
+            players.online.map { player ->
+                wipe.wipe(player)
+                val event = PlayerWipeEvent(player)
+                Bukkit.getPluginManager().callEvent(event)
+                event.completion()
+            }
+        CompletableFuture.allOf(*reset.toTypedArray()).whenComplete { _, failure ->
+            onMainThread {
+                if (failure != null) {
+                    pool.send(
+                        Message.createClaimed(
+                            attempt = attempt,
+                            failure = "Player wipe failed: ${failure.cause?.message ?: failure.message}",
+                        ),
+                    )
+                } else {
+                    val middle = middle(players.online.first().world, claim.region)
+                    for (player in players.online) {
+                        player.velocity = Vector()
+                        player.fallDistance = 0f
+                        player.teleport(middle)
+                    }
+                    deliveries.deliver(ids) { pool.send(Message.createClaimed(attempt = attempt, failure = null)) }
+                }
+            }
         }
-        val middle = middle(players.online.first().world, claim.region)
-        for (player in players.online) {
-            player.velocity = Vector()
-            player.fallDistance = 0f
-            player.teleport(middle)
-        }
-        deliveries.deliver(ids) { pool.send(Message.createClaimed(attempt = attempt, failure = null)) }
     }
 
     /**

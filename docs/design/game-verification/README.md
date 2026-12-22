@@ -74,14 +74,14 @@ and what it waited for. An attempt's lease comes within 10 minutes, or the sessi
 hanging. The author's Realm requests carry their contract's timeout.
 
 A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
-content("key") { pages.sequencePage("join") { ... } })`. Each attempt writes its own copy into the
-stack's Realm, as a book with a key and title no other attempt uses (a book needs a title to publish;
-`StackContentTest` proves the attempt book alone blocks nothing), as an author over the Realm's routes,
-and starts its body once
-the game Paper's engine applied the publication that carries it; it deletes the copy once the body ends,
-and waits the same way for the publication of that removal. Each copy's book applies only to the
-attempt's players: an audience book holds a `Definition` of each player's Protagonist, and the copy's
-book condition names them, so content an attempt writes never reaches a player of another attempt.
+content("key") { pages.sequencePage("join") { ... } })`. The stack publishes one immutable book per content key during a run through the
+Realm authoring routes. Its condition reads the protagonist's `playtest_content` fact. An attempt
+selects that content for each claimed player and waits until the game engine sees it before the
+first stimulus. The wipe drains earlier work, resets the player's stored facts and renews the
+owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
+
+Content an attempt edits, including GAME-E3 and GAME-E5, stays in a private book. The attempt waits for
+publication when it creates, changes or removes the book and removes any remaining copy on exit.
 
 A body changes its content with `content.single().change()`, which writes the changed form the
 declaration names (`copy.changed`) as one author edit, and takes it away with `remove()`; each returns

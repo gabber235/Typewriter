@@ -2,6 +2,8 @@
 
 package fixture
 
+import com.typewritermc.events.ruleType
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
@@ -13,11 +15,11 @@ import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
-import com.typewritermc.events.EntryReader
-import com.typewritermc.events.EntryScope
+import com.typewritermc.events.ResourceReader
+import com.typewritermc.events.Values
 import com.typewritermc.events.EnginePartDependencies
 import com.typewritermc.events.Event
-import com.typewritermc.events.Handler
+import com.typewritermc.events.Rule
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
@@ -55,6 +57,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 
 @TypewriterType(id = "a0000000000000000000000000000939")
 data class Smashed(
@@ -119,22 +122,22 @@ interface Shouts {
     fun shout(text: String)
 }
 
-@Handler
-fun <E : CancelableEvent> E.rule(guard: Candidate<GuardEntry<E>>): Verdict = if (guard.cancel) deny() else pass()
+@Rule(onTimeout = com.typewritermc.events.Timeout.Deny)
+suspend fun <E : CancelableEvent> E.rule(guard: Candidate<GuardEntry<E>>): Verdict = if (guard.cancel()) deny() else pass()
 
-@Handler
-fun Triggered<VaultEntry>.greet(
-    shouts: Shouts,
+@Rule
+context(shouts: Shouts)
+suspend fun Triggered<VaultEntry>.greet(
     protagonist: Protagonist,
     origin: Origin?,
     outcome: Outcome<TriggeredEvent<VaultEntry>>,
 ) {
-    val lines = List(spoken.minLines) { greeting }
-    val options = choices.indices.joinToString("/") { choices[it].text }
-    shouts.shout("${lines.joinToString(" ")} ${protagonist.principal.id} ${spoken.voice} $options ${prices.getValue("gold").text}")
+    val lines = List(spoken.minLines()) { greeting() }
+    val options = choices().map { it.text() }.joinToString("/")
+    shouts.shout("${lines.joinToString(" ")} ${protagonist.principal.id} ${spoken.voice()} $options ${prices().getValue("gold").text()}")
 }
 
-@Handler
+@Rule
 suspend fun Tick<EveryTick>.animate(
     subscription: EveryTick,
     guard: Candidate<GuardEntry<*>>?,
@@ -142,20 +145,20 @@ suspend fun Tick<EveryTick>.animate(
 }
 
 // An entry subscription: one subscription per published vault, and the candidate is the vault the tick is for.
-@Handler
+@Rule
 suspend fun Tick<VaultEntry>.ring(vault: Candidate<VaultEntry>) {
 }
 
 // Handlers named alike on different receivers each get their own plan.
-@Handler
+@Rule
 suspend fun Tick<VaultEntry>.animate() {
 }
 
-@Handler
+@Rule
 fun Triggered<GuardEntry<*>>.greet() {
 }
 
-@Handler
+@Rule
 suspend fun Tick<EveryTick>.pulse(rhythm: Rhythm) {
 }
 
@@ -166,27 +169,27 @@ private val steve = Protagonist(PrincipalId(PrincipalId.MINECRAFT, "steve"))
  * Reads an entry as written, following each path through its Kotlin properties: a list item's id is its index, a map
  * row's id is its key. A `Var` reads as its written value.
  */
-private val written =
-    object : EntryReader {
-        override fun read(
-            scope: EntryScope<*>,
+private fun written(entry: Entry) =
+    object : ResourceReader {
+        override suspend fun read(
+            scope: Values<*>,
             path: ValuePath,
         ): Any? =
-            when (val held = valueAt(scope.entry, path)) {
+            when (val held = valueAt(entry, path)) {
                 is Var.Value<*, *> -> held.value
                 else -> held
             }
 
-        override fun has(
-            scope: EntryScope<*>,
+        override suspend fun has(
+            scope: Values<*>,
             path: ValuePath,
-        ): Boolean = valueAt(scope.entry, path) != null
+        ): Boolean = valueAt(entry, path) != null
 
-        override fun items(
-            scope: EntryScope<*>,
+        override suspend fun items(
+            scope: Values<*>,
             path: ValuePath,
         ): List<ItemId> =
-            when (val held = valueAt(scope.entry, path)) {
+            when (val held = valueAt(entry, path)) {
                 is List<*> -> held.indices.map { ItemId(value = "$it") }
                 is Map<*, *> -> held.keys.map { ItemId(value = "$it") }
                 else -> error("$path holds no items")
@@ -218,7 +221,7 @@ private val written =
             }.first
     }
 
-private fun <E : Entry> candidate(entry: E) = Candidate(ResourceId("entry"), entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written)
+private fun <E : Entry> candidate(entry: E) = Candidate(ResourceIdentity(ResourceId("entry")), entry, priority = 0, subject = steve, context = Context.EMPTY, reader = written(entry))
 
 private fun <T> runSuspending(block: suspend () -> T) {
     block.startCoroutine(Continuation(EmptyCoroutineContext) { it.getOrThrow() })
@@ -252,12 +255,15 @@ fun main(args: Array<String>) {
         val rule = parts.getValue("CancelableEvent_ruleHandler").create(noDependencies) as VerdictHandler<CancelableEvent>
         check(rule.event == CancelableEvent::class) { rule.event.toString() }
         check(rule.entry == null) { rule.entry.toString() }
-        check(rule.params == listOf(Param.Candidate(GuardEntry::class, ofEvent = true))) { rule.params.toString() }
+        check(rule.params == listOf(Param.Candidate(typeOf<GuardEntry<CancelableEvent>>(), ofEvent = true, name = "guard"))) { rule.params.toString() }
         val smashed = Smashed(steve)
         val cancelling = candidate(GuardEntry<Smashed>(page, cancel = Var.Value(true)))
         val allowing = candidate(GuardEntry<Smashed>(page, cancel = Var.Value(false)))
-        check(rule.run(smashed, listOf(cancelling)) is Verdict.Deny) { "a cancelling guard denies" }
-        check(rule.run(smashed, listOf(allowing)) is Verdict.Pass) { "an allowing guard passes" }
+        check(rule.onTimeout == com.typewritermc.events.Timeout.Deny)
+        runSuspending {
+            check(rule.run(smashed, listOf(cancelling)) is Verdict.Deny) { "a cancelling guard denies" }
+            check(rule.run(smashed, listOf(allowing)) is Verdict.Pass) { "an allowing guard passes" }
+        }
 
         // An after handler on a triggered step is called on the step the runtime built, and reads the entry's fields
         // through accessors at any depth, through lists and maps too.
@@ -268,9 +274,9 @@ fun main(args: Array<String>) {
         check(
             greet.params ==
                 listOf(
-                    Param.Triggered(VaultEntry::class),
-                    Param.Trait(Shouts::class),
-                    Param.Identity(Protagonist::class),
+                    Param.Triggered(VaultEntry::class.ruleType()),
+                    Param.Value("shouts", typeOf<Shouts>()),
+                    Param.Identity(Protagonist::class.ruleType()),
                     Param.Origin(optional = true),
                     Param.Outcome,
                 ),
@@ -283,9 +289,9 @@ fun main(args: Array<String>) {
                 choices = listOf(Choice(Var.Value("stay")), Choice(Var.Value("leave"))),
                 prices = mapOf("gold" to Choice(Var.Value("ten"))),
             )
-        check(candidate(vault).greeting == "welcome") { "a candidate reads its entry's field" }
-        check(candidate(vault).spoken.minLines == 2) { "a candidate reads a field of a nested record" }
-        check(candidate(vault).extras == null) { "an optional list of records reads as null while none is stored" }
+        runSuspending { check(candidate(vault).greeting() == "welcome") { "a candidate reads its entry's field" } }
+        runSuspending { check(candidate(vault).spoken.minLines() == 2) { "a candidate reads a field of a nested record" } }
+        runSuspending { check(candidate(vault).extras() == null) { "an optional list of records reads as null while none is stored" } }
         val listed =
             candidate(
                 vault.copy(
@@ -294,11 +300,11 @@ fun main(args: Array<String>) {
                     labels = mapOf("door" to Var.Value("open")),
                 ),
             )
-        check(listed.lines == listOf("one", "two")) { "a list of formulas reads each item as its value" }
-        check(listed.extras?.single()?.text == "more") { "an optional list of records gives each record its scope" }
-        check(listed.labels == mapOf("door" to "open")) { "a map of formulas reads each value as its value" }
-        val event = TriggeredEvent(ResourceId("vault"), vault, steve)
-        val triggered = Triggered(event, Context.EMPTY, written)
+        runSuspending { check(listed.lines() == listOf("one", "two")) { "a list of formulas reads each item as its value" } }
+        runSuspending { check(listed.extras()?.single()?.text() == "more") { "an optional list of records gives each record its scope" } }
+        runSuspending { check(listed.labels() == mapOf("door" to "open")) { "a map of formulas reads each value as its value" } }
+        val event = TriggeredEvent(ResourceIdentity(ResourceId("vault")), vault, steve)
+        val triggered = Triggered(event, Context.EMPTY, written(vault))
         val shouted = mutableListOf<String>()
         val shouts =
             object : Shouts {
@@ -314,7 +320,7 @@ fun main(args: Array<String>) {
         check(animate.event == Tick::class) { animate.event.toString() }
         check(
             animate.params ==
-                listOf(Param.Subscription(EveryTick::class), Param.Candidate(GuardEntry::class, ofEvent = false, optional = true)),
+                listOf(Param.Subscription(EveryTick::class), Param.Candidate(GuardEntry::class.ruleType(), ofEvent = false, optional = true, name = "guard")),
         ) { animate.params.toString() }
         check(animate.subscription == HandlerSubscription.Object(EveryTick)) { animate.subscription.toString() }
 
@@ -325,7 +331,7 @@ fun main(args: Array<String>) {
         // An entry subscription names its entry type, and a candidate of that type is the subscription's own entry.
         val ring = parts.getValue("TickVaultEntry_ringHandler").create(noDependencies) as AfterHandler<*>
         check(ring.subscription == HandlerSubscription.Entries(VaultEntry::class)) { ring.subscription.toString() }
-        check(ring.params == listOf(Param.Candidate(VaultEntry::class, ofSubscription = true))) { ring.params.toString() }
+        check(ring.params == listOf(Param.Candidate(VaultEntry::class.ruleType(), ofSubscription = true, name = "vault"))) { ring.params.toString() }
 
         // A handler on an event that is not subscribed has no subscription.
         check(greet.subscription == null) { greet.subscription.toString() }

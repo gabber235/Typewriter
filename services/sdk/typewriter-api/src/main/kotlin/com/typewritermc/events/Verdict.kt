@@ -6,7 +6,7 @@ package com.typewritermc.events
  * the decision and its reaction:
  *
  * ```kotlin
- * @Handler
+ * @Rule
  * fun <E : CancelableEvent> E.rule(entry: Candidate<CancelableEventEntry<E>>): Verdict = when {
  *     !entry.condition -> pass()
  *     entry.cancel -> deny { entry.complete() }

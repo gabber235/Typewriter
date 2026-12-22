@@ -4,11 +4,14 @@ import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.HasChat
-import com.typewritermc.events.LiveResolver
 import com.typewritermc.events.Outcome
+import com.typewritermc.events.RuleAnswer
+import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.ruleState
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -26,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Logger
 import kotlin.reflect.KClass
+import kotlin.reflect.typeOf
 import com.typewritermc.events.Event as TypewriterEvent
 import org.bukkit.event.Event as BukkitEvent
 
@@ -194,11 +198,21 @@ class PaperProtagonist(
 /** Finds the online player of a Minecraft protagonist; any other protagonist has no live object here. */
 class PaperProtagonists(
     private val plugin: Plugin,
-) : LiveResolver<Protagonist> {
-    override val identity = Protagonist::class
+    private val online: SessionListener,
+) : RuleProvider {
+    override val id = "typewriter.paper.protagonist"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<PaperProtagonist>()
+    override val effectful = true
 
-    override fun live(identity: Protagonist): PaperProtagonist? {
-        if (identity.principal.kind != PrincipalId.MINECRAFT) return null
+    override val state = online.snapshots.ruleState { RuleAnswer.Ready(it.token) }
+
+    override fun peek(values: List<Any?>) = RuleAnswer.Ready(find(values.single() as Protagonist))
+
+    override suspend fun resolve(values: List<Any?>): PaperProtagonist? = find(values.single() as Protagonist)
+
+    private fun find(identity: Protagonist): PaperProtagonist? {
+        if (identity.principal.kind != PrincipalId.MINECRAFT || online.sessions.keys.none { it.protagonist == identity }) return null
         val uuid = runCatching { UUID.fromString(identity.principal.id) }.getOrNull() ?: return null
         return plugin.server.getPlayer(uuid)?.let(::PaperProtagonist)
     }

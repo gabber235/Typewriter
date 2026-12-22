@@ -159,7 +159,9 @@ private fun Checker.resource(
 ): Named {
     answer(name, NameMeaning.Resource(target), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
-    val naming = environment.reference(target)?.let(::normalize) ?: return Named.Nothing
+    val value = environment.reference(target) ?: return Named.Nothing
+    referenceInputs(value, name.span)
+    val naming = normalize(value.type)
     if (naming == TYPE_VALUE) {
         val held = environment.typeValue(target)?.let(::normalize)
         if (held == null) {

@@ -30,14 +30,14 @@ Every identity has a lifetime:
 - A step or interaction ends when it finishes.
 - A session ends when it stays vacant, held by no engine, for longer than the vacancy of its engine kind.
 - An identity defined by an entry ends when that entry is removed by a publication.
-- An identity ends when an identity inside it ends (decided 2026-11-05), so `EntryGroup(islands, "42")` ends with `islands`.
+- An identity ends when a declared owner inside it ends, so `EntryGroup(islands, "42")` ends with `islands`.
 - A `BoundPath` ends when its place is gone, for example when its list item is removed.
 
 Owners such as steps and interactions carry a generation. An event addressed to a step whose generation has finished is dropped, and a stale write from a finished step is dropped by the same check.
 
 ## Stored values
 
-A stored value is declared with `stored(name, keys, value, default)`:
+Each stored declaration describes these parts.
 
 - `name`: the storage name.
 - `keys`: a record whose fields are the identities the value is about.
@@ -48,13 +48,13 @@ Being a key is a property of the storage declaration, not of a type. The same ty
 
 ### Kotlin form
 
-In extension code a stored value is a Kotlin type with `@Key` fields. KSP splits it into the same `stored(...)` call a creator variable makes, so the realm sees one form.
+In extension code a stored value is a Kotlin type with `@Key` fields. KSP generates the key bindings and a typed address. The realm uses the same place representation for extensions and creator variables.
 
 ```kotlin
 // About one protagonist and one NPC entry.
 data class Reputation(
     @Key val protagonist: Protagonist,
-    @Key val npc: NpcEntry,
+    @Key val npc: ResourceIdentity<NpcEntry>,
     val value: Int,
 ) : Stored
 
@@ -68,7 +68,7 @@ data class Debt(@Key val from: Protagonist, @Key val to: Protagonist, val amount
 data class Skipped(@Key val step: Step, val at: Instant) : Stored
 ```
 
-Developer defined stored types are Typewriter types (`@TypewriterType` with an id and a revision), because they are persisted. The migrator converts their data between revisions (see [migrations.md](migrations.md)).
+A persisted record uses the stable type id from `@TypewriterType`.
 
 ### Keys
 
@@ -112,7 +112,7 @@ Every stored value, whether written by a derive, by a step, or by code, emits:
 Handlers take a stored type as a parameter; the keys are filled from the event (see [events-and-handlers.md](events-and-handlers.md)). A nullable parameter is optional.
 
 ```kotlin
-@Handler
+@Rule
 fun Confirm.advance(running: Running<SpokenDialogueEntry>) = ...
 ```
 
@@ -132,7 +132,7 @@ Stored values are indexed per type, so finding every value of a type, or every v
 
 The guideline is **store moments, not counters**: `startedAt`, `skippedAt`. Steps then rarely write, and a restarted step is a real resume.
 
-All stored data is owned by the realm, also the values of a running step, and every write is a transaction (decided 2026-11-03). There is no single writer: the realm serializes writes, and a generation check drops a stale write. Fast changing state that needs no saving lives in a `Runtime`. Engines tell the realm which stored keys they currently demand and receive `Changed<T>` pushes in commit order on their own subject (see [live-data.md](live-data.md#lost-pushes)).
+All stored data is owned by the realm, also the values of a running step, and every write is a transaction (decided 2026-11-03). Workers evaluate writes concurrently. The realm atomically validates expected values, owner lifetimes and publication before committing each decision. A conflict retries the computation on the realm. Fast changing state that needs no saving lives in a `Runtime`. Engines tell the realm which stored keys they currently demand and receive `Changed<T>` pushes in commit order on their own subject (see [live-data.md](live-data.md#lost-pushes)).
 
 Stored data and `Due` are never put on NATS streams: they need transactions and exactly once delivery, which the realm owns.
 
@@ -170,27 +170,24 @@ operator fun Settable<Int>.plusAssign(amount: Int) = tx.add(this, amount)
 
 ### Changes fields
 
-An update field has the type `Var<Changes, C>`. Its syntax (change lines, their order, purity) is in [formula-language.md](formula-language.md#changes-fields). Evaluating the field writes nothing; the entry commits it through `attempt()`. `now` inside a changes field is the realm commit time.
+An update field has the type `Var<Changes, C>`. Its syntax (change lines, their order, purity) is in [formula-language.md](formula-language.md#changes-fields). Reading it captures the resource, instance path, field path and typed context values. The entry submits it through `attempt()`. The realm checks context names and types against the current publication and resolves stored references again on every attempt. The clock is fixed when the realm receives the submission.
 
 ## Transactions
 
 `Changes` are committed with `attempt()`. One call is one transaction: all of its operations commit, or none do.
 
 ```kotlin
-entry.changes.attempt()
-entry.triggers.fire()
+entry.complete()
 ```
 
-Most entries use the `Triggerable` shortcut `entry.complete()`, which applies the changes and then fires the triggers, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes.attempt()`.
+Most entries use the `Triggerable` shortcut `entry.complete()`, which applies the changes and then fires the triggers, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes().attempt()`.
 
 The engine predicts and the realm decides (decided 2026-11-04):
 
 1. The engine evaluates the changes formula against its local view and applies the result there, so the next entry reads it.
-2. The engine sends the formula reference and its revision, the inputs, and every live value the formula read. A provider that needs the server (`papi`) counts as a live read: the engine reads it once and sends the value.
-3. The realm evaluates the formula against the committed values, outside the database transaction, so a slow provider holds up no commit. It then commits optimistically.
-4. On a conflict, the realm evaluates again with the same inputs and the updated stored values, and retries. The engine is not involved.
-
-So a line like `if (quest.coins > 100) quest.rank = gold` always decides on the committed value, never on a stale one. The realm has the extension artifacts to do this (`DefaultRealmRuntimeFactory.kt:129`). How long the realm keeps old revisions for an engine still on one during a rollout is open for the plan.
+2. The engine captures live inputs once and syncs admitted work to a bounded outbox. The engine epoch and sequence identify the same submission across retries and restarts.
+3. Realm workers evaluate against the current publication. The short database transaction validates the expected values, absence, membership, publication and owner lifetimes before recording either decision. Success commits the values and the work they invalidate together.
+4. A conflict retries on the realm with fresh stored values and the original captures. A duplicate returns its recorded decision. A lost reply leaves the result uncertain until recovered.
 
 A transaction fails as a whole when a `require` guard is false, or when evaluating the formula throws (a provider error, the recursion limit). A failed transaction applies nothing. `Changed<T>` handlers run only after a successful commit.
 
@@ -206,13 +203,13 @@ fun addCoins(protagonist: Protagonist, amount: Int) {
 }
 ```
 
-`require` exists only on `GuardedTransaction`, a `Transaction` that the signature declares. KSP reads the signature, so a guard cannot hide in a function body. A guarded function can call a plain one; a plain one cannot call a guarded one. For a guarded function, the generated `attempt()` always waits. The text checker treats a formula as guarded when it contains `require` or calls a guarded function.
+`require` exists only on `GuardedTransaction`, a capability declared in the context parameter list. KSP reads the signature, so a guard cannot hide in a function body. A guarded function can call a plain one; a plain one cannot call a guarded one. For a guarded function, the generated `attempt()` always waits. The text checker treats a formula as guarded when it contains `require` or calls a guarded function.
 
 ```kotlin
 @Transaction
 context(tx: GuardedTransaction)
 fun pay(protagonist: Protagonist, price: Int) {
-    require(coins(protagonist).get() >= price, "Too poor")
+    tx.require(coins(protagonist).get() >= price, "Too poor")
     coins(protagonist) -= price
 }
 
@@ -226,7 +223,7 @@ An `OnWrite` reaction with a guard makes every write to that variable guarded, a
 
 A `Triggerable` entry gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
 
-Kotlin has two calls and no `apply()` (decided 2026-11-04). `attempt()` waits only when the write is guarded; `ensure()` always waits. Both return `Committed` or `Refused(message)`. Kotlin's return value checker (`-Xreturn-value-checker`) reports an ignored result, so a refusal cannot be dropped by accident.
+An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durable admission. Call `await()` on any attempt to get its decision. Both `ensure()` and a guarded `attempt()` return a `Decision`, either `Committed` or `Refused(message)`. Only the realm can confirm a commit. Kotlin checks for ignored results.
 
 Kotlin reaches a creator variable only as an argument, never by looking one up (decided 2026-11-04), and stored types declared in Kotlin have no reactions. So the guard is known from the signature and the arguments, without running the function or depending on which branch it takes.
 
@@ -254,42 +251,25 @@ The panel gets the answers from the realm through a `WatchGuards` subscription p
 
 With a link on `refused`, the link wins and the next entry can read `refused.message`. With no link, the message goes to the subject.
 
-The shape of the generated call is left for the plan.
+KSP generates a portable call record for each `@Transaction`. A `WriteContext` parameter generates a `Write`. A `GuardedTransaction` parameter generates a `GuardedWrite`.
 
 ### Who waits for a commit
 
-Chosen 2026-11-03 with the [tick pipeline](events-and-handlers.md#tick-pipeline). A chain waits for the realm only at a `require` guard:
+An engine durably records an unguarded write and installs its prediction before returning `Local`. A linked action can read that prediction immediately. Guarded calls and `ensure()` wait for the realm. A guarded call still waiting for dispatch is withdrawn if its chain ends. Once sent, the operation must recover its decision even if the caller disappears.
 
-- **No guard.** The write applies to the engine's local view at once, so the next entry reads it, and goes to the realm behind the chain. The chain does not wait.
-- **Reads do not wait (decided 2026-11-04).** A read does not make a write wait, because the realm evaluates the transaction again against the committed values and the engine reruns nothing. The next entry can briefly act on a stale local value; the stored result stays correct.
-- **With a guard.** The chain waits for the realm's answer, so nobody spends what they do not have. Earlier writes go first, in order.
-- **`ensure()`.** Kotlin code that needs the committed result writes `AddCoins(protagonist, 5).ensure()` instead of `AddCoins(protagonist, 5).attempt()`, and the chain waits for the realm's answer.
-- **Batching.** An engine keeps one commit in flight; what arrives meanwhile shares the next commit. Each write has a per engine id, so a retry applies once.
-- **The answer.** The committed value replaces the local one. What a player saw can briefly differ when another engine wrote the same key. The stored result stays correct.
-- **In flight per subject.** An engine can tell, per protagonist, whether a transaction of that protagonist or of a group it belongs to is still pending at the realm, so a drain names whose writes stalled ([events-and-handlers.md](events-and-handlers.md#in-flight-work)); a future `Due` is not pending.
-- **Count before ack (decided 2026-11-24).** Across processes the receiver counts a transaction as in flight before it acknowledges it, and the sender counts it until the acknowledgement arrives, so no moment exists where neither side counts it. It is the cross process form of the engine's rule that a task counts from its dispatch.
+The outbox admits up to 1024 records or 16 MiB of payload, whichever fills first. Admission waits for space. A restart replays undecided records with the same engine, epoch and sequence. A lost reply leaves the result unknown until recovery. The engine retains a successful prediction until a committed snapshot or update covers its sequence. A refused operation leaves the prediction immediately. The next view evaluates outstanding operations in order over the confirmed rows.
 
-Accepted costs for writes without a guard: when an engine crashes, a player may have seen the result of a write that never reached the realm. The window is about one realm round trip. While the realm is down, these chains keep running and their writes wait; guarded chains wait too. A limit on waiting writes during a long outage is open for the plan.
+The caller chooses whether to wait when submitting. The realm uses the publication current at evaluation and validates that choice again on commit. If the creator added a guard in the meantime, the realm can refuse the write. An already advanced chain stays advanced. The handle still resolves and the engine corrects its view.
+
+The realm evaluates independent operations concurrently and retries conflicts locally. Even an addition can depend on other values. A chain of competing proposals can read the proposed results of its predecessors. The database validates each one in order against observed values, absence, membership, owner lifetimes, publication and sequence. A conflict invalidates the remaining proposals. Only accepted changes emit events. Extension functions run outside database admission.
+
+The engine counts a pending submission against its subjects through decision recovery. The receiver records the decision and dependent work before acknowledging it. A future timer does not keep a player drain open.
 
 ## Variables
 
-A variable is creator declared stored data. It is a static entry: it declares data and is never triggered.
+A variable is creator declared data on a static page. `Variable<K, T>` carries a name, a value type `T` and a published default. `Unit` makes it global. An identity, a set of identities or a record of named identity roles supplies the key `K`.
 
-```kotlin
-interface StaticEntry : Entry
-
-Variable<K, T>(name, keys: Map<String, Type>, type: Type, default, reactions)
-```
-
-| Field | Meaning |
-| --- | --- |
-| `name` | Name in formulas (any name; backticks when it is not identifier like). |
-| `keys` | The keys record K: named identity types. Empty means global. |
-| `type` | The value type T: a catalog type or a creator type. |
-| `default` | What readers see when nothing is stored. |
-| `reactions` | List of `Reaction<K, T>` (see below). |
-
-The variable's `dynamic()` binds K and T from its fields and calls `stored(name, keys = K, value = T, default)`. This is the same call KSP generates for a Kotlin `@Key` type, so formulas, readers, `Settable` members, and checks treat both alike.
+The dynamic provider calls `stored(VariableFields.default)`. The published export retains that address. Naming the variable reads the row for the current keys, falling back to the default on absence. Clearing removes the row. A pending read waits for an answer before choosing a default. Kotlin code can use `variableValue(variable, protagonist)` to address the same row.
 
 Examples a creator might declare:
 
@@ -301,11 +281,11 @@ Examples a creator might declare:
 
 Variables are for data. Anything computed is a formula function instead: `protagonist.inventory.count(item)` needs no variable.
 
-Storage is keyed by the variable's entry id, so renaming a variable keeps its data. Changing its type or keys goes through a migration (see [migrations.md](migrations.md)).
+Storage uses the variable entry id, so a rename preserves the address. A reference supplies its declared key roles from the formula context. Even a global variable requires a runtime view, so authoring checks its type without evaluating its current balance.
 
 ### Reacting to a variable
 
-A handler on `Changed<Variable<K, T>>` reacts to writes. Starting a quest when a value crosses a line is an event entry on `Changed<Variable>`, not a reaction.
+A `VariableEventEntry` selects a variable. Its `VariableChanged<VariableEventEntry>` handler follows confirmed changes for each protagonist. First observation establishes the baseline without firing links.
 
 ## Reactions
 
@@ -366,7 +346,7 @@ data class ReactionTimer<K, T>(
     override val repeat: Schedule? = null,
 ) : Due
 
-@Handler
+@Rule
 fun <K, T> Elapsed<ReactionTimer<K, T>>.run(value: VariableValue<K, T>) {
     val _ = reaction.changes(ReactionScope(value)).attempt()
 }
@@ -449,7 +429,7 @@ fun promiseReward(protagonist: Protagonist, amount: Int) {
     rewardDue(protagonist).set(RewardDue(protagonist, amount, at = now + 1.hours))
 }
 
-@Handler // realm, exactly once
+@Rule // realm, exactly once
 fun Elapsed<RewardDue>.pay() {
     val _ = AddCoins(due.protagonist, due.amount).attempt()
 }
@@ -479,12 +459,12 @@ Handlers on `Elapsed<D>` are stored only (decided 2026-11-04). The realm reaches
 data class ReminderDue(@Key val protagonist: Protagonist, override val at: Instant) : Due
 data class Reminder(@Key val protagonist: Protagonist) : Stored
 
-@Handler // realm, exactly once
+@Rule // realm, exactly once
 fun Elapsed<ReminderDue>.owe() {
     val _ = OweReminder(due.protagonist).attempt()
 }
 
-@Handler // engine: at once if online, otherwise at join
+@Rule // engine: at once if online, otherwise at join
 fun Added<Reminder>.send(reminder: Reminder, chat: HasChat) {
     when (ClaimReminder(reminder.protagonist).ensure()) {
         Committed -> chat.send("Your buff is ready")
@@ -513,28 +493,35 @@ Guarantees:
 
 ## Derive with a `Stored` result
 
-A `@Derive` function with a `Stored` result keeps a stored value in sync with its inputs. It returns the value, or `null` for none. The receiver is a stored type.
+A maintained `@Rule` with a `Stored` result returns a value or `null` to retire it. The receiver determines how to find candidates. A stored receiver starts with existing rows. A published entry with a free protagonist starts with every known protagonist, including offline players with no rows. A condition such as `coins == 0` must include them.
+
+First admission records the identity. Disconnect leaves it eligible. A reset clears underlying data and schedules fresh answers, including defaults. Forget removes eligibility, owned rows and pending work. Both fence outstanding writes and evaluations by ending the old owner lifetime. Replaying a decided submission still returns its historical decision.
+
+Publication and rule changes start resumable scans in stable key order. New admissions and writes participate immediately, including keys behind the scan cursor. Each turn reserves background progress while giving demanded work priority. An incomplete scan cannot claim that all results are current.
 
 ```kotlin
-@Derive
+@Rule
 fun QuestStage.owed(): SwordOwed? = ...
 ```
 
 Rules:
 
 - The result is saved, so it survives server moves, rejoins, and multiple servers.
-- An equal result writes nothing; a different one is one stored write, emitting `Added`, `Changed`, or `Removed` as usual.
+- A stored result has one concrete addressable type. Its key roles resolve from the invocation binding before the body runs. Name an ambiguous role explicitly through the binding plan. Returned keys must match that reserved address. Returning null keeps ownership of the address; removing the rule or its receiver retires ownership. Output identities cannot be invented inside the body.
+- One maintained declaration owns each stored result declaration. Its key plan retains every receiver and enumerated identity role, so distinct invocations cannot collapse onto one output. An aggregate needs its own receiver domain rather than competing per-entry producers. These checks run during linking. Unexpected conflicting bindings produce diagnostics without blocking other maintenance; a retiring owner delays admission while the scan yields its turn.
+- Replace the recorded dependencies even when the answer stays equal. Only a value change emits `Added`, `Changed` or `Removed`. Observe absence, query membership and closed gates so a later change can make the rule applicable.
 - Stored derives are pure over their tracked inputs and rerun only when an input changes.
 - A cycle between derives is a realm check error.
 - A stored derive that reads a mirror keeps its last result when that input vanished by `Tracking` (a quit or server move). The realm warns that such a derive cannot run offline.
 
-The same `@Derive` shape with a `Hold` result is live and never saved (see [interactions.md](interactions.md)); with a `Live` result it is a computed mirror (see [live-data.md](live-data.md)).
+The same `@Rule` shape with a `Hold` result is live and never saved (see [interactions.md](interactions.md)); with a `Live` result it is a computed mirror (see [live-data.md](live-data.md)).
 
 ## Offline changes
 
 Stored data can change while its protagonist is offline, for example through a panel edit or a `Due`.
 
-- Stored only derives and handlers run on the realm (decided 2026-11-04), through the same evaluator as transactions, also when no engine runs. They cannot touch Bukkit, so KSP requires them in a part the realm loads. Each one is evaluated outside the database transaction, so a slow one holds up other readers and never a commit; a stuck one is timed out and reported.
+- A stored event rule returning a portable `Write?` or `GuardedWrite?` runs on the realm. The realm evaluates that call as part of completing the pending work. Returning null finishes the work without a write. Calling `ensure()` inside this rule would wait on the work currently being completed.
+- A live event rule returning `Unit` runs on eligible engines. Acquiring or losing an observation produces `Because.Tracking`. A change to confirmed data produces `Because.Value`. Predictions never emit stored events.
 - No stored derive or stored only handler loses work (decided 2026-11-04). The commit also inserts a pending row per reader and key, keeping the oldest old value; the row exists only while work waits. The reader's writes and clearing the row are one transaction, so running twice has one effect. A newer change keeps the row and runs the reader again. Steps can merge: a handler may see one `Changed(9, 12)`, and a value going 9, 10, 9 shows no change. This is level triggered like Kubernetes controllers, and the same model as `Due`. A handler that needs every step writes its own record as part of the write.
 - Firing links needs an engine, because a chain may need a player (decided 2026-11-04). A handler that fires links runs where its subject is live, so it does not run while the subject is offline; firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
@@ -544,7 +531,7 @@ The handler asks for a live trait, so it runs only while the protagonist is onli
 A derive owns its result, so a handler cannot remove `SwordOwed`: the next input change would derive it again. The derive reads what was already given, and a guarded transaction picks one winner:
 
 ```kotlin
-@Derive
+@Rule
 fun Coins.owed(given: SwordGiven?): SwordOwed? =
     if (value >= 10 && given == null) SwordOwed(protagonist) else null
 
@@ -555,7 +542,7 @@ fun claimSword(protagonist: Protagonist) {
     swordGiven(protagonist).set(SwordGiven(protagonist))
 }
 
-@Handler
+@Rule
 fun Added<SwordOwed>.give(owed: SwordOwed, inventory: HasInventory) {
     when (ClaimSword(owed.protagonist).ensure()) {
         Committed -> inventory.give(sword)

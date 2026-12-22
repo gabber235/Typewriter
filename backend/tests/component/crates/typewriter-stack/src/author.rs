@@ -10,8 +10,12 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use nats_broker::{Permission, Permissions};
 use nkeys::KeyPair;
 use serde::Serialize;
-use wasmcloud_utils::transport::{ConnectionSession, GrantSet, OrganizationActorScope};
-use wasmcloud_utils::transport_routes::{OrganizationActorRole, panel_reply_inbox_prefix};
+use wasmcloud_utils::transport::{
+    ConnectionSession, GrantSet, OrganizationActorScope, RealmScope, SubjectToken,
+};
+use wasmcloud_utils::transport_routes::{
+    OrganizationActorRole, RealmRole, panel_reply_inbox_prefix, service_reply_inbox_prefix,
+};
 
 use crate::broker::{StackKeys, creds_file, user_jwt, write_private};
 use crate::provision::Provisioned;
@@ -41,6 +45,7 @@ struct Minted {
     creds: String,
     /// The prefix of the author's reply inboxes; a client creates its inboxes below it.
     inbox: String,
+    stored_inbox: String,
 }
 
 /// The owner and the connection session an author of the stack acts as.
@@ -50,6 +55,8 @@ pub struct Author {
     pub owner: String,
     /// The organization's subject token.
     pub organization: String,
+    /// The bound Realm the game content belongs to.
+    pub realm: String,
     /// The author's connection session, which its reply inbox names.
     pub session: String,
 }
@@ -67,6 +74,13 @@ impl Author {
         ))
     }
 
+    /// The service reply prefix required by stored routes.
+    pub fn stored_inbox(&self) -> Result<String> {
+        let token = format!("game_author_{}", self.connection_session()?.as_str());
+        let service = SubjectToken::try_from(token.as_str()).map_err(|error| anyhow!("{error}"))?;
+        Ok(service_reply_inbox_prefix(&service))
+    }
+
     /// The owner's organization member publish grants of [`AUTHORED_ROUTES`], and its replies
     /// below its own inbox. Fails when the generated grants hold no request subject for one of
     /// them, which means a route was renamed or no longer admits organization members.
@@ -79,7 +93,7 @@ impl Author {
                 &self.connection_session()?,
                 &mut member,
             );
-        let publish = AUTHORED_ROUTES
+        let mut publish = AUTHORED_ROUTES
             .iter()
             .map(|address| {
                 let suffix = format!(".realm.{address}");
@@ -99,13 +113,29 @@ impl Author {
                 }
             })
             .collect::<Result<Vec<_>>>()?;
+        let mut participant = GrantSet::default();
+        RealmScope::from_tokens(&self.organization, &self.realm)
+            .map_err(|error| anyhow!("{error}"))?
+            .grant(RealmRole::RealmParticipant, &mut participant);
+        for route in ["stored.follow", "stored.commit"] {
+            let suffix = format!(".realm.{route}");
+            let subject = participant
+                .publish
+                .iter()
+                .find(|subject| subject.ends_with(&suffix))
+                .with_context(|| format!("realm participants are granted no `{route}`"))?;
+            publish.push(subject.clone());
+        }
         Ok(Permissions {
             publish: Permission {
                 allow: publish,
                 deny: Vec::new(),
             },
             subscribe: Permission {
-                allow: vec![format!("{}.>", self.inbox()?)],
+                allow: vec![
+                    format!("{}.>", self.inbox()?),
+                    format!("{}.>", self.stored_inbox()?),
+                ],
                 deny: Vec::new(),
             },
             resp: None,
@@ -122,6 +152,7 @@ pub async fn run(args: AuthorArgs) -> Result<()> {
     let author = Author {
         owner: provisioned.owner_token,
         organization: provisioned.organization,
+        realm: crate::bind::bound_realm(&args.state)?,
         session: connection_session()?.as_str().to_owned(),
     };
     let keys = StackKeys::of_stack(&args.state)?;
@@ -135,6 +166,7 @@ pub async fn run(args: AuthorArgs) -> Result<()> {
         &Minted {
             creds: creds.display().to_string(),
             inbox: author.inbox()?,
+            stored_inbox: author.stored_inbox()?,
         },
     )
 }
@@ -161,14 +193,22 @@ mod tests {
             format!("{realm}.edit.commit"),
             format!("{realm}.publication.query"),
             format!("{realm}.publish"),
+            "service.to.r1.organization.acme.realm.stored.follow".to_owned(),
+            "service.to.r1.organization.acme.realm.stored.commit".to_owned(),
         ];
         for subject in &subjects {
             stack.answer(subject).await;
         }
         let author = stack.author().await;
+        let stored_author = stack.stored_author().await;
 
         for subject in subjects {
-            let reply = author.request(subject.clone(), "".into()).await;
+            let connection = if subject.contains(".stored.") {
+                &stored_author
+            } else {
+                &author
+            };
+            let reply = connection.request(subject.clone(), "".into()).await;
             assert_eq!(&reply.unwrap().payload[..], b"answer", "{subject}");
         }
     }
@@ -181,6 +221,9 @@ mod tests {
             "service.to.r1.organization.acme.realm.editor.authoring.compiled.query",
             "service.to.r1.organization.globex.realm.editor.authoring.edit.commit",
             "cloud.to.user.user_ada.organization.acme.topology.configure",
+            "service.to.r1.organization.acme.realm.stored.purge",
+            "service.to.r2.organization.acme.realm.stored.commit",
+            "service.to.r1.organization.globex.realm.stored.follow",
         ];
 
         for subject in forbidden {

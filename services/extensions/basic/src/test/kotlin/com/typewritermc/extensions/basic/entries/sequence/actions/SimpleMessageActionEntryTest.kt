@@ -13,7 +13,6 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
 
 /** A simple message action sends its message to the player the chain runs for and goes on through its links. */
 val SimpleMessageActionEntryTest by testSuite {
@@ -40,6 +39,6 @@ val SimpleMessageActionEntryTest by testSuite {
                 listOf("next")
         }
 
-        players.live(alex).shouldNotBeNull().lines shouldContainExactly listOf("Welcome")
+        players.lines(alex) shouldContainExactly listOf("Welcome")
     }
 }

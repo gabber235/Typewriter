@@ -78,6 +78,7 @@ data class HoldersOf(
                 is Engine -> return setOf(subject.id)
                 is Session -> setOfNotNull(reads.read(FollowedSessions(subject.protagonist))[subject.id]?.holder)
                 is Protagonist -> reads.read(FollowedSessions(subject)).values.mapNotNullTo(linkedSetOf()) { it.holder }
+                else -> emptySet()
             }
         // This engine counts only while it claims the subject: a followed row naming it may be older than its release.
         return (followed - engine) + setOfNotNull(engine.takeIf { subject in reads.read(HeldSubjects) })
@@ -98,6 +99,7 @@ data class Online(
             is Engine -> true
             is Session -> subject in reads.read(HeldSubjects) || subject.id in reads.read(FollowedSessions(subject.protagonist))
             is Protagonist -> subject in reads.read(HeldSubjects) || reads.read(FollowedSessions(subject)).isNotEmpty()
+            else -> subject in reads.read(HeldSubjects)
         }
 }
 

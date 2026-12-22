@@ -11,6 +11,7 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.storage.decodeSkir
 import com.typewritermc.realm.storage.encodeSkir
 import com.typewritermc.realm.storage.inTransaction
+import com.typewritermc.realm.storage.selectStoredPublication
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanScope
 import com.typewritermc.types.toResourceId
@@ -615,6 +616,7 @@ internal class SurrealPublicationAttemptStore(
                         ),
                     ).take(0)
             check(!installed.isNone && !installed.isNull) { "Publication was not ready for installation" }
+            transaction.selectStoredPublication(result.publication.value)
         }
     }
 

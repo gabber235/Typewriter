@@ -13,13 +13,13 @@ A creator clicks Capture on a teleport entry's `Location` field, and the target'
 Copies made at tick end, only while someone reads them. The capture never touches Bukkit itself.
 
 ```kotlin
-@Handler fun Tick<EveryTick>.position(player: PaperPlayer) =
+@Rule fun Tick<EveryTick>.position(player: PaperPlayer) =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
-@Handler fun Tick<EverySecond>.heldItem(player: PaperPlayer) =
+@Rule fun Tick<EverySecond>.heldItem(player: PaperPlayer) =
     HeldItem(player.protagonist, player.inventory.itemInMainHand.fromPlatform())
 
-@Handler fun Tick<EveryTick>.lookingAt(player: PaperPlayer): LookingAt? =
+@Rule fun Tick<EveryTick>.lookingAt(player: PaperPlayer): LookingAt? =
     player.getTargetBlockExact(5)?.let { LookingAt(player.protagonist, it.fromPlatform()) }
 ```
 
@@ -73,7 +73,7 @@ The button is disabled while the target is offline or a publish is running. The 
 `BoundPath` already carries the expected type (`TypedPath.kt`), so the formula is checked against the field. A mirror read that misses waits for the next tick end ([live-data.md](live-data.md)).
 
 ```kotlin
-@Handler
+@Rule
 suspend fun Capture.write(
     target: PaperPlayer,   // runs only where the player is live
     formulas: FormulaRuntime,
@@ -104,7 +104,7 @@ The commit lands in `AuthoringCommit` and history names the user, so undo works.
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
 data class CaptureLocation(val player: Protagonist, val into: BoundPath<Location>) : Event
 
-@Handler
+@Rule
 suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin) {
     val location = target.location.fromPlatform()
     realm.edit(

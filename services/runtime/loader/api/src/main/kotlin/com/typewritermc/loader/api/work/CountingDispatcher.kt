@@ -3,7 +3,9 @@ package com.typewritermc.loader.api.work
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.Runnable
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * This dispatcher with every task it runs counted in [work] as item `"<task> <coroutine name>"`, for the subjects of
@@ -15,8 +17,12 @@ fun CoroutineDispatcher.countedIn(
     task: String,
 ): CoroutineDispatcher = CountingDispatcher(this, work, task)
 
+/** A barrier observes counted tasks on their original dispatcher without counting its own resumptions. */
+internal fun CoroutineContext.barrierDispatcher(): CoroutineContext =
+    (this[ContinuationInterceptor] as? CountingDispatcher)?.dispatcher ?: EmptyCoroutineContext
+
 private class CountingDispatcher(
-    private val dispatcher: CoroutineDispatcher,
+    val dispatcher: CoroutineDispatcher,
     private val work: WorkSource,
     private val task: String,
 ) : CoroutineDispatcher() {

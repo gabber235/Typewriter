@@ -9,6 +9,7 @@ import com.typewritermc.events.Param
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.pass
+import com.typewritermc.events.ruleType
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,7 +24,7 @@ class CandidatesRan<E : Event>(
     val subjects: MutableList<Identity?> = CopyOnWriteArrayList()
 
     val handler =
-        verdict(event, Param.Candidate(EventEntry::class, ofEvent = ofEvent)) { _, values ->
+        verdict(event, Param.Candidate(EventEntry::class.ruleType(), ofEvent = ofEvent)) { _, values ->
             subjects += (values.single() as Candidate<*>).subject
             pass()
         }
@@ -40,11 +41,11 @@ class StepsReached(
     val runs: MutableList<Pair<String, Identity>> = CopyOnWriteArrayList()
 
     val handler =
-        after(TriggeredEvent::class, Param.Triggered(EventEntry::class)) { _, values ->
+        after(TriggeredEvent::class, Param.Triggered(EventEntry::class.ruleType())) { _, values ->
             @Suppress("UNCHECKED_CAST")
             val step = values.single() as Triggered<EventEntry<*>>
-            names += step.entry.name
-            runs += step.entry.name to step.subject
+            names += step.event.entry.name
+            runs += step.event.entry.name to step.subject
             onStep(step)
         }
 }

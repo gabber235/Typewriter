@@ -57,7 +57,7 @@ fun reportIds(engine: Engine, reports: Map<TypeDefinitionId, Set<String>>) {
     for ((type, ids) in reports) knownIds(engine, type).set(ids)
 }
 
-@Handler
+@Rule
 fun Added<ContentDelivery>.reportRegistries(server: PaperServer) =
     reportIds(engine, mapOf(
         typeOf<ItemType>() to Registry.ITEM.ids(),
@@ -156,7 +156,7 @@ private fun CheckContext.unknown(use: DomainUse) =
 `minecraft.item.diamond` evaluates to `ItemType("diamond")`. Only here does it touch a real registry.
 
 ```kotlin
-@Handler
+@Rule
 fun Triggered<GiveItemActionEntry>.give(player: PaperPlayer, item: Item) {
     player.inventory.addItem(item.toPlatform())
 }
@@ -180,7 +180,7 @@ value class MythicSkill(override val key: String) : DomainValue
 
 val Mythic.skill: Domain<MythicSkill> get() = Domain()
 
-@Handler
+@Rule
 fun Added<ContentDelivery>.reportSkills(mythic: MythicBukkit) =
     reportIds(engine, mapOf(typeOf<MythicSkill>() to mythic.skillNames()))
 ```

@@ -26,3 +26,5 @@ interface WidePinsContract {
 
     interface Board : One<WideBoard<Int>>
 }
+
+// generated error: WidePins.kt: Unresolved reference 'WidePinDefinition'.

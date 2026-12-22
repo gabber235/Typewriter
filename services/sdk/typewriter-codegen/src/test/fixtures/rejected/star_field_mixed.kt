@@ -27,3 +27,5 @@ interface MixedPinsContract {
 
     interface Board : One<MixedBoard<*, *>>
 }
+
+// generated error: MixedPins.kt: Unresolved reference 'MixedPinDefinition'.

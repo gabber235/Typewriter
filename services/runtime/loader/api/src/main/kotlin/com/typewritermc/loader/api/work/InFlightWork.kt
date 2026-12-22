@@ -1,9 +1,16 @@
 package com.typewritermc.loader.api.work
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The work in flight in the runtimes of one host: every task an engine's dispatcher runs, and every outbound operation
@@ -64,8 +71,8 @@ interface WorkSource {
 }
 
 /**
- * The work one [runtime] begins in its host's [InFlightWork]: every item it begins carries [runtime]. It reads nothing
- * back, since the host's count and items span every runtime.
+ * The work one [runtime] begins in its host's [InFlightWork]. Every item it begins carries [runtime].
+ * A subject barrier observes only this runtime's matching items, while host drains still span every runtime.
  */
 class RuntimeWork internal constructor(
     private val host: InFlightWork,
@@ -76,6 +83,32 @@ class RuntimeWork internal constructor(
         name: String,
         subjects: Set<WorkSubject>?,
     ): WorkItem = host.begin(name, subjects, runtime)
+
+    /**
+     * Waits for this runtime's prior work for [subjects]. The waiter runs uncounted, so it never waits on its own
+     * dispatcher task. Call before beginning the reset's own work. A stalled item is reported with its owner and name.
+     * The timeout and polling interval only observe work. Counting them would make the barrier wait for itself.
+     */
+    @Suppress("ForbiddenMethodCall/loaderWaits")
+    suspend fun awaitIdle(
+        subjects: Set<WorkSubject>,
+        bound: Duration = 10.seconds,
+    ) = withContext(currentCoroutineContext().barrierDispatcher()) {
+        require(bound.isPositive() && bound.isFinite())
+
+        fun waitingFor() =
+            host.items.filter { item ->
+                item.runtime === runtime && subjects.isNotEmpty() &&
+                    (item.subjects == null || item.subjects.any { it in subjects })
+            }
+        withTimeoutOrNull(bound) {
+            while (waitingFor().isNotEmpty()) delay(1.milliseconds)
+        }
+        val remaining = waitingFor()
+        check(remaining.isEmpty()) {
+            "Work for $subjects did not finish within $bound: ${remaining.joinToString()}"
+        }
+    }
 }
 
 /**

@@ -3,6 +3,7 @@ package com.typewritermc.events
 import com.typewritermc.identity.Identity
 import com.typewritermc.types.TypewriterRecordContract
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /**
  * Turns something outside Typewriter (a Paper event, a timer) into events, only for the keys some handler could run
@@ -21,6 +22,16 @@ interface Source<E : Event, S : Any> : EnginePart {
 
     /** The subscription class its keys carry: [Unit] for a plain event, the subscription type for a subscribed one. */
     val subscription: KClass<S>
+
+    /**
+     * Selects observation subjects from held identities and this engine. A null subject observes one global stream.
+     * Subscription metadata can restrict the event's broad subject type to its actual key roles.
+     */
+    fun subjects(
+        subscription: S,
+        held: Set<Identity>,
+        shape: EventShape<E>?,
+    ): Set<Identity?> = shape?.subjectType?.let { type -> held.filterTo(linkedSetOf(), type::isInstance) } ?: setOf(null)
 
     /** Starts producing into [sink]; the engine tells the returned [Serving] which keys to serve, starting with none. */
     fun open(sink: Sink<E>): Serving<S>
@@ -69,24 +80,15 @@ interface SubscribedEvent<S : Any> : Event {
     val subscription: S
 }
 
-/**
- * Gives handlers the live engine object of an identity, such as a Paper player for a protagonist. The runtime checks
- * the object against the trait a handler asks for; null or the wrong type means the handler does not apply.
- *
- * A resolver never decides who a handler runs for: the runtime runs for the subjects this engine holds, and a resolver
- * only narrows a run that asks for a live trait to a subject with a live object on this host. A player online here whose
- * session another engine holds gets no run, though [live] finds them.
- */
-interface LiveResolver<I : Identity> : EnginePart {
-    val identity: KClass<I>
-
-    fun live(identity: I): Any?
-}
-
 /** A live object that can show a chat line to its protagonist. */
 interface HasChat {
     fun send(message: String)
 }
+
+/** Selects an event's placement subject when it carries several identities. */
+@Target(AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.BINARY)
+annotation class EventSubject
 
 /**
  * What the runtime needs to know of one event type without reflection: its subject and its identity fields. KSP
@@ -95,6 +97,7 @@ interface HasChat {
  */
 interface EventShape<E : Event> : EnginePart {
     val event: KClass<E>
+    val identityTypes: Map<String, KType>
 
     /**
      * The kind of identity the event is about, the type of its only identity field, or null for an event without a
@@ -105,6 +108,6 @@ interface EventShape<E : Event> : EnginePart {
     /** The identity the event is about: its only identity field, or null for an event without a subject. */
     fun subject(event: E): Identity?
 
-    /** Every identity field of the event, one per identity kind. */
-    fun identities(event: E): List<Identity>
+    /** The present identities of the event keyed by their declared roles. */
+    fun identities(event: E): Map<String, Identity>
 }

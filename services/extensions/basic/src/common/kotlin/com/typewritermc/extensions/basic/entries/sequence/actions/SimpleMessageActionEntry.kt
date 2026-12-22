@@ -6,15 +6,16 @@ import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
-import com.typewritermc.events.Handler
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.resourceHeading
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
@@ -33,12 +34,14 @@ class SimpleMessageActionEntry(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
     val message: Var<String, InteractionContext> = Var.Value(""),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable
 
 /** Sends the entry's message to the protagonist the chain runs for, then continues the chain. */
-@Handler
+@Rule
 suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
-    chat.send(message)
+    chat.send(message())
     complete()
 }
 

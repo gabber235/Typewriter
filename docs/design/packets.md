@@ -29,7 +29,7 @@ Sources live in [version layers](engines.md#version-layers), like item bridges. 
 ### 3. A handler answers with a verdict
 
 ```kotlin
-@Handler
+@Rule
 fun ActionBarSent.block(hold: ActionBarHold): Verdict = deny()
 ```
 

@@ -23,7 +23,7 @@ Events without a source are emitted by handlers. `emit()` queues: the emitted ev
 An emitted event runs locally when this engine holds a session of the subject, and is published to the protagonist subject only when another engine holds one too (decided 2026-11-03). Each engine knows this from its own claims and from the sessions it follows of the `sessions` bucket, as its graph demands them ([session presence](live-data.md#session-presence)). A normal chain therefore never touches NATS and keeps working while NATS is down. An engine that holds no session of the subject only publishes, and runs none of its own handlers for it, except a core session event and what its chain starts ([live-data.md](live-data.md#session)). An offline subject drops the event. An engine skips its own published events. Source events follow the same rule: a source event decides inline, and when another engine also holds the subject it is forwarded as an ordinary delivery, which that engine decides for itself. Events without a subject are always local. Built so far: an engine holds exactly the sessions its engine kind has online (`Holding`, from `OnlineSessions`, a join claimed before any source of the same platform event decides), fires the core session events, and answers `HoldersOf` and `Online`, and an occurrence about a subject it does not hold runs no handler and is counted on `typewriter.event.dropped` until cross engine delivery is built.
 
 ```kotlin
-@Handler
+@Rule
 suspend fun PlayerChat.detectGreeting() {
     if (message.startsWith("hello")) emit(Greeted(protagonist))
 }
@@ -110,7 +110,7 @@ An event type may take a subscription type parameter: `Tick<S : TickSubscription
 @TypewriterType(id = "...")
 data object EveryTick : TickSubscription
 
-@Handler
+@Rule
 fun Tick<EveryTick>.animate(animating: Animating, chat: HasChat, history: ChatHistory) = ...
 ```
 
@@ -138,7 +138,7 @@ A source's demand is the set of its keys that currently have a handler whose oth
 A handler is a Kotlin function with the event as receiver and typed parameters. Its parameter types decide when and where it runs; its return type decides its phase and what it produces.
 
 ```kotlin
-@Handler
+@Rule
 fun NpcClicked.talk(running: Running<SpokenDialogueEntry>, mood: Mood) = ...
 ```
 
@@ -190,7 +190,11 @@ class BlockBreak_vaultHandler : VerdictHandler<BlockBreak>, EnginePart {
 
 The plan is the one source for resolution, demand, and placement, and later for debug output. Later layers add a `Param` kind and its resolver. Layer 4 has `Identity`, `Trait`, `Candidate`, `Triggered`, `Subscription`, `Origin`, and `Outcome`.
 
-A plan is named by its handler's whole receiver and the function (`BlockBreak_vaultHandler`, `TriggeredVaultEntry_greetHandler`, `TickEveryTick_animateHandler`), so handlers named alike on different receivers each get their own plan; two overloads on one receiver would share a plan and are a build error. A `Verdict` return makes a `VerdictHandler` and must not suspend; `Unit` makes an `AfterHandler`; any other return, or a receiver that is neither an event nor a `Triggered` step, is a build error. A handler is a top level function that is not private, since its plan calls it, and a `Triggered<X<...>>` receiver's type arguments are `*` or the handler's type parameters.
+KSP discovers a top level `@Rule` by its receiver and function name. Overloads with the same plan name are an error. An event or triggered step supplies an occurrence. A verdict decides the occurrence and a Unit result runs after it. A maintained rule on `Values<R>` or a stored record produces an answer for eligible keys. The owner of that answer determines how long to maintain it. Matching an occurrence never depends on the lifetime of a result it might produce.
+
+Providers expose external information. A changing provider publishes an immediately readable state with a token for the current snapshot. Pending means the source cannot answer. A ready snapshot can establish absence. The binding plan shares role assignments and reads one consistent set of provider answers. A computed rule can supply an ordinary input on demand when its receiver and arguments are available. A retained result needs a discovered policy and a host that owns its lifetime.
+
+While resolving prerequisites the engine keeps earlier answers observed. If a gate closes during a cold read, the engine cancels the obsolete resolution. It checks the graph answers and provider tokens together before invoking an action. Once the action starts, a later cold read suspends it in place.
 
 KSP also generates an `EventShape` engine part for every concrete event class or object: the event's subject (its only identity field, or none), the kind of that subject, and every identity field. The runtime reads subjects through it without reflection. An event names one field per identity kind until typed roles arrive; two fields of one kind are a build error.
 
@@ -206,30 +210,19 @@ The runtime checks the result against the requested trait; `null` or the wrong t
 
 ### Reading entry values
 
-One way to read entry values (decided 2026-11-23): handlers and derives read them in the body, by name, at any depth. `EntryScope<E : Entry>` is what a body reads through. It carries `entry`, `resource`, `subject`, and `context`; `Candidate<E>`, `Triggered<E>`, and `Running<E>` all implement it. `RecordScope<T>` is a scope positioned at a record value inside an entry; an entry is itself a record, so `EntryScope<E>` is a `RecordScope<E>` at the root.
-
-KSP generates one typed accessor per field of every record type, on `RecordScope<ThatRecord>`. A `Var<T, C>` field reads as a plain `T`, and context is filled from the scope (subject and chain context), so nobody passes it by hand:
+A rule reads published fields through `Values<R>`, a `RecordScope<R>` at the resource root. Selecting a nested record selects its address. Calling a generated leaf reads that field with the subject and chain context. A cold read can suspend at the call. An after effect that ran before the read is never replayed.
 
 ```kotlin
-// generated
-val RecordScope<VaultEntry>.locked: Boolean get() = readField(VaultEntryFields.locked)
-val RecordScope<WeightedRandomTriggerGateEntry>.links: List<RecordScope<WeightedLink>>
-    get() = recordList(WeightedRandomTriggerGateEntryFields.links)
-```
-
-```kotlin
-@Handler suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
-    chat.send(message)
+@Rule
+suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
+    chat.send(message())
     complete()
 }
-
-@Derive fun Running<SpokenDialogueEntry>.view() =
-    SpokenView(step, text.wrap(spoken.maxLineLength, spoken.minLines))
 ```
 
-On `Triggered<E>` and `Running<E>` the receiver is the scope, so accessors read bare (`message`, `spoken.minLines`). On a `Candidate<E>` parameter they are reached on the candidate (`entry.condition`). Nested records read the same way at any depth, with no segment limit. A record field gives the record's own scope one level deeper (an optional record gives `RecordScope<R>?`, and whether one is stored is its own read). Lists, sets and maps of records give `List<RecordScope<R>>`, `Set<RecordScope<R>>` and `Map<K, RecordScope<V>>` in stored order, so `options[i].text` reads the `text` field of the i-th option record, and a list or map of `Var`s reads each item as its value; an accessor composes the reader's primitives (a value, its presence, its items, a record's scope) by the field's shape, to any depth; inside the engine a path addresses an item by its stable item id, not its index. There is no whole value read: a helper that needs a record is written on its scope (`fun RecordScope<Spoken>.wrapLines(text: RichText)`). A derive on an entry that is not a running step takes `EntryScope<ThatEntry>` as its receiver. One rule covers every generated scope: a record field named like a member of a scope KSP generates for it is a build error, since the member would hide its accessor. The members are read from the scope declarations: `entryScope` and `recordPath` on every record's `RecordScope`, `role`, `subject` and `context` on every record's presentation scope (a `Layout`), and `entry`, `resource`, `subject`, `context`, `reader`, `priority` and `event` on an entry.
+On `Triggered<E>` and `Running<E>` the receiver is the scope, so accessors read bare (`message()`, `spoken.minLines()`). On a `Candidate<E>` parameter they are reached on the candidate (`entry.condition()`). Nested records read the same way at any depth, with no segment limit. A record field gives the record's own scope one level deeper (an optional record gives `RecordScope<R>?`, and whether one is stored is its own read). Lists, sets and maps of records give `List<RecordScope<R>>`, `Set<RecordScope<R>>` and `Map<K, RecordScope<V>>` in stored order, so `options[i].text()` reads the `text` field of the i-th option record, and a list or map of `Var`s reads each item as its value; an accessor composes the reader's primitives (a value, its presence, its items, a record's scope) by the field's shape, to any depth; inside the engine a path addresses an item by its stable item id, not its index. There is no whole value read: a helper that needs a record is written on its scope (`fun RecordScope<Spoken>.wrapLines(text: RichText)`). A derive on an entry that is not a running step takes `Values<ThatEntry>` as its receiver. One rule covers every generated scope: a record field named like a member of a scope KSP generates for it is a build error, since the member would hide its accessor. The members are read from the scope declarations: `resourceScope` and `recordPath` on every record's `RecordScope`, `role`, `subject` and `context` on every record's presentation scope (a `Layout`), and `entry`, `resource`, `subject`, `context`, `reader`, `priority` and `event` on an entry.
 
-- **The entry reader.** Every accessor resolves through one reader (`EntryReader`: `read`, `has` and `items` at a path from the entry's root). A stored value, a `Var` (value or formula) and a nested record field all resolve through it; where a value is stored is the reader's own concern. The engine's reader reads through the value queries the engine and the realm share (decided 2026-12-04, [formula-language.md](formula-language.md#interpreter)). An entry scope carries its entry's resource identity, since a decoded entry has no id and a scope that outlives its publication reads the one applied now. Check in the plan that KSP can generate accessors for entries from another extension.
+- **The entry reader.** Every accessor resolves through one reader (`ResourceReader`: `read`, `has` and `items` at a path from the entry's root). A stored value, a `Var` (value or formula) and a nested record field all resolve through it; where a value is stored is the reader's own concern. The engine's reader reads through the value queries the engine and the realm share (decided 2026-12-04, [formula-language.md](formula-language.md#interpreter)). An entry scope carries its entry's resource identity, since a decoded entry has no id and a scope that outlives its publication reads the one applied now. Check in the plan that KSP can generate accessors for entries from another extension.
 - **Accessors only.** The accessors are the only path to entry values, and derives stay pure. A lambda that runs later (a callback) runs as a handler with its own scope.
 
 A formula that fails counts as a failed handler and is logged; for a verdict that means `pass`.
@@ -289,7 +282,7 @@ Routing an event to that engine is described in [live-data.md](live-data.md); of
 
 | Return type | Phase | Notes |
 | --- | --- | --- |
-| `Verdict` | Decision | Pure; takes part in allow, deny, change, pass. Never suspends. |
+| `Verdict` | Decision | Pure. A cold read shares the occurrence deadline. |
 | `Unit` | After | Runs after the outcome was applied (the source decides when). May suspend. |
 | `Live` type | After | Writes a mirror on the owner thread at tick end ([live-data.md](live-data.md#writers)). Never suspends. |
 | `Runtime` type | After | Creates the runtime object; returning another replaces the previous one of that type, and a different value counts as a change. |
@@ -297,7 +290,7 @@ Routing an event to that engine is described in [live-data.md](live-data.md); of
 Non cancellable events (`Tick`) accept only after handlers.
 
 ```kotlin
-@Handler
+@Rule
 fun EntityDamage.health(player: PaperPlayer): Health = ...
 ```
 
@@ -325,7 +318,7 @@ The outcome is Typewriter's own, from its verdicts. Another plugin cancelling th
 Rule control (cancelling world behavior) is a cancelable event entry, like legacy. There is no separate rule entry concept. The shared entry does this for every cancelable event ([Event entries](#event-entries)):
 
 ```kotlin
-@Handler
+@Rule
 fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
@@ -349,7 +342,7 @@ Events have no sender field. Who caused an occurrence travels beside the event a
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
 data class CaptureLocation(val player: Protagonist, val into: BoundPath<Location>) : Event
 
-@Handler
+@Rule
 fun CaptureLocation.capture(player: PaperPlayer, origin: Origin) {
     realm.edit(scope = AuthoringScope.resources(listOf(into.location.resource)), initiatedBy = origin.principal) { into.set(player.location.fromPlatform()) }
 }
@@ -381,7 +374,7 @@ There is no "main thread". Live access runs on the thread that owns the identity
 - **Other threads** read the last committed mirror value without a hop.
 - **Codegen rejects violations** at build time.
 
-Verdict handlers never suspend: they run inline (for example inside a Paper event) and read cached stored data. A value keyed by a field other than the subject can miss, so such a parameter must be nullable; KSP rejects it otherwise ([live-data.md](live-data.md#demand-across-engines)).
+Paper waits for a decision within one monotonic deadline for the occurrence and the remaining budget for the tick. A warm read returns inline. A timeout counts as a pass unless the rule specifies `@Rule(onTimeout = Timeout.Deny)`. Other decisions still count. Late answers can warm future reads but cannot decide the past occurrence or start its follow ups.
 
 ### Tick pipeline
 
@@ -437,7 +430,7 @@ Actions, steps, and triggers share this one flow:
 - A **trigger** is an ordinary handler on a world event that fires an entry's links:
 
 ```kotlin
-@Handler
+@Rule
 fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
     if (entry.condition) entry.complete()
 }
@@ -544,7 +537,7 @@ class CancelableEventEntry<E : CancelableEvent>(
 **The handlers, in core.**
 
 ```kotlin
-@Handler
+@Rule
 fun <E : CancelableEvent> E.rule(
     entry: Candidate<CancelableEventEntry<E>>,
 ): Verdict = when {
@@ -553,7 +546,7 @@ fun <E : CancelableEvent> E.rule(
     else -> pass { entry.complete() }
 }
 
-@Handler
+@Rule
 fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
     if (entry.condition) entry.complete()
 }
@@ -579,7 +572,7 @@ produces { use(E) }
 **The action runs on the player.** Actions stay hand written: the handler reads their fields in its body through accessors, so nothing can be derived.
 
 ```kotlin
-@Handler
+@Rule
 fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
     chat.send(message)
     complete()
@@ -597,7 +590,7 @@ class PlayerKillPlayerEventEntry(
     val killedTriggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
 ) : SequenceEntry, Triggerable
 
-@Handler
+@Rule
 fun PlayerKillPlayer.fire(entry: Candidate<PlayerKillPlayerEventEntry>) {
     if (!entry.condition) return
     entry.complete()

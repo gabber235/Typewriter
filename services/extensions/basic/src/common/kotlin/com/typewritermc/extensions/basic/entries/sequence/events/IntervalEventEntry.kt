@@ -7,11 +7,14 @@ import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.Candidate
-import com.typewritermc.events.Handler
+import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscription
+import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterDisplay
@@ -35,6 +38,8 @@ data class IntervalEventEntry(
     override val placement: GraphPlacement,
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
     override val interval: Int = 20,
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Triggerable,
     TickSubscription
 
@@ -43,7 +48,7 @@ data class IntervalEventEntry(
  * the protagonist parameter makes this run once for every held player, and the candidate is the entry the tick is for,
  * offered only to the players its book applies to.
  */
-@Handler
+@Rule
 suspend fun Tick<IntervalEventEntry>.start(
     @Suppress("UNUSED_PARAMETER") protagonist: Protagonist,
     entry: Candidate<IntervalEventEntry>,

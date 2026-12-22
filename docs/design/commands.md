@@ -26,7 +26,7 @@ data class ClaimCommand(@Key val who: Protagonist) : CommandContribution {
 ### 2. A derive decides when it exists
 
 ```kotlin
-@Derive
+@Rule
 fun PendingReward.command(who: Protagonist) = ClaimCommand(who)
 ```
 
@@ -35,10 +35,10 @@ fun PendingReward.command(who: Protagonist) = ClaimCommand(who)
 Paper has one dispatcher for the whole server, so the tree holds the union of every contribution. Each node asks whether this player has it right now, which gives every player their own tree when parsing, suggesting, and sending.
 
 ```kotlin
-@Handler
+@Rule
 fun Added<CommandContribution>.install(tree: CommandTree) = tree.add(value.nodes)   // once per engine
 
-@Handler
+@Rule
 fun Added<CommandContribution>.send(commands: HasCommands) = commands.refresh()     // per connection
 
 literal("claim").requires { source -> tree.has(source, path) }
@@ -51,10 +51,10 @@ literal("claim").requires { source -> tree.has(source, path) }
 Running a node emits its event, so ordinary handlers decide and react.
 
 ```kotlin
-@Handler
+@Rule
 fun ClaimReward.deny(reward: PendingReward): Verdict = if (amount > reward.amount) deny else pass
 
-@Handler
+@Rule
 fun ClaimReward.give(wallet: Coins, reward: PendingReward) = ...
 ```
 
@@ -82,7 +82,7 @@ CommandEntry "claim"
 - A type works as `T` when a `CommandArgument<T>` object exists for it, found by supertype. An extension adds its own the same way. The bound on `T` refuses other types.
 
 ```kotlin
-@Derive
+@Rule
 fun CommandEntry.contribute(who: Protagonist, available: Boolean) =
     if (available) ContentCommand(who, this) else null
 ```

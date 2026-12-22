@@ -3,28 +3,36 @@ package com.typewritermc.events
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /**
- * Marks a function as a handler: the event, or the [Triggered] step for a triggered entry, is its receiver, its
- * parameters say when and where it runs, and its return type says its phase. A [Verdict] decides inline and never
- * suspends; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
+ * Marks a function as a rule. An event or [Triggered] receiver selects an occurrence. A [Values] or stored receiver
+ * selects a maintained computation, whose eligible bindings and result lifetime belong to its result policy.
+ * Parameters say when and where it runs, and an occurrence rule's return type says its phase. A [Verdict] decides before the source
+ * returns; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
  * reads entry values through the generated accessors: bare on a [Triggered] receiver, on the candidate otherwise.
  *
  * ```kotlin
- * @Handler
+ * @Rule
  * suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
- *     chat.send(message)
+ *     chat.send(message())
  *     complete()
  * }
  * ```
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
-annotation class Handler
+annotation class Rule(
+    val onTimeout: Timeout = Timeout.Pass,
+)
+
+/** The verdict when waiting for an input exhausts the occurrence or tick budget. */
+enum class Timeout { Pass, Deny }
 
 /**
  * One parameter of a handler, as data: the runtime resolves each kind, computes demand from them, and places the
@@ -34,17 +42,21 @@ annotation class Handler
 sealed interface Param {
     val optional: Boolean
 
-    /** The subject, or the event's only field of [type]. */
+    /** An event field selected by [role], or the unique matching identity when the role is omitted. */
     data class Identity(
-        val type: KClass<out com.typewritermc.identity.Identity>,
-        override val optional: Boolean = false,
-    ) : Param
+        val type: KType,
+        val role: String? = null,
+    ) : Param {
+        override val optional: Boolean get() = type.isMarkedNullable
+    }
 
-    /** The live engine object of the subject, checked against [type] (a capability trait such as [HasChat]). */
-    data class Trait(
-        val type: KClass<*>,
-        override val optional: Boolean = false,
-    ) : Param
+    /** An ordinary dependency resolved through the shared binding plan and declared providers. */
+    data class Value(
+        val name: String,
+        val type: KType,
+    ) : Param {
+        override val optional: Boolean get() = type.isMarkedNullable
+    }
 
     /**
      * One run per published entry of [entry] that applies to the subject. With [ofEvent], the entry's type argument is
@@ -53,19 +65,23 @@ sealed interface Param {
      * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for.
      */
     data class Candidate(
-        val entry: KClass<out Entry>,
+        val entryType: KType,
         val ofEvent: Boolean = false,
         val ofSubscription: Boolean = false,
         override val optional: Boolean = false,
-    ) : Param
+        val name: String? = null,
+    ) : Param {
+        val entry: KClass<out Entry> get() = entryType.entryClass()
+    }
 
     /**
      * The receiver of a handler on `Triggered<X>`: the step a [TriggeredEvent] of an [entry] fired into, built with the
      * engine's entry reader. KSP puts it first, ahead of the declared parameters.
      */
     data class Triggered(
-        val entry: KClass<out Entry>,
+        val entryType: KType,
     ) : Param {
+        val entry: KClass<out Entry> get() = entryType.entryClass()
         override val optional: Boolean get() = false
     }
 
@@ -127,12 +143,22 @@ sealed interface HandlerSubscription {
     ) : HandlerSubscription
 }
 
-/** A decision handler: pure, inline, never suspends. A handler that throws counts as [pass] and is logged. */
+/** A decision handler: pure, with a bounded wait for cold inputs. A handler that throws counts as [pass] and is logged. */
 interface VerdictHandler<E : Event> : HandlerPlan<E> {
-    fun run(
+    val onTimeout: Timeout get() = Timeout.Pass
+
+    suspend fun run(
         event: E,
         values: List<Any?>,
     ): Verdict
+}
+
+/** The realm commits the returned transaction and work completion atomically. */
+interface StoredHandler<E : Event> : HandlerPlan<E> {
+    suspend fun write(
+        event: E,
+        values: List<Any?>,
+    ): com.typewritermc.stored.StoredCall?
 }
 
 /** An after handler: runs once the outcome was applied, may suspend. */
@@ -144,19 +170,19 @@ interface AfterHandler<E : Event> : HandlerPlan<E> {
 }
 
 /**
- * A published entry a handler runs for, as the scope its generated accessors read through: `entry.cancel` reads a
+ * A published entry a handler runs for, as the scope its generated accessors read through: `entry.cancel()` reads a
  * formula as a plain value for [subject] and [context]. [priority] is the entry's inherited priority, which its verdict
  * carries.
  */
 class Candidate<out E : Entry>(
-    override val resource: ResourceId,
-    override val entry: E,
+    override val resource: ResourceIdentity<E>,
+    val entry: E,
     val priority: Int,
     override val subject: Identity?,
     override val context: Context,
     @property:GeneratedSdkApi
-    override val reader: EntryReader,
-) : EntryScope<E> {
+    override val reader: ResourceReader,
+) : Values<E> {
     override fun toString(): String = "Candidate(${entry.name}, $subject)"
 }
 
@@ -205,4 +231,11 @@ interface Emitter : CoroutineContext.Element {
 suspend fun emit(event: Event) {
     val emitter = checkNotNull(coroutineContext[Emitter]) { "Events are emitted from after handlers and follow ups only." }
     emitter.emit(event)
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun KType.entryClass(): KClass<out Entry> {
+    val type = classifier as? KClass<*> ?: error("An entry binding requires a concrete class")
+    require(Entry::class.java.isAssignableFrom(type.java)) { "An entry binding must name an Entry" }
+    return type as KClass<out Entry>
 }

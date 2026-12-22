@@ -6,11 +6,14 @@ import com.typewritermc.engine.events.testing.subjectOf
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A chain runs at the end of the tick it was started in, never inside the platform event that started it, and until it
@@ -103,6 +106,27 @@ val ChainsTest by testSuite {
             stuck.complete(Unit)
 
             ran shouldContainExactly listOf("quick")
+        }
+    }
+
+    test("a chain waiting for cold data keeps its subject busy until it finishes") {
+        ChainKit().use { kit ->
+            val resumed = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            kit.chains.start(alex, "cold read") {
+                started.complete(Unit)
+                resumed.await()
+            }
+            kit.tickEnds()
+            started.await()
+            try {
+                shouldThrow<IllegalStateException> {
+                    kit.runtime.awaitIdle(setOf(subjectOf(alex)), 25.milliseconds)
+                }.message.orEmpty() shouldContain "running chain cold read"
+            } finally {
+                resumed.complete(Unit)
+            }
+            kit.settled()
         }
     }
 

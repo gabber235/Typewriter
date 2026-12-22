@@ -48,13 +48,13 @@ A writer copies a small engine property, so it runs on the owner thread at tick 
 
 ```kotlin
 // A tiny value: one writer, polled every tick while demanded.
-@Handler
+@Rule
 fun Tick<EveryTick>.health(player: PaperPlayer): Health = Health(player.protagonist, player.health)
 
 // A big value: a slower poll, plus the events that change it.
-@Handler fun Tick<EverySecond>.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Handler fun InventoryClick.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Handler fun PlayerDropItem.inventory(player: PaperPlayer) = player.inventoryMirror()
+@Rule fun Tick<EverySecond>.inventory(player: PaperPlayer) = player.inventoryMirror()
+@Rule fun InventoryClick.inventory(player: PaperPlayer) = player.inventoryMirror()
+@Rule fun PlayerDropItem.inventory(player: PaperPlayer) = player.inventoryMirror()
 ```
 
 Phase decides which value a reader sees. A writer in the Unit phase (after the event was allowed) records the post event value; verdict handlers on the same event still see the pre event value.
@@ -77,7 +77,7 @@ Mirrors, holds, stored values, and watched formulas all emit the same lifecycle 
 A handler sees both, and `because` lets it filter. Owed state reacts to both on purpose, so it also acts at join. Stored only handlers run on the realm and only ever see `Value`.
 
 ```kotlin
-@Handler
+@Rule
 fun Removed<InRegion>.leftArena(chat: HasChat) {
     if (because == Because.Value) chat.send("You left the arena")
 }
@@ -156,11 +156,11 @@ data class InRegion(
     @Key val region: RegionEntry,
 ) : Live
 
-@Handler
+@Rule
 fun Tick<EveryTick>.position(player: PaperPlayer) =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
-@Derive
+@Rule
 fun PlayerPosition.inRegion(region: RegionEntry): InRegion? =
     InRegion(key, region).takeIf { region.contains(value) }
 ```
@@ -196,7 +196,7 @@ Anything that "finds" a value for a handler (the nearest NPC, NPCs in range) is 
 ```kotlin
 data class NearestNpc(@Key val protagonist: Protagonist, val npc: Npc) : Live
 
-@Derive
+@Rule
 fun PlayerPosition.nearestNpc(npcs: All<NpcPosition>): NearestNpc? =
     npcs.minByOrNull { it.value.distanceTo(value) }?.let { NearestNpc(key, it.key) }
 ```
@@ -217,7 +217,7 @@ A parameter that exists only in code uses one wider mirror, and the handler filt
 
 ## Derives with a Live result
 
-`@Derive` picks its behaviour from the result type: `Stored` is saved, `Hold` is live with priority and grace, and `Live` is a computed mirror (demand driven, never saved). The `Stored` and `Hold` forms are in [stored-data.md](stored-data.md) and [interactions.md](interactions.md).
+A maintained `@Rule` uses its result type to select a policy. `Stored` is saved, `Hold` is live with priority and grace, and `Live` is a computed mirror (demand driven, never saved). The `Stored` and `Hold` forms are in [stored-data.md](stored-data.md) and [interactions.md](interactions.md).
 
 Derive inputs are tracked; incrementality comes from read tracking and early cutoff (an unchanged result stops propagation).
 
@@ -250,7 +250,7 @@ data class Watched<T>(
     val value: T,
 ) : Live
 
-@Handler // a real change, so old is never null
+@Rule // a real change, so old is never null
 fun Changed<Watched<Boolean>>.start(trigger: Candidate<FormulaEventEntry>) { ... }
 ```
 
@@ -300,7 +300,7 @@ interface AudienceEntry : Entry {
     @As(Parent::class) val parents: List<AudienceEntry> // computed from children in published content
 }
 
-@Derive
+@Rule
 fun AudienceEntry.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,
@@ -429,7 +429,7 @@ An engine provides live traits for its identities, such as `PaperProtagonist : P
 A handler asks for one parameter per trait, ECS style. Parameters of the same identity kind refer to the same identity; typed roles (`@As`, `@From`) split them when an event has two.
 
 ```kotlin
-@Handler
+@Rule
 fun SwapHands.heal(health: HasHealth, inventory: HasInventory) = ...
 ```
 
@@ -466,7 +466,7 @@ Declared in `transport-routes.yaml`, realm scoped (decided 2026-11-03). Only `re
 | --- | --- | --- |
 | protagonist event | `protagonist.{principal_kind}.{principal_id}` | `EventDelivery` for every engine holding the protagonist |
 | session event | `session.{session}` | `EventResult`, and targets that are one connection |
-| stored changes | `changed.{engine}` | `Changed<T>` batches and heartbeats from the realm |
+| stored changes | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm |
 
 These addresses hold free values, so the generator gets free parameters next to its bound ones (`subject.ts:4`), granted through a wildcard token. Panel tab routes are `session.user.{user}.{session}`, granted per user, and arrive when the panel first emits events; they also need the subject family for panel to service events.
 
@@ -474,9 +474,11 @@ These addresses hold free values, so the generator gets free parameters next to 
 
 Core NATS can lose a push, and an engine's cache would then stay wrong. JetStream is not used here (decided 2026-11-04): a cache only needs the latest value, and an engine needs a read of its demanded keys anyway for first reads and restarts, so JetStream would add consumers, grants, and player data stored in NATS while still needing that read and an outbox.
 
-- Each push carries the realm's `epoch` and a per engine `seq`.
-- A heartbeat every 5 seconds carries the last `seq`, so a lost final push is noticed.
-- A gap, a new epoch, or a reconnect makes the engine read its demanded keys again and continue from the `seq` in the answer.
+An engine follows the union of the places its graph demands. It listens for pushes before requesting a snapshot. A place includes a declaration, identity roles and a path. Missing input stays pending until the snapshot covers that demand. A covered place with no row is absent.
+
+* Every follow installs a fresh stream. The snapshot fixes its starting sequence. Buffer pushes during installation and apply each contiguous batch once.
+* Every five seconds an idle stream sends a numbered heartbeat. A gap, missed heartbeat, new stream or reconnect starts a fresh follow with current demand.
+* Snapshots and pushes include the engine epoch and the contiguous prefix of submissions the realm has decided. Overlay only later predictions. A reply resolves a waiting caller. Coverage removes a prediction. Either can arrive first, and a lost reply can be recovered by sending the same submission again.
 
 After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. Stored only handlers and derives cannot, so the realm runs them through pending rows ([stored-data.md](stored-data.md#offline-changes)).
 
@@ -513,7 +515,7 @@ Content is a tracked input. Publishing new content reruns whatever read it; ther
 - An identity defined by an entry ends when that entry is removed, and with it every value keyed by it.
 
 ```kotlin
-@Derive
+@Rule
 fun Running<OptionDialogueEntry>.view(who: Protagonist, text: RichText, /* ... */) = OptionView(/* ... */)
 ```
 

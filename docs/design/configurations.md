@@ -102,7 +102,7 @@ fun holders(resource: ResourceId) =
 Handlers never see `Partial`.
 
 ```kotlin
-@Derive
+@Rule
 fun Running<SpokenDialogueEntry>.view(who: Protagonist, text: RichText, context: MemberContext): SpokenView {
     val spoken = entry.spoken.value
     val lines = text.wrap(spoken.maxLineLength(context), spoken.minLines(context))

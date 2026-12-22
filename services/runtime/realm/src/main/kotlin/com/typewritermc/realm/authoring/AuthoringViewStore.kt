@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.SelectionId
@@ -214,7 +215,7 @@ internal interface ViewAnswers {
         view: AuthoringView,
         resource: ResourceId,
         work: GraphWork,
-    ): ValueLocation?
+    ): CompiledExport?
 
     companion object {
         val NONE: ViewAnswers =
@@ -250,7 +251,7 @@ internal interface ViewAnswers {
                     view: AuthoringView,
                     resource: ResourceId,
                     work: GraphWork,
-                ): ValueLocation? = throw IllegalStateException("Only a view of the realm's store can say what a resource exports.")
+                ): CompiledExport? = throw IllegalStateException("Only a view of the realm's store can say what a resource exports.")
             }
     }
 }
@@ -407,7 +408,12 @@ class InMemoryAuthoringViewStore(
                 view: AuthoringView,
                 resource: ResourceId,
                 work: GraphWork,
-            ): ValueLocation? = reading(view, work) { services.values.of(it).export(resource) }
+            ): CompiledExport? =
+                reading(view, work) {
+                    val values = services.values.of(it)
+                    val path = values.export(resource)?.path ?: return@reading null
+                    if (values.writable(resource)) CompiledExport.StoredWrapper(path) else CompiledExport.ValueWrapper(path)
+                }
         }
     private var current = createRoot(catalog, seed.resources).also { roots[it.root.readContext] = it }
     override val graph: AuthoringGraph = TrackedGraph(RealmEnvironment(current.root, services), graphLimits)

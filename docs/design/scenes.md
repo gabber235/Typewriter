@@ -62,7 +62,7 @@ fun Playhead.at(now: Instant): Double =   // fractional, for a smooth camera
     if (waits.isNotEmpty()) frame.toDouble() else frame + (now - since) / FRAME
 fun Playhead.frame(now: Instant): Int = at(now).toInt()
 
-@Handler
+@Rule
 fun Added<Running<PlaySceneEntry>>.start() { val _ = StartPlayhead(value.step).attempt() }
 
 @Transaction context(tx: Transaction)
@@ -83,7 +83,7 @@ data class ScenePlaying(
     val waitAtMost: Duration,
 ) : Live
 
-@Derive
+@Rule
 fun Running<PlaySceneEntry>.playing(who: Protagonist, playhead: Playhead) =
     ScenePlaying(who, entry.scene, step, context, startedAt, playhead, entry.waitAtMost)
 
@@ -91,7 +91,7 @@ fun ScenePlaying.frame(now: Instant): Int = playhead.frame(now)
 fun ScenePlaying.member(): MemberContext = ...   // this member, in the step's chain
 
 // The end. A paused playhead does not move, so it does not end.
-@Handler
+@Rule
 suspend fun Tick<EveryTick>.end(running: Running<PlaySceneEntry>, playhead: Playhead) {
     if (playhead.frame(now) > running.entry.scene.lastFrame()) running.complete()
 }
@@ -128,7 +128,7 @@ fun <S : Segment> List<S>.activeAt(frame: Int): List<S> =
     filter { frame in it.placement.startFrame..it.placement.endFrame }
 
 // PotionHold is keyed by (who, effect), so each effect is its own Hold.
-@Derive
+@Rule
 fun PotionTrackEntry.holds(who: Protagonist, playing: ScenePlaying): List<PotionHold> {
     val member = playing.member()
     return segments.activeAt(playing.frame(now))
@@ -218,7 +218,7 @@ data class CameraHold(
     val waitAtMost: Duration,
 ) : Hold
 
-@Derive
+@Rule
 fun CameraTrackEntry.camera(who: Protagonist, playing: ScenePlaying): CameraHold? {
     val segment = segments.current(playing.frame(now)) ?: return null
     val member = playing.member()
@@ -263,7 +263,7 @@ fun PaperWire.lookThrough(viewer: Player, entity: FakeEntity?)   // ClientboundS
 ```kotlin
 class CameraRig(var entity: FakeEntity, var world: World) : Runtime
 
-@Handler
+@Rule
 suspend fun Added<CameraHold>.film(player: PaperPlayer, wire: PaperWire, paper: PaperEvents): CameraRig {
     val start = value.pose(now)
     value.waitIfNewWorld(player.world)
@@ -277,7 +277,7 @@ suspend fun Added<CameraHold>.film(player: PaperPlayer, wire: PaperWire, paper: 
 // Legacy also teleported every 10 frames; its distance check compared a location with itself (:368).
 const val FOLLOW_DISTANCE = 8.0
 
-@Handler
+@Rule
 suspend fun Tick<EveryTick>.follow(camera: CameraHold, rig: CameraRig, player: PaperPlayer, wire: PaperWire, paper: PaperEvents) {
     val at = camera.pose(now)
     wire.move(player, rig.entity, at)
@@ -286,7 +286,7 @@ suspend fun Tick<EveryTick>.follow(camera: CameraHold, rig: CameraRig, player: P
 }
 
 // A new segment. As legacy switchSeamless and switchWithStop (:450, :463).
-@Handler
+@Rule
 suspend fun Changed<CameraHold>.cut(rig: CameraRig, player: PaperPlayer, wire: PaperWire, paper: PaperEvents) {
     if (new.segment == old.segment) return   // a pause or a resume
     val start = new.pose(now)
@@ -302,7 +302,7 @@ suspend fun Changed<CameraHold>.cut(rig: CameraRig, player: PaperPlayer, wire: P
     wire.remove(player, previous)
 }
 
-@Handler
+@Rule
 fun Removed<CameraHold>.stop(rig: CameraRig, player: PaperPlayer, wire: PaperWire) {
     wire.lookThrough(player, null)
     wire.remove(player, rig.entity)          // then RestoreSnapshot teleports her back
@@ -320,15 +320,15 @@ The guards:
 ```kotlin
 // Out: the client's own body sits 500 up. In: the client answers each teleport with its position,
 // so shifting back keeps the server's view true.
-@Handler fun PositionSent.hideBody(camera: CameraHold): Verdict = change(copy(to = to.up(500.0)))
-@Handler fun ClientPosition.trueBody(camera: CameraHold): Verdict = change(copy(at = at.down(500.0)))
-@Handler fun ClientInteractEntity.notSelf(camera: CameraHold): Verdict = if (target == player) deny() else pass()
+@Rule fun PositionSent.hideBody(camera: CameraHold): Verdict = change(copy(to = to.up(500.0)))
+@Rule fun ClientPosition.trueBody(camera: CameraHold): Verdict = change(copy(at = at.down(500.0)))
+@Rule fun ClientInteractEntity.notSelf(camera: CameraHold): Verdict = if (target == player) deny() else pass()
 
-@Handler fun PlayerKicked.flying(camera: CameraHold): Verdict = if (cause == FlyingPlayer) deny() else pass()
-@Handler fun PlayerDamaged.filming(camera: CameraHold): Verdict = deny()
-@Handler fun EntityTargets.filming(camera: CameraHold): Verdict = deny()
+@Rule fun PlayerKicked.flying(camera: CameraHold): Verdict = if (cause == FlyingPlayer) deny() else pass()
+@Rule fun PlayerDamaged.filming(camera: CameraHold): Verdict = deny()
+@Rule fun EntityTargets.filming(camera: CameraHold): Verdict = deny()
 
-@Derive fun CameraHold.keys() = KeysLeft(who, step, setOf(Jump, Sneak))
+@Rule fun CameraHold.keys() = KeysLeft(who, step, setOf(Jump, Sneak))
 ```
 
 While `CameraHold` is held, the formula member `protagonist.position` reads the camera position. This covers legacy `PlayerPositionOverride` in the context; the override ends with the Hold.
@@ -355,7 +355,7 @@ Paper's `teleportAsync` loads the chunks off thread and then runs the ordinary t
 The camera Hold still exists while the Teleport linked after `arrival` runs, because the grace of a Hold from a step starts only when its chain has settled ([interactions.md](interactions.md#grace-and-adoption)). One handler holds the decision and the reaction: a deny follow up runs only when the final outcome is denied ([events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel)).
 
 ```kotlin
-@Handler
+@Rule
 fun Teleport.land(camera: CameraHold): Verdict = deny { val _ = Land(player, to).attempt() }
 
 @Transaction context(tx: Transaction)
@@ -366,9 +366,9 @@ fun land(who: Protagonist, at: Position) {
 // No flight in the snapshot: the flight is faked on the wire only.
 data class CameraSnapshot(val location: Position, val velocity: Vec3)
 
-@Handler fun TakeSnapshot<CameraHold>.save(location: HasLocation, velocity: HasVelocity) =
+@Rule fun TakeSnapshot<CameraHold>.save(location: HasLocation, velocity: HasVelocity) =
     CameraSnapshot(location.location, velocity.velocity)
-@Handler fun RestoreSnapshot<CameraHold>.back(location: HasLocation, velocity: HasVelocity,
+@Rule fun RestoreSnapshot<CameraHold>.back(location: HasLocation, velocity: HasVelocity,
     snapshot: CameraSnapshot) = ...   // one teleport, then the velocity
 ```
 
@@ -410,7 +410,7 @@ data class Prepared(@Key val step: Step, @Key val who: Protagonist, @Key val cue
 // The realm is the clock, so a crashed engine or a member who quit cannot hold everyone forever.
 data class WaitDue(@Key val step: Step, @Key val who: Protagonist, @Key val cue: Cue, override val at: Instant) : Due
 
-@Handler // realm, exactly once
+@Rule // realm, exactly once
 fun Elapsed<WaitDue>.giveUp() { val _ = Release(due.step, due.who, due.cue, Readiness.TimedOut).attempt() }
 ```
 
@@ -430,7 +430,7 @@ class ClientLoadedSource(wire: PaperWire) : Source<ClientLoaded> by
     wire.incoming<ServerboundPlayerLoadedPacket, ClientLoaded> { ClientLoaded(player.protagonist) }
 
 // Also fires on join and respawn: release ignores a wait that is not there.
-@Handler
+@Rule
 fun ClientLoaded.ready(camera: CameraHold) {
     val _ = Release(camera.step, camera.who, camera.segment, Readiness.Ready).attempt()
 }
@@ -444,7 +444,7 @@ class NotReadyEntry(
     override val children: List<Ref<AudienceEntry>> = emptyList(),
 ) : WayOut
 
-@Handler
+@Rule
 fun Added<Prepared>.notReady(exit: Exits) {
     if (value.result == Readiness.Ready || exit.way !is NotReadyEntry) return
     if (exit.allowed) emit(LeaveAsked(value.who, exit.way, exit.interactions))
@@ -466,14 +466,14 @@ data class SkipTrackEntry(
 ) : SceneEntry
 data class SkipSegment(override val placement: TimelineSegmentPlacement) : Segment
 
-@Derive
+@Rule
 fun SkipTrackEntry.offer(who: Protagonist, playing: ScenePlaying): KeyOffer? {
     if (segments.activeAt(playing.frame(now)).isEmpty()) return null
     return KeyOffer(who, by = playing.step, preferred = key, since = playing.startedAt,
         press = Confirm(who, playing.step))
 }
 
-@Handler
+@Rule
 fun Confirm.skip(running: Running<PlaySceneEntry>, playhead: Playhead) {
     val frame = playhead.frame(now)
     val end = running.entry.scene.elements.filterIsInstance<SkipTrackEntry>()
@@ -505,13 +505,13 @@ data class CueKeyframe(
 data class CueReached(@Key val step: Step, @Key val cue: CueKeyframe, val context: ChainContext) : Live
 data class CueFired(@Key val step: Step, @Key val cue: CueKeyframe) : Stored   // removed with the step
 
-@Derive
+@Rule
 fun CueTrackEntry.reached(playing: ScenePlaying): List<CueReached> =
     cues.filter { playing.frame(now) >= it.placement.frame }
         .map { CueReached(playing.step, it, playing.context) }
 
 // The owed state pattern (stored-data.md#due): a guard makes it fire once, across engines and rejoins.
-@Handler
+@Rule
 suspend fun Added<CueReached>.fire() {
     when (FireCue(value.step, value.cue).ensure()) {
         Committed -> value.cue.fire.forEach { it.complete(value.context) }
@@ -543,7 +543,7 @@ class KeyWayOutEntry(
 ) : WayOut
 
 // Offered only while leaving is allowed, so no hint shows when it would refuse.
-@Derive
+@Rule
 fun KeyWayOutEntry.offer(who: Protagonist, inside: InAudience, exit: Exits): KeyOffer? {
     if (exit.way != this || !exit.allowed) return null
     return KeyOffer(who, by = this, preferred = key, since = inside.since,

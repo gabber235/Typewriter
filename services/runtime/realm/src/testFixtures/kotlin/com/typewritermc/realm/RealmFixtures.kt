@@ -944,9 +944,9 @@ internal class TestDatabaseProvider(
  */
 internal val ALLOWED: Map<String, Set<String>> =
     mapOf(
-        "storage" to setOf(),
+        "storage" to setOf("catalog"),
         "catalog" to setOf(),
-        "session" to setOf(),
+        "session" to setOf("storage"),
         "authoring" to setOf("catalog"),
         "search" to setOf("authoring", "catalog", "storage"),
         "formula" to setOf("authoring", "catalog"),
@@ -954,7 +954,7 @@ internal val ALLOWED: Map<String, Set<String>> =
         "edit" to setOf("formula", "authoring", "catalog", "search", "storage"),
         "operation" to setOf("edit", "checking", "authoring", "catalog"),
         "publication" to setOf("checking", "authoring", "catalog", "storage"),
-        "routes" to setOf("operation", "publication", "edit", "checking", "search", "authoring", "catalog"),
+        "routes" to setOf("storage", "operation", "publication", "edit", "checking", "search", "authoring", "catalog"),
         ROOT to setOf("routes", "operation", "publication", "edit", "checking", "search", "authoring", "catalog", "storage", "session"),
     )
 

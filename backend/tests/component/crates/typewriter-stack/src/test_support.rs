@@ -35,6 +35,7 @@ impl AuthoredBroker {
             author: Author {
                 owner: "user_ada".into(),
                 organization: "acme".into(),
+                realm: "r1".into(),
                 session: "fedcba9876543210fedcba9876543210".into(),
             },
         }
@@ -50,13 +51,22 @@ impl AuthoredBroker {
     /// A connection with the author's permissions, receiving replies below its inbox, as the
     /// game requirements connect with the minted credentials.
     pub async fn author(&self) -> async_nats::Client {
+        self.author_at(self.author.inbox().unwrap()).await
+    }
+
+    /// The same narrow author using the service reply shape stored routes require.
+    pub async fn stored_author(&self) -> async_nats::Client {
+        self.author_at(self.author.stored_inbox().unwrap()).await
+    }
+
+    async fn author_at(&self, inbox: String) -> async_nats::Client {
         let user = self.author_credentials();
         let key = Arc::new(KeyPair::from_seed(user.seed()).unwrap());
         async_nats::ConnectOptions::with_jwt(user.jwt().to_owned(), move |nonce| {
             let key = key.clone();
             async move { key.sign(&nonce).map_err(async_nats::AuthError::new) }
         })
-        .custom_inbox_prefix(self.author.inbox().unwrap())
+        .custom_inbox_prefix(inbox)
         .connect(self.account.endpoint())
         .await
         .unwrap()

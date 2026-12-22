@@ -47,7 +47,7 @@ object FixtureCompiler {
                 this.sources = sources
                 inheritClassPath = true
                 jvmTarget = "21"
-                kotlincArguments = kotlincArguments + "-Xcontext-parameters"
+                kotlincArguments = kotlincArguments + listOf("-Xcontext-parameters", "-Xreturn-value-checker=check")
                 messageOutputStream = OutputStream.nullOutputStream()
                 configureKsp {
                     symbolProcessorProviders += listOf(TypewriterTypeProcessorProvider(), ImprintRuntimeEntrypointProcessorProvider())
@@ -75,7 +75,7 @@ class CompiledFixture(
     val errors: List<ReportedError> =
         result.messages.lines().mapNotNull { line ->
             (KSP_ERROR.matchEntire(line) ?: KOTLIN_ERROR.matchEntire(line))?.destructured?.let { (path, number, message) ->
-                ReportedError(Path.of(path).name, number.toInt(), message.trim())
+                ReportedError(Path.of(path.trim()).name, number.toInt(), message.trim())
             } ?: UNLOCATED_ERROR.matchEntire(line)?.let { ReportedError("", 0, it.groupValues[1].trim()) }
         }
 
@@ -113,8 +113,8 @@ class CompiledFixture(
     }
 
     private companion object {
-        val KSP_ERROR = Regex("""e: \[ksp] (/.+\.kt):(\d+): (.+)""")
-        val KOTLIN_ERROR = Regex("""e: file://(.+\.kt):(\d+):\d+ (.+)""")
+        val KSP_ERROR = Regex("""e: \[ksp] (.+\.kt):(\d+): (.+)""")
+        val KOTLIN_ERROR = Regex("""e: (?:file://)?(.+?\.kt):(\d+):(?:\d+\s+|\s*)(.+)""")
 
         /** Any other error line, except the generic notice KSP adds before its own located errors. */
         val UNLOCATED_ERROR = Regex("""e: (?:\[ksp] )?(?!Error occurred in KSP, check log for detail)(.+)""")

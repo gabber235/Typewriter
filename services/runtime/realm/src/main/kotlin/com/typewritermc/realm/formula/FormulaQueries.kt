@@ -79,6 +79,7 @@ data class DynamicOutput(
     val levels: Map<ScopeTarget, LevelSaid>,
     val eaches: List<EachDeclaration>,
     val exports: ValueLocation?,
+    val stored: Boolean,
     val failures: List<HookFailure>,
 )
 
@@ -112,6 +113,7 @@ internal class DynamicOutputBuilder {
     private val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
     private val eaches = mutableListOf<EachDeclaration>()
     private var exports: ValueLocation? = null
+    private var stored = false
     private val failures = mutableListOf<HookFailure>()
 
     /** Runs the [index]th [hook] on [resource]; with [item], only that item's block says anything. */
@@ -128,11 +130,14 @@ internal class DynamicOutputBuilder {
             hook.run(said, binding)
             said.levels.forEach { (target, level) -> levels.getOrPut(target) { LevelBuilder() }.addAll(level) }
             eaches += said.eaches
-            said.exports?.let { exports = it }
+            said.exports?.let {
+                exports = it
+                stored = said.stored
+            }
         }) { failure -> failures += HookFailure(hook.origin, failure.message ?: failure::class.simpleName.orEmpty()) }
     }
 
-    fun build(): DynamicOutput = DynamicOutput(levels.mapValues { it.value.build() }, eaches, exports, failures)
+    fun build(): DynamicOutput = DynamicOutput(levels.mapValues { it.value.build() }, eaches, exports, stored, failures)
 }
 
 /**
@@ -149,6 +154,7 @@ private class HookRun(
     val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
     val eaches = mutableListOf<EachDeclaration>()
     var exports: ValueLocation? = null
+    var stored = false
     private var ordinal = 0
 
     override fun scope(
@@ -160,6 +166,11 @@ private class HookRun(
     }
 
     override fun scopeContents(block: ScopeBuilder.() -> Unit) = Level(ScopeTarget.Contents).block()
+
+    override fun stored(default: FieldPath) {
+        exports { value(default) }
+        stored = true
+    }
 
     override fun exports(block: ExportBuilder.() -> Unit) {
         if (item != null) return

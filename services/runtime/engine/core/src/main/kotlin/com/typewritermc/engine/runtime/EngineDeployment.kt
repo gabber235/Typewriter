@@ -17,6 +17,7 @@ import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.StagedHostedRuntime
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
+import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.koin.core.module.Module
@@ -74,16 +75,26 @@ class EngineDeployment(
         val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
         var wiring: EngineWiring? = null
         return try {
-            val engine = EngineWiring(context, deploymentScope, kind, deployment.providers.engineParts).also { wiring = it }
             val assembly =
                 deployment.providers.contributions.assemble(
                     CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(artifacts))),
                 )
+            val engine =
+                EngineWiring(
+                    context,
+                    deploymentScope,
+                    StoredCodec(assembly.checked, assembly.bindings),
+                    kind,
+                    deployment.providers.engineParts,
+                ).also {
+                    wiring =
+                        it
+                }
             val formulas = EngineFormulas.of(assembly)
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
-                    registrars = deployment.providers.registrars.map { it.registrar } + engine.registrars,
+                    registrars = listOf(engine.stored) + deployment.providers.registrars.map { it.registrar } + engine.registrars,
                     parentScope = deploymentScope,
                     // Only a primary engine runs the compiled content of its own implementation.
                     requiredImplementation =
@@ -139,4 +150,4 @@ private val EXECUTION_PROVIDER_KINDS =
 
 /** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
 private fun AdmittedPublication.values(formulas: EngineFormulas): PublishedValues =
-    PublishedValues(graph.records, graph.exports, catalog, bindings, formulas, contentTypes)
+    PublishedValues(graph.values, catalog, bindings, formulas, contentTypes)

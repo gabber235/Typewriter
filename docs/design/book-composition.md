@@ -183,14 +183,14 @@ When a condition turns false mid interaction, the part from that book stops at o
 ```kotlin
 data class BookGone(@Key val step: Step, val whole: Boolean) : Live
 
-@Derive
+@Rule
 fun Running<*>.bookGone(start: InteractionStart): BookGone? = when {
     !start.entry.appliesTo(subject) -> BookGone(step, whole = true)
     !entry.appliesTo(subject) -> BookGone(step, whole = false)
     else -> null
 }
 
-@Handler
+@Rule
 fun Added<BookGone>.stop(row: Running<*>) {
     val _ = StopForBook(row, value.whole).attempt()
 }
