@@ -881,9 +881,8 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         let outcome = execute(ctx, step, &log);
         if let Some(lock) = &mut lock {
             lock.record_outcome(outcome.is_ok());
-            lock.record_gradle(GradleTasks::of(
-                &fs::read_to_string(&log).unwrap_or_default(),
-            ));
+            let log = fs::read_to_string(&log).ok();
+            lock.record_gradle(log.and_then(|log| GradleTasks::of(&log)));
         }
         outcome
     });

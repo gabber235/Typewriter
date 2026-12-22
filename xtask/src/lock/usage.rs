@@ -34,7 +34,7 @@ pub(super) struct Turn {
     /// For a step of the check graph that ran Gradle.
     pub gradle: Option<GradleTasks>,
     #[serde(flatten)]
-    pub memory: Memory,
+    pub memory: Option<Memory>,
 }
 
 impl Turn {
@@ -78,7 +78,9 @@ impl GradleTasks {
                 let Some((count, kind)) = count.split_once(' ') else {
                     continue;
                 };
-                let count = count.parse::<u64>().unwrap_or(0);
+                let Ok(count) = count.parse::<u64>() else {
+                    continue;
+                };
                 match kind.trim_end() {
                     "executed" => sum.executed += count,
                     "from cache" => sum.from_cache += count,
@@ -131,9 +133,10 @@ impl Sampler {
         Self { stop, thread }
     }
 
-    pub(super) fn stop(self) -> Memory {
+    /// What it sampled, or none when its thread failed.
+    pub(super) fn stop(self) -> Option<Memory> {
         drop(self.stop);
-        self.thread.join().unwrap_or_default()
+        self.thread.join().ok()
     }
 }
 
@@ -166,8 +169,12 @@ fn resident_mb(root: u32) -> Option<u64> {
     let mut below = vec![root];
     let mut total = 0;
     while let Some(process) = below.pop() {
-        total += pages.get(&process).copied().unwrap_or(0);
-        below.extend(children.remove(&process).unwrap_or_default());
+        if let Some(resident) = pages.get(&process) {
+            total += resident;
+        }
+        if let Some(children) = children.remove(&process) {
+            below.extend(children);
+        }
     }
     // SAFETY: sysconf only reads a constant of the system.
     let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;

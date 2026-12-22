@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use self::queue::Place;
 pub use self::usage::GradleTasks;
-use self::usage::{Memory, Sampler, Turn};
+use self::usage::{Sampler, Turn};
 use crate::process;
 
 pub(crate) const HEAVY_LOCK: &str = "/tmp/typewriter-heavy.lock";
@@ -98,7 +98,7 @@ impl HeavyLock {
                 passed: None,
                 parts: BTreeMap::new(),
                 gradle: None,
-                memory: Memory::default(),
+                memory: None,
             },
             history: history(path),
         })
@@ -128,9 +128,7 @@ impl HeavyLock {
 impl Drop for HeavyLock {
     fn drop(&mut self) {
         self.turn.held_millis = millis(self.since.elapsed());
-        if let Some(sampler) = self.sampler.take() {
-            self.turn.memory = sampler.stop();
-        }
+        self.turn.memory = self.sampler.take().and_then(Sampler::stop);
         // The history never decides whether a build passed.
         if let Some(history) = &self.history
             && let Err(error) = self.turn.append(history)
@@ -491,8 +489,9 @@ mod tests {
         assert_eq!(second.waited_for.as_deref(), Some("e2e game"));
         assert!(second.queued_millis >= 200, "{history}");
         if cfg!(target_os = "linux") {
-            assert!(first.memory.lowest_available_mb.is_some_and(|mb| mb > 0));
-            assert!(first.memory.peak_resident_mb.is_some_and(|mb| mb > 0));
+            let memory = first.memory.unwrap();
+            assert!(memory.lowest_available_mb.is_some_and(|mb| mb > 0));
+            assert!(memory.peak_resident_mb.is_some_and(|mb| mb > 0));
         }
     }
 

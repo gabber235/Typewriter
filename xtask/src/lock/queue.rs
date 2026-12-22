@@ -116,8 +116,8 @@ fn waits(path: &Path) -> Result<bool> {
         return Ok(false);
     }
     // A clock set back leaves a touch in the future, which is as recent as any.
-    let untouched = file.metadata()?.modified()?.elapsed().unwrap_or_default();
-    Ok(untouched < SUSPENDED)
+    let untouched = file.metadata()?.modified()?.elapsed().ok();
+    Ok(untouched.is_none_or(|untouched| untouched < SUSPENDED))
 }
 
 #[cfg(test)]
