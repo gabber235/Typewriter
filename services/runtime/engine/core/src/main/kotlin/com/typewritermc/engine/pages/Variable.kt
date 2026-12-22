@@ -3,6 +3,7 @@ package com.typewritermc.engine.pages
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.root
+import com.typewritermc.events.StoredVariable
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
@@ -29,7 +30,8 @@ data class Variable<K, T>(
     val default: Var<T, DefinitionScope>,
     /** What every value written here must meet, whoever writes it. */
     val requirements: List<Requirement<T>> = emptyList(),
-) : StaticEntry
+) : StaticEntry,
+    StoredVariable
 
 @TypewriterDynamicProvider
 object VariableDynamic : DynamicProvider {

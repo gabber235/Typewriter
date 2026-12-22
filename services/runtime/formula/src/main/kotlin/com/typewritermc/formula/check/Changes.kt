@@ -36,9 +36,11 @@ class CheckedChanges internal constructor(
     val problems get() = formula.problems
     val guarded get() = "require" in formula.reads.providers
 
-    /** Every variable these changes can write, on any branch. */
-    val writes: Set<ResourceId> by lazy { buildSet { formula.tree.collectWrites(this) } }
+    val writes: Set<ResourceId> by lazy { formula.writes() }
 }
+
+/** Every variable these changes can write, on any branch. */
+fun CheckedFormula.writes(): Set<ResourceId> = buildSet { tree.collectWrites(this) }
 
 private fun CheckedExpression.collectWrites(into: MutableSet<ResourceId>) {
     if (this is Assign) into += target

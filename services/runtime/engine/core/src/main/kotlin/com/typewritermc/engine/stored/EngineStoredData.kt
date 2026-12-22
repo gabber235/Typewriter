@@ -30,10 +30,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -49,6 +51,7 @@ import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
@@ -140,6 +143,10 @@ class EngineStoredData(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal fun confirmed(places: (PublishedValues) -> Set<Place>) = active.flatMapLatest { it?.confirmed(places) ?: emptyFlow() }
 
+    /** What the realm made of changes of variables. Reads already see what each of them wrote. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val outcomes: Flow<StoredOutcome> get() = active.flatMapLatest { it?.outcomes ?: emptyFlow() }
+
     /** A local session can be visible before the realm admits its owner. Only admission supplies a lifetime. */
     suspend fun awaitAdmission(owner: Identity) {
         values.awaitAdmission(identities.encode(owner))
@@ -210,6 +217,12 @@ private class StoredActivation(
             }
         }
 
+    /** Outcomes of [committed] that wait until reads see it. */
+    private val told = mutableListOf<StoredOutcome>()
+    private val mutableOutcomes =
+        MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1_024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val outcomes: Flow<StoredOutcome> = mutableOutcomes
+
     private var graph: StoredTarget? = null
     private val graphQueries = linkedSetOf<StoredPlace>()
     private val retained = mutableMapOf<RetainedDemand, StoredDemand>()
@@ -255,11 +268,12 @@ private class StoredActivation(
                             RealmRouteScope(session.organizationId, context.identity.realmId),
                             holding.engine.id.value,
                         ).follow(outbox.engineEpoch, demand)
-                            .collect { view ->
+                            .collect { update ->
                                 withContext(io) {
                                     synchronized(lock) {
-                                        outbox.cover(view.through)
-                                        committed = view
+                                        outbox.cover(update.view.through)
+                                        committed = update.view
+                                        told += update.outcomes
                                     }
                                 }
                                 changed()
@@ -458,14 +472,14 @@ private class StoredActivation(
         demand.value = wanted
         // Demand can grow while an installed stream still covers every previously warm read.
         val view = base.copy(values = predicted, pending = unresolved)
-        var accepted = false
+        var accepted: List<StoredOutcome>? = null
         val install = {
             synchronized(lock) {
                 if (committed !== base || publications.value !== publication || outbox.predictions() != pending) {
                     changed()
                     false
                 } else {
-                    accepted = true
+                    accepted = told.toList().also { told.clear() }
                     true
                 }
             }
@@ -476,10 +490,11 @@ private class StoredActivation(
         } else {
             target.followStored(view, view.demand.places, install)
         }
-        if (accepted) {
+        accepted?.let { outcomes ->
             current.value = view
             if (view.ready) lastReady.value = view
             visible.value = sequence
+            outcomes.forEach(mutableOutcomes::tryEmit)
         }
     }
 

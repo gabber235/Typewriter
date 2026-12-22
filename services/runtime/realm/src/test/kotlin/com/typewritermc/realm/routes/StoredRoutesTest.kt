@@ -11,7 +11,10 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.realm.session.SessionAdmissions
+import com.typewritermc.realm.storage.StoredAddress
 import com.typewritermc.realm.storage.StoredCommit
+import com.typewritermc.realm.storage.StoredDependent
+import com.typewritermc.realm.storage.StoredEvent
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.execute
@@ -33,10 +36,15 @@ import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
@@ -154,6 +162,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                     withTimeout(15.seconds) {
                         observer
                             .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place))))
+                            .map { it.view }
                             .onEach { state ->
                                 if (state.ready && !sent) {
                                     sent = true
@@ -173,6 +182,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                     withTimeout(15.seconds) {
                         observer
                             .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place), setOf(owner))))
+                            .map { it.view }
                             .first { it.ready && place !in it.values && it.lifetimes[owner] != token }
                     }
                 val fresh = checkNotNull(reset.lifetimes[owner])
@@ -204,6 +214,25 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 // A decided write that is sent again keeps its decision and never reads the clock.
                 sender.commit(id, late) shouldBe Committed
                 attempts.size shouldBe 2
+
+                // What came of an occurrence reaches every engine that holds someone it is about, with its reason.
+                val following = listOf(observer, sender).map { CompletableDeferred<Unit>() to it }
+                val told =
+                    following.map { (ready, engine) ->
+                        async {
+                            engine
+                                .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(owners = setOf(owner))))
+                                .onEach { if (it.view.ready) ready.complete(Unit) }
+                                .first { it.outcomes.isNotEmpty() }
+                                .outcomes
+                                .map { listOf(it.entry.value, it.owners, it.refused) }
+                        }
+                    }
+                withTimeout(15.seconds) {
+                    following.forEach { it.first.await() }
+                    store.refuseOccurrence("event", "The wall is full")
+                    told.awaitAll() shouldBe List(2) { listOf(listOf("event", listOf(owner), "The wall is full")) }
+                }
             } finally {
                 router.stop()
                 routes.close()
@@ -214,6 +243,24 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             }
         }
     }
+}
+
+/** Something everyone shares changes, and what the entry [entry] would do about it is refused for [reason]. */
+private fun StoredRepository.refuseOccurrence(
+    entry: String,
+    reason: String,
+) {
+    val source = StoredAddress("shared")
+    val change = view("published", emptyMap())
+    change.set(source, JsonPrimitive(1))
+    commit(RealmSubmission("other", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
+    val event = invalidations(100).last()
+    val occurrence = StoredDependent(entry, emptyMap(), after = mapOf(source to JsonPrimitive(1)))
+    advanceInvalidation(event, dependencyPage(event, 10), listOf(occurrence)) shouldBe true
+    val refused = view("published", emptyMap())
+    refused.follow(StoredEvent(entry, owner = null))
+    refused.require(false, reason)
+    complete(work(100).single { it.key == entry }, refused.result()) shouldBe true
 }
 
 /** A clock that is a second later each time it is read. */

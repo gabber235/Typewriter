@@ -60,7 +60,10 @@ final class _ResourceCreationOperation {
     }
     final initialization = skir.ValuePreparationRequest(
       catalog: base.generation,
-      target: skir.PreparationTarget.wrapRecord(request.configuration),
+      target: skir.PreparationTarget.createResource(
+        id: request.id,
+        configuration: request.configuration,
+      ),
       suppliedValue: skir.DataValue.createRecord(fields: request.supplied),
     );
     final at = skir.ValueLocation(resource: request.id, path: editorRootPath);

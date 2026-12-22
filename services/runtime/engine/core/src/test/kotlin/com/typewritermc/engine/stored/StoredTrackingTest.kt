@@ -12,10 +12,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
-import skirout.editor.v1.stored.StoredDeclaration
-import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.ValuePath
 
 val StoredTrackingTest by testSuite {
     test("admission waits for an authoritative owner token after an empty initial follow") {
@@ -84,25 +81,5 @@ val StoredTrackingTest by testSuite {
             listOf(Changed(subscription, player, first, second))
         tracking.close(key) shouldBe listOf(Removed(subscription, player, second, Because.Tracking))
         tracking.close(key) shouldBe emptyList()
-    }
-
-    test("variable links ignore initial tracking and interruptions but fire on assignment and clear") {
-        val place =
-            StoredPlace(
-                declaration = StoredDeclaration.DeclaredWrapper("coins"),
-                keys = emptyList(),
-                path = ValuePath(segments = emptyList()),
-            )
-        val row = DataValue.BooleanWrapper(true)
-        val empty = StoredView(emptyMap(), emptyMap(), 0, true, StoredDemand(setOf(place)))
-        val present = empty.copy(values = mapOf(place to row))
-        val tracking = VariableTracking()
-        tracking.changed(place, empty) shouldBe false
-        tracking.changed(place, present) shouldBe true
-        tracking.changed(place, empty.copy(ready = false)) shouldBe false
-        tracking.changed(place, empty.copy(pending = setOf(place))) shouldBe false
-        tracking.changed(place, present) shouldBe false
-        tracking.changed(place, empty) shouldBe true
-        VariableTracking().changed(place, present) shouldBe false
     }
 }

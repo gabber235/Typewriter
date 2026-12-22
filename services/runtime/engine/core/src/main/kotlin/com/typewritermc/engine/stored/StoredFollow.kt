@@ -1,5 +1,6 @@
 package com.typewritermc.engine.stored
 
+import skirout.editor.v1.stored.StoredOutcome
 import java.util.UUID
 
 /** A complete answer for one requested demand set at an atomic point in the changed stream. */
@@ -10,12 +11,16 @@ data class StoredSnapshot<K, V>(
     val through: Long,
 )
 
-/** A stream step. Null removes an address. Empty changes also carry heartbeats and decision progress. */
+/**
+ * A stream step. Null removes an address. Empty changes also carry heartbeats and decision progress. [outcomes] tell what
+ * was decided up to this step, once.
+ */
 data class StoredBatch<K, V>(
     val epoch: UUID,
     val sequence: Long,
     val changes: Map<K, V?>,
     val through: Long,
+    val outcomes: List<StoredOutcome> = emptyList(),
 )
 
 class FollowRequest<K> internal constructor(
@@ -40,6 +45,13 @@ class StoredFollow<K, V>(
     private var lastHeartbeat: Long? = null
     private var installing = false
     private val buffered = mutableListOf<StoredBatch<K, V>>()
+    private val outcomes = mutableListOf<StoredOutcome>()
+
+    /** The outcomes of steps [values] does not cover yet. The realm tells them once, so they outlive a broken stream. */
+    private val waiting = linkedMapOf<Pair<UUID, Long>, List<StoredOutcome>>()
+
+    /** The latest steps whose outcomes were told, so a step delivered again tells nothing. */
+    private val told = linkedSetOf<Pair<UUID, Long>>()
 
     @Volatile var values: Map<K, V> = emptyMap()
         private set
@@ -97,6 +109,8 @@ class StoredFollow<K, V>(
         }
         values = result.toMap()
         coveredDemand = request.demand
+        // A renewal reads the rows after everything the streams before it told, so nothing waits any longer.
+        waiting.keys.toList().forEach(::tell)
         epoch = snapshot.epoch
         sequence = next
         coveredThrough = through
@@ -112,6 +126,8 @@ class StoredFollow<K, V>(
         now: Long,
     ): BatchAcceptance {
         require(batch.sequence >= 0 && batch.through >= 0)
+        val step = batch.epoch to batch.sequence
+        if (batch.outcomes.isNotEmpty() && step !in told) waiting[step] = batch.outcomes
         if (installing) {
             val acceptance = buffer(batch)
             if (acceptance != BatchAcceptance.Buffered || !ready) return acceptance
@@ -134,11 +150,21 @@ class StoredFollow<K, V>(
             return BatchAcceptance.Reload
         }
         values = values.toMutableMap().also { apply(it, batch) }.toMap()
+        tell(batch.epoch to batch.sequence)
         sequence = batch.sequence
         coveredThrough = batch.through
         lastHeartbeat = now
         return BatchAcceptance.Applied
     }
+
+    private fun tell(step: Pair<UUID, Long>) {
+        outcomes += waiting.remove(step) ?: return
+        told += step
+        if (told.size > bufferCapacity) told.remove(told.first())
+    }
+
+    /** The outcomes [values] covers that were not taken before. */
+    @Synchronized fun takeOutcomes(): List<StoredOutcome> = outcomes.toList().also { outcomes.clear() }
 
     private fun obsolete(
         stream: UUID,

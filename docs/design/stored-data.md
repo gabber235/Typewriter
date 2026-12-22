@@ -221,7 +221,7 @@ when (val paid = Pay(protagonist, 10).ensure()) {
 
 A [requirement](#requirements) on a variable makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a requirement, so the engine asks the current publication at each submission (`ExecutionValues.canRefuse`), from the variables the call was given, also when the prediction skipped that branch ([node-7.md](node-7.md#one-variable-one-final-check)).
 
-A `Triggerable` entry gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
+An entry with links gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
 
 An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durable admission. Call `await()` on any attempt to get its decision. Both `ensure()` and a guarded `attempt()` return a `Decision`, either `Committed` or `Refused(message)`. Only the realm can confirm a commit. Kotlin checks for ignored results.
 
@@ -284,7 +284,24 @@ Storage uses the variable entry id, so a rename preserves the address. A referen
 
 ### Reacting to a variable
 
-A `VariableEventEntry` selects a variable. Its `VariableChanged<VariableEventEntry>` handler follows confirmed changes for each protagonist. First observation establishes the baseline without firing links.
+A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches:
+
+```text
+variable   kills
+condition  previous < 100 and value >= 100
+changes    trophies += 1
+triggers   Praise
+```
+
+- **Nothing is missed.** The write that changes the variable names the entries that follow it, in the same commit. A hundred kills reached for a moment still earns the trophy, from the `value` and `previous` of that change. An entry published later never sees it. One removed before it ran does not run.
+- **What counts as a change.** The row became different. A clear counts, also when it reads the same as the default before it. Writing what the row already holds does not. A reset of the player is not a change, and ends what their earlier changes still had to start.
+- **A side without a row** is the default as it read at the change, so a new default published before the event runs changes nothing.
+- **Once.** Its changes commit together with the end of their work, so they are made once whichever realm runs them. Refused changes keep their reason ([node-7.md](node-7.md#durable-occurrences)) and are not tried again.
+- **Other values** are read as they are when it runs, not as they were at the change.
+- **The book** decides for the player when it runs. A shared variable has no player, so its event runs whatever the book says, and the book decides who follows its links.
+- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. A shared variable starts them for everyone held. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. A refusal starts the refused links.
+
+A creator is told while writing when an event cannot work: the variable is kept for something other than a player or everyone, everyone shares it but the event uses a player's values, or its changes lead back to the variable they follow.
 
 ## Requirements
 

@@ -87,8 +87,7 @@ across them. Adding a live listener must never alter whether a stored change hap
   samples a Java clock for each attempt of a write. That is evaluation time, not database commit time.
   The interpreter represents Instant and Duration with Kotlin time types.
 - [Source and Sink](../../services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/events/Source.kt)
-  serve engine demand. The current Variable Event observes confirmed snapshots per
-  held protagonist, skips the baseline and carries no old/new pair.
+  serve engine demand.
   [RealmStoredHandlers](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/storage/RealmStoredHandlers.kt)
   accepts declared Kotlin storage and skips content declarations. [StoredRepository](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/storage/StoredRepository.kt)
   already journals differences, validates optimistic reads and lifetimes, and commits
@@ -176,15 +175,9 @@ subject seeds, 9a carries occurrence IDs remotely and 11 adds member seeds.
 Use ordinary event entries with different sources. The panel shows which fields run
 on the realm and which require a live player. Connecting a link never moves a write.
 
-1. **Variable Event.** Extend the existing entry and replace its engine observation
-   as the authority for Changes. Match content declarations and published subscribers
-   on the realm. Bind original effective previous/value, presence on each side and
-   actual keys at commit. A clear differs from writing the default. Equal rows do
-   not emit. Filter on the captured pair. Other stored reads use the validated current
-   view. Prevent new subscribers seeing old history by binding matching subscription
-   IDs under the writer's publication. Reject self-writing change handlers and
-   transitive change cycles at publish. A derived answer belongs in a definition.
-   Keep atomic invariants in the originating Changes.
+1. **Variable Event.** Built, see [stored-data.md](stored-data.md#reacting-to-a-variable).
+   A derived answer belongs in a definition. Keep atomic invariants in the
+   originating Changes.
 2. **Deadline Event.** Select a variable and a pure expression from its value to
    an optional Instant. Apply the same deterministic restrictions as requirements,
    with value alone. No row or a null result means no deadline. The final row write
@@ -198,23 +191,14 @@ on the realm and which require a live player. Connecting a link never moves a wr
 3. **Calendar Event.** A published keyless subscription supplies the recurrence.
    No implicit loop over players. Use keyed deadlines for independent jobs.
 
-**Live links.** After a stored decision, notify the current observing engine
-with the occurrence ID through the existing follow connection. This requires a
-contract change. StoredBatch currently carries snapshots and differences. Extend
-it with best-effort outcome notices scoped to an installed stream and lifetime,
-including subscription ID, publication and success or refusal reason. Never infer
-completion from a row difference. A no-op handler can still have links. Apply the
-confirmed batch before dispatch. Drop duplicates, stale streams, incompatible
-publications and notices from before the observer joined. Filter by
-held player and applicable book. A refused decision takes the existing refused link or message.
-A false condition finishes quietly. Never replay live links after reconnect.
-Preserve the live-only Variable Event path until the replacement proves assignment,
-clear, baseline, interruption and refusal on real consumers within 7f. Exercise
-two engines observing the same subject and prove one stored effect. Delete the
-snapshot-based variable source then. A formula watch in 8 covers current observed
-values, including live inputs. It cannot replace the original pair. Durable
-conditions and Changes cannot use player-only inputs. Keep those on live links.
-No delivery promise for absent players. Store owed results for later presentation.
+**Live links.** Built in 7f for the Variable Event: a `StoredOutcome` on the existing
+follow tells the engines what came of each occurrence. It names the entry, the change
+and the players, and carries no publication or lifetime. An engine on another
+publication, or a player who reset since, can still start its links. Deadlines and
+recurrence report the same way. A formula watch in 8 covers current observed values, including
+live inputs. It cannot replace the original pair. Durable conditions and Changes
+cannot use player-only inputs. Keep those on live links. No delivery promise for
+absent players. Store owed results for later presentation.
 
 For Kotlin, use an ordinary keyed stored deadline (provisional `Due`) and a typed
 `Elapsed<D>` rule returning a portable Write or GuardedWrite. A creator's Deadline Event
@@ -282,7 +266,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7e, and of 7f the kept refusals.
+Built so far, each as a PR stacked on the one before: 7a to 7f.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -341,9 +325,10 @@ expected. Recheck CI selection if a shared catalog or generator changes.
   transaction sees one time and one run across all its fields. In 7j add the event ID at
   the sink boundary and preserve it in chain context. Never spend randomness while
   discovering field dependencies.
-- For 7f to 7i introduce a typed occurrence payload in stored work. Today the realm
-  infers an occurrence from a nonempty after-map and decodes a single declared
-  row. Dispatch via the existing rule registry, extend codegen for elapsed handlers,
+- For 7g to 7i introduce a typed occurrence payload in stored work. The realm still
+  infers an occurrence from a nonempty after-map and decodes a single changed
+  row, which 7f kept because its occurrences are changed rows. A deadline has none.
+  Dispatch via the existing rule registry, extend codegen for elapsed handlers,
   and preserve before/after, work tokens and recipient lifetime checks. Keep one
   completion path. Content subscribers resolve their key roles and portable
   fields under the same publication as their write. The initial binding domain is

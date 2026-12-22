@@ -42,6 +42,7 @@ import {
 import { Color } from "kernel/v1/color.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { Icon } from "kernel/v1/icon.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
 
 /// Name, accent and icon formulas for resources of [target]. Each formula reads only the subject
 /// resource: its fields and its published type through the configured value binding.
@@ -262,6 +263,12 @@ struct CatalogInvalidated(84060023) {
 enum PreparationTarget(84060024) {
   value: TypeUse = 1;
   record: TypeSelection = 2;
+  /// A record that becomes the resource [id]. Type arguments computed from its content are named after
+  /// that id, so its fields can be prepared before anything they are computed from is filled in.
+  resource: struct {
+    id: ResourceId = 0;
+    configuration: TypeSelection = 1;
+  } = 3;
 }
 
 struct ValuePreparationRequest(84060025) {

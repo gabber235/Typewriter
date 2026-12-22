@@ -33,6 +33,7 @@ import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.Resource
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
+import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -257,7 +258,7 @@ internal class StoredValuesRules(
         val resource = values.getValue("resource") as ResourceIdentity<Resource>
         val execution =
             load(view.publication, catalog).withStoredRows(clock.evaluationTime()) { place ->
-                view.get(place.address())?.let(DataValue.serializer::fromJson)
+                view.fieldRow(place.address())?.let(DataValue.serializer::fromJson)
             }
         val published =
             execution.records[
@@ -326,7 +327,7 @@ internal class StoredValuesRules(
                 .forEach { (input, value) -> values[input.name] = value }
         }
         val expected = rule.output(values)
-        val applicable = bookApplies(execution, fields, resource, fieldInputs())
+        val applicable = fields.bookApplies(resource.resource.toSkir(), fieldInputs())
         val result = if (arguments == null || !applicable) null else rule.rule.run(scope, arguments)
         if (result == null) {
             view.produce(work.key, expected, null)
@@ -355,45 +356,6 @@ internal class StoredValuesRules(
 
     private fun protagonist(values: Map<String, Any?>): Protagonist? =
         (values["protagonist"] as? Protagonist) ?: subjects(values).filterIsInstance<Protagonist>().singleOrNull()
-
-    private fun bookApplies(
-        execution: ExecutionValues,
-        fields: StoredFieldReads,
-        resource: ResourceIdentity<*>,
-        inputs: Map<String, Any?>,
-    ): Boolean {
-        val id =
-            skirout.kernel.v1.resource_id
-                .ResourceId(value = resource.resource.value)
-        val record = execution.records[id] ?: return false
-        if (!execution.catalog.isNominalSubtype(record.configuration.definition, com.typewritermc.elements.EntryDefinition.id)) return true
-        val page =
-            fields.read(
-                ValueLocation(resource = id, path = com.typewritermc.elements.ElementFields.page.path),
-                inputs,
-            ) as? com.typewritermc.types.Ref<*, *>
-                ?: return false
-        val book =
-            fields.read(
-                ValueLocation(
-                    resource =
-                        skirout.kernel.v1.resource_id
-                            .ResourceId(value = page.target.value),
-                    path = com.typewritermc.library.PageFields.book.path,
-                ),
-                inputs,
-            ) as? com.typewritermc.types.Ref<*, *>
-                ?: return false
-        return fields.condition(
-            ValueLocation(
-                resource =
-                    skirout.kernel.v1.resource_id
-                        .ResourceId(value = book.target.value),
-                path = com.typewritermc.library.BookFields.condition.path,
-            ),
-            inputs,
-        )
-    }
 
     private fun values(
         rule: Linked,

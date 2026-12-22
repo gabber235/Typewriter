@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.name
@@ -347,6 +348,73 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) {
             player sees chat("Insufficient funds")
             player.never sees chat("A sword is yours, -10 left")
+        }
+    }
+
+    requirement(
+        "GAME-S3",
+        "a hunter who reaches a hundred kills gets the trophy the variable event writes and reads it in its message, once",
+        content =
+            listOf(
+                content("s3-hunt") {
+                    val stored =
+                        pages.staticPage("score") {
+                            listOf("kills" to 40, "trophies" to 0).associate { (name, start) ->
+                                name to
+                                    elements.variable<Protagonist, Int>(
+                                        name,
+                                        ProtagonistDefinition.id.use(),
+                                        integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                                    ) {
+                                        this.name(name)
+                                        default(Var.Value(start))
+                                    }
+                            }
+                        }
+                    val names = stored.mapValues { it.value.id.toSkir() }
+                    pages.sequencePage("hunt") {
+                        val praise =
+                            elements.simpleMessageActionEntry("praise") {
+                                name("praise")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"Trophies on the wall: ${'$'}{trophies}\"", names)))
+                            }
+                        elements.eventEntry<PlayerChat>("hunt", PlayerChatDefinition.id.use()) {
+                            name("hunt")
+                            condition(Var.Computed(Formula("event.message == \"hunt\"")))
+                            changes(Var.Computed(boundFormula("kills += 60", names)))
+                        }
+                        elements.variableEventEntry<Int>("hundred", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                            name("hundred")
+                            variable = stored.getValue("kills")
+                            condition(Var.Computed(Formula("previous < 100 and value >= 100")))
+                            changes(Var.Computed(boundFormula("trophies += 1", names)))
+                            triggers = setOf(praise)
+                        }
+                        val tally =
+                            elements.simpleMessageActionEntry("tally") {
+                                name("tally")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"Kills on the board: ${'$'}{kills}\"", names)))
+                            }
+                        elements.variableEventEntry<Int>("counted", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                            name("counted")
+                            variable = stored.getValue("kills")
+                            triggers = setOf(tally)
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.typeInChat("hunt")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) { player sees chat("Trophies on the wall: 1") }
+
+        player.typeInChat("hunt")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) {
+            player sees chat("Kills on the board: 160")
+            player.never sees chat("Trophies on the wall: 2")
         }
     }
 }

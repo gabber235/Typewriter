@@ -113,6 +113,23 @@ internal data class StoredEvaluation(
     val fields: List<StoredFieldEvidence> = emptyList(),
     val directReads: Set<StoredAddress> = reads,
     val directMembership: Set<StoredQuery> = membership.keys,
+    val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
+    val event: StoredEvent? = null,
+)
+
+/**
+ * The entries that follow a changed variable, and the [default] a reader had on the side of the change that held no
+ * row. It is null when both sides held one, and when the default could not be read.
+ */
+internal data class StoredSubscription(
+    val entries: List<String>,
+    val default: JsonElement? = null,
+)
+
+/** The entry this work ran for a change of a variable kept for [owner], or for everyone when null. */
+internal data class StoredEvent(
+    val entry: String,
+    val owner: String?,
 )
 
 internal data class StoredProduction(
@@ -149,7 +166,6 @@ internal class StoredView(
     private val directReads = linkedSetOf<StoredAddress>()
     private val directMembership = linkedSetOf<StoredQuery>()
     private val fields = mutableListOf<StoredFieldEvidence>()
-    private var fieldDepth = 0
     private val submittedOwners = owners.keys.toSet()
     private val owners = owners.toMutableMap()
 
@@ -165,6 +181,8 @@ internal class StoredView(
 
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
+    private val subscribers = linkedMapOf<StoredAddress, StoredSubscription>()
+    private var event: StoredEvent? = null
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
     private val providers = mutableMapOf<String, String>()
@@ -202,8 +220,17 @@ internal class StoredView(
 
     @Synchronized
     fun get(address: StoredAddress): JsonElement? {
+        directReads += address
+        return fieldRow(address)
+    }
+
+    /**
+     * The row at [address] for a formula of a published field. The field's own evidence proves it, so it is no direct
+     * read. Evaluation calls this from threads of its own, so nothing may hold this view while it waits for a formula.
+     */
+    @Synchronized
+    fun fieldRow(address: StoredAddress): JsonElement? {
         reads += address
-        if (fieldDepth == 0) directReads += address
         return readValue(address, ready = true)
     }
 
@@ -231,7 +258,7 @@ internal class StoredView(
 
     @Synchronized
     fun query(query: StoredQuery): Map<StoredAddress, JsonElement> {
-        if (fieldDepth == 0) directMembership += query
+        directMembership += query
         observeOwners(query.partial.values.flatten())
         if (query !in membership) {
             val rows =
@@ -266,6 +293,21 @@ internal class StoredView(
         changes[address] = value
     }
 
+    /** Binds a change of [address] to who follows it in this publication. */
+    @Synchronized
+    fun subscribe(
+        address: StoredAddress,
+        subscription: StoredSubscription,
+    ) {
+        subscribers[address] = subscription
+    }
+
+    /** The outcome of this work is one players can see. */
+    @Synchronized
+    fun follow(event: StoredEvent) {
+        this.event = event
+    }
+
     fun require(
         condition: Boolean,
         reason: String,
@@ -285,17 +327,6 @@ internal class StoredView(
         }
         if (address != null) set(address, value)
         production = StoredProduction(key, next)
-    }
-
-    /** Synchronous field evaluation serializes same-view reads without serializing other invocations. */
-    @Synchronized
-    fun <T> withinField(block: () -> T): T {
-        fieldDepth++
-        return try {
-            block()
-        } finally {
-            fieldDepth--
-        }
     }
 
     @Synchronized
@@ -318,7 +349,7 @@ internal class StoredView(
             execution?.let { values ->
                 StoredFieldReads(
                     values.withStoredRows(values.now) { place ->
-                        probe.get(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
+                        probe.fieldRow(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
                     },
                     probe,
                 )
@@ -395,6 +426,8 @@ internal class StoredView(
             fields.toList(),
             directReads.toSet(),
             directMembership.toSet(),
+            subscribers.toMap(),
+            event,
         )
 }
 

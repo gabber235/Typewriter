@@ -3,7 +3,6 @@
 package com.typewritermc.realm
 
 import ch.qos.logback.classic.Level
-import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogCallback
@@ -22,7 +21,7 @@ import com.typewritermc.presentation.DefaultPresentationRuntime
 import com.typewritermc.presentation.PresentationRuntime
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
-import com.typewritermc.realm.operation.PreparationEvaluator
+import com.typewritermc.realm.operation.INITIALIZING
 import com.typewritermc.realm.publication.StagedEngineImplementationSource
 import com.typewritermc.realm.storage.DatabaseEndpoint
 import com.typewritermc.realm.storage.DatabaseProvider
@@ -125,13 +124,7 @@ class DefaultRealmRuntimeFactory : RealmRuntimeFactory {
                     host = context.host,
                     registrars = loaded.providers.registrars.map { it.registrar },
                     facts = loaded.facts,
-                    preparationEvaluator =
-                        PreparationEvaluator { request, catalog ->
-                            DefaultInitializationRuntime(
-                                catalog.checked,
-                                catalog.nativeBindings,
-                            ).step(request)
-                        },
+                    preparationEvaluator = INITIALIZING,
                     engine =
                         StagedEngineImplementationSource(
                             EngineImplementationInputs(token = InputToken(value = context.publicationTarget.fingerprint())),

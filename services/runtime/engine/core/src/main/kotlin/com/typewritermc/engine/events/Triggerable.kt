@@ -19,11 +19,15 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
 import kotlinx.coroutines.currentCoroutineContext
 
-/** A sequence entry that links to the entries it triggers next. */
-interface Triggerable : SequenceEntry {
-    val changes: Var<Changes, InteractionContext>
+/** A sequence entry that links to the entries it triggers next, or to others when its changes are refused. */
+interface Linking : SequenceEntry {
     val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>
     val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>
+}
+
+/** A linking entry that makes its own changes before its links start. */
+interface Triggerable : Linking {
+    val changes: Var<Changes, InteractionContext>
 }
 
 @TypewriterType(id = "42acd219b1d145278e720afce69def49")
@@ -33,11 +37,20 @@ data class RefusedWrite(
 
 suspend fun Candidate<Triggerable>.fire() = finish(null)
 
+/** Starts the links that belong to [result], for an entry whose changes the realm already decided. */
+suspend fun Candidate<Linking>.follow(result: Attempt) = follow(result, null)
+
 suspend fun Triggered<Triggerable>.complete(selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>? = null) = finish(selected)
 
 private suspend fun Values<Triggerable>.finish(selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>?) {
     val operation = changes()
-    val result = if (operation == Changes.NONE) Committed else operation.attempt()
+    follow(if (operation == Changes.NONE) Committed else operation.attempt(), selected)
+}
+
+private suspend fun Values<Linking>.follow(
+    result: Attempt,
+    selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>?,
+) {
     val alternatives = if (result is Refused) refused() else emptySet()
     result.advance(
         context,

@@ -1,7 +1,13 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.elements.ElementFields
+import com.typewritermc.elements.EntryDefinition
 import com.typewritermc.formula.execution.ExecutionFieldEvidence
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.library.BookFields
+import com.typewritermc.library.PageFields
+import com.typewritermc.types.Ref
+import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -12,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
+import skirout.kernel.v1.resource_id.ResourceId
 
 /** Persist the answer the body saw, while retaining the field's own underlying reads for invalidation. */
 internal data class StoredFieldEvidence(
@@ -50,19 +57,18 @@ internal class StoredFieldReads(
     fun read(
         at: ValueLocation,
         inputs: Map<String, Any?>,
-    ): Any? =
-        view.withinField {
-            val observed = execution.observe(at, inputs)
-            view.field(
-                StoredFieldEvidence(
-                    "value",
-                    at,
-                    observed.evidence.inputs,
-                    observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
-                ),
-            )
-            observed.value
-        }
+    ): Any? {
+        val observed = execution.observe(at, inputs)
+        view.field(
+            StoredFieldEvidence(
+                "value",
+                at,
+                observed.evidence.inputs,
+                observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
+            ),
+        )
+        return observed.value
+    }
 
     /** A failed gate closes this book. Keep a marker so an edited condition is always retried. */
     fun condition(
@@ -80,53 +86,59 @@ internal class StoredFieldReads(
             false
         }
 
+    /** Whether the book of the entry [resource] applies. A resource that is no entry has no book to ask. */
+    fun bookApplies(
+        resource: ResourceId,
+        inputs: Map<String, Any?>,
+    ): Boolean {
+        val record = execution.records[resource] ?: return false
+        if (!execution.catalog.isNominalSubtype(record.configuration.definition, EntryDefinition.id)) return true
+        val page = read(ValueLocation(resource = resource, path = ElementFields.page.path), inputs) as? Ref<*, *> ?: return false
+        val book = read(ValueLocation(resource = page.target.toSkir(), path = PageFields.book.path), inputs) as? Ref<*, *> ?: return false
+        return condition(ValueLocation(resource = book.target.toSkir(), path = BookFields.condition.path), inputs)
+    }
+
     fun has(at: ValueLocation): Boolean =
-        view.withinField {
-            execution.has(at).also { view.field(StoredFieldEvidence("has", at, emptyMap(), JsonPrimitive(it))) }
-        }
+        execution.has(at).also { view.field(StoredFieldEvidence("has", at, emptyMap(), JsonPrimitive(it))) }
 
     fun items(at: ValueLocation): List<ItemId> =
-        view.withinField {
-            execution
-                .items(
-                    at,
-                ).also { view.field(StoredFieldEvidence("items", at, emptyMap(), JsonArray(it.map(ItemId.serializer::toJson)))) }
-        }
+        execution
+            .items(at)
+            .also { view.field(StoredFieldEvidence("items", at, emptyMap(), JsonArray(it.map(ItemId.serializer::toJson)))) }
 
-    fun replay(prior: StoredFieldEvidence): StoredFieldEvidence? =
-        view.withinField {
-            val next =
-                when (prior.kind) {
-                    "failed" -> {
-                        return@withinField null
-                    }
-
-                    "value" -> {
-                        val answer = prior.answer.takeUnless { it == JsonNull }?.let(PortableValue.serializer::fromJson)
-                        val observed = execution.replay(ExecutionFieldEvidence(prior.at, prior.inputs, answer)) ?: return@withinField null
-                        StoredFieldEvidence(
-                            "value",
-                            prior.at,
-                            observed.evidence.inputs,
-                            observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
-                        )
-                    }
-
-                    "has" -> {
-                        prior.copy(answer = JsonPrimitive(execution.has(prior.at)))
-                    }
-
-                    "items" -> {
-                        prior.copy(answer = JsonArray(execution.items(prior.at).map(ItemId.serializer::toJson)))
-                    }
-
-                    else -> {
-                        error("Unknown stored field observation ${prior.kind}")
-                    }
+    fun replay(prior: StoredFieldEvidence): StoredFieldEvidence? {
+        val next =
+            when (prior.kind) {
+                "failed" -> {
+                    return null
                 }
-            view.field(next)
-            next
-        }
+
+                "value" -> {
+                    val answer = prior.answer.takeUnless { it == JsonNull }?.let(PortableValue.serializer::fromJson)
+                    val observed = execution.replay(ExecutionFieldEvidence(prior.at, prior.inputs, answer)) ?: return null
+                    StoredFieldEvidence(
+                        "value",
+                        prior.at,
+                        observed.evidence.inputs,
+                        observed.evidence.answer?.let(PortableValue.serializer::toJson) ?: JsonNull,
+                    )
+                }
+
+                "has" -> {
+                    prior.copy(answer = JsonPrimitive(execution.has(prior.at)))
+                }
+
+                "items" -> {
+                    prior.copy(answer = JsonArray(execution.items(prior.at).map(ItemId.serializer::toJson)))
+                }
+
+                else -> {
+                    error("Unknown stored field observation ${prior.kind}")
+                }
+            }
+        view.field(next)
+        return next
+    }
 }
 
 internal data class StoredProof(

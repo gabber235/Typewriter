@@ -40,7 +40,7 @@ data class ContentFinding(
 
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
- * it breaks, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
+ * it breaks, each way it cannot follow its variable, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, each formula whose evaluation failed by itself, each that needs a live value it decides, and each that rolls where
  * nothing rolls it again. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
@@ -65,6 +65,7 @@ internal data class ContentFindings(
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
+            addAll(reads.read(VariableEventFindings(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->

@@ -35,6 +35,7 @@ import skirout.editor.v1.stored.PurgeStoredRequest
 import skirout.editor.v1.stored.PurgeStoredResponse
 import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.stored.StoredLifetime
+import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
@@ -57,6 +58,12 @@ data class StoredView(
     val ready: Boolean,
     val demand: StoredDemand = StoredDemand(),
     val pending: Set<StoredPlace> = emptySet(),
+)
+
+/** What the realm holds now, with the [outcomes] it covers that were not told before. */
+data class StoredUpdate(
+    val view: StoredView,
+    val outcomes: List<StoredOutcome> = emptyList(),
 )
 
 /** Typed broker boundary. It never interprets a missing reply as a refused transaction. */
@@ -120,7 +127,7 @@ class NatsStoredTransport(
     fun follow(
         epoch: UUID,
         demand: StateFlow<StoredDemand>,
-    ): Flow<StoredView> =
+    ): Flow<StoredUpdate> =
         channelFlow {
             val state = StoredFollow<FollowKey, FollowValue>(accepts = ::matches)
             val changed = Channel<Unit>(Channel.CONFLATED)
@@ -169,20 +176,20 @@ class NatsStoredTransport(
         wanted: StoredDemand,
         state: StoredFollow<FollowKey, FollowValue>,
         changed: Channel<Unit>,
-        emit: suspend (StoredView) -> Unit,
+        emit: suspend (StoredUpdate) -> Unit,
     ) {
         val keys = wanted.places.mapTo(linkedSetOf<FollowKey>()) { FollowKey.Row(it) }
         wanted.owners.mapTo(keys) { FollowKey.Owner(it) }
         while (currentCoroutineContext().isActive) {
             val request = state.begin(keys)
-            emit(state.view())
+            emit(state.update())
             try {
                 val batch = snapshot(epoch, wanted)
                 if (!state.install(request, batch.toSnapshot(), System.nanoTime())) {
                     retryFollow()
                     continue
                 }
-                emit(state.view())
+                emit(state.update())
                 followChanges(state, changed, emit)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -191,7 +198,7 @@ class NatsStoredTransport(
             ) {
                 Logger.getLogger(NatsStoredTransport::class.java.name).log(Level.FINE, "Stored follow awaits a fresh snapshot", failure)
                 state.invalidate()
-                emit(state.view())
+                emit(state.update())
             }
             if (!state.ready) retryFollow()
         }
@@ -230,7 +237,7 @@ class NatsStoredTransport(
     private suspend fun followChanges(
         state: StoredFollow<FollowKey, FollowValue>,
         changed: Channel<Unit>,
-        emit: suspend (StoredView) -> Unit,
+        emit: suspend (StoredUpdate) -> Unit,
     ) {
         val renewedAt = System.nanoTime()
         while (state.ready && currentCoroutineContext().isActive && System.nanoTime() - renewedAt < 20.seconds.inWholeNanoseconds) {
@@ -238,7 +245,7 @@ class NatsStoredTransport(
             @Suppress("ForbiddenMethodCall/engineWaits")
             withTimeoutOrNull(1.seconds) { changed.receive() }
             state.checkHeartbeat(System.nanoTime())
-            emit(state.view())
+            emit(state.update())
         }
     }
 
@@ -296,7 +303,7 @@ private fun WireStoredBatch.items(): Map<FollowKey, FollowValue?> =
         lifetimes.forEach { put(FollowKey.Owner(it.owner), FollowValue.Lifetime(it.token)) }
     }
 
-private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough)
+private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough, outcomes)
 
 private fun WireStoredBatch.toSnapshot() =
     StoredSnapshot(
@@ -305,6 +312,8 @@ private fun WireStoredBatch.toSnapshot() =
         items().mapNotNull { (key, value) -> value?.let { key to it } }.toMap(),
         decidedThrough,
     )
+
+private fun StoredFollow<FollowKey, FollowValue>.update(): StoredUpdate = synchronized(this) { StoredUpdate(view(), takeOutcomes()) }
 
 private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
     synchronized(this) {

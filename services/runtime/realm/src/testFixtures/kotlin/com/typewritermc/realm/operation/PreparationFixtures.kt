@@ -19,8 +19,7 @@ import skirout.editor.v1.type_catalog.TypeSelection
  * The preparation coordinator a Realm runs, preparing with [evaluator] against the catalog this Realm runs at the time
  * of each call.
  */
-internal fun RealmFixture.preparations(evaluator: PreparationEvaluator) =
-    PreparationCoordinator(catalog = { views.read { it.catalog.retain() } }, evaluator = evaluator)
+internal fun RealmFixture.preparations(evaluator: PreparationEvaluator) = PreparationCoordinator({ views.capture() }, evaluator)
 
 /** A request to prepare a creation value on [catalog], whose supplied value carries [supplied] as its seed. */
 internal fun request(

@@ -21,9 +21,22 @@ fun CatalogGeneration.requireValid(): CatalogGeneration = apply { require(value.
 fun PreparationTarget.requireValid(): PreparationTarget =
     apply {
         when (this) {
-            is PreparationTarget.ValueWrapper -> value.requireValid()
-            is PreparationTarget.RecordWrapper -> value.requireValid()
-            else -> throw IllegalArgumentException("Preparation target is unknown.")
+            is PreparationTarget.ValueWrapper -> {
+                value.requireValid()
+            }
+
+            is PreparationTarget.RecordWrapper -> {
+                value.requireValid()
+            }
+
+            is PreparationTarget.ResourceWrapper -> {
+                value.id.requireValid()
+                value.configuration.requireValid()
+            }
+
+            else -> {
+                throw IllegalArgumentException("Preparation target is unknown.")
+            }
         }
     }
 

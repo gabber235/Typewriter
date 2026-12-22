@@ -11,3 +11,12 @@ interface InteractionContext {
 interface EventContext<E : Event> : InteractionContext {
     val event: E
 }
+
+/**
+ * What a formula of an entry about one variable reads: the value a write left in it and the one it found, beside the
+ * player the variable is kept for. Without a stored value each is the default.
+ */
+interface VariableContext<T> : InteractionContext {
+    val value: T
+    val previous: T
+}

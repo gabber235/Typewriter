@@ -792,7 +792,9 @@ extension RealmPreparation on AuthoringDocument {
 
   /// The Realm double's answer to one preparation step: the record with
   /// what the step supplies and catalog defaults, asking for every field
-  /// still unfilled. Native constructor captures belong to Realm tests.
+  /// still unfilled. Only a resource has the arguments its content computes,
+  /// so a record of such a type is refused. Native constructor captures
+  /// belong to Realm tests.
   skir.PrepareValueResult prepareStep(skir.PreparationOperation operation) {
     final document = this;
     late skir.PreparationTarget target;
@@ -803,6 +805,12 @@ extension RealmPreparation on AuthoringDocument {
           throw StateError("The Realm's catalog changed");
         }
         target = value.target;
+        if (target is skir.PreparationTarget_recordWrapper &&
+            document.catalog.completeUse(value.recordSelection) == null) {
+          return skir.PrepareValueResult.wrapUnavailableError(
+            skir.PreparationDraft.defaultInstance,
+          );
+        }
         record = skir.AuthoringRecord(
           types: const [],
           configuration: value.recordSelection,

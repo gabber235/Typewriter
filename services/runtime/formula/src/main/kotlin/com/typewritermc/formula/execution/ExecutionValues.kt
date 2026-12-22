@@ -6,6 +6,8 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.events.VariableSubscriberDefinition
+import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
@@ -30,7 +32,6 @@ import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedTransaction
@@ -41,6 +42,7 @@ import com.typewritermc.stored.StoredInputs
 import com.typewritermc.stored.StoredWrite
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
+import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
@@ -66,7 +68,7 @@ import kotlin.time.toKotlinInstant
 class ExecutionValues(
     override val records: Map<ResourceId, AuthoringRecord>,
     val exports: Map<ResourceId, CompiledExport>,
-    override val catalog: CheckedCatalog,
+    catalog: CheckedCatalog,
     override val bindings: NativeBindingRegistry,
     override val functions: Map<String, List<FormulaFunction>>,
     override val typeNames: Map<String, List<CatalogType>>,
@@ -78,6 +80,8 @@ class ExecutionValues(
     val now: Instant? = null,
 ) : ValueSource,
     ValueReads {
+    override val catalog: CheckedCatalog = PublishedCatalog(catalog)
+
     @OptIn(GeneratedSdkApi::class)
     override fun storedValue(
         place: Place,
@@ -128,6 +132,18 @@ class ExecutionValues(
         context: Map<String, Any?> = emptyMap(),
     ) = SourceEvaluationEnvironment(reads, context, time)
 
+    /** The entries that run for each change of a variable, by that variable. */
+    val subscribers: Map<ResourceId, List<ResourceId>> by lazy {
+        records
+            .filterValues { catalog.isNominalSubtype(it.configuration.definition, VariableSubscriberDefinition.id) }
+            .keys
+            .sortedBy { it.value }
+            .groupBy { entry ->
+                (read(ValueLocation(resource = entry, path = VariableSubscriberFields.variable.path)) as? Ref<*, *>)?.target?.toSkir()
+            }.mapNotNull { (variable, entries) -> variable?.let { it to entries } }
+            .toMap()
+    }
+
     private val time: (() -> Instant)? = now?.let { { it } }
 
     /**
@@ -156,10 +172,10 @@ class ExecutionValues(
             val checked = site?.let { reads.read(CheckFormula(it.at)) }
             if (site?.changes == true) {
                 check(checked != null && checked.problems.isEmpty()) { "Invalid changes at $at" }
-                return@read captureChanges(at, site.expected.context, ::binding) { slot, _ ->
-                    require(slot.name in inputs) { "Missing runtime context ${slot.name}" }
-                    inputs[slot.name]
-                }
+                val given = site.expected.context.filter { it.name in inputs }
+                val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
+                require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
+                return@read captureChanges(at, given, ::binding) { slot, _ -> inputs[slot.name] }
             }
             val environment = environment(reads)
             val context = context(at, site, checked, inputs, environment)
@@ -285,8 +301,8 @@ class ExecutionValues(
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
         val locals =
-            site.expected.context.associate { slot ->
-                val input = requireNotNull(operation.inputs[slot.name]) { "Missing captured input ${slot.name}" }
+            site.expected.context.filter { it.name in operation.inputs }.associate { slot ->
+                val input = operation.inputs.getValue(slot.name)
                 val saved = PortableValue.serializer.fromJsonCode(input)
                 require(saved.actualType == slot.type) { "Changed captured input type ${slot.name}" }
                 val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
@@ -352,29 +368,6 @@ class ExecutionValues(
         }
 
     private fun hasRequirements(variable: ResourceId): Boolean = requirements(variable)?.let(::items).orEmpty().isNotEmpty()
-
-    /** Resolve a variable subscription against the same key declaration used by formula reads. */
-    fun variableQuery(
-        id: com.typewritermc.types.ResourceId,
-        player: Protagonist,
-    ): Place? =
-        read { reads ->
-            if (!writable(id.toSkir())) return@read null
-            val at = export(id.toSkir()) ?: return@read null
-            val environment = SourceEvaluationEnvironment(reads)
-            val type =
-                com.typewritermc.identity.ProtagonistDefinition.id
-                    .use()
-            val key =
-                record(id.toSkir())
-                    ?.configuration
-                    ?.arguments
-                    ?.singleOrNull { it.parameter == 0 }
-                    ?.type
-            if (key != type && key != ScalarKind.UNIT.use) return@read null
-            val inputs = mapOf("protagonist" to binding(type).toValueAny(player, environment))
-            variablePlace(id, at.path, inputs, environment)
-        }
 
     /** Transaction rows retain native Kotlin values; formula representations exist only inside evaluation. */
     fun decode(

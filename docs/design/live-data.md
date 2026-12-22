@@ -273,7 +273,7 @@ suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>)
 }
 ```
 
-- A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A stored change when a variable crosses a line belongs to a [Variable Event](node-7.md#durable-occurrences), which from slice 7f misses no crossing. A watch sees only what an observer sees.
+- A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A stored change when a variable crosses a line belongs to a [Variable Event](stored-data.md#reacting-to-a-variable), which misses no crossing. A watch sees only what an observer sees.
 - `Added` fires once every input has a value. `Removed` fires when a watch ends or an input loses tracking, with `because = Tracking`, so a quit never looks like a real change:
 
   ```kotlin

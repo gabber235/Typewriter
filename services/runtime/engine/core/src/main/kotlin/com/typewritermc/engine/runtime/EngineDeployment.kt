@@ -144,7 +144,10 @@ private class ScopedEngineRuntime(
 private fun executionCatalogIdentity(artifacts: List<GeneratedProviderArtifact>): String =
     artifacts.joinToString(separator = ",") { it.artifact.value }
 
-/** Catalog contributions required by every engine reader, including publication fixtures. */
+/**
+ * Catalog contributions required by every engine reader, including publication fixtures. The engine's types must be
+ * declared as the realm declares them, dynamic providers included, since those say which type parameters are derived.
+ */
 val EXECUTION_CATALOG_KINDS =
     setOf(
         GeneratedProviderKind.Type,
@@ -154,6 +157,7 @@ val EXECUTION_CATALOG_KINDS =
         GeneratedProviderKind.Rules,
         GeneratedProviderKind.ConfigurationUse,
         GeneratedProviderKind.Formula,
+        GeneratedProviderKind.Dynamic,
     )
 
 /** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */

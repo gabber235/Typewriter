@@ -26,9 +26,4 @@ object EventEntryAuthoring : Authoring {
         FormulaEventEntryDefinition.rules {
             formula { initialize { false } }
         }
-
-    val variableEvent =
-        VariableEventEntryDefinition.rules {
-            condition { initialize { true } }
-        }
 }

@@ -158,21 +158,6 @@ val ChangesFieldTest by testSuite {
         } shouldBe mapOf("coins" to 11, "result" to 22)
     }
 
-    test("a protagonist subscription skips a variable requiring a session") {
-        val key =
-            com.typewritermc.identity.SessionDefinition.id
-                .use()
-        val coins =
-            PublishedResource(
-                "coins",
-                VariableDefinition.id.use(listOf(key, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)),
-                Variable<com.typewritermc.identity.Session, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
-                export = VariableFields.default.path,
-            )
-        val values = FormulaPublication(saidEntry("start"), coins).content().values
-        values.execution.variableQuery(ResourceId("coins"), protagonist("alex")) shouldBe null
-    }
-
     test("reading a guarded changes field captures its address without running the guard") {
         val player = protagonist("alex")
         val fixture = saidEntry("start")
@@ -230,7 +215,6 @@ val ChangesFieldTest by testSuite {
         result.changes.keys
             .single()
             .keys shouldBe emptyMap()
-        values.execution.variableQuery(ResourceId("coins"), player) shouldBe result.changes.keys.single()
     }
 
     test("a change reads the published default and binds the variable to its subject") {
@@ -266,8 +250,6 @@ val ChangesFieldTest by testSuite {
         com.typewritermc.engine.pages
             .variableValue(identity, player)
             .place shouldBe place
-        values.execution.variableQuery(ResourceId("coins"), player) shouldBe place
-        values.execution.variableQuery(ResourceId("start"), player) shouldBe null
         val address = codec.wire(place)
         val data = values.execution.encode(place.declaration as com.typewritermc.stored.Declaration.Content, 11)
         val candidate = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader)
@@ -324,6 +306,5 @@ val ChangesFieldTest by testSuite {
         result.changes.keys
             .single()
             .keys shouldBe emptyMap()
-        values.execution.variableQuery(ResourceId("coins"), player) shouldBe result.changes.keys.single()
     }
 }

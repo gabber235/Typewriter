@@ -4,6 +4,7 @@ import {
   ValuePath,
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
 
 enum StoredDeclaration(84210001) {
   published = 1;
@@ -54,14 +55,27 @@ struct StoredRow(84210008) {
   pending: bool = 2;
 }
 
+/// What an entry made of one change of the variable it subscribes to. It is sent once to who is there to see it, and never
+/// again after a reconnect.
+struct StoredOutcome(84210009) {
+  change: int64 = 0;
+  entry: ResourceId = 1;
+  /// Who of the requested owners it is for: the owner of the variable, or everyone when it is shared.
+  owners: [DataValue] = 2;
+  /// Why its changes were refused, or null when they were made.
+  refused: string? = 3;
+}
+
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.
-struct StoredBatch(84210009) {
+struct StoredBatch(84210010) {
   stream: string = 0;
   sequence: int64 = 1;
   engine_epoch: string = 2;
   decided_through: int64 = 3;
   changes: [StoredRow] = 4;
   lifetimes: [StoredLifetime] = 5;
+  /// Every row they wrote is in this batch or an earlier one.
+  outcomes: [StoredOutcome] = 6;
 }
 
 method CommitStored(
@@ -83,7 +97,7 @@ method FollowStored(
   internal_error: InternalError = 2;
 } = 942102;
 
-enum PurgeKind(84210010) {
+enum PurgeKind(84210011) {
   reset = 1;
   forget = 2;
 }

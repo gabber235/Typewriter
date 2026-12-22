@@ -2,6 +2,7 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.VariableChangedEventShape
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.events.CancelableEvent
@@ -60,7 +61,7 @@ data class Duel(
     val defender: Protagonist,
 ) : Event
 
-/** The shapes of the test events, as KSP generates them for real events, and the core session events'. */
+/** The shapes of the test events, as KSP generates them for real events, and those core declares. */
 val testShapes: List<EventShape<*>> =
     listOf(
         object : EventShape<Duel> {
@@ -76,7 +77,7 @@ val testShapes: List<EventShape<*>> =
         shape<Said>(Protagonist::class) { it.protagonist },
         shape<Announced>(Engine::class) { it.engine },
         shape<Knock>(Session::class) { it.session },
-    ) + sessionShapes
+    ) + sessionShapes + VariableChangedEventShape()
 
 private inline fun <reified E : Event> shape(
     kind: KClass<out Identity>?,

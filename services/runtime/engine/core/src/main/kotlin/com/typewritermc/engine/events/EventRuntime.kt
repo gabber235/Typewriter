@@ -204,7 +204,7 @@ class EventRuntime(
     private val bindings = EventBindings(providers)
 
     /** Every source this engine has, for handlers and live writers alike. */
-    private val sources = parts.sources + stored?.sources(scope, parts.values.stored).orEmpty()
+    private val sources = parts.sources + stored?.sources(scope, parts.values.stored) { content.entry(it)?.entry }.orEmpty()
     private val producers =
         LiveProducers(
             liveProducers(),

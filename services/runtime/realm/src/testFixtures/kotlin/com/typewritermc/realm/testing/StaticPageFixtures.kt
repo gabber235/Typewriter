@@ -29,6 +29,7 @@ import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -86,21 +87,24 @@ internal suspend fun RealmFixture.commitElement(record: (ResourceId) -> Authorin
 /** The id of the element [record] builds on the static page, and the writes that create it and place it there. */
 internal fun RealmFixture.elementWrites(
     record: (ResourceId) -> AuthoringRecord,
-): Pair<ResourceId, suspend WorkingViewEditContext.() -> Unit> = elementWrites(ResourceId(value = "entry-${UUID.randomUUID()}"), record)
+): Pair<ResourceId, suspend WorkingViewEditContext.() -> Unit> =
+    elementWrites(ResourceId(value = "entry-${UUID.randomUUID()}"), record = record)
 
-/** The writes that create the element [record] builds as [id] on the static page and place it there. */
+/** The writes that create the element [record] builds as [id] on the single page of type [pageType], which holds [element]s, and place it there. */
 internal fun RealmFixture.elementWrites(
     id: ResourceId,
+    pageType: TypeDefinitionId = StaticPageDefinition.id,
+    element: TypeDefinitionId = StaticEntryDefinition.id,
     record: (ResourceId) -> AuthoringRecord,
 ): Pair<ResourceId, suspend WorkingViewEditContext.() -> Unit> {
-    val page = resources.typesOf(StaticPageDefinition.id).single()
+    val page = resources.typesOf(pageType).single()
     val entry = AuthorResourceId(id.value)
     val created = record(ResourceId(value = entry.value))
     val pageField = ValuePath.root.field("page")
     val item =
         encoder.encode(
             PageElements.Page.Definition.id
-                .namedUse(listOf(StaticEntryDefinition.id.use()))
+                .namedUse(listOf(element.use()))
                 .use,
             Ref<Nothing, Nothing>(entry, pageField),
         )

@@ -5,23 +5,25 @@ import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.execution.ExecutionRecords
+import com.typewritermc.formula.execution.PublishedCatalog
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import skirout.editor.v1.type_catalog.TypeDefinition
 
 /**
  * The values of one applied publication, as the engine graph reads them: each resource's stored [records], what a
- * formula naming it reads ([exports], as the realm compiled them), the [catalog] with the
+ * formula naming it reads ([exports], as the realm compiled them), the [catalog] that reads them, with the
  * [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
  */
 class PublishedValues(
     content: ExecutionRecords,
-    val catalog: CheckedCatalog,
+    catalog: CheckedCatalog,
     val bindings: NativeBindingRegistry,
     val formulas: EngineFormulas,
     val contentTypes: List<TypeDefinition>,
     uses: List<OwnedConfigurationUse>,
 ) {
+    val catalog: CheckedCatalog = PublishedCatalog(catalog)
     val records = content.records
     val exports = content.exports
     val owners = content.rootOwners

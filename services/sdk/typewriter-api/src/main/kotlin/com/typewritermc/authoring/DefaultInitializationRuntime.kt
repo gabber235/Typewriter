@@ -114,15 +114,11 @@ class DefaultInitializationRuntime(
                     target.value to prepared.content.portableValue()
                 }
 
-                is PreparationTarget.RecordWrapper -> {
-                    completeUse(target.value)?.let {
+                else -> {
+                    completeUse(target)?.let {
                         it.use to
                             DataValue.named(it, prepared.content.portableValue())
                     }
-                }
-
-                else -> {
-                    unknownVariant(target)
                 }
             }
         val failed =
@@ -143,12 +139,6 @@ class DefaultInitializationRuntime(
             InitializationDiagnostic(field = null, code = "invalid_preparation_continuation", message = message, relativePath = null)
         if (draft.catalog != catalog.generation) return invalid("The preparation catalog changed.")
         when (val target = draft.target) {
-            is PreparationTarget.RecordWrapper -> {
-                if ((draft.content as? PreparedContent.RecordWrapper)?.record?.configuration != target.value) {
-                    return invalid("The prepared record does not match its requested selection.")
-                }
-            }
-
             is PreparationTarget.ValueWrapper -> {
                 if (draft.content !is PreparedContent.ValueWrapper) {
                     return invalid("Value preparation requires value content.")
@@ -156,7 +146,9 @@ class DefaultInitializationRuntime(
             }
 
             else -> {
-                unknownVariant(target)
+                if ((draft.content as? PreparedContent.RecordWrapper)?.record?.configuration != target.selection) {
+                    return invalid("The prepared record does not match its requested selection.")
+                }
             }
         }
         val required = requiredInputs(draft.target, draft.content)
@@ -241,8 +233,7 @@ class DefaultInitializationRuntime(
     private fun targetType(target: PreparationTarget): TypeUse? =
         when (target) {
             is PreparationTarget.ValueWrapper -> target.value
-            is PreparationTarget.RecordWrapper -> completeUse(target.value)?.use
-            else -> unknownVariant(target)
+            else -> completeUse(target)?.use
         }
 
     private fun requiredInputs(
@@ -348,8 +339,7 @@ class DefaultInitializationRuntime(
         }
         return when (val target = request.target) {
             is PreparationTarget.ValueWrapper -> prepareValue(request, target.value, context)
-            is PreparationTarget.RecordWrapper -> prepareRecord(request, target.value, context)
-            else -> unknownVariant(target)
+            else -> prepareRecord(request, context)
         }
     }
 
@@ -366,20 +356,38 @@ class DefaultInitializationRuntime(
         return PreparedValue(content = PreparedContent.ValueWrapper(value), findings = findings)
     }
 
-    /** The complete type the creator's choices in [selection] make, or null while one is missing or it does not resolve. */
-    private fun completeUse(selection: TypeSelection): NamedTypeUse? =
-        ((catalog.authoredTypeOf(selection) as? Resolution.Ready)?.value as? ResourceType.Complete)?.checked?.use?.named
+    /** The complete type of the record [target] asks for, or null while a choice is missing or it does not resolve. */
+    private fun completeUse(target: PreparationTarget): NamedTypeUse? =
+        ((typeOf(target) as? Resolution.Ready)?.value as? ResourceType.Complete)?.checked?.use?.named
+
+    /**
+     * The type of the record [target] asks for. Only a resource has the arguments computed from its content, so for any
+     * other record those are still missing.
+     */
+    private fun typeOf(target: PreparationTarget): Resolution<ResourceType> =
+        when (target) {
+            is PreparationTarget.ResourceWrapper -> catalog.typeOf(target.value.id, target.value.configuration)
+            else -> catalog.authoredTypeOf(target.selection)
+        }
+
+    private val PreparationTarget.selection: TypeSelection
+        get() =
+            when (this) {
+                is PreparationTarget.RecordWrapper -> value
+                is PreparationTarget.ResourceWrapper -> value.configuration
+                else -> unknownVariant(this)
+            }
 
     private fun prepareRecord(
         request: ValuePreparationRequest,
-        selection: TypeSelection,
         context: DefaultInitializationContext,
     ): PreparedValue {
+        val selection = request.target.selection
         context.unavailable = true
         val suppliedFields =
             suppliedRecord(request) ?: return unavailable(request, "invalid_supplied_value", "Record preparation requires a record value.")
         val checked =
-            when (val resolution = catalog.authoredTypeOf(selection)) {
+            when (val resolution = typeOf(request.target)) {
                 is Resolution.Invalid -> {
                     return unavailable(request, "invalid_type_selection", resolution.diagnostics.joinToString { it.code })
                 }
@@ -533,12 +541,8 @@ class DefaultInitializationRuntime(
                         PreparedContent.ValueWrapper(request.suppliedValue ?: DataValue.UNFILLED)
                     }
 
-                    is PreparationTarget.RecordWrapper -> {
-                        PreparedContent.RecordWrapper(AuthoringRecord.of(target.value, suppliedRecord(request).orEmpty()))
-                    }
-
                     else -> {
-                        unknownVariant(target)
+                        PreparedContent.RecordWrapper(AuthoringRecord.of(target.selection, suppliedRecord(request).orEmpty()))
                     }
                 },
             findings = listOf(diagnostic),
