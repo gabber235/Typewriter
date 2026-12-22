@@ -1,8 +1,8 @@
 package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.AppliedNativeArguments
-import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.DefaultInitializationRuntime
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.discovery.CatalogAssembly
@@ -43,7 +43,6 @@ import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
-import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
@@ -52,7 +51,8 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookContext
 import com.typewritermc.library.BookDefinition
-import com.typewritermc.types.EvaluationValues
+import com.typewritermc.types.GeneratedNativeField
+import com.typewritermc.types.GeneratedRecordNativeBinding
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.Ref
@@ -61,11 +61,9 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.declared
-import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
-import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PreparedContent
@@ -144,10 +142,8 @@ fun recordDefinition(
         parents = parents,
     )
 
-/**
- * Binds [Said] for formulas: a record value with its protagonist and message, each through its own binding. An event
- * reaches a formula as a context value and is never stored, so it has no stored form.
- */
+/** Binds [Said] as codegen binds an event: a named record of its protagonist and message. */
+@OptIn(GeneratedSdkApi::class)
 object SaidNativeBindingFactory : NativeBindingFactory {
     override val definition: TypeDefinitionId = SaidDefinition.id
     override val provider: NativeBindingId = NativeBindingId(value = "test.said")
@@ -157,37 +153,18 @@ object SaidNativeBindingFactory : NativeBindingFactory {
         actual: CheckedType,
         arguments: AppliedNativeArguments,
     ): NativeBinding<*> =
-        object : NativeBinding<Said> {
-            private val protagonist by lazy { arguments.resolver.bind(ProtagonistDefinition.id.use()) }
-            override val provider = this@SaidNativeBindingFactory.provider
-            override val signature = "test.said"
-            override val actualType: TypeUse = actual.use
-            override val nativeClass: KClass<*> = Said::class
-
-            override fun encode(value: Said): DataValue = error("An event is never stored.")
-
-            override fun decode(value: CompleteValue): Said = error("An event is never stored.")
-
-            override fun fromValue(
-                value: Any?,
-                values: EvaluationValues,
-            ): Said {
-                val record = values.resolve(value) as RecordValue
-                return Said(
-                    protagonist.fromValueAny(values.resolve(record.fields["protagonist"]), values) as Protagonist,
-                    values.resolve(record.fields["message"]) as String,
-                )
-            }
-
-            override fun toValue(
-                value: Said,
-                values: EvaluationValues,
-            ): Any? =
-                RecordValue(
-                    actualType,
-                    mapOf("protagonist" to protagonist.toValueAny(value.protagonist, values), "message" to value.message),
-                )
-        }
+        GeneratedRecordNativeBinding(
+            checked = actual,
+            provider = provider,
+            signature = "test.said",
+            nativeClass = Said::class,
+            fields =
+                listOf(
+                    GeneratedNativeField("protagonist", { arguments.resolver.bind(ProtagonistDefinition.id.use()) }, Said::protagonist),
+                    GeneratedNativeField("message", { arguments.resolver.bind(ScalarKind.TEXT.use) }, Said::message),
+                ),
+            construct = { fields -> Said(fields["protagonist"] as Protagonist, fields["message"] as String) },
+        )
 }
 
 /** The formula types `Int` and `String`, for a Definition's type argument. */

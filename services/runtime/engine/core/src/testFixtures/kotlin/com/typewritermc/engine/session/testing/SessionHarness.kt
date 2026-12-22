@@ -34,6 +34,7 @@ import com.typewritermc.services.libs.communicator.testing.ContextWrite
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.services.libs.communicator.testing.ScriptedBuckets
 import com.typewritermc.services.libs.communicator.testing.VirtualLeases
+import com.typewritermc.services.libs.communicator.testing.serviceInbox
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.context.propagation.ContextPropagators
@@ -63,6 +64,7 @@ class SessionHarness(
     private val bucket = SessionsBucket.name(realm)
     private val keepers = mutableListOf<SessionKeeper>()
     private val logs = mutableListOf<SessionEventLog>()
+    private val runs = mutableMapOf<String, Int>()
 
     /** A Minecraft player's session, of a protagonist whose session id is its UUID. */
     fun player(): Session = minecraftSession(UUID.randomUUID())
@@ -81,22 +83,30 @@ class SessionHarness(
         val buckets = store.connect()
         val recording = ContextRecordingBuckets(buckets, WorkSubjects)
         val sessions = OnlineSet(store.clock(), online)
-        return HarnessEngine(EngineId(id), keeper(id, sessions, recording), buckets, sessions, recording)
+        val activation = nextRun(id)
+        return HarnessEngine(EngineId(id), activation, keeper(id, sessions, recording, activation), buckets, sessions, recording)
     }
+
+    /** The run engine [id] starts now, counted from 1, as each start of an engine is a run of its own. */
+    private fun nextRun(id: String): String = "$id run ${runs.merge(id, 1, Int::plus)}"
 
     /** Starts engine [id] of the Realm keeping the sessions its engine kind has in [online], through [buckets]. */
     suspend fun keeper(
         id: String,
         online: OnlineSessions,
         buckets: KeyValueBuckets? = null,
+        activation: String = nextRun(id),
     ): SessionKeeper {
+        var claims = 0
         val leases =
             Leases(
                 holder = EngineId(id),
                 store = sessionLeaseStore(MutableStateFlow(buckets ?: store.connect()), realm),
                 timings = timings.lease,
+                activation = activation,
                 parent = store.scope,
                 clock = store.clock(),
+                ids = { "$activation claim ${++claims}" },
             )
         return SessionKeeper(Engine(EngineId(id)), leases, online, store.clock()).also(keepers::add)
     }
@@ -165,19 +175,22 @@ class SessionHarness(
     ) {
         val whole =
             SessionLeaseCodec.encode(
-                LeaseEntry(LeaseState.Held(EngineId("engine-gone"), Instant.EPOCH), SessionValue(protagonist, Instant.EPOCH)),
+                LeaseEntry(
+                    LeaseState.Held(EngineId("engine-gone"), Instant.EPOCH, "run", "claim"),
+                    SessionValue(protagonist, Instant.EPOCH),
+                ),
             )
         store.write(sessionKey(protagonist, id), whole.copyOf(whole.size / 2), timings.lease.ttl, bucket)
     }
 
-    /** The messaging of a new client of the store's broker, as a host lends it to its runtimes. */
-    suspend fun messaging(): HostedMessagingSession =
+    /** The messaging of a new client of the store's broker that takes replies on [inbox], as a host lends it to its runtimes. */
+    suspend fun messaging(inbox: String = serviceInbox()): HostedMessagingSession =
         HostedMessagingSession(
             id = 1,
             organizationId = ORGANIZATION,
             communicator =
                 Communicator(
-                    store.transport(),
+                    store.transport(inbox),
                     OpenTelemetry.noop().serviceTelemetry("session harness"),
                     ContextPropagators.noop(),
                 ),
@@ -209,9 +222,10 @@ class SessionHarness(
     }
 }
 
-/** One engine of a [SessionHarness]; [buckets] is its way to the sessions bucket and [online] the sessions it has. */
+/** One run, [activation], of an engine of a [SessionHarness]; [buckets] is its way to the sessions bucket and [online] the sessions it has. */
 class HarnessEngine(
     val id: EngineId,
+    val activation: String,
     val keeper: SessionKeeper,
     val buckets: ScriptedBuckets,
     val online: OnlineSet,

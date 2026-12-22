@@ -83,6 +83,11 @@ internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
     override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
 }
 
+/** The id of this engine's current claim on each session it holds, which changes when it claims a session again. */
+internal data object HeldClaims : InputKey<EngineState, Map<Session, String>> {
+    override fun read(environment: EngineState): Map<Session, String> = environment.claims.mapValues { it.value.id }
+}
+
 /**
  * The live sessions of [protagonist] in the sessions bucket, held or vacant, by session id: the reader half. Until its
  * follow caught up it has no answer ([NotLoaded]), never an empty one; reading it is what makes the engine follow it.

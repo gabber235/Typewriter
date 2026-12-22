@@ -33,7 +33,7 @@ val SessionKeeperTest by testSuite {
 
         sessions.entry(session.protagonist, session.id) shouldBe
             SessionEntry(
-                LeaseState.Held(EngineId("engine-a"), KeyValueStore.Memory.START),
+                LeaseState.Held(EngineId("engine-a"), KeyValueStore.Memory.START, "engine-a run 1", "engine-a run 1 claim 1"),
                 SessionValue(session.protagonist, KeyValueStore.Memory.START),
             )
     }
@@ -56,6 +56,8 @@ val SessionKeeperTest by testSuite {
             LeaseState.Held(
                 EngineId("engine-a"),
                 KeyValueStore.Memory.START + (sessions.timings.lease.ttl + sessions.timings.lease.vacancy / 2).toJavaDuration(),
+                "engine-a run 1",
+                "engine-a run 1 claim 2",
             )
     }
 
@@ -99,7 +101,8 @@ val SessionKeeperTest by testSuite {
         sessions.store.settle()
 
         val entry = sessions.entry(session.protagonist, session.id).shouldNotBeNull()
-        entry.state shouldBe LeaseState.Held(EngineId("engine-a"), KeyValueStore.Memory.START)
+        entry.state shouldBe
+            LeaseState.Held(EngineId("engine-a"), KeyValueStore.Memory.START, "engine-a run 2", "engine-a run 2 claim 1")
         entry.value.since shouldBe KeyValueStore.Memory.START
         sessions.store.advance(sessions.timings.lease.ttl * 3)
         sessions.entry(session.protagonist, session.id).shouldNotBeNull().holder shouldBe EngineId("engine-a")

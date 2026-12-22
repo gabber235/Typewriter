@@ -95,14 +95,21 @@ class EngineDeployment(
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
-                    registrars = listOf(engine.stored) + deployment.providers.registrars.map { it.registrar } + engine.registrars,
+                    registrars =
+                        listOf(engine.stored, engine.delivery) + deployment.providers.registrars.map { it.registrar } + engine.registrars,
                     parentScope = deploymentScope,
                     // Only a primary engine runs the compiled content of its own implementation.
                     requiredImplementation =
                         implementation.fingerprint().takeIf { context.identity.placement == RuntimePlacement.PRIMARY_ENGINE },
                     contentGateway =
                         ResourceGraphContentGateway(assembly.checked, assembly.bindings, assembly.relations) { admitted ->
-                            engine.events.publish(CompiledContent(admitted.graph, admitted.values(formulas, assembly.configurationUses)))
+                            engine.events.publish(
+                                CompiledContent(
+                                    admitted.graph,
+                                    admitted.values(formulas, assembly.configurationUses),
+                                    admitted.publication.value,
+                                ),
+                            )
                         },
                     contentDelivery = engine.contentDelivery,
                 )

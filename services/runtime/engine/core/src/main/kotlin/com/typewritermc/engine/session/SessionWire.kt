@@ -17,9 +17,9 @@ import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.time.Instant
 import java.util.logging.Logger
-import skirout.kernel.v1.principal_id.PrincipalId as WirePrincipalId
-import skirout.service.v1.session.EngineId as WireEngineId
-import skirout.service.v1.session.Protagonist as WireProtagonist
+import skirout.kernel.v1.session_id.EngineId as WireEngineId
+import skirout.kernel.v1.session_id.PrincipalId as WirePrincipalId
+import skirout.kernel.v1.session_id.Protagonist as WireProtagonist
 import skirout.service.v1.session.SessionEntry as WireSessionEntry
 import skirout.service.v1.session.SessionHold as WireSessionHold
 import skirout.service.v1.session.SessionState as WireSessionState
@@ -84,7 +84,12 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
                         when (val state = entry.state) {
                             is LeaseState.Held -> {
                                 WireSessionState.HeldWrapper(
-                                    WireSessionHold(holder = WireEngineId(value = state.holder.value), connected = state.claimed),
+                                    WireSessionHold(
+                                        holder = WireEngineId(value = state.holder.value),
+                                        connected = state.claimed,
+                                        activation = state.activation,
+                                        claim = state.claim,
+                                    ),
                                 )
                             }
 
@@ -100,9 +105,24 @@ internal object SessionLeaseCodec : LeaseCodec<EngineId, SessionValue> {
             val wire = WireSessionEntry.serializer.fromBytes(bytes.toByteString())
             val state =
                 when (val state = wire.state) {
-                    is WireSessionState.HeldWrapper -> LeaseState.Held(EngineId(state.value.holder.value), state.value.connected)
-                    is WireSessionState.VacantWrapper -> LeaseState.Vacant(EngineId(state.value.value))
-                    else -> return unreadable("a session state no engine knows: $state")
+                    is WireSessionState.HeldWrapper -> {
+                        state.value.run {
+                            LeaseState.Held(
+                                EngineId(holder.value),
+                                connected,
+                                activation,
+                                claim,
+                            )
+                        }
+                    }
+
+                    is WireSessionState.VacantWrapper -> {
+                        LeaseState.Vacant(EngineId(state.value.value))
+                    }
+
+                    else -> {
+                        return unreadable("a session state no engine knows: $state")
+                    }
                 }
             LeaseEntry(
                 state,

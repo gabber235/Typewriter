@@ -222,6 +222,12 @@ interface Emitter : CoroutineContext.Element {
     /** Queues [event]; it is decided after the current one finishes. */
     fun emit(event: Event)
 
+    /** Sends [event] to the holders of its subject that [to] names and waits for what they did. */
+    suspend fun send(
+        event: Event,
+        to: SendTo,
+    ): SendResult
+
     override val key: CoroutineContext.Key<*> get() = Key
 
     companion object Key : CoroutineContext.Key<Emitter>

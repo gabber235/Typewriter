@@ -107,7 +107,7 @@ val EventEntriesTest by testSuite {
                 ).content(),
             )
             val session = sessionOf(alex)
-            val row = SessionEntry(LeaseState.Held(EngineId("harness"), Instant.EPOCH), SessionValue(alex, Instant.EPOCH))
+            val row = SessionEntry(LeaseState.Held(EngineId("harness"), Instant.EPOCH, "run", "claim"), SessionValue(alex, Instant.EPOCH))
             events.report(PresenceChange.Opened(alex), PresenceChange.Caught(alex), PresenceChange.Put(session, row))
 
             events.leave(alex)

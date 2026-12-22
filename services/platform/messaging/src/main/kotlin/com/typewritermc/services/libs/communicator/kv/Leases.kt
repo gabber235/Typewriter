@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Logger
@@ -72,11 +73,16 @@ data class LeaseEntry<H : Comparable<H>, V>(
 /**
  * Who holds a leased key. A held key names its holder and when its claim began; a vacant key is alive but held by
  * nobody: its [last][Vacant.last] holder released it, and it waits for a takeover until its vacancy ends.
+ *
+ * A holder keeps its name when it restarts and may claim a key again, so a held key also names the holder's run
+ * ([activation][Held.activation]) and this one hold of the key ([claim][Held.claim]). Neither orders claims.
  */
 sealed interface LeaseState<out H : Comparable<@UnsafeVariance H>> {
     data class Held<H : Comparable<H>>(
         val holder: H,
         val claimed: Instant,
+        val activation: String,
+        val claim: String,
     ) : LeaseState<H> {
         /** Whether this claim is newer than [other]: claimed later, or at the same instant by a greater holder. */
         fun newerThan(other: Held<H>): Boolean = claimed > other.claimed || (claimed == other.claimed && holder > other.holder)
@@ -110,9 +116,11 @@ sealed interface LeasePrevious<out V> {
  * it was [claimed] at, what the write that began the key's current life found under it ([landed]), and how many
  * [lives] the key began under the claim. A life begins with the claim's first landed write and again with each write
  * after the key expired under the claim, which finds [LeasePrevious.Expired], so a key that expires twice tells two new
- * lives. [landed] is null and [lives] zero until the claim's first write landed.
+ * lives. [landed] is null and [lives] zero until the claim's first write landed. [id] names this hold of the key: each
+ * claim has its own, and a claim whose key expired gets a new one before it writes the key back.
  */
 data class LeaseClaim<out V>(
+    val id: String,
     val claimed: Instant,
     val landed: LeasePrevious<V>?,
     val lives: Int,
@@ -341,14 +349,21 @@ data class LeaseStore<H : Comparable<H>, V>(
  * A lease has two halves. The holder half, [claims], is what this holder claims, known without the broker from the
  * claim on. The reader half, [follow], watches the keys under the filters its caller needs, whoever holds them; a
  * followed entry the claim rule forbids writing over makes this holder's claim lose at once.
+ *
+ * Every held entry names [activation], the holder's current run, and the id [ids] gave the claim.
+ *
+ * Each parameter is something its holder decides once: who it is, where it keeps its leases and how it tells time.
  */
+@Suppress("LongParameterList")
 class Leases<H : Comparable<H>, V>(
     private val holder: H,
     private val store: LeaseStore<H, V>,
     private val timings: LeaseTimings,
+    private val activation: String,
     parent: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
     openTelemetry: OpenTelemetry = OpenTelemetry.noop(),
+    private val ids: () -> String = { UUID.randomUUID().toString() },
 ) : AutoCloseable {
     private val codec = store.codec
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -407,11 +422,11 @@ class Leases<H : Comparable<H>, V>(
         value: (previous: LeasePrevious<V>) -> V,
     ) {
         requireDescribing(context)
-        val claim = Claim(LeaseState.Held(holder, claimed), value)
+        val claim = Claim(LeaseState.Held(holder, claimed, activation, ids()), value)
         val (slot, call) =
             call(key) { slot ->
                 slot.claim = claim
-                claimsNow.update { it + (key to LeaseClaim(claimed, landed = null, lives = 0)) }
+                claimsNow.update { it + (key to LeaseClaim(claim.state.claim, claimed, landed = null, lives = 0)) }
             }
         claimsChanged()
         scope.launch(context, start = CoroutineStart.UNDISPATCHED) {
@@ -587,6 +602,7 @@ class Leases<H : Comparable<H>, V>(
             KeyValueRead.Absent -> {
                 if (!current()) return Write.Conflict
                 val previous = previous(null, wrote)
+                if (previous == LeasePrevious.Expired) renew(key, claim)
                 val entry = LeaseEntry(claim.state, claim.value(previous))
                 bucket.create(key, codec.encode(entry), timings.ttl).outcome(entry, claim, previous)
             }
@@ -597,10 +613,29 @@ class Leases<H : Comparable<H>, V>(
                 if (loses(found, claim, takesVacant)) return Write.Lost
                 if (!current()) return Write.Conflict
                 val previous = previous(found?.value, wrote)
+                if (previous == LeasePrevious.Expired) renew(key, claim)
                 val entry = LeaseEntry(claim.state, claim.value(previous))
                 bucket.update(key, codec.encode(entry), timings.ttl, read.entry.revision).outcome(entry, claim, previous)
             }
         }
+
+    /**
+     * Gives [claim] a new id before it writes back [key], which expired: while the key was gone nobody could tell who
+     * held it. [claims] tells the new id before any reader can see it.
+     */
+    private fun renew(
+        key: String,
+        claim: Claim<H, V>,
+    ) {
+        claim.state = claim.state.copy(claim = ids())
+        slots.computeIfPresent(key) { _, current ->
+            if (current.claim === claim) {
+                claimsNow.update { claims -> claims[key]?.let { claims + (key to it.copy(id = claim.state.claim)) } ?: claims }
+            }
+            current
+        }
+        claimsChanged()
+    }
 
     /**
      * Rewrites the held key every refresh. A conflict means another write came after this holder's: it reads the key
@@ -784,7 +819,8 @@ class Leases<H : Comparable<H>, V>(
 
     /** A claim as it was made: its instant, and how it derives its value from the value the key kept. */
     private class Claim<H : Comparable<H>, V>(
-        val state: LeaseState.Held<H>,
+        @Volatile
+        var state: LeaseState.Held<H>,
         val value: (previous: LeasePrevious<V>) -> V,
     )
 

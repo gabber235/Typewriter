@@ -1,6 +1,8 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.delivery.EngineDelivery
+import com.typewritermc.engine.delivery.EventTarget
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -14,9 +16,11 @@ import com.typewritermc.engine.values.requireConfigurations
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.events.Delivered
 import com.typewritermc.events.Emitter
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
@@ -29,6 +33,8 @@ import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.SendResult
+import com.typewritermc.events.SendTo
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
@@ -49,7 +55,9 @@ import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,9 +82,9 @@ class EventParts(
  * they emit through [Emitter] is decided and handled in a chain of its own, and a start fired into an entry merges with
  * an equal start still parked.
  *
- * An occurrence about a subject this engine does not hold ([holding]), from a source or emitted, runs no handler here
- * and is dropped until cross engine delivery forwards it; [DroppedEvents] logs and counts each on the runtime's
- * telemetry. Occurrences without a subject, or about an engine, always run. A core session event runs where its lease
+ * An occurrence about a subject this engine does not hold ([holding]) runs no handler here. An emitted event goes to the
+ * engines that hold its subject ([EngineDelivery]); a source's occurrence, a start of an entry, and an event nobody
+ * holds the subject of are dropped, and [DroppedEvents] logs and counts each on the runtime's telemetry. Occurrences without a subject, or about an engine, always run. A core session event runs where its lease
  * fact was seen whatever this engine holds, so a protagonist's leave runs on the engine it left, and what its chain
  * starts about the same subject runs there too.
  *
@@ -106,6 +114,7 @@ class EventRuntime(
     grace: DemandGrace,
     ticks: TickEnds? = null,
     private val stored: EngineStoredData? = null,
+    private val delivery: EngineDelivery? = null,
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
@@ -141,6 +150,18 @@ class EventRuntime(
 
     init {
         stored?.attach(graph, ::change)
+        delivery?.attach(
+            graph,
+            object : EventTarget {
+                override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
+
+                override fun deliver(
+                    event: Event,
+                    origin: Origin?,
+                    publication: String?,
+                ) = this@EventRuntime.deliver(event, origin, publication)
+            },
+        )
     }
 
     // A claim reaches the graph on the thread that made it, so the source events of the same platform event decide with it.
@@ -281,7 +302,7 @@ class EventRuntime(
 
     /**
      * Queues [event] as a chain: it is decided on the chain's worker, then its follow ups and after handlers run there.
-     * An event about a subject this engine does not hold is dropped.
+     * An event about a subject this engine does not hold goes to every engine that does.
      */
     fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = null)
 
@@ -305,7 +326,10 @@ class EventRuntime(
     ) {
         val subject = subjectOf(event)
         if (subject != null && subject != here && !holding.holds(subject)) {
-            dropped.unheld(event, subject)
+            if (delivery == null || event is TriggeredEvent<*>) return dropped.unheld(event, subject)
+            // Sent before the chain starts, so events reach another engine in the order they were emitted.
+            val sent = delivery.send(event, subject, SendTo.Every, origin = null, publication = null)
+            chains.start(subject, nameOf(event)) { dropped.forwarded(event, subject, sent.await()) }
             return
         }
         val key = if (event is TriggeredEvent<*>) Triple(event, context, repeat) else null
@@ -313,6 +337,54 @@ class EventRuntime(
             val published = content
             after(event, null, context, decideOn(event, null, context, published), published, subject.takeIf { it == here })
         }
+    }
+
+    /**
+     * Queues [event] as a chain whatever this engine holds by then, and tells how it ended. With a [publication] the
+     * chain only runs when that one is applied as it starts, and it keeps to it.
+     */
+    private fun deliver(
+        event: Event,
+        origin: Origin?,
+        publication: String?,
+    ): Deferred<Delivered> {
+        val result = CompletableDeferred<Delivered>()
+        chains.start(subjectOf(event), nameOf(event)) {
+            try {
+                val published = content
+                if (publication != null && published.publication != publication) {
+                    val reason = EventReason("publication_changed", "The engine does not run the requested publication.")
+                    result.complete(Delivered.Failed(reason))
+                    return@start
+                }
+                val context = Context.EMPTY.with(event)
+                val report = Report()
+                val decision = decideOn(event, origin, context, published, report)
+                after(event, origin, context, decision, published, report = report)
+                result.complete(report.of(decision.outcome))
+            } finally {
+                // The chain failed or the engine stops: what ran before that is not known.
+                result.complete(Delivered.Unknown)
+            }
+        }
+        return result
+    }
+
+    /** What the rules of one delivered occurrence did, for its sender. */
+    private class Report {
+        @Volatile
+        var ran = false
+
+        @Volatile
+        var failed = false
+
+        fun of(outcome: Outcome<*>): Delivered =
+            when {
+                outcome is Outcome.Denied -> Delivered.Denied(outcome.reason)
+                failed -> Delivered.Failed(EventReason("rule_failed", "A rule failed on the event."))
+                ran -> Delivered.Done
+                else -> Delivered.NotHandled
+            }
     }
 
     private fun <E : Event> sink(): Sink<E> =
@@ -345,6 +417,7 @@ class EventRuntime(
         origin: Origin?,
         context: Context,
         published: EngineContent,
+        report: Report? = null,
     ): Decision<E> {
         val occurrence = window.occurrence()
         val ranked =
@@ -356,6 +429,7 @@ class EventRuntime(
                         try {
                             occurrence.decide(plan.onTimeout) {
                                 val values = run.resolve() ?: return@decide pass()
+                                report?.ran = true
                                 plan.run(event, values)
                             }
                         } catch (
@@ -377,8 +451,10 @@ class EventRuntime(
         decision: Decision<E>,
         published: EngineContent,
         here: Identity? = null,
-    ) = withContext(ChainEmitter(published, here)) {
+        report: Report? = null,
+    ) = withContext(ChainEmitter(published, here, origin)) {
         decision.followUps.forEach { followUp ->
+            report?.ran = true
             try {
                 followUp()
             } catch (cancelled: CancellationException) {
@@ -386,6 +462,7 @@ class EventRuntime(
             } catch (
                 @Suppress("TooGenericExceptionCaught") failure: Exception,
             ) {
+                report?.failed = true
                 log.log(Level.WARNING, "A follow up of ${source::class.simpleName} failed.", failure)
             }
         }
@@ -398,12 +475,14 @@ class EventRuntime(
                 runs(plan, Handling(event, origin, decision.outcome, context, published)).forEach { run ->
                     try {
                         val values = run.resolve() ?: return@forEach
+                        report?.ran = true
                         plan.run(event, values)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (
                         @Suppress("TooGenericExceptionCaught") failure: Exception,
                     ) {
+                        report?.failed = true
                         log.log(Level.WARNING, "An after handler on ${source::class.simpleName} failed.", failure)
                     }
                 }
@@ -413,11 +492,12 @@ class EventRuntime(
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
      * the publication the chain started with. A chain that runs here whatever this engine holds keeps [here], its
-     * subject, so what it starts for that subject runs here too.
+     * subject, so what it starts for that subject runs here too. What it sends is caused by [origin], who caused it.
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
         private val here: Identity?,
+        private val origin: Origin?,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -429,6 +509,17 @@ class EventRuntime(
         }
 
         override fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = here)
+
+        override suspend fun send(
+            event: Event,
+            to: SendTo,
+        ): SendResult {
+            val delivery =
+                delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
+            // An event about nobody happens on this engine.
+            val subject = subjectOf(event) ?: graph.state.engine
+            return delivery.send(event, subject, to, origin, publication = null).await()
+        }
 
         /**
          * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target

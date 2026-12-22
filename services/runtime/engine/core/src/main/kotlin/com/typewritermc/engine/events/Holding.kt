@@ -14,8 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
  * the sessions its engine kind has online, known without the broker: from the claim until its release or its loss to a
  * newer claim of another engine. The reader half follows the sessions of the protagonists the engine graph demands,
  * whoever holds them. An occurrence about a subject this engine does not hold runs none of its handlers here, except a
- * core session event and what its chain starts; it is dropped until cross engine delivery forwards it to the engine that
- * does.
+ * core session event and what its chain starts. An emitted event is delivered to the engines that hold the subject; what
+ * a source observed is dropped.
  */
 interface Holding {
     /** The engine that holds them, which a book's condition is asked by. */

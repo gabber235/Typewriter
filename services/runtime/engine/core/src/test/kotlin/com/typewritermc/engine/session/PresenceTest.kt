@@ -44,7 +44,7 @@ val PresenceTest by testSuite {
         "PRESENCE-2 the holders of a followed protagonist are the engines holding its sessions; a vacant session is online with no holder",
     ) {
         EventHarness().use { events ->
-            val row = SessionEntry(LeaseState.Held(other, Instant.EPOCH), SessionValue(bob, Instant.EPOCH))
+            val row = SessionEntry(LeaseState.Held(other, Instant.EPOCH, "run", "claim"), SessionValue(bob, Instant.EPOCH))
             events.observe(HoldersOf(bob)).use {
                 events.report(PresenceChange.Opened(bob), PresenceChange.Caught(bob), PresenceChange.Put(sessionOf(bob), row))
                 val holding = events.read(HoldersOf(bob))

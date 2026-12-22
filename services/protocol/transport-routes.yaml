@@ -77,6 +77,27 @@ routes:
       address: engine.{engine}.changed
       delivery: { kind: transient }
 
+  - name: engine_event
+    scope: realm
+    callers: [{ role: realm_participant }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/event.skir:DeliverEvent"
+      operation: engine.event
+      request: engine.{engine}.event
+
+  # The realm's panel engine serves this and checks the tab against the user the broker bound.
+  - name: event_emit
+    scope: realm_actor
+    callers: [{ role: organization_member }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/event.skir:EmitEvent"
+      operation: event.emit
+      request: event.emit.user.{user}
+
   - name: user_organization_create
     scope: user
     callers: [{ role: authenticated_user }]

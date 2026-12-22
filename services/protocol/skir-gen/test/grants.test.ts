@@ -335,3 +335,20 @@ test("stored commits and follows go to the coordinator and only the coordinator 
     ].sort(),
   );
 });
+
+test("only realm participants reach an engine inbox, and a member emits as nobody but itself", () => {
+  const parsed = parseManifest(readFileSync(MANIFEST_PATH, "utf8"), MANIFEST_PATH);
+  const permissions = parsed.routes
+    .filter((route) => ["engine_event", "event_emit"].includes(route.name))
+    .flatMap((route) =>
+      routeGrants(routeChannels(route, parsed.roles), parsed.roles).map(
+        (grant) => `${grant.role} ${grant.direction} ${grantText(grant.tokens)}`,
+      ),
+    );
+  expect(permissions).toEqual([
+    "realm_participant publish service.to.{realm}.organization.{organization}.realm.engine.*.event",
+    "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.engine.*.event",
+    "organization_member publish service.to.*.organization.{organization}.realm.event.emit.user.{user}",
+    "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.event.emit.user.*",
+  ]);
+});

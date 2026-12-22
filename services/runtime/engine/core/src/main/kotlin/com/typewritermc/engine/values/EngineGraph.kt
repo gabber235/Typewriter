@@ -119,7 +119,7 @@ class EngineGraph(
     /** Makes [claims] the sessions the engine claims; unchanged claims start no revision. */
     fun hold(claims: Map<Session, SessionClaim>) =
         mutate {
-            if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects))
+            if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects, HeldClaims))
         }
 
     /**
