@@ -18,8 +18,8 @@ annotation class TypewriterFormulaName(
 
 /**
  * Marks a `kotlin.time.Instant` parameter of a formula function that receives the time of the evaluation calling it.
- * Formulas never pass it: it is left out of the signature. Every call of one evaluation receives the same time, and the
- * formula is worked out again as time passes, so a function takes it only when its answer depends on the clock.
+ * Formulas never pass it: it is left out of the signature. Every call of one evaluation receives the same time. A formula
+ * calling it has no answer where there is no time, so a function takes it only when its answer depends on the clock.
  */
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.BINARY)

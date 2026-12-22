@@ -8,6 +8,7 @@ import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
+import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.VariableBinding
@@ -16,6 +17,7 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
@@ -165,18 +167,7 @@ class ExecutionValues(
                 }
             }
             val environment = environment(reads)
-            val context =
-                site
-                    ?.expected
-                    ?.context
-                    .orEmpty()
-                    .filter {
-                        it.name in checked?.reads?.context.orEmpty() ||
-                            (it.name == "protagonist" && it.name in inputs)
-                    }.associate { slot ->
-                        check(slot.name in inputs) { "Missing runtime context ${slot.name} at $at" }
-                        slot.name to binding(slot.type).toValueAny(inputs[slot.name], environment)
-                    }
+            val context = context(at, site, checked, inputs, environment)
             when (val result = with(reads) { evaluated(at, context, time) }) {
                 is Evaluation.Value -> {
                     val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
@@ -192,6 +183,26 @@ class ExecutionValues(
                 }
             }
         }
+
+    /** The [inputs] the formula of [site] reads, as evaluation values. */
+    private fun context(
+        at: ValueLocation,
+        site: FormulaSite?,
+        checked: CheckedFormula?,
+        inputs: Map<String, Any?>,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> =
+        site
+            ?.expected
+            ?.context
+            .orEmpty()
+            .filter {
+                it.name in checked?.reads?.context.orEmpty() ||
+                    (it.name == "protagonist" && it.name in inputs)
+            }.associate { slot ->
+                check(slot.name in inputs) { "Missing runtime context ${slot.name} at $at" }
+                slot.name to binding(slot.type).toValueAny(inputs[slot.name], environment)
+            }
 
     fun observe(
         at: ValueLocation,

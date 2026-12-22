@@ -342,6 +342,9 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
                 provider("distanceTo", receiver = entityId.use(), result = int),
                 provider("tie", receiver = namedId.use(), result = int),
                 provider("tie", receiver = entityId.use(), result = int),
+                provider("heal", receiver = entityId.use(), parameters = listOf("by" to int), result = int),
+                provider("heal", receiver = npc, parameters = listOf("by" to long), result = int),
+                provider("heal", receiver = npc, parameters = listOf("by" to double), result = int),
                 provider("needsPlayer", receiver = player, result = int),
                 pulse,
             ) +

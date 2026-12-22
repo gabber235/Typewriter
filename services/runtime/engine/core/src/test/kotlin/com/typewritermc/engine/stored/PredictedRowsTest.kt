@@ -122,7 +122,7 @@ val PredictedRowsTest by testSuite {
         }
     }
 
-    test("a predicted moment stays the one its write was admitted at until the realm's replaces it") {
+    test("a predicted moment stays the one its write was admitted at, also once the realm decided it") {
         val alex = protagonist("alex")
         val fixture = saidEntry("start")
 

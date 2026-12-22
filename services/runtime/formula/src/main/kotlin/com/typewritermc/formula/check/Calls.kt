@@ -475,7 +475,8 @@ private fun Checker.choose(
         }
     if (applicable.size == 1 || (applicable.isEmpty() && trials.size == 1)) return (applicable.ifEmpty { trials }).single()
     if (applicable.size > 1) {
-        return mostSpecific(applicable) ?: literalMatch(applicable, arguments) ?: run {
+        val equals = mostSpecific(applicable)
+        return equals.singleOrNull() ?: literalMatch(equals, arguments) ?: run {
             absorb(applicable.first().second.trace)
             report(span, "formula_ambiguous_function", "Several `${trials.first().first.name}` fit here equally well")
             null
@@ -499,15 +500,12 @@ private fun Checker.choose(
     return null
 }
 
-/** The candidate whose context types fit every other's, when exactly one does. */
-private fun Checker.mostSpecific(candidates: List<Pair<FormulaFunction, Trial>>): Pair<FormulaFunction, Trial>? {
+/** The candidates no other is more specific than, by context types. */
+private fun Checker.mostSpecific(candidates: List<Pair<FormulaFunction, Trial>>): List<Pair<FormulaFunction, Trial>> {
     fun Trial.atMost(other: Trial) =
         contextTypes.size == other.contextTypes.size && contextTypes.zip(other.contextTypes).all { (a, b) -> fits(a, b) }
-    return candidates.singleOrNull { (_, trial) ->
-        candidates.all { (_, other) ->
-            trial === other ||
-                (trial.atMost(other) && !other.atMost(trial))
-        }
+    return candidates.filter { (_, trial) ->
+        candidates.none { (_, other) -> other.atMost(trial) && !trial.atMost(other) }
     }
 }
 

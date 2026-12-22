@@ -15,6 +15,7 @@ import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Instant
 
 /** Where a finding about the realm as a whole sits: the subject of every realm wide check and of realm structure. */
 internal val REALM_SUBJECT = ValueLocation.of(ResourceId(value = "typewriter.realm"))
@@ -70,7 +71,7 @@ internal data class ContentFindings(
                     .distinct()
                     .forEach { name -> add(ContentFinding("formula_deleted_reference", "`$name` was deleted.", site.at)) }
                 reads.read(CheckFormula(site.at))?.problems?.forEach { add(ContentFinding(it.code, it.message, site.at)) }
-                failureOf(reads.read(Evaluate(site.holder)))?.let { add(ContentFinding("formula_failed", it, site.at)) }
+                failureOf(evaluationOf(site.holder))?.let { add(ContentFinding("formula_failed", it, site.at)) }
             }
         }
 }
@@ -103,6 +104,20 @@ internal data class NoEngineRuns(
         )
     }
 }
+
+/**
+ * What the formula at [holder] gives while it is written. One that reads the clock has no moment to answer for, so
+ * whether it fails is unknown; values that read each other do so at any moment, so a sample one finds them.
+ */
+context(reads: RealmReads)
+private fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
+    val timeless = reads.read(Evaluate(holder))
+    if ((timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
+    val sampled = reads.read(Evaluate(holder, now = SAMPLE_MOMENT))
+    return if ((sampled as? Evaluation.Failed)?.reason is FormulaFailure.Cycle) sampled else timeless
+}
+
+private val SAMPLE_MOMENT = Instant.fromEpochSeconds(0)
 
 /** What a creator reads about a failed evaluation, or null when it did not fail by itself. */
 private fun failureOf(evaluation: Evaluation<Any?>): String? =

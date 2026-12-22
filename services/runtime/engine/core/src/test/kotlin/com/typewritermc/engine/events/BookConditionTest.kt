@@ -31,6 +31,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.time.Clock
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -184,6 +187,42 @@ val BookConditionTest by testSuite {
 
             ran.subjects shouldContainExactly listOf(alex)
         }
+    }
+
+    test("a book whose condition keeps failing as time passes is logged once") {
+        val logged = mutableListOf<LogRecord>()
+        val log = Logger.getLogger(BookApplies::class.java.name)
+        val handler =
+            object : Handler() {
+                override fun publish(record: LogRecord) {
+                    logged += record
+                }
+
+                override fun flush() = Unit
+
+                override fun close() = Unit
+            }
+        val clock = TestClock()
+        log.addHandler(handler)
+        try {
+            EventHarness(clock = clock).use { events ->
+                val failing = Var.Computed<Boolean, BookContext>(formula("now >= now && 1 / 0 == 1"))
+                events.publish(
+                    FormulaPublication(*pagedBook("failing once", failing), saidEntry("greeting", page = "failing once page")).content(),
+                )
+                val book = BookApplies(ResourceIdentity(ResourceId("failing once")), alex)
+                events.observe(book).use {
+                    repeat(3) {
+                        clock += 1.seconds
+                        events.second()
+                        events.read(book) shouldBe false
+                    }
+                }
+            }
+        } finally {
+            log.removeHandler(handler)
+        }
+        logged.count { "failing once" in it.message } shouldBe 1
     }
 
     test("the runtime follows its clock by itself while a book reads it") {

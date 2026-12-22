@@ -84,7 +84,7 @@ across them. Adding a live listener must never alter whether a stored change hap
   includes raiseTo and lowerTo in Kotlin. Verify actual formula completion before adding providers.
 - [WriteEvaluation](../../services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/stored/WriteEvaluation.kt)
   keeps the original read and last proposal per place. [StoredRoutes](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/routes/StoredRoutes.kt)
-  samples a Java clock before submitting. That is request time, not database commit time.
+  samples a Java clock for each attempt of a write. That is evaluation time, not database commit time.
   The interpreter represents Instant and Duration with Kotlin time types.
 - [Source and Sink](../../services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/events/Source.kt)
   serve engine demand. The current Variable Event observes confirmed snapshots per
