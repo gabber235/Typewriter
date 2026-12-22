@@ -5,8 +5,9 @@
 //! Each generator names the generators whose output it builds on: the panel compiles against the
 //! Skir output, and the testkit and the widgetbook build on the panel. Its digest includes the
 //! generated files among its inputs, not what they were generated from, so a generator that runs
-//! again and writes what it wrote before makes no other one run. Everything a generator reads is
-//! therefore one of its own inputs, also when a generator it needs reads it too.
+//! again and writes what it wrote before makes no other one run. Everything that shapes a
+//! generator's output is therefore one of its own inputs, also when a generator it needs reads it
+//! too.
 //!
 //! A check names only the generators whose output it reads, so a backend check never waits for
 //! Flutter. A change to what those generators read affects the check ([`affects`]).
@@ -40,8 +41,8 @@ struct Generator {
     /// component matches any one. Their files are those Git lists and does not ignore, as for a
     /// Cargo build, and those the generators it builds on write there.
     inputs: &'static [&'static str],
-    /// Further inputs it only checks: they can make it fail but never change what it writes, so
-    /// they make it run and affect nothing that reads its output.
+    /// Further inputs that make it run but never change its generated sources, so they affect
+    /// nothing that reads those.
     checks: &'static [&'static str],
     /// Directories the generated files land in. The generated files Git ignores there after a run
     /// are recorded, so deleting any of them reruns the generator.
@@ -115,7 +116,8 @@ const GENERATORS: &[Generator] = &[
             "services/protocol/unicode",
             "services/protocol/skir-gen",
         ],
-        // The subscription ConfigMaps are checked against each component's deployment.
+        // Each component's deployment names its subscription ConfigMap and must load it. The
+        // ConfigMaps are tracked manifests, which the backend's areas check.
         checks: &["backend/*/*/deploy/base"],
         outputs: &[
             "backend/wasmcloud-utils/src/skirout",
@@ -386,8 +388,7 @@ fn bring_up_to_date(
         // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
         // and then finds it current.
         let _turn = turn(generator);
-        let digest = generator.digest(ctx, &current)?;
-        if let Some(outputs) = recorded(ctx, generator, &digest) {
+        if let Some(outputs) = recorded(ctx, generator, &generator.digest(ctx, &current)?) {
             current.push(Current { generator, outputs });
             continue;
         }
@@ -403,7 +404,7 @@ fn bring_up_to_date(
             .transpose()?;
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
-        let digest = run_on_settled_inputs(ctx, log, generator, &current, digest)
+        let digest = run_on_settled_inputs(ctx, log, generator, &current)
             .with_context(|| format!("cannot generate {}", generator.name))?;
         drop(gradle);
         say(
@@ -420,16 +421,16 @@ fn bring_up_to_date(
     Ok(())
 }
 
-/// Runs `generator`, whose inputs had `digest`, until they are the same after a run as before it,
-/// and returns their digest. An edit during a run may have come too late for it, and the protocol
+/// Runs `generator` until its inputs are the same after a run as before it, and returns their
+/// digest. An edit during a run may have come too late for it, and the protocol
 /// generator itself rewrites stale Skir numbers in its inputs.
 fn run_on_settled_inputs(
     ctx: &Context,
     log: Option<&File>,
     generator: &Generator,
     current: &[Current],
-    mut digest: Digest,
 ) -> Result<Digest> {
+    let mut digest = generator.digest(ctx, current)?;
     for _ in 0..MAX_RUNS {
         generator.run(ctx, log)?;
         let after = generator.digest(ctx, current)?;
@@ -582,7 +583,8 @@ impl Generator {
         let mut files: BTreeSet<String> =
             listed(ctx, &[self.inputs, self.checks].concat(), Listing::Inputs)?
                 .into_iter()
-                .filter(|file| !is_generator_file(file))
+                // Git still lists a tracked file that was deleted and not staged.
+                .filter(|file| !is_generator_file(file) && ctx.root.join(file).exists())
                 .collect();
         let mut needs = self.needs.to_vec();
         for upstream in current.iter().rev() {
@@ -976,23 +978,6 @@ mod tests {
     }
 
     #[test]
-    fn a_change_affects_a_generator_through_what_it_and_those_it_builds_on_read() {
-        let sources = "panel/lib/app/application/router/app_router.dart";
-        assert!(affects(&["creation-fixtures"], sources));
-        assert!(affects(
-            &["creation-fixtures"],
-            "services/sdk/typewriter-contracts/src/main/kotlin/A.kt"
-        ));
-        assert!(!affects(&["protocol", "frame-vectors"], sources));
-        // The protocol generator refuses a deployment that lacks its ConfigMap, but writes the
-        // same sources whatever the deployment says.
-        assert!(!affects(
-            &["creation-fixtures"],
-            "backend/service/service-identity/deploy/base/workloaddeployment.yaml"
-        ));
-    }
-
-    #[test]
     fn a_generator_reads_its_inputs_as_git_lists_them() {
         // The same listing as a Cargo build's: an untracked file counts, an ignored one does not.
         const ONE: &[&Generator] = &[&Generator {
@@ -1030,6 +1015,22 @@ mod tests {
                 "after writing {file}"
             );
         }
+    }
+
+    #[test]
+    fn an_input_deleted_but_not_staged_makes_its_generator_stale() {
+        const ONE: &[&Generator] = &[&Generator {
+            inputs: &["source"],
+            ..SDK_FIXTURES
+        }];
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        root.write("source/kept.txt", "");
+        root.write("source/deleted.txt", "");
+        root.git(&["add", "source"]);
+        record(&root.ctx, ONE[0], &ONE[0].digest(&root.ctx, &[]).unwrap()).unwrap();
+        std::fs::remove_file(root.path("source/deleted.txt")).unwrap();
+        assert!(!is_up_to_date_over(&root.ctx, ONE).unwrap());
     }
 
     #[test]

@@ -311,9 +311,9 @@ mod tests {
         let mut edited = Digest::new();
         edited.update(b"edited inputs");
         assert!(
-            !stamp
+            stamp
                 .verify(&root.ctx.root, &edited, &Environment::EMPTY)
-                .is_ok()
+                .is_err()
         );
     }
 
@@ -324,9 +324,9 @@ mod tests {
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         fs::remove_file(root.path(OUTPUT)).unwrap();
         assert!(
-            !stamp
+            stamp
                 .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
-                .is_ok()
+                .is_err()
         );
     }
 
@@ -337,9 +337,9 @@ mod tests {
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         root.write(OUTPUT, "edited by hand");
         assert!(
-            !stamp
+            stamp
                 .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
-                .is_ok()
+                .is_err()
         );
     }
 
@@ -350,9 +350,9 @@ mod tests {
         let stamp = root.stamp("panel.stamp", &Digest::new(), &["$HOME"]);
         root.write("$HOME", "edited by hand");
         assert!(
-            !stamp
+            stamp
                 .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
-                .is_ok()
+                .is_err()
         );
     }
 
@@ -411,9 +411,9 @@ mod tests {
         root.write(OUTPUT, "generated");
         root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         assert!(
-            !Stamp::at(root.path("protocol.stamp"))
+            Stamp::at(root.path("protocol.stamp"))
                 .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
-                .is_ok()
+                .is_err()
         );
     }
 }
