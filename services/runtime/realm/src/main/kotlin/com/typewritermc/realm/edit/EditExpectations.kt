@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
@@ -60,6 +61,11 @@ internal fun AuthoringFacts.requiredExpectations(
             is EditIntent.UnsetFieldWrapper -> {
                 path(intent.value)
                 expectValue(intent.value)
+                // A concurrent reset can turn this into a deletion. Guard the local patch that decided the preview.
+                val id = intent.value.resource
+                if (intent.value.resetsContribution() && resource(id)?.managedKey() != null) {
+                    expectValue(ValueLocation.of(id).field("values"))
+                }
             }
 
             is EditIntent.SetValueWrapper -> {
@@ -135,6 +141,10 @@ internal fun AuthoringFacts.requiredExpectations(
         }
     }
     plan?.removedResources?.forEach(::expectResource)
+    plan?.resources?.forEach { (id, record) ->
+        val key = record.managedKey()
+        if (key != null && key != resource(id)?.managedKey()) required += key.expectation(this)
+    }
     // What a deletion cascades to or is restricted by is what it read, so a link added there since refuses it.
     plan?.deletionReads?.forEach { read ->
         required += EditExpectation.links(read.resource, read.relation, read.direction, links(read.resource, read.relation, read.direction))

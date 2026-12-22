@@ -106,6 +106,11 @@ internal class AuthoringMutationPlanner(
         val removed = linkedSetOf<ResourceId>()
         val problems = replayStaged(staged, removed, edit).toMutableList()
         if (problems.isNotEmpty()) return Replay.Refused(problems)
+        val emptied = emptiedManagedSets(edit.intents, resources)
+        if (emptied.isNotEmpty()) {
+            delete(staged, removed, emptied, RelationValueSynchronizer(staged.view.catalog.checked, contracts), problems)
+            if (problems.isNotEmpty()) return Replay.Refused(problems)
+        }
         normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
             problems += replayStaged(staged, removed, edit.copy(expectations = emptyList(), intents = repairs))
