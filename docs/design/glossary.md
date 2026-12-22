@@ -168,6 +168,10 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Confirm`**: intent event for advancing, naming the step whose key offer took the press. See [dialogue.md](dialogue.md#6-the-key).
 
+**`CollectionSource<Row, Key>`**: typed rows with a stable key, declared once and used by pickers, lists, graphs and search. See [collections.md](collections.md).
+
+**Collection view**: which rows of a source one place reads: its restriction, order, search text and visible range. See [collections.md](collections.md#the-four-parts).
+
 A **`ConfigurationSet<T>`** is an independently published resource containing a patch and its application mode. See [ownership and precedence](configurations.md#ownership-and-precedence).
 
 A **configuration binding** names a slot where an owning type reads an applied style. See [declaring a use](configurations.md#declaring-a-use).

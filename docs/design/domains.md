@@ -71,44 +71,13 @@ private fun Registry<*>.ids() = map { it.key().asMinimalString() }.toSet()
 
 ### 4. The creator picks it
 
-One presentation on the interface, so every domain gets it. Same pattern as the `Icon` picker (`CoreIconSdkProvider.kt`).
-
-```kotlin
-object DomainValuePicker : DomainValuePresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-
-    override fun DomainValuePresentationScope.present() {
-        key {
-            searchInput<KnownIdRow> {
-                customValue(query)
-                result {
-                    key(row.id); selectedValue(row.id); label(row.id)
-                    presentation { row { text(row.id); text(row.engines) } }
-                }
-                provider(
-                    sources.realmCallback(SearchKnownIds, payload(fieldType))
-                        .debounce(150.milliseconds)
-                        .limit(literal(64))
-                )
-            }
-        }
-    }
-}
-```
+One presentation on `DomainValue` binds the concrete field type and the book's engine scope to the [authoring collection](collections.md). Every domain inherits the picker. In plain mode, choosing `diamond` fills the key of an `ItemType`. The field displays the saved key even when the current search excludes it. Keep custom input available and let the domain check explain an unknown value.
 
 ### 5. The realm answers the search
 
-```kotlin
-@RealmCapability.Search
-context(_: RealmSearchContext)
-fun searchKnownIds(
-    request: RealmSearchRequest<KnownIdQuery>,
-): RealmSearch<KnownIdRow> = realmSearch {
-    // A stored read through the query graph.
-    val reports = stored.all<KnownIds>(type = request.payload.type)
-    emit(reports.toRows(matching = request.query))
-}
-```
+Read `KnownIds` through the query graph for the requested type and the engines running the book. Group by the domain's canonical key and keep the reporting engines as detail. If two engines report `diamond`, show one row. If one stops reporting it, update the detail to show where it remains available. Keep `mypack:ruby` distinct from `ruby` under Minecraft's namespace rules.
+
+The picker and formula completion filter that same collection. The check uses the underlying reports independently of any text or result limit. An empty report is evidence that the engine lists no ids. No reports yet gives the warning below. An incomplete read cannot establish that an id is missing.
 
 ### 6. Plain value or formula
 
@@ -136,7 +105,9 @@ object DomainCheck : RealmCheckProvider {
     override fun RealmChecks.register() {
         each(anyResource) { resource ->
             for (use in resource.domainUses()) {
+                val engines = enginesRunningBookOf(resource)
                 val reported = stored.all<KnownIds>(type = use.type)
+                    .filter { it.engine in engines }
                 when {
                     reported.isEmpty() -> warning(use.at, "No reports yet")
                     reported.none { use.key in it.ids } -> unknown(use)
@@ -216,8 +187,8 @@ The key is an `Engine` today. Asset ids and realm known names (server names from
 
 ## Not proven
 
-- **Field type in the picker.** A presentation written on an interface must know the field's real type (`fieldType` above). Not found in the code yet.
-- **`realmCallback`** exists (`SearchControls.kt:68`) but nothing calls it yet.
+- **Field type in the picker.** A presentation written on an interface must know the field's real type when binding the collection. Not found in the code yet.
+- **The book's engines.** `enginesRunningBookOf()` is unbuilt.
 - **Finding the values.** `each(anyResource)` exists (`ResourceMatch.ANY_RESOURCE` on `DraftType.match`, `RealmSelections.kt`), but it needs a walk over typed values in a resource. `domainUses()` is unbuilt.
 - **One spelling.** `ItemType("minecraft:diamond")` must be rejected, or it does not equal `ItemType("diamond")`. A value class can reject it in `init` but cannot rewrite it.
 - **Generic providers.** Layer 1 generates formula providers (`GeneratedFormulaProvider`), but not generic ones, so `typeOf<T>()` and `Domain<T>` as a provider result are design only.
