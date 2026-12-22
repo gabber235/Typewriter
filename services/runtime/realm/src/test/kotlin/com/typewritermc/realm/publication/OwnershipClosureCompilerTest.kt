@@ -2,8 +2,10 @@ package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
+import com.typewritermc.types.fieldMap
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
+import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
 import com.typewritermc.types.relation
 import de.infix.testBalloon.framework.core.testSuite
@@ -54,6 +56,17 @@ val OwnershipClosureCompilerTest by testSuite {
         second as ResourceGraphCompileResult.Success
         (second.inputFingerprint == first.inputFingerprint) shouldBe false
         (second.shard.digest == first.shard.digest) shouldBe false
+    }
+
+    test("a field the author left to its default is published with that default") {
+        val result = compileOwnershipClosure(mapOf(childId to ownershipChildRecord("first")), childId) as ResourceGraphCompileResult.Success
+        val published =
+            result.shard.facts.resources
+                .single()
+                .value.payload as DataValue.RecordWrapper
+
+        published.value.fieldMap shouldBe
+            mapOf("value" to DataValue.StringValueWrapper("first"), "caption" to DataValue.StringValueWrapper("untitled"))
     }
 
     test("a nested compilation unit is its own shard, not part of its owner's") {

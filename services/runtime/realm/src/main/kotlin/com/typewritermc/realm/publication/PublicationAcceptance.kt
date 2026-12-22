@@ -45,6 +45,7 @@ import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.publication.DiagnosticEvidence
 import skirout.editor.v1.publication.EngineImplementationInputs
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.DiagnosticId
@@ -98,10 +99,12 @@ class StagedEngineImplementationSource(
 
 internal sealed interface ResourceReadiness {
     /**
-     * A resource the engine can run: its complete [value], the native [binding] that decodes it, and the path inside it
-     * a formula naming it reads ([export]), as its hooks export it; null gives a reference.
+     * A resource the engine can run, judged from its [authored] record: its complete [value], in which every omitted
+     * field holds its default, the native [binding] that decodes it, and the path inside it a formula naming it reads
+     * ([export]), as its hooks export it; null gives a reference.
      */
     data class Ready(
+        val authored: AuthoringRecord,
         val value: CompleteValue,
         val binding: NativeBindingRequirement,
         val export: CompiledExport?,
@@ -280,6 +283,7 @@ internal class AuthoringAcceptance(
                             requireNotNull(binding.decode(complete.value)) { "Native construction returned null." }
                             resources[id] =
                                 ResourceReadiness.Ready(
+                                    record,
                                     complete.value,
                                     NativeBindingRequirement(actual, binding.provider, binding.signature),
                                     export = null,

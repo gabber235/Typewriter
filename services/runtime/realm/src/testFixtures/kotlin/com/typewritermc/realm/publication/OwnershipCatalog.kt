@@ -28,6 +28,7 @@ import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.FieldDeclaration
+import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
@@ -100,7 +101,7 @@ internal fun ownershipPageRecord(targets: List<ResourceId>) =
         ),
     )
 
-/** A complete compiler child whose text value is [value]. */
+/** A complete compiler child whose text value is [value]. It omits its caption, which has a default. */
 internal fun ownershipChildRecord(value: String) =
     AuthoringRecord.of(
         TypeSelection.of(CHILD_USE),
@@ -169,6 +170,15 @@ private val DEFINITIONS =
                             FieldDeclaration.partial(
                                 owner = FieldOwner(definition = CHILD, name = "value"),
                                 type = ScalarKind.TEXT.template,
+                            ),
+                            FieldDeclaration.partial(
+                                owner = FieldOwner(definition = CHILD, name = "caption"),
+                                type = ScalarKind.TEXT.template,
+                                fallback =
+                                    FieldDefault.partial(
+                                        owner = FieldOwner(definition = CHILD, name = "caption"),
+                                        value = DataValue.StringValueWrapper("untitled"),
+                                    ),
                             ),
                         ),
                     form = RecordForm.CONCRETE,

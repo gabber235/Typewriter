@@ -3,7 +3,6 @@ package com.typewritermc.realm.publication
 import com.typewritermc.authoring.CompilationUnitDefinition
 import com.typewritermc.authoring.descendants
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.text
 import com.typewritermc.engine.ContentDigest
@@ -27,7 +26,6 @@ import com.typewritermc.types.catalog.runtimeDefinitions
 import com.typewritermc.types.endpoint
 import com.typewritermc.types.named
 import com.typewritermc.types.ownsResources
-import com.typewritermc.types.record
 import com.typewritermc.types.relation
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -106,10 +104,7 @@ internal class OwnershipClosureCompiler(
                             ?.use
                             ?.named
                             ?: error("Ready resource has a pending configuration.")
-                    check(
-                        actual == state.binding.actual &&
-                            state.value.value == DataValue.named(actual, DataValue.RecordWrapper(record.payload)),
-                    ) {
+                    check(actual == state.binding.actual && state.authored == record) {
                         "Resource readiness belongs to another captured value."
                     }
                 }
