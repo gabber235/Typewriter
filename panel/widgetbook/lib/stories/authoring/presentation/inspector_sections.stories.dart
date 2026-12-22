@@ -33,3 +33,30 @@ Widget configurationOverrides(BuildContext context) {
     ),
   );
 }
+
+@widgetbook.UseCase(
+  name: "New shared configuration",
+  type: AuthoredResourceInspection,
+)
+Widget newConfiguration(BuildContext context) {
+  final fixture = InspectorFixture(applied: false);
+  return Story(
+    [signedIn(ada, organization: acme), fixture],
+    at: PanelLocation.component(
+      SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: RealmEditingScene(
+            builder: (context, workspace, commands) =>
+                AuthoredResourceInspection(
+                  resource: fixture.section,
+                  workspace: workspace,
+                  commands: commands,
+                  commitPolicy: EditorCommitPolicy.applyResource,
+                ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

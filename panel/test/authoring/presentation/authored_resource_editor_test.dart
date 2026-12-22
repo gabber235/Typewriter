@@ -6,6 +6,52 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   testWidgets(
+    "a named configuration is staged only after choosing its scope and confirming",
+    (tester) async {
+      final fixture = InspectorFixture(applied: false);
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        fixture,
+      ]);
+      final workspace = await panel.openEditing();
+      await panel.showAbove(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: fixture.section,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+              commitPolicy: EditorCommitPolicy.applyResource,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await panel.tapOn(find.text("New configuration"));
+      await panel.tapOn(find.text("Dialogue"));
+      expect(workspace.hasPendingWork, isFalse);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(EditableText),
+        ),
+        "Welcome messages",
+      );
+      await panel.tapOn(find.text("Entire realm"));
+      await panel.tapOn(find.text("Create configuration"));
+      await panel.eventually(
+        () => expect(
+          workspace.document
+              .resource(fixture.local)
+              ?.authoredField("prefix")
+              ?.authoredString,
+          "Welcome messages",
+        ),
+      );
+    },
+  );
+
+  testWidgets(
     "browsing an unused style creates nothing until an override is accepted",
     (tester) async {
       final fixture = InspectorFixture(applied: false);
@@ -144,6 +190,46 @@ void main() {
       expect(find.text("Welcome"), findsOneWidget);
     },
   );
+
+  testWidgets("a failed refresh keeps the values on screen and says why", (
+    tester,
+  ) async {
+    final fixture = InspectorFixture();
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      fixture,
+    ]);
+    final workspace = await panel.openEditing();
+    final realm = panel.world.requireRealm;
+    await panel.showAbove(
+      Scaffold(
+        body: SingleChildScrollView(
+          child: AuthoredResourceInspection(
+            resource: fixture.subject,
+            workspace: workspace,
+            commands: realm.commands,
+            commitPolicy: EditorCommitPolicy.applyResource,
+          ),
+        ),
+      ),
+    );
+    await panel.eventually(() => expect(find.text("Welcome"), findsOneWidget));
+
+    final answer = realm.answerInspection!;
+    realm.answerInspection = (_) async => throw StateError("The realm is away");
+    await panel.tapOn(find.byTooltip("Pin Prefix"));
+    await panel.eventually(
+      () => expect(find.text("The realm is away"), findsOneWidget),
+    );
+    expect(find.text("Welcome"), findsOneWidget);
+
+    realm.answerInspection = answer;
+    await panel.tapOn(find.text("Retry"));
+    await panel.eventually(
+      () => expect(find.text("Overridden here"), findsOneWidget),
+    );
+    expect(find.text("The realm is away"), findsNothing);
+  });
 
   testWidgets("resetting the last nested override keeps its fallback visible", (
     tester,

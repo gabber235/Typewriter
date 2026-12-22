@@ -3,6 +3,22 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 
+/// A style the section offers for a new shared configuration.
+skir.InspectorSection newConfigurationSection(skir.NamedTypeUse style) =>
+    skir.InspectorSection(
+      id: skir.InspectorSectionId(
+        part_: skir.PresentationPartId(
+          owner: testTypeId("Configurations"),
+          name: "styles",
+        ),
+        subjectType: style,
+      ),
+      writer: skir.InspectorWriter.newConfiguration,
+      sources: const [],
+      local: null,
+      fields: const [],
+    );
+
 /// A message with a shared prefix. Its local override lives on a separate resource.
 final class InspectorFixture extends Trait {
   InspectorFixture({this.applied = true, this.nested = false});
@@ -123,6 +139,12 @@ final class InspectorFixture extends Trait {
           );
       final at = skir.ValueLocation(resource: local, path: path);
       realm.answerInspection = (request) async {
+        if (request.subject == section) {
+          return skir.InspectResourceResult.createResolved(
+            revision: request.revision,
+            sections: [newConfigurationSection(typeUse("Dialogue"))],
+          );
+        }
         final record = working(request.context).resource(local);
         final override = nested
             ? record?.authoredField("speech")?.authoredField("prefix")
@@ -175,8 +197,10 @@ final class InspectorFixture extends Trait {
       realm.answerPrepareAction = (request) async {
         final change =
             (request.action as skir.AuthoringAction_configurationWrapper).value;
-        if (request.invocation.targets.single != subject ||
-            change.field != path ||
+        final creates = change.change is skir.ConfigurationChange_newSetWrapper;
+        if (request.invocation.targets.single !=
+                (creates ? section : subject) ||
+            change.field != (creates ? editorRootPath : path) ||
             change.style != typeUse("Dialogue")) {
           throw StateError("Unknown override");
         }
@@ -190,6 +214,9 @@ final class InspectorFixture extends Trait {
             } else {
               edit.set(at, value);
             }
+          case skir.ConfigurationChange_newSetWrapper(:final value):
+            edit.create(local, style(textValue(value.name)));
+            edit.insert(sets, null, item);
           case skir.ConfigurationChange.unset:
             edit.remove(sets, item.id);
             edit.delete(local);

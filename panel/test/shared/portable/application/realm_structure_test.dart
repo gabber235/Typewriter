@@ -49,6 +49,39 @@ void main() {
     expect(catalog.resourceCreationTemplate(libraryType("realm")), isNull);
   });
 
+  test("a type with open arguments is not offered as a plain creation", () {
+    final book = libraryType("book");
+    expect(catalog.createsWithoutTypeArguments(book), isTrue);
+    final generic = CheckedEditorCatalog(
+      (catalog.snapshot.toMutable()
+            ..types = [
+              for (final type in catalog.snapshot.types)
+                if (type.definition.id == book)
+                  (type.toMutable()
+                        ..definition =
+                            (type.definition.toMutable()
+                                  ..parameters = [
+                                    skir.TypeParameter(
+                                      key: skir.ParameterKey(
+                                        owner: book,
+                                        index: 0,
+                                      ),
+                                      name: "T",
+                                      bounds: const [],
+                                      derived: false,
+                                    ),
+                                  ])
+                                .toFrozen())
+                      .toFrozen()
+                else
+                  type,
+            ])
+          .toFrozen(),
+    );
+    expect(generic.resourceCreationTemplate(book), isNotNull);
+    expect(generic.createsWithoutTypeArguments(book), isFalse);
+  });
+
   test(
     "owning fields name the link fields a resource owns members through",
     () {

@@ -85,9 +85,11 @@ final class RealmEditingBinding extends ChangeNotifier {
       targets: [resource],
     );
     return prepare(
-      label: change == skir.ConfigurationChange.unset
-          ? "Reset override"
-          : "Set override",
+      label: switch (change) {
+        skir.ConfigurationChange.unset => "Reset override",
+        skir.ConfigurationChange_newSetWrapper() => "New configuration",
+        _ => "Set override",
+      },
       from: capture.document,
       apply: (draft) async {
         final response = await commands.prepareAuthoringAction(

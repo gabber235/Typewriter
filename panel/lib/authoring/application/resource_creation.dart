@@ -62,6 +62,21 @@ extension ResourceCreationCatalog on CheckedEditorCatalog? {
     }
     return ResourceCreationTemplate(type: type, configuration: configuration);
   }
+
+  /// Whether some resource of [type] needs no type argument from the creator.
+  /// A surface that owns only generic types offers its own way to create them.
+  bool createsWithoutTypeArguments(skir.TypeDefinitionId type) {
+    final checked = this;
+    final template = resourceCreationTemplate(type);
+    if (checked == null || template == null) return false;
+    return checked
+        .concreteRecordSelections(template.configuration)
+        .any(
+          (concrete) =>
+              checked.creatableTypes.contains(concrete.definition) &&
+              checked.isFullyChosen(concrete),
+        );
+  }
 }
 
 /// A path from a resource type up to one of its owner types, such as from a

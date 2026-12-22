@@ -341,7 +341,10 @@ skir.TypeDefinitionId libraryType(String kind) => _definition(kind);
 /// and a tags section, Books owning pages, and Tags with parents. Pages have a
 /// workspace and Books a chapter tree navigator, so surfaces resolve as they
 /// do against Realm.
-CheckedEditorCatalog libraryCatalog({skir.CatalogGeneration? generation}) {
+CheckedEditorCatalog libraryCatalog({
+  skir.CatalogGeneration? generation,
+  skir.ResourcesLayout? booksLayout,
+}) {
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final integer = skir.TypeTemplate.wrapScalar(
     skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedSixtyFour),
@@ -665,11 +668,12 @@ CheckedEditorCatalog libraryCatalog({skir.CatalogGeneration? generation}) {
       "library.library.books",
       "books",
       "libraryBooks",
-      skir.ResourcesLayout.createGrid(
-        itemExtent: _number(240),
-        aspectRatio: _number(0.72),
-        spacing: _number(16),
-      ),
+      booksLayout ??
+          skir.ResourcesLayout.createGrid(
+            itemExtent: _number(240),
+            aspectRatio: _number(0.72),
+            spacing: _number(16),
+          ),
     ),
   );
   present(

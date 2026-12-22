@@ -9,6 +9,7 @@ final class _InspectorSections extends HookWidget {
     required this.openResource,
     this.expand,
     this.keepOpen,
+    this.creationOnly = false,
     super.key,
   });
 
@@ -17,6 +18,9 @@ final class _InspectorSections extends HookWidget {
   final ValueChanged<skir.ResourceId>? openResource;
   final skir.InspectorExpansion? expand;
   final ValueChanged<skir.InspectorSectionId>? keepOpen;
+
+  /// A workspace shows the members, so it only needs the way to add one.
+  final bool creationOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -40,16 +44,29 @@ final class _InspectorSections extends HookWidget {
         retry.value,
       ]),
     );
-    if (response.hasError) {
-      return TextButton.icon(
-        icon: const Icon(Icons.refresh),
-        onPressed: () => retry.value++,
-        label: const Text("Retry loading inspector sections"),
-      );
+    // A refresh runs after every edit. The rows stay until newer ones replace
+    // them, so a slow or failed answer never takes away a value or a draft.
+    final latest = useRef<List<skir.InspectorSection>?>(null);
+    final done = response.connectionState == ConnectionState.done;
+    if (done) latest.value = response.data ?? latest.value;
+    final all = latest.value ?? const <skir.InspectorSection>[];
+    final styles = [
+      for (final section in all)
+        if (section.writer == skir.InspectorWriter.newConfiguration) section.id,
+    ];
+    final sections = creationOnly
+        ? const <skir.InspectorSection>[]
+        : all
+              .where(
+                (section) =>
+                    section.writer != skir.InspectorWriter.newConfiguration,
+              )
+              .toList();
+    final error = done ? response.error : null;
+    if (error == null && sections.isEmpty && styles.isEmpty) {
+      return const SizedBox.shrink();
     }
-    final sections = response.data;
-    if (sections == null || sections.isEmpty) return const SizedBox.shrink();
-    final ready = response.connectionState == ConnectionState.done;
+    final ready = done && error == null;
     final unused = sections
         .where(
           (section) =>
@@ -58,8 +75,8 @@ final class _InspectorSections extends HookWidget {
               !opened.value.contains(section.id),
         )
         .toList();
-    String title(skir.InspectorSection section) => binding.document.catalog
-        .typeUseName(skir.TypeUse.wrapNamed(section.id.subjectType))
+    String title(skir.InspectorSectionId id) => binding.document.catalog
+        .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
         .titleCase();
     Future<void> choose() async {
       final id = await showDialog<skir.InspectorSectionId>(
@@ -70,7 +87,7 @@ final class _InspectorSections extends HookWidget {
             for (final section in unused)
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(context, section.id),
-                child: Text(title(section)),
+                child: Text(title(section.id)),
               ),
           ],
         ),
@@ -82,6 +99,23 @@ final class _InspectorSections extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space2,
       children: [
+        if (error != null)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  error is StateError
+                      ? error.message
+                      : "Unable to load inspector sections",
+                ),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.refresh),
+                onPressed: () => retry.value++,
+                label: const Text("Retry"),
+              ),
+            ],
+          ),
         if (expand == null &&
             sections.any((s) => s.writer == skir.InspectorWriter.configuration))
           const SectionTitle(title: "Configurations"),
@@ -93,7 +127,7 @@ final class _InspectorSections extends HookWidget {
               children: [
                 if (expand == null)
                   Text(
-                    title(section),
+                    title(section.id),
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 for (final field in section.fields)
@@ -136,6 +170,21 @@ final class _InspectorSections extends HookWidget {
             onPressed: ready ? choose : null,
             icon: const Icon(Icons.add),
             label: const Text("Add configuration"),
+          ),
+        if (styles.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _NewConfigurationButton(
+              styles: {for (final style in styles) style: title(style)},
+              onCreate: ready && !binding.blocked && workspace.state.available
+                  ? (style, request) => binding.changeConfiguration(
+                      commands,
+                      style,
+                      editorRootPath,
+                      request,
+                    )
+                  : null,
+            ),
           ),
       ],
     );
