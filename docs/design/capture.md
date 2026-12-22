@@ -81,13 +81,13 @@ suspend fun Capture.write(
     formulas: FormulaRuntime,
     realm: RealmAuthoring,
     origin: Origin,
-) {
+): EditOutcome<Unit> {
     val context = CaptureContext(target.protagonist)
     val value = when (val result = formulas.evaluate(formula, into.expected, context)) {
         is Evaluation.Value -> result.value
         is Evaluation.Failed -> fail(result.reason)
     }
-    realm.edit(
+    return realm.edit(
         baseline = baseline,
         initiatedBy = origin.principal,
     ) { into.set(Var.value(value)) }
@@ -96,7 +96,7 @@ suspend fun Capture.write(
 
 ### 6. The result comes back
 
-An acknowledged commit returns its id for history and undo. Reconcile a lost reply using the same submission key and frozen bytes. Never resample on a retry. Show an uncertain result when no receipt can be recovered.
+The generated action adapter consumes the returned `EditOutcome`. Only `Committed` gives `Done` with the commit id for history and undo. Map an edit refusal to `Failed(reason)` and unresolved admission to `Unknown` with its submission key. Exercise all three through the tab. A lost action reply can leave the tab without a key. Query authorized history by the original occurrence before offering a new capture. Reconcile a lost reply using the same submission key and frozen bytes. Never resample on a retry. Show an uncertain result when no receipt can be recovered.
 
 ## Custom events stay
 
@@ -107,9 +107,9 @@ An extension can explicitly expose a typed action with its own validation. A cus
 data class CaptureLocation(@EventSubject val player: Protagonist, val into: BoundPath<Location>, val baseline: EditBaseline) : Event
 
 @Rule
-suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin) {
+suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin): EditOutcome<Unit> {
     val location = target.location.fromPlatform()
-    realm.edit(
+    return realm.edit(
         baseline = baseline,
         initiatedBy = origin.principal,
     ) { into.set(Var.value(location)) }

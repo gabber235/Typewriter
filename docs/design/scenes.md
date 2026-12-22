@@ -69,7 +69,7 @@ fun Added<Running<PlaySceneEntry>>.start() { val _ = StartPlayhead(value.step).a
 fun startPlayhead(step: Step) { playhead(step).set(Playhead(step, frame = 0, since = now)) }
 ```
 
-The playhead replaces the `Skipped` row for scenes: a skip, a pause, and later a preview seek are writes to this one row.
+The playhead replaces the `Skipped` row for scenes. Gameplay skips and pauses write the running step's playhead. A preview seek changes only the [shared rehearsal](#shared-rehearsal-and-recording) for that scene.
 
 ```kotlin
 // The page plays for this member: the same shape as InAudience for an audience node.

@@ -339,11 +339,11 @@ Demand crosses engines through two KV buckets (decided 2026-11-04), replacing `I
 
 ```
 demand_<realm id>     <type>.<keys>.<reader engine>    one entry per reader; `_` stands for a free key
-mirrors_<realm id>    <type>.<keys>.<producer>         MirrorEntry { activation, claim, value }
+mirrors_<realm id>    <type>.<keys>.<producer>         MirrorEntry { activation, claim, present(value) | absent }
 ```
 
-- **Leases.** Readers and producers refresh their own rows. Delete on normal release and expire on lost contact. Match the activation and current claim before admitting a value. End tracking on a move and discard stale writes. One producer releasing its row cannot remove a different producer’s answer. Key independent connections by session. A singular read needs one unambiguous owner or an explicit domain aggregation.
-- **Reader.** A watch on the key pattern delivers current values, then updates, and sets them as `TrackedGraph` inputs. A put sets the value, a delete is `Removed` with `because = Value`, and an expiry (`MaxAge` marker, a purge in the watch) is `Removed` with `because = Tracking`.
+- **Leases.** Readers and producers refresh their own rows. Vacate on normal release and expire on lost contact using the existing lease rules. Match the activation and current claim before admitting a value. End tracking on a move and discard stale writes. One producer releasing its row cannot remove a different producer’s answer. Key independent connections by session. A singular read needs one unambiguous owner or an explicit domain aggregation.
+- **Reader.** A watch on the key pattern delivers current values, then updates, and sets them as `TrackedGraph` inputs. A current producer reports an explicit `absent` while it still serves a key whose value has disappeared. Only a transition from present to absent under that same claim is `Removed(Value)`. A vacancy, deletion, expiry or change of claim ends tracking. Remove any previous value with `Removed(Tracking)`. A new producer starts fresh. Guard writes and deletes by row revision so a late release cannot erase a replacement. Prove a move never triggers an audience exit.
 - **Producer.** Every engine watches `demand`. A demanded key this engine can produce becomes necessary here, exactly as if a local reader had asked.
 - **Rate.** Start remote display reads at four updates per second with the latest answer. Measure interaction latency before choosing a separate preview budget. Render local gestures and clocks locally. Gameplay reads on the producer keep tick precision. Never reconstruct recordings or a trace from this stream.
 - **Browser.** The panel engine is the reader. A tab uses [authorized watches](panel-engine-communication.md#two-way-editing).

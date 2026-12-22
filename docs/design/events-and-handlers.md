@@ -81,7 +81,7 @@ class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
 | Opening before the first wanted key, telling each net change of keys, closing after the last key's grace, recomputed on publish | event runtime |
 | Occurrence id, running verdicts inline, merging the outcome | `Sink` |
 | Applying the outcome | the `apply` block; follow ups and after handlers run once it ends |
-| Forwarding to other holders, dropping when the subject has no session | `Sink` |
+| After the local verdict, send allowed portable observations once to each [subscribed engine](live-data.md#demand-across-engines), even when it holds no session for the subject | source runtime |
 
 A verdict handler that throws counts as `pass` and is logged. Packet sources and their dedupe arrive with the [packet layer](packets.md) (14). A test can use a small test source with a real `Sink`, without Paper.
 
@@ -343,13 +343,13 @@ Events have no sender field. Who caused an occurrence travels beside the event a
 data class CaptureLocation(@EventSubject val player: Protagonist, val into: BoundPath<Location>, val baseline: EditBaseline) : Event
 
 @Rule
-suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin) {
+suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin): EditOutcome<Unit> {
     val position = target.location.fromPlatform()
-    realm.edit(baseline = baseline, initiatedBy = origin.principal) { into.set(Var.value(position)) }
+    return realm.edit(baseline = baseline, initiatedBy = origin.principal) { into.set(Var.value(position)) }
 }
 ```
 
-`player` is the explicit subject so a portable field location cannot change routing. Common captures use the core `Capture` event instead ([capture.md](capture.md)); an event of your own, like this one, is for what a formula cannot do.
+`player` is the explicit subject so a portable field location cannot change routing. The generated handler plan maps the returned edit outcome to the [capture result](capture.md#6-the-result-comes-back) before reporting completion. Common captures use the core `Capture` event. Use a custom event for what a formula cannot do.
 
 Keep `emit(event)` asynchronous. For an explicit action that needs feedback, `send(event)` waits for the addressed outcomes. The runtime binds the origin from the verified context. Resolve destinations once and retry only within the original activation. A timeout does not cancel a running handler.
 

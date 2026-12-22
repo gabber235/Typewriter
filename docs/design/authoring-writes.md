@@ -8,9 +8,9 @@ How any client writes authored state (entries, fields, resources, list items, re
 
 Approved for [live editing](live-gameplay-and-editing.md). Keep the existing admission path. The current realm already checks `EditExpectation.exists` for named items and remembers a submission key with the digest of the submitted edit. A matching retry returns a committed view. A different edit under that key gives `submission_reused`. That bounded receipt store is insufficient as an undo history.
 
-1. An editor activity observes the smallest authorized draft scope it needs. `Saved<T>` binds the stable resource id, catalog, saved value and original facts. Load it even if the resource has never been published. Treat `AuthoringChanged` as an invalidation hint. Subscribe before taking the snapshot, reread on hints and refresh on reconnect or gap. Close with the activity. Ordinary gameplay reads the published graph only.
+1. An editor activity observes the smallest authorized draft scope it needs. `Saved<T>` binds the stable resource id, catalog, saved value and original facts. Load it even if the resource has never been published. Treat `AuthoringChanged` as an invalidation hint. The shared authoring client subscribes before taking the snapshot, remembers hints during installation and rereads on hints or reconnect. While demand remains, refresh the scoped snapshot on a bounded interval even when silent. Expire freshness if the refresh fails. Coalesce concurrent refreshes and discard obsolete replies. Drop the last hint during installation and again while idle. Both tests must converge with no catalog change, further edit or reconnect. Close with the activity. Ordinary gameplay reads the published graph only.
 2. On grab, freeze the field or item identity, original facts and author. Temporary geometry is a replaceable Live value per gesture and creator. Draw both names on competing drags. A cancel discards the preview. On release keep the preview until the committed view catches up or the edit is refused.
-3. Build one `PreparedEdit` per completed gesture or accepted take. Submit the same bytes and key on uncertain delivery. Recheck authorization and resource scope on the realm. Under the admission lock append a receipt and the history item in the same durable transaction as the change. Track actor, initiating principal, participants, affected stable paths, original and resulting facts, and commit id. Reconcile a lost acknowledgement by key before offering to repeat. A receipt outside retention with no evidence gives unknown.
+3. Build one `PreparedEdit` per completed gesture or accepted take. Submit the same bytes and key on uncertain delivery. Recheck authorization and resource scope on the realm. Under the admission lock append a receipt and the history item in the same durable transaction as the change. Track actor, initiating principal, participants, affected stable paths, original and resulting facts, and commit id. Reconcile a lost acknowledgement by key before offering to repeat. Scope each submission to the verified caller and a realm issued admission window from the saved baseline. Bind the key to the frozen request including attribution. Keep receipts for the entire open window. Atomically retire the window before pruning its receipts and persist that boundary across restart. Check retained evidence first. A missing receipt from a retired window gives `Unknown` without attempting admission, even if the field has returned to its original value. Reconciliation only reads evidence. Test replay after eviction, restart and a change back to the original value.
 4. For a human replacement, never rerun the gesture or sample on conflict. Show saved and proposed values. Allow an explicit new decision. Automatic replanning below is limited to repeatable operations whose intent does not depend on replacing an observed value.
 5. Undo is an authorized inverse commit by id. Check the last writer on each touched path, including structural dependencies, under the same lock. Value equality alone misses another author changing a value and changing it back. Preserve unrelated edits, unset versus explicit defaults, formulas, stable list positions and repairs. Redo guards the undo commit. A creator may undo their own game edit from the panel after the relevant authorization. Target selection alone grants no rights. Return a specific conflict or history unavailable when evidence is missing.
 
@@ -59,9 +59,9 @@ The core move: **extract the realm's in process edit machinery into a shared lib
 
 The broker enforces publish permissions. So a subject token bound from the caller's own grant **is** verified identity, as strong as the credential. The reply inbox is not: a publisher sets `reply_to` freely.
 
-### Proposal: caller bound subjects
+### Caller bound subjects
 
-A route opts in with `caller: bound` *(proposed key)*. The generator appends the caller's personal identity to the request subject:
+Use the existing `realm_actor` scope for users. Bind a service caller to its service id as well as the organization and realm. Pass the authenticated service id through `grant_realm` in the permission component. Use the same admission path for each caller. Apply these checks to scoped reads, commits, reconciliation and history. The following sketch illustrates the binding. The generator spelling is open.
 
 ```yaml
 roles:
@@ -96,16 +96,7 @@ A new principal kind (a host, a future agent kind) is a new identity in the gene
 
 ### Skir sketch
 
-`kernel/v1/principal.skir` *(proposed)*, in `kernel` because `access` and `editor` both need it:
-
-```skir
-/// An authenticated party. kind names the identity issuer ("user", "service"); id is its key there.
-/// Only the transport produces the caller's PrincipalId.
-struct PrincipalId {
-  kind: string = 0;
-  id: string = 1;
-}
-```
+Reuse the existing `PrincipalId` from `service/v1/session.skir` across sessions and authoring. Move its declaration to a common package if required. Only the transport supplies the authenticated caller.
 
 `editor/v1/authoring.skir` additions *(proposed)*:
 
@@ -124,7 +115,7 @@ struct AuthoringReceipt {
 method CommitPreparedEdit(
   struct {
     edit: PreparedEdit = 0;
-    submission: string = 1;
+    submission: string = 1;  // includes the admission window from the saved baseline
     initiated_by: PrincipalId? = 2;  // accepted only from service principals
   }
 ): enum {
@@ -135,6 +126,7 @@ method CommitPreparedEdit(
   invalid_error: AuthoringInvalid = 5;
   internal_error: InternalError = 6;
   forbidden_error = 7;
+  unknown_submission = 8;
 } = 940203;
 
 struct AuthoringChanged {
@@ -233,7 +225,7 @@ sealed interface EditOutcome<out R> {                                 // propose
 }
 ```
 
-An authoring block prepares one edit. The realm decides admission, records the commit identity and returns the saved view. A repeated submission with identical input returns the same commit identity even if the current view has advanced. Surface an unresolved submission separately from refusal. Do not lose or resample a gesture when a reply disappears.
+An authoring block prepares one edit. The realm decides admission, records the commit identity and returns the saved view. While evidence remains, a repeated submission with identical input returns the same commit identity even if the current view has advanced. Surface an unresolved submission separately from refusal. Do not lose or resample a gesture when a reply disappears.
 
 The transaction is the existing `EditContext` (`typewriter-api/.../authoring/EditContext.kt`) plus untyped path access. Because it **is** an `EditContext`, every generated `XDraft.setX` works inside it unchanged.
 
@@ -446,11 +438,11 @@ The tool runs from a handler that asks for `origin: Origin` and passes it on, so
 
 ```kotlin
 class RoadNetworkTool(private val realm: RealmAuthoring, private val network: ResourceId) {
-    suspend fun addNode(at: Position, after: ItemId?): ItemId? =
-        realm.edit(AuthoringScope.resources(listOf(network))) {
+    suspend fun addNode(at: Position, after: ItemId?, baseline: EditBaseline): EditOutcome<ItemId> =
+        realm.edit(baseline) {
             val draft = RoadNetwork.draft(network).orThrow()
             draft.insertNodes(RoadNode(position = at), after = after)
-        }.committedOrNull()
+        }
 
     suspend fun moveNode(node: ItemId, to: Position, baseline: EditBaseline) =
         realm.edit(baseline) {
@@ -470,40 +462,31 @@ class RoadNetworkTool(private val realm: RealmAuthoring, private val network: Re
 
 `widen` stages one `set_value` per node; all of them commit together or none do.
 
-### 4. NPC recording: one batched commit when recording stops
+### 4. NPC recording: one batched commit on acceptance
 
 ```kotlin
-class NpcRecorder(private val realm: RealmAuthoring, private val cinematic: ResourceId) {
-    private val frames = mutableListOf<NpcKeyframe>()
-    private var startedAt: Duration = Duration.ZERO
-
-    fun tick(npc: PaperNpc, elapsed: Duration) {
-        frames += NpcKeyframe(at = elapsed, pose = npc.entity.location.fromPlatform<Pose>(), swing = npc.swinging)
-    }
-
-    suspend fun stop(npc: Npc, recordedBy: PaperPlayer): EditOutcome<ItemId> {
-        val segment = NpcRecordingSegment(npc = npc, start = startedAt, keyframes = frames.toList())
-        return realm.edit(
-            scope = AuthoringScope.resources(listOf(cinematic)),
-            initiatedBy = recordedBy.principal,
-        ) {
-            val draft = CinematicEntry.draft(cinematic).orThrow()
-            val last = draft.segments.orThrow().items().orThrow().lastOrNull()
-            draft.insertSegments(segment, after = last)
-        }.also { if (it is EditOutcome.Committed) frames.clear() }
-    }
+// Single track example. Stop freezes samples for review. Accept uses the original baseline.
+suspend fun RealmAuthoring.accept(
+    cinematic: ResourceId,
+    baseline: EditBaseline,
+    operator: PrincipalId,
+    segment: NpcRecordingSegment,
+) = edit(baseline, initiatedBy = operator) {
+    val draft = CinematicEntry.draft(cinematic).orThrow()
+    val last = draft.segments.orThrow().items().orThrow().lastOrNull()
+    draft.insertSegments(segment, after = last)
 }
 ```
 
-One intent carries the whole segment; the binding allocates an `ItemId` per keyframe inside the encoded `ListPayload`. A long recording can exceed `request_max_bytes` (512 KiB, `transport-routes.yaml:16`), so `authoring_edit_commit` must raise its request ceiling (framed requests already exist).
+Keep review data until the commit is confirmed or explicitly discarded. Submit all accepted tracks together under the same take id with contributor attribution. For large takes follow the [staging and size limits](scenes.md#timing-and-recovery).
 
 ### 5. Concurrent edits
 
 Two builders add road nodes after the same node at the same moment.
 
 ```kotlin
-val first = async { tool.addNode(firstPosition, after = n2) }    // nodes = [n1, n2], inserts after n2
-val second = async { tool.addNode(secondPosition, after = n2) }  // nodes = [n1, n2], inserts after n2
+val first = async { tool.addNode(firstPosition, after = n2, baseline = firstGrab) }
+val second = async { tool.addNode(secondPosition, after = n2, baseline = secondGrab) }
 ```
 
 What happens:
@@ -511,7 +494,7 @@ What happens:
 1. Each insert guards only its `after` anchor: `exists{at: network.nodes + ItemPathSegment(n2), expected: true}`. This is the **required** guard for `insert`, so a client could not omit it; nothing guards the whole list.
 2. Both commit; neither conflicts. The two new nodes land after `n2` in commit order.
 3. A removed anchor gives `conflict_error`. Preserve the proposed insertion until the author chooses a new anchor. Never silently move a gesture.
-4. After `attempts` conflicts the outcome is `Refused`.
+4. A conflict returns `Refused`. A lost reply leaves the original submission key available for reconciliation. Prove that recovering the first insert after losing its reply leaves exactly two new nodes.
 
 Rule (as for transaction functions): every decision that depends on authored state belongs inside the block.
 
@@ -548,7 +531,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 
 | Where | Change |
 | --- | --- |
-| `skir-src/kernel/v1/principal.skir` (new) | `PrincipalId` |
+| `skir-src/service/v1/session.skir` | Share `PrincipalId` with authoring |
 | `skir-src/editor/v1/authoring.skir:85-91` | `AuthoringState.absent` |
 | `authoring.skir:183-185` | `AuthoringChanged.actor`, `.resources` |
 | `authoring.skir:226-234` | `QueryAuthoringState` takes `AuthoringScope`, `include_findings` |
@@ -558,7 +541,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 | `skir-src/editor/v1/authoring_facts.skir:34-58` | `EditExpectation.exists` already guards item existence; list operations guard only the items they name ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
 | representation and value contracts, `StandardTypes.kt` | `value_location` representation and `DataValue.value_location`; `BoundPath<T>` as a standard generic type ([panel-engine-communication.md](panel-engine-communication.md), Draft) |
 | `services/protocol/transport-routes.yaml:19-23` | `personal: service` on `realm_coordinator`, `realm_participant` |
-| `transport-routes.yaml:365-397, 465-525` | `realm_participant` callers on catalog fetch, value prepare, state query, edit commit, search; `caller: bound` on edit commit; higher `request_max_bytes` on edit commit |
+| `transport-routes.yaml:365-397, 465-525` | `realm_participant` callers on catalog fetch, value prepare, state query, edit commit, search; `caller: bound` on edit commit |
 | `services/protocol/skir-gen/src/routes/manifest.ts:118-123`, `subject.ts:146-148`, `grants.ts:72-82` | `caller: bound` key, `by.<kind>.{id}` subject tokens, grants binding them |
 | `services/platform/messaging/.../CommunicatorRouter.kt:103-110` | `IncomingUnaryCall.caller` |
 | `services/runtime/realm/.../routes/AuthoringRoutes.kt:48-53, 56-87` | pass `Actor` to commit; filter the view by scope |
