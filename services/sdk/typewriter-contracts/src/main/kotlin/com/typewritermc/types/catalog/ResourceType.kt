@@ -1,8 +1,13 @@
 package com.typewritermc.types.catalog
 
+import com.typewritermc.authoring.of
+import com.typewritermc.types.match
 import com.typewritermc.types.named
+import com.typewritermc.types.template
 import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.PartialSchema
 import skirout.editor.v1.type_catalog.ResolvedField
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -60,6 +65,28 @@ fun CheckedCatalog.isSelectionReadableAs(
         null -> false
         is ResourceType.Complete -> isReadableAs(type.checked.use, expected)
         is ResourceType.Partial -> knownApplications(selection).any { isReadableAs(it.use, expected) }
+    }
+
+/**
+ * What the creator's choices in [selection] give the parameters of [pattern], or null when they make no instance of it.
+ * A type reads as every application it already fixes, so a partial type fits a pattern its open arguments do not reach.
+ */
+fun CheckedCatalog.instanceArguments(
+    selection: TypeSelection,
+    pattern: NamedTypeTemplate,
+): Map<ParameterKey, TypeUse>? =
+    knownApplications(selection).firstNotNullOfOrNull { application ->
+        val arguments = linkedMapOf<ParameterKey, TypeUse>()
+        arguments.takeIf {
+            pattern.template.match(application.use, arguments) { expected, candidate, matchAll ->
+                val named = candidate.named ?: return@match false
+                knownApplications(TypeSelection.of(named)).any { known ->
+                    known.definition == expected.definition &&
+                        known.arguments.size == expected.arguments.size &&
+                        matchAll(expected.arguments.zip(known.arguments))
+                }
+            }
+        }
     }
 
 /** Whether a resource fits a [ResourceMatch]: yes, no, or not until a creator chooses more arguments. */
