@@ -23,6 +23,7 @@ import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
+import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
@@ -177,6 +178,7 @@ internal val evaluationFunctions: Map<String, List<FormulaFunction>> =
     (
         CollectionFormulasGeneratedFormulaProvider().functions +
             NumberFormulasGeneratedFormulaProvider().functions +
+            OrderFormulasGeneratedFormulaProvider().functions +
             TextFormulasGeneratedFormulaProvider().functions +
             EvaluationFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions

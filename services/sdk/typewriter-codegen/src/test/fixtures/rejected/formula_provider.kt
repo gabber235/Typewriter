@@ -16,6 +16,8 @@ object Bad {
 
     fun Unmapped.x(): Int = 1 // error: Unmapped has no catalog type.
 
+    fun <T : Comparable<Int>> odd(value: T): Int = 1 // error: Comparable has no catalog type.
+
     suspend fun later(): Int = 1 // error: A formula provider function cannot suspend.
 
     fun spread(vararg values: Int): Int = 0 // error: A formula provider function cannot take a vararg.

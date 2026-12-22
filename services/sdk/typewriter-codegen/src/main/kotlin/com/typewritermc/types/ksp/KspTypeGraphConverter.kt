@@ -25,6 +25,7 @@ import com.typewritermc.codegen.portableScalarKind
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.codegen.serialName
 import com.typewritermc.codegen.valueClassScalarKind
+import com.typewritermc.formula.Ordered
 import com.typewritermc.types.EndpointSlot
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
@@ -176,8 +177,13 @@ class KspTypeGraphConverter(
                             parameter.bounds
                                 .map(KSTypeReference::resolve)
                                 .filterNot { it.declaration.qualifiedName?.asString() == "kotlin.Any" }
-                                .mapNotNull { template(it, null, path + parameter.name.asString()) }
-                                .toList(),
+                                .mapNotNull { bound ->
+                                    if (bound.orders(parameter)) {
+                                        Ordered.id.template()
+                                    } else {
+                                        template(bound, null, path + parameter.name.asString())
+                                    }
+                                }.toList(),
                         derived = false,
                     )
                 }
@@ -191,6 +197,15 @@ class KspTypeGraphConverter(
             signatureOwner = null
         }
     }
+
+    /** Whether this bound of [parameter] is `Comparable` of the parameter itself, which formulas know as [Ordered]. */
+    private fun KSType.orders(parameter: KSTypeParameter): Boolean =
+        declaration.qualifiedName?.asString() == "kotlin.Comparable" &&
+            arguments
+                .single()
+                .type
+                ?.resolve()
+                ?.declaration == parameter
 
     private fun reset() {
         definitions.clear()

@@ -18,6 +18,22 @@ This page shows each primitive once and how they fit together. Product intent li
 
 A new concept is only added when it is useful in several unrelated scenarios and cannot be expressed with these primitives (or is much more ergonomic than the alternative). Entries keep the v1 shape (`@TypewriterType`, `@TypewriterDisplay`, `page`, `placement`, relation refs, presentation object); the primitives add behaviour next to them.
 
+### Where a capability belongs
+
+Start with the shortest way a creator could express the mechanic in the panel.
+Try a definition, a record and ordinary entries. Check the difficult case too,
+such as a player logging off or two writers spending the same balance.
+
+- Core owns shared language features and guarantees that every implementation needs.
+- Basic supplies convenient types, functions and entries that fit several stories.
+  A time range can describe a buff, an auction and a construction period.
+- Creator definitions and specialised extensions own the rules of a particular game,
+  such as how a stamina bar recharges or who wins a tied auction.
+
+Make the general capability easy to find by the gameplay words creators search for.
+Before keeping two routes, name a guarantee or a substantial authoring advantage
+that one would lose. See the [node 7 examples](node-7.md#the-experience).
+
 ## Event and Source
 
 An event is one type per meaning (`PlayerMove`, `ArmSwing`, `Confirm`, `Tick`). What a delivery can do (decide, change, run on which thread) is typed on the source, not on the event. A source is told the keys some handler could run for (subject and subscription), so it only works for events some handler can actually run for.

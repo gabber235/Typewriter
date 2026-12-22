@@ -72,7 +72,7 @@ times_talked(protagonist) >= 3
 ```
 
 - One generic **variable** entry: a name, **keys** (who it belongs to: protagonist, group, interaction, session, an NPC, a pair of protagonists, or none for global), a **type** (any type, not only numbers), and a default. It is still checked statically, because its type and keys become a real type.
-- What legacy facts did with special lifetimes is now generic: lifetime follows the keys (an `interaction` keyed value is gone when the interaction ends, a `session` keyed value on logout), and behaviour comes from **reactions** an extension can add: on every write (cap, guard, history), some time after the first or last write (timed), on a schedule for all keys (weekly reset), or at a time computed from the value (cooldowns).
+- What legacy facts did with special lifetimes is now generic: lifetime follows the keys (an `interaction` keyed value is gone when the interaction ends, a `session` keyed value on logout), and behaviour comes from ordinary parts: a **requirement** on the variable refuses a value that may not be stored, an **event entry** changes data when a value changes or its time comes, and a cooldown is a stored time compared with now.
 
 ### When a shape changes
 

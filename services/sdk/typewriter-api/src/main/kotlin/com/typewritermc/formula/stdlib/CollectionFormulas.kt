@@ -2,7 +2,6 @@ package com.typewritermc.formula.stdlib
 
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
-import kotlin.time.Instant
 
 /**
  * List, set, map and Int range functions. Sums are checked like the arithmetic operators. Kotlin's own collection
@@ -52,20 +51,6 @@ object CollectionFormulas {
     @TypewriterFormulaName("filter")
     fun <T> List<T>.kept(predicate: (T) -> Boolean): List<T> = filter(predicate)
 
-    /** The first [count] items, or all when there are fewer. */
-    @TypewriterFormulaName("take")
-    fun <T> List<T>.firstItems(count: Int): List<T> = take(count.coerceAtLeast(0))
-
-    /** The items from the smallest to the largest [selector]; equal ones keep their order. */
-    @TypewriterFormulaName("sortedBy")
-    fun <T> List<T>.sortedByInt(selector: (T) -> Int): List<T> = sortedBy(selector)
-
-    @TypewriterFormulaName("sortedBy")
-    fun <T> List<T>.sortedByDouble(selector: (T) -> Double): List<T> = sortedBy(selector)
-
-    @TypewriterFormulaName("sortedBy")
-    fun <T> List<T>.sortedByInstant(selector: (T) -> Instant): List<T> = sortedBy(selector)
-
     @TypewriterFormulaName("count")
     fun <T> List<T>.counted(predicate: (T) -> Boolean): Int = count(predicate)
 
@@ -83,6 +68,27 @@ object CollectionFormulas {
         initial: R,
         operation: (total: R, item: T) -> R,
     ): R = fold(initial, operation)
+
+    /** The first [count] items, or all of them when there are fewer. */
+    @TypewriterFormulaName("take")
+    fun <T> List<T>.firstItems(count: Int): List<T> {
+        require(count >= 0) { "Cannot take $count items." }
+        return take(count)
+    }
+
+    /** The last [count] items, or all of them when there are fewer. */
+    @TypewriterFormulaName("takeLast")
+    fun <T> List<T>.lastItems(count: Int): List<T> {
+        require(count >= 0) { "Cannot take $count items." }
+        return takeLast(count)
+    }
+
+    /** The items after the first [count]. */
+    @TypewriterFormulaName("drop")
+    fun <T> List<T>.withoutFirst(count: Int): List<T> {
+        require(count >= 0) { "Cannot drop $count items." }
+        return drop(count)
+    }
 
     @TypewriterFormulaName("plus")
     fun <T> List<T>.joined(other: List<T>): List<T> = this + other

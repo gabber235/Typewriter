@@ -108,6 +108,19 @@ val FormulaCheckerTest by testSuite {
         row("loudest([npc])", npc, type(npc)),
         row("loudest(stock)", int, problem("formula_type_bound")),
         row("stock.rankAll()", int, problem("formula_type_bound")),
+        row("max(1, 2)", int, type(int)),
+        row("max(1, 2)", double, type(double)),
+        row("let ratio = 0.5\nmax(0, ratio)", double, type(double)), // a literal takes the type of the value beside it
+        row("let ratio = 0.5\nmax(0, ratio)", null, type(double)),
+        row("max(true, false)", boolean, problem("formula_type_bound")), // `true < false` has no meaning either
+        row("max(0, 2.5)", null, type(double)),
+        row("max(1, 2)", nullable(int), type(nullable(int))),
+        row("let a = 3\nmax(a, 2)", nullable(int), type(nullable(int))),
+        row("max(maybe, 1)", nullable(int), problem("formula_type_mismatch")),
+        row("items.fold(0, max)", int, type(int)),
+        row("[true].fold(true, max)", boolean, problem("formula_type_bound")),
+        row("items.sortedBy { it }", listType(int), type(listType(int))),
+        row("stock.sortedBy { it }", listType(item), problem("formula_type_bound")),
     )) {
         test("$source against ${expected.shown} gives $answer") { check(source, expected) shouldAnswer answer }
     }

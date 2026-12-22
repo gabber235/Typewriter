@@ -6,6 +6,7 @@ import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.NotProvided
+import com.typewritermc.formula.Ordered
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.imprint.ArtifactId
@@ -53,6 +54,11 @@ object Sample {
     context(call: FormulaCall)
     fun Int.shown(suffix: String): String = call.display(this) + suffix
 
+    fun <T : Comparable<T>> larger(
+        first: T,
+        second: T,
+    ): T = maxOf(first, second)
+
     private fun helper(): Int = 0
 }
 
@@ -89,7 +95,7 @@ fun main(args: Array<String>) {
             parentClassLoader = Gold::class.java.classLoader,
         ).use { deployment ->
             val functions = deployment.providers.contributions.formulas.associate { it.function.name to it.function }
-            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown")
+            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger")
 
             fun call(
                 name: String,
@@ -121,6 +127,9 @@ fun main(args: Array<String>) {
             call("greeting", "yo", NotProvided) shouldBe "yo you"
             call("greeting", NotProvided, "Ann") shouldBe "hi Ann"
             call("greeting", "yo", "Ann") shouldBe "yo Ann"
+
+            call("larger", 2, 5) shouldBe 5
+            functions.getValue("larger").typeParameters.single().bounds shouldBe listOf(Ordered.id.template())
 
             call("seconds", 5) shouldBe 5.seconds
             functions.getValue("seconds").signature shouldBe
