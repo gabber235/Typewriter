@@ -24,6 +24,7 @@ import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
+import com.typewritermc.stored.WriteRun
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -52,7 +53,6 @@ import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
@@ -392,19 +392,20 @@ private class StoredActivation(
         val encoded = call(codec)
         val guarded = requires || publication.execution.canRefuse(codec.inputs(encoded))
         val inputOwners = codec.identities(encoded)
-        // It only finds which rows the write reads; each prediction runs at the time the outbox admits it.
-        val now = Instant.now()
+        // Its id stays with the write. Its time only finds which rows the write reads; each prediction runs at the time
+        // the outbox admits it.
+        val run = WriteRun.first()
         val held = RetainedDemand(StoredDemand())
         var transferred = false
         try {
             val queries = linkedSetOf<StoredPlace>()
             var view = if (guarded) current.first { it.ready } else lastReady.filterNotNull().first()
             while (true) {
-                codec.probe(encoded, view, now, publication) { queries += it }
+                codec.probe(encoded, view, run, publication) { queries += it }
                 val wanted = StoredDemand(queries.toSet(), inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
                 held.update(wanted)
                 if (view.canPredict(wanted)) {
-                    val result = codec.capture(encoded, view, guarded, now, publication).copy(retained = held)
+                    val result = codec.capture(encoded, view, guarded, run, publication).copy(retained = held)
                     transferred = true
                     return result
                 }

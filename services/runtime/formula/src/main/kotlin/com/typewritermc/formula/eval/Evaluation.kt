@@ -17,6 +17,7 @@ import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.time.Clock
+import kotlin.random.Random
 import kotlin.time.Instant
 
 /** What evaluating one formula gave. */
@@ -126,6 +127,9 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /** The time this evaluation runs at, in whole milliseconds. Throws [FailedEvaluation] with NoTime where there is none. */
     val now: Instant
+
+    /** The random stream of what is evaluated here. Each roll draws the next number, and evaluating it again starts over. */
+    val random: Random
 
     /** Stops a run whose answer can no longer be used, such as a stale revision. */
     fun ensureCurrent()

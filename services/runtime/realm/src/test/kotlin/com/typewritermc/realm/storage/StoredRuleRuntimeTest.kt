@@ -11,9 +11,12 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.routes.FixtureBalance
 import com.typewritermc.testing.routes.FixtureGiven
+import com.typewritermc.testing.routes.FixtureNotice
 import com.typewritermc.testing.routes.FixtureOwed
 import com.typewritermc.testing.routes.fixtureBalance
+import com.typewritermc.testing.routes.fixtureDraw
 import com.typewritermc.testing.routes.fixtureGiven
+import com.typewritermc.testing.routes.fixtureNotice
 import com.typewritermc.testing.routes.fixtureOwed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -320,6 +323,48 @@ val StoredRuleRuntimeTest by testSuite {
                             )
                     }
                 }
+            }
+        }
+    }
+
+    test("a handler the realm runs rolls from its stored work, so the same event rolls the same and the next one rolls anew") {
+        val active =
+            RealmCatalog(
+                artifacts = listOf(RealmCatalog.engineCore, RealmCatalog.extension("route-fixtures", FixtureBalance::class)),
+            ).activate("stored-draw")
+        active.owner.use {
+            active.lease.use { lease ->
+                val codec = StoredCodec(lease.checked, lease.nativeBindings)
+                val player = Protagonist(PrincipalId("minecraft", "recipient"))
+                val notice = codec.wire(fixtureNotice().place).address()
+                val draw = codec.wire(fixtureDraw(player).place).address()
+
+                suspend fun twoDraws(): List<Any?> {
+                    val drawn = mutableListOf<Any?>()
+                    storedDatabase("notice") { store ->
+                        store.admit(codec.encode(player).ownerKey())
+                        StoredRuleRuntime(store, lease as RealmCatalogLease).use { runtime ->
+                            runtime.install("notice")
+                            var sequence = 0L
+
+                            suspend fun write(value: FixtureNotice?) {
+                                val view = store.view("notice", emptyMap())
+                                view.set(notice, value?.let { DataValue.serializer.toJson(codec.encode(it)) })
+                                store.commit(StoredSubmission("engine", ++sequence), view.result()) shouldBe StoredCommit.Decided(Committed)
+                                withTimeout(5_000) { while (runtime.step()) Unit }
+                            }
+                            repeat(2) {
+                                write(FixtureNotice(player))
+                                drawn += checkNotNull(store.get(draw)).toString()
+                                write(null)
+                            }
+                        }
+                    }
+                    return drawn
+                }
+                val first = twoDraws()
+                first.distinct().size shouldBe 2
+                twoDraws() shouldBe first
             }
         }
     }

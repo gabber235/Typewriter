@@ -10,12 +10,14 @@ import com.typewritermc.engine.pages.VariableDefinition
 import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.engine.values.EngineGraph
+import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
+import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -25,7 +27,9 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
@@ -33,9 +37,13 @@ import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import okio.ByteString.Companion.toByteString
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.time.Duration
@@ -78,8 +86,9 @@ val PredictedRowsTest by testSuite {
                 mapOf("protagonist" to input(first), "recipient" to input(second)),
             )
         val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true)
-        codec.probe(codec.encode(write), view, Instant.EPOCH, values).refusal shouldBe com.typewritermc.stored.Refused("local guard")
-        val captured = codec.capture(write, view, Instant.EPOCH, values)
+        codec.probe(codec.encode(write), view, WriteRun.first(Instant.EPOCH), values).refusal shouldBe
+            com.typewritermc.stored.Refused("local guard")
+        val captured = codec.capture(write, view, WriteRun.first(Instant.EPOCH), values)
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.associate { it.owner to it.token } shouldBe view.lifetimes
     }
@@ -108,7 +117,7 @@ val PredictedRowsTest by testSuite {
         val old = StoredView(emptyMap(), mapOf(owner to "old"), 0L, true)
         val write = SelectPlaytestContent(player, "attempt")
         codec.identities(codec.encode(write)) shouldBe setOf(owner)
-        val captured = codec.capture(write, old, Instant.EPOCH)
+        val captured = codec.capture(write, old, WriteRun.first(Instant.EPOCH))
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.single().owner shouldBe owner
         val directory = Files.createTempDirectory("prediction")
@@ -122,45 +131,100 @@ val PredictedRowsTest by testSuite {
     }
 
     test("a predicted moment stays the one its write was admitted at, also once the realm decided it") {
-        val alex = protagonist("alex")
-        val fixture = saidEntry("start")
-
-        @Suppress("UNCHECKED_CAST")
-        val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("spent = now", "spent")))
-        val spent =
-            PublishedResource(
-                "spent",
-                VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, instant)),
-                Variable<Unit, kotlin.time.Instant>(
-                    Ref(ResourceId("page")),
-                    GraphPlacement(),
-                    "spent",
-                    Var.Value(kotlin.time.Instant.fromEpochMilliseconds(0)),
-                ),
-                export = VariableFields.default.path,
-            )
-        val publication = FormulaPublication(fixture.copy(value = entry), spent).content()
-        val values = publication.values
-        val codec = StoredCodec(values.catalog, values.bindings)
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
-        graph.publish(publication)
-        val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, alex, Context.EMPTY, graph.reader).changes()
-        val place = codec.wire(variableValue(ResourceIdentity<Variable<Unit, Any>>(ResourceId("spent")), Unit).place)
-        val view = StoredView(emptyMap(), mapOf(codec.encode(alex) to "life"), 0L, true)
+        val spent = written("spent", instant, kotlin.time.Instant.fromEpochMilliseconds(0), "spent = now")
         val clock = TestClock()
 
         @Suppress("UNCHECKED_CAST")
-        val binding = values.bindings.bind((values.catalog.resolve(instant) as Resolution.Ready).value) as NativeBinding<Any>
+        val binding = spent.values.bindings.bind((spent.values.catalog.resolve(instant) as Resolution.Ready).value) as NativeBinding<Any>
         val admitted = binding.encode(clock.evaluationTime())
 
-        fun DurableOutbox.spent() = codec.predicted(view, predictions(), values)[place]
-
         DurableOutbox(Files.createTempDirectory("moment").resolve("queue"), 4, clock = clock).use { outbox ->
-            val write = outbox.admit(codec.capture(codec.encode(changes), view, guarded = false, Instant.EPOCH, values).payload)
+            val write = outbox.admit(spent.captured().payload)
             clock += 1.hours
-            outbox.spent() shouldBe admitted
+            spent.predicted(outbox) shouldBe admitted
             outbox.decide(write.id, Committed)
-            outbox.spent() shouldBe admitted
+            spent.predicted(outbox) shouldBe admitted
         }
     }
+
+    test("a write rolls once: every prediction, a restart and the realm give the same loot, and the next write rolls anew") {
+        val loot = written("loot", int, 0, "loot = random(1, 1_000_000)")
+        val queue = Files.createTempDirectory("loot").resolve("queue")
+        val first =
+            DurableOutbox(queue, 4).use { outbox ->
+                outbox.admit(loot.captured().payload)
+                checkNotNull(loot.predicted(outbox)).also { loot.predicted(outbox) shouldBe it }
+            }
+        DurableOutbox(queue, 4).use { outbox ->
+            loot.predicted(outbox) shouldBe first
+            val sent =
+                StoredSubmission.serializer.fromBytes(
+                    outbox
+                        .pending()
+                        .single()
+                        .payload
+                        .toByteString(),
+                )
+            loot.decided(WriteRun(sent.run, Instant.EPOCH)) shouldBe first
+            outbox.admit(loot.captured().payload)
+            loot.predicted(outbox) shouldNotBe first
+        }
+    }
+}
+
+/** One variable for everyone and an event whose changes write it, as an engine predicts it. */
+private class Written(
+    val values: PublishedValues,
+    private val codec: StoredCodec,
+    private val call: DataValue,
+    private val view: StoredView,
+    private val place: StoredPlace,
+) {
+    fun captured() = codec.capture(call, view, guarded = false, WriteRun.first(), values)
+
+    fun predicted(outbox: DurableOutbox): DataValue? = codec.predicted(view, outbox.predictions(), values)[place]
+
+    /** What evaluating the write as [run] leaves, which is all the realm does with it. */
+    fun decided(run: WriteRun): DataValue {
+        val (written, value) =
+            codec
+                .probe(call, view, run, values)
+                .changes.entries
+                .single()
+        return values.execution.encode(written.declaration as Declaration.Content, checkNotNull(value))
+    }
+}
+
+@OptIn(com.typewritermc.authoring.GeneratedSdkApi::class)
+private suspend fun <T : Any> written(
+    name: String,
+    type: TypeUse,
+    default: T,
+    changes: String,
+): Written {
+    val alex = protagonist("alex")
+    val fixture = saidEntry("start")
+
+    @Suppress("UNCHECKED_CAST")
+    val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula(changes, name)))
+    val variable =
+        PublishedResource(
+            name,
+            VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, type)),
+            Variable<Unit, T>(Ref(ResourceId("page")), GraphPlacement(), name, Var.Value(default)),
+            export = VariableFields.default.path,
+        )
+    val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
+    val values = publication.values
+    val codec = StoredCodec(values.catalog, values.bindings)
+    val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
+    graph.publish(publication)
+    val captured = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, alex, Context.EMPTY, graph.reader).changes()
+    return Written(
+        values,
+        codec,
+        codec.encode(captured),
+        StoredView(emptyMap(), mapOf(codec.encode(alex) to "life"), 0L, true),
+        codec.wire(variableValue(ResourceIdentity<Variable<Unit, Any>>(ResourceId(name)), Unit).place),
+    )
 }

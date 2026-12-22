@@ -18,6 +18,7 @@ import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.WriteRun
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -34,7 +35,6 @@ import skirout.editor.v1.stored.PurgeStoredResponse
 import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
-import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -65,7 +65,7 @@ internal class StoredRoutes(
     private val communicator: Communicator,
     scope: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
-    private val evaluate: suspend StoredView.(DataValue, Instant) -> Unit,
+    private val evaluate: suspend StoredView.(DataValue, WriteRun) -> Unit,
 ) {
     private val writer = StoredWriter(repository)
     private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -130,8 +130,9 @@ internal class StoredRoutes(
                 require(owners.size == input.lifetimes.size)
                 val decision =
                     writer.submit(submission, checkNotNull(repository.publication()), owners) {
-                        // Each attempt decides at its own time, so a retry cannot spend what ran out while it waited.
-                        evaluate(input.call, clock.instant())
+                        // Each attempt decides at its own time, so a retry cannot spend what ran out while it waited. What
+                        // it rolls stays what the engine predicted.
+                        evaluate(input.call, WriteRun(input.run, clock.instant()))
                     }
                 CommitStoredResponse.DecidedWrapper(
                     when (decision) {

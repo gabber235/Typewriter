@@ -7,44 +7,44 @@ import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
+import com.typewritermc.stored.WriteRun
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Instant
 
 internal fun StoredCodec.capture(
     write: Write,
     view: StoredView,
-    now: Instant,
+    run: WriteRun,
     published: PublishedValues? = null,
-) = capture(encode(write), view, guarded = false, now, published)
+) = capture(encode(write), view, guarded = false, run, published)
 
 internal fun StoredCodec.capture(
     write: GuardedWrite,
     view: StoredView,
-    now: Instant,
+    run: WriteRun,
     published: PublishedValues? = null,
-) = capture(encode(write), view, guarded = true, now, published)
+) = capture(encode(write), view, guarded = true, run, published)
 
 internal fun StoredCodec.probe(
     call: DataValue,
     view: StoredView,
-    now: Instant,
+    run: WriteRun,
     published: PublishedValues? = null,
     read: (StoredPlace) -> Unit = {},
-): EvaluatedWrite = evaluate(call, evaluation(view.values, now, published, read))
+): EvaluatedWrite = evaluate(call, evaluation(view.values, run, published, read))
 
 internal fun StoredCodec.capture(
     call: DataValue,
     view: StoredView,
     guarded: Boolean,
-    now: Instant,
+    run: WriteRun,
     published: PublishedValues? = null,
 ): EncodedStoredCall {
-    val result = probe(call, view, now, published)
+    val result = probe(call, view, run, published)
     val owners =
         identities(call) +
             result.expected.keys
@@ -63,6 +63,7 @@ internal fun StoredCodec.capture(
             sequence = 0,
             lifetimes = owners.map { owner -> StoredLifetime(owner = owner, token = view.lifetimes.getValue(owner)) },
             call = call,
+            run = run.id,
         )
     return EncodedStoredCall(StoredSubmission.serializer.toBytes(submission).toByteArray(), guarded)
 }
@@ -82,7 +83,7 @@ internal fun StoredCodec.predicted(
         if (!submission.belongsTo(view)) continue
         var waiting = false
         val ledger =
-            evaluation(rows, entry.admitted, published) { place ->
+            evaluation(rows, WriteRun(submission.run, entry.admitted), published) { place ->
                 read(place)
                 if (unresolved.overlaps(place)) waiting = true
             }
@@ -106,10 +107,10 @@ private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, pla
 
 internal fun StoredCodec.evaluation(
     rows: Map<StoredPlace, DataValue>,
-    now: Instant,
+    run: WriteRun,
     published: PublishedValues? = null,
     read: (StoredPlace) -> Unit = {},
-) = ledger(published?.execution, now) { query ->
+) = ledger(published?.execution, run) { query ->
     read(query)
     rows[query]
 }

@@ -11,6 +11,7 @@ import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.live.Live
@@ -26,25 +27,29 @@ import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
+import kotlin.random.Random
 import kotlin.time.Instant
 
 /**
  * What evaluation asks a source, built per query run, so every read lands on the running query: a field through its
  * stored value, a name through its export's evaluation, and a deferred value through Evaluate at its location, keyed by
  * the [context] values the formula there declares. [time] gives the one time everything here is evaluated at, and is
- * called only when something reads the clock; without it, what reads the clock has no answer.
+ * called only when something reads the clock; without it, what reads the clock has no answer. [place] is where the formula
+ * running here stands, which decides what it rolls, so it rolls the same each time.
  */
 class SourceEvaluationEnvironment private constructor(
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads,
     private val context: Map<String, Any?>,
     private val time: (() -> Instant)?,
+    private val place: ValueLocation?,
 ) : CatalogEvaluationEnvironment(values.catalog, values.bindings) {
     constructor(
         reads: QueryReads<ValueSource>,
         context: Map<String, Any?> = emptyMap(),
         time: (() -> Instant)? = null,
-    ) : this(reads, valuesOf(reads), context, time)
+        place: ValueLocation? = null,
+    ) : this(reads, valuesOf(reads), context, time, place)
 
     override fun resolve(value: Any?): Any? =
         if (value is DeferredQuery) {
@@ -59,6 +64,10 @@ class SourceEvaluationEnvironment private constructor(
     override fun evaluateDeferred(value: Deferred): Any? = with(reads) { value.value(context, time) }
 
     override val now: Instant get() = time?.invoke() ?: throw FailedEvaluation(FormulaFailure.NoTime)
+
+    override val random: Random by lazy {
+        stableRandom(ValueLocation.serializer.toJsonCode(checkNotNull(place) { "Only a formula at a place can roll" }))
+    }
 
     /** The stored value of [field] on [resource] as the walk builds it: a Var or function typed field stays deferred. */
     override fun fieldOf(

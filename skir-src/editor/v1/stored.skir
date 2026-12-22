@@ -39,6 +39,8 @@ struct StoredSubmission(84210006) {
   sequence: int64 = 2;
   lifetimes: [StoredLifetime] = 3;
   call: DataValue = 4;
+  /// What its random choices come from. It is made with the call, so every prediction and every try rolls the same.
+  run: string = 5;
 }
 
 enum StoredDecision(84210007) {

@@ -36,6 +36,7 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Because
 import com.typewritermc.stored.BecauseDefinition
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
@@ -96,7 +97,16 @@ val ChangesFieldTest by testSuite {
             @Suppress("UNCHECKED_CAST")
             val binding = values.bindings.bind(resolved) as NativeBinding<Any>
             val data = binding.encode(native)
-            val ledger = codec.ledger(values.execution, Instant.EPOCH) { if (it == codec.wire(address.place)) data else null }
+            val ledger =
+                codec.ledger(values.execution, WriteRun.first(Instant.EPOCH)) {
+                    if (it ==
+                        codec.wire(address.place)
+                    ) {
+                        data
+                    } else {
+                        null
+                    }
+                }
             ledger.read(address) shouldBe native
             codec.encodeRow(values.execution, address.place, native) shouldBe data
             val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
@@ -141,7 +151,7 @@ val ChangesFieldTest by testSuite {
         val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val result = codec.probe(codec.encode(changes), StoredView(emptyMap(), emptyMap(), 0, true), Instant.EPOCH, values)
+        val result = codec.probe(codec.encode(changes), StoredView(emptyMap(), emptyMap(), 0, true), WriteRun.first(Instant.EPOCH), values)
         result.refusal shouldBe null
         result.changes.entries.associate { (place, value) ->
             (place.declaration as com.typewritermc.stored.Declaration.Content).resource.value to value
@@ -208,7 +218,13 @@ val ChangesFieldTest by testSuite {
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val result = codec.probe(codec.encode(operation), StoredView(emptyMap(), emptyMap(), 0, true), Instant.EPOCH, values)
+        val result =
+            codec.probe(
+                codec.encode(operation),
+                StoredView(emptyMap(), emptyMap(), 0, true),
+                WriteRun.first(Instant.EPOCH),
+                values,
+            )
         result.refusal shouldBe null
         result.changes.values.single() shouldBe 11
         result.changes.keys
@@ -236,7 +252,13 @@ val ChangesFieldTest by testSuite {
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val result = codec.probe(codec.encode(operation), StoredView(emptyMap(), emptyMap(), 0, true), Instant.EPOCH, values)
+        val result =
+            codec.probe(
+                codec.encode(operation),
+                StoredView(emptyMap(), emptyMap(), 0, true),
+                WriteRun.first(Instant.EPOCH),
+                values,
+            )
         result.refusal shouldBe null
         result.changes.values.single() shouldBe 11
         val place = result.changes.keys.single()
@@ -290,7 +312,13 @@ val ChangesFieldTest by testSuite {
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val result = codec.probe(codec.encode(operation), StoredView(emptyMap(), emptyMap(), 0, true), Instant.EPOCH, values)
+        val result =
+            codec.probe(
+                codec.encode(operation),
+                StoredView(emptyMap(), emptyMap(), 0, true),
+                WriteRun.first(Instant.EPOCH),
+                values,
+            )
         result.refusal shouldBe null
         result.changes.values.single() shouldBe 11
         result.changes.keys

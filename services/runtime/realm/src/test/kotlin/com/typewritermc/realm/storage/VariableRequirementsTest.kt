@@ -20,6 +20,7 @@ import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.BuyFixture
 import com.typewritermc.types.toResourceId
 import de.infix.testBalloon.framework.core.testSuite
@@ -29,7 +30,6 @@ import kotlinx.coroutines.coroutineScope
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.kernel.v1.resource_id.ResourceId
-import java.time.Instant
 
 private val COVERED = listOf(Requirement<Int>(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds")))
 
@@ -60,7 +60,7 @@ private class Shop(
         return writer.submit(StoredSubmission(engine, 1), "first", emptyMap()) {
             val values = published
             val codec = StoredCodec(values.catalog, values.bindings)
-            execute(codec, codec.encode(BuyFixture(purse, swords, 20)), Instant.EPOCH, values)
+            execute(codec, codec.encode(BuyFixture(purse, swords, 20)), WriteRun.first(), values)
             if (first) {
                 first = false
                 beforeCommit()

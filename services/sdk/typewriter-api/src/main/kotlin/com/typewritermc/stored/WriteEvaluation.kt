@@ -1,8 +1,10 @@
 package com.typewritermc.stored
 
+import com.typewritermc.formula.stableRandom
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.CancellationException
+import kotlin.random.Random
 
 /** Facts for optimistic validation and the final values to install atomically. Null represents an absent row. */
 data class EvaluatedWrite(
@@ -25,14 +27,14 @@ data class StoredWrite(
  */
 class WriteEvaluation(
     private val load: (Place) -> Any?,
-    now: Instant = Instant.now(),
+    private val run: WriteRun = WriteRun.first(),
     private val apply: GuardedTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
     private val accept: GuardedTransaction.(StoredWrite) -> Unit = {},
 ) {
-    constructor(snapshot: Map<Place, Any?>, now: Instant = Instant.now()) : this(snapshot::get, now)
+    constructor(snapshot: Map<Place, Any?>, run: WriteRun = WriteRun.first()) : this(snapshot::get, run)
 
     /** Whole milliseconds, as a stored moment keeps, so Kotlin and formulas of one write see the same time. */
-    private val now = now.truncatedTo(ChronoUnit.MILLIS)
+    private val now = run.now.truncatedTo(ChronoUnit.MILLIS)
     private val proposed = mutableMapOf<Place, Any?>()
 
     private fun current(place: Place): Any? = proposed.getOrElsePresent(place) { load(place) }
@@ -67,6 +69,7 @@ class WriteEvaluation(
         override fun applyChanges(changes: Changes) = apply.invoke(this, changes)
 
         override val now: Instant get() = this@WriteEvaluation.now
+        override val random: Random by lazy { stableRandom(run.id) }
         val expected = mutableMapOf<Place, Any?>()
         val changes = mutableMapOf<Place, Any?>()
         var refusal: Refused? = null

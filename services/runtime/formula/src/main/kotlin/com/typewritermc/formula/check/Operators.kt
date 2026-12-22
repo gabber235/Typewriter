@@ -48,7 +48,7 @@ internal fun Checker.binary(
         }
 
         operator in comparisons -> {
-            compare(synthOnce(binary.left, scope), operator, binary.right, binary.span, scope)
+            compare(synthOnce(binary.left, scope), operator, written(binary.right), binary.span, scope)
         }
 
         operator == BinaryOperator.In || operator == BinaryOperator.NotIn -> {
@@ -91,28 +91,38 @@ private fun Checker.membership(
 private fun Checker.compare(
     left: CheckedExpression,
     operator: BinaryOperator,
-    right: Expression,
+    right: CallArgument,
     span: TextSpan,
     scope: Scope,
 ): CheckedExpression {
-    val comparison = callNamed("compareTo", left, CallSite(listOf(written(right)), INT, span, scope), operator = operator.symbol)
+    val comparison = callNamed("compareTo", left, CallSite(listOf(right), INT, span, scope), operator = operator.symbol)
     return if (comparison.type == ERROR) Invalid(ERROR, span) else Compare(comparison, operator, BOOLEAN, span)
 }
 
-/** `0 < x < 10`: each neighbouring pair holds, every operand checked once. */
+/** `0 < x < 10`: each neighbouring pair holds, and every operand is worked out once, however many pairs read it. */
 internal fun Checker.chain(
     chain: ChainedComparison,
     scope: Scope,
+): CheckedExpression = pairs(synthOnce(chain.first, scope), chain.rest, scope)
+
+private fun Checker.pairs(
+    left: CheckedExpression,
+    rest: List<Pair<BinaryOperator, Expression>>,
+    scope: Scope,
 ): CheckedExpression {
-    var left = synthOnce(chain.first, scope)
-    var result: CheckedExpression? = null
-    for ((operator, right) in chain.rest) {
-        val span = TextSpan(left.span.start, right.span.end)
-        val comparison = compare(left, operator, right, span, scope)
-        result = result?.let { Logic(BinaryOperator.And, it, comparison, BOOLEAN, TextSpan(chain.span.start, span.end)) } ?: comparison
-        left = synthOnce(right, scope)
-    }
-    return result ?: left
+    val (operator, right) = rest.first()
+    val span = TextSpan(left.span.start, right.span.end)
+    if (rest.size == 1) return compare(left, operator, written(right), span, scope)
+    val value = synthOnce(right, scope)
+    // Nothing to keep of a literal, which also still takes the type it is compared with.
+    val repeats = value is Constant || value.type == ERROR
+    val middle = if (repeats) value else LocalRead("\u0000between${right.span.start}", value.type, right.span)
+    val first = compare(left, operator, if (repeats) written(right) else CallArgument.Given(middle), span, scope)
+    val others = pairs(middle, rest.drop(1), scope)
+    val whole = TextSpan(left.span.start, others.span.end)
+    val both = Logic(BinaryOperator.And, first, others, BOOLEAN, whole)
+    if (middle !is LocalRead || repeats) return both
+    return Block(listOf(LetLine(CheckedBinding.Named(middle.name, middle.type), value, null)), both, BOOLEAN, whole)
 }
 
 private fun Checker.equality(

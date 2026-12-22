@@ -21,6 +21,7 @@ import com.typewritermc.stored.StoredReads
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.Write
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.stored.transition
 import kotlinx.serialization.json.JsonElement
@@ -121,12 +122,14 @@ internal class RealmStoredHandlers(
         val values = keys + mapOf(StoredReads.slot.name to reads, "row" to row)
         val inputs = plan.inputs.resolveStored(values, view, providerStates) ?: return
         val write = plan.handler.write(event, inputs) ?: return
-        execute(view, write)
+        // The work keeps its key through every retry and restart, and each key of an event has work of its own.
+        execute(view, write, WriteRun(work.key, clock.instant()))
     }
 
     private suspend fun execute(
         view: StoredView,
         write: com.typewritermc.stored.StoredCall,
+        run: WriteRun,
     ) {
         val call =
             when (write) {
@@ -136,7 +139,7 @@ internal class RealmStoredHandlers(
             }
         val execution = published(view.publication)
         val active = execution?.let { StoredCodec(it.catalog, it.bindings) } ?: codec
-        view.execute(active, call, clock.instant(), execution, occurrence = true)
+        view.execute(active, call, run, execution, occurrence = true)
     }
 
     private companion object {

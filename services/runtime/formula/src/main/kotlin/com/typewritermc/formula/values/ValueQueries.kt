@@ -131,7 +131,7 @@ data class Evaluate(
             val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
             return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at))
         }
-        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } })) { checked.tree.evaluate(locals, at) }
+        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at)) { checked.tree.evaluate(locals, at) }
     }
 
     /** The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. */

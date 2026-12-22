@@ -52,6 +52,6 @@ class Requirements(
         if (checked == null || checked.problems.isNotEmpty() || checked.reads.stored) return Evaluation.NotEvaluated
         val locals = checked.reads.context.associateWith(input)
         // Not kept as an answer of the graph: every write brings other values, and the graph outlives them.
-        return with(SourceEvaluationEnvironment(reads, locals)) { checked.tree.evaluate(locals, at) }
+        return with(SourceEvaluationEnvironment(reads, locals, place = at)) { checked.tree.evaluate(locals, at) }
     }
 }

@@ -3,19 +3,19 @@ package com.typewritermc.realm.storage
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Instant
 
 /** A typed transaction sees only this attempt's observations. Validation still happens in the repository. */
 internal fun StoredView.execute(
     codec: StoredCodec,
     call: DataValue,
-    now: Instant,
+    run: WriteRun,
     execution: com.typewritermc.formula.execution.ExecutionValues? = null,
     occurrence: Boolean = false,
 ) {
     val evaluation =
-        codec.ledger(execution, now) { place ->
+        codec.ledger(execution, run) { place ->
             get(place.address())?.let { DataValue.serializer.fromJson(it) }
         }
     val result =

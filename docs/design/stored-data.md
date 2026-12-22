@@ -185,7 +185,7 @@ Most entries use the `Triggerable` shortcut `entry.complete()`, which applies th
 The engine predicts and the realm decides (decided 2026-11-04):
 
 1. The engine evaluates the changes formula against its local view and applies the result there, so the next entry reads it.
-2. The engine captures live inputs once and syncs admitted work to a bounded outbox. The engine epoch and sequence identify the same submission across retries and restarts.
+2. The engine captures live inputs once and syncs admitted work to a bounded outbox. The engine epoch and sequence identify the same submission across retries and restarts. Its `run`, made at the capture, is what its random choices come from.
 3. Realm workers evaluate against the current publication. The short database transaction validates the expected values, absence, membership, publication and owner lifetimes before recording either decision. Success commits the values and the work they invalidate together.
 4. A conflict retries on the realm with fresh stored values and the original captures. A duplicate returns its recorded decision. A lost reply leaves the result uncertain until recovered.
 

@@ -4,6 +4,7 @@ import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderLoader
+import com.typewritermc.formula.EvaluationRandom
 import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.NotProvided
@@ -26,6 +27,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import java.nio.file.Path
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
@@ -70,12 +72,19 @@ object Sample {
         atLeast: Duration = Duration.ZERO,
     ): Duration = maxOf(this - now, atLeast)
 
+    fun roll(
+        sides: Int,
+        @EvaluationRandom random: Random,
+    ): Int = random.nextInt(sides)
+
     private fun helper(): Int = 0
 }
 
 /** Hands values through unchanged: every value in this fixture is already its Kotlin form. */
 object KotlinValues : FormulaCall {
     override val now: Instant = Instant.fromEpochMilliseconds(1_000)
+
+    override val random: Random = Random(7)
 
     override fun intoKotlin(
         value: Any?,
@@ -108,7 +117,7 @@ fun main(args: Array<String>) {
             parentClassLoader = Gold::class.java.classLoader,
         ).use { deployment ->
             val functions = deployment.providers.contributions.formulas.associate { it.function.name to it.function }
-            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger", "now", "left")
+            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger", "now", "left", "roll")
 
             fun call(
                 name: String,
@@ -165,6 +174,10 @@ fun main(args: Array<String>) {
                     parameters = listOf(FunctionParameterTemplate(name = "atLeast", type = ScalarKind.DURATION.template)),
                     result = ScalarKind.DURATION.template,
                 )
+
+            call("roll", 100) shouldBe Random(7).nextInt(100)
+            functions.getValue("roll").signature.parameters shouldBe listOf(FunctionParameterTemplate(name = "sides", type = int))
+            functions.values.filter { it.rolls }.map { it.name } shouldBe listOf("roll")
 
             call("doubled", Gold(2)) shouldBe Gold(4)
             functions.getValue("doubled").signature.result shouldBe GoldDefinition.id.template()

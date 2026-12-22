@@ -20,6 +20,6 @@ private fun CheckedExpression.collect(found: MutableList<CheckedExpression>): Bo
 private val CheckedExpression.canBeConstant: Boolean
     get() =
         this is Constant || this is Construct || this is ListOf || this is MapOf ||
-            (this is FunctionCall && !function.readsTime && function.live == null)
+            (this is FunctionCall && !function.readsTime && !function.rolls && function.live == null)
 
 private fun CheckedExpression.builds(): Boolean = this is Construct || parts.any { it.builds() }

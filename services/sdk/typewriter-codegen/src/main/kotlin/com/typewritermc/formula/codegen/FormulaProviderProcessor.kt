@@ -43,6 +43,7 @@ import com.typewritermc.codegen.kotlinCode
 import com.typewritermc.codegen.listCode
 import com.typewritermc.codegen.setCode
 import com.typewritermc.discovery.GeneratedProviderKind
+import com.typewritermc.formula.EvaluationRandom
 import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
@@ -71,7 +72,8 @@ import com.typewritermc.codegen.TypewriterApi as Api
  * `fromKotlin`, so generated code is the one place a provider's values become Kotlin. A call leaves out a defaulted
  * parameter by passing `NotProvided`; the invoke has one Kotlin call per subset of left out parameters, since a call
  * site cannot name a Kotlin default any other way, which is why at most four parameters may have a default.
- * An `@EvaluationTime` parameter is not in the signature: the generated call passes the evaluation's time.
+ * An `@EvaluationTime` or `@EvaluationRandom` parameter is not in the signature: the generated call passes the
+ * evaluation's time or random stream.
  *
  * A function whose context parameter is the [com.typewritermc.formula.FormulaCall] reads live values through it, so it
  * is a live function: only a running engine calls it. The generated invoke has the call as its receiver, which fills it.
@@ -228,8 +230,8 @@ private class ProviderMember(
     private val property = declaration as? KSPropertyDeclaration
     private val kotlinName = declaration.simpleName.asString()
     val receiver: KSTypeReference? = function?.extensionReceiver ?: property?.extensionReceiver
-    private val parameters = function?.parameters.orEmpty().filterNot(KSValueParameter::isTime)
-    private val times = function?.parameters.orEmpty().filter(KSValueParameter::isTime)
+    private val parameters = function?.parameters.orEmpty().filter { it.injected == null }
+    private val injected = function?.parameters.orEmpty().mapNotNull { parameter -> parameter.injected?.let { parameter to it } }
     private val contexts =
         function?.contextParameters.orEmpty().map {
             it.type
@@ -250,7 +252,6 @@ private class ProviderMember(
             "A formula provider function cannot suspend.".takeIf { function != null && Modifier.SUSPEND in function.modifiers },
             "A formula provider function can only take the FormulaCall as a context parameter.".takeIf { contexts.isNotEmpty() && !live },
             "A formula provider function cannot take a vararg.".takeIf { parameters.any { it.isVararg } },
-            "An @EvaluationTime parameter must be a kotlin.time.Instant.".takeIf { times.any { !it.type.resolve().isInstant() } },
             "A member of ${receiverDeclaration?.simpleName?.asString()} hides $kotlinName. Give it another Kotlin name and @TypewriterFormulaName."
                 .takeIf { receiverDeclaration?.hasMember(kotlinName) == true },
             "${receiverDeclaration?.simpleName?.asString()} must be Comparable to itself, since formulas also order lists of it."
@@ -259,7 +260,10 @@ private class ProviderMember(
                 parameters.count { it.hasDefault } > MAX_DEFAULTED
             },
             "A function parameter can have at most three parameters.".takeIf { positions.any { it.resolve().hasWideFunction() } },
-        )
+        ) +
+            injected.filter { (parameter, value) -> !parameter.type.resolve().isExactly(value.type) }.map { (_, value) ->
+                "An @${value.annotation} parameter must be a ${value.type}."
+            }
     }
 
     /** Whether formulas order values of the receiver through this member: the `compareTo` of two of them. */
@@ -296,8 +300,14 @@ private class ProviderMember(
             .add("defaulted = %L,\n", parameters.filter { it.hasDefault }.map { CodeBlock.of("%S", it.name!!.asString()) }.setCode())
             .add("reads = %T(\n⇥", Api.FunctionReads)
             .apply { if (live) add("live = %T(),\n", Api.LiveRead) }
-            .add("time = %L,\n⇤),\n", times.isNotEmpty())
-            .add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
+            .add(
+                "inputs = %L,\n⇤),\n",
+                injected
+                    .map { (_, value) ->
+                        CodeBlock.of("%T.%L", Api.EvaluationInput, value.name)
+                    }.distinct()
+                    .setCode(),
+            ).add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
             .build()
 }
 
@@ -315,8 +325,11 @@ private class FormulaInvocation(
     private val signature: String,
     conversion: KspSignatureConversion,
 ) {
-    private val times = (member as? KSFunctionDeclaration)?.parameters.orEmpty().filter(KSValueParameter::isTime)
-    private val parameters = (member as? KSFunctionDeclaration)?.parameters.orEmpty().filterNot(KSValueParameter::isTime)
+    private val injected =
+        (member as? KSFunctionDeclaration)?.parameters.orEmpty().mapNotNull { parameter ->
+            parameter.injected?.let { parameter.name!!.asString() to it }
+        }
+    private val parameters = (member as? KSFunctionDeclaration)?.parameters.orEmpty().filter { it.injected == null }
     private val typeNames = member.typeParameters.toTypeParameterResolver()
     private val erased: Map<String, TypeName> =
         member.typeParameters.associate { parameter ->
@@ -381,8 +394,8 @@ private class FormulaInvocation(
                 }
                 branches.add("⇤}").build()
             }
-        // Read outside the owner's scope, which can declare a `now` of its own.
-        if (times.isNotEmpty()) builder.add("val time = now\n")
+        // Read outside the owner's scope, which can declare a `now` or `random` of its own.
+        injected.map { (_, value) -> value }.distinct().forEach { builder.add("val ${it.local} = ${it.source}\n") }
         builder.add("val result = with(%T) {\n⇥%L\n⇤}\n", owner.toClassName(), call)
         builder.add("fromKotlin(result, %N.result)\n", signature)
         return builder.build()
@@ -405,7 +418,7 @@ private class FormulaInvocation(
                 } else {
                     CodeBlock.of("%N = v${argument.index}", argument.name)
                 }
-            } + times.map { CodeBlock.of("%N = time", it.name!!.asString()) }
+            } + injected.map { (name, value) -> CodeBlock.of("%N = ${value.local}", name) }
         // A type parameter may appear only in the result, so the call names each one's erased form.
         val typeArguments =
             if (erased.isEmpty()) CodeBlock.of("") else CodeBlock.of("<%L>", erased.values.map { CodeBlock.of("%T", it) }.joinToCode(", "))
@@ -473,8 +486,25 @@ private fun TypeName.erase(variables: Map<String, TypeName>): TypeName =
 private fun KSClassDeclaration.hasMember(name: String): Boolean =
     getAllFunctions().any { it.simpleName.asString() == name } || getAllProperties().any { it.simpleName.asString() == name }
 
-/** Whether the generated call fills this parameter with the evaluation's time. */
-private val KSValueParameter.isTime: Boolean get() = annotation<EvaluationTime>() != null
+/** What the generated call takes from the evaluation: [source] of the call, for a parameter of [type] with [annotation]. */
+private enum class Injected(
+    val annotation: String,
+    val type: String,
+    val source: String,
+    val local: String,
+) {
+    Time("EvaluationTime", "kotlin.time.Instant", "now", "time"),
+    Random("EvaluationRandom", "kotlin.random.Random", "random", "rolls"),
+}
+
+/** What the generated call fills this parameter with, or null for one a formula passes. */
+private val KSValueParameter.injected: Injected?
+    get() =
+        when {
+            annotation<EvaluationTime>() != null -> Injected.Time
+            annotation<EvaluationRandom>() != null -> Injected.Random
+            else -> null
+        }
 
 /** Whether this type is `Comparable` of itself, as every enum is. */
 private fun KSType.isComparable(): Boolean {
@@ -489,7 +519,7 @@ private fun KSType.isComparable(): Boolean {
         }
 }
 
-private fun KSType.isInstant(): Boolean = !isMarkedNullable && declaration.qualifiedName?.asString() == "kotlin.time.Instant"
+private fun KSType.isExactly(name: String): Boolean = !isMarkedNullable && declaration.qualifiedName?.asString() == name
 
 /** Whether this type, or a type inside it, is a function type with more parameters than a formula lambda can have. */
 private fun KSType.hasWideFunction(): Boolean =

@@ -7,6 +7,7 @@ import com.typewritermc.stored.Settable
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import kotlin.random.Random
 import kotlin.time.Instant
 
 class VariableBinding(
@@ -43,6 +44,9 @@ internal class ChangeEnvironment(
     override fun display(value: Any?) = base().display(value)
 
     override val now: Instant get() = base().now
+
+    /** One stream for the whole write, so no two rolls in it draw the same number. */
+    override val random: Random get() = transaction.random
 
     override fun ensureCurrent() = base().ensureCurrent()
 

@@ -863,12 +863,23 @@ now.hour(TimeZone("Europe/Amsterdam")) >= 20
 now.dayOfWeek >= Saturday
 ```
 
-`random(...)` has one rule (decided 2026-11-04):
+Choices by chance have one rule (decided 2026-11-04):
 
 ```
 seed   = (run, place)   // place: the field's value_location, so list items differ
 random = the next number from one stream per evaluation
 ```
+
+A write is one evaluation of all its changes, so its seed is its run alone.
+
+```
+loot += [sword, bow, shield].randomOrNull() ?: sword
+coins += chance(0.1) ? 100 : random(1, 10)
+prize = [common, rare].weightedRandomOrNull { it.weight }
+[a, b, c, d].sample(2)
+```
+
+`random` includes both ends. A weight of 0 or less is never chosen, and choosing from nothing gives null. In Kotlin a formula function marks a `Random` parameter with `@EvaluationRandom`, as it does for the time.
 
 So rechecking a field gives the same result, and two calls in one formula differ. Only the run differs per context:
 
@@ -876,18 +887,18 @@ So rechecking a field gives the same result, and two calls in one formula differ
 | --- | --- | --- |
 | Chain field (`InteractionContext`) | The chain's seed record | New chain |
 | Member field (`MemberContext`) | The seed record plus the member | Per member |
-| `Changes` field | The write's id | Every write |
+| `Changes` field | The write's id alone: one stream for the whole write | Every write |
 | `Candidate` field | The event's `OccurrenceId` | Every event |
 | Function definition | The caller's stream | As the caller |
 | Watched formula | The subject | Per subject, then never |
 | `PublishScope`, `TypeScope`, a constant `Definition` | None: place only | Never |
 
 - **A fresh roll on purpose** is stored through a `Changes` field. Each write rolls again, also in a looping chain.
-- **Prediction and decision agree.** The engine's prediction and the realm's evaluation, with its retries, share one write id. A write the realm starts itself gets its id from the realm, so each key of a durable event rolls its own number. A crash before the commit shows nothing, so a new roll there is harmless.
+- **Prediction and decision agree.** The engine makes the write's id when it captures the write and sends it along, so the first look at what the write reads, each prediction, a restart and the realm's tries all roll the same. A handler the realm runs takes the key of its stored work, which survives retries and restarts, so each key of a durable event rolls its own number.
 - **Engines agree.** One event on several engines has one `OccurrenceId`, so their `Candidate` fields roll alike.
-- **Places that never roll again** allow `random`, and the realm reports a warning finding on the formula. The roll is stable across publishes, and the preview shows the real value.
-- **Kotlin** transaction functions use `tx.random`, seeded like a `Changes` field. Slice [7e](node-7.md#delivery-and-evidence) settles its exact form, and 7j gives every local event an `OccurrenceId` from its `Sink`.
-- **Not for secrets.** The numbers are predictable from the seed.
+- **Places that never roll again** allow `random`, and the realm reports a `rolled_once` warning on the formula, also when it calls a function that rolls. Until 7j gives chains and events their run, those are such places too. The roll is stable across publishes, and the preview shows the real value.
+- **Kotlin** transaction functions use `tx.random`, the same stream the `Changes` they apply draw from. 7j gives every local event an `OccurrenceId` from its `Sink`.
+- **Not for secrets.** The numbers are predictable from the seed. They come from SplitMix64 over a SHA-256 of the seed. A test pins what each kind of draw makes of them, so a Kotlin upgrade that changes one is noticed.
 
 ## Formula starts
 
