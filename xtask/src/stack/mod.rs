@@ -116,7 +116,7 @@ fn run_then<T, U>(
         stack_ctx.absorb(service, published)?;
     }
     stack.env = stack_ctx.env();
-    stack.deadline = Some(Instant::now() + timeout);
+    stack.budget = timeout;
     let inside = inside(&mut stack)?;
     drop(stack);
     Ok((inside, after(&stack_ctx.state())?))
@@ -179,6 +179,9 @@ pub struct Stack {
     services: Vec<(&'static str, Child)>,
     logs: PathBuf,
     env: BTreeMap<String, String>,
+    /// How long its commands may run together.
+    budget: Duration,
+    /// When the budget ends, once the first command has started.
     deadline: Option<Instant>,
 }
 
@@ -190,6 +193,7 @@ impl Stack {
             services: Vec::new(),
             logs: ctx.state().join("logs"),
             env: BTreeMap::new(),
+            budget: Duration::MAX,
             deadline: None,
         })
     }
@@ -254,6 +258,11 @@ impl Stack {
     /// stopped when the run's time budget ends, when the run is interrupted or when a stack
     /// service dies; whatever it left running is stopped when it exits.
     pub fn run_command(&mut self, command: &mut Command) -> Result<ExitStatus> {
+        // From here rather than from when the stack is up: a suite first queues for the heavy
+        // lock, and another worktree's build must not use up its time.
+        if self.deadline.is_none() {
+            self.deadline = Instant::now().checked_add(self.budget);
+        }
         let mut group = Group::spawn(command.envs(&self.env))?;
         self.record.groups.push(group.id());
         self.record.write()?;
@@ -566,6 +575,30 @@ mod tests {
         assert!(!orphaned.path.exists());
         assert!(live.path.exists());
         assert_eq!(orphan.wait().unwrap().signal(), Some(libc::SIGKILL));
+    }
+
+    /// A suite queues for the heavy lock with its stack up, behind builds of any length.
+    #[test]
+    fn a_stack_s_time_budget_starts_with_its_first_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut stack = Stack {
+            record: stack_record(dir.path(), "suite", std::process::id(), Vec::new()),
+            services: Vec::new(),
+            logs: dir.path().to_owned(),
+            env: BTreeMap::new(),
+            budget: Duration::from_secs(2),
+            deadline: None,
+        };
+        std::thread::sleep(stack.budget);
+
+        let first = stack.run_command(Command::new("sleep").arg("0.3"));
+        let second = stack.run_command(Command::new("sleep").arg("60"));
+
+        assert!(first.unwrap().success());
+        assert_eq!(
+            second.unwrap_err().to_string(),
+            "the command ran out of its time budget"
+        );
     }
 
     #[test]

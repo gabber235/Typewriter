@@ -2,8 +2,8 @@
 //! so `--print` can show the plain command and anyone can run it by hand.
 //!
 //! A `generate` step runs first whenever a selected step reads generated sources and one of the
-//! generators they need is stale; the other steps then run in parallel and heavy steps queue on
-//! the machine wide [`HeavyLock`]. Every step runs as a
+//! generators they need is stale; the light steps then run in parallel, and beside them the heavy
+//! steps one after another, each under the machine wide [`HeavyLock`]. Every step runs as a
 //! process in its own group, native steps as `xtask step <name>`, so an interrupt stops everything
 //! the step started. Every step writes its output to `.xtask/logs/<step>.log` and its `TestRun` to
 //! `.xtask/results/steps/<step>.json`. A step has no time budget of its own: a slow machine is no
@@ -24,7 +24,7 @@ use clap::ValueEnum;
 
 use crate::e2e::{Shard, Suite};
 use crate::junit;
-use crate::lock::HeavyLock;
+use crate::lock::{GradleTasks, HeavyLock};
 use crate::process::{self, Group};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -823,18 +823,32 @@ pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
         bail!("generate failed, so no step ran");
     }
     let failed = thread::scope(|scope| {
-        let running = steps
-            .iter()
-            .map(|step| (step, scope.spawn(|| run(step))))
+        let (heavy, light): (Vec<&Step>, Vec<&Step>) = steps.iter().partition(|step| step.heavy);
+        // The heavy steps never run together, so one thread runs them all and the run stands in
+        // the machine's line once.
+        let running = light
+            .into_iter()
+            .map(|step| vec![step])
+            .chain([heavy])
+            .map(|steps| {
+                let names: Vec<_> = steps.iter().map(|step| step.name).collect();
+                let failed = scope.spawn(|| {
+                    steps
+                        .into_iter()
+                        .filter(|step| !run(step))
+                        .map(|step| step.name)
+                        .collect::<Vec<_>>()
+                });
+                (names, failed)
+            })
             .collect::<Vec<_>>();
         running
             .into_iter()
-            .filter_map(|(step, handle)| {
-                let passed = handle.join().unwrap_or_else(|_| {
-                    eprintln!("{:<26} FAILED: the harness panicked", step.name);
-                    false
-                });
-                (!passed).then_some(step.name)
+            .flat_map(|(names, failed)| {
+                failed.join().unwrap_or_else(|_| {
+                    eprintln!("{}: FAILED: the harness panicked", names.join(", "));
+                    names
+                })
             })
             .collect::<Vec<_>>()
     });
@@ -857,9 +871,21 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         .heavy
         .then(|| HeavyLock::acquire(step.name))
         .transpose();
+    let queued = match &lock {
+        Ok(Some(lock)) => lock.queued(),
+        _ => Duration::ZERO,
+    };
     let started_at = SystemTime::now();
     let started = Instant::now();
-    let outcome = lock.and_then(|_lock| execute(ctx, step, &log));
+    let outcome = lock.and_then(|mut lock| {
+        let outcome = execute(ctx, step, &log);
+        if let Some(lock) = &mut lock {
+            lock.record_outcome(outcome.is_ok());
+            let log = fs::read_to_string(&log).ok();
+            lock.record_gradle(log.and_then(|log| GradleTasks::of(&log)));
+        }
+        outcome
+    });
     let elapsed = started.elapsed();
     let run = TestRun {
         runner: Runner::Step,
@@ -899,7 +925,7 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         )
     });
     let outcome = outcome.and(written).and(tests);
-    report(step, outcome, elapsed, &log)
+    report(step, outcome, queued, elapsed, &log)
 }
 
 /// Runs the step as a process in its own group and stops the whole group when the step exits or
@@ -957,11 +983,23 @@ pub fn run_native(ctx: &Context, name: &str, generators: &[String]) -> Result<()
     run(ctx, &log)
 }
 
-fn report(step: &Step, outcome: Result<()>, elapsed: Duration, log: &Path) -> bool {
+fn report(
+    step: &Step,
+    outcome: Result<()>,
+    queued: Duration,
+    elapsed: Duration,
+    log: &Path,
+) -> bool {
     let seconds = elapsed.as_secs_f32();
     match outcome {
         Ok(()) => {
-            println!("{:<26} ok     {seconds:>6.1} s", step.name);
+            // Its own time first, so a wait for another build never reads as a slow step.
+            let queued = if queued < Duration::from_secs(1) {
+                String::new()
+            } else {
+                format!(" after waiting {:.1} s", queued.as_secs_f32())
+            };
+            println!("{:<26} ok     {seconds:>6.1} s{queued}", step.name);
             true
         }
         Err(error) => {

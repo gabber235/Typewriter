@@ -125,8 +125,10 @@ fn suite_run(ctx: &Context, asked: &Asked, evidence: &Path) -> Result<Ran> {
         }
         GameSuite::Playtest => {
             process::install_interrupt_handler();
-            let deadline = Instant::now() + GAME_BUDGET;
+            // Starts with the first Gradle, so waiting for another build takes none of it.
+            let mut deadline = None;
             in_turn(ctx, asked, evidence, |command| {
+                let deadline = *deadline.get_or_insert_with(|| Instant::now() + GAME_BUDGET);
                 Group::spawn(command)
                     .context("cannot run Gradle for the playtest suite")?
                     .wait(Some(deadline))
@@ -143,7 +145,7 @@ fn in_turn(
     evidence: &Path,
     mut gradle: impl FnMut(&mut Command) -> Result<ExitStatus>,
 ) -> Result<Ran> {
-    let turn = begin_turn(
+    let mut turn = begin_turn(
         Path::new(lock::HEAVY_LOCK),
         &format!("e2e {}", asked.suite.name()),
         evidence,
@@ -157,6 +159,8 @@ fn in_turn(
         file: &turn.file,
         logs: &turn.logs,
     };
+    // `build_then_run` starts the build's Gradle first and the suite's after it.
+    let mut parts = ["build", "suite"].into_iter();
     Ok(Ran {
         file: turn.file.clone(),
         run_id: run_id.clone(),
@@ -167,7 +171,12 @@ fn in_turn(
                     "./gradlew",
                     &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
                 );
-                gradle(&mut command)
+                let started = Instant::now();
+                let exit = gradle(&mut command);
+                if let Some(part) = parts.next() {
+                    turn.lock.record_part(part, started.elapsed());
+                }
+                exit
             },
             asked.suite,
             &gradle_args(asked.args, asked.quarantine, &planned),
@@ -179,7 +188,7 @@ fn in_turn(
 /// A game run's turn under the heavy lock, its results folder cleared of the last run's: where its
 /// run file goes and the folder of its logs.
 struct Turn {
-    _lock: HeavyLock,
+    lock: HeavyLock,
     file: PathBuf,
     logs: PathBuf,
 }
@@ -191,7 +200,7 @@ fn begin_turn(lock: &Path, holder: &str, evidence: &Path) -> Result<Turn> {
     let held = take_turn(lock, holder, evidence, &[results::LOGS])?;
     fs::create_dir_all(evidence)?;
     Ok(Turn {
-        _lock: held,
+        lock: held,
         file: evidence.join("test_run.json"),
         // The pool, Paper and every client log into a folder of this run's own.
         logs: next_run_folder(&evidence.join(results::LOGS))?,
