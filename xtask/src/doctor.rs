@@ -21,7 +21,7 @@ const NATIVE_TOOLS: &[&str] = &[
     "surrealkit",
     "yamllint",
     "gh",
-    // `secretspec run` for the tools outside xtask, and the vault provider's CLI.
+    // Sets and reads secrets outside xtask, and the vault provider's CLI.
     "secretspec",
     "op",
 ];

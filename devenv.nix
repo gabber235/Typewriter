@@ -28,8 +28,8 @@ in
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
     pkgs.sccache # CI's Rust compiler cache (`sccache` in .github/actions/devenv)
-    # Secrets (secretspec.toml): `secretspec run` for the tools outside xtask, at the version of
-    # xtask's secretspec crate, and the 1Password CLI its vault provider calls.
+    # Secrets (secretspec.toml): the CLI maintainers set values with and CI reads its cache token
+    # with, at the version of xtask's secretspec crate, and the 1Password CLI its vault provider calls.
     pkgs.secretspec
     pkgs._1password-cli
     # `cargo xtask evidence` records with it on Linux.

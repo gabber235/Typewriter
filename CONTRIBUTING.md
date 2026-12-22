@@ -10,7 +10,7 @@ On Linux the end to end suites (`cargo xtask e2e`) also need the virtual display
 
 ### Secrets
 
-[`secretspec.toml`](secretspec.toml) declares every secret by name, grouped in profiles: `default` (local tools), `deploy`, `ci`, `cache`, `bot`, `release` and `marketplace`. Values never live in the repository.
+[`secretspec.toml`](secretspec.toml) declares every secret by name, grouped in profiles: `deploy`, `ci`, `cache` and `release`. Values never live in the repository.
 
 | Who | Where values come from |
 |---|---|
@@ -20,7 +20,6 @@ On Linux the end to end suites (`cargo xtask e2e`) also need the virtual display
 
 - `cargo xtask secrets check` shows which profiles resolve and what each one misses, never a value.
 - xtask resolves the secrets its commands need itself (`deploy`, `cluster ci`, `e2e full`).
-- Other tools start through `secretspec run`: `secretspec run -- pi` (Fibery, Greptime), `secretspec run --profile bot -- cargo run` in `discord_bot/`, `secretspec run --profile marketplace -- npm run dev` in `marketplace/website/`.
 - Without 1Password, set `SECRETSPEC_PROVIDER=local` to read `.env` only and skip the vault's warning.
 - A maintainer adds or changes a value with `secretspec set <KEY> --profile <profile>`; the vault item is `secretspec/typewriter/<profile>/<KEY>`.
 - When an AI agent runs SecretSpec, it must give a reason: `--reason "<why>"` or `SECRETSPEC_REASON`.

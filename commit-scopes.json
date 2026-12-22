@@ -12,11 +12,9 @@
     "backend/tests",
     "backend/wasmcloud-utils",
     "backend/wasmcloud-utils-macros",
-    "discord_bot",
     "documentation",
     "imprint",
     "loader",
-    "marketplace",
     "panel",
     "realm",
     "services",
@@ -28,7 +26,6 @@
     "services/platform/service-utils",
     "services/runtime/realm",
     "skir",
-    "tools",
     "xtask"
   ],
   "scopeRequiredForTypes": ["feat", "fix", "refactor", "perf"]

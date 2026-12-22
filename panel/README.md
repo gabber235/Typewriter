@@ -1,16 +1,10 @@
-# typewriter_panel
+# Typewriter panel
 
-The panel to configure all of Typewriter
+The Flutter app people use to build Typewriter content, with a test kit in `testkit/` and a component
+catalog in `widgetbook/`.
 
-## Getting Started
+From the repository root:
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `cargo xtask generate` makes the generated Dart sources, which are not in Git.
+- `cargo xtask check panel panel-app` analyses and tests everything here.
+- `cargo xtask e2e panel-web` runs the user journeys in Chrome.
