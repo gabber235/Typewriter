@@ -1,0 +1,129 @@
+# The nightly run: what proves the same behaviour as a pull request's checks over another
+# transport or at another scale, too slow to run on every ready pull request.
+#
+# - The full tier: a fresh k3d cluster from the pinned Infrastructure CI overlay, this commit's
+#   backend deployed to it, and the panel web scenarios against the real Authentik, operator mode
+#   NATS and runtime operator. It reads the `ci` secrets (secretspec.toml) from the Typewriter
+#   1Password vault, so only scheduled and dispatched runs start it.
+# - The desktop panel suite: the web suite's scenarios in the desktop app.
+# - The realm's scale gates.
+#
+# A failed scheduled job opens an issue, since no pull request shows it.
+name: Nightly
+
+# TODO: once features/v1 merges into develop, drop the scheduled checkout ref below.
+on:
+  # GitHub starts scheduled runs from the default branch's copy of this file, so the nightly run
+  # begins only once this workflow is on develop; until then it checks out features/v1.
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    # Infrastructure's ci:up may take 55 minutes, the tenant release 20 and the scenarios 30, on
+    # top of the backend build.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          caches: gradle flutter frame-vectors sccache
+          profile: e2e
+      # xtask resolves the `ci` secrets through this service account and fetches the pinned
+      # Infrastructure revision with the deploy key among them.
+      - run: devenv --profile e2e shell -- cargo xtask e2e full
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+      # Artifacts of this public repository are downloadable, so only the staged public folder
+      # is uploaded; the token is here only so staging refuses text that holds it.
+      - if: always()
+        run: devenv --profile e2e shell -- cargo xtask evidence stage
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-tier-evidence
+          path: .xtask/public/
+          if-no-files-found: ignore
+      # Last, and whatever happened before: a failed or timed out job still keeps its Gradle caches.
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Full tier failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  panel-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle flutter frame-vectors sccache
+          profile: e2e
+          cache-scope: e2e-panel
+      # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
+      - run: devenv --profile e2e shell -- cargo xtask e2e panel --clips failed
+      # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
+      # their public projection, since artifacts of this public repository are downloadable.
+      - if: failure()
+        run: devenv --profile e2e shell -- cargo xtask evidence stage
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-panel-desktop
+          path: |
+            .xtask/logs/
+            .xtask/public/
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Desktop panel suite failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  realm-scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle gradle-outputs flutter frame-vectors
+          cache-scope: realm-scale
+          gradle-outputs-from: check-services
+      - run: devenv shell -- cargo xtask check realm-scale
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-realm-scale
+          path: .xtask/logs/
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Realm scale gates failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
