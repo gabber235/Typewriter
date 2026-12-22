@@ -754,87 +754,6 @@ try {
 ```
  ### Error Codes [Section titled “Error Codes”](#error-codes) | Code | Name | Solution | | ------ | -------------------- | ----------------------- | | `E001` | Temperature exceeded | Let it cool, start over | | `E002` | Ingredient missing | Check your pantry | | `E003` | Cauldron cursed | Buy a new cauldron | | `E404` | Potion not found | Recipe doesn’t exist | | `E666` | Demon summoned | Call an exorcist | Experimental We’re testing automatic demon banishment in v4.0. Beta testers needed (liability waiver required). *** ## Best Practices [Section titled “Best Practices”](#best-practices) 1. **Always label your potions** — Unlabeled bottles lead to very interesting mornings 2. **Clean your cauldron** — Residue affects future brews 3. **Source ethically** — Dragon scales from live dragons only with consent 4. **Test on plants first** — If the fern survives, you probably will too 5. **Keep antidotes handy** — Mistakes happen Success Happy brewing! May your potions be potent and your explosions be minor.
 
-# Steps Test Page
-
-> A page to test the Steps component for sequential instructions.
-
-## Basic Steps [Section titled “Basic Steps”](#basic-steps) 1. Install the package using your preferred package manager. 2. Import the component where you need it. 3. Add it to your [page](/branches/features/v1/glossary/#page) and configure the props. ## Steps With Rich Content [Section titled “Steps With Rich Content”](#steps-with-rich-content) 1. **Create the config file.** Add a `typewriter.config.ts` file at the root of your project: 
-   ```ts
-   export default {
-     name: "my-adventure",
-   };
-   ```
- 2. **Register your first [entry](https://docs.typewritermc.com/docs/getting-started/layout).** Entries are the building blocks of a story. Tip Keep entry names short and descriptive. 3. **Run the validator.** 
-   ```bash
-   bun run validate
-   ```
- ## Pagination [Section titled “Pagination”](#pagination) The Previous / Next navigation cards at the bottom of this page are rendered by the custom `Pagination` override.
-
-# Tabs Test Page
-
-> A page to test the Tabs component with various content types.
-
-## Basic Tabs [Section titled “Basic Tabs”](#basic-tabs) This is the **description** panel. It supports full markdown rendering including bold, *italic*, and `inline code`. Here you would place images, previews, or visual content. * Screenshot one * Screenshot two * Screenshot three - **v1.2.0** — Added tabs component - **v1.1.0** — Video player improvements - **v1.0.0** — Initial release | Version | Date | Status | | ------- | ---------- | ------ | | 1.2.0 | 2026-04-04 | Latest | | 1.1.0 | 2026-03-01 | Stable | | 1.0.0 | 2026-01-15 | Legacy | ## With Code Blocks [Section titled “With Code Blocks”](#with-code-blocks) 
-```ts
-interface User {
-  name: string;
-  email: string;
-}
-
-
-function greet(user: User): string {
-  return `Hello, ${user.name}!`;
-}
-```
- 
-```python
-class User:
-    def __init__(self, name: str, email: str):
-        self.name = name
-        self.email = email
-
-
-def greet(user: User) -> str:
-    return f"Hello, {user.name}!"
-```
- 
-```rust
-struct User {
-    name: String,
-    email: String,
-}
-
-
-fn greet(user: &User) -> String {
-    format!("Hello, {}!", user.name)
-}
-```
- ## Synced Tabs [Section titled “Synced Tabs”](#synced-tabs) These two tab groups share `syncKey="pkg"` — clicking a tab in one switches the other. 
-```bash
-npm install typewriter
-```
- 
-```bash
-bun add typewriter
-```
- 
-```bash
-pnpm add typewriter
-```
- 
-```bash
-npm run dev
-```
- 
-```bash
-bun dev
-```
- 
-```bash
-pnpm dev
-```
- ## With Default Tab [Section titled “With Default Tab”](#with-default-tab) This group starts on the second tab using `defaultTab={1}`. General overview content. This tab is active by default. Tip You can set any tab as the default using the `defaultTab` prop. Detailed API documentation would go here.
-
 # Dragon Training 101
 
 > A beginner's guide to befriending and training your first dragon.
@@ -1215,12 +1134,6 @@ graph TD
 ./abandon-basket --priority=survival
 ```
  Success Congratulations! You now know more about underwater basket weaving than 99.9% of the population. Use this knowledge wisely (or at parties).
-
-# Video Test Page
-
-> A page to test video embedding and playback.
-
-## Default — Muted, Autoplay on Scroll, Looping [Section titled “Default — Muted, Autoplay on Scroll, Looping”](#default--muted-autoplay-on-scroll-looping) [](/branches/features/v1/_astro/world-specific.BacefuuM.webm) 0:00 / 0:00 ## With Audio — Unmuted, Manual Play, No Loop [Section titled “With Audio — Unmuted, Manual Play, No Loop”](#with-audio--unmuted-manual-play-no-loop) [](/branches/features/v1/_astro/world-specific.BacefuuM.webm) 0:00 / 0:00 ## Audio + Looping Override [Section titled “Audio + Looping Override”](#audio--looping-override) [](/branches/features/v1/_astro/world-specific.BacefuuM.webm) 0:00 / 0:00 ## With Chapters [Section titled “With Chapters”](#with-chapters) [](/branches/features/v1/_astro/world-specific.BacefuuM.webm) 0:00 / 0:00
 
 # Glossary
 
