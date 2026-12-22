@@ -31,7 +31,9 @@ investigate flakes. Inspect `.xtask/results/<suite>/` before rerunning.
   `panel/integration_test/scenario_times.toml` when shards need rebalancing.
 - Panel attempts keep screenshots, panel, driver and service logs and trace spans under
   `attempts/<n>/[<drive>/]failures/<case>/`. CI uploads step logs and staged public
-  evidence only. See `typewriter-investigation` for local traces.
+  evidence only.
+- Traces are in `traces.jsonl` in `.xtask/state/stack/telemetry/` for `stack run` and in
+  `.xtask/state/e2e/<suite>/` for the suites. Failed panel cases keep `spans.otlp.jsonl`.
 - `game` runs product requirements against real clients on Paper inside the game stack.
   `playtest` exercises the framework in `services/playtest` without a stack. Let xtask
   manage the pool, Paper and clients. Direct product Gradle runs lack the stack environment.

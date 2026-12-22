@@ -27,7 +27,7 @@ nixpkgs:
   # The 1Password CLI (`op`, devenv.nix) is the only unfree package.
   permitted_unfree_packages:
     - 1password-cli
-# xtask and `secretspec run` resolve secrets when a command needs them (secretspec.toml). devenv's
+# xtask resolves secrets when a command needs them (secretspec.toml). devenv's
 # own integration would resolve them on every shell entry and fail without 1Password.
 secretspec:
   enable: false
