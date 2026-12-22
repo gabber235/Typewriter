@@ -1,29 +1,45 @@
 //! Limits on heavy work: machine wide ones shared by every worktree, and turns the threads of one
 //! xtask take.
 
+mod queue;
+mod usage;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use self::queue::Place;
+pub use self::usage::GradleTasks;
+use self::usage::{Memory, Sampler, Turn};
 use crate::process;
 
 pub(crate) const HEAVY_LOCK: &str = "/tmp/typewriter-heavy.lock";
 /// How often a waiter tries the lock again; polling instead of blocking lets it see an interrupt.
-const LOCK_POLL: Duration = Duration::from_millis(500);
+/// Only the run at the front tries it, so the poll is how long the machine idles between builds.
+const LOCK_POLL: Duration = Duration::from_millis(100);
 
 /// Set by `cargo xtask heavy` for its child, which runs while the heavy lock is held.
 pub const HELD_BY_PARENT: &str = "TYPEWRITER_HEAVY_LOCK_HELD";
 
 /// Held around compiles (Gradle, Cargo, Flutter tests), so only one heavy build runs on the
-/// machine at a time, whichever worktree starts it. Released on drop.
+/// machine at a time, whichever worktree starts it. Waiting runs are served in the order they
+/// came ([`queue`]). A run with several heavy steps stands in line with one of them at a time, so
+/// another run waits for at most one step of each run ahead of it. Released on drop, which adds
+/// the turn to the history ([`usage`], [`history`]).
 pub struct HeavyLock {
-    _file: File,
+    file: File,
+    sampler: Option<Sampler>,
+    since: Instant,
+    turn: Turn,
+    history: Option<PathBuf>,
+    _step: StepTurn,
 }
 
 impl HeavyLock {
@@ -49,19 +65,133 @@ impl HeavyLock {
                  run it directly"
             );
         }
+        let queued = Instant::now();
+        let queued_at_secs = now_secs();
         let mut file = open_lock(path)?;
+        let mut record = open_lock(path)?;
         let mut announced = false;
-        while !try_lock(&file, path)? {
+        let mut waited_for = None;
+        let mut wait = || {
             if !announced {
-                let message = waiting_message(Holder::read(&mut file), now_secs());
-                eprintln!("{holder}: {message}");
+                let held_by = Holder::read(&mut record);
+                waited_for = held_by.as_ref().map(|holder| holder.name.clone());
+                eprintln!("{holder}: {}", waiting_message(held_by, now_secs()));
                 announced = true;
             }
-            wait_turn()?;
+            wait_turn()
+        };
+        let step = loop {
+            match StepTurn::take(path) {
+                Some(step) => break step,
+                None => wait()?,
+            }
+        };
+        let place = Place::join(&path.with_extension("queue"))?;
+        while !(place.is_next()? && try_lock(&file, path)?) {
+            wait()?;
         }
-        Holder::current(holder).claim(&mut file)?;
-        Ok(Self { _file: file })
+        drop(place);
+        let current = Holder::current(holder);
+        current.claim(&mut file)?;
+        Ok(Self {
+            file,
+            sampler: Some(Sampler::start()),
+            since: Instant::now(),
+            turn: Turn {
+                name: current.name,
+                worktree: current.worktree,
+                queued_at_secs,
+                queued_millis: millis(queued.elapsed()),
+                held_millis: 0,
+                waited_for,
+                passed: None,
+                parts: BTreeMap::new(),
+                gradle: None,
+                memory: Memory::default(),
+            },
+            history: history(path),
+            _step: step,
+        })
     }
+
+    /// How long this turn waited.
+    pub fn queued(&self) -> Duration {
+        Duration::from_millis(self.turn.queued_millis)
+    }
+
+    /// Records whether the work under the lock passed.
+    pub fn record_outcome(&mut self, passed: bool) {
+        self.turn.passed = Some(passed);
+    }
+
+    /// Records that `part` of the work took `time`, on top of what it already took.
+    pub fn record_part(&mut self, part: &str, time: Duration) {
+        *self.turn.parts.entry(part.to_owned()).or_default() += millis(time);
+    }
+
+    /// Records how the Gradle builds under the lock got their outputs.
+    pub fn record_gradle(&mut self, tasks: Option<GradleTasks>) {
+        self.turn.gradle = tasks;
+    }
+}
+
+impl Drop for HeavyLock {
+    fn drop(&mut self) {
+        self.turn.held_millis = millis(self.since.elapsed());
+        if let Some(sampler) = self.sampler.take() {
+            self.turn.memory = sampler.stop();
+        }
+        // The history never decides whether a build passed.
+        if let Some(history) = &self.history
+            && let Err(error) = self.turn.append(history)
+        {
+            eprintln!("xtask: this turn is missing from the heavy history: {error:#}");
+        }
+        // No one holds it from here, so no waiter names this run.
+        let _ = self.file.set_len(0);
+    }
+}
+
+/// Where the turns of the lock at `path` are kept: for the machine's lock in the user's state
+/// folder, which outlives worktrees and restarts, and beside any other lock. None without a home.
+fn history(path: &Path) -> Option<PathBuf> {
+    if path != Path::new(HEAVY_LOCK) {
+        return Some(path.with_extension("jsonl"));
+    }
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/state")))
+        .map(|state| state.join("typewriter/heavy.jsonl"))
+}
+
+/// This process's one place in the line of a lock, given up on drop. The other threads that want
+/// the lock stand behind it instead of in the line.
+struct StepTurn(PathBuf);
+
+/// The locks a thread of this process waits for or holds.
+static STEP_TURNS: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+impl StepTurn {
+    fn take(path: &Path) -> Option<Self> {
+        STEP_TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(path.to_owned())
+            .then(|| Self(path.to_owned()))
+    }
+}
+
+impl Drop for StepTurn {
+    fn drop(&mut self) {
+        STEP_TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.0);
+    }
+}
+
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// A turn for one Gradle run in `services`, held for as long as the run lasts. One xtask runs a
@@ -256,9 +386,77 @@ fn total_memory_gb() -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, BufReader};
+    use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
 
     use super::*;
+
+    /// Tells the copy of this test binary [`run_of`] starts what to do: `<lock> <name> <steps>`.
+    const RUN: &str = "TYPEWRITER_LOCK_TEST_RUN";
+
+    /// Another xtask run, `name`, whose `steps` all want the lock at `path` at once, as the heavy
+    /// steps of one check do. Each writes `name` to `<path>.order` once it holds the lock. Returns
+    /// once the run waits.
+    fn run_of(path: &Path, name: &str, steps: usize) -> Child {
+        let mut run = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "lock::tests::one_run", "--nocapture"])
+            .env(RUN, format!("{} {name} {steps}", path.display()))
+            .env_remove(HELD_BY_PARENT)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = BufReader::new(run.stderr.take().unwrap());
+        let mut line = String::new();
+        while !line.contains("waiting for") {
+            line.clear();
+            assert_ne!(said.read_line(&mut line).unwrap(), 0, "{name} never waited");
+        }
+        // Kept open and drained, so the run never writes into a closed pipe.
+        thread::spawn(move || std::io::copy(&mut said, &mut std::io::sink()));
+        run
+    }
+
+    /// The process [`run_of`] starts; as a test of its own it has nothing to do.
+    #[test]
+    fn one_run() {
+        let Ok(run) = std::env::var(RUN) else { return };
+        let [path, name, steps] = run.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{run}")
+        };
+        let path = Path::new(path);
+        thread::scope(|scope| {
+            for _ in 0..steps.parse().unwrap() {
+                scope.spawn(|| {
+                    let _held = HeavyLock::acquire_at(path, name).unwrap();
+                    let mut order = OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path.with_extension("order"))
+                        .unwrap();
+                    writeln!(order, "{name}").unwrap();
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_run_with_one_step_waits_for_at_most_one_step_of_a_run_with_many() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        let held = HeavyLock::acquire_at(&path, "first").unwrap();
+        let mut runs = [run_of(&path, "many", 12), run_of(&path, "one", 1)];
+
+        drop(held);
+
+        for run in &mut runs {
+            assert!(run.wait().unwrap().success());
+        }
+        let order = std::fs::read_to_string(path.with_extension("order")).unwrap();
+        let turn = order.lines().position(|name| name == "one").unwrap();
+        assert!(turn <= 1, "{order}");
+    }
 
     #[test]
     fn inside_cargo_xtask_heavy_only_the_machine_heavy_lock_is_refused() {
@@ -291,6 +489,47 @@ mod tests {
         drop(first);
         assert!(received.recv_timeout(Duration::from_secs(5)).is_ok());
         waiter.join().unwrap();
+    }
+
+    #[test]
+    fn each_turn_adds_what_it_cost_to_the_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        let mut first = HeavyLock::acquire_at(&path, "e2e game").unwrap();
+        first.record_part("build", Duration::from_secs(2));
+        first.record_part("scenarios", Duration::from_secs(3));
+        first.record_outcome(true);
+        let second = thread::spawn({
+            let path = path.clone();
+            move || drop(HeavyLock::acquire_at(&path, "panel:app").unwrap())
+        });
+        thread::sleep(Duration::from_millis(300));
+        drop(first);
+        second.join().unwrap();
+
+        let history = std::fs::read_to_string(path.with_extension("jsonl")).unwrap();
+        let turns: Vec<Turn> = history
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+
+        let [first, second] = &turns[..] else {
+            panic!("{history}")
+        };
+        assert_eq!(
+            (first.name.as_str(), first.passed),
+            ("e2e game", Some(true))
+        );
+        assert_eq!(first.parts["build"], 2_000);
+        assert_eq!(first.parts["scenarios"], 3_000);
+        assert!(first.held_millis >= 300, "{history}");
+        assert_eq!(second.waited_for.as_deref(), Some("e2e game"));
+        assert!(second.queued_millis >= 200, "{history}");
+        assert!(second.held_millis < second.queued_millis, "{history}");
+        if cfg!(target_os = "linux") {
+            assert!(first.memory.lowest_available_mb.is_some_and(|mb| mb > 0));
+            assert!(first.memory.peak_resident_mb.is_some_and(|mb| mb > 0));
+        }
     }
 
     #[test]

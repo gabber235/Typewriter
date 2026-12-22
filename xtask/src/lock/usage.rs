@@ -1,0 +1,224 @@
+//! What a turn under the heavy lock cost: how long it queued, how long it ran and how much memory
+//! it took. Every turn adds one line of JSON to a history that outlives the worktree.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs::OpenOptions;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use anyhow::{Context as _, Result};
+use serde::{Deserialize, Serialize};
+
+/// How often memory is read; a shorter peak can be missed.
+const SAMPLE: Duration = Duration::from_secs(1);
+
+/// One turn under the heavy lock.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct Turn {
+    pub name: String,
+    pub worktree: PathBuf,
+    pub queued_at_secs: u64,
+    pub queued_millis: u64,
+    pub held_millis: u64,
+    /// Who held the lock when this turn started to wait; none when it did not wait or could not
+    /// tell.
+    pub waited_for: Option<String>,
+    /// Whether the work passed, where the holder says so.
+    pub passed: Option<bool>,
+    /// The named parts of the time held, in milliseconds, such as a suite's build and scenarios.
+    pub parts: BTreeMap<String, u64>,
+    pub gradle: Option<GradleTasks>,
+    #[serde(flatten)]
+    pub memory: Memory,
+}
+
+impl Turn {
+    /// Adds this turn to `history`.
+    pub(super) fn append(&self, history: &Path) -> Result<()> {
+        if let Some(folder) = history.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        let line = format!("{}\n", serde_json::to_string(self)?);
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(history)?
+            .write_all(line.as_bytes())
+            .with_context(|| format!("cannot write {}", history.display()))
+    }
+}
+
+/// How Gradle got the outputs of its tasks, summed over the builds in a log.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GradleTasks {
+    executed: u64,
+    from_cache: u64,
+    up_to_date: u64,
+}
+
+impl GradleTasks {
+    /// Sums the `12 actionable tasks: 3 executed, 4 from cache, 5 up-to-date` lines of `log`, or
+    /// none when no Gradle build finished in it.
+    pub fn of(log: &str) -> Option<Self> {
+        let mut sum = None;
+        for line in log.lines() {
+            let Some((_, counts)) = line
+                .split_once(" actionable tasks: ")
+                .or_else(|| line.split_once(" actionable task: "))
+            else {
+                continue;
+            };
+            let sum = sum.get_or_insert_with(Self::default);
+            for count in counts.split(", ") {
+                let Some((count, kind)) = count.split_once(' ') else {
+                    continue;
+                };
+                let count = count.parse::<u64>().unwrap_or(0);
+                match kind.trim_end() {
+                    "executed" => sum.executed += count,
+                    "from cache" => sum.from_cache += count,
+                    "up-to-date" => sum.up_to_date += count,
+                    _ => {}
+                }
+            }
+        }
+        sum
+    }
+}
+
+/// Memory over a turn, in megabytes. None where `/proc` is missing.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub(super) struct Memory {
+    /// The least memory the machine had available, whoever used the rest.
+    pub lowest_available_mb: Option<u64>,
+    /// The most this xtask and every process below it had resident together: pages they share
+    /// count once for each, light steps beside the heavy one count too, and a daemon that left
+    /// the process tree, such as Gradle's, does not.
+    pub peak_resident_mb: Option<u64>,
+}
+
+impl Memory {
+    fn sample(&mut self) {
+        let available = available_mb();
+        self.lowest_available_mb = self.lowest_available_mb.into_iter().chain(available).min();
+        self.peak_resident_mb = self.peak_resident_mb.max(resident_mb(std::process::id()));
+    }
+}
+
+/// Samples [`Memory`] on a thread of its own until it is stopped.
+pub(super) struct Sampler {
+    stop: Sender<()>,
+    thread: JoinHandle<Memory>,
+}
+
+impl Sampler {
+    pub(super) fn start() -> Self {
+        let (stop, stopped) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            let mut memory = Memory::default();
+            loop {
+                memory.sample();
+                if stopped.recv_timeout(SAMPLE) != Err(RecvTimeoutError::Timeout) {
+                    return memory;
+                }
+            }
+        });
+        Self { stop, thread }
+    }
+
+    pub(super) fn stop(self) -> Memory {
+        drop(self.stop);
+        self.thread.join().unwrap_or_default()
+    }
+}
+
+fn available_mb() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let rest = text
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    Some(rest.trim().strip_suffix(" kB")?.parse::<u64>().ok()? / 1024)
+}
+
+/// What `root` and every process below it have resident.
+fn resident_mb(root: u32) -> Option<u64> {
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut pages: HashMap<u32, u64> = HashMap::new();
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let Some(process) = entry.file_name().to_str().and_then(|it| it.parse().ok()) else {
+            continue;
+        };
+        // It ended since the folder was read.
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        let Some((parent, resident)) = parent_and_pages(&stat) else {
+            continue;
+        };
+        children.entry(parent).or_default().push(process);
+        pages.insert(process, resident);
+    }
+    let mut below = vec![root];
+    let mut total = 0;
+    while let Some(process) = below.pop() {
+        total += pages.get(&process).copied().unwrap_or(0);
+        below.extend(children.remove(&process).unwrap_or_default());
+    }
+    // SAFETY: sysconf only reads a constant of the system.
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    Some(total * page / (1024 * 1024))
+}
+
+/// The parent and the resident pages in a `/proc/<pid>/stat`, whose second field is a command name
+/// that may hold spaces and parentheses.
+fn parent_and_pages(stat: &str) -> Option<(u32, u64)> {
+    let mut after_name = stat.rsplit_once(')')?.1.split_whitespace();
+    let parent = after_name.nth(1)?.parse().ok()?;
+    let pages = after_name.nth(19)?.parse().ok()?;
+    Some((parent, pages))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gradle_s_cache_hits_sum_over_the_builds_of_a_log() {
+        let log = "BUILD SUCCESSFUL in 3s\n\
+                   12 actionable tasks: 3 executed, 4 from cache, 5 up-to-date\n\
+                   1 actionable task: 1 executed\n";
+        assert_eq!(
+            GradleTasks::of(log),
+            Some(GradleTasks {
+                executed: 4,
+                from_cache: 4,
+                up_to_date: 5
+            })
+        );
+        assert_eq!(GradleTasks::of("Compiling xtask\n"), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_child_s_memory_counts() {
+        let before = resident_mb(std::process::id()).unwrap();
+        let mut child = std::process::Command::new("sh")
+            .args([
+                "-c",
+                "x=$(head -c 60000000 /dev/zero | tr '\\0' a); echo; read _",
+            ])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The shell prints once it holds the text.
+        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut [0]).unwrap();
+        let during = resident_mb(std::process::id()).unwrap();
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert!(during >= before + 50, "{before} MB, then {during} MB");
+    }
+}

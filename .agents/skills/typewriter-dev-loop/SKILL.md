@@ -21,6 +21,7 @@ stacks and suites.
 | Screenshots, logs and spans of a failed panel case | `.xtask/results/<suite>/attempts/<n>/.../failures/<case>/` |
 | Logs of Paper, the pool and the clients | `.xtask/results/<suite>/logs/<n>/` |
 | Traces of a suite | `.xtask/state/e2e/<suite>/traces.jsonl` |
+| How long each heavy build queued and ran, and its memory and Gradle cache hits | `~/.local/state/typewriter/heavy.jsonl`, one line per turn, all worktrees |
 | Logs and traces of `stack run` | `.xtask/state/stack/logs/` and `telemetry/traces.jsonl` |
 
 A successful reply only means the request was accepted. Follow the trace to the work that came after it.

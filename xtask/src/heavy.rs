@@ -7,6 +7,7 @@ use std::process::{Command, ExitStatus};
 
 use anyhow::{Result, bail};
 
+use crate::display;
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
 
@@ -17,8 +18,13 @@ pub fn run(command: &[String]) -> Result<u8> {
         bail!("xtask commands take the heavy lock for each heavy step; run them directly");
     }
     process::install_interrupt_handler();
-    let _lock = HeavyLock::acquire(&command.join(" "))?;
-    run_holding(command)
+    let mut shown = Command::new(&command[0]);
+    shown.args(&command[1..]);
+    // The name goes into the lock's file and its history, so secrets are redacted.
+    let mut lock = HeavyLock::acquire(&display(&shown))?;
+    let code = run_holding(command)?;
+    lock.record_outcome(code == 0);
+    Ok(code)
 }
 
 /// Runs `command` while this process holds the heavy lock. A Group, so an interrupt stops the

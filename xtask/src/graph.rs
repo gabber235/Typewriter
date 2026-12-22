@@ -24,7 +24,7 @@ use clap::ValueEnum;
 
 use crate::e2e::{Shard, Suite};
 use crate::junit;
-use crate::lock::HeavyLock;
+use crate::lock::{GradleTasks, HeavyLock};
 use crate::process::{self, Group};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -857,9 +857,22 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         .heavy
         .then(|| HeavyLock::acquire(step.name))
         .transpose();
+    let queued = match &lock {
+        Ok(Some(lock)) => lock.queued(),
+        _ => Duration::ZERO,
+    };
     let started_at = SystemTime::now();
     let started = Instant::now();
-    let outcome = lock.and_then(|_lock| execute(ctx, step, &log));
+    let outcome = lock.and_then(|mut lock| {
+        let outcome = execute(ctx, step, &log);
+        if let Some(lock) = &mut lock {
+            lock.record_outcome(outcome.is_ok());
+            lock.record_gradle(GradleTasks::of(
+                &fs::read_to_string(&log).unwrap_or_default(),
+            ));
+        }
+        outcome
+    });
     let elapsed = started.elapsed();
     let run = TestRun {
         runner: Runner::Step,
@@ -899,7 +912,7 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         )
     });
     let outcome = outcome.and(written).and(tests);
-    report(step, outcome, elapsed, &log)
+    report(step, outcome, queued, elapsed, &log)
 }
 
 /// Runs the step as a process in its own group and stops the whole group when the step exits or
@@ -957,11 +970,23 @@ pub fn run_native(ctx: &Context, name: &str, generators: &[String]) -> Result<()
     run(ctx, &log)
 }
 
-fn report(step: &Step, outcome: Result<()>, elapsed: Duration, log: &Path) -> bool {
+fn report(
+    step: &Step,
+    outcome: Result<()>,
+    queued: Duration,
+    elapsed: Duration,
+    log: &Path,
+) -> bool {
     let seconds = elapsed.as_secs_f32();
     match outcome {
         Ok(()) => {
-            println!("{:<26} ok     {seconds:>6.1} s", step.name);
+            // Its own time first, so a wait for another build never reads as a slow step.
+            let queued = if queued < Duration::from_secs(1) {
+                String::new()
+            } else {
+                format!(" after waiting {:.1} s", queued.as_secs_f32())
+            };
+            println!("{:<26} ok     {seconds:>6.1} s{queued}", step.name);
             true
         }
         Err(error) => {

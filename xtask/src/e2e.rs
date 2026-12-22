@@ -413,8 +413,8 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
     // generates while it builds.
     let spec = target.spec().generating(&generate::PANEL_APP);
     let (mut run, stack) = stack::run_keeping_evidence(ctx, &spec, budget, &keep, |stack| {
-        let _lock = lock()?;
-        results::attempts(args.policy(), &args.only, &quarantine, |n, ids| {
+        let mut lock = lock()?;
+        let run = results::attempts(args.policy(), &args.only, &quarantine, |n, ids| {
             attempt::<T>(&evidence, n, ids, |drive, out, ids| {
                 let recorded = (drive.launch)(&launch, ids)?
                     .in_dir("panel")
@@ -427,7 +427,10 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
                 // failed), and recording fails.
                 evidence::record_with(ctx, out, recorded, &mut *stack)
             })
-        })
+        })?;
+        // The rest of the turn went to building and starting the app and to the recording.
+        lock.record_part("scenarios", scenario_time(&run));
+        Ok(run)
     })
     .inspect_err(|_| {
         target.report_stack_failure(ctx);
@@ -458,6 +461,15 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
         file.display()
     );
     Ok(())
+}
+
+/// How long the scenarios of `run` themselves ran, every attempt included.
+fn scenario_time(run: &TestRun) -> Duration {
+    run.cases
+        .iter()
+        .flat_map(|case| &case.attempts)
+        .map(|attempt| Duration::from_millis(u64::try_from(attempt.duration_millis).unwrap_or(0)))
+        .sum()
 }
 
 /// Folds the drives' runs below `evidence`'s attempts into the suite's run, as a stopped suite has
