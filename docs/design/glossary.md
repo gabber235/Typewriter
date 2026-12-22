@@ -168,11 +168,11 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Confirm`**: intent event for advancing, naming the step whose key offer took the press. See [dialogue.md](dialogue.md#6-the-key).
 
-**`Configuration<T>`**: root resource holding a `Partial<T>`, one named version of an extension's record. See [configurations.md](configurations.md).
+A **`ConfigurationSet<T>`** is an independently published resource containing a patch and its application mode. See [ownership and precedence](configurations.md#ownership-and-precedence).
 
-**`Configured<T>`**: entry field that selects a `Configuration<T>` and overrides single values; its `value` is the full `T`, worked out at publish. See [configurations.md](configurations.md).
+A **configuration binding** names a slot where an owning type reads an applied style. See [declaring a use](configurations.md#declaring-a-use).
 
-**`ConfigurationHolder`**: a resource in the owner chain that selects configurations: `Book`, `Page`, `RealmRoot`. The root's selection is the default. See [configurations.md](configurations.md).
+The **Configurations section** owns the ordered list of sets in a realm. See [ownership and precedence](configurations.md#ownership-and-precedence).
 
 **`ConfirmationKey`**: the key a protagonist presses to confirm: jump, sneak, swap hands, left click, or right click. See [dialogue.md](dialogue.md#6-the-key).
 
@@ -256,7 +256,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Elapsed<D>`**: event fired on the realm when a `Due` of type `D` reaches `at`; carries the fired value as `due`. See [stored-data.md](stored-data.md#due).
 
-**Engine**: runs published content through extensions (Paper, panel, future engines); engines share stored state only through the realm; live effects and events go directly between sessions. `Engine(id)` is also an identity, keyed by the stable topology engine id, so what an engine knows (`Stored`) and is doing (`Live`) are ordinary values keyed by it. See [live-data.md](live-data.md#engines-and-traits).
+**Engine**: runs published content through extensions (Paper, panel, future engines); engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a. `Engine(id)` is also an identity, keyed by the stable topology engine id, so what an engine knows (`Stored`) and is doing (`Live`) are ordinary values keyed by it. See [live-data.md](live-data.md#engines-and-traits).
 
 **Engine kind**: the engine artifact an engine runs (`EngineKind`, the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Bridges register per kind, each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
 
@@ -350,7 +350,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`FormulaGroupEntry`**: grouping whose key is a formula, so outside facts decide who is in which group. See [interactions.md](interactions.md#groupings-and-membership).
 
-**`FieldGroup`**: a presentation's statement of which group its field belongs in, so `remainingFields()` needs no knowledge of the type. See [configurations.md](configurations.md#general-parts).
+A **field group** places related fields together in a presentation. An [inspector contribution](configurations.md#inspector-interactions) lets a feature add its own section to another type's inspector.
 
 **`GroupEntry<K>`**: a grouping; `K` is picked, a plain `K` means one group per player and a list such as `List<Team>` means several. See [interactions.md](interactions.md#groupings-and-membership).
 
@@ -488,7 +488,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`MinecraftItem`**: the item form built from an item type, an amount, and a set of components. See [minecraft-types.md](minecraft-types.md#item-forms).
 
-**`Partial<T>`**: a type with `T`'s fields, each nullable; every configuration layer is one. See [configurations.md](configurations.md).
+A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key leaves the field to another source. An explicit null supplies a value when the field is nullable. See [defaults and authoring](configurations.md#defaults-and-authoring).
 
 **Membership**: core stored value (protagonist, group identity) that places a protagonist in a group. See [interactions.md](interactions.md#groupings-and-membership).
 
@@ -620,7 +620,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Protagonist**: the engine neutral person (a Minecraft player, also the panel user) that owns stored data; named `protagonist` in formulas. Portable form: `Protagonist(principal: PrincipalId)`, the account it comes from; nothing mints it. A linked panel tab (beta) reports as the player's protagonist. See [stored-data.md](stored-data.md#identity).
 
-**Protagonist subject**: `typewriter.protagonist.<id>`, subscribed by every engine holding a session of that protagonist; events about the protagonist go there and each engine runs the handlers it can. See [live-data.md](live-data.md#routing).
+**Protagonist delivery** means asking each distinct engine holding a session of that protagonist. See [routing](live-data.md#routing).
 
 **`ProtagonistJoined`**: core event fired when a protagonist with no session gets one. See [live-data.md](live-data.md#session).
 
@@ -686,7 +686,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`RichText`**: text type whose `template` provider (MiniMessage) comes from the Minecraft capability. See [formula-language.md](formula-language.md#text-templates).
 
-**Routing**: an event goes where a handler can run; realm owned data goes through the realm; events and live effects about a protagonist go to its protagonist subject, and session subjects serve only targets that are one connection. See [live-data.md](live-data.md#routing).
+**Routing** resolves holders by identity from the sessions copy. Each holder has one [event inbox](live-data.md#routes). Stored writes go to the realm.
 
 **`Running<E>`**: stored row of a running step: its entry, subject, context, and `startedAt`. Handlers and derives take it as a parameter or receiver; it is a `Values<E>`. See [interactions.md](interactions.md#steps).
 
@@ -716,7 +716,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`SessionArrived`**: fired by the engine that takes a session, at its claim, each time it takes one. See [live-data.md](live-data.md#session).
 
-**Session subject**: `typewriter.session.<id>`, subscribed by the engine holding that session; used only for targets that are one connection, such as the tab that started a capture, and for event results. See [live-data.md](live-data.md#routing).
+**Session delivery** targets the one engine holding that connection through its [event inbox](live-data.md#routes).
 
 **`sessions` KV bucket**: NATS KV bucket with one key per session, held by its engine and refreshed with a TTL, or vacant with a TTL equal to the vacancy once its protagonist left; an expired key ends the session. See [live-data.md](live-data.md#nats-jetstream).
 

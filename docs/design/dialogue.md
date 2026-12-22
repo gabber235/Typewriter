@@ -27,8 +27,11 @@ class OptionDialogueEntry(
     val text: Var<RichText, MemberContext>,
     val duration: Var<Duration, MemberContext>,
     val options: List<Option>,
-    val config: Configured<OptionDialogueConfiguration> = Configured(),
 ) : StepEntry
+
+object OptionAuthoring : Authoring {
+    val style = OptionDialogueEntryDefinition.configured(OptionDialogueConfigurationDefinition)
+}
 
 data class Chosen(val index: Int)   // chain record this entry produces
 
@@ -189,20 +192,22 @@ fun Running<OptionDialogueEntry>.view(
     key: OfferedKey?,
     skipped: TypingSkipped?,
     context: MemberContext,
-) = OptionView(
-    step = step,
-    who = who,
-    format = entry.config.value.format(context),
-    speaker = speaker,
-    text = text,
-    options = shown.options.map { entry.options[it].text(context) },
-    shown = shown.options,
-    selected = selected.indexIn(shown),
-    key = key?.key,
-    typingFrom = startedAt,
-    typedAt = skipped?.at ?: (startedAt + typingTime(text, duration)),
-    optionDelay = entry.config.value.optionDelay(context),
-)
+) = with(configuration(OptionAuthoring.style)) {
+    OptionView(
+        step = step,
+        who = who,
+        format = format(context),
+        speaker = speaker,
+        text = text,
+        options = shown.options.map { entry.options[it].text(context) },
+        shown = shown.options,
+        selected = selected.indexIn(shown),
+        key = key?.key,
+        typingFrom = startedAt,
+        typedAt = skipped?.at ?: (startedAt + typingTime(text, duration)),
+        optionDelay = optionDelay(context),
+    )
+}
 ```
 
 `typed`, `typingTime`, and `optionLines` port legacy `asPartialFormattedMini`, `totalDuration`, and `formatOptions`.

@@ -97,7 +97,7 @@ applied (`Active`) to the file `TYPEWRITER_APPLIED_PUBLICATIONS_FILE` names, whi
 `current` review's `selected` publication and waits until that id is a line of the file; an `empty`
 review selects none and waits for nothing. Only the game stack's Realm host deploys the bridge
 (`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs it, and
-the playtest plugin and pool stay free of Typewriter code. Once engines report `ContentDelivery` (layer 8), the
+the playtest plugin and pool stay free of Typewriter code. Once engines report `ContentDelivery` (node 9b), the
 author reads it and the bridge is deleted.
 
 ## Perception and windows

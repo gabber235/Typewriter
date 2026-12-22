@@ -1,209 +1,101 @@
 # Configurations
 
-Configurations replace the legacy snippets. An extension writes a plain typed record. Creators make named versions of it, select one on the realm, a book, a page, or an entry, and change single values on an entry. Publishing works out the final values, so handlers read plain typed fields. Decided 2026-11-05 in the layer 12 rough design.
+The realm owns one ordered collection of configuration sets. A creator can work on a set from that collection or change a single field while inspecting a book or entry. Both paths edit the same resources.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+This is the design for draft #629. The draft includes checked patches, defaults, removal, contextual reads, publication checks and working inspector observations. Check [the build graph](build-graph.md) for integration status. The workspace and inspector interactions below describe the intended outcome.
 
-The panel and core never mention configurations. Each need is met by a general part, listed under [General parts](#general-parts); only `Configuration` and `Configured` know about them.
+## A message in the Dragon book
 
-## End to end
+Suppose an extension adds a prefix and a formatting function to messages. Its prefix defaults to an empty string. A creator sets a realm prefix of “Welcome ” and gives the Dragon book “Beware ”. One entry changes only its formatting function.
 
-Legacy spoken dialogue has five loose values (`SpokenDialogueCinematicEntry.kt` on `develop`), such as:
-
-```kotlin
-val spokenMinLines: Int by snippet("cinematic.dialogue.spoken.minLines", 4)
-```
-
-### 1. The extension writes a record
-
-The record knows nothing about layers. Its defaults are the last layer, so a new server works with no setup.
-
-```kotlin
-@TypewriterType(id = "...")
-data class SpokenDialogueConfiguration(
-    // A function, so speaker and message are checked names, not "<speaker>" text.
-    val format: Var<(speaker: RichText, message: RichText) -> RichText, MemberContext> = ...,
-    val minLines: Var<Int, MemberContext> = Var.Value(4),
-    val maxLineLength: Var<Int, MemberContext> = Var.Value(40),
-    val percentage: Var<Double, MemberContext> = Var.Value(0.5),
-)
-```
-
-### 2. The entry uses it, with composition
-
-```kotlin
-class SpokenDialogueEntry(
-    /* page, name, placement, triggers */
-    val text: Var<RichText, MemberContext>,
-    val dialogue: Configured<DialogueConfiguration> = Configured(),
-    val spoken: Configured<SpokenDialogueConfiguration> = Configured(),
-) : DialogueEntry
-```
-
-### 3. Core holds the layers
-
-`Configuration` is one root resource type, like `Tag` or `Book`. Its `T` is the picked type argument, as on `Definition<T>`. Every layer is the same `Partial<T>`: `C`'s fields, each nullable.
-
-```kotlin
-data class Configuration<T>(val values: Partial<T>) : Resource
-
-data class Configured<T>(
-    val selected: Ref<Configuration<T>>? = null,
-    val overrides: Partial<T> = Partial.empty,
-) {
-    val value: T   // filled at publish
-}
-
-// Book, Page, and RealmRoot.
-interface ConfigurationHolder {
-    val configurations: List<Ref<Configuration<*>>>   // at most one per C
-}
-```
-
-### 4. Creators set values
-
-```
-Root            configurations = ["House style"]       shown as the Default
-"House style"   SpokenDialogueConfiguration { percentage = 0.3 }
-
-Book "Dragon"   configurations = ["Boss speech"]
-"Boss speech"   SpokenDialogueConfiguration { maxLineLength = 60 }
-
-Entry dragon_line   spoken = Configured(overrides = {
-                        minLines = if (protagonist.vip) 8 else 6
-                    })
-```
-
-### 5. Publishing works out each field
-
-Every level adds up, and the first value per field wins (decided 2026-11-05). The order walks the owner chain, so a new level between page and book needs no code.
-
-```
-entry overrides > entry selected > each owner, nearest first > Kotlin default
-```
-
-| Field of `dragon_line` | Value | Comes from |
+| Action | Prefix on the entry | Source |
 | --- | --- | --- |
-| `minLines` | The VIP formula | Entry override |
-| `maxLineLength` | 60 | "Boss speech", from the book |
-| `percentage` | 0.3 | "House style", from the root |
-| `format` | The code's default | Kotlin default |
+| Open the entry | Beware | Dragon book |
+| Change the book prefix to “Halt ” | Halt | Dragon book |
+| Pin the current prefix on this entry | Halt | Entry |
+| Change the book prefix to “Stop ” | Halt | Entry |
+| Remove the entry prefix | Stop | Dragon book |
+| Remove the book prefix | Welcome | Realm |
+
+The entry retains its formatting function through every step. Removing that last local assignment also removes the managed set. A named set created independently can stay empty.
+
+## Declaring a use
+
+An extension defines an ordinary typed record. A named binding on the owning type identifies which style to read and gives the use a stable slot. Two slots on an entry may read the same style. A field that happens to have that type does not opt in.
+
+The intended binding looks like this.
 
 ```kotlin
-// On portable records, for any type. First non null per field.
-fun merge(layers: List<RecordPayload>): RecordPayload
+object MessageAuthoring : Authoring {
+    val rules = MessageStyleDefinition.rules {
+        prefix { default("") }
+    }
 
-fun holders(resource: ResourceId) =
-    generateSequence(resource, graph::ownerOf).filter { it.isA<ConfigurationHolder>() }
-```
-
-### 6. The handler reads plain fields
-
-Handlers never see `Partial`.
-
-```kotlin
-@Rule
-fun Running<SpokenDialogueEntry>.view(who: Protagonist, text: RichText, context: MemberContext): SpokenView {
-    val spoken = entry.spoken.value
-    val lines = text.wrap(spoken.maxLineLength(context), spoken.minLines(context))
-    return SpokenView(step, who, spoken.format(context)(speaker, lines), startedAt)
+    val style = SimpleMessageActionEntryDefinition.configured(MessageStyleDefinition)
 }
 ```
 
-## In the panel
+A handler reads the effective style through its entry reader. Code without an owning entry uses an explicit realm binding with the section as subject. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
 
-Most of the time a creator does not care about configurations, so the entry editor has three levels (decided 2026-11-05, as a section at the bottom):
+## Defaults and authoring
 
-| Level | What shows |
+A default is a checked catalog value or a checked formula. It remains available when a field is omitted. A one time initializer supplies authored data during preparation. Resuming a prompt reuses the captured result. A reset never runs an initializer. Kotlin constructors build complete native values. Reading a default never calls a constructor to discover what it would supply.
+
+A field can inherit a default from an interface. Follow the override graph, count a shared origin once and keep the most specific declaration. Two unrelated surviving origins require an explicit override. Check the winning value against the applied field type and accumulated rules. Include its origin and value in catalog identity.
+
+Setup and patch builders share generated functions on `Writes<T>`. Nested contribution blocks are available on `Contributions<T>`. Generic targets take typed arguments, for example `EnvelopeDefinition.of(CaptionDefinition)`.
+
+```kotlin
+val local = MessageStyleDefinition.patch {
+    prefix("Dragon: ")
+}
+```
+
+The catalog derives `Patch<T>` from a concrete applied record. A patch keeps the original keys, field owners and guarantees. It supplies no fallback of its own. An omitted key contributes nothing, even when the style has a default. The ordinary admission walk checks supplied values at their full paths.
+
+| Authored state | Effect |
 | --- | --- |
-| Just writing | One collapsed `Configuration` row with the selected names. A chip shows when values changed |
-| Pick another | One picker per type. "Inherit" names what would apply and from where |
-| Change one value | Each value, muted, with its source. Clicking it starts an override, and reset removes it |
+| Key absent | Continue to the next source |
+| Explicit null | Supply null wherever the type permits it |
+| Empty text, false, zero or an empty collection | Supply that value |
+| Value equal to the current inherited value | Keep the explicit assignment |
+| Formula | Evaluate in the context of this use |
+| Unfinished input | Keep it visible during editing and report it before publication |
 
-The realm sidebar gets a `Configurations` section, like `Tags`, with cards grouped by type. The one selected on the root shows as `Default`, and "Edit defaults" creates one when none exists. A record's own presentation decides how its inspector looks, so an extension can add a live preview of its format.
+Ordinary concrete record fields compose recursively. Writing one child preserves the other children. Collections replace as units and require complete elements. A type parameter is an atomic field even if one application happens to substitute a record. Nullable values, formulas and case selections retain their own boundaries. Never combine children across a null or incompatible case. Editing below a formula must preserve the expression or require an explicit replacement.
 
-```kotlin
-data class Configurations(val items: List<Ref<...>> = emptyList()) : RealmSection
+Stored reads drive persistence, change comparisons and removal. Effective reads drive display, formulas and gameplay. A field removal deletes its authored key. Prune implicit empty parents while retaining explicit choices. Clearing a collection item and marking unfinished input are separate operations.
 
-object ConfigurationsWorkspace : ConfigurationsPresentation {
-    override val roles = setOf(PresentationRole.WORKSPACE)
-    override fun ConfigurationsPresentationScope.present() { items { grid() } }
-}
-```
+## Ownership and precedence
 
-## General parts
+The Configurations section and each `ConfigurationSet<T>` are separate compilation units. The section owns the ordered links. Each set carries its applied style type, patch and one application mode.
 
-| Need | General form | Also serves |
+| Mode | Applies to | When a target is deleted |
 | --- | --- | --- |
-| A field says where it belongs | `group` on a presentation | Rare extension fields, generated item fields, placement sections |
-| Null means something else applies | `NullableControl`, extended | Game defaults as [hints](generated-types.md#automatic-corrections) |
-| A record whose fields can all be absent | `Partial<T>` | Named configurations and overrides |
-| A top to the tree | Walking the owner chain | [Inherited priority](events-and-handlers.md) |
-| The panel needs a computed value | Existing computations (`RealmCapabilityInvocationSource`) | Any computed panel value |
-| A value shown small | Existing `item` role | Collection rows |
+| Realm | Every use of that style | No target link |
+| Targeted | The listed resources and their descendants | Clear the link and retain the set |
+| Managed | One resource and its descendants | Delete its local set |
 
-### A field says which group it belongs in
+An empty target list applies nowhere. The two target relations need different deletion policies. Deleting a set never deletes a target.
 
-Today an inspector decides placement, so every inspector would have to know every type. A filter by type would be a patch. `remainingFields()` in `ElementSdkProvider.kt` stays as it is.
+For each use, visit the subject, then its owners from nearest to farthest, then the realm. At each level visit matching sets in section order. Count each set once at its nearest match. For each leaf take the first contribution, then the extension default if none supply it. Only explicit reordering changes precedence. Grouping and sorting the workspace are presentation choices.
 
-```kotlin
-object ConfiguredInspector : ConfiguredPresentation {
-    override val roles = setOf(PresentationRole.INSPECTOR)
-    override val group = FieldGroup("configuration", "Configuration", collapsed = true)
-}
-```
+For example, R targets a book and S targets both that book and entry A. R precedes S in section order. A reads S then R. Its sibling B reads R then S. An expression in R that reads `inherited` therefore has different continuations for A and B.
 
-```dart
-// delegation.dart, the remaining fields loop
-for (final field in checked.fields(selection)) {
-  if (excluded.contains(field.template.key)) continue;
-  final group = checked.fieldGroup(selection, field, role); // null: stays inline
-  (group == null ? children : groups[group]!).add(...);
-}
-// Each group renders as the existing collapsible section.
-```
+## Publication and evaluation
 
-### Null can mean "something else applies"
+Publish ordinary resources, links and checked expressions. Derive the source chain through one query shared by the realm and engine. Track absent matches, ownership, order and target links. A contextual read includes the subject, binding slot, applied type, field path, position in the chain and the context required by its continuation. Keep the original authored location for diagnostics.
 
-`NullableControl` already has `empty_text` as an expression. It gains one field, and a clearer look than today's switch: the hint is muted, clicking fills it, and `clear_label` is the reset.
+An `inherited` read continues below the current source for that field. Evaluate it lazily. Use the existing formula checker, evaluator and cycle diagnostics. A player input is evaluated when read. Two players can therefore see different messages from one publication.
 
-```
-struct NullableControl {
-  control: BoundControl = 0;
-  value_presentation: PresentationNode? = 1;
-  empty_text: ExpressionNode? = 2;     // "60, from Boss speech"
-  clear_label: ExpressionNode? = 3;    // "Reset"
-  initial_value: ExpressionNode? = 4;  // filling it starts from this
-}
-```
+Validate contributions independently, then check every required field at each use. Recheck old and new consumers when a set moves, changes order or disappears, including consumers whose own bytes did not change. Check creator function signatures and dependencies. An invalid replacement leaves the current selection active. No copied resources or separate manifest are needed.
 
-## When things go differently
+## Inspector interactions
 
-| Case | What happens |
-| --- | --- |
-| Nothing set anywhere | Kotlin defaults |
-| Selected configuration deleted | The reference relation clears or reports it, as any `Ref` does |
-| An extension adds a field | Nothing stored changes, and the Kotlin default applies |
-| An extension removes a field | The [developer migrator](migrations.md#developer-migrator), as for any type revision |
-| A formula in a configuration | Sees `protagonist`, not a book's names, because a configuration is shared across books |
-| Two of one type on a holder | A realm check error |
-| Code with no entry | 5 legacy files, such as `ChatHistoryHandler`. A handler parameter gives the root's value: `fun Tick<EverySecond>.x(config: ChatConfiguration)` |
-| Hot publish | Final values change with the content switch, so running dialogues update |
+The realm workspace lists all sets and makes realm scope and precedence visible. The book and entry inspectors show available styles even before the first set exists. Show the effective value and source first. A creator can inspect lower sources, navigate to a shared set and see affected targets before editing it. Without a player preview, show the expression and source.
 
-## What it removes
+Browsing and cancelling write nothing. The first override creates one managed set for the target and applied style ahead of reusable matches at that target. The set and leaf are one atomic edit. Check uniqueness at commit. A stale concurrent edit must refresh and prepare again. Guard the entire local patch before deleting its last field and guard observed inputs when pinning a displayed value.
 
-- All 129 `snippet()` values, and the loose text format with `<speaker>` tags.
-- Legacy `config()` is a different thing: `typingDurationType` moves to `DialogueConfiguration`, and panel and websocket settings are gone.
+Keep the row visible after reset and name the next source. Preserve focus and pending input across refreshes. Ordinary discard handles working changes. Committed undo belongs to general history.
 
-## Not proven
-
-- **Nothing ran.** All Kotlin here is a sketch.
-- **`Partial<T>`.** `CheckedCatalog` has no type computed from another type today. The fallback is KSP writing one per type, about 240 lines plus 82 per field.
-- **`Configured.value`.** A field filled at publish and never stored has no precedent in the entry classes.
-- **Function field with a default.** Function fields are designed ([formula-language.md](formula-language.md#type-checking)), but not with a default in Kotlin.
-- **Computations.** They exist, but no one confirmed that a presentation can read one's result.
-- **`item` role.** It is documented for resources, so using it for a value needs checking.
-- **A record's own look.** A presentation written for `T` must also work over `Partial<T>`.
-- **`group`.** `PresentationDescriptor` has no such field yet, and the renderer must resolve each field's presentation first.
-- **Cards grouped by type.** Not checked against the grid layout.
-- **Name clash.** "Configuration" already means something in code (`AuthoringRecord.configuration`, `ConfigurationProvider`). The event side was renamed: configured events are subscribed events (`Tick<S : TickSubscription>`, decided 2026-11-23).
+General inspector contributions let another feature add a section. Computed rows read a captured working view including unsaved edits. Use stable row identities, reject stale replies and recheck permissions and edit expectations in the realm. The panel renders the result without reconstructing the cascade. Search can evolve separately.

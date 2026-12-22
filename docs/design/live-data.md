@@ -333,6 +333,8 @@ Displays derive from membership: a `SidebarHold` is derived from `InAudience` wi
 
 ### Demand across engines
 
+Node 8 extends local demand to other engines. A remote handler creates demand for its source keys even if the producing engine has no local handler. Combine local and remote keys before notifying `Serving`. Removing one consumer must leave the source open for the others. Once the last demand expires, release it. Prove delivery through 9a separately from observing the source open and close.
+
 Demand crosses engines through two KV buckets (decided 2026-11-04), replacing `Indexed`. A reader anywhere creates the demand that publishes a mirror, for one key or for every key of a type.
 
 ```
@@ -420,7 +422,7 @@ An engine runs published content through extensions ([../vision/engines.md](../v
 - `Tick` is a capability, not core.
 - Tracked inputs for formulas and derives are an extensible set of sources (the panel engine tracks draft content).
 - A hold handler that asks for a trait runs per live connection of the holder (a Minecraft session, a browser tab), not per server ([interactions.md](interactions.md#lifecycle)).
-- Engines share stored state only through the realm; live effects and events go directly between sessions (see Routing); interactions do not span engines.
+- Engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a (see Routing); interactions do not span engines.
 
 ### Live capability traits
 
@@ -451,24 +453,32 @@ What the realm owns goes through the realm:
 
 Engines write the `sessions`, `demand`, and `mirrors` KV buckets themselves (see NATS JetStream).
 
-Events and live effects for a protagonist go to its protagonist subject (a realm scoped route, see [Routes](#routes); written here as `typewriter.protagonist.<id>`). Every engine holding a session of that protagonist subscribes to it and runs the handlers it can; the sender needs only the protagonist id, so there is no routing table and a server move keeps the address. A target that is one connection (the tab that started a capture) uses the session subject `typewriter.session.<id>`, which the engine holding that session subscribes to.
+**Delivery status.** Local dispatch and the sessions watch are on `features/v1`. The following cross-engine exchange is the design in #582 (9a). Node 8 must also open a source for remote demand. Forwarding cannot recover an occurrence that was never observed.
 
-- Order is per identity, in commit order.
-- Core NATS is at most once (decided 2026-11-04): events use acks, not JetStream. An event with an origin is sent again with the same `OccurrenceId` until a holder sends `received`, and a holder runs one occurrence once. A final result is sent again until the origin engine acks it. An event without an origin stays best effort; what matters is stored as owed. JetStream would remove only the retry loop and add a consumer per holder, because the reader changes with every server move.
-- No events are queued for offline protagonists, and none are replayed after a server move: cross engine events use plain NATS (decided 2026-11-03).
+Events and live effects for an identity go to the inbox of every engine that holds it (decided 2026-11-22, node 9a). Use the merged `HoldersOf(subject)` query over local claims and demanded session follows. A cold follow must catch up before concluding that there are no holders. Resolve per identity kind: a protagonist's holders are the engines holding one of its sessions, a session's holder is the engine holding that session, and an engine holds only itself. Every new identity kind adds one case there and no subject family; a server move changes the holder in the copy, and a sender that hears `not_held` waits for its copy to change and resolves again.
+
+- **The sender asks, the holder only answers** (decided 2026-11-22). An ask carries the occurrence and a wait. The holder queues the occurrence at once and answers within the wait, either with the final `EventResult` or with `running`; the sender asks again with the same `OccurrenceId` until the answer is final. One exchange covers the usual case, and a crashed holder shows within seconds instead of at a resend deadline.
+- **One rule for every delivery** (decided 2026-11-23). The sender retries until an answer or timeout. A running holder shares one execution for retries while its occurrence table retains the id (`DeliveryTimings.kept` after the last ask for a completed run). Waiting for the merged result is the sender's only choice; forwarded source events and handler emits do not wait. The origin only names the cause.
+- **Timings** (`DeliveryTimings`, one value an engine kind may bind): the wait is 200 ms normally, 0 when nobody waits for the result or more is queued for that holder, and 3 s when asking again after `running`. A lost exchange is asked again after a gap that doubles from 50 ms to 1 s, and each ask allows 1 s for the answer beyond its wait. No answer within 5 s gives `no_response` for that holder, and a whole delivery ends with `timeout` after 60 s.
+- **Holder failures are results.** `not_held` resolves again; `forgotten`, the answer to an ask that says it had an answer before about an occurrence the holder no longer knows, means the holder restarted and gives `holder_restarted`. A holder that cannot decode the event or finds it about another identity than its subject answers `Failed` (`unknown_type`, `subject_mismatch`).
+- **Open for 9a, restart before the first reply.** If the holder applies an effect, its first answer is lost and the process restarts, the retry has no prior answer to report. The replacement process can execute the same id again. Test this case before promising deduplication across restarts. A reward that must survive this window needs a [durable claim](stored-data.md#offline-changes).
+- **Results merge** in the order Denied, Failed, Done, NotHandled: the strongest result of all holders is the sender's result.
+- **Order per identity** (decided 2026-11-23): one outstanding delivery per subject and holder until its first answer. An ask's wait of 0 lets the holder answer at once when more is queued behind it.
+- **Clients emit through a gateway** (decided 2026-11-23). The `event_emit` route has the `realm_actor` scope: the broker binds the calling user into the subject, so the origin is never taken from the payload. A gateway (the panel engine today; any engine can be one, since it needs only the sessions copy) checks that the caller holds the session it names, makes that session the origin, and relays the event still encoded to every holder, itself included through its own inbox. The client asks again with the same occurrence like any sender.
+- No events are queued for offline identities, and none are replayed after a server move: cross engine events use plain NATS (decided 2026-11-03). JetStream would add a consumer per holder, because the reader changes with every server move.
 - Cross server live effects keep working while the realm is down.
 
 ### Routes
 
-Declared in `transport-routes.yaml`, realm scoped (decided 2026-11-03). Only `realm_participant` publishes and subscribes, so "only engines publish" follows from the grants, and the realm is in the subject prefix.
+Only the stored changes route below has landed (#630). The two event routes belong to 9a.
 
-| Route | Address | Carries |
-| --- | --- | --- |
-| protagonist event | `protagonist.{principal_kind}.{principal_id}` | `EventDelivery` for every engine holding the protagonist |
-| session event | `session.{session}` | `EventResult`, and targets that are one connection |
-| stored changes | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm |
+| Route | Scope | Address | Carries |
+| --- | --- | --- | --- |
+| engine event | `realm`, `realm_participant` only | `engine.{engine}.event` | `DeliverEvent`: the asks of every sender to this engine's inbox |
+| event emit | `realm_actor`, callers `organization_member` | `event.emit.user.{user}` | `EmitEvent`: a client's emit through a gateway |
+| stored changes | `realm` | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm (node 6) |
 
-These addresses hold free values, so the generator gets free parameters next to its bound ones (`subject.ts:4`), granted through a wildcard token. Panel tab routes are `session.user.{user}.{session}`, granted per user, and arrive when the panel first emits events; they also need the subject family for panel to service events.
+Use the generated free route parameter from node 6. It encodes an arbitrary engine id as one broker token. The gateway derives the user from the broker binding and checks the named session against the caught-up sessions copy. Results travel on the request reply inbox.
 
 ### Lost pushes
 
@@ -480,7 +490,7 @@ An engine follows the union of the places its graph demands. It listens for push
 * Every five seconds an idle stream sends a numbered heartbeat. A gap, missed heartbeat, new stream or reconnect starts a fresh follow with current demand.
 * Snapshots and pushes include the engine epoch and the contiguous prefix of submissions the realm has decided. Overlay only later predictions. A reply resolves a waiting caller. Coverage removes a prediction. Either can arrive first, and a lost reply can be recovered by sending the same submission again.
 
-After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. Stored only handlers and derives cannot, so the realm runs them through pending rows ([stored-data.md](stored-data.md#offline-changes)).
+After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. The realm preserves each journal occurrence for stored handlers and tracks current inputs for maintained rules ([stored-data.md](stored-data.md#offline-changes)).
 
 ## NATS JetStream
 

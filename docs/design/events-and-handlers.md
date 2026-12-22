@@ -20,7 +20,7 @@ Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `R
 
 Events without a source are emitted by handlers. `emit()` queues: the emitted event is decided after the current event finishes. There is no nesting.
 
-An emitted event runs locally when this engine holds a session of the subject, and is published to the protagonist subject only when another engine holds one too (decided 2026-11-03). Each engine knows this from its own claims and from the sessions it follows of the `sessions` bucket, as its graph demands them ([session presence](live-data.md#session-presence)). A normal chain therefore never touches NATS and keeps working while NATS is down. An engine that holds no session of the subject only publishes, and runs none of its own handlers for it, except a core session event and what its chain starts ([live-data.md](live-data.md#session)). An offline subject drops the event. An engine skips its own published events. Source events follow the same rule: a source event decides inline, and when another engine also holds the subject it is forwarded as an ordinary delivery, which that engine decides for itself. Events without a subject are always local. Built so far: an engine holds exactly the sessions its engine kind has online (`Holding`, from `OnlineSessions`, a join claimed before any source of the same platform event decides), fires the core session events, and answers `HoldersOf` and `Online`, and an occurrence about a subject it does not hold runs no handler and is counted on `typewriter.event.dropped` until cross engine delivery is built.
+The merged core dispatches locally for held subjects. Events without a subject stay local. In [node 9a](live-data.md#routing) the sender also resolves remote holders from the sessions copy. Each decides independently. Source verdicts stay inline on the originating engine. Handler emits and forwarded occurrences do not wait for remote results. Node 8 adds demand from remote handlers so a source can open even without a local consumer.
 
 ```kotlin
 @Rule
@@ -336,7 +336,7 @@ An event emitted from a session reports its result back to that session once its
 
 Each engine decides for itself (decided 2026-11-03): no engine waits on another for a verdict. A source event decides inline on its source's engine; an emitted event is decided by each holder with its own handlers, and each holder sends one result. The sender reads the holders from the `sessions` KV and merges their results, the strongest winning: `Denied`, then `Failed`, then `Done`, then `NotHandled`. No holders gives `NotHandled` right away, because the protagonist is offline. With several holders, one engine's after handlers can run while another denied; in alpha a protagonist's sessions sit on one engine, so this first becomes possible with account linking.
 
-Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because only engines publish to protagonist subjects. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
+Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session and only engines can deliver to engine inboxes. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)
@@ -348,22 +348,9 @@ fun CaptureLocation.capture(player: PaperPlayer, origin: Origin) {
 }
 ```
 
-`player` is the event's only `Protagonist` field, so it is the subject and no roles are needed. Common captures use the core `Capture` event instead ([capture.md](capture.md)); an event of your own, like this one, is for what a formula cannot do. On the wire (layer 4):
+`player` is the event's only `Protagonist` field, so it is the subject and no roles are needed. Common captures use the core `Capture` event instead ([capture.md](capture.md)); an event of your own, like this one, is for what a formula cannot do.
 
-```skir
-struct EventOrigin { session: SessionId = 0; principal: PrincipalId = 1; }
-struct EventDelivery { occurrence: OccurrenceId = 0; event: DataValue = 1; origin: EventOrigin? = 2; }
-struct EventResult {
-  occurrence: OccurrenceId = 0;
-  engine: EngineId = 1;
-  outcome: enum { received; done; denied: EventReason; failed: EventReason; not_handled; } = 2;
-}
-struct EventReason { code: string = 0; message: string = 1; detail: DataValue? = 2; }
-```
-
-`OccurrenceId` is a UUIDv7 set by the source. Only events with an origin get results, through `session.emit(event): EventResult`; a handler's `emit` queues and returns nothing. A holder sends `received` as soon as it gets the event, and its final result when its after handlers finish. With no `received` within 5 seconds the sender records `Failed("no_response")`; with no final result within 60 seconds, the session key's TTL, it records `Failed("timeout")`, while the handler keeps running. A long job finishes its handler quickly and reports through stored data. The engine holding the origin session merges the results. `EventReason` matches `code` and `message` on `Diagnostic`, so a panel can show any reason without knowing its type; `detail` is typed, and an editor shows the details it knows.
-
-A panel user is `PrincipalId("user", <user id>)`; a player is `PrincipalId("minecraft", <uuid>)`. Both are also the principal inside their `Protagonist`. The result goes to the origin session's subject.
+In 9a, `Emitter.send(event, origin?)` waits for the merged result. Origin identifies the cause. The sender asks each holder with the same occurrence id on retry. A holder answers with `running` or its final result. A missing answer becomes `no_response` after five seconds and the overall limit is 60 seconds. A timeout does not cancel a running handler. Use stored data for work that must survive disconnects. See [delivery and routes](live-data.md#routing) for ordering, failures and the client gateway.
 
 ### Threads
 

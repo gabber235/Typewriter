@@ -29,13 +29,13 @@ Book: Village
 
 `handed` stands for a record `wait_for_item` produces (`produces { field("handed", Handed) }`).
 
-The condition is a book field:
+A book can be the target of a [configuration set](configurations.md#ownership-and-precedence). The realm owns that set. The condition is a book field:
 
 ```kotlin
 data class Book<V : Record>(
-    /* library, title, icon, color, tags, pages, configurations, variables, instances, imports */
+    /* library, title, icon, color, tags, pages, variables, instances, imports */
     val condition: Var<Boolean, BookContext> = Var.Value(true),
-) : Resource, ConfigurationHolder
+) : Resource
 
 // formula context of a book condition; book variables arrive through scope like in any entry
 interface BookContext { val protagonist: Protagonist; val engine: Engine }

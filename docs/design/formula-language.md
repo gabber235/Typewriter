@@ -417,12 +417,11 @@ A `Book` is a `Resource` (v1 `LibraryModel.kt`), not an entry. It carries the va
 ```kotlin
 data class Book<V : Record>(
     /* library, title, icon, color, tags, pages */
-    override val configurations: List<Ref<Configuration<*>>> = emptyList(),
     val variables: Map<String, BookVariable> = emptyMap(),
     val instances: Var<Map<String, V>, PublishScope> = ...,
     val imports: List<Import> = emptyList(),
-    val condition: Var<Boolean, BookContext> = Var.Value(true),   // layer 31, see book-composition.md
-) : Resource, ConfigurationHolder
+    val condition: Var<Boolean, BookContext> = Var.Value(true),   // one book in 4, instance paths in 31a
+) : Resource
 
 data class BookVariable(val type: Var<Type, TypeScope>, val default: Var<*, PublishScope>? = null)
 ```
@@ -454,6 +453,8 @@ towns.associate { it.id to BountyBoardVariables(town = it) }
 A book's instances are its listed instances plus every `New` embed of it ([book-composition.md](book-composition.md#3-the-embed)). A book with none of either has one root copy with an empty path. A variable without a default must be filled by every instance, or publishing is blocked. A failing instances formula also blocks publishing.
 
 ### Copies at publish
+
+Node 13 owns instance copies. [Configuration sets](configurations.md#publication-and-evaluation) remain shared resources. A configuration use follows the consuming instance’s owner chain and slot. The formula name `inherited` resumes below the current contribution for that field, while `book` identifies the current instance. Test two instances of the same book with different values and one shared formatter. Neither instance may reuse the other’s evaluated answer.
 
 Publishing makes one copy of every resource a book owns, per instance (decided 2026-11-05). Each copy is its own entry, so handlers, `Candidate<E>`, links, and stored data need no special code. The compiled key exists today and always has an empty path:
 

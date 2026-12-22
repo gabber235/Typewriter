@@ -289,6 +289,8 @@ A `VariableEventEntry` selects a variable. Its `VariableChanged<VariableEventEnt
 
 ## Reactions
 
+**Node 7, planned.** Node 6 supplies the transaction clock, durable work and ownership checks. Reactions, schedules and the timer source below still need implementation.
+
 A reaction is behaviour attached to a variable. Reactions only change data; they never start interactions or touch the world.
 
 ```kotlin
@@ -394,6 +396,8 @@ Each key is its own transaction, so a refusal or conflict affects only that key.
 Legacy timed, cron, countdown, and per session data needs no special storage. Each becomes a variable: timed values and cron values use `AfterWrite` with an `Interval` or a `CronSchedule`, countdowns use `AfterWrite` with a `Once`, and per session values use a `Session` key, so they are removed when the session ends.
 
 ## Due
+
+Part of the [node 7 design](#reactions). Test overdue recovery, cancellation and rescheduling with an injected clock at the realm boundary. The game harness observes the player in normal time.
 
 `Due` is durable time: a stored value with a time (decided 2026-11-04). It is an ordinary `@Key` stored type plus a core source:
 
@@ -522,7 +526,7 @@ Stored data can change while its protagonist is offline, for example through a p
 
 - A stored event rule returning a portable `Write?` or `GuardedWrite?` runs on the realm. The realm evaluates that call as part of completing the pending work. Returning null finishes the work without a write. Calling `ensure()` inside this rule would wait on the work currently being completed.
 - A live event rule returning `Unit` runs on eligible engines. Acquiring or losing an observation produces `Because.Tracking`. A change to confirmed data produces `Because.Value`. Predictions never emit stored events.
-- No stored derive or stored only handler loses work (decided 2026-11-04). The commit also inserts a pending row per reader and key, keeping the oldest old value; the row exists only while work waits. The reader's writes and clearing the row are one transaction, so running twice has one effect. A newer change keeps the row and runs the reader again. Steps can merge: a handler may see one `Changed(9, 12)`, and a value going 9, 10, 9 shows no change. This is level triggered like Kubernetes controllers, and the same model as `Due`. A handler that needs every step writes its own record as part of the write.
+- Each committed journal occurrence keeps its original values for the realm handler. If a value changes from 9 to 10 and back to 9, both occurrences remain distinct. The returned write and completion of that work commit together. A delayed occurrence cannot write into a recipient lifetime created after it occurred. A maintained rule instead recomputes the current answer from its tracked inputs. A live observer recovering from a gap can miss both transitions.
 - Firing links needs an engine, because a chain may need a player (decided 2026-11-04). A handler that fires links runs where its subject is live, so it does not run while the subject is offline; firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
 

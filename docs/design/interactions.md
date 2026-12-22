@@ -400,7 +400,7 @@ Variants (Java chat versus a Bedrock form) are picked by the step when it starts
 
 Handlers for a step that need only stored data run once, on an engine where the event happened ([events-and-handlers.md](events-and-handlers.md#where-a-handler-runs)); handlers that ask for live traits of a member run on that member's engine. There is no home engine and no single writer (decided 2026-11-03): every stored write is a realm transaction ([stored-data.md](stored-data.md#where-values-live-at-runtime)). When two engines end the same step, the generation check drops the second, and only the engine whose end committed fires the next links.
 
-Interactions stay inside one engine kind. Engines share stored state only through the realm; live effects and events go directly between sessions ([live-data.md](live-data.md#routing)).
+Interactions stay inside one engine kind. Engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a ([live-data.md](live-data.md#routing)).
 
 ## Clashes
 

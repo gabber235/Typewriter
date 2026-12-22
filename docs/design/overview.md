@@ -133,7 +133,7 @@ Interactions, steps, groups, and holds are covered in [interactions.md](interact
 | `Live` mirrors | The engine that produces them; values demanded across engines are published to the `mirrors` KV bucket | No |
 | `Runtime` objects | One server | No |
 
-Engines share stored state only through the realm; live effects and events go directly between sessions ([live-data.md](live-data.md#routing)); interactions do not span engines. A server move is a leave and a rejoin.
+Engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a ([live-data.md](live-data.md#routing)); interactions do not span engines. A server move is a leave and a rejoin.
 
 ## Open
 
