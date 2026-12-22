@@ -2,12 +2,16 @@
 //! generator declares its inputs and where its output lands; it runs only when the digest of its
 //! inputs changed or one of its recorded outputs is missing, so a second run is a fast no op.
 //!
-//! Each generator names the generators whose output it builds on, and its digest includes theirs:
-//! the panel compiles against the Skir output, and the testkit and the widgetbook build on the
-//! panel. A check names only the generators whose output it reads, so a backend check never
-//! waits for Flutter.
+//! Each generator names the generators whose output it builds on: the panel compiles against the
+//! Skir output, and the testkit and the widgetbook build on the panel. Its digest includes the
+//! generated files among its inputs, not what they were generated from, so a generator that runs
+//! again and writes what it wrote before makes no other one run. Everything a generator reads is
+//! therefore one of its own inputs, also when a generator it needs reads it too.
+//!
+//! A check names only the generators whose output it reads, so a backend check never waits for
+//! Flutter. A change to what those generators read affects the check ([`affects`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
@@ -32,9 +36,13 @@ struct Generator {
     name: &'static str,
     /// The generators whose output this one reads, each listed before it in [`GENERATORS`].
     needs: &'static [&'static str],
-    /// Files and directories relative to the repository root; `*` matches within one path
-    /// component. Their files are those Git lists and does not ignore, as for a Cargo build.
+    /// The files and directories that shape its output, relative to the repository root; a `*`
+    /// component matches any one. Their files are those Git lists and does not ignore, as for a
+    /// Cargo build, and those the generators it builds on write there.
     inputs: &'static [&'static str],
+    /// Further inputs it only checks: they can make it fail but never change what it writes, so
+    /// they make it run and affect nothing that reads its output.
+    checks: &'static [&'static str],
     /// Directories the generated files land in. The generated files Git ignores there after a run
     /// are recorded, so deleting any of them reruns the generator.
     outputs: &'static [&'static str],
@@ -106,9 +114,9 @@ const GENERATORS: &[Generator] = &[
             "services/protocol/transport-routes.yaml",
             "services/protocol/unicode",
             "services/protocol/skir-gen",
-            // The subscription ConfigMaps are checked against each component's deployment.
-            "backend/*/*/deploy/base",
         ],
+        // The subscription ConfigMaps are checked against each component's deployment.
+        checks: &["backend/*/*/deploy/base"],
         outputs: &[
             "backend/wasmcloud-utils/src/skirout",
             "backend/wasmcloud-utils/src/transport_routes/skirout",
@@ -133,17 +141,42 @@ const GENERATORS: &[Generator] = &[
             "panel/pubspec.yaml",
             "panel/pubspec.lock",
         ],
+        &["panel/lib"],
     ),
     Generator {
         name: "sdk-fixtures",
         // The SDK compiles against the Skir types.
         needs: &["protocol"],
+        // Every module on the writer's classpath, the processor that generates part of it, and the
+        // build that compiles them.
         inputs: &[
-            "services/sdk/typewriter-api",
-            "services/testing/typewriter-test-kit",
+            "services/sdk/typewriter-api/build.gradle.kts",
+            "services/sdk/typewriter-api/src/main",
+            "services/sdk/typewriter-api/src/testFixtures",
+            "services/sdk/typewriter-contracts/build.gradle.kts",
+            "services/sdk/typewriter-contracts/src/main",
+            "services/sdk/typewriter-codegen/build.gradle.kts",
+            "services/sdk/typewriter-codegen/src/main",
+            "services/testing/typewriter-test-kit/build.gradle.kts",
+            "services/testing/typewriter-test-kit/src/main",
+            "services/platform/failures/build.gradle.kts",
+            "services/platform/failures/src/main",
+            "services/protocol/build.gradle.kts",
+            "services/protocol/src/main",
+            "services/imprint/build.gradle.kts",
+            "services/imprint/settings.gradle.kts",
+            "services/imprint/model/build.gradle.kts",
+            "services/imprint/model/src/main",
+            "services/build-logic",
+            "services/build.gradle.kts",
+            "services/settings.gradle.kts",
+            "services/gradle.properties",
+            "services/gradle",
+            "services/gradlew",
             "services/libs.versions.toml",
             "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
         ],
+        checks: &[],
         outputs: &[],
         files: &[
             SDK_EXPRESSION_CORPUS,
@@ -156,11 +189,15 @@ const GENERATORS: &[Generator] = &[
     build_runner(
         "panel/testkit",
         &["panel", "sdk-fixtures"],
+        // Its generators resolve the panel's types from the panel's sources.
         &[
+            "panel/lib",
+            "panel/pubspec.yaml",
             "panel/testkit/lib",
             "panel/testkit/pubspec.yaml",
             "panel/testkit/pubspec.lock",
         ],
+        &["panel/testkit/lib"],
     ),
     Generator {
         name: "creation-fixtures",
@@ -174,6 +211,7 @@ const GENERATORS: &[Generator] = &[
             "panel/testkit/pubspec.yaml",
             "panel/testkit/pubspec.lock",
         ],
+        checks: &[],
         outputs: &[],
         files: &[
             "services/runtime/realm/src/test/resources/creation/catalog.skir",
@@ -185,11 +223,18 @@ const GENERATORS: &[Generator] = &[
     build_runner(
         "panel/widgetbook",
         &["panel/testkit"],
+        // Its stories show the panel's and the testkit's types, which its generator resolves from
+        // their sources.
         &[
+            "panel/lib",
+            "panel/pubspec.yaml",
+            "panel/testkit/lib",
+            "panel/testkit/pubspec.yaml",
             "panel/widgetbook/lib",
             "panel/widgetbook/pubspec.yaml",
             "panel/widgetbook/pubspec.lock",
         ],
+        &["panel/widgetbook/lib"],
     ),
     Generator {
         name: "frame-vectors",
@@ -200,8 +245,10 @@ const GENERATORS: &[Generator] = &[
             "backend/Cargo.lock",
             "backend/wasmcloud-utils/Cargo.toml",
             "backend/wasmcloud-utils/src/transport",
+            "backend/wasmcloud-utils/src/transport_routes",
             "backend/wasmcloud-utils/examples/write_frame_vectors.rs",
         ],
+        checks: &[],
         outputs: &[],
         files: &[FRAME_VECTORS],
         tool: Tool::FrameVectors,
@@ -212,12 +259,14 @@ const fn build_runner(
     package: &'static str,
     needs: &'static [&'static str],
     inputs: &'static [&'static str],
+    outputs: &'static [&'static str],
 ) -> Generator {
     Generator {
         name: package,
         needs,
         inputs,
-        outputs: inputs,
+        checks: &[],
+        outputs,
         files: &[],
         tool: Tool::BuildRunner(package),
     }
@@ -281,19 +330,30 @@ fn named(name: &str) -> Result<&'static Generator> {
 /// The generators `names` and every generator they build on, in [`GENERATORS`] order, which runs
 /// each after those it builds on.
 fn selection(names: &[&str]) -> Result<Vec<&'static Generator>> {
-    let mut wanted = names
-        .iter()
-        .map(|name| named(name).map(|it| it.name))
-        .collect::<Result<Vec<_>>>()?;
+    for name in names {
+        named(name)?;
+    }
+    Ok(closure(names))
+}
+
+/// The [`selection`] of `names`, each of which names a generator.
+fn closure(names: &[&str]) -> Vec<&'static Generator> {
+    let mut wanted = names.to_vec();
     for generator in GENERATORS.iter().rev() {
         if wanted.contains(&generator.name) {
             wanted.extend(generator.needs);
         }
     }
-    Ok(GENERATORS
+    GENERATORS
         .iter()
         .filter(|generator| wanted.contains(&generator.name))
-        .collect())
+        .collect()
+}
+
+/// Whether a change to `file`, root relative, can change what the generators `names`, or those they
+/// build on, write.
+pub fn affects(names: &[&str], file: &str) -> bool {
+    closure(names).iter().any(|it| it.reads(file))
 }
 
 /// Who holds the heavy lock while generators run.
@@ -304,22 +364,31 @@ enum Lock {
     BeforeFirstRun,
 }
 
+/// How often a generator runs for one request while its inputs keep changing under it.
+const MAX_RUNS: usize = 3;
+
+/// A generator found or brought up to date, for the ones that build on it.
+struct Current<'a> {
+    generator: &'a Generator,
+    /// The files its stamp vouches for, root relative.
+    outputs: Vec<String>,
+}
+
 fn bring_up_to_date(
     ctx: &Context,
     log: Option<&File>,
     generators: &[&Generator],
     lock: Lock,
 ) -> Result<()> {
-    let mut digests = Vec::new();
+    let mut current = Vec::new();
     let mut held = None;
     for generator in generators {
         // Held until the generator is stamped, so a thread that finds it stale meanwhile waits
         // and then finds it current.
         let _turn = turn(generator);
-        let upstream = upstream(generator, &digests);
-        let before = generator.digest(ctx, &upstream)?;
-        if stamp(ctx, generator).is_current(&ctx.root, &before, &Environment::process()) {
-            digests.push((generator.name, before));
+        let digest = generator.digest(ctx, &current)?;
+        if let Some(outputs) = recorded(ctx, generator, &digest) {
+            current.push(Current { generator, outputs });
             continue;
         }
         if matches!(lock, Lock::BeforeFirstRun) && held.is_none() {
@@ -334,8 +403,7 @@ fn bring_up_to_date(
             .transpose()?;
         say(log, &format!("generate {}", generator.name))?;
         let started = Instant::now();
-        generator
-            .run(ctx, log)
+        let digest = run_on_settled_inputs(ctx, log, generator, &current, digest)
             .with_context(|| format!("cannot generate {}", generator.name))?;
         drop(gradle);
         say(
@@ -346,12 +414,31 @@ fn bring_up_to_date(
                 started.elapsed().as_secs_f32()
             ),
         )?;
-        // Digested again: the protocol generator rewrites stale Skir numbers in its inputs.
-        let after = generator.digest(ctx, &upstream)?;
-        record(ctx, generator, &after)?;
-        digests.push((generator.name, after));
+        let outputs = record(ctx, generator, &digest)?;
+        current.push(Current { generator, outputs });
     }
     Ok(())
+}
+
+/// Runs `generator`, whose inputs had `digest`, until they are the same after a run as before it,
+/// and returns their digest. An edit during a run may have come too late for it, and the protocol
+/// generator itself rewrites stale Skir numbers in its inputs.
+fn run_on_settled_inputs(
+    ctx: &Context,
+    log: Option<&File>,
+    generator: &Generator,
+    current: &[Current],
+    mut digest: Digest,
+) -> Result<Digest> {
+    for _ in 0..MAX_RUNS {
+        generator.run(ctx, log)?;
+        let after = generator.digest(ctx, current)?;
+        if after.hex() == digest.hex() {
+            return Ok(digest);
+        }
+        digest = after;
+    }
+    bail!("its inputs changed during each of {MAX_RUNS} runs")
 }
 
 /// `generator`'s turn in this xtask. Threads of one xtask bring generators up to date at once
@@ -368,42 +455,45 @@ fn turn(generator: &Generator) -> MutexGuard<'static, ()> {
     turn.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether each of `generators`, digested on those it builds on, matches its stamp.
+/// Whether each of `generators` matches its stamp, given the output of those before it.
 fn is_up_to_date_over(ctx: &Context, generators: &[&Generator]) -> Result<bool> {
-    let mut digests = Vec::new();
+    let mut current = Vec::new();
     for generator in generators {
-        let digest = generator.digest(ctx, &upstream(generator, &digests))?;
-        if !stamp(ctx, generator).is_current(&ctx.root, &digest, &Environment::process()) {
+        let digest = generator.digest(ctx, &current)?;
+        let Some(outputs) = recorded(ctx, generator, &digest) else {
             return Ok(false);
-        }
-        digests.push((generator.name, digest));
+        };
+        current.push(Current { generator, outputs });
     }
     Ok(true)
 }
 
-/// The digest of what `generator` builds on: the digests of its needs, taken from `digests`, the
-/// generators digested before it.
-fn upstream(generator: &Generator, digests: &[(&str, Digest)]) -> Digest {
-    let mut upstream = Digest::new();
-    for need in generator.needs {
-        let (_, digest) = digests
-            .iter()
-            .find(|(name, _)| name == need)
-            .unwrap_or_else(|| panic!("{} runs before {need}", generator.name));
-        upstream.update(digest.hex().as_bytes());
-    }
-    upstream
+/// The outputs `generator`'s stamp vouches for, or `None` when it is stale for `digest`.
+fn recorded(ctx: &Context, generator: &Generator, digest: &Digest) -> Option<Vec<String>> {
+    let entries = stamp(ctx, generator)
+        .verify(&ctx.root, digest, &Environment::process())
+        .ok()?;
+    Some(
+        entries
+            .into_iter()
+            .filter_map(|entry| match entry {
+                Entry::File(file) => Some(file),
+                Entry::Variable(_) => None,
+            })
+            .collect(),
+    )
 }
 
-/// Writes `generator`'s stamp: the `digest` it ran on and the outputs it left.
-fn record(ctx: &Context, generator: &Generator, digest: &Digest) -> Result<()> {
+/// Writes `generator`'s stamp, the `digest` it ran on and the outputs it left, and returns those.
+fn record(ctx: &Context, generator: &Generator, digest: &Digest) -> Result<Vec<String>> {
     let env = Environment::process();
-    let sums = generator
-        .output_files(ctx)?
-        .into_iter()
-        .map(|file| Entry::File(file).sum(&ctx.root, &env))
+    let outputs = generator.output_files(ctx)?;
+    let sums = outputs
+        .iter()
+        .map(|file| Entry::File(file.clone()).sum(&ctx.root, &env))
         .collect::<Result<Vec<_>>>()?;
-    stamp(ctx, generator).record(digest, &sums)
+    stamp(ctx, generator).record(digest, &sums)?;
+    Ok(outputs)
 }
 
 fn stamp(ctx: &Context, generator: &Generator) -> Stamp {
@@ -486,13 +576,28 @@ impl Generator {
         }
     }
 
-    /// The digest of `upstream`, the toolchain's version and every input file's path and contents.
-    fn digest(&self, ctx: &Context, upstream: &Digest) -> Result<Digest> {
-        let files: Vec<String> = listed(ctx, self.inputs, Listing::Inputs)?
-            .into_iter()
-            .filter(|file| !is_generator_file(file))
-            .collect();
-        let mut digest = upstream.clone();
+    /// The digest of the toolchain's version and the path and contents of every input file: those
+    /// Git lists, and what the generators it builds on, all in `current`, wrote among its inputs.
+    fn digest(&self, ctx: &Context, current: &[Current]) -> Result<Digest> {
+        let mut files: BTreeSet<String> =
+            listed(ctx, &[self.inputs, self.checks].concat(), Listing::Inputs)?
+                .into_iter()
+                .filter(|file| !is_generator_file(file))
+                .collect();
+        let mut needs = self.needs.to_vec();
+        for upstream in current.iter().rev() {
+            if needs.contains(&upstream.generator.name) {
+                needs.extend(upstream.generator.needs);
+                files.extend(
+                    upstream
+                        .outputs
+                        .iter()
+                        .filter(|file| self.reads(file))
+                        .cloned(),
+                );
+            }
+        }
+        let mut digest = Digest::new();
         // Output differs between toolchain versions, and switching one in place keeps its path.
         let (program, args) = self.tool.version();
         digest.update(ctx.tool(".", program, args).output_text()?.as_bytes());
@@ -500,6 +605,11 @@ impl Generator {
             digest.update_file(&ctx.root, &file)?;
         }
         Ok(digest)
+    }
+
+    /// Whether `file`, root relative, is among the inputs that shape its output.
+    fn reads(&self, file: &str) -> bool {
+        self.inputs.iter().any(|input| lies_in(input, file))
     }
 
     /// The generated files below the output directories, relative to the repository root.
@@ -520,6 +630,16 @@ impl Generator {
     }
 }
 
+/// Whether `file`, root relative, is `path` or lies below it, where a `*` component of `path` matches
+/// any one component, as Git lists the inputs.
+fn lies_in(path: &str, file: &str) -> bool {
+    let mut file = file.split('/');
+    path.split('/').all(|component| {
+        file.next()
+            .is_some_and(|it| component == "*" || component == it)
+    })
+}
+
 /// Generator output by convention: Skir writes into `skirout` directories, build_runner writes
 /// `.g.dart`, `.freezed.dart` and `.gr.dart` parts.
 fn is_generated(relative: &str) -> bool {
@@ -529,9 +649,10 @@ fn is_generated(relative: &str) -> bool {
             .any(|suffix| relative.ends_with(suffix))
 }
 
-/// Whether a generator writes `relative` as one of its `files`. Such a file is output, never an
-/// input: digesting it would rerun an earlier generator whose inputs contain it, such as the
-/// protocol generator reading `skir-src`, after every later generator writes there.
+/// Whether a generator writes `relative` as one of its `files`. Such a file is an input only of the
+/// generators that build on its writer: digesting it would rerun an earlier generator whose inputs
+/// contain it, such as the protocol generator reading `skir-src`, after every later generator
+/// writes there.
 fn is_generator_file(relative: &str) -> bool {
     GENERATORS
         .iter()
@@ -561,6 +682,7 @@ mod tests {
         name: "sdk-fixtures",
         needs: &[],
         inputs: &["services/sdk"],
+        checks: &[],
         outputs: &[],
         files: &[],
         tool: Tool::SdkFixtures,
@@ -690,55 +812,184 @@ mod tests {
         }
     }
 
+    /// How often [`fake_gradlew`] scripts that append to `gradle-runs` ran.
+    fn gradle_runs(root: &TempRoot) -> usize {
+        std::fs::read_to_string(root.path("gradle-runs"))
+            .unwrap()
+            .lines()
+            .count()
+    }
+
     #[test]
-    fn a_generator_is_stale_when_one_it_builds_on_changed_and_current_when_another_did() {
+    fn a_generator_runs_again_only_when_the_output_it_reads_changed() {
         const FIRST: Generator = Generator {
             name: "first",
-            needs: &[],
             inputs: &["first"],
-            outputs: &[],
-            files: &[],
-            tool: Tool::FrameVectors,
-        };
-        const OTHER: Generator = Generator {
-            name: "other",
-            needs: &[],
-            inputs: &["other"],
-            ..FIRST
+            files: &["read/first.txt", "unread/first.txt"],
+            ..SDK_FIXTURES
         };
         const SECOND: Generator = Generator {
             name: "second",
             needs: &["first"],
-            inputs: &["second"],
-            ..FIRST
-        };
-        // Records each generator as if it had just run, digested the way a run digests it.
-        let record_all = |ctx: &Context, generators: &[&Generator]| {
-            let mut digests = Vec::new();
-            for generator in generators {
-                let digest = generator
-                    .digest(ctx, &upstream(generator, &digests))
-                    .unwrap();
-                record(ctx, generator, &digest).unwrap();
-                digests.push((generator.name, digest));
-            }
+            inputs: &["read"],
+            ..SDK_FIXTURES
         };
         let root = TempRoot::new();
         root.git(&["init", "--quiet"]);
-        for name in ["first", "other", "second"] {
-            root.write(&format!("{name}/input.txt"), name);
+        fake_gradlew(
+            &root,
+            "mkdir -p ../read ../unread\n\
+             cp ../first/read.txt ../read/first.txt\n\
+             cp ../first/unread.txt ../unread/first.txt\n\
+             echo >> ../gradle-runs\n",
+        );
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        for file in ["read.txt", "unread.txt", "comment.txt"] {
+            root.write(&format!("first/{file}"), "");
         }
-        let all = [&FIRST, &OTHER, &SECOND];
+        let all = [&FIRST, &SECOND];
+        let runs_after_editing = |file: &str| {
+            let before = gradle_runs(&root);
+            root.write(file, "edited");
+            assert!(!is_up_to_date_over(&root.ctx, &all).unwrap(), "{file}");
+            bring_up_to_date(&root.ctx, None, &all, Lock::Held).unwrap();
+            assert!(is_up_to_date_over(&root.ctx, &all).unwrap(), "{file}");
+            gradle_runs(&root) - before
+        };
+        bring_up_to_date(&root.ctx, None, &all, Lock::Held).unwrap();
+        assert_eq!(gradle_runs(&root), 2);
+
+        // The first runs again and writes what it wrote before, or changes only what the second
+        // does not read.
+        assert_eq!(runs_after_editing("first/comment.txt"), 1);
+        assert_eq!(runs_after_editing("first/unread.txt"), 1);
+        assert_eq!(runs_after_editing("first/read.txt"), 2);
+        // An output that went missing comes back as it was, so the second stands.
+        std::fs::remove_file(root.path("read/first.txt")).unwrap();
         assert!(!is_up_to_date_over(&root.ctx, &all).unwrap());
-        record_all(&root.ctx, &all);
-        assert!(is_up_to_date_over(&root.ctx, &all).unwrap());
+        let before = gradle_runs(&root);
+        bring_up_to_date(&root.ctx, None, &all, Lock::Held).unwrap();
+        assert_eq!(gradle_runs(&root) - before, 1);
+    }
 
-        root.write("other/input.txt", "edited");
-        assert!(is_up_to_date_over(&root.ctx, &[&FIRST, &SECOND]).unwrap());
+    #[test]
+    fn an_input_edited_while_its_generator_runs_makes_it_run_again() {
+        const COPY: Generator = Generator {
+            inputs: &["source"],
+            files: &["copy.txt"],
+            ..SDK_FIXTURES
+        };
+        let root = TempRoot::new();
+        root.git(&["init", "--quiet"]);
+        fake_gradlew(
+            &root,
+            "cp ../source/input.txt ../copy.txt\n\
+             [ -e ../edited ] || { touch ../edited; printf new > ../source/input.txt; }\n",
+        );
+        root.write(
+            "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
+            "",
+        );
+        root.write("source/input.txt", "old");
+        bring_up_to_date(&root.ctx, None, &[&COPY], Lock::Held).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.path("copy.txt")).unwrap(),
+            "new"
+        );
+    }
 
-        root.write("first/input.txt", "edited");
-        record_all(&root.ctx, &[&FIRST]);
-        assert!(!is_up_to_date_over(&root.ctx, &[&FIRST, &SECOND]).unwrap());
+    /// The modules whose code the SDK fixture writer runs or is compiled with, as the build
+    /// scripts declare them: `project(":name")` and the imprint build's `imprint-<folder>`, without
+    /// those only tests use.
+    fn sdk_fixture_modules() -> Vec<String> {
+        let services = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../services");
+        let read = |file: String| std::fs::read_to_string(services.join(file)).unwrap();
+        let settings = read("settings.gradle.kts".to_owned());
+        let folder = |module: &str| {
+            let (_, rest) = settings
+                .split_once(&format!("includeProject(\"{module}\", \""))
+                .unwrap_or_else(|| panic!("no module {module}"));
+            rest.split('"').next().unwrap().to_owned()
+        };
+        let writer = folder("typewriter-api");
+        let mut modules = vec![writer.clone()];
+        let mut next = 0;
+        while let Some(module) = modules.get(next).cloned() {
+            next += 1;
+            for line in read(format!("{module}/build.gradle.kts")).lines() {
+                let line = line.trim();
+                if line.starts_with("testImplementation")
+                    || (line.starts_with("testFixtures") && module != writer)
+                {
+                    continue;
+                }
+                let dependency = if let Some((_, rest)) = line.split_once("project(\":") {
+                    folder(rest.split('"').next().unwrap())
+                } else if let Some((_, rest)) = line.split_once("\"com.typewritermc:imprint-") {
+                    format!("imprint/{}", rest.split('"').next().unwrap())
+                } else {
+                    continue;
+                };
+                if !modules.contains(&dependency) {
+                    modules.push(dependency);
+                }
+            }
+        }
+        modules
+    }
+
+    #[test]
+    fn the_sdk_fixtures_read_every_module_their_writer_is_built_from() {
+        let fixtures = named("sdk-fixtures").unwrap();
+        let modules = sdk_fixture_modules();
+        assert!(modules.contains(&"sdk/typewriter-codegen".to_owned()));
+        for module in modules {
+            for file in ["build.gradle.kts", "src/main/kotlin/A.kt"] {
+                let file = format!("services/{module}/{file}");
+                assert!(fixtures.reads(&file), "{file}");
+            }
+        }
+        assert!(!fixtures.reads("services/sdk/typewriter-api/src/test/kotlin/ATest.kt"));
+    }
+
+    /// Output a generator needs but does not list among its inputs would never make it run again.
+    #[test]
+    fn every_generator_reads_output_of_each_generator_it_needs() {
+        for generator in GENERATORS {
+            for need in generator.needs {
+                let need = named(need).unwrap();
+                assert!(
+                    need.files.iter().any(|file| generator.reads(file))
+                        || need
+                            .outputs
+                            .iter()
+                            .any(|folder| { generator.reads(&format!("{folder}/generated")) }),
+                    "{} reads nothing {} writes",
+                    generator.name,
+                    need.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_affects_a_generator_through_what_it_and_those_it_builds_on_read() {
+        let sources = "panel/lib/app/application/router/app_router.dart";
+        assert!(affects(&["creation-fixtures"], sources));
+        assert!(affects(
+            &["creation-fixtures"],
+            "services/sdk/typewriter-contracts/src/main/kotlin/A.kt"
+        ));
+        assert!(!affects(&["protocol", "frame-vectors"], sources));
+        // The protocol generator refuses a deployment that lacks its ConfigMap, but writes the
+        // same sources whatever the deployment says.
+        assert!(!affects(
+            &["creation-fixtures"],
+            "backend/service/service-identity/deploy/base/workloaddeployment.yaml"
+        ));
     }
 
     #[test]
@@ -747,7 +998,8 @@ mod tests {
         const ONE: &[&Generator] = &[&Generator {
             name: "one",
             needs: &[],
-            inputs: &["skir-src", "backend/*/deploy"],
+            inputs: &["skir-src"],
+            checks: &["backend/*/deploy"],
             outputs: &[],
             files: &[],
             tool: Tool::FrameVectors,
@@ -757,7 +1009,7 @@ mod tests {
         root.write(".gitignore", "*.log\nnode_modules/\n");
         root.write("skir-src/protocol.skir", "struct One {}");
         root.write("backend/database/deploy/base.yaml", "kind: One");
-        let digest = ONE[0].digest(&root.ctx, &Digest::new()).unwrap();
+        let digest = ONE[0].digest(&root.ctx, &[]).unwrap();
         record(&root.ctx, ONE[0], &digest).unwrap();
 
         for file in [
@@ -793,7 +1045,7 @@ mod tests {
         ] {
             root.write(file, "");
         }
-        let generator = build_runner("panel", &[], &["panel/lib"]);
+        let generator = build_runner("panel", &[], &["panel/lib"], &["panel/lib"]);
         assert_eq!(
             generator.output_files(&root.ctx).unwrap(),
             ["panel/lib/model.g.dart", "panel/lib/skirout/types.dart"]

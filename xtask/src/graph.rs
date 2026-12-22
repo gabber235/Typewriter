@@ -132,7 +132,8 @@ impl Area {
         }
     }
 
-    /// The path prefixes whose changes this area checks, beyond [`EVERY_AREA`].
+    /// The path prefixes whose changes this area checks, beyond [`EVERY_AREA`] and what the
+    /// generated sources its steps read are written from.
     fn paths(self) -> &'static [&'static str] {
         match self {
             Self::Services => &["services/"],
@@ -541,7 +542,8 @@ pub fn select(areas: &[Area]) -> Vec<&'static Step> {
         .collect()
 }
 
-/// The `steps` whose area a change to `paths` affects, by path prefix. Markdown outside the
+/// The `steps` a change to `paths` affects: those whose area checks one, by path prefix, and those
+/// that read generated sources written from one ([`generate::affects`]). Markdown outside the
 /// documentation site documents the code and affects no area, so a change of only such Markdown
 /// selects nothing.
 pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[std::path::PathBuf]) -> Vec<&'a Step> {
@@ -561,6 +563,7 @@ pub fn affected<'a>(steps: Vec<&'a Step>, paths: &[std::path::PathBuf]) -> Vec<&
                     .iter()
                     .chain(step.area.paths())
                     .any(|prefix| path.starts_with(prefix))
+                    || generate::affects(step.generates, path)
             })
         })
         .collect()
@@ -1245,9 +1248,21 @@ mod tests {
         );
     }
 
+    /// The areas of the CI jobs a change to `path` runs, in the order the plan lists them.
+    fn planned_areas(path: &str) -> Vec<String> {
+        jobs_json(&affected(select(&[]), &[PathBuf::from(path)]))
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|job| job["areas"].as_array().unwrap())
+            .map(|area| area.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The panel's tests feed nothing outside the panel, unlike its sources.
     #[test]
     fn a_change_lists_only_the_jobs_of_the_areas_it_affects() {
-        let panel = affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")]);
+        let panel = affected(select(&[]), &[PathBuf::from("panel/test/a_test.dart")]);
         assert_eq!(
             jobs_json(&panel),
             serde_json::json!([
@@ -1265,6 +1280,64 @@ mod tests {
                 },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])
+        );
+    }
+
+    /// A fixture one language writes and another reads carries a change across, so both sides run.
+    #[test]
+    fn a_change_to_what_a_generated_fixture_is_written_from_runs_the_areas_that_read_it() {
+        // The Realm commits the creation edit the panel wrote.
+        for path in [
+            "panel/lib/a.dart",
+            "panel/testkit/lib/a.dart",
+            "panel/testkit/tool/write_creation_fixtures.dart",
+        ] {
+            assert_eq!(
+                planned_areas(path),
+                ["services", "panel", "panel-app", "quality"],
+                "{path}"
+            );
+        }
+        // The panel embeds the catalog the SDK compiled and evaluates its expression corpus.
+        for path in [
+            "services/sdk/typewriter-api/src/main/kotlin/A.kt",
+            "services/sdk/typewriter-contracts/src/main/kotlin/A.kt",
+            "services/sdk/typewriter-codegen/src/main/kotlin/A.kt",
+        ] {
+            assert_eq!(
+                planned_areas(path),
+                ["services", "panel", "panel-app", "quality"],
+                "{path}"
+            );
+        }
+        // Every transport assembles the frames the backend framer planned.
+        assert_eq!(
+            planned_areas("backend/wasmcloud-utils/src/transport/frame.rs"),
+            [
+                "services",
+                "backend",
+                "components",
+                "panel-app",
+                "gitops",
+                "quality"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_change_no_generated_fixture_is_written_from_stays_in_its_own_areas() {
+        let backend = ["backend", "components", "gitops", "quality"];
+        assert_eq!(
+            planned_areas("backend/wasmcloud-utils/src/database/mod.rs"),
+            backend
+        );
+        assert_eq!(
+            planned_areas("backend/service/service-identity/deploy/base/workloaddeployment.yaml"),
+            backend
+        );
+        assert_eq!(
+            planned_areas("services/runtime/realm/src/main/kotlin/A.kt"),
+            ["services", "quality"]
         );
     }
 
@@ -1289,14 +1362,6 @@ mod tests {
                 .map(|step| step.name)
                 .collect::<Vec<_>>(),
             ["realm-scale"]
-        );
-    }
-
-    #[test]
-    fn a_panel_change_runs_the_panel_and_the_project_rules_only() {
-        assert_eq!(
-            area_names(&affected(select(&[]), &[PathBuf::from("panel/lib/a.dart")])),
-            BTreeSet::from(["panel", "panel-app", "quality"].map(String::from))
         );
     }
 

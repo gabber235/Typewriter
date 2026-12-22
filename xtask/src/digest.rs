@@ -223,14 +223,10 @@ impl Stamp {
         Self { path }
     }
 
-    /// Whether the stamp records `digest` and every entry it lists still has the recorded
-    /// contents in `env`, so an output that was deleted or edited by hand is stale.
-    pub fn is_current(&self, root: &Path, digest: &Digest, env: &Environment) -> bool {
-        self.verify(root, digest, env).is_ok()
-    }
-
-    /// The entries the stamp lists when it is current for `digest` in `env`, or why it is not:
-    /// the first thing that no longer matches.
+    /// The entries the stamp lists when it is current for `digest` in `env`, or why it is not: the
+    /// first thing that no longer matches. It is current when it records `digest` and every entry
+    /// it lists still has the recorded contents, so an output that was deleted or edited by hand
+    /// is stale.
     pub fn verify(
         &self,
         root: &Path,
@@ -300,7 +296,11 @@ mod tests {
         let root = TempRoot::new();
         root.write(OUTPUT, "generated");
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
-        assert!(stamp.is_current(&root.ctx.root, &Digest::new(), &Environment::EMPTY));
+        assert!(
+            stamp
+                .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -310,7 +310,11 @@ mod tests {
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         let mut edited = Digest::new();
         edited.update(b"edited inputs");
-        assert!(!stamp.is_current(&root.ctx.root, &edited, &Environment::EMPTY));
+        assert!(
+            !stamp
+                .verify(&root.ctx.root, &edited, &Environment::EMPTY)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -319,7 +323,11 @@ mod tests {
         root.write(OUTPUT, "generated");
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         fs::remove_file(root.path(OUTPUT)).unwrap();
-        assert!(!stamp.is_current(&root.ctx.root, &Digest::new(), &Environment::EMPTY));
+        assert!(
+            !stamp
+                .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -328,7 +336,11 @@ mod tests {
         root.write(OUTPUT, "generated");
         let stamp = root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
         root.write(OUTPUT, "edited by hand");
-        assert!(!stamp.is_current(&root.ctx.root, &Digest::new(), &Environment::EMPTY));
+        assert!(
+            !stamp
+                .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -337,7 +349,11 @@ mod tests {
         root.write("$HOME", "generated");
         let stamp = root.stamp("panel.stamp", &Digest::new(), &["$HOME"]);
         root.write("$HOME", "edited by hand");
-        assert!(!stamp.is_current(&root.ctx.root, &Digest::new(), &Environment::EMPTY));
+        assert!(
+            !stamp
+                .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
+                .is_ok()
+        );
     }
 
     #[test]
@@ -394,10 +410,10 @@ mod tests {
         let root = TempRoot::new();
         root.write(OUTPUT, "generated");
         root.stamp("panel.stamp", &Digest::new(), &[OUTPUT]);
-        assert!(!Stamp::at(root.path("protocol.stamp")).is_current(
-            &root.ctx.root,
-            &Digest::new(),
-            &Environment::EMPTY
-        ));
+        assert!(
+            !Stamp::at(root.path("protocol.stamp"))
+                .verify(&root.ctx.root, &Digest::new(), &Environment::EMPTY)
+                .is_ok()
+        );
     }
 }
