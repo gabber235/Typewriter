@@ -20,7 +20,8 @@ import kotlin.time.Instant
  * first, named `this`; its parameters are what a call passes. Each type parameter is owned by a synthetic id,
  * `qualified("formula", "<provider>.<function>")`, so it cannot collide with a catalog definition's parameters.
  * [invoke] takes the evaluation values of the context slots, then of the parameters, and returns an evaluation value;
- * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies.
+ * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies. One that [readsTime] can answer
+ * otherwise at another moment.
  */
 class FormulaFunction(
     val name: String,
@@ -29,13 +30,14 @@ class FormulaFunction(
     val defaulted: Set<String>,
     /** Set when the function reads a live value, so its answer changes on its own and only a running engine has one. */
     val live: LiveRead? = null,
+    val readsTime: Boolean = false,
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
     val orNull: FormulaFunction? by lazy {
         if (live == null) return@lazy null
         val result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable()
-        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, LiveRead()) { arguments ->
+        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, LiveRead(), readsTime) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {

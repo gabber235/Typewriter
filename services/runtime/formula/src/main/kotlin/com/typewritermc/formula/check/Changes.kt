@@ -18,6 +18,7 @@ internal data class Assign(
     override val span: TextSpan,
 ) : CheckedExpression {
     override val type = CHANGE_UNIT
+    override val parts: List<CheckedExpression> get() = listOf(value)
 }
 
 internal data class Guard(
@@ -26,6 +27,7 @@ internal data class Guard(
     override val span: TextSpan,
 ) : CheckedExpression {
     override val type = CHANGE_UNIT
+    override val parts: List<CheckedExpression> get() = listOfNotNull(condition, message)
 }
 
 class CheckedChanges internal constructor(

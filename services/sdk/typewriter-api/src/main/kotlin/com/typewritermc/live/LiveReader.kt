@@ -16,7 +16,7 @@ fun liveReader(
     signature: FunctionTypeTemplate,
     all: FormulaFunction? = null,
     invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
-): FormulaFunction = FormulaFunction(name, emptyList(), signature, emptySet(), LiveRead(all), invoke)
+): FormulaFunction = FormulaFunction(name, emptyList(), signature, emptySet(), LiveRead(all), invoke = invoke)
 
 /** The value of [key]. No value fails the formula, which `.orNull` turns into null. */
 fun <T : Live> FormulaCall.present(key: LiveKey<T>): T =

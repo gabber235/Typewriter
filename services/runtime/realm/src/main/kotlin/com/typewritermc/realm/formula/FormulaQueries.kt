@@ -278,8 +278,8 @@ internal fun skirout.editor.v1.type_catalog.ValuePath.rootField(): String? =
     (segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name
 
 /**
- * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, it
- * holds a broken link, its structure is broken, or no engine runs its entry type. Its own query, so discovery reruns per
+ * Whether [resource] gets a content subject: it stores a formula, a hook failed on it, it does not fit its schema, a
+ * Kotlin type refuses a value in it, it holds a broken link, its structure is broken, or no engine runs its entry type. Its own query, so discovery reruns per
  * resource and stops on an equal answer.
  */
 internal data class HoldsContent(
@@ -290,6 +290,7 @@ internal data class HoldsContent(
     override fun compute(): Boolean =
         reads.read(FormulasOf(resource)).isNotEmpty() ||
             reads.read(FitOf(resource)).isNotEmpty() ||
+            reads.read(RefusedValuesOf(resource)).isNotEmpty() ||
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||

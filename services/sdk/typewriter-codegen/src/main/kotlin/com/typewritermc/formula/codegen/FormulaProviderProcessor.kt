@@ -1,5 +1,6 @@
 package com.typewritermc.formula.codegen
 
+import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.isConstructor
 import com.google.devtools.ksp.processing.KSPLogger
@@ -252,12 +253,19 @@ private class ProviderMember(
             "An @EvaluationTime parameter must be a kotlin.time.Instant.".takeIf { times.any { !it.type.resolve().isInstant() } },
             "A member of ${receiverDeclaration?.simpleName?.asString()} hides $kotlinName. Give it another Kotlin name and @TypewriterFormulaName."
                 .takeIf { receiverDeclaration?.hasMember(kotlinName) == true },
+            "${receiverDeclaration?.simpleName?.asString()} must be Comparable to itself, since formulas also order lists of it."
+                .takeIf { ordersReceiver() && receiver?.resolve()?.isComparable() == false },
             "A formula provider function can default at most four parameters.".takeIf {
                 parameters.count { it.hasDefault } > MAX_DEFAULTED
             },
             "A function parameter can have at most three parameters.".takeIf { positions.any { it.resolve().hasWideFunction() } },
         )
     }
+
+    /** Whether formulas order values of the receiver through this member: the `compareTo` of two of them. */
+    private fun ordersReceiver(): Boolean =
+        (declaration.annotation<TypewriterFormulaName>()?.name ?: kotlinName) == "compareTo" &&
+            parameters.singleOrNull()?.type?.resolve() == receiver?.resolve()
 
     /** The signature in catalog forms: the receiver as the context slot `this`, then the parameters, then the result. */
     fun signature(conversion: KspSignatureConversion): FunctionTypeTemplate {
@@ -287,6 +295,7 @@ private class ProviderMember(
             .add("signature = %N,\n", signature)
             .add("defaulted = %L,\n", parameters.filter { it.hasDefault }.map { CodeBlock.of("%S", it.name!!.asString()) }.setCode())
             .apply { if (live) add("live = %T(),\n", Api.LiveRead) }
+            .add("readsTime = %L,\n", times.isNotEmpty())
             .add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
             .build()
 }
@@ -465,6 +474,19 @@ private fun KSClassDeclaration.hasMember(name: String): Boolean =
 
 /** Whether the generated call fills this parameter with the evaluation's time. */
 private val KSValueParameter.isTime: Boolean get() = annotation<EvaluationTime>() != null
+
+/** Whether this type is `Comparable` of itself, as every enum is. */
+private fun KSType.isComparable(): Boolean {
+    val type = declaration as? KSClassDeclaration ?: return false
+    return type.classKind == ClassKind.ENUM_CLASS ||
+        type.getAllSuperTypes().any {
+            it.declaration.qualifiedName?.asString() == "kotlin.Comparable" &&
+                it.arguments
+                    .single()
+                    .type
+                    ?.resolve() == this
+        }
+}
 
 private fun KSType.isInstant(): Boolean = !isMarkedNullable && declaration.qualifiedName?.asString() == "kotlin.time.Instant"
 

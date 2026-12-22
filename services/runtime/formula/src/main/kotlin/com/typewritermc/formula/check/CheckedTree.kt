@@ -15,6 +15,9 @@ import skirout.editor.v1.type_catalog.TypeUse
 sealed interface CheckedExpression {
     val type: TypeUse
     val span: TextSpan
+
+    /** The expressions directly inside this one, in the order they are written. */
+    val parts: List<CheckedExpression>
 }
 
 /** A constant: a Kotlin `Int`, `Long`, `Double`, `BigDecimal`, `String`, `Boolean`, or null. */
@@ -22,21 +25,27 @@ data class Constant(
     val value: Any?,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
+}
 
 /** A value bound in the formula or given to it: a `let`, a parameter, a lambda parameter, or a context value. */
 data class LocalRead(
     val name: String,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
+}
 
 /** What naming the resource [id] gives. */
 data class ResourceRead(
     val id: ResourceId,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
+}
 
 /**
  * Field [field] of [target]: a record's field, or the field of the resource a reference points at. A `Var` field
@@ -48,7 +57,9 @@ data class FieldRead(
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(target)
+}
 
 /**
  * A call of a formula function. [arguments] holds one entry per slot of the signature, context first; null is a
@@ -61,7 +72,9 @@ data class FunctionCall(
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = arguments.filterNotNull()
+}
 
 /** A formula function used as a function value, with its type arguments solved. */
 data class FunctionReference(
@@ -69,7 +82,9 @@ data class FunctionReference(
     val typeArguments: Map<ParameterKey, TypeUse>,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
+}
 
 /** A call of a function value, with one argument per context slot and parameter of its type, context first. */
 data class Invoke(
@@ -78,14 +93,18 @@ data class Invoke(
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(function) + arguments
+}
 
 /** A record of [type] built from [fields] by name, code or content alike; a field with a catalog default may be absent. */
 data class Construct(
     val fields: Map<String, CheckedExpression>,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = fields.values.toList()
+}
 
 /** A function value whose [parameters] are bound in [body]. */
 data class Lambda(
@@ -93,7 +112,9 @@ data class Lambda(
     val body: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(body)
+}
 
 /** Lines that run in order; the block's value is [result]'s. */
 data class Block(
@@ -101,9 +122,13 @@ data class Block(
     val result: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = lines.flatMap { it.parts } + result
+}
 
-sealed interface CheckedLine
+sealed interface CheckedLine {
+    val parts: List<CheckedExpression>
+}
 
 /**
  * `let binding = value`. With [otherwise], a null [value] ends the block with [otherwise]'s value instead, and the
@@ -113,18 +138,24 @@ data class LetLine(
     val binding: CheckedBinding,
     val value: CheckedExpression,
     val otherwise: CheckedExpression?,
-) : CheckedLine
+) : CheckedLine {
+    override val parts: List<CheckedExpression> get() = listOfNotNull(value, otherwise)
+}
 
 /** A local function, in scope in its own body, so it may recurse. */
 data class FunctionLine(
     val name: String,
     val function: Lambda,
-) : CheckedLine
+) : CheckedLine {
+    override val parts: List<CheckedExpression> get() = listOf(function)
+}
 
 /** An expression line whose value is not used. */
 data class ExpressionLine(
     val value: CheckedExpression,
-) : CheckedLine
+) : CheckedLine {
+    override val parts: List<CheckedExpression> get() = listOf(value)
+}
 
 /** What a `let`, a lambda parameter or a case pattern binds. */
 sealed interface CheckedBinding {
@@ -150,7 +181,9 @@ data class If(
     val otherwise: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(condition, then, otherwise)
+}
 
 /**
  * `when`: the first arm whose pattern matches and whose guard holds gives the value. The subject, when there is one,
@@ -162,13 +195,18 @@ data class When(
     val arms: List<WhenArm>,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOfNotNull(subject) + arms.flatMap { it.parts }
+}
 
 data class WhenArm(
     val patterns: List<CheckedPattern>,
     val guard: CheckedExpression?,
     val body: CheckedExpression,
-)
+) {
+    val parts: List<CheckedExpression>
+        get() = patterns.filterIsInstance<CheckedPattern.Test>().map { it.condition } + listOfNotNull(guard, body)
+}
 
 sealed interface CheckedPattern {
     /** The subject is a value of [type]; [bindings] bind its fields, and [narrowed] names the subject again at [type]. */
@@ -193,7 +231,9 @@ data class Equals(
     val negated: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(left, right)
+}
 
 /** [comparison] is a `compareTo` call; the result is [operator] applied to its answer and zero. */
 data class Compare(
@@ -201,7 +241,9 @@ data class Compare(
     val operator: BinaryOperator,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(comparison)
+}
 
 /** `and`, `or`, or a chained comparison: [right] runs only when [left] does not decide. */
 data class Logic(
@@ -210,13 +252,17 @@ data class Logic(
     val right: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(left, right)
+}
 
 data class Not(
     val value: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(value)
+}
 
 /** `left ?: right`: [right] runs only when [left] is null. */
 data class Elvis(
@@ -224,7 +270,9 @@ data class Elvis(
     val right: CheckedExpression,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(left, right)
+}
 
 /** `value is tested`, or `!is` when [negated]. */
 data class TypeTest(
@@ -233,7 +281,9 @@ data class TypeTest(
     val negated: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(value)
+}
 
 /** `value as? tested`: the value when it is a [tested], otherwise null. */
 data class SafeCast(
@@ -241,22 +291,30 @@ data class SafeCast(
     val tested: TypeUse,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = listOf(value)
+}
 
 data class ListOf(
     val items: List<CheckedExpression>,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = items
+}
 
 data class MapOf(
     val entries: List<Pair<CheckedExpression, CheckedExpression>>,
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = entries.flatMap { (key, value) -> listOf(key, value) }
+}
 
 /** A part that did not check; its problem is in the formula's problems. */
 data class Invalid(
     override val type: TypeUse,
     override val span: TextSpan,
-) : CheckedExpression
+) : CheckedExpression {
+    override val parts: List<CheckedExpression> get() = emptyList()
+}

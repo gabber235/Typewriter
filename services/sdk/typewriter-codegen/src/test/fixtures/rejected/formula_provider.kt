@@ -1,9 +1,14 @@
 package fixture
 
 import com.typewritermc.formula.EvaluationTime
+import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
+import com.typewritermc.types.TypewriterType
 
 class Unmapped
+
+@TypewriterType(id = "0d5f2c0c2b7a4c5f9d1b3f6a8e7c4b21")
+data class Rank(val level: Int)
 
 @TypewriterFormulaProvider
 object Bad {
@@ -14,6 +19,9 @@ object Bad {
     fun many(a: Int = 1, b: Int = 2, c: Int = 3, d: Int = 4, e: Int = 5): Int = 0 // error: A formula provider function can default at most four parameters.
 
     fun four(f: (a: Int, b: Int, c: Int, d: Int) -> Int): Int = 0 // error: A function parameter can have at most three parameters.
+
+    @TypewriterFormulaName("compareTo")
+    fun Rank.compare(other: Rank): Int = level - other.level // error: Rank must be Comparable to itself, since formulas also order lists of it.
 
     fun Unmapped.x(): Int = 1 // error: Unmapped has no catalog type.
 

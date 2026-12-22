@@ -21,11 +21,15 @@ import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.eval.refTo
+import com.typewritermc.formula.stdlib.CalendarFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TimeFormulasGeneratedFormulaProvider
+import com.typewritermc.time.DateDefinition
+import com.typewritermc.time.DayOfWeekDefinition
+import com.typewritermc.time.TimeZoneDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.CheckedType
@@ -183,6 +187,7 @@ internal val evaluationFunctions: Map<String, List<FormulaFunction>> =
             OrderFormulasGeneratedFormulaProvider().functions +
             TextFormulasGeneratedFormulaProvider().functions +
             TimeFormulasGeneratedFormulaProvider().functions +
+            CalendarFormulasGeneratedFormulaProvider().functions +
             EvaluationFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions
     ).groupBy(FormulaFunction::name)
@@ -205,6 +210,9 @@ private val typeNames: Map<String, TypeDefinitionId> =
         "Measure" to MeasureDefinition.id,
         "Smith" to SmithDefinition.id,
         "Signal" to SignalDefinition.id,
+        "Date" to DateDefinition.id,
+        "DayOfWeek" to DayOfWeekDefinition.id,
+        "TimeZone" to TimeZoneDefinition.id,
     )
 
 /** The code types formulas of this world name, by their source name, each with its extension. */
