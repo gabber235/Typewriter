@@ -21,9 +21,11 @@ internal object TypewriterApi {
     private const val EXPRESSION = "com.typewritermc.expression"
     private const val FORMULA = "com.typewritermc.formula"
     private const val IDENTITY = "com.typewritermc.identity"
+    private const val LIVE = "com.typewritermc.live"
     private const val OPERATIONS = "com.typewritermc.operations"
     private const val PRESENTATION = "com.typewritermc.presentation"
     private const val SETUP = "com.typewritermc.setup"
+    private const val STORED = "com.typewritermc.stored"
     private const val TYPES = "com.typewritermc.types"
 
     // Formula
@@ -200,6 +202,19 @@ internal object TypewriterApi {
     val mapValue = MemberName(AUTHORING, "mapValue", isExtension = true)
     val Entry = ClassName(ELEMENTS, "Entry")
     val Identity = ClassName(IDENTITY, "Identity")
+    val ResourceIdentity = ClassName(IDENTITY, "ResourceIdentity")
+    val LiveWriter = ClassName(EVENTS, "LiveWriter")
+    val RuleInput = ClassName(EVENTS, "RuleInput")
+
+    // Live and stored values
+    val Key = ClassName(STORED, "Key")
+    val Stored = ClassName(STORED, "Stored")
+    val Live = ClassName(LIVE, "Live")
+    val LiveKey = ClassName(LIVE, "LiveKey")
+    val LiveShape = ClassName(LIVE, "LiveShape")
+    val liveExists = MemberName(LIVE, "exists", isExtension = true)
+    val livePresent = MemberName(LIVE, "present", isExtension = true)
+    val liveReader = MemberName(LIVE, "liveReader")
 
     // Expression
     val Expr = ClassName(EXPRESSION, "Expr")

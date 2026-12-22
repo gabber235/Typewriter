@@ -4,6 +4,9 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaLimits
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
@@ -75,6 +78,9 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /** What naming [resource] gives: its exported value, or a Ref to it when it exports nothing. */
     fun exported(resource: ResourceId): Any?
+
+    /** What this engine knows of the live value of [key]. */
+    fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 
     /** The native binding of an applied type. */
     fun binding(type: TypeUse): NativeBinding<*>

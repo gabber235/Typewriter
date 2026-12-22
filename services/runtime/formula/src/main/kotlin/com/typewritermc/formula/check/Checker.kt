@@ -44,6 +44,7 @@ internal class Trace {
     val context = mutableSetOf<String>()
     val providers = mutableSetOf<String>()
     var stored = false
+    var live = false
 
     /** Expressions checked once and shared by every candidate that used them; counted once, by whichever is kept. */
     val shared = LinkedHashSet<Shared>()
@@ -54,6 +55,7 @@ internal class Trace {
         context += other.context
         providers += other.providers
         stored = stored || other.stored
+        live = live || other.live
         shared += other.shared
     }
 }
@@ -103,7 +105,7 @@ internal class Checker(
             tree = tree,
             type = type,
             problems = problems,
-            reads = FormulaReads(all.context.toSet(), all.providers.toSet(), all.stored),
+            reads = FormulaReads(all.context.toSet(), all.providers.toSet(), all.stored, all.live),
             names = all.names.distinctBy { it.span }.sortedBy { it.span.start },
         )
     }
@@ -117,6 +119,7 @@ internal class Checker(
         into.context += from.context
         into.providers += from.providers
         into.stored = into.stored || from.stored
+        into.live = into.live || from.live
         for (shared in from.shared) {
             if (shared.counted) continue
             shared.counted = true

@@ -52,7 +52,7 @@ import com.typewritermc.codegen.TypewriterApi as Api
 /**
  * Emits a handler plan for each top level `@Rule` function: an engine part that names the event it takes, describes
  * each parameter as a `Param`, and calls the function with the values the runtime resolved. A `Verdict` return makes a
- * `VerdictHandler`, a `Unit` return an `AfterHandler`. A handler on a subscribed event (`Tick<EveryTick>`) records its
+ * `VerdictHandler`, a `Unit` return an `AfterHandler`, a live value a `LiveWriter`. A handler on a subscribed event (`Tick<EveryTick>`) records its
  * subscription type as the plan's `HandlerSubscription`, the (event, subscription type) pair the runtime builds demand from:
  * a Kotlin object is one subscription, an entry type one per published entry; any other subscription type is rejected.
  * A handler on a `Triggered<X>` step takes `TriggeredEvent<X>`, and its plan's first `Param.Triggered` asks the runtime
@@ -119,12 +119,7 @@ internal class HandlerPlanProcessor(
             ) +
                 declared
         val plan = planName(function) ?: return
-        val kind =
-            when {
-                site.verdict -> Api.VerdictHandler
-                function.returnsWrite() -> storedHandler
-                else -> Api.AfterHandler
-            }
+        val kind = site.kind
         val eventType = eventType(receiver, checkNotNull(receiver.boundClass()), site.generic)
         val type = planType(PlanShape(plan, kind, eventType, params, site.subscription), function, receiver)
         if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
@@ -170,15 +165,29 @@ internal class HandlerPlanProcessor(
     private fun site(function: KSFunctionDeclaration): HandlerSite? {
         if (!callable(function)) return null
         val receiver = eventReceiver(function) ?: return null
-        val verdict = if (function.returnsWrite()) false else returnsVerdict(function) ?: return null
+        val kind = kind(function) ?: return null
         val generic = receiver.declaration as? KSTypeParameter
         val subscribed = generic == null && checkNotNull(receiver.boundClass()).implements(Api.SubscribedEvent)
         val subscription = if (subscribed) receiver.subscription() else null
-        val rejection = siteRejection(function, receiver, subscribed, subscription)
-        if (rejection == null) return HandlerSite(receiver, generic, subscription, verdict)
+        val rejection =
+            liveWriterRejection(function, receiver, subscription) ?: siteRejection(function, receiver, subscribed, subscription)
+        if (rejection == null) return HandlerSite(receiver, generic, subscription, kind)
         logger.error(rejection, function)
         return null
     }
+
+    /** Why [function] cannot write the live value it returns, or null when it can or returns none. */
+    private fun liveWriterRejection(
+        function: KSFunctionDeclaration,
+        receiver: KSType,
+        subscription: Subscription?,
+    ): String? =
+        when {
+            function.returnedLive() == null -> null
+            Modifier.SUSPEND in function.modifiers -> "A live writer runs on the thread that owns the players, so it cannot suspend."
+            receiver.triggeredEntry() != null || (subscription as? Subscription.Stored)?.live == true -> LIVE_WRITER_EVENT
+            else -> null
+        }
 
     private fun siteRejection(
         function: KSFunctionDeclaration,
@@ -187,7 +196,7 @@ internal class HandlerPlanProcessor(
         subscription: Subscription?,
     ): String? =
         when {
-            function.returnsWrite() && subscription !is Subscription.Stored -> {
+            function.returnsWrite() && (subscription as? Subscription.Stored)?.live != false -> {
                 "A transaction result requires a stored event."
             }
 
@@ -304,8 +313,15 @@ internal class HandlerPlanProcessor(
         return result.qualifiedName?.asString() == storedCall.canonicalName || result.implements(storedCall)
     }
 
-    private fun returnsVerdict(function: KSFunctionDeclaration): Boolean? =
-        when (
+    /** The live type [this] writes, or null when it returns something else. */
+    private fun KSFunctionDeclaration.returnedLive(): KSClassDeclaration? =
+        (returnType?.resolve()?.declaration as? KSClassDeclaration)?.takeIf { it.implements(Api.Live) }
+
+    /** The plan [function]'s return type makes it; null, reported, when it returns anything else. */
+    private fun kind(function: KSFunctionDeclaration): ClassName? {
+        if (function.returnsWrite()) return storedHandler
+        if (function.returnedLive() != null) return Api.LiveWriter
+        return when (
             function.returnType
                 ?.resolve()
                 ?.declaration
@@ -313,26 +329,30 @@ internal class HandlerPlanProcessor(
                 ?.asString()
         ) {
             Api.Verdict.canonicalName -> {
-                true
+                Api.VerdictHandler
             }
 
             "kotlin.Unit" -> {
-                false
+                Api.AfterHandler
             }
 
             else -> {
-                logger.error("A handler returns a Verdict to decide or Unit to run after the outcome.", function)
+                logger.error("A handler returns a Verdict to decide, Unit to run after the outcome, or a live value to write it.", function)
                 null
             }
         }
+    }
 
     /** The receiver of a handler and what follows from it: its type parameter, subscription and phase. */
     private data class HandlerSite(
         val receiver: KSType,
         val generic: KSTypeParameter?,
         val subscription: Subscription?,
-        val verdict: Boolean,
-    )
+        val kind: ClassName,
+    ) {
+        val verdict: Boolean get() = kind == Api.VerdictHandler
+        val writesLive: Boolean get() = kind == Api.LiveWriter
+    }
 
     /** The `Param` of each of [function]'s parameters; null, each rejected one reported, when any is rejected. */
     private fun params(
@@ -455,19 +475,6 @@ internal class HandlerPlanProcessor(
                 CodeBlock.of("values[%L] as %T", index + offset, parameter.type.resolve().bounded())
             }
         val call = if (contexts.isEmpty()) directCall else CodeBlock.of("context(%L) { %L }", contexts.joinToCode(), directCall)
-        val run =
-            FunSpec
-                .builder(if (kind == storedHandler) "write" else "run")
-                .addModifiers(KModifier.OVERRIDE)
-                .addParameter("event", eventType)
-                .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
-        if (kind == storedHandler) {
-            run.addModifiers(KModifier.SUSPEND).returns(storedCall.copy(nullable = true)).addStatement("return %L", call)
-        } else if (verdict) {
-            run.addModifiers(KModifier.SUSPEND).returns(Api.Verdict).addStatement("return %L", call)
-        } else {
-            run.addModifiers(KModifier.SUSPEND).addStatement("%L", call)
-        }
         return TypeSpec
             .classBuilder(plan)
             .addSuperinterface(kind.parameterizedBy(eventType))
@@ -485,6 +492,14 @@ internal class HandlerPlanProcessor(
                 if (verdict) {
                     addProperty(timeoutPolicy(function))
                 }
+                function.returnedLive()?.let {
+                    addProperty(
+                        PropertySpec
+                            .builder("declaration", String::class, KModifier.OVERRIDE)
+                            .initializer("%S", it.typeId())
+                            .build(),
+                    )
+                }
                 if (subscription != null) {
                     addProperty(
                         PropertySpec
@@ -493,8 +508,32 @@ internal class HandlerPlanProcessor(
                             .build(),
                     )
                 }
-            }.addFunction(run.build())
+            }.addFunction(runFunction(kind, eventType, call))
             .build()
+    }
+
+    /** The function the runtime calls on a plan of [kind], whose body is [call]. */
+    private fun runFunction(
+        kind: ClassName,
+        eventType: TypeName,
+        call: CodeBlock,
+    ): FunSpec {
+        val result =
+            when (kind) {
+                storedHandler -> storedCall.copy(nullable = true)
+                Api.LiveWriter -> Api.Live.copy(nullable = true)
+                Api.VerdictHandler -> Api.Verdict
+                else -> null
+            }
+        val run =
+            FunSpec
+                .builder(if (kind == storedHandler || kind == Api.LiveWriter) "write" else "run")
+                .addModifiers(KModifier.OVERRIDE)
+                .addParameter("event", eventType)
+                .addParameter("values", LIST.parameterizedBy(ANY.copy(nullable = true)))
+        if (kind != Api.LiveWriter) run.addModifiers(KModifier.SUSPEND)
+        if (result == null) return run.addStatement("%L", call).build()
+        return run.returns(result).addStatement("return %L", call).build()
     }
 
     private fun timeoutPolicy(function: KSFunctionDeclaration): PropertySpec {
@@ -567,6 +606,22 @@ internal class HandlerPlanProcessor(
             type.bounded().copy(nullable = false) == receiver.bounded().copy(nullable = false)
         }
 
+    /** Why a handler of this kind cannot take the runtime's own input [name], or null when it can. */
+    private fun HandlerSite.refuses(name: String?): String? =
+        when {
+            writesLive && name in OCCURRENCE_INPUTS -> {
+                "A live writer takes identities and values; it runs for a key, not for an occurrence."
+            }
+
+            verdict && name == Api.Outcome.canonicalName -> {
+                "A verdict handler decides the outcome, so only an after handler takes it."
+            }
+
+            else -> {
+                null
+            }
+        }
+
     /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
     private fun classify(
         type: KSType,
@@ -578,6 +633,7 @@ internal class HandlerPlanProcessor(
         val declaration = type.declaration
         val name = declaration.qualifiedName?.asString()
         val classDeclaration = declaration as? KSClassDeclaration
+        site.refuses(name)?.let { return ParamPlan.Rejected(it) }
         return when {
             name == Api.Candidate.canonicalName -> {
                 candidateParam(type, site, optional, role)
@@ -585,10 +641,6 @@ internal class HandlerPlanProcessor(
 
             name == Api.EventOrigin.canonicalName -> {
                 ParamPlan.Planned(CodeBlock.of("%T.Origin(optional = %L)", Api.Param, optional))
-            }
-
-            name == Api.Outcome.canonicalName && site.verdict -> {
-                ParamPlan.Rejected("A verdict handler decides the outcome, so only an after handler takes it.")
             }
 
             name == Api.Outcome.canonicalName -> {
@@ -703,14 +755,14 @@ internal class HandlerPlanProcessor(
                 ?.type
                 ?.resolve()
                 ?.declaration as? KSClassDeclaration ?: return null
-        if (!row.implements(ClassName(stored, "Stored"))) return null
-        val id = row.rawAnnotation(TypewriterType::class)?.argument("id") as? String ?: return null
+        val live = row.implements(Api.Live)
+        if (!live && !row.implements(Api.Stored)) return null
+        val id = row.typeId() ?: return null
         val subscription = resolver.getClassDeclarationByName(resolver.getKSNameFromString("$stored.StoredSubscription")) ?: return null
         return Subscription.Stored(
             subscription,
-            kotlin.uuid.Uuid
-                .parse(id)
-                .toHexString(),
+            id,
+            live,
         )
     }
 
@@ -730,6 +782,7 @@ internal class HandlerPlanProcessor(
         data class Stored(
             override val declaration: KSClassDeclaration,
             val typeId: String,
+            val live: Boolean,
         ) : Subscription {
             override fun plan(): CodeBlock = CodeBlock.of("%T.Object(%T(%S))", Api.HandlerSubscription, declaration.toClassName(), typeId)
         }
@@ -766,6 +819,14 @@ internal class HandlerPlanProcessor(
             ?.boundClass()
     }
 }
+
+/** The declared id of a catalog type in its canonical form, or null when it declares none. */
+private fun KSClassDeclaration.typeId(): String? =
+    (rawAnnotation(TypewriterType::class)?.argument("id") as? String)?.let {
+        kotlin.uuid.Uuid
+            .parse(it)
+            .toHexString()
+    }
 
 /** Whether this class is an event: `Event` itself or any of its subtypes. */
 internal fun KSClassDeclaration.isEvent(): Boolean = qualifiedName?.asString() == Api.Event.canonicalName || implements(Api.Event)
@@ -841,6 +902,10 @@ internal fun KSType.bounded(): TypeName {
 }
 
 private const val UNMATCHED = "A handler parameter must be a Candidate, Origin, Outcome, identity, subscription or trait interface."
+
+private const val LIVE_WRITER_EVENT = "A live writer takes an event a source raises."
+
+private val OCCURRENCE_INPUTS = setOf(Api.Candidate, Api.EventOrigin, Api.Outcome).map { it.canonicalName }
 
 private val storedCall = ClassName("com.typewritermc.stored", "StoredCall")
 private val storedHandler = ClassName("com.typewritermc.events", "StoredHandler")

@@ -21,7 +21,7 @@ class Poked : Event
 
 @Rule fun String.notAnEvent() {} // error: A handler's receiver must be an event or a Triggered step.
 
-@Rule fun Poked.answer(): Int = 1 // error: A handler returns a Verdict to decide or Unit to run after the outcome.
+@Rule fun Poked.answer(): Int = 1 // error: A handler returns a Verdict to decide, Unit to run after the outcome, or a live value to write it.
 
 @Rule
 fun Poked.count(times: Int) {}

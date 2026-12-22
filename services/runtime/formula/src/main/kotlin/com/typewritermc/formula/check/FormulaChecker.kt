@@ -68,8 +68,9 @@ data class FormulaReads(
     val context: Set<String>,
     val providers: Set<String>,
     val stored: Boolean = false,
+    val live: Boolean = false,
 ) {
-    val isPure: Boolean get() = context.isEmpty() && !stored
+    val isPure: Boolean get() = context.isEmpty() && !stored && !live
 
     companion object {
         val None: FormulaReads = FormulaReads(emptySet(), emptySet())

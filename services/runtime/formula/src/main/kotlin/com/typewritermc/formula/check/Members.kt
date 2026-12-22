@@ -131,6 +131,9 @@ fun readType(type: TypeUse): TypeUse =
         }
     }
 
+/** What a creator writes after a live value that may not exist. */
+private const val OR_NULL = "orNull"
+
 private val COLLECTIONS = setOf(StandardTypes.list, StandardTypes.set, StandardTypes.map)
 
 /** The case of [expected]'s closed record named [name]. */
@@ -157,6 +160,8 @@ internal fun Checker.member(
     span: TextSpan,
 ): CheckedExpression {
     if (target.type == ERROR) return Invalid(ERROR, span)
+    val reader = (target as? FunctionCall)?.function?.orNull
+    if (reader != null && name.text == OR_NULL) return target.copy(function = reader, type = target.type.orNull(), span = span)
     if (target.type.isNullable && !safe) {
         report(target.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
         return Invalid(ERROR, span)

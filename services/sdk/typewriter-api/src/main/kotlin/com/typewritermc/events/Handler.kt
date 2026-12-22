@@ -4,6 +4,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.live.Live
 import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -14,7 +15,8 @@ import kotlin.reflect.KType
  * Marks a function as a rule. An event or [Triggered] receiver selects an occurrence. A [Values] or stored receiver
  * selects a maintained computation, whose eligible bindings and result lifetime belong to its result policy.
  * Parameters say when and where it runs, and an occurrence rule's return type says its phase. A [Verdict] decides before the source
- * returns; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
+ * returns; `Unit` runs after the outcome was applied and may suspend; a [Live] value is what the event says of it.
+ * KSP generates a [HandlerPlan] for it. The body
  * reads entry values through the generated accessors: bare on a [Triggered] receiver, on the candidate otherwise.
  *
  * ```kotlin
@@ -151,6 +153,20 @@ interface VerdictHandler<E : Event> : HandlerPlan<E> {
         event: E,
         values: List<Any?>,
     ): Verdict
+}
+
+/**
+ * A rule that returns a live value: what the event says of it, or null for no value. It runs on the thread that owns
+ * the players at the end of the tick its event came in, once per key something reads, so it neither waits nor acts.
+ */
+interface LiveWriter<E : Event> : HandlerPlan<E> {
+    /** The declaration id of the live type it writes. */
+    val declaration: String
+
+    fun write(
+        event: E,
+        values: List<Any?>,
+    ): Live?
 }
 
 /** The realm commits the returned transaction and work completion atomically. */

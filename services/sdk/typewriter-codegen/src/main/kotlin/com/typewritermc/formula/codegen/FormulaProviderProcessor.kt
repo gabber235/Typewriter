@@ -372,7 +372,7 @@ private class FormulaInvocation(
 }
 
 context(_: DefinitionReferences)
-private fun FunctionTypeTemplate.code(): CodeBlock {
+internal fun FunctionTypeTemplate.code(): CodeBlock {
     fun slots(slots: List<FunctionParameterTemplate>) =
         slots.map { CodeBlock.of("%T(name·=·%S,♢type·=·%L)", FunctionParameterTemplate::class, it.name, it.type.kotlinCode()) }.listCode()
     return CodeBlock.of(

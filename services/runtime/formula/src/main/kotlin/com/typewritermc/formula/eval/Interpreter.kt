@@ -40,6 +40,9 @@ import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
@@ -317,7 +320,11 @@ private class Interpreter(
         arguments: List<Any?>,
     ): Any? {
         step()
-        val result = boundary { ProviderCall(function, solved).run(arguments) }
+        val provider = ProviderCall(function, solved)
+        val outcome = runCatching { boundary { provider.run(arguments) } }
+        // A live value still loading is no answer of the function, whatever the function made of it.
+        provider.unanswered?.let { throw it }
+        val result = outcome.getOrThrow()
         when (result) {
             is Collection<*> -> charge(result.size)
             is Map<*, *> -> charge(result.size)
@@ -494,6 +501,10 @@ private class Interpreter(
     ) : FormulaCall,
         EvaluationValues by environment {
         private var signal: Throwable? = null
+
+        /** Why a live read of this call gave no answer yet. */
+        var unanswered: Throwable? = null
+            private set
         private var open = true
         private val lambdas = IdentityHashMap<Function<*>, FunctionValue>()
 
@@ -516,6 +527,11 @@ private class Interpreter(
         ): Any? = from(value, type.concrete())
 
         override fun display(value: Any?): String = environment.display(value)
+
+        override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> =
+            runCatching { environment.live(key) }
+                .onFailure { unanswered = it }
+                .getOrThrow()
 
         override val remainingSteps: Int get() = limits.maxSteps - steps
 

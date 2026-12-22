@@ -33,6 +33,12 @@ interface Source<E : Event, S : Any> : EnginePart {
         shape: EventShape<E>?,
     ): Set<Identity?> = shape?.subjectType?.let { type -> held.filterTo(linkedSetOf(), type::isInstance) } ?: setOf(null)
 
+    /**
+     * An event of [subscription] to ask a live writer with before the source raised one, for a source whose event says
+     * only that time passed. Null when an event means something happened.
+     */
+    fun first(subscription: S): E? = null
+
     /** Starts producing into [sink]; the engine tells the returned [Serving] which keys to serve, starting with none. */
     fun open(sink: Sink<E>): Serving<S>
 }

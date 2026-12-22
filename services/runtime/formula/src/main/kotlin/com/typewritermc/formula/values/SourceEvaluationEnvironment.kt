@@ -13,6 +13,9 @@ import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.Resolution
@@ -91,6 +94,8 @@ class SourceEvaluationEnvironment private constructor(
         val stored = (values.value(at) as? Availability.Available)?.value
         return (stored as? DataValue.StringValueWrapper)?.value ?: id.value
     }
+
+    override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = values.live(key)
 
     override fun ensureCurrent() = reads.ensureCurrent()
 
