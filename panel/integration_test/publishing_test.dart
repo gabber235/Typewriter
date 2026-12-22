@@ -38,8 +38,11 @@ void main() {
       (await remoteSession("ada")).deleteAfterwards(panel.openResource);
       await panel.submit("Title", "");
       await panel.press("Realm inbox");
-      await panel.expectVisible("Publish blocked");
+      // Read from the top, since a long inbox scrolls and its issues come first.
       await panel.expectVisible("Text must not be blank");
+      // Only the inbox says this, while the inspector names the problem too.
+      await panel.expectVisible("Blocks publication");
+      await panel.expectVisible("Publish blocked");
       await panel.capture("publish-blocked");
     },
   );
