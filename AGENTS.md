@@ -1,58 +1,44 @@
 # Typewriter
 
-Typewriter is a Minecraft Paper plugin for quests, NPC dialogue and cinematics. Product code lives in
-`services/` (Kotlin), `backend/` (Rust on wasmCloud), `panel/` (Flutter) and `skir-src/` (the contracts
-they share). `legacy/` is the 0.9 code, kept only as a reference for converting features. **Never edit
-it.**
-
-## Commands
-
-Run everything through `cargo xtask`, inside the devenv shell or prefixed with `devenv shell --`.
-
-- `cargo xtask check --list --base <base-ref>` lists the areas your change affects. Use `HEAD` as the
-  base for uncommitted work alone.
-- `cargo xtask check quality <area>...` checks them. Always include `quality`, even for Markdown.
-- `cargo xtask generate` rebuilds generated sources. Change the generator or its input, never the
-  output, and never commit the output.
-- `cargo xtask heavy -- <command>` runs a heavy command xtask lacks, such as `flutter test`,
-  `./gradlew` or `cargo test`. One machine wide lock is shared by all worktrees. When it is taken, wait
-  in the background. Never stop the holder or make another lock.
+**Never edit `legacy/`.** It is the 0.9 code, kept as a reference for converting features.
 
 ## Building
 
+- Nothing is released yet. Change a design and everything that uses it together, without migrations,
+  compatibility code or version bumps. Do not ask whether to add them.
 - Read the matching record in `docs/design/` first. Commit design records only when asked or when the
   topic is finished.
-- Nothing is released yet. Change a design and everything that uses it together, without migrations,
-  compatibility code, deprecated paths or version bumps, and without asking whether to add them.
-- Build a few general primitives. Deliver one usable slice per PR, about 2,000 lines of product code. A
-  smaller slice is fine, a model that blocks the later slices is not.
-- Ask before destructive operations, ugly hacks and build system changes.
-- In an agent worktree, never deploy, use k3d or kubectl, or start Paper or another server by hand. The
-  `typewriter-dev-loop` skill shows how xtask runs them for you.
+- Deliver one usable slice per PR, about 2,000 lines of product code. Make the slice smaller, never the
+  model behind it.
+- Ask before changing the build system.
+- In an agent worktree, never deploy, use k3d or kubectl, or start Paper or another server by hand.
+
+## Checking
+
+- Check with `cargo xtask check <area>...`, not with the tools behind it. `--list --base <ref>` names the
+  areas a change affects. Always add `quality`, even for Markdown.
+- Wrap any other heavy build or test in `cargo xtask heavy -- <command>`. All worktrees share its lock, so
+  wait in the background when it is taken and never stop the holder.
+- Generated sources are not in Git. When `skirout` or a `.g.dart` file is missing, run
+  `cargo xtask generate`.
+- Do not commit while a check runs in the same worktree. The commit hook rebuilds xtask, and the steps
+  still waiting then fail to start.
 
 ## Tests
 
-- Write the failing test first and see it fail for the expected reason.
-- Prove each behaviour once, at the lowest layer that needs no mocks: unit, then integration, then end to
-  end. The `typewriter-testing` skill lists the harnesses.
-- To make tests or CI cheaper, move a guarantee to another layer or tier. Delete only what guarantees
-  nothing.
+- Write the failing test first, for features too.
+- Prove each behaviour once, at the lowest layer that needs no mocks. Use end to end only for what
+  integration cannot see.
+- To make tests or CI cheaper, move a guarantee to a lower layer or a later tier instead of deleting it.
 
 ## Review
 
-- Run one `code-health-review` per PR before calling planned work complete. Only shown harm blocks: a
-  bug, a broken guarantee, an obsolete path still in use, a test that proves nothing. Everything else
-  goes on the PR's Later list.
+- Run one `code-health-review` per PR. Only shown harm blocks. Everything else goes on the PR's Later list.
 - A second round checks only the first round's blockers. A third needs the maintainer.
-- Check that later slices still fit, and that the plan names areas it leaves out, such as documentation
-  and release workflows.
-- After replacing a concept, account for every old path that remains. `cargo xtask review --help` lists
-  the tools that find them.
+- After replacing a concept, run `cargo xtask review leftovers <old names>` and account for every hit.
 
 ## Git
 
-- Name branches `<type>/<topic>` and give PRs a conventional commit title. It becomes the squash commit.
-- Keep a PR in draft while you iterate. Every push runs the affected checks, and marking it ready adds
-  the end to end suites.
-- Pin sibling repositories by Git revision, never by local path. Push a sibling's change to the branch
-  its pin follows (`v3` for Infrastructure).
+- Name branches `<type>/<topic>`. The PR title becomes the squash commit.
+- Keep a PR in draft while you iterate, since marking it ready starts the end to end suites.
+- Pin sibling repositories by Git revision, never by local path. Infrastructure's pin follows `v3`.
