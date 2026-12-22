@@ -20,13 +20,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 private const val DEMAND_BATCH = 128
+private const val KEPT_REFUSALS = 10_000
 
 private enum class StoredAdmission { ADMITTED, OBSOLETE, CONFLICT, WAITING }
 
-private val bindingLog =
+private val storedLog =
     java.util.logging.Logger
         .getLogger(StoredRepository::class.java.name)
 
@@ -47,6 +50,13 @@ internal data class StoredWork(
     val earliest: Long,
     val before: Map<StoredAddress, JsonElement?>,
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
+)
+
+/** Why the work of one occurrence was refused. Nothing tries it again, so this is all that is left of it. */
+internal data class StoredRefusal(
+    val key: String,
+    val reason: String,
+    val at: Instant,
 )
 
 internal data class StoredDependent(
@@ -87,6 +97,8 @@ internal data class StoredRowPage(
 /** All extension evaluation happens outside these database transactions. Stored values have no row revisions. */
 internal class StoredRepository(
     private val database: Surreal,
+    private val clock: Clock = Clock.systemUTC(),
+    private val keptRefusals: Int = KEPT_REFUSALS,
 ) {
     private val mutableUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val updates: Flow<Unit> = mutableUpdates
@@ -401,7 +413,7 @@ internal class StoredRepository(
                 val address = StoredAddress.decode(claim.getString())
                 get(address)?.let { before[address] = it }
             }
-            for (table in listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error")) {
+            for (table in listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal")) {
                 query("DELETE $table WHERE owner_keys CONTAINS \$owner;", parameters).take(0)
             }
         }
@@ -678,12 +690,14 @@ internal class StoredRepository(
             .inTransaction { transaction ->
                 if (!transaction.canComplete(work, evaluation)) return@inTransaction false
                 val occurrence = work.after.isNotEmpty()
-                val refused = transaction.workRefused(work, evaluation, occurrence)
+                val refusal = transaction.workRefusal(work, evaluation, occurrence)
+                val refused = refusal != null
                 if (refused && !occurrence) return@inTransaction false
                 val admission = transaction.admitClaims(work.key, work.owners.keys, evaluation.production?.outputs.orEmpty())
                 if (admission != StoredAdmission.ADMITTED) return@inTransaction admission == StoredAdmission.CONFLICT
                 if (!refused) transaction.apply(evaluation.changes, evaluation.expected)
                 if (occurrence) {
+                    refusal?.let { transaction.keepRefusal(work, evaluation, it.message) }
                     transaction.delete("stored_dependency", work.key)
                     transaction.delete("stored_work", work.key)
                     return@inTransaction true
@@ -727,20 +741,61 @@ internal class StoredRepository(
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
     /** A delayed occurrence may discover a recipient, but cannot borrow a lifetime begun after the event. */
-    private fun Transaction.invalidTargets(
+    private fun Transaction.targetRefusal(
         work: StoredWork,
         evaluation: StoredEvaluation,
-    ): Boolean =
-        maintainedFailure(evaluation.changes.keys) != null ||
-            evaluation.changes.keys.any { address ->
-                address.owners.any { owner -> checkNotNull(record("stored_owner", owner).long("since")) > work.earliest }
+    ): Refused? =
+        maintainedFailure(evaluation.changes.keys)
+            ?: Refused("Owner lifetime began after the event").takeIf {
+                evaluation.changes.keys.flatMap { it.owners }.any { owner ->
+                    checkNotNull(record("stored_owner", owner).long("since")) > work.earliest
+                }
             }
 
-    private fun Transaction.workRefused(
+    private fun Transaction.workRefusal(
         work: StoredWork,
         evaluation: StoredEvaluation,
         occurrence: Boolean,
-    ): Boolean = evaluation.refusal != null || (occurrence && invalidTargets(work, evaluation))
+    ): Refused? = evaluation.refusal ?: if (occurrence) targetRefusal(work, evaluation) else null
+
+    /** Kept with the completion, so a refused occurrence never disappears without a reason. The oldest make room. */
+    private fun Transaction.keepRefusal(
+        work: StoredWork,
+        evaluation: StoredEvaluation,
+        reason: String,
+    ) {
+        val number = (record("stored_state", "refusal").long("number") ?: 0L) + 1
+        put("stored_state", "refusal", mapOf("number" to number))
+        put(
+            "stored_refusal",
+            work.key,
+            mapOf(
+                "key" to work.key,
+                "owner_keys" to (work.owners.keys + evaluation.owners.keys).toList(),
+                "reason" to reason,
+                "at" to clock.millis(),
+                "number" to number,
+            ),
+        )
+        query("DELETE stored_refusal WHERE number <= \$last;", mapOf("last" to number - keptRefusals)).take(0)
+        // The reason can quote stored values, so it stays out of the log.
+        storedLog.warning("Stored work ${work.key} was refused")
+    }
+
+    /** The newest first. */
+    fun refusals(limit: Int): List<StoredRefusal> =
+        database.inPreviewTransaction { transaction ->
+            require(limit > 0)
+            transaction
+                .rows("SELECT * FROM stored_refusal ORDER BY number DESC LIMIT \$limit;", mapOf("limit" to limit))
+                .map { row ->
+                    StoredRefusal(
+                        checkNotNull(row.string("key")),
+                        checkNotNull(row.string("reason")),
+                        Instant.ofEpochMilli(checkNotNull(row.long("at"))),
+                    )
+                }
+        }
 
     private fun Transaction.canComplete(
         work: StoredWork,
@@ -798,7 +853,7 @@ internal class StoredRepository(
             ),
         )
         delete("stored_work", key)
-        if (prior != reason) bindingLog.warning("Stored binding $key was rejected: $reason")
+        if (prior != reason) storedLog.warning("Stored binding $key was rejected: $reason")
     }
 
     fun bindingError(key: String): String? = database.inPreviewTransaction { it.record("stored_binding_error", key).string("reason") }
