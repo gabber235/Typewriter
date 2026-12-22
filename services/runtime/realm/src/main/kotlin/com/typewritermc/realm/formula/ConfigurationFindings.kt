@@ -7,6 +7,7 @@ import com.typewritermc.formula.values.ConfigurationSources
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.Singletons
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.types.named
 import com.typewritermc.types.use

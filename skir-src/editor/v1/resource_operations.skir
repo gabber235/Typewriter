@@ -22,6 +22,7 @@ import {
   CapabilityId,
   CatalogGeneration,
   DataValue,
+  NamedTypeUse,
   ValuePath,
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
@@ -138,11 +139,9 @@ enum ResolveResourceOperationsResult(84160016) {
 /// it is echoed in successful preparation results and is independent of saved resource versions.
 struct PrepareAuthoringActionRequest(84160017) {
   invocation: OperationInvocation = 0;
-  capability: CapabilityId = 1;
+  action: AuthoringAction = 1;
   context: OperationWorkingContext = 2;
   input_revision: int32 = 3;
-  input: DataValue? = 4;
-  choices: [PreparationChoiceAnswer] = 5;
 }
 
 struct AuthoringActionNeedsInput(84160018) {
@@ -209,6 +208,27 @@ enum ResolveDropCandidatesResult(84160024) {
   permission_denied_error: ResourceOperationFailure = 5;
   failed_error: ResourceOperationFailure = 6;
   internal_error: InternalError = 7;
+}
+
+/// Pin carries the literal shown to the creator so preparation can detect a stale display.
+enum ConfigurationChange(84160025) {
+  set: DataValue = 1;
+  pin: DataValue = 2;
+  unset = 3;
+}
+
+/// Configuration edits target the inspected subject. The realm chooses the destination.
+enum AuthoringAction(84160026) {
+  operation: struct {
+    capability: CapabilityId = 0;
+    input: DataValue? = 1;
+    choices: [PreparationChoiceAnswer] = 2;
+  } = 1;
+  configuration: struct {
+    style: NamedTypeUse = 0;
+    field: ValuePath = 1;
+    change: ConfigurationChange = 2;
+  } = 2;
 }
 
 method ResolveResourceOperations(

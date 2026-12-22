@@ -951,7 +951,18 @@ final class AuthoringEdit implements PortableAuthoringEdit {
           path: skir.ValuePath(segments: currentPath),
         );
         final stored = record.readAt(location.path);
-        final child = record.effectiveAt(location.path, checked);
+        final expectedParent = _concreteNamed(field.type);
+        final child =
+            stored is PortablePathUnavailable &&
+                expectedParent != null &&
+                expectedParent.isPatch
+            ? PortablePathValue(
+                skir.DataValue.createNamed(
+                  actualType: expectedParent,
+                  payload: skir.DataValue.createRecord(fields: const []),
+                ),
+              )
+            : record.effectiveAt(location.path, checked);
         if (stored is PortablePathUnavailable &&
             child is PortablePathValue<skir.DataValue> &&
             child.value.authoredRecord != null &&

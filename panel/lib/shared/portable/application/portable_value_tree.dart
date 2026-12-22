@@ -160,6 +160,16 @@ extension PortableRecordTree on skir.AuthoringRecord {
       }
       final pruned = record.unsetAt(parent);
       if (pruned is! PortablePathValue<skir.AuthoringRecord>) break;
+      if (current.value.authoredActualType?.isPatch == true && length > 1) {
+        final outer = record.readAt(
+          skir.ValuePath(segments: path.segments.take(length - 1)),
+        );
+        if (outer is PortablePathValue<skir.DataValue> &&
+            outer.value.authoredActualType?.isPatch == true) {
+          record = pruned.value;
+          continue;
+        }
+      }
       final lower = pruned.value.effectiveAt(parent, catalog);
       if (lower is! PortablePathValue<skir.DataValue> ||
           lower.value.authoredRecord == null ||

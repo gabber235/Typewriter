@@ -199,11 +199,13 @@ final class ResourceOperationRunner {
         final result = await commands.prepareAuthoringAction(
           skir.PrepareAuthoringActionRequest(
             invocation: call,
-            capability: capability,
+            action: skir.AuthoringAction.createOperation(
+              capability: capability,
+              input: input?.value,
+              choices: answers.values,
+            ),
             context: workspace.captureOperationContext().context,
             inputRevision: revision,
-            input: input?.value,
-            choices: answers.values,
           ),
         );
         if (!mutationAllowed) return;

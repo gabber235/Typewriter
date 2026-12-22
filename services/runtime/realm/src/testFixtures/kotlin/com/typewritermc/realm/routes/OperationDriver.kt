@@ -19,6 +19,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.capability.InvocationId
 import skirout.editor.v1.operation.ResourceOperationId
+import skirout.editor.v1.resource_operations.AuthoringAction
 import skirout.editor.v1.resource_operations.AuthoringActionResult
 import skirout.editor.v1.resource_operations.OperationInvocation
 import skirout.editor.v1.resource_operations.OperationOrigin
@@ -77,13 +78,23 @@ internal class OperationDriver(
         operation: ResourceOperationId,
         vararg targets: ResourceId,
         input: DataValue? = null,
+    ) = action(
+        AuthoringAction.createOperation(
+            capability = CapabilityId(value = operation.capability.value),
+            input = input,
+            choices = emptyList(),
+        ),
+        *targets,
+    )
+
+    fun action(
+        action: AuthoringAction,
+        vararg targets: ResourceId,
     ) = PrepareAuthoringActionRequest(
         invocation = invocation(*targets),
-        capability = CapabilityId(value = operation.capability.value),
+        action = action,
         context = workingContext(),
         inputRevision = 0,
-        input = input,
-        choices = emptyList(),
     )
 
     fun searchContext(vararg targets: ResourceId) =

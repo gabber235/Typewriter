@@ -8,6 +8,23 @@ part "realm_structure.dart";
 part "field_presentation_catalog.dart";
 part "reference_discovery_catalog.dart";
 
+final _patchId = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createQualified(namespace: "typewriter", name: "Patch"),
+  revision: 1,
+);
+
+final _rangeId = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createQualified(
+    namespace: "typewriter",
+    name: "IntRange",
+  ),
+  revision: 1,
+);
+
+extension PatchApplication on skir.NamedTypeUse {
+  bool get isPatch => definition == _patchId && arguments.length == 1;
+}
+
 final class AppliedEditorField {
   const AppliedEditorField({
     required this.template,
@@ -258,6 +275,18 @@ final class CheckedEditorCatalog {
         definition.status != skir.DeclarationStatus.ready) {
       return const [];
     }
+    if (selection.definition == _patchId) {
+      final use = completeUse(selection);
+      if (use == null || !use.isPatch) return const [];
+      final target = use.arguments.single;
+      if (target is! skir.TypeUse_namedWrapper ||
+          !_canContribute(target.value.definition)) {
+        return const [];
+      }
+      return fields(selectionOfUse(target.value))
+          .map(_contribution)
+          .toList(growable: false);
+    }
     final bindings = _bindings(selection, definition);
     return [
       for (final field in definition.effectiveFields)
@@ -267,6 +296,35 @@ final class CheckedEditorCatalog {
           fallback: _fallback(field.owner),
         ),
     ];
+  }
+
+  // Match CheckedCatalog.resolvePatch. A type parameter is atomic even when
+  // its argument happens to be a concrete record.
+  AppliedEditorField _contribution(AppliedEditorField field) {
+    final owner = field.template.owner;
+    final record = published(owner.definition)?.definition.representation;
+    final declared = record is skir.RepresentationTemplate_recordWrapper
+        ? record.value.fields.where((f) => f.owner == owner).firstOrNull?.type
+        : null;
+    final type = field.type;
+    final nested =
+        declared is skir.TypeTemplate_namedWrapper &&
+        _canContribute(declared.value.definition);
+    return AppliedEditorField(
+      template: field.template,
+      type: nested && type != null
+          ? skir.TypeUse.createNamed(definition: _patchId, arguments: [type])
+          : type,
+    );
+  }
+
+  bool _canContribute(skir.TypeDefinitionId id) {
+    if (id == _patchId || id == _rangeId || id == skir.formulaUse.definition) {
+      return false;
+    }
+    final record = published(id)?.definition.representation;
+    return record is skir.RepresentationTemplate_recordWrapper &&
+        record.value.form == skir.RecordForm.concrete;
   }
 
   skir.FieldDefault? _fallback(skir.FieldOwner owner) {

@@ -439,10 +439,12 @@ final class FakeRealm {
     prepareAuthoringAction: (request) =>
         answerPrepareAction?.call(request) ??
         _answer(() {
+          final action =
+              (request.action as skir.AuthoringAction_operationWrapper).value;
           final operation = _operations.firstWhere(
-            (operation) => operation.capability == request.capability,
+            (operation) => operation.capability == action.capability,
             orElse: () => throw StateError(
-              "The Realm offers no operation for ${request.capability.value}",
+              "The Realm offers no operation for ${action.capability.value}",
             ),
           );
           final edit = AuthoringEdit.fromDocument(document);

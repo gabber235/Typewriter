@@ -20,6 +20,67 @@ final mine = skir.ListItem(
 );
 
 void main() {
+  test(
+    "a nested patch stages only its leaf and prunes back to the root patch",
+    () {
+      final patch = skir.TypeDefinitionId(
+        typeId: skir.TypeId.createQualified(
+          namespace: "typewriter",
+          name: "Patch",
+        ),
+        revision: 1,
+      );
+      final use = skir.NamedTypeUse(
+        definition: patch,
+        arguments: [skir.TypeUse.wrapNamed(typeUse("Style"))],
+      );
+      final empty = skir.DataValue.createNamed(
+        actualType: use,
+        payload: skir.DataValue.createRecord(fields: const []),
+      );
+      final saved = authoredDoc(
+        [
+          authoredRecord("resource:1", {"values": empty}, type: typeUse("Set")),
+        ],
+        catalog: authoredCatalog([
+          declaredRecord(patch, parameters: {"T": []}),
+          declaredRecord(
+            "Set",
+            fields: {
+              "values": skir.NamedTypeTemplate(
+                definition: patch,
+                arguments: [typeTemplateOf("Style")],
+              ),
+            },
+          ),
+          declaredRecord("Style", fields: {"text": "Text"}),
+          declaredRecord(
+            "Text",
+            fields: {
+              "title": skir.ScalarKind.text,
+              "color": skir.ScalarKind.text,
+            },
+            fallbacks: {"color": textValue("blue")},
+          ),
+        ]),
+      );
+      final draft = saved.edit;
+      final target = valueAt("resource:1", ["values", "text", "title"]);
+      final sibling = valueAt("resource:1", ["values", "text", "color"]);
+      expect(
+        draft.set(target, textValue("Dragon")),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.read(target), PortablePathValue(textValue("Dragon")));
+      expect(draft.read(sibling), isA<PortablePathUnavailable>());
+      expect(
+        draft.unset(target),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(draft.resource(target.resource)!.authoredField("values"), empty);
+    },
+  );
+
   test("editing a default record follows its untouched sibling and prunes the last override", () {
     final title = textValue("Dragon");
     final color = textValue("blue");

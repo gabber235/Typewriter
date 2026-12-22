@@ -27,7 +27,9 @@ import com.typewritermc.types.unknownVariant
 import skirout.editor.v1.authoring.AuthoringDiagnostic
 import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.authoring.CounterpartChoice
+import skirout.editor.v1.resource_operations.AuthoringAction
 import skirout.editor.v1.resource_operations.AuthoringActionResult
+import skirout.editor.v1.resource_operations.ConfigurationChange
 import skirout.editor.v1.resource_operations.OperationInputProblem
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
 import skirout.editor.v1.resource_operations.OperationWorkingContext
@@ -162,23 +164,44 @@ internal class ResourceOperationRoutes(
     internal suspend fun prepare(request: PrepareAuthoringActionRequest): AuthoringActionResult =
         try {
             require(request.inputRevision >= 0) { "The operation input revision is invalid." }
-            require(request.capability.value.isNotBlank()) { "The authoring capability is required." }
             val context = request.context.decodeWorkingContext()
-            val choices = request.choices.map { it.requireValid() }
-            require(choices.map { it.choiceId }.distinct().size == choices.size) { "Operation choices require unique identities." }
-            when (
-                val result =
-                    runtime.prepare(
-                        request.invocation.decodeInvocation(),
-                        request.invocation.catalog,
-                        request.capability,
-                        context,
-                        request.input?.let {
-                            it.requirePortable()
-                        },
-                        PreparationChoices(choices),
-                    )
-            ) {
+            val invocation = request.invocation.decodeInvocation()
+            val result =
+                when (val action = request.action) {
+                    is AuthoringAction.OperationWrapper -> {
+                        val operation = action.value
+                        require(operation.capability.value.isNotBlank()) { "The authoring capability is required." }
+                        val choices = operation.choices.map { it.requireValid() }
+                        require(
+                            choices.map { it.choiceId }.distinct().size == choices.size,
+                        ) { "Operation choices require unique identities." }
+                        runtime.prepare(
+                            invocation,
+                            request.invocation.catalog,
+                            operation.capability,
+                            context,
+                            operation.input?.requirePortable(),
+                            PreparationChoices(choices),
+                        )
+                    }
+
+                    is AuthoringAction.ConfigurationWrapper -> {
+                        action.value.style.requireValid()
+                        action.value.field.requireValid()
+                        when (val change = action.value.change) {
+                            is ConfigurationChange.SetWrapper -> change.value.requirePortable()
+                            is ConfigurationChange.PinWrapper -> change.value.requirePortable()
+                            ConfigurationChange.UNSET -> Unit
+                            else -> throw IllegalArgumentException("Unknown configuration change.")
+                        }
+                        runtime.prepareConfiguration(invocation, request.invocation.catalog, context, action.value)
+                    }
+
+                    else -> {
+                        throw IllegalArgumentException("Unknown authoring action.")
+                    }
+                }
+            when (result) {
                 is OperationPreparationResult.Preview -> {
                     AuthoringActionResult.createPreview(
                         invocationId = request.invocation.invocationId,

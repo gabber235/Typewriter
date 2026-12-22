@@ -4,20 +4,17 @@ import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.of
-import com.typewritermc.formula.graph.IndexTable
-import com.typewritermc.formula.graph.Table
-import com.typewritermc.formula.values.RecordValues
 import com.typewritermc.formula.values.ResourceKey
-import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.OnCycle
 import com.typewritermc.realm.authoring.OwnersOf
-import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.Singletons
 import com.typewritermc.realm.authoring.codeCatalog
 import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.realm.authoring.ownershipRelations
 import com.typewritermc.realm.authoring.relations
+import com.typewritermc.realm.authoring.singletonKey
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -107,23 +104,6 @@ internal data class StructureOf(
         }
 }
 
-/** Resources filed by the singleton they are: the realm root, or a concrete section type. */
-internal data object Singletons : IndexTable<RealmEnvironment, ValueLocation, ValueShape, TypeDefinitionId, ResourceId> {
-    override val source: Table<RealmEnvironment, ValueLocation, ValueShape> = RecordValues
-
-    override fun path(key: TypeDefinitionId): List<Any> = listOf(key)
-
-    context(reads: RealmReads)
-    override fun entries(
-        key: ValueLocation,
-        row: ValueShape,
-    ): Map<TypeDefinitionId, ResourceId> {
-        val root = row as? ValueShape.Root ?: return emptyMap()
-        if (key.path.segments.isNotEmpty()) return emptyMap()
-        return singletonKey(root.configuration.definition, codeCatalog.checked)?.let { mapOf(it to key.resource) }.orEmpty()
-    }
-}
-
 /** Each singleton the catalog declares that the realm has none of: the root, when the catalog has one, and each concrete section type. */
 internal data object RealmStructure : RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
@@ -146,17 +126,6 @@ private fun CheckedCatalog.isA(
     type: TypeDefinitionId,
     of: TypeDefinitionId,
 ): Boolean = type == of || isNominalSubtype(type, of)
-
-/** The singleton a resource of [type] is: the realm root, a concrete section type, or none. */
-private fun singletonKey(
-    type: TypeDefinitionId,
-    catalog: CheckedCatalog,
-): TypeDefinitionId? =
-    when {
-        catalog.isA(type, RealmRootDefinition.id) -> RealmRootDefinition.id
-        catalog.isNominalSubtype(type, RealmSectionDefinition.id) -> type
-        else -> null
-    }
 
 /** Whether this catalog declares a usable realm root, without which a realm has no structure to provision or require. */
 internal fun CheckedCatalog.declaresRealmRoot(): Boolean = readyOrNull(RealmRootDefinition.id.use()) != null

@@ -1,5 +1,6 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.field
@@ -322,7 +323,7 @@ fun AuthoringRecord.editField(
 }
 
 private fun AuthoringRecord.writeThroughDefaults(
-    root: DataValue,
+    root: DataValue.RecordWrapper,
     location: ValueLocation,
     catalog: CheckedCatalog,
     replacement: DataValue,
@@ -334,10 +335,14 @@ private fun AuthoringRecord.writeThroughDefaults(
         if (written is ValueReplacement.Replaced) return written
         val missing = (current.locate(path) as? LocatedPortableValue.Missing)?.traversed ?: return written
         if (missing == path || missing.segments.lastOrNull() !is PathSegment.FieldWrapper) return written
-        val parent = typedAt(location.resource, missing, catalog)?.value as? DataValue.NamedWrapper ?: return written
-        if (parent.payload !is DataValue.RecordWrapper) return written
-        val empty = DataValue.named(parent.actualType, DataValue.record())
-        current = (current.writeField(missing, empty) as? ValueReplacement.Replaced)?.value ?: return written
+        val parent = copy(fields = current.fields).typedAt(location.resource, missing, catalog) ?: return written
+        // A nested patch has a known concrete shape even though it deliberately declares no fallback.
+        val type =
+            parent.declared.named?.takeIf { it.definition == StandardTypes.Patch.id }
+                ?: (parent.value as? DataValue.NamedWrapper)?.takeIf { it.payload is DataValue.RecordWrapper }?.actualType
+                ?: return written
+        val empty = DataValue.named(type, DataValue.record())
+        current = (current.writeField(missing, empty) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper ?: return written
     }
 }
 
@@ -350,6 +355,11 @@ private fun AuthoringRecord.pruneParent(
     val current = located.value as? DataValue.NamedWrapper ?: return null
     if ((current.payload as? DataValue.RecordWrapper)?.fields?.isEmpty() != true) return null
     val pruned = (root.unsetField(parent.path) as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper ?: return null
+    if (current.actualType.definition == StandardTypes.Patch.id) {
+        val enclosing = ValuePath(segments = parent.path.segments.dropLast(1))
+        val owner = (root.locate(enclosing) as? LocatedPortableValue.Value)?.value as? DataValue.NamedWrapper
+        if (owner?.actualType?.definition == StandardTypes.Patch.id) return pruned
+    }
     val lower = copy(fields = pruned.fields).typedAt(parent.resource, parent.path, catalog)?.value as? DataValue.NamedWrapper ?: return null
     return pruned.takeIf { lower.actualType == current.actualType && lower.payload is DataValue.RecordWrapper }
 }

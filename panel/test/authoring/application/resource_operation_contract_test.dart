@@ -226,6 +226,37 @@ void main() {
     );
   });
 
+  test("an inspector owns a related resource edit even when the subject stays unchanged", () async {
+    final workspace = await (await signedInWorld(_heldLibrary))
+        .openRealmEditing();
+    final inspector = workspace.form(_first);
+    final related = workspace.form(_second);
+    final at = authoredFieldLocation(_second, ["title"]);
+    final prepared = AuthoringEdit.fromDocument(workspace.document)
+      ..set(at, skir.DataValue.wrapStringValue("Local"));
+    inspector
+        .stagePrepared(label: "Local override", edit: prepared.prepare())
+        .requireAccepted();
+    expect(inspector.dirty, isTrue);
+    expect(related.relatedGroups.single.id, inspector.editingGroup);
+    expect(
+      workspace
+          .captureOperationContext()
+          .context
+          .overlay
+          .upserts
+          .single
+          .resource,
+      _second,
+    );
+    expect(inspector.discard(), isTrue);
+    expect(related.relatedGroups, isEmpty);
+    expect(
+      workspace.captureOperationContext().context.overlay.upserts,
+      isEmpty,
+    );
+  });
+
   test("atomic dependency composition preserves unrelated work and later form edits", () async {
     final world = await signedInWorld(_heldLibrary);
     final seeded = world.requireRealm;
