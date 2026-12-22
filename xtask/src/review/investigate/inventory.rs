@@ -183,7 +183,7 @@ fn grep(ctx: &Context, term: &str, revision: Option<&str>, extra: &[&str]) -> Re
     }
     command.arg("-e").arg(term);
     command.args(revision);
-    command.arg("--").arg(".").args(change::legacy_excludes());
+    command.arg("--").arg(".").arg(change::legacy_exclude());
     let output = command.output().context("cannot start git grep")?;
     // Exit status 1 means no match.
     if !matches!(output.status.code(), Some(0 | 1)) {

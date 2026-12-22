@@ -109,11 +109,11 @@ Current panel: the connection shows only as status. Realm online dots and a real
 
 Legacy panel behavior users rely on that the current panel lacks:
 
-1. In game capture into a field (position, item, cinematic recording over the selected segment's frames), publishing first so the server captures the latest content (`app/lib/widgets/inspector/headers/content_mode_action.dart:56-119`).
-2. Writer presence: who is online, and avatars on the page, entry, field, and segment someone edits (`app/lib/widgets/components/app/writers.dart:25-173`).
-3. Live sync of other users' edits as they happen (`app/lib/models/communicator.dart:176-235`).
-4. Version aware editors: materials flagged unavailable on the connected server's version (`app/lib/widgets/inspector/editors/material.dart:41,327`).
-5. Joining from in game with `/typewriter connect` (`app/lib/pages/home_page.dart:32-47`).
+1. In game capture into a field (position, item, cinematic recording over the selected segment's frames), publishing first so the server captures the latest content (`legacy/app/lib/widgets/inspector/headers/content_mode_action.dart:56-119`).
+2. Writer presence: who is online, and avatars on the page, entry, field, and segment someone edits (`legacy/app/lib/widgets/components/app/writers.dart:25-173`).
+3. Live sync of other users' edits as they happen (`legacy/app/lib/models/communicator.dart:176-235`).
+4. Version aware editors: materials flagged unavailable on the connected server's version (`legacy/app/lib/widgets/inspector/editors/material.dart:41,327`).
+5. Joining from in game with `/typewriter connect` (`legacy/app/lib/pages/home_page.dart:32-47`).
 6. Sound preview in the panel (from mcmeta, not the server) and a manual Reload Data button.
 
 ### Use case inventory (agent research)

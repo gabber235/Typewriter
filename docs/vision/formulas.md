@@ -62,7 +62,7 @@ Produced data being nullable also covers branches that join: a path that did not
 
 - **Produced data is declared by extensions**, always.
 - **It lives as long as the chain.** When a running interaction follows a protagonist to another server, its chain's produced data moves with it. Once the chain has finished its last task, the data is gone. To keep it longer, an entry writes it to stored data (see [data-storage.md](data-storage.md)), which is a different thing.
-- This is the role of the legacy **interaction context** (`InteractionContext` in `engine/engine-core`: values keyed by entry and key, plus global keys such as the random seed). The idea stays; the execution should be better.
+- This is the role of the legacy **interaction context** (`InteractionContext` in `legacy/engine/engine-core`: values keyed by entry and key, plus global keys such as the random seed). The idea stays; the execution should be better.
 
 Formula context and the context that flows along links between entries are **the same concept** (see [content-model.md](content-model.md)). Extensions can add their own context kinds.
 
