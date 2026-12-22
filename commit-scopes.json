@@ -13,6 +13,8 @@
     "backend/wasmcloud-utils",
     "backend/wasmcloud-utils-macros",
     "documentation",
+    "engine",
+    "extensions",
     "imprint",
     "loader",
     "panel",

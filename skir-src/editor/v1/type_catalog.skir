@@ -202,6 +202,9 @@ enum RepresentationTemplate(84190036) {
 }
 /// Canonical declaration meaning before application of generic arguments and inherited fields.
 /// Display metadata, editor controls, and native constructors are owned by adjacent catalog services.
+/// It is also a write shape: in set_types, in the record of a create and in OperationResourceUpsert.
+/// Kotlin resolves a stored or staged declaration only through CheckedCatalog.withContent, which
+/// validates each declaration it reaches.
 struct TypeDefinition(84190037) {
   id: TypeDefinitionId = 0;
   parameters: [TypeParameter] = 1;
