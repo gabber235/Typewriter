@@ -17,20 +17,15 @@ val StoredRuleKeySpaceTest by testSuite {
         }.message shouldBe "Stored rule progress loses invocation keys: entry"
     }
 
-    test("a stored declaration has one maintained producer declaration") {
-        val slots = listOf(RuleSlot("player", typeOf<String>()))
-        val output = RuleBindings(emptyList()).link(listOf(RuleInput("owner", typeOf<String>())), slots)
-        val keys = StoredRuleKeySpace()
-        keys.register("first", "total", setOf("player"), output)
-        shouldThrow<IllegalArgumentException> {
-            keys.register("second", "total", setOf("player"), output)
-        }.message shouldBe "Stored result total has multiple producers: first, second"
-    }
-
-    test("renamed result roles retain the selected invocation key") {
+    test("renamed roles preserve invocation keys and a second producer is refused") {
         val slots = listOf(RuleSlot("player", typeOf<String>()), RuleSlot("entry", typeOf<Int>()))
         val output =
             RuleBindings(emptyList()).link(listOf(RuleInput("owner", typeOf<String>()), RuleInput("resource", typeOf<Int>())), slots)
-        StoredRuleKeySpace().register("progress", "total", setOf("player", "entry"), output)
+        val keys = StoredRuleKeySpace()
+        val inputs = setOf("player", "entry")
+        keys.register("first", "total", inputs, output)
+        shouldThrow<IllegalArgumentException> {
+            keys.register("second", "total", inputs, output)
+        }.message shouldBe "Stored result total has multiple producers: first, second"
     }
 }

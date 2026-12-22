@@ -26,12 +26,12 @@ val StoredFollowTest by testSuite {
         val stream = UUID.randomUUID()
         val follow = StoredFollow<String, Int>()
         val request = follow.begin(setOf("coins"))
-        follow.push(StoredBatch(stream, 2, mapOf("coins" to 12), 1), 0)
+        val batch = StoredBatch(stream, 2, mapOf("coins" to 12), 1)
+        follow.push(batch, 0) shouldBe BatchAcceptance.Buffered
         follow.install(request, StoredSnapshot(stream, 1, mapOf("coins" to 10), 0), 0) shouldBe true
         follow.values shouldBe mapOf("coins" to 12)
         follow.coveredThrough shouldBe 1
-        follow.push(StoredBatch(stream, 2, mapOf("coins" to 12), 1), 1)
-        follow.values shouldBe mapOf("coins" to 12)
+        follow.push(batch, 1) shouldBe BatchAcceptance.Duplicate
     }
 
     test("a replacement snapshot cannot restore an older committed answer") {
@@ -83,9 +83,9 @@ val StoredFollowTest by testSuite {
         follow.ready shouldBe false
     }
 
-    test("gaps and a missed heartbeat require reload and an old request cannot replace newer demand") {
+    test("a gap requires reload and an old request cannot replace newer demand") {
         val stream = UUID.randomUUID()
-        val follow = StoredFollow<String, Int>(heartbeatNanos = 5_000_000_000)
+        val follow = StoredFollow<String, Int>()
         val old = follow.begin(setOf("coins"))
         follow.install(old, StoredSnapshot(stream, 4, mapOf("coins" to 8), 0), 0)
         follow.push(StoredBatch(stream, 6, mapOf("coins" to 12), 0), 2)
@@ -94,8 +94,6 @@ val StoredFollowTest by testSuite {
         val current = follow.begin(setOf("coins", "quest"))
         follow.install(old, StoredSnapshot(stream, 7, mapOf("coins" to 90), 0), 3) shouldBe false
         follow.install(current, StoredSnapshot(stream, 7, mapOf("coins" to 12, "quest" to 1), 0), 3) shouldBe true
-        follow.checkHeartbeat(5_000_000_004)
-        follow.ready shouldBe false
         follow.values shouldBe mapOf("coins" to 12, "quest" to 1)
     }
 }

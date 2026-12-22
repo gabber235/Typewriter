@@ -8,3 +8,17 @@ internal fun Surreal.openTestDatabase(name: String) {
     connect("mem://")
     useNs("typewriter_tests").useDb(name + "_" + UUID.randomUUID().toString().replace("-", ""))
 }
+
+/** Each scenario owns an isolated database with the production stored schema. */
+internal suspend fun storedDatabase(
+    publication: String = "publication",
+    body: suspend (StoredRepository) -> Unit,
+) {
+    Surreal().use { database ->
+        database.openTestDatabase("stored")
+        database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
+        val store = StoredRepository(database)
+        store.publication(publication)
+        body(store)
+    }
+}

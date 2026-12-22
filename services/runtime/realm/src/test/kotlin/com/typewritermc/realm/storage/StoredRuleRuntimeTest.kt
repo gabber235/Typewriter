@@ -1,6 +1,5 @@
 package com.typewritermc.realm.storage
 
-import com.surrealdb.Surreal
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
@@ -36,13 +35,7 @@ val StoredRuleRuntimeTest by testSuite {
                         val codec = StoredCodec(before.checked, before.nativeBindings)
                         val player = Protagonist(PrincipalId("minecraft", "withdrawn"))
                         val owner = codec.encode(player).ownerKey()
-                        Surreal().use { database ->
-                            database.openTestDatabase("withdrawn_rule")
-                            database.execute(
-                                checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText(),
-                            )
-                            val store = StoredRepository(database)
-                            store.publication("publication")
+                        storedDatabase { store ->
                             val owners = mapOf(owner to store.admit(owner))
                             val owed = codec.wire(fixtureOwed(player).place).address()
                             StoredRuleRuntime(store, before as RealmCatalogLease).use { runtime ->
@@ -125,11 +118,7 @@ val StoredRuleRuntimeTest by testSuite {
                             ),
                     )
                 var open: Boolean? = false
-                Surreal().use { database ->
-                    database.openTestDatabase("book_stored_rules")
-                    database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-                    val store = StoredRepository(database)
-                    store.publication("closed")
+                storedDatabase("closed") { store ->
                     store.admit(codec.encode(player).ownerKey())
                     StoredRuleRuntime(store, lease as RealmCatalogLease, published = { _, _ ->
                         com.typewritermc.formula.execution.ExecutionValues(
@@ -208,11 +197,7 @@ val StoredRuleRuntimeTest by testSuite {
                         lease.formulaTypeNames,
                         lease.formulaExtensions,
                     )
-                Surreal().use { database ->
-                    database.openTestDatabase("values_rules")
-                    database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-                    val store = StoredRepository(database)
-                    store.publication("publication")
+                storedDatabase { store ->
                     store.admit(codec.encode(player).ownerKey())
                     val session = com.typewritermc.identity.Session(player, com.typewritermc.identity.SessionId("connection"))
                     store.admit(codec.encode(session).ownerKey())
@@ -285,11 +270,7 @@ val StoredRuleRuntimeTest by testSuite {
             active.lease.use { lease ->
                 val codec = StoredCodec(lease.checked, lease.nativeBindings)
                 val player = Protagonist(PrincipalId("minecraft", "recipient"))
-                Surreal().use { database ->
-                    database.openTestDatabase("stored_recipient")
-                    database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-                    val store = StoredRepository(database)
-                    store.publication("notice")
+                storedDatabase("notice") { store ->
                     store.admit(codec.encode(player).ownerKey())
                     val notice =
                         codec
@@ -355,11 +336,7 @@ val StoredRuleRuntimeTest by testSuite {
                 val codec = StoredCodec(lease.checked, lease.nativeBindings)
                 val player = Protagonist(PrincipalId("minecraft", "offline"))
                 val owner = codec.encode(player).ownerKey()
-                Surreal().use { database ->
-                    database.openTestDatabase("stored_rules")
-                    database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-                    val store = StoredRepository(database)
-                    store.publication("publication")
+                storedDatabase { store ->
                     val owners = mapOf(owner to store.admit(owner))
                     val balance = codec.wire(fixtureBalance(player).place).address()
                     val given = codec.wire(fixtureGiven(player).place).address()

@@ -28,14 +28,18 @@ val StoredBooleanLogTest by testSuite {
         val file = Files.createTempDirectory("game-gates").resolve("stored-values")
         val log = StoredBooleanLog(file)
         val ready = StoredView(mapOf(place to DataValue.BooleanWrapper(true)), mapOf(owner to "first"), 0, true)
+        log.applied(codec, ready.copy(ready = false, lifetimes = mapOf(owner to "offline")))
         log.applied(codec, ready)
         log.applied(codec, ready)
         log.applied(codec, ready.copy(values = mapOf(place to DataValue.BooleanWrapper(false)), pending = setOf(place)))
         file.readLines() shouldContainExactly listOf("${player.principal.id}\t${gate.resource.value}\tfirst\ttrue")
-        log.applied(codec, ready.copy(values = emptyMap(), lifetimes = mapOf(owner to "next")))
+        val renewed = ready.copy(lifetimes = mapOf(owner to "next"))
+        log.applied(codec, renewed)
+        log.applied(codec, renewed.copy(values = emptyMap()))
         file.readLines() shouldContainExactly
             listOf(
                 "${player.principal.id}\t${gate.resource.value}\tfirst\ttrue",
+                "${player.principal.id}\t${gate.resource.value}\tnext\ttrue",
                 "${player.principal.id}\t${gate.resource.value}\tnext\tfalse",
             )
     }

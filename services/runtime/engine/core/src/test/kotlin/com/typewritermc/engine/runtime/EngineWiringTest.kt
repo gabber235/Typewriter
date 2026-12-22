@@ -65,7 +65,8 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 }
             }
         try {
-            shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, kind) }
+            val failure = shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, kind) }
+            generateSequence<Throwable>(failure) { it.cause }.last().message shouldBe "missing deployment settings"
             closed shouldBe true
         } finally {
             scope.cancel()

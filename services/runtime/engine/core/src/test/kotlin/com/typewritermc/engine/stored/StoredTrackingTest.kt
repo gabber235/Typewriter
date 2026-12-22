@@ -12,12 +12,14 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.StoredDeclaration
+import skirout.editor.v1.stored.StoredPlace
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValuePath
 
 val StoredTrackingTest by testSuite {
     test("admission waits for an authoritative owner token after an empty initial follow") {
-        val owner =
-            skirout.editor.v1.type_catalog.DataValue
-                .StringValueWrapper("player")
+        val owner = DataValue.StringValueWrapper("player")
         val missing = StoredView(emptyMap(), emptyMap(), 0, true, StoredDemand(owners = setOf(owner)))
         val present = missing.copy(lifetimes = mapOf(owner to "admitted"))
         val views = kotlinx.coroutines.flow.flowOf(missing, present.copy(ready = false), present)
@@ -49,8 +51,7 @@ val StoredTrackingTest by testSuite {
     }
 
     test("a reset waits for the replacement lifetime and forget waits for confirmed absence") {
-        val values = FormulaPublication(saidEntry("start")).content().values
-        val owner = StoredCodec(values.catalog, values.bindings).encode(protagonist("alex"))
+        val owner = DataValue.StringValueWrapper("alex")
         val before =
             skirout.editor.v1.stored
                 .StoredLifetime(owner = owner, token = "previous")
@@ -70,7 +71,7 @@ val StoredTrackingTest by testSuite {
         val codec = StoredCodec(values.catalog, values.bindings)
         val player = protagonist("player")
         val place = codec.wire(playtestContent(player).place)
-        val subscription = StoredSubscription("bd69f4c15997447c83a5244b3b634e69")
+        val subscription = StoredSubscription("content")
         val key = EventKey(player, subscription)
         val tracking = StoredTracking()
         val first = PlaytestContent(player, "one")
@@ -84,12 +85,15 @@ val StoredTrackingTest by testSuite {
         tracking.close(key) shouldBe listOf(Removed(subscription, player, second, Because.Tracking))
         tracking.close(key) shouldBe emptyList()
     }
+
     test("variable links ignore initial tracking and interruptions but fire on assignment and clear") {
-        val values = FormulaPublication(saidEntry("start")).content().values
-        val codec = StoredCodec(values.catalog, values.bindings)
-        val player = protagonist("alex")
-        val place = codec.wire(playtestContent(player).place)
-        val row = codec.encode(PlaytestContent(player, "one"))
+        val place =
+            StoredPlace(
+                declaration = StoredDeclaration.DeclaredWrapper("coins"),
+                keys = emptyList(),
+                path = ValuePath(segments = emptyList()),
+            )
+        val row = DataValue.BooleanWrapper(true)
         val empty = StoredView(emptyMap(), emptyMap(), 0, true, StoredDemand(setOf(place)))
         val present = empty.copy(values = mapOf(place to row))
         val tracking = VariableTracking()

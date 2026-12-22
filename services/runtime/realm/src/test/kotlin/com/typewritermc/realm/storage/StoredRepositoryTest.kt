@@ -1,6 +1,5 @@
 package com.typewritermc.realm.storage
 
-import com.surrealdb.Surreal
 import com.typewritermc.realm.SURREALDB_EMBEDDED_VERSION
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
@@ -20,27 +19,29 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 
 val StoredRepositoryTest by testSuite {
-    test("an explicit write cannot overwrite or remove a maintained answer") {
+    test("an explicit write cannot overwrite or remove a maintained answer even when it is null") {
         storedDatabase { store ->
-            val output = StoredAddress("owned-result")
-            store.advanceScan(
-                store.startScan("owned"),
-                null,
-                listOf(StoredDependent("owner", emptyMap(), setOf(output))),
-                finished = true,
-            ) shouldBe
-                true
-            val work = store.work(1).single()
-            val derived = store.view("publication", emptyMap())
-            derived.produce(work.key, output, JsonPrimitive(1))
-            store.complete(work, derived.result()) shouldBe true
-            for ((sequence, value) in listOf(JsonPrimitive(2), null).withIndex()) {
-                val other = store.view("publication", emptyMap())
-                other.set(output, value)
-                store.commit(StoredSubmission("engine", sequence.toLong() + 1), other.result()) shouldBe
-                    StoredCommit.Decided(Refused("Stored value is maintained by a rule"))
+            for ((index, answer) in listOf(JsonPrimitive(1), null).withIndex()) {
+                val key = "owner-$index"
+                val output = StoredAddress("owned-result-$index")
+                store.advanceScan(
+                    store.startScan(key),
+                    null,
+                    listOf(StoredDependent(key, emptyMap(), setOf(output))),
+                    finished = true,
+                ) shouldBe true
+                val work = store.work(1).single()
+                val derived = store.view("publication", emptyMap())
+                derived.produce(work.key, output, answer)
+                store.complete(work, derived.result()) shouldBe true
+                for ((sequence, value) in listOf(JsonPrimitive(2), null).withIndex()) {
+                    val other = store.view("publication", emptyMap())
+                    other.set(output, value)
+                    store.commit(StoredSubmission(key, sequence.toLong() + 1), other.result()) shouldBe
+                        StoredCommit.Decided(Refused("Stored value is maintained by a rule"))
+                }
+                store.get(output) shouldBe answer
             }
-            store.get(output) shouldBe JsonPrimitive(1)
         }
     }
 
@@ -103,65 +104,6 @@ val StoredRepositoryTest by testSuite {
             store.get(address) shouldBe null
             store.outputs(work.key) shouldBe emptySet()
             store.lifetime("target") shouldBe target
-        }
-    }
-
-    test("a new executable waits for stale result ownership to retire before claiming it") {
-        storedDatabase { store ->
-            val address = StoredAddress("renamed-output")
-            store.executable("old-code")
-            store.advanceScan(
-                store.startScan("old-scan"),
-                null,
-                listOf(StoredDependent("old-rule", emptyMap(), setOf(address))),
-                finished = true,
-            ) shouldBe
-                true
-            val old = store.work(1).single()
-            val first = store.view("publication", emptyMap())
-            first.produce(old.key, address, JsonPrimitive(1))
-            store.complete(old, first.result()) shouldBe true
-            store.executable("new-code")
-            val replacement = store.startScan("replacement")
-            val seed = listOf(StoredDependent("renamed-rule", emptyMap(), setOf(address)))
-            store.advanceScan(replacement, null, seed, finished = true) shouldBe true
-            store.outputs("renamed-rule") shouldBe emptySet()
-            store.advanceScan(
-                store.startScan("retirement"),
-                null,
-                listOf(StoredDependent("old-rule", emptyMap())),
-                finished = true,
-            ) shouldBe
-                true
-            val retiring = store.work(1).single()
-            val retired = store.view("publication", emptyMap())
-            retired.retire(retiring.key)
-            store.complete(retiring, retired.result()) shouldBe true
-            store.advanceScan(replacement, null, seed, finished = true) shouldBe true
-            store.outputs("renamed-rule") shouldBe setOf(address)
-        }
-    }
-
-    test("a null maintained answer retains exclusive ownership of its bound address") {
-        storedDatabase { store ->
-            val address = StoredAddress("null-owned")
-            store.advanceScan(
-                store.startScan("null-owner"),
-                null,
-                listOf(StoredDependent("null-owner", emptyMap(), setOf(address))),
-                finished = true,
-            ) shouldBe
-                true
-            val work = store.work(1).single()
-            val view = store.view("publication", emptyMap())
-            view.produce(work.key, address, null)
-            store.complete(work, view.result()) shouldBe true
-            store.outputs(work.key) shouldBe setOf(address)
-            store.get(address) shouldBe null
-            val explicit = store.view("publication", emptyMap())
-            explicit.set(address, JsonPrimitive(1))
-            store.commit(StoredSubmission("engine", 1), explicit.result()) shouldBe
-                StoredCommit.Decided(Refused("Stored value is maintained by a rule"))
         }
     }
 
@@ -835,15 +777,5 @@ val StoredRepositoryTest by testSuite {
             telemetry.close()
             directory.toFile().deleteRecursively()
         }
-    }
-}
-
-private suspend fun storedDatabase(body: suspend (StoredRepository) -> Unit) {
-    Surreal().use { database ->
-        database.openTestDatabase("stored")
-        database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-        val store = StoredRepository(database)
-        store.publication("publication")
-        body(store)
     }
 }

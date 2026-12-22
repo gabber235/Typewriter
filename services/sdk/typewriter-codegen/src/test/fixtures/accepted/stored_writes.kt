@@ -28,10 +28,16 @@ fun pay(owner: Protagonist, price: Int) {
     credit(owner, -price)
 }
 
-fun main(args: Array<String>) {
+fun main(args: Array<String>) = kotlinx.coroutines.runBlocking {
     val player = Protagonist(PrincipalId("minecraft", "alex"))
     val shape = CoinsStoredShape()
-    check(AddedCoins_recordBonusHandler() is com.typewritermc.events.StoredHandler<*>)
+    val bonus = AddedCoins_recordBonusHandler()
+    fun added(amount: Int) = com.typewritermc.stored.Added(
+        com.typewritermc.stored.StoredSubscription("a0000000000000000000000000000871"),
+        player, Coins(player, amount), com.typewritermc.stored.Because.Value,
+    )
+    check(bonus.write(added(0), emptyList()) == Credit(player, 1))
+    check(bonus.write(added(1), emptyList()) == null)
     check(ChangedCoins_balanceChangedHandler().subscription == com.typewritermc.events.HandlerSubscription.Object(com.typewritermc.stored.StoredSubscription("a0000000000000000000000000000871")))
     check(shape.address(shape.keys(Coins(player, 3))) == coins(player).place)
     val credit: Write = Credit(player, 8)

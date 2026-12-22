@@ -78,6 +78,7 @@ val PredictedRowsTest by testSuite {
         val place = codec.wire(playtestContent(player).place)
         val old = StoredView(emptyMap(), mapOf(owner to "old"), 0L, true)
         val write = SelectPlaytestContent(player, "attempt")
+        codec.identities(codec.encode(write)) shouldBe setOf(owner)
         val captured = codec.capture(write, old)
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.single().owner shouldBe owner

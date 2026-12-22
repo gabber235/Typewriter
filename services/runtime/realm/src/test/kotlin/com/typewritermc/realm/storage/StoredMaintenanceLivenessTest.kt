@@ -1,13 +1,12 @@
 package com.typewritermc.realm.storage
 
-import com.surrealdb.Surreal
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.JsonPrimitive
 
 val StoredMaintenanceLivenessTest by testSuite {
     test("a duplicate binding cannot poison journal admission or unrelated maintenance") {
-        withStoredDatabase { store ->
+        storedDatabase { store ->
             val result = StoredAddress("total")
             val unrelated = StoredAddress("unrelated")
             val maintenance =
@@ -47,7 +46,7 @@ val StoredMaintenanceLivenessTest by testSuite {
     }
 
     test("an expired owner binding is skipped without retaining its journal page") {
-        withStoredDatabase { store ->
+        storedDatabase { store ->
             val expired = store.admit("owner")
             val event = store.invalidations(1).single().id
             store.purge("owner", forget = false)
@@ -78,7 +77,7 @@ val StoredMaintenanceLivenessTest by testSuite {
 
     test("blocked scans yield to retirement scans with and without foreground promotion") {
         for (promote in listOf(false, true)) {
-            withStoredDatabase { store ->
+            storedDatabase { store ->
                 val result = StoredAddress("replacement")
                 store.executable("old")
                 store.advanceScan(
@@ -117,6 +116,7 @@ val StoredMaintenanceLivenessTest by testSuite {
                         },
                         evaluate = { work, view ->
                             if (work.key == "old-work") {
+                                store.outputs("new-work") shouldBe emptySet()
                                 view.retire(work.key)
                             } else {
                                 view.produce(work.key, result, JsonPrimitive(2))
@@ -134,15 +134,5 @@ val StoredMaintenanceLivenessTest by testSuite {
                 store.scans(1) shouldBe emptyList()
             }
         }
-    }
-}
-
-private suspend fun withStoredDatabase(body: suspend (StoredRepository) -> Unit) {
-    Surreal().use { database ->
-        database.openTestDatabase("maintenance_liveness")
-        database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-        val store = StoredRepository(database)
-        store.publication("publication")
-        body(store)
     }
 }
