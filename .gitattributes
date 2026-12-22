@@ -1,5 +1,5 @@
 # Auto detect text files and perform LF normalization
-/extensions/_DocsExtension/**/*.kt text eol=lf
+/legacy/extensions/_DocsExtension/**/*.kt text eol=lf
 * text=auto
 *.md linguist-vendored=false
 *.md linguist-generated=false

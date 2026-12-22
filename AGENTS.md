@@ -2,8 +2,8 @@
 
 Typewriter is a Minecraft Paper plugin for quests, NPC dialogue and cinematics.
 Product code lives in `services/` (Kotlin), `backend/` (Rust and wasmCloud), `panel/`
-(Flutter) and `skir-src/` (shared contracts). **Never edit** the legacy roots
-`engine/`, `extensions/`, `module-plugin/` or `app/`.
+(Flutter) and `skir-src/` (shared contracts). `legacy/` is the 0.9 code, kept only as a
+reference for converting features. **Never edit** it.
 
 ## Scope
 
