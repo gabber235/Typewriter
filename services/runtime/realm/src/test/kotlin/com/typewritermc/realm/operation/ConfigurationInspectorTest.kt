@@ -5,6 +5,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.patch
 import com.typewritermc.authoring.root
+import com.typewritermc.authoring.width
 import com.typewritermc.authoring.x
 import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.configurations.ConfigurationSet
@@ -19,6 +20,7 @@ import com.typewritermc.library.title
 import com.typewritermc.realm.routes.operations
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.publicationBlockers
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.setup.setup
 import com.typewritermc.types.Ref
@@ -29,6 +31,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.capability.InvocationId
 import skirout.editor.v1.presentation.PresentationPartId
 import skirout.editor.v1.resource_operations.AuthoringAction
@@ -38,6 +41,7 @@ import skirout.editor.v1.resource_operations.InspectResourceRequest
 import skirout.editor.v1.resource_operations.InspectResourceResult
 import skirout.editor.v1.resource_operations.InspectorWriter
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 
 val ConfigurationInspectorTest by testSuite {
@@ -145,6 +149,26 @@ val ConfigurationInspectorTest by testSuite {
             sources.first() shouldBe first
             driver.routes.prepare(create(" ", true)).shouldBeInstanceOf<AuthoringActionResult.InvalidErrorWrapper>()
             driver.routes.prepare(create("Elsewhere", true, owner)).shouldBeInstanceOf<AuthoringActionResult.InvalidErrorWrapper>()
+        }
+    }
+
+    test("a style's field rule reports an invalid override and ignores the fields it omits") {
+        RealmFixture.core(catalog = catalog).use { realm ->
+            val section = realm.singleOf(ConfigurationsDefinition.id)
+            val shared = ResourceId("shared")
+
+            fun set(width: Int) =
+                realm.encoder.record(
+                    ConfigurationSetDefinition.of(style).typeUse,
+                    ConfigurationSet(Ref(section.toResourceId()), "Shared", ConfigurationScope.Realm, style.patch { width(width) }),
+                )
+            realm.commit { create(shared, set(0)) }.shouldBeCommitted()
+            val problem = realm.publicationBlockers().single { it.primary?.resource == shared.toSkir() }
+            problem.primary?.path shouldBe ValuePath.root.field("values").field("width")
+
+            val width = ValueLocation(resource = shared.toSkir(), path = ValuePath.root.field("values").field("width"))
+            realm.commit(EditIntent.createSetValue(at = width, value = DataValue.IntegerWrapper("2"))).shouldBeCommitted()
+            realm.publicationBlockers().filter { it.primary?.resource == shared.toSkir() } shouldBe emptyList()
         }
     }
 
