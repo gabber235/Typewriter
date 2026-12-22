@@ -29,6 +29,8 @@ pub const DESCRIBE: &str = "cargo xtask components --results .xtask/results/comp
 /// The suite's Cargo manifest, relative to the repository root.
 const SUITE: &str = "backend/tests/component/Cargo.toml";
 const SUITE_PACKAGE: &str = "typewriter-component-tests";
+/// The stack binary's package, the member that asks the most features of shared dependencies.
+const STACK_PACKAGE: &str = "typewriter-stack";
 /// Must match `component_test_model::RUN_MANIFEST_SCHEMA_VERSION`, which the suite checks every
 /// manifest against.
 const RUN_MANIFEST_SCHEMA_VERSION: u32 = 1;
@@ -152,12 +154,7 @@ struct Test {
 
 impl Catalog {
     fn load(ctx: &Context, args: &ComponentTestArgs, log: Option<&File>) -> Result<Self> {
-        let mut command = cargo(
-            ctx,
-            &["run", "--locked", "--quiet", "--manifest-path", SUITE],
-        );
-        command.args(["-p", SUITE_PACKAGE, "--bin", "catalog"]);
-        jobs(&mut command, args);
+        let mut command = catalog_run(ctx, args);
         let json = command
             .log_stderr(log)?
             .output_text()
@@ -452,10 +449,25 @@ fn failed(message: String) -> Outcome {
     }))
 }
 
-/// `cargo test` of the suite's cases, without libtest arguments yet.
+/// `cargo run` of the suite's `catalog` binary. It names no package, so Cargo unifies the features
+/// of every member, as [`suite_test`] needs; `cargo run` takes only one `-p`.
+fn catalog_run(ctx: &Context, args: &ComponentTestArgs) -> Command {
+    let mut command = cargo(
+        ctx,
+        &["run", "--locked", "--quiet", "--manifest-path", SUITE],
+    );
+    command.args(["--bin", "catalog"]);
+    jobs(&mut command, args);
+    command
+}
+
+/// `cargo test` of the suite's cases, without libtest arguments yet. Cargo unifies features over the
+/// packages a command names, so the stack's package is named too: the suite then links the
+/// dependencies the stack binary and `backend:support` build, instead of compiling the wasm host and
+/// the database a second time. It has no library, so `--lib` runs the suite's cases alone.
 fn suite_test(ctx: &Context, args: &ComponentTestArgs) -> Command {
     let mut command = cargo(ctx, &["test", "--locked", "--manifest-path", SUITE]);
-    command.args(["-p", SUITE_PACKAGE, "--lib"]);
+    command.args(["-p", SUITE_PACKAGE, "-p", STACK_PACKAGE, "--lib"]);
     jobs(&mut command, args);
     command
 }
@@ -467,5 +479,39 @@ fn cargo(ctx: &Context, args: &[&str]) -> Command {
 fn jobs(command: &mut Command, args: &ComponentTestArgs) {
     if let Some(jobs) = args.jobs {
         command.args(["--jobs", &jobs.to_string()]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The packages a Cargo command names with `-p`.
+    fn selected(command: &Command) -> Vec<String> {
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        args.windows(2)
+            .filter(|pair| pair[0] == "-p")
+            .map(|pair| pair[1].clone())
+            .collect()
+    }
+
+    /// Built alone, the suite gets fewer features on shared dependencies than the stack binary and
+    /// `backend:support` do, and those then compile everything above them again.
+    #[test]
+    fn the_suite_shares_its_dependency_builds_with_the_stack() {
+        let root = crate::test_support::TempRoot::new();
+        let args = ComponentTestArgs::default();
+        assert_eq!(
+            selected(&suite_test(&root.ctx, &args)),
+            [SUITE_PACKAGE, STACK_PACKAGE]
+        );
+        assert_eq!(
+            selected(&catalog_run(&root.ctx, &args)),
+            Vec::<String>::new(),
+            "`cargo run` takes one `-p`, and only without it are all members' features unified"
+        );
     }
 }

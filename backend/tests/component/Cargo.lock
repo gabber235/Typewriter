@@ -894,7 +894,6 @@ dependencies = [
  "component-test-macros",
  "component-test-model",
  "inventory",
- "trybuild",
 ]
 
 [[package]]
@@ -935,6 +934,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+ "trybuild",
 ]
 
 [[package]]

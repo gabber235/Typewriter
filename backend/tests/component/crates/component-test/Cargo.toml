@@ -12,5 +12,8 @@ component-test-macros.workspace = true
 component-test-model.workspace = true
 inventory.workspace = true
 
-[dev-dependencies]
-trybuild = "1"
+# Its cases have no component artifacts, so libtest must not run them: `main` checks what the macros
+# registered.
+[[test]]
+name = "named_cases"
+harness = false

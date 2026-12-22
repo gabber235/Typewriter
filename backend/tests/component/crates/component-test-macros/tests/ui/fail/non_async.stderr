@@ -1,0 +1,5 @@
+error: component tests must be async
+ --> tests/ui/fail/non_async.rs:7:1
+  |
+7 | fn synchronous(_context: &mut TestContext<Example>) {}
+  | ^^
