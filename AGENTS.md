@@ -8,8 +8,6 @@
   compatibility code or version bumps. Do not ask whether to add them.
 - Read the matching record in `docs/design/` first. Commit design records only when asked or when the
   topic is finished.
-- Deliver one usable slice per PR, about 2,000 lines of product code. Make the slice smaller, never the
-  model behind it.
 - Ask before changing the build system.
 - In an agent worktree, never deploy, use k3d or kubectl, or start Paper or another server by hand.
 
