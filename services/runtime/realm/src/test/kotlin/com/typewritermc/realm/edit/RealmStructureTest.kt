@@ -72,7 +72,7 @@ val RealmStructureTest by testSuite {
     /** A Tag value whose owner link is not filled in, which no author's create may leave so. */
     val unownedTagValue = Tag(taxonomy = Ref(com.typewritermc.types.ResourceId("unowned")), placement = GraphPlacement())
 
-    test("a fresh realm gets its root and one instance of every section in display name order") {
+    test("a fresh realm opens on its library, followed by one instance of every other section in display name order") {
         RealmFixture.core().use { realm ->
             val resources = realm.resources
             resources.typesOf(RealmRootDefinition.id).size shouldBe 1
@@ -80,7 +80,7 @@ val RealmStructureTest by testSuite {
             val library = resources.typesOf(LibraryDefinition.id).single()
             val taxonomy = resources.typesOf(TaxonomyDefinition.id).single()
             val root = resources.getValue(resources.typesOf(RealmRootDefinition.id).single())
-            root.links("sections") shouldBe listOf(configurations, library, taxonomy)
+            root.links("sections") shouldBe listOf(library, configurations, taxonomy)
         }
     }
 

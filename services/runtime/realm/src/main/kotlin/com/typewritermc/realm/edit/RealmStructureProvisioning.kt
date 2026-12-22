@@ -14,6 +14,7 @@ import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.record
+import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.valueAt
@@ -51,7 +52,8 @@ import java.util.UUID
  *
  * Runs once on Realm start, after routed authoring is wired and outside catalog admission, so it commits like any
  * other edit and cannot deadlock with a commit. A section type added by a new extension is created on the next start.
- * Missing sections are appended to the root in display name order; a fresh realm gets the root and every section in
+ * Missing sections are appended to the root, the library first since the panel opens a realm on its first section, and
+ * the others in display name order; a fresh realm gets the root and every section in
  * one edit. A realm that already has its root and sections is left untouched.
  */
 internal class RealmStructureProvisioning(
@@ -81,7 +83,11 @@ internal class RealmStructureProvisioning(
             catalog.checked
                 .sectionTypes()
                 .filter { it.definition !in present }
-                .sortedWith(compareBy(displayName).thenBy { it.definition.canonicalText })
+                .sortedWith(
+                    compareByDescending<NamedTypeUse> { it.definition == LibraryDefinition.id }
+                        .thenBy(displayName)
+                        .thenBy { it.definition.canonicalText },
+                )
         val roots = view.resources.filterValues { it.configuration.definition == RealmRootDefinition.id }.keys
         // A realm with two roots has no root to put sections in; its singleton_exists findings ask a creator to keep one.
         if (roots.size > 1) return null
