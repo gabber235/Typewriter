@@ -44,7 +44,8 @@ pub struct HeavyLock {
 
 impl HeavyLock {
     /// Takes the lock, waiting for whoever holds it. `holder` says who is waiting, so the
-    /// message names the step that queues. Gives up when the harness is interrupted.
+    /// message names the step that queues. The history keeps it for good, so it never holds what a
+    /// user typed. Gives up when the harness is interrupted.
     pub fn acquire(holder: &str) -> Result<Self> {
         Self::acquire_at(Path::new(HEAVY_LOCK), holder)
     }
@@ -69,14 +70,12 @@ impl HeavyLock {
         let queued_at_secs = now_secs();
         let mut file = open_lock(path)?;
         let mut announced = false;
-        let mut waited_for = None;
         let place = Place::join(&path.with_extension("queue"))?;
         // Asked first, so a run that was interrupted never starts its next step.
         while !(still_wanted()? && place.is_next()? && try_lock(&file, path)?) {
             if !announced {
-                let held_by = Holder::read(&mut file);
-                waited_for = held_by.as_ref().map(|holder| holder.name.clone());
-                eprintln!("{holder}: {}", waiting_message(held_by, now_secs()));
+                let message = waiting_message(Holder::read(&mut file), now_secs());
+                eprintln!("{holder}: {message}");
                 announced = true;
             }
             thread::sleep(LOCK_POLL);
@@ -94,7 +93,6 @@ impl HeavyLock {
                 queued_at_secs,
                 queued_millis: millis(queued.elapsed()),
                 held_millis: 0,
-                waited_for,
                 passed: None,
                 parts: BTreeMap::new(),
                 gradle: None,
@@ -486,7 +484,7 @@ mod tests {
         assert_eq!(first.parts["build"], 2_000);
         assert_eq!(first.parts["scenarios"], 3_000);
         assert!(first.held_millis >= 300, "{history}");
-        assert_eq!(second.waited_for.as_deref(), Some("e2e game"));
+        assert_eq!(second.name, "panel:app");
         assert!(second.queued_millis >= 200, "{history}");
         if cfg!(target_os = "linux") {
             let memory = first.memory.unwrap();

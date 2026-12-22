@@ -7,7 +7,6 @@ use std::process::{Command, ExitStatus};
 
 use anyhow::{Result, bail};
 
-use crate::display;
 use crate::lock::{self, HeavyLock};
 use crate::process::{self, Group};
 
@@ -18,10 +17,14 @@ pub fn run(command: &[String]) -> Result<u8> {
         bail!("xtask commands take the heavy lock for each heavy step; run them directly");
     }
     process::install_interrupt_handler();
-    let mut shown = Command::new(&command[0]);
-    shown.args(&command[1..]);
-    // Named as errors and logs show a command, since the name stays in the lock's history.
-    let mut lock = HeavyLock::acquire(&display(&shown))?;
+    run_at(Path::new(lock::HEAVY_LOCK), command)
+}
+
+/// Runs `command` under the lock at `path`.
+fn run_at(path: &Path, command: &[String]) -> Result<u8> {
+    // Never named after the command: its arguments can hold secrets, and the name stays in the
+    // lock's history.
+    let mut lock = HeavyLock::acquire_at(path, "heavy")?;
     let code = run_holding(command)?;
     lock.record_outcome(code == 0);
     Ok(code)
@@ -79,6 +82,8 @@ fn is_xtask(command: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use super::*;
     use crate::test_support::refusal;
 
@@ -128,6 +133,43 @@ mod tests {
             let command = ["sh", "-c", script].map(String::from);
             assert_eq!(run_holding(&command).unwrap(), code, "{script}");
         }
+    }
+
+    /// An argument can be a secret, and the history is kept for good. The holder it waits for is
+    /// a worktree from before this rule, which writes its whole command into the lock's file.
+    #[test]
+    fn the_history_never_holds_a_command_s_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heavy.lock");
+        let mut held = std::fs::File::create(&path).unwrap();
+        held.lock().unwrap();
+        let holder =
+            r#"{"name":"deploy --token DUMMY-HELD","worktree":"/old","pid":1,"started_at_secs":1}"#;
+        held.write_all(holder.as_bytes()).unwrap();
+        let waiting = std::thread::spawn({
+            let path = path.clone();
+            let command = [
+                "sh",
+                "-c",
+                "true # DUMMY-SCRIPT",
+                "sh",
+                "--token",
+                "DUMMY-OWN",
+            ];
+            move || run_at(&path, &command.map(String::from)).unwrap()
+        });
+        let line = path.with_extension("queue");
+        while !std::fs::read_dir(&line).is_ok_and(|mut line| line.next().is_some()) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(held);
+        assert_eq!(waiting.join().unwrap(), 0);
+
+        let history = std::fs::read_to_string(path.with_extension("jsonl")).unwrap();
+
+        assert_eq!(history.lines().count(), 1, "{history}");
+        assert!(!history.contains("DUMMY"), "{history}");
     }
 
     /// Runs twice: as a normal test it runs itself under `heavy` through `sh -c`, the way an

@@ -23,9 +23,6 @@ pub(super) struct Turn {
     pub queued_at_secs: u64,
     pub queued_millis: u64,
     pub held_millis: u64,
-    /// Who held the lock when this turn started to wait; none when it did not wait or could not
-    /// tell.
-    pub waited_for: Option<String>,
     /// Whether the work passed, where the holder says so.
     pub passed: Option<bool>,
     /// The named parts of the time held, in milliseconds: a game suite's `build` and `suite`, each a
