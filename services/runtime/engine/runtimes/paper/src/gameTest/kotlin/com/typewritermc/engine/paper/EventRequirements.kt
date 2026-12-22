@@ -2,15 +2,17 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.events.cancel
 import com.typewritermc.engine.events.cancelableEventEntry
+import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
-import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.variable
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
@@ -264,23 +266,23 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 ProtagonistDefinition.id.use(),
                                 integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                             ) {
-                                name = "coins"
-                                default = Var.Value(0)
+                                name("coins")
+                                default(Var.Value(0))
                             }
                         }
                     val names = mapOf("coins" to coins.id.toSkir())
                     pages.sequencePage("mining") {
                         val balance =
                             elements.simpleMessageActionEntry("balance") {
-                                name = "balance"
+                                name("balance")
                                 triggers = emptySet()
-                                message = Var.Computed(boundFormula("\"Coins: \${coins}\"", names))
+                                message(Var.Computed(boundFormula("\"Coins: \${coins}\"", names)))
                             }
                         elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
-                            name = "mine"
-                            condition = Var.Computed(Formula("event.material == \"minecraft:hay_block\""))
-                            cancel = Var.Value(false)
-                            changes = Var.Computed(boundFormula("coins += 1", names))
+                            name("mine")
+                            condition(Var.Computed(Formula("event.material == \"minecraft:hay_block\"")))
+                            cancel(Var.Value(false))
+                            changes(Var.Computed(boundFormula("coins += 1", names)))
                             triggers = setOf(balance)
                         }
                     }

@@ -2,10 +2,10 @@ package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.ResourceGraphCompileResult
-import com.typewritermc.types.relation
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
 import com.typewritermc.types.qualified
+import com.typewritermc.types.relation
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain

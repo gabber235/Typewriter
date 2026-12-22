@@ -55,7 +55,7 @@ data class ConfigurationProblems(
         return checked.value.schema.fields.flatMap { field ->
             val path = parent.field(field.key)
             val label = names + field.key
-            val source = terminal(ConfigurationCursor(sources, slot, path))
+            val source = reads.read(ConfigurationRequirements(ConfigurationCursor(sources, slot, path))).terminal
             val nested = field.type.named?.takeIf { it.definition == StandardTypes.Patch.id }
             val name = label.joinToString(".")
             when {
@@ -98,18 +98,5 @@ data class ConfigurationProblems(
     private fun ConfigurationContribution.isPatch(): Boolean {
         val shape = reads.read(Row(RecordValues, at)) as? ValueShape.Named
         return projection.segments.isEmpty() && shape?.type?.definition == StandardTypes.Patch.id
-    }
-
-    /** A formula that reads inherited needs the next contribution even when its player inputs are unavailable here. */
-    context(reads: QueryReads<ValueSource>)
-    private fun terminal(start: ConfigurationCursor): ConfigurationContribution? {
-        var cursor = start
-        while (true) {
-            val source = reads.read(cursor) ?: return null
-            val site = reads.read(FormulasOf(source.at.resource)).firstOrNull { it.holder == source.at && it.inherits } ?: return source
-            val checked = reads.read(CheckFormula(site.at)) ?: return source
-            if ("inherited" !in checked.reads.context) return source
-            cursor = source.inherited
-        }
     }
 }

@@ -206,7 +206,10 @@ val EngineEvaluationTest by testSuite {
                 edges = listOf(edge(BookPages.id).copy(source = key(owner), target = key("page"))),
             )
         val engine = EngineValues().publish(publication("first"))
-        publication("first").content().values.execution.owner(key("page").source) shouldBe key("first").source
+        publication("first")
+            .content()
+            .values.execution
+            .owner(key("page").source) shouldBe key("first").source
         val owners = OwnerChain(key("page").source)
         engine.graph.observe(owners).use {
             engine.graph.read(owners) shouldBe listOf(key("first").source)

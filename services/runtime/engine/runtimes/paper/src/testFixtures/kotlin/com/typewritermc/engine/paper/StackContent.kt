@@ -1,11 +1,12 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.staticPage
-import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -60,21 +61,21 @@ internal fun sharedSetup(
         library {
             val gate =
                 books.book("$key-audience") {
-                    title = "$key audience"
+                    title("$key audience")
                     pages.staticPage("selection") {
                         elements.variable<Protagonist, Boolean>(
                             "playtest-content",
                             ProtagonistDefinition.id.use(),
                             ScalarKind.BOOLEAN.use,
                         ) {
-                            name = "playtest_content"
-                            default = Var.Value(false)
+                            name("playtest_content")
+                            default(Var.Value(false))
                         }
                     }
                 }
             books.book(key) {
-                title = key
-                condition = Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir())))
+                title(key)
+                condition(Var.Computed(boundFormula("playtest_content", mapOf("playtest_content" to gate.id.toSkir()))))
                 block()
             }
             gate

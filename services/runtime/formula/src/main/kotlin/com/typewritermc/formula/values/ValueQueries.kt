@@ -178,8 +178,16 @@ data class ConfigurationRequirements(
         var cursor = start
         while (true) {
             val source = reads.read(cursor)
-            val defaultsOf = if (source == null) cursor.sources.style.named else null
-            val at = source?.at ?: ValueLocation(resource = cursor.sources.section, path = cursor.field)
+            val fallback =
+                if (source == null) {
+                    val location = ValueLocation(resource = cursor.sources.section, path = cursor.field)
+                    val style = cursor.sources.style.named ?: break
+                    reads.read(ConfigurationDefault(style, location))
+                } else {
+                    null
+                }
+            val defaultsOf = fallback?.owner
+            val at = source?.at ?: fallback?.at ?: break
             val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: break
             val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: break
             for (slot in site.expected.context) {

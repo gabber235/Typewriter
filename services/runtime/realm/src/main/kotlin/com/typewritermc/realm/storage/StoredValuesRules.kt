@@ -283,7 +283,10 @@ internal class StoredValuesRules(
                 override val context get() = values.values.filterNotNull().fold(Context.EMPTY) { context, value -> context.with(value) }
                 override val reader =
                     object : ResourceReader {
-                        private fun at(scope: RecordRoot, path: ValuePath): ValueLocation {
+                        private fun at(
+                            scope: RecordRoot,
+                            path: ValuePath,
+                        ): ValueLocation {
                             require(scope is Values<*> && scope.resource == resource) { "A stored rule reads only its bound resource" }
                             return ValueLocation(
                                 resource =

@@ -23,7 +23,8 @@ class ExecutionRecords(
 ) {
     private val ownership = relations.filter { it.ownsResources }.mapTo(hashSetOf()) { it.id }
     private val owners =
-        edges.asSequence()
+        edges
+            .asSequence()
             .filter { it.relation in ownership }
             .groupBy({ it.target }, { it.source })
             .mapValues { (_, sources) -> sources.singleOrNull() }
@@ -32,13 +33,19 @@ class ExecutionRecords(
 
     /** Keep instance edges out of the root lookup, including edges that cross into an instance. */
     val rootOwners =
-        owners.mapNotNull { (child, owner) ->
-            if (owner != null && child.context.instancePath.segments.isEmpty() && owner.context.instancePath.segments.isEmpty()) {
-                child.source to owner.source
-            } else {
-                null
-            }
-        }.toMap()
+        owners
+            .mapNotNull { (child, owner) ->
+                if (owner != null &&
+                    child.context.instancePath.segments
+                        .isEmpty() &&
+                    owner.context.instancePath.segments
+                        .isEmpty()
+                ) {
+                    child.source to owner.source
+                } else {
+                    null
+                }
+            }.toMap()
 
     private val declared = types.distinct()
     private val roots =

@@ -3,9 +3,9 @@ package com.typewritermc.engine.values
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.events.ConfigurationRoot
+import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Values
-import com.typewritermc.events.RecordRoot
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
@@ -66,6 +66,7 @@ class EntryValueReader(
     ): Any? {
         val result = resolve(scope, path, null)
         if (result !is CallableField) return result
+
         // Keep only the address. Every invocation opens a fresh graph read, even after a republish.
         suspend fun call(vararg arguments: Any?) = resolve(scope, path, Invocation(result.type, arguments.toList()))
         val none: suspend () -> Any? = { call() }
@@ -191,7 +192,13 @@ internal class FieldRead(
         if (site?.changes == true) {
             if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
             val environment = SourceEvaluationEnvironment(values)
-            return captureChanges(at, site.expected.context, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+            return captureChanges(
+                at,
+                site.expected.context,
+                "require" in checked.reads.providers,
+                { bindingOf(it) },
+                instance,
+            ) { slot, codec ->
                 codec.fromValueAny(contextOf(slot, environment), environment)
             }
         }
@@ -200,7 +207,11 @@ internal class FieldRead(
             if (cursor != null) {
                 facts.read(ConfigurationRequirements(cursor)).inputs
             } else {
-                site?.expected?.context.orEmpty().filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
+                site
+                    ?.expected
+                    ?.context
+                    .orEmpty()
+                    .filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
             }
         val context = inputs.associate { it.name to contextOf(it, environment) }
         val query = if (cursor == null) Evaluate(at, context) else EvaluateConfiguration(cursor, context)

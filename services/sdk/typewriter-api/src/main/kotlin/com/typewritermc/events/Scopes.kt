@@ -30,7 +30,9 @@ interface RecordScope<out T> {
 }
 
 /** A published resource at its root. Reads use the publication current when the leaf is called. */
-interface Values<out R : Resource> : RecordScope<R>, RecordRoot {
+interface Values<out R : Resource> :
+    RecordScope<R>,
+    RecordRoot {
     val resource: ResourceIdentity<R>
     val subject: Identity?
     val context: Context

@@ -35,7 +35,19 @@ object MessageAuthoring : Authoring {
 }
 ```
 
-A handler reads the effective style through its entry reader. Code without an owning entry uses an explicit realm binding with the section as subject. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
+An engine rule on a candidate or triggered entry reads a style through the same suspending reader as its other fields. A creator function suspends on each invocation so a cold stored input can load before the function returns.
+
+```kotlin
+@Rule
+suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
+    val style = configuration(MessageAuthoring.style)
+    val format = style.format()
+    chat.send(format(style.prefix(), message()))
+    complete()
+}
+```
+
+Maintained storage rules receive `Values<R>` and read their own fields. They cannot capture an engine configuration that could change outside the recorded transaction. Code without an owning entry uses an explicit realm binding with the section as subject. Event subscriptions such as `TickSubscription` continue to determine when handlers run.
 
 ## Defaults and authoring
 

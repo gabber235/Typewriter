@@ -60,7 +60,8 @@ internal class PublishedExecution(
             val types = facts.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
             val catalog = if (types.isEmpty()) lease.checked else lease.checked.withContent(contentTypesOf(types))
             val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
-            val content = ExecutionRecords(facts.flatMap { it.resources }.distinct(), types, facts.flatMap { it.edges }.distinct(), lease.relations)
+            val content =
+                ExecutionRecords(facts.flatMap { it.resources }.distinct(), types, facts.flatMap { it.edges }.distinct(), lease.relations)
             ExecutionValues(
                 content.records,
                 content.exports,

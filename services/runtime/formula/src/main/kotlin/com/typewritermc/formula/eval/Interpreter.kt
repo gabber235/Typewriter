@@ -613,7 +613,18 @@ private class Interpreter(
                 }.onFailure { raised -> if (raised is FailedEvaluation || raised is CancellationException) signal = signal ?: raised }
                     .getOrThrow()
             }
-            val kotlin = kotlinCallable(slots.size, ::calling)
+            val none: () -> Any? = { calling(emptyList()) }
+            val one: (Any?) -> Any? = { a -> calling(listOf(a)) }
+            val two: (Any?, Any?) -> Any? = { a, b -> calling(listOf(a, b)) }
+            val three: (Any?, Any?, Any?) -> Any? = { a, b, c -> calling(listOf(a, b, c)) }
+            val kotlin: Function<*> =
+                when (slots.size) {
+                    0 -> none
+                    1 -> one
+                    2 -> two
+                    3 -> three
+                    else -> error("A provider function parameter takes at most three values.")
+                }
             return kotlin.also { lambdas[it] = lambda }
         }
     }
@@ -655,21 +666,3 @@ private fun arithmeticFailure(failure: ArithmeticException): FormulaFailure {
 private const val CALLS_PER_STACK = 64
 
 private const val CANCEL_CHECK_INTERVAL = 1024
-
-/** Adapt the arities supported by the formula SDK without holding onto the interpreter or a graph frame. */
-fun kotlinCallable(
-    arity: Int,
-    call: (List<Any?>) -> Any?,
-): Function<*> {
-    val none: () -> Any? = { call(emptyList()) }
-    val one: (Any?) -> Any? = { a -> call(listOf(a)) }
-    val two: (Any?, Any?) -> Any? = { a, b -> call(listOf(a, b)) }
-    val three: (Any?, Any?, Any?) -> Any? = { a, b, c -> call(listOf(a, b, c)) }
-    return when (arity) {
-        0 -> none
-        1 -> one
-        2 -> two
-        3 -> three
-        else -> error("A formula callable takes at most three values.")
-    }
-}

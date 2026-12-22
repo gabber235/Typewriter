@@ -6,8 +6,8 @@ import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.LambdaTypeName
-import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.MAP
+import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.SET
@@ -72,7 +72,12 @@ internal object ScopeEmitter : SdkEmitter {
         return when {
             this is FieldShape.Function -> {
                 val parts = (native as ParameterizedTypeName).typeArguments
-                val callable = LambdaTypeName.get(parameters = parts.dropLast(1).toTypedArray(), returnType = parts.last()).copy(suspending = true)
+                val callable =
+                    LambdaTypeName
+                        .get(
+                            parameters = parts.dropLast(1).toTypedArray(),
+                            returnType = parts.last(),
+                        ).copy(suspending = true)
                 callable to CodeBlock.of("%M<%T>(%L)", Api.readAt, callable, path)
             }
 

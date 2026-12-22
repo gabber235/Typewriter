@@ -12,7 +12,6 @@ import com.typewritermc.engine.ResourceGraphCompileResult
 import com.typewritermc.engine.Root
 import com.typewritermc.engine.canonicalized
 import com.typewritermc.engine.dataValue
-import com.typewritermc.types.relation
 import com.typewritermc.engine.semanticDigest
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.judgedLinksAt
@@ -29,6 +28,7 @@ import com.typewritermc.types.endpoint
 import com.typewritermc.types.named
 import com.typewritermc.types.ownsResources
 import com.typewritermc.types.record
+import com.typewritermc.types.relation
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.LinkProjection

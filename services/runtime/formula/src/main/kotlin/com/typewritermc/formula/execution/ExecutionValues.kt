@@ -262,7 +262,19 @@ class ExecutionValues(
                 slot.name to binding.toValueAny(binding.decode(complete.value), environment)
             }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
-        val view = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, variables, transaction = tx, owners = owners)
+        val view =
+            ExecutionValues(
+                records,
+                exports,
+                catalog,
+                bindings,
+                functions,
+                typeNames,
+                typeExtensions,
+                variables,
+                transaction = tx,
+                owners = owners,
+            )
         GraphWork.counted(record = {}) { work ->
             var snapshot = SourceEvaluationEnvironment(view.graph.pin(work), locals)
             val targets =

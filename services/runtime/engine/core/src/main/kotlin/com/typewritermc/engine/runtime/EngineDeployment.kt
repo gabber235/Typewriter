@@ -153,4 +153,4 @@ val EXECUTION_CATALOG_KINDS =
 private fun AdmittedPublication.values(
     formulas: EngineFormulas,
     uses: List<com.typewritermc.discovery.OwnedConfigurationUse>,
-): PublishedValues = PublishedValues(graph, catalog, bindings, formulas, contentTypes, uses)
+): PublishedValues = PublishedValues(graph.values, catalog, bindings, formulas, contentTypes, uses)

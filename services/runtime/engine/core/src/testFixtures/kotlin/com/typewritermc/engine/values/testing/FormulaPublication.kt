@@ -344,7 +344,7 @@ class FormulaPublication(
         CompiledContent(
             graph,
             PublishedValues(
-                graph,
+                graph.values,
                 catalog.assembly.checked,
                 catalog.assembly.bindings,
                 formulas,
