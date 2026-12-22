@@ -12,6 +12,7 @@ import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeReference
+import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.validate
 import com.squareup.kotlinpoet.ANY
@@ -41,6 +42,7 @@ import com.typewritermc.codegen.kotlinCode
 import com.typewritermc.codegen.listCode
 import com.typewritermc.codegen.setCode
 import com.typewritermc.discovery.GeneratedProviderKind
+import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.types.catalog.referencedDefinitions
@@ -68,6 +70,7 @@ import com.typewritermc.codegen.TypewriterApi as Api
  * `fromKotlin`, so generated code is the one place a provider's values become Kotlin. A call leaves out a defaulted
  * parameter by passing `NotProvided`; the invoke has one Kotlin call per subset of left out parameters, since a call
  * site cannot name a Kotlin default any other way, which is why at most four parameters may have a default.
+ * An `@EvaluationTime` parameter is not in the signature: the generated call passes the evaluation's time.
  *
  * A function whose context parameter is the [com.typewritermc.formula.FormulaCall] reads live values through it, so it
  * is a live function: only a running engine calls it. The generated invoke has the call as its receiver, which fills it.
@@ -224,7 +227,8 @@ private class ProviderMember(
     private val property = declaration as? KSPropertyDeclaration
     private val kotlinName = declaration.simpleName.asString()
     val receiver: KSTypeReference? = function?.extensionReceiver ?: property?.extensionReceiver
-    private val parameters = function?.parameters.orEmpty()
+    private val parameters = function?.parameters.orEmpty().filterNot(KSValueParameter::isTime)
+    private val times = function?.parameters.orEmpty().filter(KSValueParameter::isTime)
     private val contexts =
         function?.contextParameters.orEmpty().map {
             it.type
@@ -245,6 +249,7 @@ private class ProviderMember(
             "A formula provider function cannot suspend.".takeIf { function != null && Modifier.SUSPEND in function.modifiers },
             "A formula provider function can only take the FormulaCall as a context parameter.".takeIf { contexts.isNotEmpty() && !live },
             "A formula provider function cannot take a vararg.".takeIf { parameters.any { it.isVararg } },
+            "An @EvaluationTime parameter must be a kotlin.time.Instant.".takeIf { times.any { !it.type.resolve().isInstant() } },
             "A member of ${receiverDeclaration?.simpleName?.asString()} hides $kotlinName. Give it another Kotlin name and @TypewriterFormulaName."
                 .takeIf { receiverDeclaration?.hasMember(kotlinName) == true },
             "A formula provider function can default at most four parameters.".takeIf {
@@ -300,7 +305,8 @@ private class FormulaInvocation(
     private val signature: String,
     conversion: KspSignatureConversion,
 ) {
-    private val parameters = (member as? KSFunctionDeclaration)?.parameters.orEmpty()
+    private val times = (member as? KSFunctionDeclaration)?.parameters.orEmpty().filter(KSValueParameter::isTime)
+    private val parameters = (member as? KSFunctionDeclaration)?.parameters.orEmpty().filterNot(KSValueParameter::isTime)
     private val typeNames = member.typeParameters.toTypeParameterResolver()
     private val erased: Map<String, TypeName> =
         member.typeParameters.associate { parameter ->
@@ -365,6 +371,8 @@ private class FormulaInvocation(
                 }
                 branches.add("⇤}").build()
             }
+        // Read outside the owner's scope, which can declare a `now` of its own.
+        if (times.isNotEmpty()) builder.add("val time = now\n")
         builder.add("val result = with(%T) {\n⇥%L\n⇤}\n", owner.toClassName(), call)
         builder.add("fromKotlin(result, %N.result)\n", signature)
         return builder.build()
@@ -387,7 +395,7 @@ private class FormulaInvocation(
                 } else {
                     CodeBlock.of("%N = v${argument.index}", argument.name)
                 }
-            }
+            } + times.map { CodeBlock.of("%N = time", it.name!!.asString()) }
         // A type parameter may appear only in the result, so the call names each one's erased form.
         val typeArguments =
             if (erased.isEmpty()) CodeBlock.of("") else CodeBlock.of("<%L>", erased.values.map { CodeBlock.of("%T", it) }.joinToCode(", "))
@@ -454,6 +462,11 @@ private fun TypeName.erase(variables: Map<String, TypeName>): TypeName =
 /** Whether a Kotlin member of this class has [name], so an extension of that name would never be called. */
 private fun KSClassDeclaration.hasMember(name: String): Boolean =
     getAllFunctions().any { it.simpleName.asString() == name } || getAllProperties().any { it.simpleName.asString() == name }
+
+/** Whether the generated call fills this parameter with the evaluation's time. */
+private val KSValueParameter.isTime: Boolean get() = annotation<EvaluationTime>() != null
+
+private fun KSType.isInstant(): Boolean = !isMarkedNullable && declaration.qualifiedName?.asString() == "kotlin.time.Instant"
 
 /** Whether this type, or a type inside it, is a function type with more parameters than a formula lambda can have. */
 private fun KSType.hasWideFunction(): Boolean =

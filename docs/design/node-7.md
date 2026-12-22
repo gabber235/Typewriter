@@ -283,6 +283,8 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
+Built so far, each as a PR stacked on the one before: 7a and 7b.
+
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
 red at the lowest sufficient layer, without mocks. Use the actual checker and

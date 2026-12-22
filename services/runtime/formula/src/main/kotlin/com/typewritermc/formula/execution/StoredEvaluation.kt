@@ -12,7 +12,7 @@ import java.time.Instant
 /** A prediction and a realm decision share address resolution, value conversion and change execution. */
 fun StoredCodec.ledger(
     execution: ExecutionValues?,
-    now: Instant = Instant.now(),
+    now: Instant,
     read: (StoredPlace) -> DataValue?,
 ): WriteEvaluation =
     WriteEvaluation(

@@ -98,6 +98,14 @@ val ChangeFormulaTest by testSuite {
         }
     }
 
+    test("a change reads the time of the environment it runs in") {
+        val spend = checked("coins += now >= now ? 1 : 0")
+        check(spend.problems.isEmpty()) { spend.problems }
+        val ledger = WriteEvaluation(emptyMap())
+        ledger.evaluate(changes(spend)).refusal shouldBe null
+        ledger.read(balance) shouldBe 1
+    }
+
     test("each item in a changes loop sees all preceding assignments") {
         val formula = checked("[1, 2, 3].forEach { coins += it }")
         check(formula.problems.isEmpty()) { formula.problems }

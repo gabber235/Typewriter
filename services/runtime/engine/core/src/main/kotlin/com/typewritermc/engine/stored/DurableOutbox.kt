@@ -18,6 +18,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 import java.util.zip.CRC32
 
@@ -27,10 +29,16 @@ data class SubmissionId(
     val sequence: Long,
 )
 
+/**
+ * A write waiting for its decision, or for the committed rows to show it. [admitted] is when this engine took it, which
+ * every prediction of it reads as the time, so a predicted moment does not move while the write waits. It is not kept on
+ * disk: after a restart it is when the outbox opened.
+ */
 class QueuedSubmission internal constructor(
     val id: SubmissionId,
     payload: ByteArray,
     val decision: Decision?,
+    val admitted: Instant,
     internal val dispatchReady: Boolean = true,
 ) {
     private val bytes = payload.copyOf()
@@ -53,6 +61,7 @@ class DurableOutbox(
     private val byteCapacity: Int = 16 * 1024 * 1024,
     private val admitted: (QueuedSubmission) -> Unit = {},
     private val decided: (SubmissionId) -> Unit = {},
+    private val clock: Clock = Clock.systemUTC(),
 ) : AutoCloseable {
     private val directory = file.toAbsolutePath().parent
     private val lockChannel: FileChannel
@@ -102,15 +111,16 @@ class DurableOutbox(
                     if (entries.size < capacity && entries.values.sumOf { it.byteSize.toLong() } + immutablePayload.size <= byteCapacity) {
                         check(next < Long.MAX_VALUE) { "The submission sequence is exhausted" }
                         val id = SubmissionId(epoch, next)
+                        val now = clock.instant()
                         val staged = LinkedHashMap(entries)
-                        staged[next] = QueuedSubmission(id, immutablePayload, null, dispatchReady = !onlyWhenNoPending)
+                        staged[next] = QueuedSubmission(id, immutablePayload, null, now, dispatchReady = !onlyWhenNoPending)
                         persist(staged, next + 1)
                         if (!stillWanted()) {
                             persist(entries, next)
                             throw AdmissionWithdrawn()
                         }
                         if (onlyWhenNoPending) {
-                            staged[next] = QueuedSubmission(id, immutablePayload, null)
+                            staged[next] = QueuedSubmission(id, immutablePayload, null, now)
                             persist(staged, next + 1)
                         }
                         admitted(staged.getValue(next))
@@ -150,7 +160,7 @@ class DurableOutbox(
         if (id.sequence <= covered || decision is Refused) {
             staged.remove(id.sequence)
         } else {
-            staged[id.sequence] = QueuedSubmission(id, previous.payload, decision)
+            staged[id.sequence] = QueuedSubmission(id, previous.payload, decision, previous.admitted)
         }
         persist(staged, next)
         entries = staged
@@ -274,7 +284,7 @@ class DurableOutbox(
                 1 -> Committed
                 else -> throw IOException("Invalid stored outbox decision")
             }
-        return QueuedSubmission(SubmissionId(epoch, sequence), payload, decision, dispatchReady)
+        return QueuedSubmission(SubmissionId(epoch, sequence), payload, decision, clock.instant(), dispatchReady)
     }
 
     private fun recoverUnfinishedAdmission() {

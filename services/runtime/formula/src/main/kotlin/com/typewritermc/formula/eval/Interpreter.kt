@@ -57,6 +57,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
+import kotlin.time.Instant
 
 /**
  * Evaluates this checked tree as the formula at [at], with [locals] bound: its context values and parameters. Never
@@ -525,6 +526,8 @@ private class Interpreter(
         override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = keeping { environment.live(key) }
 
         override fun <T : Live> liveAll(declaration: String): List<T> = keeping { environment.liveAll(declaration) }
+
+        override val now: Instant get() = keeping { environment.now }
 
         /** Runs [read] for the provider and keeps what no provider may answer for: an inner failure, control flow, or no answer yet. */
         private inline fun <T> keeping(read: () -> T): T =

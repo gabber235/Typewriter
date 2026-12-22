@@ -128,10 +128,10 @@ internal class StoredRoutes(
                 val submission = StoredSubmission(origin(input.engine, input.epoch), input.sequence)
                 val owners = input.lifetimes.associate { it.owner.ownerKey() to it.token }
                 require(owners.size == input.lifetimes.size)
-                val now = clock.instant()
                 val decision =
                     writer.submit(submission, checkNotNull(repository.publication()), owners) {
-                        evaluate(input.call, now)
+                        // Each attempt decides at its own time, so a retry cannot spend what ran out while it waited.
+                        evaluate(input.call, clock.instant())
                     }
                 CommitStoredResponse.DecidedWrapper(
                     when (decision) {

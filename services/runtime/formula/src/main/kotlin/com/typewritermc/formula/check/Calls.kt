@@ -389,7 +389,7 @@ private fun Checker.fill(
 
 /**
  * Calls one of [functions] as [call]: every candidate is tried, and among those that fit, the one with the most
- * specific context types wins. [operator] names the operator a call stands for, which a failure then names.
+ * specific context types wins, then the one that takes each number literal at its own type. [operator] names the operator a call stands for, which a failure then names.
  */
 internal fun Checker.callFunctions(
     functions: List<FormulaFunction>,
@@ -404,7 +404,7 @@ internal fun Checker.callFunctions(
     val receiverType = if (nullRead) receiver?.type else receiver?.type?.nonNull()
     val wanted = if (safe) expected?.nonNull() else expected
     val trials = candidates.map { it to attempt(it.callSignature, receiver, receiverType, call.copy(expected = wanted)) }
-    val (function, trial) = choose(trials, operator, receiverType, span) ?: return Invalid(ERROR, span)
+    val (function, trial) = choose(trials, arguments, operator, receiverType, span) ?: return Invalid(ERROR, span)
     absorb(trial.trace)
     if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span)
     trace.providers += function.name
@@ -463,6 +463,7 @@ private fun Checker.readsLive(
 /** The candidate a call keeps, or null when the call failed and its problem is reported. */
 private fun Checker.choose(
     trials: List<Pair<FormulaFunction, Trial>>,
+    arguments: List<CallArgument>,
     operator: String?,
     receiverType: TypeUse?,
     span: TextSpan,
@@ -474,7 +475,7 @@ private fun Checker.choose(
         }
     if (applicable.size == 1 || (applicable.isEmpty() && trials.size == 1)) return (applicable.ifEmpty { trials }).single()
     if (applicable.size > 1) {
-        return mostSpecific(applicable) ?: run {
+        return mostSpecific(applicable) ?: literalMatch(applicable, arguments) ?: run {
             absorb(applicable.first().second.trace)
             report(span, "formula_ambiguous_function", "Several `${trials.first().first.name}` fit here equally well")
             null
@@ -507,6 +508,23 @@ private fun Checker.mostSpecific(candidates: List<Pair<FormulaFunction, Trial>>)
             trial === other ||
                 (trial.atMost(other) && !other.atMost(trial))
         }
+    }
+}
+
+/**
+ * The candidate that takes every number literal of [arguments] at the type it has on its own, when exactly one does, so
+ * `10.seconds / 3` divides by an Int although a Long and a Double fit too.
+ */
+private fun literalMatch(
+    candidates: List<Pair<FormulaFunction, Trial>>,
+    arguments: List<CallArgument>,
+): Pair<FormulaFunction, Trial>? {
+    val literals =
+        arguments.filterIsInstance<CallArgument.Written>().mapNotNull { written ->
+            written.value.literalNumberType()?.let { written.value.span to it }
+        }
+    return candidates.singleOrNull { (_, trial) ->
+        literals.all { (span, type) -> trial.arguments.any { it != null && it.span == span && it.type == type } }
     }
 }
 

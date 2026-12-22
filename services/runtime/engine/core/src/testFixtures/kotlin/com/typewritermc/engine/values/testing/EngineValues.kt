@@ -12,15 +12,18 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.types.ResourceId
+import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
 /**
  * One engine graph as a deployment runs it, holding no sessions, for reading published entries as handlers read them:
- * through its one entry reader.
+ * through its one entry reader, at the times [clock] gives.
  */
-class EngineValues {
-    val graph = EngineGraph(Engine(EngineId("lobby")), emptyMap(), DemandGrace(10.seconds, TestTimeSource()))
+class EngineValues(
+    clock: Clock = Clock.systemUTC(),
+) {
+    val graph = EngineGraph(Engine(EngineId("lobby")), emptyMap(), DemandGrace(10.seconds, TestTimeSource()), clock = clock)
     private var content: EngineContent? = null
 
     /** Applies [publication]. */

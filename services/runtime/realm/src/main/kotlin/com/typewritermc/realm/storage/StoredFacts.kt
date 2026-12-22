@@ -317,7 +317,7 @@ internal class StoredView(
         val reader =
             execution?.let { values ->
                 StoredFieldReads(
-                    values.withStoredRows { place ->
+                    values.withStoredRows(values.now) { place ->
                         probe.get(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
                     },
                     probe,

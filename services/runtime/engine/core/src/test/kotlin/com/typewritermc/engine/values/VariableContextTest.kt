@@ -47,7 +47,7 @@ val VariableContextTest by testSuite {
             checkNotNull(reads.read(CheckFormula(audience.at))).problems shouldBe emptyList()
             reads.read(Evaluate(audience.holder)) shouldBe Evaluation.NotEvaluated
         }
-        val runtime = values.execution.withStoredRows { null }
+        val runtime = values.execution.withStoredRows(now = null) { null }
         runtime.read(
             skirout.editor.v1.type_catalog.ValueLocation(
                 resource = ResourceId("audience").toSkir(),

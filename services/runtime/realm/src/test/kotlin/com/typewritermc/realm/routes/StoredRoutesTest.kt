@@ -11,7 +11,9 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.realm.session.SessionAdmissions
+import com.typewritermc.realm.storage.StoredCommit
 import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.execute
 import com.typewritermc.realm.storage.openTestDatabase
 import com.typewritermc.realm.storage.ownerKey
@@ -37,8 +39,14 @@ import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.type_catalog.DataValue
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
+import com.typewritermc.realm.storage.StoredSubmission as RealmSubmission
 
 val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
     test("a renewed follower survives while an abandoned engine expires") {
@@ -117,7 +125,17 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             admissions.expire(key)
             store.lifetime(sessionOwner) shouldBe null
             store.lifetime(owner.ownerKey()) shouldBe token
-            val routes = StoredRoutes(store, address, realm, this) { call, now -> execute(codec, call, now) }
+            val attempts = mutableListOf<Instant>()
+            var competing: (suspend () -> Unit)? = null
+            val routes =
+                StoredRoutes(store, address, realm, this, secondPerRead()) { call, now ->
+                    attempts += now
+                    execute(codec, call, now)
+                    competing?.let { write ->
+                        competing = null
+                        write()
+                    }
+                }
             val router = realm.createRouter(communicatorRoutes { routes.register(this) }, this)
             try {
                 router.start() shouldBe RouterResult.Success
@@ -155,7 +173,32 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                             .follow(UUID.randomUUID(), MutableStateFlow(StoredDemand(setOf(place), setOf(owner))))
                             .first { it.ready && place !in it.values && it.lifetimes[owner] != token }
                     }
-                reset.lifetimes.containsKey(owner) shouldBe true
+                val fresh = checkNotNull(reset.lifetimes[owner])
+
+                // Another engine's write lands between the read and the commit, so the attempt runs again at a later time.
+                val late =
+                    StoredSubmission.serializer
+                        .toBytes(
+                            StoredSubmission(
+                                engine = "",
+                                epoch = "",
+                                sequence = 0L,
+                                lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
+                                call = codec.encode(SelectPlaytestContent(player, "late")),
+                            ),
+                        ).toByteArray()
+                val id = SubmissionId(UUID.randomUUID(), 1)
+                attempts.clear()
+                competing = {
+                    val other = store.view("published", mapOf(owner.ownerKey() to fresh))
+                    other.set(place.address(), DataValue.serializer.toJson(codec.encode(PlaytestContent(player, "other"))))
+                    store.commit(RealmSubmission("other", 1), other.result()) shouldBe StoredCommit.Decided(Committed)
+                }
+                sender.commit(id, late) shouldBe Committed
+                attempts.zipWithNext { first, second -> second > first } shouldBe listOf(true)
+                // A decided write that is sent again keeps its decision and never reads the clock.
+                sender.commit(id, late) shouldBe Committed
+                attempts.size shouldBe 2
             } finally {
                 router.stop()
                 routes.close()
@@ -167,3 +210,15 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         }
     }
 }
+
+/** A clock that is a second later each time it is read. */
+private fun secondPerRead() =
+    object : Clock() {
+        private var now = Instant.EPOCH
+
+        override fun instant(): Instant = now.also { now = it.plusSeconds(1) }
+
+        override fun getZone() = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId) = this
+    }

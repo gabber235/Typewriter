@@ -1,6 +1,7 @@
 package com.typewritermc.stored
 
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CancellationException
 
 /** Facts for optimistic validation and the final values to install atomically. Null represents an absent row. */
@@ -13,11 +14,13 @@ data class EvaluatedWrite(
 /** Evaluates ordered submissions on a private view. No extension code runs during database validation. */
 class WriteEvaluation(
     private val load: (Place) -> Any?,
-    private val now: Instant = Instant.now(),
+    now: Instant = Instant.now(),
     private val apply: GuardedTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
 ) {
     constructor(snapshot: Map<Place, Any?>, now: Instant = Instant.now()) : this(snapshot::get, now)
 
+    /** Whole milliseconds, as a stored moment keeps, so Kotlin and formulas of one write see the same time. */
+    private val now = now.truncatedTo(ChronoUnit.MILLIS)
     private val proposed = mutableMapOf<Place, Any?>()
 
     private fun current(place: Place): Any? = proposed.getOrElsePresent(place) { load(place) }

@@ -1,5 +1,6 @@
 package fixture
 
+import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.TypewriterFormulaProvider
 
 class Unmapped
@@ -24,6 +25,8 @@ object Bad {
 
     context(text: String)
     fun scoped(): Int = 0 // error: A formula provider function can only take the FormulaCall as a context parameter.
+
+    fun late(@EvaluationTime at: Long): Long = at // error: An @EvaluationTime parameter must be a kotlin.time.Instant.
 }
 
 @TypewriterFormulaProvider

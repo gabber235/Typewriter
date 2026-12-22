@@ -242,6 +242,47 @@ val ConfigurationSourcesTest by testSuite {
         }
     }
 
+    test("a setting that reads the clock needs a time, through inherited and through a function too") {
+        val time = kotlin.time.Instant.fromEpochSeconds(60)
+        val style = ChainedDefinition.id.use()
+        with(ConfigurationWorld(style)) {
+            fun supplied(
+                scope: DataValue,
+                expression: String,
+            ) = layer(
+                scope,
+                "chained" to requireNotNull(sourceRecord(style, Chained(Var.Computed(Formula(expression)))).field("chained")),
+            )
+            change(r, supplied(requireNotNull(targets(book).field("scope")), "inherited + 2"))
+            change(realm, supplied(global, "if (now >= now) 40 else 0"))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, style, a),
+                    DeclarationOwner.partial(localIdentity = "entry"),
+                    ValuePath.root.field("chained"),
+                )
+            val reads = graph.pin(GraphWork())
+            (graph.read(EvaluateConfiguration(cursor)) as Evaluation.Failed).reason shouldBe
+                com.typewritermc.formula.FormulaFailure.NoTime
+            with(reads) { timed({ time }) { EvaluateConfiguration(cursor, now = it) } } shouldBe Evaluation.Value(42)
+        }
+
+        val score = functionUse(parameters = listOf("level" to int), result = int)
+        with(ConfigurationWorld(BoxDefinition.id.use(listOf(score)))) {
+            change(r, layer(requireNotNull(targets(book).field("scope")), "x" to functionBody("inherited(level + 1)")))
+            change(realm, layer(global, "x" to functionBody("if (now >= now) level else 0")))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, this.style, a),
+                    DeclarationOwner.partial(localIdentity = "score"),
+                    ValuePath.root.field("x"),
+                )
+            val function = (graph.read(EvaluateConfiguration(cursor)) as Evaluation.Value).value as FunctionValue
+            with(SourceEvaluationEnvironment(graph.pin(GraphWork()), time = { time })) { function.call(listOf(3)) } shouldBe
+                Evaluation.Value(4)
+        }
+    }
+
     test("overlapping targets keep distinct inherited tails") {
         with(ConfigurationWorld(smithUse)) {
             fun chain(subject: ResourceId) = graph.read(ConfigurationSources(section, smithUse, subject))

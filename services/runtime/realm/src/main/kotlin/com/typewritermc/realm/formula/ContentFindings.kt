@@ -107,7 +107,7 @@ internal data class NoEngineRuns(
 /** What a creator reads about a failed evaluation, or null when it did not fail by itself. */
 private fun failureOf(evaluation: Evaluation<Any?>): String? =
     when (val reason = (evaluation as? Evaluation.Failed)?.reason) {
-        null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue -> null
+        null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue, FormulaFailure.NoTime -> null
         is FormulaFailure.ProviderThrew -> "This formula failed: ${reason.message}"
         FormulaFailure.Overflow -> "This formula failed: a number got too large."
         FormulaFailure.DivisionByZero -> "This formula failed: it divides by zero."

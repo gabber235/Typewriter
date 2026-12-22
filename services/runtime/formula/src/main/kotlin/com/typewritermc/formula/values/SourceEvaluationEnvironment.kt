@@ -26,25 +26,29 @@ import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
+import kotlin.time.Instant
 
 /**
  * What evaluation asks a source, built per query run, so every read lands on the running query: a field through its
  * stored value, a name through its export's evaluation, and a deferred value through Evaluate at its location, keyed by
- * the [context] values the formula there declares.
+ * the [context] values the formula there declares. [time] gives the one time everything here is evaluated at, and is
+ * called only when something reads the clock; without it, what reads the clock has no answer.
  */
 class SourceEvaluationEnvironment private constructor(
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads,
     private val context: Map<String, Any?>,
+    private val time: (() -> Instant)?,
 ) : CatalogEvaluationEnvironment(values.catalog, values.bindings) {
     constructor(
         reads: QueryReads<ValueSource>,
         context: Map<String, Any?> = emptyMap(),
-    ) : this(reads, valuesOf(reads), context)
+        time: (() -> Instant)? = null,
+    ) : this(reads, valuesOf(reads), context, time)
 
     override fun resolve(value: Any?): Any? =
         if (value is DeferredQuery) {
-            when (val outcome = reads.read(value.query)) {
+            when (val outcome = with(reads) { timed(time) { value.query.copy(now = it) } }) {
                 is Evaluation.Failed -> throw FailedEvaluation(outcome.reason, origin = outcome)
                 else -> outcome.orThrowDependency(value.at)
             }
@@ -52,7 +56,9 @@ class SourceEvaluationEnvironment private constructor(
             super.resolve(value)
         }
 
-    override fun evaluateDeferred(value: Deferred): Any? = with(reads) { value.value(context) }
+    override fun evaluateDeferred(value: Deferred): Any? = with(reads) { value.value(context, time) }
+
+    override val now: Instant get() = time?.invoke() ?: throw FailedEvaluation(FormulaFailure.NoTime)
 
     /** The stored value of [field] on [resource] as the walk builds it: a Var or function typed field stays deferred. */
     override fun fieldOf(
@@ -80,7 +86,7 @@ class SourceEvaluationEnvironment private constructor(
             val place = values.variablePlace(resource, at.path, context, this)
             values.storedValue(place, at, reads)?.let { return it }
         }
-        return with(reads) { evaluated(at, context) }.orThrowDependency(at)
+        return with(reads) { evaluated(at, context, time) }.orThrowDependency(at)
     }
 
     override fun typeName(id: TypeDefinitionId): String? =

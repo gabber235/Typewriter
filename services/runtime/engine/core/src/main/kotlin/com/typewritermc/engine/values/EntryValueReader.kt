@@ -11,6 +11,7 @@ import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.call
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.captureChanges
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -24,6 +25,7 @@ import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.storedAt
+import com.typewritermc.formula.values.timed
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
@@ -41,6 +43,8 @@ import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Clock
+import kotlin.time.Instant
 
 /**
  * How an entry reader reaches the engine graph: [run] gives the block reads of one revision, as [values] for what the
@@ -61,6 +65,7 @@ interface EntryReads {
  */
 class EntryValueReader(
     private val reads: EntryReads,
+    private val clock: Clock,
 ) : ResourceReader {
     override suspend fun read(
         scope: RecordRoot,
@@ -88,8 +93,10 @@ class EntryValueReader(
         scope: RecordRoot,
         path: ValuePath,
         invocation: Invocation?,
-    ): Any? =
-        reads.run { values, facts ->
+    ): Any? {
+        // Taken before the block, so a retry at a newer revision still reads one time.
+        val now = clock.evaluationTime()
+        return reads.run { values, facts ->
             with(values) {
                 val field =
                     when (scope) {
@@ -101,12 +108,13 @@ class EntryValueReader(
                         is Values<*> -> scope
                         is ConfigurationRoot -> scope.entry
                     }
-                field.evaluate(facts, invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
+                field.evaluate(facts, { now }, invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
                     val current = entry ?: throw FormulaReadException("No entry supplies ${parameter.name}.")
                     current.contextValue(parameter, environment)
                 }
             }
         }
+    }
 
     override suspend fun has(
         scope: RecordRoot,
@@ -130,7 +138,8 @@ class EntryValueReader(
 /**
  * The value at [at] in the applied publication, read through [facts] for what is kept: null when nothing is stored there,
  * a plain value as stored, a `Var` as its value through [Evaluate], each context parameter its formula declares given by
- * [contextOf]. A formula with problems or a failed evaluation throws [FormulaReadException], naming [owner].
+ * [contextOf] and what reads the clock evaluated at the [EngineTime]. A formula with problems or a failed evaluation
+ * throws [FormulaReadException], naming [owner].
  */
 context(values: QueryReads<EngineState>)
 internal fun valueAt(
@@ -139,7 +148,7 @@ internal fun valueAt(
     owner: String,
     instance: InstancePath = InstancePath(),
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
-): Any? = entryField(at, owner)?.evaluate(facts, instance = instance, contextOf = contextOf)
+): Any? = entryField(at, owner)?.evaluate(facts, { facts.read(EngineTime) }, instance = instance, contextOf = contextOf)
 
 /**
  * What a formula reads that is asked of someone rather than by a chain, such as a book's condition or an audience's
@@ -204,6 +213,7 @@ internal class FieldRead(
     context(values: QueryReads<EngineState>)
     fun evaluate(
         facts: QueryReads<EngineState>,
+        time: () -> Instant,
         invocation: Invocation? = null,
         instance: InstancePath = InstancePath(),
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
@@ -214,11 +224,23 @@ internal class FieldRead(
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
         val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
         val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
-        if (site?.changes == true) return changes(site.expected.context, checked, instance, contextOf)
-        val environment = SourceEvaluationEnvironment(values)
+        if (site?.changes ==
+            true
+        ) {
+            return changes(site.expected.context, checked, SourceEvaluationEnvironment(values, time = time), instance, contextOf)
+        }
+        val environment = SourceEvaluationEnvironment(values, time = time)
         val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
-        val query = if (cursor == null) Evaluate(at, context) else EvaluateConfiguration(cursor, context)
-        val evaluated = values.read(query)
+        val evaluated =
+            timed(time) { now ->
+                if (cursor ==
+                    null
+                ) {
+                    Evaluate(at, context, now = now)
+                } else {
+                    EvaluateConfiguration(cursor, context, now)
+                }
+            }
         val result =
             if (invocation != null && evaluated is Evaluation.Value) {
                 val function = evaluated.value as? FunctionValue ?: throw FormulaReadException("$owner has no callable value at $at.")
@@ -248,11 +270,11 @@ internal class FieldRead(
     private fun changes(
         slots: List<FunctionParameterUse>,
         checked: CheckedFormula?,
+        environment: SourceEvaluationEnvironment,
         instance: InstancePath,
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
     ): Changes {
         if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-        val environment = SourceEvaluationEnvironment(values)
         return captureChanges(at, slots, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
             codec.fromValueAny(contextOf(slot, environment), environment)
         }

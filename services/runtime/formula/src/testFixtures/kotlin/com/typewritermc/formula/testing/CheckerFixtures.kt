@@ -25,6 +25,7 @@ import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvide
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
+import com.typewritermc.formula.stdlib.TimeFormulasGeneratedFormulaProvider
 import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
@@ -80,6 +81,8 @@ val double: TypeUse = floatScalar(FloatWidth.SIXTY_FOUR).use
 val decimal: TypeUse = ScalarKind.DECIMAL.use
 val string: TypeUse = ScalarKind.TEXT.use
 val boolean: TypeUse = ScalarKind.BOOLEAN.use
+val instant: TypeUse = ScalarKind.TIMESTAMP.use
+val duration: TypeUse = ScalarKind.DURATION.use
 
 fun nullable(type: TypeUse): TypeUse = type.nullable()
 
@@ -331,6 +334,7 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
             NumberFormulasGeneratedFormulaProvider().functions +
             OrderFormulasGeneratedFormulaProvider().functions +
             TextFormulasGeneratedFormulaProvider().functions +
+            TimeFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions +
             listOf(
                 provider("double", parameters = listOf("x" to int), result = int),

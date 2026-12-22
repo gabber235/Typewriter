@@ -60,6 +60,8 @@ data class EngineState(
     val live: Map<LiveKey<*>, LiveAnswer<*>> = emptyMap(),
     val producers: LiveProducers = LiveProducers.NONE,
     internal val remote: RemoteState? = null,
+    /** The engine's clock in whole seconds, as of the last advance. */
+    val time: kotlin.time.Instant = kotlin.time.Instant.DISTANT_PAST,
     internal val arrivals: Arrivals = Arrivals(engine).after(emptyMap(), claims, 0),
     /** One memory for all states of an engine, which orders what they say by their [moment]. */
     internal val stays: Stays = Stays(),
@@ -88,6 +90,14 @@ internal data class StoredRows(
 
     override fun read(environment: EngineState): Map<StoredPlace, DataValue> =
         answer(environment) ?: throw NotLoaded("Stored rows at $query")
+}
+
+/**
+ * The time in whole seconds, for an answer the graph keeps, such as whether a book applies. Reading it is what makes the
+ * engine bring it up to date once a second, so an answer that does not depend on the clock costs nothing as time passes.
+ */
+internal data object EngineTime : InputKey<EngineState, kotlin.time.Instant> {
+    override fun read(environment: EngineState): kotlin.time.Instant = environment.time
 }
 
 /** The applied content, which changes with each publication. */

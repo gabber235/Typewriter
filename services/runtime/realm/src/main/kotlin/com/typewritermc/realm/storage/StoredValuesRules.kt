@@ -17,6 +17,7 @@ import com.typewritermc.events.RuleUse
 import com.typewritermc.events.Values
 import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -42,6 +43,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Clock
 import kotlin.reflect.KClass
 
 /** Stored answers over published resources, with resumable lexicographic products of their identity domains. */
@@ -55,6 +57,7 @@ internal class StoredValuesRules(
     providers: List<RuleProvider>,
     private val providerStates: StoredProviderStates,
     private val keySpace: StoredRuleKeySpace,
+    private val clock: Clock,
     private val load: suspend (String, RealmCatalogLease) -> ExecutionValues,
 ) : StoredWorkPolicy {
     private val shapes = parts.of(StoredShape::class)
@@ -253,7 +256,7 @@ internal class StoredValuesRules(
         val values = values(rule, selected).toMutableMap()
         val resource = values.getValue("resource") as ResourceIdentity<Resource>
         val execution =
-            load(view.publication, catalog).withStoredRows { place ->
+            load(view.publication, catalog).withStoredRows(clock.evaluationTime()) { place ->
                 view.get(place.address())?.let(DataValue.serializer::fromJson)
             }
         val published =
