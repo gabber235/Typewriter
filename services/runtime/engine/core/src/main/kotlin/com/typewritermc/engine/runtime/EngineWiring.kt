@@ -11,6 +11,7 @@ import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
@@ -167,7 +168,7 @@ private fun engineCoreModule(
                 shapes = getAll(),
                 sources = getAll(),
                 providers = getAll<RuleProvider>() + get<RuleResultRegistration>().providers,
-                storedShapes = getAll(),
+                values = ValueParts(stored = getAll(), live = getAll(), computed = getAll()),
             ),
             chains = get(),
             holding = get(),

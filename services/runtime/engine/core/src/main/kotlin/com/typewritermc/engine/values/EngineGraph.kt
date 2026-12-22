@@ -1,6 +1,9 @@
 package com.typewritermc.engine.values
 
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.live.LiveProducers
+import com.typewritermc.engine.live.LiveRow
+import com.typewritermc.engine.live.isHere
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -19,6 +22,8 @@ import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -51,9 +56,10 @@ class EngineGraph(
     grace: Duration,
     listener: DemandListener = DemandListener { _, _ -> },
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    producers: LiveProducers = LiveProducers.NONE,
 ) {
     @Volatile
-    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims)
+    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers)
         private set
 
     private val waiters = mutableMapOf<GraphKey<*>, MutableSet<CompletableDeferred<Unit>>>()
@@ -126,7 +132,28 @@ class EngineGraph(
     /** Makes [claims] the sessions the engine claims; unchanged claims start no revision. */
     fun hold(claims: Map<Session, SessionClaim>) =
         mutate {
-            if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects, HeldClaims))
+            if (claims == state.claims) return@mutate
+            // A subject that comes back is a new connection, so nothing it said before it left still holds.
+            val held = state.copy(claims = claims)
+            val left = held.live.keys.filter { key -> !key.identities.values.all { it.isHere(held.subjects) } }
+            advance(
+                held.copy(live = held.live - left.toSet()),
+                left.mapTo(linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims)) { LiveRow(it) },
+            )
+        }
+
+    /** Puts what writers said of [rows] in one advance: a value, no value, or null for a key nothing reads any more. */
+    internal fun writeLive(rows: Map<LiveKey<*>, LiveAnswer<*>?>) =
+        mutate {
+            val subjects = state.subjects
+            val changed =
+                rows.filter { (key, answer) ->
+                    state.live[key] != answer && (answer == null || key.identities.values.all { it.isHere(subjects) })
+                }
+            if (changed.isEmpty()) return@mutate
+            val live = LinkedHashMap(state.live)
+            changed.forEach { (key, answer) -> if (answer == null) live -= key else live[key] = answer }
+            advance(state.copy(live = live), changed.keys.mapTo(linkedSetOf()) { LiveRow(it) })
         }
 
     /**

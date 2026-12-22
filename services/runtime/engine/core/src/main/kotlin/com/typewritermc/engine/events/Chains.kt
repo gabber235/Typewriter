@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.ContinuationInterceptor
@@ -57,7 +58,25 @@ class Chains(
 
     /** Set once [close] dropped the parked chains; a start after it parks nothing, so no work item outlives the engine. */
     private var closed = false
-    private val ticking: AutoCloseable? = ticks?.each(::pickup)
+    private val before = CopyOnWriteArrayList<() -> Unit>()
+    private val ticking: AutoCloseable? =
+        ticks?.each {
+            // The chains start even when that work fails: one broken part must not hold up every event.
+            try {
+                before.forEach { it() }
+            } finally {
+                pickup()
+            }
+        }
+
+    /** Whether this engine kind has ticks. */
+    val ticked: Boolean get() = ticking != null
+
+    /** Calls [run] at the end of every tick just before the parked chains start, so what it parks starts with them. */
+    fun beforeStart(run: () -> Unit): AutoCloseable {
+        before += run
+        return AutoCloseable { before -= run }
+    }
 
     /**
      * Parks a chain [name] for [subject] that runs [run] in [context] once the tick ends. With a [key] equal to a chain

@@ -106,7 +106,7 @@ internal data class ServedKeys(
 }
 
 @Suppress("UNCHECKED_CAST")
-private fun Source<*, *>.subjectsFor(
+internal fun Source<*, *>.subjectsFor(
     subscription: Any,
     held: Set<Identity>,
     shape: EventShape<*>?,
@@ -117,7 +117,7 @@ private fun Source<*, *>.subjectsFor(
  * entry that applies to it.
  */
 context(reads: QueryReads<EngineState>)
-private fun HandlerPlan<*>.couldRun(
+internal fun HandlerPlan<*>.couldRun(
     event: KClass<out Event>,
     subject: Identity?,
     shape: EventShape<*>?,
@@ -126,7 +126,7 @@ private fun HandlerPlan<*>.couldRun(
 ): Boolean {
     val layout = bindings.availableLayout(this, shape) ?: return false
     layout.providerIds.forEach { reads.read(ProviderVersion(it)) }
-    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), EngineStoredReads(reads))
+    val contexts = layout.contexts(subject, reads.read(HeldSubjects), reads.read(ThisEngine), RunReads(EngineStoredReads(reads)))
     return contexts.any { context ->
         candidateCombinations { param ->
             reads.read(EntriesOf(param.entry, if (param.ofEvent) event else null)).filter {

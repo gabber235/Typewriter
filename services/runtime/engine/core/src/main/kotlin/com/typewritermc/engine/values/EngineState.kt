@@ -2,6 +2,8 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.live.LiveProducers
+import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -21,6 +23,9 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
@@ -47,9 +52,14 @@ data class EngineState(
     val stored: StoredView = StoredView(emptyMap(), emptyMap(), 0, false),
     val storedQueries: Set<StoredPlace> = emptySet(),
     val providerVersions: Map<String, Long> = emptyMap(),
+    val live: Map<LiveKey<*>, LiveAnswer<*>> = emptyMap(),
+    val producers: LiveProducers = LiveProducers.NONE,
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys
+
+    /** Who can own a live value here: each held session, its protagonist, and this engine. */
+    internal val subjects: Set<Identity> get() = held.flatMapTo(linkedSetOf<Identity>(engine)) { listOf(it, it.protagonist) }
 
     override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
 
@@ -171,6 +181,10 @@ private class EngineValueReads(
     }
 
     override val hasStoredValues: Boolean get() = true
+
+    override val hasLiveValues: Boolean get() = true
+
+    override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = reads.read(LiveValue(key))
 
     override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
 

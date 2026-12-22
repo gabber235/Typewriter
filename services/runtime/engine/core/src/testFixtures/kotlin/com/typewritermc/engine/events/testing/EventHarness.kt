@@ -7,6 +7,8 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
+import com.typewritermc.engine.events.ValueParts
+import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.events.AfterHandler
@@ -14,6 +16,7 @@ import com.typewritermc.events.ComputedRules
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.MaintainedRule
@@ -39,6 +42,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.live.LiveShape
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -86,10 +90,15 @@ class EventHarness(
         EventRuntime(
             EventParts(
                 handlers = parts.filterIsInstance<HandlerPlan<*>>(),
-                shapes = testShapes,
+                shapes = testShapes + parts.filterIsInstance<EventShape<*>>(),
                 sources = parts.filterIsInstance<Source<*, *>>(),
                 providers = parts.filterIsInstance<RuleProvider>() + results.providers,
-                storedShapes = parts.filterIsInstance<StoredShape<*>>(),
+                values =
+                    ValueParts(
+                        stored = parts.filterIsInstance<StoredShape<*>>(),
+                        live = parts.filterIsInstance<LiveShape<*>>(),
+                        computed = parts.filterIsInstance<ComputedLive<*>>(),
+                    ),
             ),
             chains.chains,
             interleaved,

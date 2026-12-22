@@ -10,6 +10,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.CopyOnWriteArrayList
@@ -166,6 +167,19 @@ val ChainsTest by testSuite {
             ran.await()
             kit.settled()
             kit.parked(subjectOf(alex)).shouldBeEmpty()
+        }
+    }
+
+    test("work before the start that fails reports it and still lets the parked chains start") {
+        ChainKit().use { kit ->
+            val ran = CopyOnWriteArrayList<String>()
+            kit.chains.beforeStart { error("broken writer") }
+            kit.chains.start(null, "waiting") { ran += "waiting" }
+
+            shouldThrow<IllegalStateException> { kit.tickEnds() }
+            kit.settled()
+
+            ran.toList() shouldBe listOf("waiting")
         }
     }
 }

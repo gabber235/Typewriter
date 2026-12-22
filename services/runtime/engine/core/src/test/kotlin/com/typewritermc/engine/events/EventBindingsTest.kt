@@ -52,7 +52,7 @@ val EventBindingsTest by testSuite {
         val context =
             EventBindings(listOf(provider))
                 .layout(plan, null)
-                .contexts(null, emptySet(), engine, EngineStoredReads(graph))
+                .contexts(null, emptySet(), engine, RunReads(EngineStoredReads(graph)))
                 .single()
         var changed = false
         val result =
@@ -78,7 +78,7 @@ val EventBindingsTest by testSuite {
             }
         val plan = after(Event::class, Param.Value("pair", typeOf<String>())) { _, _ -> }
         val layout = EventBindings(listOf(pair)).layout(plan, null)
-        val stored = EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
         val answers = layout.contexts(null, setOf(first, second), engine, stored).map { it.resolve()!!.single() }
         answers shouldContainExactlyInAnyOrder listOf("first/first", "first/second", "second/first", "second/second")
     }
@@ -99,7 +99,7 @@ val EventBindingsTest by testSuite {
                 Param.Value("greeting", typeOf<String>()),
             ) { _, _ -> }
         val layout = EventBindings(listOf(greeting)).layout(plan, testShapes.single { it.event == Duel::class })
-        val stored = EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
         val contexts =
             layout.contexts(
                 null,
@@ -122,7 +122,7 @@ val EventBindingsTest by testSuite {
                 Param.Identity(Protagonist::class.ruleType(), role = "attacker"),
             ) { _, _ -> }
         val layout = EventBindings(emptyList()).layout(plan, testShapes.single { it.event == Duel::class })
-        val stored = EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
         val contexts =
             layout.contexts(
                 null,
@@ -163,7 +163,14 @@ val EventBindingsTest by testSuite {
                 InstancePath(listOf("instance")),
             )
         val entry = PublishedEntry(identity, GuardEntry<Poke>(), 0)
-        val context = layout.contexts(null, emptySet(), engine, EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))).single()
+        val context =
+            layout
+                .contexts(
+                    null,
+                    emptySet(),
+                    engine,
+                    RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))),
+                ).single()
         val addresses = layout.addresses(mapOf(0 to entry))
         context.possible(addresses) shouldBe true
         context.resolve(addresses) shouldBe listOf(identity.toString())

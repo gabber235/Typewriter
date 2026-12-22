@@ -248,7 +248,7 @@ internal class FieldRead(
             }
 
             is Evaluation.Failed -> {
-                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.")
+                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.", reason = result.reason)
             }
 
             Evaluation.NotEvaluated -> {

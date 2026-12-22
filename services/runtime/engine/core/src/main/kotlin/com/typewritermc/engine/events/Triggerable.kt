@@ -70,7 +70,7 @@ internal suspend fun Attempt.advance(
  * this way. A link into an entry the chain's publication does not hold is skipped. A link listed several times starts
  * its entry that many times, while a start equal to one from another event in the same tick merges into it.
  */
-suspend fun Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>.fire(
+suspend fun Collection<Ref<*, SequenceEntry>>.fire(
     context: Context,
     subject: Identity?,
 ) {
