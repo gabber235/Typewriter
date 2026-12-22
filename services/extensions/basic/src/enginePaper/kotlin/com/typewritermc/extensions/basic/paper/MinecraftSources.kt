@@ -55,6 +55,9 @@ class TickSource(
     override val event: KClass<Tick<*>> = Tick::class as KClass<Tick<*>>
     override val subscription: KClass<TickSubscription> = TickSubscription::class
 
+    /** A tick says only that time passed, so a live value read between two ticks need not wait for the next. */
+    override fun first(subscription: TickSubscription): Tick<*> = Tick(subscription)
+
     override fun open(sink: Sink<Tick<*>>): Serving<TickSubscription> {
         val schedule = TickSchedule()
         val listening =
