@@ -2,7 +2,9 @@ package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.CompleteValue
+import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.fieldMap
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.DeploymentFacts
@@ -65,6 +67,9 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
+import skirout.editor.v1.catalog.PreparationTarget
+import skirout.editor.v1.catalog.PreparedContent
+import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledExport
@@ -83,6 +88,7 @@ import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
@@ -324,6 +330,18 @@ class FixtureCatalog(
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
     val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
+
+    /** The fields a creator starts from when adding a record of [selection]. */
+    fun startingFields(selection: TypeSelection): Map<String, DataValue> {
+        val request =
+            ValuePreparationRequest(
+                catalog = assembly.checked.generation,
+                target = PreparationTarget.RecordWrapper(selection),
+                suppliedValue = null,
+            )
+        val prepared = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request)
+        return (prepared.content as PreparedContent.RecordWrapper).value.fieldMap
+    }
 
     companion object {
         /** The catalog without extensions. */

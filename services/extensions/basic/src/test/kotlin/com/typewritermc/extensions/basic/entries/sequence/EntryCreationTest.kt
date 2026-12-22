@@ -1,0 +1,90 @@
+package com.typewritermc.extensions.basic.entries.sequence
+
+import com.typewritermc.authoring.of
+import com.typewritermc.engine.events.CancelableEventEntryDefinition
+import com.typewritermc.engine.events.EventEntryDefinition
+import com.typewritermc.engine.events.VariableEventEntryDefinition
+import com.typewritermc.engine.values.testing.FixtureCatalog
+import com.typewritermc.extensions.basic.entries.sequence.actions.RandomTriggerGateEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleMessageActionEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLinkDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedRandomTriggerGateEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.events.IntervalEventEntryDefinition
+import com.typewritermc.extensions.basic.events.PlayerChatDefinition
+import com.typewritermc.extensions.basic.events.TickSubscriptionDefinition
+import com.typewritermc.types.integer
+import com.typewritermc.types.unwrapNamed
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeSelection
+
+/** An entry added in the editor starts with working values, so a creator only fills in what is theirs to decide. */
+val EntryCreationTest by testSuite {
+    val catalog =
+        FixtureCatalog(
+            types =
+                listOf(
+                    IntervalEventEntryDefinition,
+                    PlayerChatDefinition,
+                    RandomTriggerGateEntryDefinition,
+                    SimpleActionEntryDefinition,
+                    SimpleMessageActionEntryDefinition,
+                    TickSubscriptionDefinition,
+                    WeightedLinkDefinition,
+                    WeightedRandomTriggerGateEntryDefinition,
+                ),
+            rules =
+                with(SequenceEntryAuthoring) { listOf(interval, message, randomGate, weightedGate, weightedLink) },
+        )
+
+    fun create(
+        type: TypeDefinitionId,
+        selection: TypeSelection = TypeSelection.of(type, emptyMap()),
+    ): Map<String, DataValue> = catalog.startingFields(selection)
+
+    /** What a literal field holds, whether or not the field could also be computed. */
+    fun Map<String, DataValue>.literal(field: String): DataValue {
+        val stored = getValue(field).unwrapNamed()
+        return (stored as? DataValue.RecordWrapper)
+            ?.value
+            ?.fields
+            ?.singleOrNull { it.name == "value" }
+            ?.value ?: stored
+    }
+
+    test("an interval entry starts at once a second, not every tick") {
+        create(IntervalEventEntryDefinition.id).literal("interval") shouldBe DataValue.integer(20.toBigInteger())
+    }
+
+    test("a link of a weighted gate can be drawn") {
+        create(WeightedLinkDefinition.id).literal("weight") shouldBe DataValue.integer(1.toBigInteger())
+    }
+
+    test("a gate goes on through one link and a message starts empty") {
+        for (gate in listOf(RandomTriggerGateEntryDefinition.id, WeightedRandomTriggerGateEntryDefinition.id)) {
+            create(gate).literal("amount") shouldBe DataValue.integer(1.toBigInteger())
+        }
+        create(SimpleMessageActionEntryDefinition.id).literal("message") shouldBe DataValue.StringValueWrapper("")
+    }
+
+    test("an event entry reacts to every occurrence and cancels none") {
+        val chat = PlayerChatDefinition.id.use()
+        val event = create(EventEntryDefinition.id, TypeSelection.of(EventEntryDefinition.id, mapOf(0 to chat)))
+        event.literal("condition") shouldBe DataValue.BooleanWrapper(true)
+        val cancelable = create(CancelableEventEntryDefinition.id, TypeSelection.of(CancelableEventEntryDefinition.id, mapOf(0 to chat)))
+        cancelable.literal("condition") shouldBe DataValue.BooleanWrapper(true)
+        cancelable.literal("cancel") shouldBe DataValue.BooleanWrapper(false)
+        create(VariableEventEntryDefinition.id).literal("condition") shouldBe DataValue.BooleanWrapper(true)
+    }
+
+    test("no entry asks the creator to fill in changes before it can publish") {
+        for (entry in listOf(SimpleActionEntryDefinition.id, IntervalEventEntryDefinition.id, VariableEventEntryDefinition.id)) {
+            create(entry).getValue("changes") shouldNotBe DataValue.UNFILLED
+        }
+    }
+}
