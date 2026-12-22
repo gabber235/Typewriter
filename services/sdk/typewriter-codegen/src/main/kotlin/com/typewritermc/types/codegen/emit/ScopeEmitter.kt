@@ -70,22 +70,8 @@ internal object ScopeEmitter : SdkEmitter {
     ): Pair<TypeName, CodeBlock> {
         val name = "item$depth"
         return when {
-            this is FieldShape.Function -> {
-                val parts = (native as ParameterizedTypeName).typeArguments
-                val callable =
-                    LambdaTypeName
-                        .get(
-                            parameters = parts.dropLast(1).toTypedArray(),
-                            returnType = parts.last(),
-                        ).copy(suspending = true)
-                callable to CodeBlock.of("%M<%T>(%L)", Api.readAt, callable, path)
-            }
-
             this is FieldShape.Record && isVar -> {
-                val held = arguments.first()
-                if (held is FieldShape.Function) return held.read(path, depth)
-                val value = held.native
-                value to CodeBlock.of("%M<%T>(%L)", Api.readAt, value, path)
+                arguments.first().readLeaf(path)
             }
 
             this is FieldShape.Record -> {
@@ -116,9 +102,21 @@ internal object ScopeEmitter : SdkEmitter {
             }
 
             else -> {
-                native to CodeBlock.of("%M<%T>(%L)", Api.readAt, native, path)
+                readLeaf(path)
             }
         }
+    }
+
+    /** A creator function may wait for stored inputs again each time it is invoked. */
+    private fun FieldShape.readLeaf(path: CodeBlock): Pair<TypeName, CodeBlock> {
+        val type =
+            if (this is FieldShape.Function) {
+                val parts = (native as ParameterizedTypeName).typeArguments
+                LambdaTypeName.get(parameters = parts.dropLast(1).toTypedArray(), returnType = parts.last()).copy(suspending = true)
+            } else {
+                native
+            }
+        return type to CodeBlock.of("%M<%T>(%L)", Api.readAt, type, path)
     }
 
     private val FieldShape.Record.isVar: Boolean get() = names.source == Api.Var

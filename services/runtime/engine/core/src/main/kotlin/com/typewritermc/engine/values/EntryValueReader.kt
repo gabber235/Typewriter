@@ -19,6 +19,7 @@ import com.typewritermc.formula.values.ConfigurationCursor
 import com.typewritermc.formula.values.ConfigurationRequirements
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.EvaluateConfiguration
+import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
@@ -27,6 +28,7 @@ import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.stored.Changes
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.toSkir
@@ -189,31 +191,9 @@ internal class FieldRead(
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
         val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
         val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
-        if (site?.changes == true) {
-            if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
-            val environment = SourceEvaluationEnvironment(values)
-            return captureChanges(
-                at,
-                site.expected.context,
-                "require" in checked.reads.providers,
-                { bindingOf(it) },
-                instance,
-            ) { slot, codec ->
-                codec.fromValueAny(contextOf(slot, environment), environment)
-            }
-        }
+        if (site?.changes == true) return changes(site.expected.context, checked, instance, contextOf)
         val environment = SourceEvaluationEnvironment(values)
-        val inputs =
-            if (cursor != null) {
-                facts.read(ConfigurationRequirements(cursor)).inputs
-            } else {
-                site
-                    ?.expected
-                    ?.context
-                    .orEmpty()
-                    .filter { it.name == PROTAGONIST || it.name in checked?.reads?.context.orEmpty() }
-            }
-        val context = inputs.associate { it.name to contextOf(it, environment) }
+        val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
         val query = if (cursor == null) Evaluate(at, context) else EvaluateConfiguration(cursor, context)
         val evaluated = values.read(query)
         val result =
@@ -224,6 +204,35 @@ internal class FieldRead(
                 evaluated
             }
         return native(result, signature?.result ?: type, environment, checked)
+    }
+
+    private fun inputs(
+        facts: QueryReads<EngineState>,
+        site: FormulaSite?,
+        checked: CheckedFormula?,
+    ): Collection<FunctionParameterUse> {
+        if (cursor != null) return facts.read(ConfigurationRequirements(cursor)).inputs
+        val used = checked?.reads?.context.orEmpty()
+        return site
+            ?.expected
+            ?.context
+            .orEmpty()
+            .filter { it.name == PROTAGONIST || it.name in used }
+    }
+
+    /** Capture inputs now. The stored transaction evaluates the changes when the chain completes. */
+    context(values: QueryReads<EngineState>)
+    private fun changes(
+        slots: List<FunctionParameterUse>,
+        checked: CheckedFormula?,
+        instance: InstancePath,
+        contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
+    ): Changes {
+        if (checked?.problems?.isEmpty() != true) throw FormulaReadException("Invalid changes at $at: ${checked?.problems}")
+        val environment = SourceEvaluationEnvironment(values)
+        return captureChanges(at, slots, "require" in checked.reads.providers, { bindingOf(it) }, instance) { slot, codec ->
+            codec.fromValueAny(contextOf(slot, environment), environment)
+        }
     }
 
     context(values: QueryReads<EngineState>)

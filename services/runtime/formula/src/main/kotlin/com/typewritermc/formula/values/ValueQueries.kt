@@ -178,26 +178,34 @@ data class ConfigurationRequirements(
         var cursor = start
         while (true) {
             val source = reads.read(cursor)
-            val fallback =
-                if (source == null) {
-                    val location = ValueLocation(resource = cursor.sources.section, path = cursor.field)
-                    val style = cursor.sources.style.named ?: break
-                    reads.read(ConfigurationDefault(style, location))
-                } else {
-                    null
-                }
-            val defaultsOf = fallback?.owner
-            val at = source?.at ?: fallback?.at ?: break
-            val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: break
-            val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: break
-            for (slot in site.expected.context) {
-                if (site.inherits && slot.name == "inherited") continue
-                if (slot.name in used.context || (used.stored && slot.name == "protagonist")) inputs += slot
+            if (source == null) {
+                cursor.fallback()?.let { inputs.includeFormula(it.at, it.owner) }
+                return ConfigurationDependencies(inputs, null)
             }
-            if (source == null || !site.inherits || "inherited" !in used.context) break
+            if (!inputs.includeFormula(source.at, null)) return ConfigurationDependencies(inputs, source)
             cursor = source.inherited
         }
-        return ConfigurationDependencies(inputs, reads.read(cursor))
+    }
+
+    context(reads: QueryReads<ValueSource>)
+    private fun ConfigurationCursor.fallback(): ConfigurationFallback? {
+        val style = sources.style.named ?: return null
+        return reads.read(ConfigurationDefault(style, ValueLocation(resource = sources.section, path = field)))
+    }
+
+    /** Return whether the formula needs the next contribution. */
+    context(reads: QueryReads<ValueSource>)
+    private fun MutableSet<FunctionParameterUse>.includeFormula(
+        at: ValueLocation,
+        defaultsOf: NamedTypeUse?,
+    ): Boolean {
+        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: return false
+        val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: return false
+        for (slot in site.expected.context) {
+            if (site.inherits && slot.name == "inherited") continue
+            if (slot.name in used.context || (used.stored && slot.name == "protagonist")) add(slot)
+        }
+        return site.inherits && "inherited" in used.context
     }
 }
 
