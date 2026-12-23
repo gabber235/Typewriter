@@ -8,6 +8,20 @@ This document outlines the process for setting up the local development environm
 
 On Linux the end to end suites (`cargo xtask e2e`) also need the virtual display, recorder and browser of the `e2e` profile: `devenv --profile e2e shell`.
 
+### Reusing builds across worktrees
+
+The development shell lets worktrees reuse compiled dependencies while keeping each checkout's build
+directory and installed tools separate.
+
+- Rust caches dependencies under Cargo's home directory. Run `typewriter-rustc-cache --show-stats` to
+  see hits and misses. The cache uses up to 5 GB under `$XDG_CACHE_HOME/typewriter/sccache`, which
+  defaults to `~/.cache/typewriter/sccache`.
+- Gradle reuses build outputs from its local cache. Tests still run in each checkout because they can
+  read fixtures outside Gradle's inputs. ktlint also runs locally so diagnostics point to this checkout.
+
+For a comparison without these caches, set `RUSTC_WRAPPER=` for Cargo and pass `--no-build-cache` to
+Gradle. CI manages its own caches.
+
 ### Secrets
 
 [`secretspec.toml`](secretspec.toml) declares every secret by name, grouped in profiles: `deploy`, `ci`, `cache` and `release`. Values never live in the repository.

@@ -1,4 +1,5 @@
 import com.typewritermc.buildlogic.servicesDirectory
+import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 
 plugins {
     kotlin("jvm")
@@ -46,6 +47,12 @@ ktlint {
         exclude { it.file.invariantSeparatorsPath.contains("/skirout/") }
         exclude { it.file.invariantSeparatorsPath.contains("/generated/ksp/") }
     }
+}
+
+// Restoring ktlint diagnostics from another worktree would point to files there.
+val inCi = providers.environmentVariable("CI").isPresent
+tasks.withType<BaseKtLintCheckTask>().configureEach {
+    outputs.doNotCacheIf("worktrees share the cache, and findings hold absolute paths") { !inCi }
 }
 
 kotlin {
