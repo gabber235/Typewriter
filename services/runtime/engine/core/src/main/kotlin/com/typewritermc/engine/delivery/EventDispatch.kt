@@ -1,5 +1,6 @@
 package com.typewritermc.engine.delivery
 
+import com.typewritermc.engine.events.isOf
 import com.typewritermc.engine.events.workSubjects
 import com.typewritermc.engine.session.Holds
 import com.typewritermc.engine.session.HoldsOf
@@ -79,6 +80,11 @@ internal data class Sending(
      * other sessions on other engines are still to get it: one of these that moves takes the event nowhere.
      */
     val ranFor: Set<Session>,
+    /**
+     * The connections the rule that sends it runs for, as far as the event is about them. Once one is gone the event goes
+     * nowhere, so a rule that waited never reaches the connection that replaced it.
+     */
+    val within: Map<Session, String> = emptyMap(),
 ) {
     val ranHere: Boolean get() = ranFor.isNotEmpty()
 }
@@ -179,12 +185,13 @@ internal class EventDispatch(
                 event = sending.event,
                 subject = sending.subject,
                 origin = sending.origin,
+                claims = to.claimIds,
                 publication = sending.publication,
                 deadline = sending.deadline,
                 action = sending.action,
                 everywhere = targets.size > 1,
             )
-        val running = admission.admit(delivery, to.claimIds)
+        val running = admission.admit(delivery)
         to.turn.leave()
         // Read directly when it is known, as a wait of no time would lose it.
         if (running.isCompleted) return running.await()
@@ -205,6 +212,8 @@ internal class EventDispatch(
                         "Nobody could tell in time which engine holds the subject.",
                     )
                 }
+        // Asked once the holders are known: whoever replaces a connection after this has a claim the holders do not name.
+        if (!admission.mayGoOn(sending.within)) return Chosen.Result(SendResult.Refused(MOVED.reason))
         val sessions = holds.here.keys + holds.elsewhere.keys - sending.ranFor
         val wanted =
             when (val to = sending.to) {

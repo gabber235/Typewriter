@@ -5,6 +5,7 @@ import com.typewritermc.engine.delivery.testing.LostReply
 import com.typewritermc.engine.delivery.testing.exposed
 import com.typewritermc.engine.events.Event_startHandler
 import com.typewritermc.engine.events.testing.BrokenProvider
+import com.typewritermc.engine.events.testing.Knock
 import com.typewritermc.engine.events.testing.ManualTicks
 import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
@@ -23,6 +24,7 @@ import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Param
+import com.typewritermc.events.ProtagonistLeft
 import com.typewritermc.events.Recipient
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
@@ -683,6 +685,159 @@ val DeliveryTest by testSuite {
         sessions.store.advance(5.seconds)
 
         listOf(first, second, third).map { it.heard } shouldBe listOf(listOf("hello", "echo"), listOf("hello"), emptyList())
+    }
+
+    test("DELIVER-32 an emitted event waiting for its tick runs only for the connections it was emitted for") {
+        val sessions = testScope.sessions()
+        val ticks = ManualTicks()
+        val knocked = mutableListOf<Session>()
+        val knocks = after(Knock::class) { knock, _ -> knocked += knock.session }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(knocks), ticks = ticks)
+        val elsewhere = DeliveryEngine.start(sessions, "engine-b", parts = listOf(knocks))
+        val (quits, reconnects, moves, stays) = List(4) { sessions.player() }
+        listOf(quits, reconnects, moves, stays).forEach { sessions.joined(holder.engine, it) }
+
+        mapOf("quits" to quits, "reconnects" to reconnects, "moves" to moves, "stays" to stays).forEach { (message, session) ->
+            holder.runtime.emit(Said(session.protagonist, message))
+            holder.runtime.emit(Knock(session))
+        }
+        holder.runtime.emit(Announced(Engine(holder.engine.id), "engine"))
+        sessions.store.settle()
+        holder.engine.online.quit(quits)
+        sessions.replaced(holder, reconnects)
+        sessions.joined(elsewhere.engine, moves)
+        holder.engine.online.quit(moves)
+        ticks.end()
+        sessions.store.advance(5.seconds)
+
+        holder.heard shouldBe listOf("stays", "engine")
+        elsewhere.heard shouldBe emptyList()
+        knocked shouldBe listOf(stays)
+    }
+
+    test("DELIVER-33 a rule that waited while its player reconnected reaches the new connection with nothing it does next") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val other = sessions.player()
+        val knocked = mutableListOf<Session>()
+        val holder =
+            DeliveryEngine.start(sessions, "engine-a", parts = listOf(after(Knock::class) { knock, _ -> knocked += knock.session }))
+        val sender = DeliveryEngine.start(sessions, "engine-b")
+        sessions.joined(holder.engine, session)
+        sessions.joined(holder.engine, other)
+        val reconnected = CompletableDeferred<Unit>()
+        val sent = mutableListOf<SendResult>()
+        holder.onSaid = {
+            if (it.message == "local" || it.message == "remote") {
+                reconnected.await()
+                emit(Said(session.protagonist, "emitted"))
+                emit(Knock(session))
+                emit(Said(other.protagonist, "other"))
+                sent += com.typewritermc.events.send(Said(session.protagonist, "sent"))
+            }
+        }
+        holder.runtime.emit(Said(session.protagonist, "local"))
+        val remote = sender.sendTo(session, "remote", action = false)
+        sessions.store.settle()
+        holder.heard shouldBe listOf("local", "remote")
+
+        sessions.replaced(holder, session)
+        reconnected.complete(Unit)
+        sessions.store.advance(5.seconds)
+
+        // What already ran is not taken back.
+        remote.await() shouldBe answered("engine-a", session, Delivered.Done)
+        holder.heard shouldBe listOf("local", "remote", "other", "other")
+        knocked shouldBe emptyList()
+        sent shouldBe List(2) { SendResult.Refused(MOVED.reason) }
+    }
+
+    test("DELIVER-34 a link fired before its player reconnected starts nothing, while the same link fired after it does") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val ticks = ManualTicks()
+        val steps = StepsReached()
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(Event_startHandler(), steps.handler), ticks = ticks)
+        sessions.joined(holder.engine, session)
+        holder.runtime.publish(FormulaPublication(saidEntry("start", next = listOf("step")), saidEntry("step", never)).content())
+        val say =
+            suspend {
+                holder.runtime.emit(Said(session.protagonist, "hello"))
+                ticks.end()
+                sessions.store.settle()
+                // The event ran and fired its link, which waits for the next tick.
+                holder.work.items.count { it.name == "chain step" } shouldBe 1
+            }
+
+        say()
+        sessions.replaced(holder, session)
+        ticks.end()
+        sessions.store.settle()
+        steps.names shouldBe emptyList()
+
+        say()
+        ticks.end()
+        sessions.store.settle()
+        steps.names shouldBe listOf("step")
+    }
+
+    test("DELIVER-35 what a player's leave starts about them still runs on the engine they left, also when they are back") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val ticks = ManualTicks()
+        val cleanup = after(ProtagonistLeft::class) { left, _ -> emit(Said(left.protagonist, "cleanup")) }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(cleanup), ticks = ticks)
+        sessions.joined(holder.engine, session)
+        sessions.store.settle()
+
+        holder.engine.online.quit(session)
+        sessions.store.advance(3.seconds)
+        ticks.end()
+        sessions.store.settle()
+        sessions.joined(holder.engine, session)
+        ticks.end()
+        sessions.store.settle()
+
+        holder.heard shouldBe listOf("cleanup")
+    }
+
+    test("DELIVER-36 rules on two engines that emit about somebody else are two events, and one chosen target gives one") {
+        val sessions = testScope.sessions()
+        val first = DeliveryEngine.start(sessions, "engine-a")
+        val second = DeliveryEngine.start(sessions, "engine-b")
+        val third = DeliveryEngine.start(sessions, "engine-c")
+        val session = sessions.player()
+        val told = sessions.player()
+        sessions.joined(first.engine, session)
+        sessions.joined(second.engine, Session(session.protagonist, SessionId("other")))
+        sessions.joined(third.engine, told)
+        listOf(first, second).forEach { engine -> engine.onSaid = { emit(Said(told.protagonist, "told by ${it.message}")) } }
+
+        first.runtime.emit(Said(session.protagonist, "everyone"))
+        sessions.store.advance(2.seconds)
+        third.heard shouldBe listOf("told by everyone", "told by everyone")
+
+        first.sendTo(session, "one", action = false).await()
+        sessions.store.advance(2.seconds)
+        third.heard shouldBe listOf("told by everyone", "told by everyone", "told by one")
+    }
+
+    test("DELIVER-37 an event for several sessions of one engine is refused as a whole when one of them was replaced") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val both = setOf(session, Session(session.protagonist, SessionId("other")))
+        val ticks = ManualTicks()
+        val holder = DeliveryEngine.start(sessions, "engine-a", ticks = ticks)
+        val sender = DeliveryEngine.start(sessions, "engine-b")
+        both.forEach { sessions.joined(holder.engine, it) }
+        val sent = sender.delivery.send(Said(session.protagonist, "hello"), session.protagonist, SendTo.Every, null, null)
+        sessions.store.settle()
+
+        sessions.replaced(holder, session)
+        ticks.end()
+
+        sent.await() shouldBe SendResult.Answered(mapOf(Recipient(holder.engine.id, both) to MOVED))
+        holder.heard shouldBe emptyList()
     }
 }
 

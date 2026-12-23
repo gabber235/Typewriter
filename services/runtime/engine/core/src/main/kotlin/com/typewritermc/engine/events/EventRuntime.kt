@@ -5,7 +5,6 @@ import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.EventTarget
 import com.typewritermc.engine.delivery.failed
-import com.typewritermc.engine.delivery.isOf
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -91,7 +90,9 @@ class EventParts(
  * an equal start still parked.
  *
  * An occurrence about a subject this engine does not hold ([holding]) runs no handler here. An emitted event runs once on
- * every engine that holds its subject ([EngineDelivery]), on this one without waiting for the others. A source's
+ * every engine that holds its subject ([EngineDelivery]), on this one without waiting for the others. It is for the
+ * connections held when it was emitted: one that quit, moved or connected again before its chain starts drops it, and
+ * so does everything a running chain starts about its own subject after that. A source's
  * occurrence, a start of an entry, and an event nobody holds the subject of are dropped, and [DroppedEvents] logs and
  * counts each on the runtime's telemetry. Occurrences without a subject always run. A core session event runs where its lease
  * fact was seen whatever this engine holds, so a protagonist's leave runs on the engine it left, and what its chain
@@ -322,11 +323,12 @@ class EventRuntime(
         val context = Context.EMPTY.with(event)
         val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
         if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
+        if (!holding.stillHolds(lineage.claimsOf(checkNotNull(subject)))) return dropped.disconnected(event, subject)
         // Read once: whom it runs for here is whom the other engines need not run it for, wherever they are by then.
-        val here = holding.held.filterTo(linkedSetOf()) { it.isOf(subject) }
-        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject).copy(everywhere = subject))
+        val here = holding.claimsOf(subject)
+        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject))
         // A session has one holder, so once it is this engine there is no other to tell.
-        if (here.isEmpty() || subject !is Session) forward(event, checkNotNull(subject), lineage, here)
+        if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys)
     }
 
     /**
@@ -348,8 +350,15 @@ class EventRuntime(
         lineage: Lineage,
     ) {
         val subject = subjectOf(event)
-        if (subject != null && subject != lineage.here && !holding.holds(subject)) return dropped.unheld(event, subject)
-        queue(event, context, repeat, lineage.about(subject))
+        // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
+        if (subject == null || subject == lineage.here || subject == holding.engine) {
+            return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()))
+        }
+        val within = lineage.claimsOf(subject)
+        if (!holding.stillHolds(within)) return dropped.disconnected(event, subject)
+        val claims = within.ifEmpty { holding.claimsOf(subject) }
+        if (claims.isEmpty()) return dropped.unheld(event, subject)
+        queue(event, context, repeat, lineage.about(subject, claims))
     }
 
     /**
@@ -373,14 +382,20 @@ class EventRuntime(
         }
     }
 
+    /**
+     * Parks [event] as a chain for the connections of [lineage]. When one of them is gone or was replaced by the time the
+     * chain starts, the event is dropped: a player who comes back never gets what waited for their old connection.
+     */
     private fun queue(
         event: Event,
         context: Context,
         repeat: Int,
         lineage: Lineage,
     ) {
-        val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication) else null
-        chains.start(subjectOf(event), nameOf(event), key) {
+        val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication, lineage.claims) else null
+        val subject = subjectOf(event)
+        chains.start(subject, nameOf(event), key) {
+            if (subject != null && !holding.stillHolds(lineage.claims)) return@start dropped.disconnected(event, subject)
             val handling = handling(event, lineage, context) ?: return@start dropped.replaced(event)
             after(handling, decideOn(event, handling), lineage)
         }
@@ -413,6 +428,7 @@ class EventRuntime(
                 origin = delivery.origin,
                 publication = delivery.publication,
                 everywhere = delivery.subject.takeIf { delivery.everywhere },
+                claims = delivery.claims,
             )
         chains.start(delivery.subject, nameOf(event)) {
             try {
@@ -475,7 +491,7 @@ class EventRuntime(
                     dropped.unheld(event, subject)
                     return
                 }
-                val lineage = Lineage(origin = origin)
+                val lineage = Lineage(origin = origin, claims = subject?.let(holding::claimsOf).orEmpty())
                 val handling = checkNotNull(handling(event, lineage))
                 val decision = decideOn(event, handling)
                 apply(decision.outcome)
@@ -589,7 +605,9 @@ class EventRuntime(
                 delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
             // An event about nobody happens on this engine.
             val subject = subjectOf(event) ?: graph.state.engine
-            return delivery.send(event, subject, to, lineage.origin, lineage.publication).await()
+            return delivery
+                .send(event, subject, to, lineage.origin, lineage.publication, within = lineage.claimsOf(subject))
+                .await()
         }
 
         /**

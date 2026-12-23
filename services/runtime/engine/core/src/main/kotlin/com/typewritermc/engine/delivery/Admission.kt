@@ -1,6 +1,7 @@
 package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.stillHolds
 import com.typewritermc.events.ActionRequest
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
@@ -33,6 +34,8 @@ internal data class Delivery(
     val event: Event,
     val subject: Identity?,
     val origin: Origin?,
+    /** The holds of this engine the event is for, by claim id. None for an event about the engine itself. */
+    val claims: Map<Session, String>,
     /** The publication the event is for: the chain runs only against it, and so does what it starts. */
     val publication: String?,
     val deadline: Instant,
@@ -54,39 +57,32 @@ internal class Admission(
     private val stopping: StateFlow<Boolean>,
 ) {
     /**
-     * Queues [delivery], which was sent here for the [claims] of this engine, or gives why not at once. It is for those
-     * claims only: a session that is gone when the chain starts gets nothing, also when it is held again by then.
+     * Queues [delivery], or gives why not at once. It is for its [claims][Delivery.claims] only: a session that is gone when the chain starts gets nothing, also when it is held again by then.
      */
-    fun admit(
-        delivery: Delivery,
-        claims: Map<Session, String>,
-    ): Deferred<Delivered> {
+    fun admit(delivery: Delivery): Deferred<Delivered> {
         val refusal =
             when {
                 stopping.value -> STOPPING
-                else -> outdated(delivery, claims) ?: return target.deliver(delivery) { refusalAtStart(delivery, claims) }
+                else -> outdated(delivery) ?: return target.deliver(delivery) { refusalAtStart(delivery) }
             }
         return CompletableDeferred(refusal)
     }
 
-    private suspend fun refusalAtStart(
-        delivery: Delivery,
-        claims: Map<Session, String>,
-    ): Delivered.Failed? {
+    /** Whether every connection a chain runs for is still the same, so the chain may go on about it. */
+    fun mayGoOn(claims: Map<Session, String>): Boolean = holding.stillHolds(claims)
+
+    private suspend fun refusalAtStart(delivery: Delivery): Delivered.Failed? {
         // Permission is asked only for a target that is still there, and asking takes time, so both hold again after it.
-        outdated(delivery, claims)?.let { return it }
+        outdated(delivery)?.let { return it }
         if (!delivery.action) return null
-        return if (permitted(delivery)) outdated(delivery, claims) else NOT_PERMITTED
+        return if (permitted(delivery)) outdated(delivery) else NOT_PERMITTED
     }
 
     /** Why [delivery] came too late: past its deadline, or after the holds it was sent for. */
-    private fun outdated(
-        delivery: Delivery,
-        claims: Map<Session, String>,
-    ): Delivered.Failed? =
+    private fun outdated(delivery: Delivery): Delivered.Failed? =
         when {
             delivery.isLate() -> EXPIRED
-            !holding.stillHolds(claims) -> MOVED
+            !holding.stillHolds(delivery.claims) -> MOVED
             else -> null
         }
 
@@ -108,12 +104,3 @@ internal fun failed(
     code: String,
     message: String,
 ) = Delivered.Failed(EventReason(code, message))
-
-/** Whether this engine still has exactly the holds in [claims], by claim id. */
-private fun Holding.stillHolds(claims: Map<Session, String>): Boolean {
-    val now = this.claims
-    return claims.all { (session, claim) -> now[session]?.id == claim }
-}
-
-/** Whether this session is [subject] or a session of it. */
-internal fun Session.isOf(subject: Identity?): Boolean = this == subject || protagonist == subject

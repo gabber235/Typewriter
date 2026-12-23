@@ -69,7 +69,8 @@ class EngineDelivery(
 
     /**
      * Sends [event] about [subject], in the order of the calls per subject. Its id and [deadline] stay for all retries.
-     * An [action] is one a user asked for: each engine that runs it asks for permission first.
+     * An [action] is one a user asked for: each engine that runs it asks for permission first. An event of a rule that runs
+     * [within] some connections of the subject, by claim id, is refused once one of them is gone.
      */
     @Suppress("LongParameterList") // Each is one independent fact about the one event.
     fun send(
@@ -80,8 +81,11 @@ class EngineDelivery(
         publication: String?,
         deadline: Instant = clock.instant().plus(timings.within.toJavaDuration()),
         action: Boolean = false,
+        within: Map<Session, String> = emptyMap(),
     ): Deferred<SendResult> =
-        dispatch.send(Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranFor = emptySet()))
+        dispatch.send(
+            Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranFor = emptySet(), within),
+        )
 
     /**
      * Sends [event], which this engine runs itself for the sessions in [ranFor], to every other engine that holds another

@@ -1,6 +1,7 @@
 package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.isOf
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.Engine
@@ -100,12 +101,12 @@ internal class EventInbox(
                 event = event,
                 subject = subject,
                 origin = caused?.let { Origin(it, it.protagonist.principal) },
+                claims = claims,
                 publication = delivery.publication,
                 deadline = delivery.deadline,
                 action = delivery.action,
                 everywhere = delivery.destinations.size > 1,
             ),
-            claims,
         )
     }
 

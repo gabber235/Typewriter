@@ -37,6 +37,16 @@ class DroppedEvents(
         counter.add(1, attributes.computeIfAbsent(event::class) { Attributes.of(EVENT, name) })
     }
 
+    /** Records that [event], about [subject], ran no handler because a connection it was for is gone or was replaced. */
+    fun disconnected(
+        event: Event,
+        subject: Identity,
+    ) {
+        val name = event::class.simpleName ?: event::class.java.name
+        log.info("Dropped $name about $subject: the connection it was for is gone.")
+        counter.add(1, attributes.computeIfAbsent(event::class) { Attributes.of(EVENT, name) })
+    }
+
     /** Records that [event], started for a publication the engine no longer runs, ran no handler. */
     fun replaced(event: Event) {
         val name = event::class.simpleName ?: event::class.java.name

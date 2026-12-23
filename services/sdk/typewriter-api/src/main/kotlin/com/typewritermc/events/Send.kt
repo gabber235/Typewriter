@@ -71,6 +71,13 @@ sealed interface SendResult {
 /**
  * Sends [event] from an after handler or a follow up to the engines that hold its subject and waits for what they did.
  * Each recipient runs it at most once. A caller that needs no answer uses [emit].
+ *
+ * The event never reaches a connection that replaced a selected one: that recipient answers [Delivered.Failed]. An engine
+ * selected for several sessions of the subject refuses the event for all of them when one was replaced. A rule whose own
+ * player quit, moved or connected again while it waited gets [SendResult.Refused] for an event about that player.
+ *
+ * When one action must have one effect, name its target with [SendTo.Single] or [SendTo.Connection]. A rule that runs on
+ * several engines sends once from each.
  */
 suspend fun send(
     event: Event,

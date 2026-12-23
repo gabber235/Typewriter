@@ -449,6 +449,12 @@ The realm decides stored commits, pushes demanded changes and fires due work. En
 
 **Choose the destinations once.** Read `HoldersOf(subject)` and the matching session claims at one graph revision. A cold follow means loading. A vacant session has no holder. A specific player action names the selected Minecraft session, an engine action names its engine, and a view action names the registered view in its tab. If a single action is ambiguous, ask for a specific target. A protagonist notification can fan out to the fixed set of eligible holders, once per engine. Explicit per session operations keep each session separate. Return one outcome per intended destination. No holders gives `NotHandled` once known. Never add a new holder after success or uncertain execution.
 
+**Live work ends with its connection.** An emitted or sent event is for the connections its subject had when they were selected. When one quits, moves or connects again before the rules start, the event is dropped, also after a tick or a permission check. The same goes for everything a waiting rule then starts about that player: `emit`, `send` and links. It never follows a player to the next connection. Code that already runs is not cancelled. Use owed state ([stored-data.md](stored-data.md)) for what must still arrive.
+
+- An event for several sessions of one engine is one delivery there. When one of those sessions is replaced, that engine refuses the event for all of them.
+- Session lifecycle events and what they start about the same subject still run on the engine the player left. Events about nobody or about an engine have no connection to lose. A source verdict stays inline.
+- A rule that runs on two engines and emits about somebody else makes two events. They are not merged, also when they are equal. For one effect, send to one selected target.
+
 **Protect each attempt.** A stable engine id survives restart. Add an activation id for the lifetime of the inbox and its in memory occurrence table. Publish it with held claims and make it discoverable for engine targets. Include a fresh claim incarnation on reacquisition. Session start, connection time and the stored outbox epoch all outlive some of these changes. Before admitting work, check realm, authority, expected activation, claim, target, type, decoded subject and required publication. Reject an expired request. Capture the execution content used by the chain. For a tool command also check its current use and revision at the effect. Do not silently run an action against another player or publication.
 
 **One request and reply protocol.** Give the originating click a stable occurrence id. Bind it to the verified caller, payload and frozen destination set at the gateway and each inbox. Join duplicates to the first in flight execution. Reject reuse with different input. Keep final answers until all valid retries expire. Use an absolute bounded deadline with clock margin and refuse new work before dropping any still valid deduplication record. A running answer means admitted. Retry a lost exchange only against the same activation, with backoff. Preserve order per sender, subject and destination through initial admission. Keep the existing local order and start merging rules. Unrelated subjects can proceed. A gateway restart also loses memory. Bind the request to its gateway activation before the first send and reject replay on a replacement, including a tab retry after reconnect.
@@ -531,7 +537,7 @@ A server move is a leave and a rejoin. There is no separate continue or follow s
 | Part | On a server move |
 | --- | --- |
 | Session | kept (the Minecraft session id is the player UUID) |
-| Live effects in flight | A completed effect stays completed. Never replay it at the next holder. An uncertain attempt reports `Unknown`. Stored state can reapply Holds on the new connection. |
+| Live effects in flight | A completed effect stays completed. Never replay it at the next holder. What a rule was still going to start is dropped. An uncertain attempt reports `Unknown`. Stored state can reapply Holds on the new connection. |
 | Mirrors | `Removed` then `Added` with `because = Tracking`; tracking restarts on the new engine |
 | Stored derives over mirrors | keep their last result |
 | Holds | `Removed` on the old connection, `Added` on the new one; derives rerun |

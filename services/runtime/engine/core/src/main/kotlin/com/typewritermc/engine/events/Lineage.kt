@@ -2,6 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Session
 
 /** What a chain hands on to every event it emits, sends or fires. */
 internal data class Lineage(
@@ -16,9 +17,20 @@ internal data class Lineage(
      * sending it on would run it once per holder everywhere.
      */
     val everywhere: Identity? = null,
+    /**
+     * The connections the chain runs for, by claim id, none for a chain about no connection. Once one of them is gone,
+     * nothing the chain starts about that session or its protagonist runs any more, on any engine.
+     */
+    val claims: Map<Session, String> = emptyMap(),
 ) {
-    /** What a chain about [subject] keeps: what holds for one subject says nothing about another. */
-    fun about(subject: Identity?): Lineage = copy(here = here.takeIf { it == subject }, everywhere = everywhere.takeIf { it == subject })
+    /** What a chain about [subject] for [claims] keeps: what holds for one subject says nothing about another. */
+    fun about(
+        subject: Identity?,
+        claims: Map<Session, String>,
+    ): Lineage = copy(here = here.takeIf { it == subject }, everywhere = everywhere.takeIf { it == subject }, claims = claims)
+
+    /** The connections of [subject] the chain runs for. */
+    fun claimsOf(subject: Identity): Map<Session, String> = claims.filterKeys { it.isOf(subject) }
 
     companion object {
         /** A chain that a source or the engine itself starts. */

@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.StateFlow
  * whoever holds them. An occurrence about a subject this engine does not hold runs none of its handlers here, except a
  * core session event and what its chain starts. An emitted event is delivered to the engines that hold the subject; what
  * a source observed is dropped.
+ *
+ * A live event is for the connections it was selected for, by their claim ids ([claimsOf]), and never for one that
+ * replaced them ([stillHolds]): a player who quit, moved or connected again is another connection.
  */
 interface Holding {
     /** The engine that holds them, which a book's condition is asked by. */
@@ -39,6 +42,19 @@ interface Holding {
      */
     fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange>
 }
+
+/** The claims this engine has on [subject] now, a session or a protagonist with its sessions, each by its id. */
+internal fun Holding.claimsOf(subject: Identity): Map<Session, String> = claims.filterKeys { it.isOf(subject) }.mapValues { it.value.id }
+
+/** Whether this engine still has exactly the holds in [selected], by claim id. */
+internal fun Holding.stillHolds(selected: Map<Session, String>): Boolean {
+    if (selected.isEmpty()) return true
+    val now = claims
+    return selected.all { (session, claim) -> now[session]?.id == claim }
+}
+
+/** Whether this session is [subject] or a session of it. */
+internal fun Session.isOf(subject: Identity?): Boolean = this == subject || protagonist == subject
 
 /** The sessions this engine claims at this moment. */
 val Holding.held: Set<Session> get() = claims.keys
