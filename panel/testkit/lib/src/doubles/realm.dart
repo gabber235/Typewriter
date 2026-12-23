@@ -671,13 +671,24 @@ final class RealmSave {
   /// it and restarted before answering. A resend under the same key is
   /// answered with the current saved state.
   void keepAndLoseReply([Object? error]) {
+    _keep();
+    _realm._committed[submission] = edit;
+    loseReply(error);
+  }
+
+  /// Like [keepAndLoseReply], but the Realm no longer knows the key, so a
+  /// resend waits for its answer like any other save.
+  void keepLoseReplyAndForget([Object? error]) {
+    _keep();
+    loseReply(error);
+  }
+
+  void _keep() {
     _realm._observation = AsyncData(
       _realm._observed(
         AuthoringEdit.fromDocument(_realm.document)..applyPrepared(edit),
       ),
     );
-    _realm._committed[submission] = edit;
-    loseReply(error);
   }
 }
 

@@ -1134,6 +1134,56 @@ void main() {
     );
   });
 
+  test(
+    "a save the Realm forgot after its reply was lost is not sent again "
+    "until the user retries, and only what did not land is saved then",
+    () async {
+      final world = testWorld([..._original, heldSaves]);
+      final realm = world.requireRealm;
+      final name = await world.autosaveReceived(
+        _resource,
+        (edit) => edit.set(_name, skir.DataValue.wrapStringValue("First")),
+      );
+      final editing = name.workspace;
+      // Typed while the first save is on its way.
+      name.setText("Position", _position, "Local position").requireAccepted();
+      realm.saves.single.keepLoseReplyAndForget(
+        TimeoutException("No answer in time"),
+      );
+      await eventually(() => expect(realm.saves, hasLength(2)));
+      expect(realm.saves.last.submission, realm.saves.first.submission);
+      realm.saves.last.reject(
+        skir.CommitPreparedEditResponse.unknownSubmissionError,
+      );
+      await eventually(
+        () => expect(name.phase, isA<EditGroupUncertain<AuthoringDocument>>()),
+      );
+      expect(world.saveActivity, MutationActivityPhase.needsAttention);
+
+      await name.save();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(realm.saves, hasLength(2));
+      expect(name.hasSubmittedWork, isTrue);
+
+      final retrying = name.control.retry();
+      await eventually(() => expect(realm.saves, hasLength(3)));
+      expect(realm.saves.last.submission, isNot(realm.saves.first.submission));
+      realm.saves.last.confirm();
+      await retrying;
+
+      await eventually(() => expect(name.dirty, isFalse));
+      expect(
+        editing.document.valueAt(_name),
+        skir.DataValue.wrapStringValue("First"),
+      );
+      expect(
+        realm.document.valueAt(_position),
+        skir.DataValue.wrapStringValue("Local position"),
+      );
+      expect(world.saveActivity, isNot(MutationActivityPhase.needsAttention));
+    },
+  );
+
   for (final uncertain in [false, true]) {
     test("discarding a later unsent edit keeps the "
         "${uncertain ? 'unanswered' : 'saved'} prefix", () async {

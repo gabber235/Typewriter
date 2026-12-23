@@ -59,7 +59,28 @@ final class MutationSubmission<T> extends ChangeNotifier {
       (_result is SubmissionNotSubmitted<T> ||
           _result is SubmissionUndelivered<T> ||
           (_result is SubmissionUncertain<T> &&
+              !unanswerable &&
               replay == SubmissionReplay.identicalRequest));
+
+  /// Whether the service replied that it no longer knows if this request
+  /// landed. Only [giveUp] ends such a submission.
+  bool get unanswerable => switch (_result) {
+    SubmissionUncertain(:final unanswerable) => unanswerable,
+    _ => false,
+  };
+
+  /// Ends an [unanswerable] submission as a rejection, so its journal can
+  /// dismiss it and release what it reserved. Call it once the owner has read
+  /// the state this request may have changed and takes its work back.
+  void giveUp() {
+    if (_disposed || _active != null || !unanswerable) {
+      throw StateError("Only an unanswerable submission can be given up");
+    }
+    _result = const SubmissionResult.rejected(
+      message: "The service no longer knows whether this landed",
+    );
+    notifyListeners();
+  }
 
   /// The pause before sending again an attempt nothing answered or received:
   /// 250 ms, doubling, at most 10 s.

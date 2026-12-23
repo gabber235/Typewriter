@@ -26,10 +26,15 @@ sealed class SubmissionResult<T> with _$SubmissionResult<T> {
     required String message,
     Object? cause,
   }) = SubmissionUndelivered<T>;
+
+  /// The attempt may have landed. With [unanswerable], the service itself
+  /// replied that it no longer knows, so sending the same request again can
+  /// never bring an answer and [SubmissionReplay] does not apply.
   const factory SubmissionResult.uncertain({
     required String message,
     required Object cause,
     required StackTrace stackTrace,
+    @Default(false) bool unanswerable,
   }) = SubmissionUncertain<T>;
 }
 

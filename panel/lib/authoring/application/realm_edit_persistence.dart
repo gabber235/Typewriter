@@ -48,27 +48,44 @@ final class RealmEditPersistence
           reply: skir.AuthoringScope.whole,
         ),
       ),
-    ).mapResponse(
-      (response) => switch (response) {
-        skir.CommitPreparedEditResponse_committedWrapper(:final value)
-            when value.state.generation == catalog.snapshot.generation =>
-          EditSettlement.confirmed(
-            AuthoringDocument.fromState(value.state, catalog: catalog),
+    ).mapResult(
+      (result) => switch (result) {
+        // The Realm answered, but no longer knows whether this save landed.
+        SubmissionRejected(
+          response: skir.CommitPreparedEditResponse.unknownSubmissionError,
+          :final message,
+        ) =>
+          SubmissionResult.uncertain(
+            message: message,
+            cause: StateError(message),
+            stackTrace: StackTrace.current,
+            unanswerable: true,
           ),
-        // A resend after a catalog change answers with the saved state under
-        // the new catalog, which this request's catalog cannot read. The save
-        // landed; the session's catalog refresh brings the state.
-        skir.CommitPreparedEditResponse_committedWrapper() =>
-          const EditSettlement.confirmed(null),
-        _ => response.editSettlement,
+        _ => result.mapResponse((response) => _settlement(response, catalog)),
       },
     );
   }
+
+  EditSettlement<AuthoringDocument> _settlement(
+    skir.CommitPreparedEditResponse response,
+    CheckedEditorCatalog catalog,
+  ) => switch (response) {
+    skir.CommitPreparedEditResponse_committedWrapper(:final value)
+        when value.state.generation == catalog.snapshot.generation =>
+      EditSettlement.confirmed(
+        AuthoringDocument.fromState(value.state, catalog: catalog),
+      ),
+    // A resend after a catalog change answers with the saved state under
+    // the new catalog, which this request's catalog cannot read. The save
+    // landed; the session's catalog refresh brings the state.
+    skir.CommitPreparedEditResponse_committedWrapper() =>
+      const EditSettlement.confirmed(null),
+    _ => response.editSettlement,
+  };
 }
 
-/// The settlement of every reply but `committed`, which
-/// [RealmEditPersistence.prepare] settles with the catalog it was composed
-/// against.
+/// The settlement of every reply but `committed` and
+/// `unknown_submission_error`, which [RealmEditPersistence.prepare] handles.
 extension RealmResponseSettlement on skir.CommitPreparedEditResponse {
   EditSettlement<AuthoringDocument> get editSettlement => switch (this) {
     skir.CommitPreparedEditResponse_conflictErrorWrapper(:final value) =>

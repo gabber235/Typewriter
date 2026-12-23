@@ -127,8 +127,9 @@ sealed class EditGroupPhase<S> with _$EditGroupPhase<S> {
       EditGroupRejected<S>;
   const factory EditGroupPhase.contractChanged() = EditGroupContractChanged<S>;
 
-  /// Nothing answered the group's submission and it does not resend on its
-  /// own: an Apply waits for Retry, or the submission cannot replay.
+  /// The group's submission may have landed and it does not resend on its
+  /// own: an Apply waits for Retry, the submission cannot replay, or the
+  /// service no longer knows and Retry or Refresh reads what is saved first.
   const factory EditGroupPhase.uncertain(Object cause) = EditGroupUncertain<S>;
   const factory EditGroupPhase.repeatedContention(
     int attempts,
