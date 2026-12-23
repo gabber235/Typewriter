@@ -80,7 +80,6 @@ internal class StoredRuleRuntime private constructor(
                             .mapNotNull { rule.binding(it) }
                     }
             },
-            deadlines = ::admitDeadlines,
             enumerate = enumerate@{ scan, limit ->
                 if (scan.key.startsWith(REFRESH_PREFIX)) {
                     val page = repository.dependencies(scan.cursor, limit)
@@ -133,7 +132,10 @@ internal class StoredRuleRuntime private constructor(
         return repository.installScans(publication, allScans.keys, allScans, receivers)
     }
 
-    suspend fun step(): Boolean = maintenance.step()
+    suspend fun step(): Boolean {
+        val admitted = admitDeadlines(DEADLINE_PAGE)
+        return maintenance.step() || admitted
+    }
 
     /** Deadlines count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
     private fun admitDeadlines(limit: Int): Boolean {
@@ -357,6 +359,9 @@ internal class StoredRuleRuntime private constructor(
 
     companion object {
         private const val SCAN_PREFIX = "stored-rule:"
+
+        /** The most passed deadlines one turn admits. */
+        private const val DEADLINE_PAGE = 128
         private const val REFRESH_PREFIX = "stored-refresh:"
 
         operator fun invoke(

@@ -17,7 +17,6 @@ internal class StoredMaintenance(
     private val pageSize: Int = 128,
     private val changed: suspend (StoredInvalidation) -> List<StoredDependent> = { emptyList() },
     private val enumerate: (suspend (StoredScan, Int) -> StoredSeedPage)? = null,
-    private val deadlines: (limit: Int) -> Boolean = { false },
 ) {
     init {
         require(pageSize > 0)
@@ -28,7 +27,6 @@ internal class StoredMaintenance(
         var progressed = false
         progressed = invalidate() || progressed
         progressed = scan() || progressed
-        progressed = deadlines(pageSize) || progressed
         val selected = (repository.work(pageSize) + repository.work(1, foreground = false)).distinctBy { it.key }
         for (work in selected) {
             currentCoroutineContext().ensureActive()

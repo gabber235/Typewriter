@@ -554,14 +554,7 @@ internal class StoredRepository(
                 if (current.isNone || current.isNull || current.string("cursor") != invalidation.cursor) return@inTransaction false
                 for (binding in (page.bindings + seeds).distinctBy { it.key }) {
                     val admission =
-                        transaction.enqueue(
-                            binding.key,
-                            binding.owners,
-                            invalidation.id,
-                            invalidation.before + binding.before,
-                            binding.outputs,
-                            binding.after,
-                        )
+                        transaction.enqueue(binding.copy(before = invalidation.before + binding.before), invalidation.id)
                     if (admission == StoredAdmission.WAITING) {
                         return@inTransaction false
                     }
@@ -615,7 +608,7 @@ internal class StoredRepository(
                 }
                 val earliest = transaction.record("stored_state", "sequence").long("number") ?: 0L
                 for (seed in seeds) {
-                    val admission = transaction.enqueue(seed.key, seed.owners, earliest, emptyMap(), seed.outputs, seed.after)
+                    val admission = transaction.enqueue(seed.copy(before = emptyMap()), earliest)
                     if (admission == StoredAdmission.WAITING) {
                         transaction
                             .query(
@@ -660,12 +653,8 @@ internal class StoredRepository(
                 ) {
                     return@inTransaction false
                 }
-                transaction.enqueue(
-                    key,
-                    owners,
-                    invalidation,
-                    decodeChanges(checkNotNull(event.string("before"))),
-                ) == StoredAdmission.ADMITTED
+                val dependent = StoredDependent(key, owners, before = decodeChanges(checkNotNull(event.string("before"))))
+                transaction.enqueue(dependent, invalidation) == StoredAdmission.ADMITTED
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
     fun work(
@@ -707,7 +696,7 @@ internal class StoredRepository(
                 val passed = transaction.passed(subscriptions, now, limit)
                 val earliest = transaction.record("stored_state", "sequence").long("number") ?: 0L
                 for ((deadline, owners) in passed) {
-                    transaction.enqueue(deadline.key, owners, earliest, emptyMap(), deadline = deadline)
+                    transaction.enqueue(StoredDependent(deadline.key, owners), earliest, deadline)
                     transaction.admitted(deadline)
                 }
                 passed.size
@@ -1096,14 +1085,11 @@ internal class StoredRepository(
     }
 
     private fun Transaction.enqueue(
-        key: String,
-        owners: Map<String, String>,
+        dependent: StoredDependent,
         invalidation: Long,
-        before: Map<StoredAddress, JsonElement?>,
-        outputs: Set<StoredAddress> = emptySet(),
-        after: Map<StoredAddress, JsonElement?> = emptyMap(),
         deadline: StoredDeadline? = null,
     ): StoredAdmission {
+        val (key, owners, outputs, after, before) = dependent
         if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
             return StoredAdmission.OBSOLETE
         }
