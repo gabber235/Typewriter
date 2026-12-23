@@ -14,8 +14,16 @@ import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.reason
 import com.typewritermc.engine.events.testing.verdict
+import com.typewritermc.engine.live.LiveRow
+import com.typewritermc.engine.live.LiveSample
+import com.typewritermc.engine.live.LiveValue
+import com.typewritermc.engine.live.Vigor
+import com.typewritermc.engine.live.VigorShape
+import com.typewritermc.engine.live.WriterOf
+import com.typewritermc.engine.live.vigorKey
 import com.typewritermc.engine.session.testing.OnlineSet
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
@@ -38,6 +46,9 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.protocol.transport.generated.serviceReplyInboxPrefix
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.services.libs.communicator.transfer.TransferSide
@@ -49,6 +60,7 @@ import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
@@ -71,6 +83,62 @@ import skirout.kernel.v1.session_id.SessionId as WireSessionId
 /** The rules of delivery between engines, on virtual time over a sessions bucket and a broker in memory. */
 val DeliveryTest by testSuite {
     val never = Var.Value<Boolean, EventContext<Said>>(false)
+
+    test("a delivered event updates the demanded live value once even if its first reply was lost") {
+        val sessions = testScope.sessions()
+        val shape = VigorShape()
+        val writes = mutableListOf<String>()
+        val writer =
+            WriterOf(shape, Said::class) { event, _ ->
+                writes += event.message
+                Vigor(event.protagonist, event.message.toDouble())
+            }
+        val denies = verdict(Said::class) { said, _ -> if (said.message == "0") deny(reason("quiet")) else pass() }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(shape, writer, denies))
+        val sender = DeliveryEngine.start(sessions, "engine-b") { LostReply(it, lost = 1) }
+        val session = sessions.player()
+        sessions.joined(holder.engine, session)
+        val graph = holder.runtime.graph
+        val live = LiveValue(vigorKey(session.protagonist))
+        graph.observe(live).use {
+            shouldThrow<NotLoaded> { graph.read(live) }
+            sessions.store.settle()
+            sender.send(Said(session.protagonist, "12")) shouldBe answered("engine-a", session, Delivered.Done)
+            sessions.store.settle()
+            sender.send(Said(session.protagonist, "0")) shouldBe answered("engine-a", session, Delivered.Denied(reason("quiet")))
+            sessions.store.settle()
+            holder.heard shouldBe listOf("12")
+            writes shouldBe listOf("12")
+            graph.read(live) shouldBe LiveAnswer.Present(Vigor(session.protagonist, 12.0))
+        }
+    }
+
+    test("a sample from an expired session cannot appear under the replacement claim") {
+        val sessions = testScope.sessions()
+        val holder = DeliveryEngine.start(sessions, "engine-a", ticks = ManualTicks())
+        val session = sessions.player()
+        sessions.joined(holder.engine, session)
+        val graph = holder.runtime.graph
+        val before = graph.state.claims.getValue(session)
+        val key = LiveKey<Live>("session-preview", mapOf("session" to session))
+        val row = LiveRow(key)
+        graph.observe(row).use {
+            shouldThrow<NotLoaded> { graph.read(row) }
+            val answer = LiveAnswer.Present(object : Live {})
+            val delayed = LiveSample(answer, graph.state.arrivals.of(key.identities.values))
+            holder.engine.buckets.unreachable = true
+            sessions.store.advance(sessions.timings.lease.ttl * 2)
+            holder.engine.buckets.unreachable = false
+            sessions.store.advance(sessions.timings.lease.refresh)
+            val after = graph.state.claims.getValue(session)
+            (after.id == before.id) shouldBe false
+            after.claimed shouldBe before.claimed
+            graph.writeLive(mapOf(key to delayed))
+            shouldThrow<NotLoaded> { graph.read(row) }
+            graph.writeLive(mapOf(key to LiveSample(answer, graph.state.arrivals.of(key.identities.values))))
+            graph.read(row) shouldBe answer
+        }
+    }
 
     test("DELIVER-4 a lost reply is asked for again and the event still ran once, with its result known") {
         val sessions = testScope.sessions()

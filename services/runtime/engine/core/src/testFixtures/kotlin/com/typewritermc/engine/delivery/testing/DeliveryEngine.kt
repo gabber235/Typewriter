@@ -9,6 +9,7 @@ import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.InterleavedHolding
 import com.typewritermc.engine.events.testing.after
@@ -29,6 +30,7 @@ import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
 import com.typewritermc.identity.Session
+import com.typewritermc.live.LiveShape
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
@@ -92,6 +94,7 @@ class DeliveryEngine private constructor(
                 shapes = testShapes,
                 sources = emptyList(),
                 providers = parts.filterIsInstance<RuleProvider>(),
+                values = ValueParts(live = parts.filterIsInstance<LiveShape<*>>()),
             ),
             chains,
             holding,

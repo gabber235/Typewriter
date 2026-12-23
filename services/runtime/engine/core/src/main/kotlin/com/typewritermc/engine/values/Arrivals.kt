@@ -45,7 +45,8 @@ class Arrivals private constructor(
         val next = LinkedHashMap<Identity, Long>()
         next[engine] = at.getValue(engine)
         after.forEach { (session, claim) ->
-            val stayed = before[session]?.claimed == claim.claimed
+            // A lease can expire and restart while the original connection time stays the same.
+            val stayed = before[session]?.id == claim.id
             next[session] = if (stayed) at.getValue(session) else now
             if (stayed) next[session.protagonist] = at.getValue(session.protagonist) else next.putIfAbsent(session.protagonist, now)
         }

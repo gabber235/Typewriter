@@ -152,12 +152,13 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             }
         val rule = provided(SameVigor(), MaintainedRule::class)
         val shape = provided(VigorShape(), LiveShape::class)
+        fun start(parts: List<EnginePartProvider>) = EngineWiring(wiredDeploymentContext(), scope, codec, published.bindings, kind, parts)
+
         try {
-            EngineWiring(wiredDeploymentContext(), scope, codec, kind, registeredParts() + shape + rule).close()
+            start(registeredParts() + shape + rule).close()
 
             // Only linking the rule finds out that no live type is there for it.
-            val failure =
-                shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, kind, registeredParts() + rule) }
+            val failure = shouldThrow<Exception> { start(registeredParts() + rule) }
             val cause = generateSequence<Throwable>(failure) { it.cause }.filterIsInstance<RuleLinkException>().single()
             cause.message.orEmpty() shouldContain "test.same_vigor uses com.typewritermc.engine.live.Vigor"
         } finally {
