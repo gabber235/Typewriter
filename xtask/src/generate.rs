@@ -10,7 +10,7 @@
 //! too.
 //!
 //! A check names only the generators whose output it reads, so a backend check never waits for
-//! Flutter. A change to what those generators read affects the check ([`affects`]).
+//! Flutter.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -41,9 +41,6 @@ struct Generator {
     /// component matches any one. Their files are those Git lists and does not ignore, as for a
     /// Cargo build, and those the generators it builds on write there.
     inputs: &'static [&'static str],
-    /// Further inputs that make it run but never change its generated sources, so they affect
-    /// nothing that reads those.
-    checks: &'static [&'static str],
     /// Directories the generated files land in. The generated files Git ignores there after a run
     /// are recorded, so deleting any of them reruns the generator.
     outputs: &'static [&'static str],
@@ -115,10 +112,9 @@ const GENERATORS: &[Generator] = &[
             "services/protocol/transport-routes.yaml",
             "services/protocol/unicode",
             "services/protocol/skir-gen",
+            // Each component's deployment names its subscription ConfigMap and must load it.
+            "backend/*/*/deploy/base",
         ],
-        // Each component's deployment names its subscription ConfigMap and must load it. The
-        // ConfigMaps are tracked manifests, which the backend's areas check.
-        checks: &["backend/*/*/deploy/base"],
         outputs: &[
             "backend/wasmcloud-utils/src/skirout",
             "backend/wasmcloud-utils/src/transport_routes/skirout",
@@ -178,7 +174,6 @@ const GENERATORS: &[Generator] = &[
             "services/libs.versions.toml",
             "panel/testkit/tool/update_compiled_sdk_control_fixture.py",
         ],
-        checks: &[],
         outputs: &[],
         files: &[
             SDK_EXPRESSION_CORPUS,
@@ -213,7 +208,6 @@ const GENERATORS: &[Generator] = &[
             "panel/testkit/pubspec.yaml",
             "panel/testkit/pubspec.lock",
         ],
-        checks: &[],
         outputs: &[],
         files: &[
             "services/runtime/realm/src/test/resources/creation/catalog.skir",
@@ -250,7 +244,6 @@ const GENERATORS: &[Generator] = &[
             "backend/wasmcloud-utils/src/transport_routes",
             "backend/wasmcloud-utils/examples/write_frame_vectors.rs",
         ],
-        checks: &[],
         outputs: &[],
         files: &[FRAME_VECTORS],
         tool: Tool::FrameVectors,
@@ -267,7 +260,6 @@ const fn build_runner(
         name: package,
         needs,
         inputs,
-        checks: &[],
         outputs,
         files: &[],
         tool: Tool::BuildRunner(package),
@@ -332,30 +324,19 @@ fn named(name: &str) -> Result<&'static Generator> {
 /// The generators `names` and every generator they build on, in [`GENERATORS`] order, which runs
 /// each after those it builds on.
 fn selection(names: &[&str]) -> Result<Vec<&'static Generator>> {
-    for name in names {
-        named(name)?;
-    }
-    Ok(closure(names))
-}
-
-/// The [`selection`] of `names`, each of which names a generator.
-fn closure(names: &[&str]) -> Vec<&'static Generator> {
-    let mut wanted = names.to_vec();
+    let mut wanted = names
+        .iter()
+        .map(|name| named(name).map(|it| it.name))
+        .collect::<Result<Vec<_>>>()?;
     for generator in GENERATORS.iter().rev() {
         if wanted.contains(&generator.name) {
             wanted.extend(generator.needs);
         }
     }
-    GENERATORS
+    Ok(GENERATORS
         .iter()
         .filter(|generator| wanted.contains(&generator.name))
-        .collect()
-}
-
-/// Whether a change to `file`, root relative, can change what the generators `names`, or those they
-/// build on, write.
-pub fn affects(names: &[&str], file: &str) -> bool {
-    closure(names).iter().any(|it| it.reads(file))
+        .collect())
 }
 
 /// Who holds the heavy lock while generators run.
@@ -580,12 +561,11 @@ impl Generator {
     /// The digest of the toolchain's version and the path and contents of every input file: those
     /// Git lists, and what the generators it builds on, all in `current`, wrote among its inputs.
     fn digest(&self, ctx: &Context, current: &[Current]) -> Result<Digest> {
-        let mut files: BTreeSet<String> =
-            listed(ctx, &[self.inputs, self.checks].concat(), Listing::Inputs)?
-                .into_iter()
-                // Git still lists a tracked file that was deleted and not staged.
-                .filter(|file| !is_generator_file(file) && ctx.root.join(file).exists())
-                .collect();
+        let mut files: BTreeSet<String> = listed(ctx, self.inputs, Listing::Inputs)?
+            .into_iter()
+            // Git still lists a tracked file that was deleted and not staged.
+            .filter(|file| !is_generator_file(file) && ctx.root.join(file).exists())
+            .collect();
         let mut needs = self.needs.to_vec();
         for upstream in current.iter().rev() {
             if needs.contains(&upstream.generator.name) {
@@ -684,7 +664,6 @@ mod tests {
         name: "sdk-fixtures",
         needs: &[],
         inputs: &["services/sdk"],
-        checks: &[],
         outputs: &[],
         files: &[],
         tool: Tool::SdkFixtures,
@@ -983,8 +962,7 @@ mod tests {
         const ONE: &[&Generator] = &[&Generator {
             name: "one",
             needs: &[],
-            inputs: &["skir-src"],
-            checks: &["backend/*/deploy"],
+            inputs: &["skir-src", "backend/*/deploy"],
             outputs: &[],
             files: &[],
             tool: Tool::FrameVectors,
