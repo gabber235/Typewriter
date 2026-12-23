@@ -107,6 +107,50 @@ void main() {
       expect(combined.searches, hasLength(1));
     });
 
+    testWidgets("stops a child the next query cannot reach", (tester) async {
+      final untagged = FakeSearchSource();
+      final tagged = FakeSearchSource(selectors: [sourceBackedSelector("tag")]);
+      final source = [
+        untagged.debounced(const Duration(milliseconds: 100)),
+        tagged,
+      ].merged();
+      addTearDown(source.dispose);
+      source.initialize(SearchQueryContext.empty);
+
+      source.search(queryContext("quest"));
+      source.search(selectorContext("tag", "Quest"));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(untagged.searches, isEmpty);
+      expect(tagged.searches, hasLength(2));
+    });
+
+    test("starts a child only once a query can reach it", () {
+      final contexts = <SearchQueryContext>[];
+      final untagged = FakeSearchSource();
+      final tagged = FakeSearchSource(selectors: [sourceBackedSelector("tag")]);
+      final source = [
+        untagged.gated((context) {
+          contexts.add(context);
+          return true;
+        }),
+        tagged,
+      ].merged();
+      addTearDown(source.dispose);
+
+      source.initialize(selectorContext("tag", "Quest"));
+      expect(contexts, isEmpty);
+      expect(untagged.initializeCount, 0);
+      expect(tagged.initializeCount, 1);
+
+      source.search(queryContext("quest"));
+      source.search(queryContext("quests"));
+
+      expect(contexts, [queryContext("quest"), queryContext("quests")]);
+      expect(untagged.initializeCount, 1);
+      expect(untagged.searches, [queryContext("quests")]);
+    });
+
     test("merges guidance diagnostics and selectors", () {
       final first = FakeSearchSource(
         selectors: const [KeyValueSelectorDefinition(id: "tag", key: "tag:")],

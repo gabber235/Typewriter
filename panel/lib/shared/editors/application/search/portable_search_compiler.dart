@@ -2,7 +2,10 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "portable_candidate_search_source.dart";
+part "portable_found_search_source.dart";
 part "portable_http_search_source.dart";
+part "portable_projected_search_source.dart";
 part "portable_realm_search_source.dart";
 part "portable_search_sources.dart";
 
@@ -13,8 +16,8 @@ const portableSearchResultType = SearchResultType(
 
 /// Interprets catalog supplied search providers for the shared search surface.
 ///
-/// Provider leaves read static values, projected collections, HTTP JSON or Realm
-/// callbacks. Wrappers reuse the shared source decorators, preserving declared
+/// Provider leaves read static values, HTTP JSON, Realm callbacks or what the
+/// Realm finds of a published collection. Wrappers reuse the shared source decorators, preserving declared
 /// composition order. Expression evaluation uses the checked catalog and
 /// invocation budget captured in [PortableSearchEnvironment].
 ///
@@ -75,8 +78,8 @@ final class PortableSearchCompiler {
     return binding = PortableSearchBinding._(
       control: control,
       environment: environment,
+      collections: evaluation.collections,
       host: host,
-      context: environment.context,
       source: source,
       interaction: SearchInteraction(
         activation: activation,
@@ -107,18 +110,40 @@ final class PortableSearchCompiler {
         evaluation: evaluation,
         providerPath: "$path.http",
       ),
-    skir.SearchProvider_realmCallbackWrapper(:final value) =>
-      _PortableRealmSearchSource(
+    skir.SearchProvider_realmCallbackWrapper(:final value) => switch (evaluation
+        .environment
+        .candidateHost
+        ?.openCandidates(value.capabilityId)) {
+      final candidates? => _PortableCandidateSearchSource(
+        candidates: candidates,
         provider: value,
         evaluation: evaluation,
         providerPath: "$path.realm",
       ),
-    skir.SearchProvider_collectionWrapper(:final value) =>
-      _PortableCollectionSearchSource(
+      null => _PortableRealmSearchSource(
         provider: value,
         evaluation: evaluation,
-        providerPath: "$path.collection",
+        providerPath: "$path.realm",
       ),
+    },
+    skir.SearchProvider_collectionWrapper(:final value) => switch (evaluation
+        .environment
+        .openProjectedRows(value)) {
+      final rows? =>
+        evaluation.collections["$path.collection"] =
+            _PortableProjectedSearchSource(
+              rows: rows,
+              provider: value,
+              evaluation: evaluation,
+              providerPath: "$path.collection",
+            ),
+      null => () {
+        evaluation.collections["$path.collection"] = null;
+        return _PortableUnavailableSearchSource(
+          message: _collectionUnavailable,
+        );
+      }(),
+    },
     skir.SearchProvider_gateWrapper(:final value) =>
       _compile(
         value.child,
@@ -300,8 +325,8 @@ final class PortableSearchBinding {
   PortableSearchBinding._({
     required this.control,
     required this.environment,
+    required this._collections,
     required this.host,
-    required this.context,
     required this.source,
     required this.interaction,
     required this._committedSelections,
@@ -309,8 +334,14 @@ final class PortableSearchBinding {
 
   final skir.SearchControl control;
   final PortableSearchEnvironment environment;
+
+  /// The searches over published collections by provider path, null where no
+  /// Realm can be asked.
+  final Map<String, _PortableProjectedSearchSource?> _collections;
   final PortablePresentationHost host;
-  final PortableInvocationContext context;
+
+  /// What a choice made now is based on.
+  PortableInvocationContext get context => environment.context;
   final SearchSource source;
   final SearchInteraction<void> interaction;
   final StreamController<SearchResult> _committedSelections;
@@ -342,6 +373,22 @@ final class PortableSearchBinding {
       PortableMappedSearchPayload(:final selectedValue) => selectedValue,
       PortableCustomSearchPayload(:final selectedValue) => selectedValue,
     };
+    // Any other choice starts its write at once, so closing cannot undo it.
+    if (payload is PortableMappedSearchPayload && _needsConfirmation(payload)) {
+      final source = _collections[payload.providerPath];
+      final refusal = source == null
+          ? _collectionUnavailable
+          : await source.refusalOf(payload);
+      if (_disposed) {
+        return const PortableSearchSelectionResult.rejected(
+          "This search result is unavailable",
+        );
+      }
+      if (refusal != null) {
+        feedback.value = refusal;
+        return PortableSearchSelectionResult.rejected(refusal);
+      }
+    }
     final selection = control.selectionMode == skir.SearchSelectionMode.multiple
         ? await _toggle(selectedValue)
         : (outcome: await _write(selectedValue), added: true);
@@ -359,6 +406,26 @@ final class PortableSearchBinding {
         if (!_disposed) feedback.value = message;
         return PortableSearchSelectionResult.rejected(message);
     }
+  }
+
+  /// Whether the Realm has to confirm the choice of [payload]. Only it knows
+  /// which rows of a published collection belong, and a shown or remembered
+  /// result can be older than the last edit. A value that is already chosen
+  /// stays the creator's to keep or remove.
+  bool _needsConfirmation(PortableMappedSearchPayload payload) =>
+      _collections.containsKey(payload.providerPath) &&
+      !_isChosen(payload.selectedValue);
+
+  bool _isChosen(skir.DataValue value) {
+    final current = host.read(control.control.binding, context: context);
+    if (control.selectionMode != skir.SearchSelectionMode.multiple) {
+      return current == value;
+    }
+    final key = canonicalAuthoredValue(value);
+    return current?.authoredItems?.any(
+          (item) => canonicalAuthoredValue(item.value) == key,
+        ) ??
+        false;
   }
 
   Future<PortablePresentationWriteResult> _write(skir.DataValue selected) =>
@@ -435,13 +502,18 @@ final class PortableSearchBinding {
 }
 
 final class _PortableSearchEvaluation {
-  const _PortableSearchEvaluation({
+  _PortableSearchEvaluation({
     required this.environment,
     required this.queryBinding,
   });
 
   final PortableSearchEnvironment environment;
   final skir.BindingDeclaration queryBinding;
+
+  /// The searches over published collections by provider path, null where no
+  /// Realm can be asked. Each has to confirm a choice before it is written.
+  final Map<String, _PortableProjectedSearchSource?> collections = {};
+
   PortableExpressionResult evaluate(
     skir.ExpressionNode expression, {
     required SearchQueryContext query,
@@ -541,16 +613,24 @@ final class _PortableSearchEvaluation {
   }
 }
 
-SearchSourceSnapshot _searchError(String id, String message) =>
-    SearchSourceSnapshot.error(
-      errorSummaries: [
-        SearchErrorSummary(
-          id: "$id.error",
-          message: message,
-          severity: SearchErrorSeverity.error,
-        ),
-      ],
-    );
+const _collectionUnavailable = "Collection search is unavailable";
+
+SearchSourceSnapshot _searchError(
+  String id,
+  String message, {
+  List<SearchNode> nodes = const [],
+  SearchAccessLoss? lostAccess,
+}) => SearchSourceSnapshot.error(
+  nodes: nodes,
+  errorSummaries: [
+    SearchErrorSummary(
+      id: "$id.error",
+      message: message,
+      severity: SearchErrorSeverity.error,
+      lostAccess: lostAccess,
+    ),
+  ],
+);
 
 bool _boolean(PortableExpressionResult result) => switch (result) {
   PortableExpressionAvailable(

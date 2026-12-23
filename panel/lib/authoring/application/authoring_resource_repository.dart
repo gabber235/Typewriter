@@ -123,8 +123,8 @@ final class AuthoringResourceRepository {
     };
   }
 
-  Future<skir.SearchAuthoringResponse> search(
-    skir.SearchAuthoringRequest request,
+  Future<skir.ReadCollectionResponse> readCollection(
+    skir.ReadCollectionRequest request,
   ) async {
     session.checkActive();
     final operation = request.operation(

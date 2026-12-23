@@ -62,6 +62,18 @@ interface SearchSources {
         key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
     ): SearchProviderSpec<Row, Key>
 
+    /**
+     * Searches the rows of [source]. [where] only leaves rows out, and never changes how the others are matched or
+     * ordered.
+     *
+     * The realm searches a projected source, made with [projectedCollectionSource], the way global search does. A row
+     * matches when every word of the query is part of its name or content, in any case. Rows named exactly like the
+     * query come first, then names that start with it, then names with every word, then matches in the content. Equal
+     * rows follow their name, then their key.
+     *
+     * Such a search refuses [rank][SearchProviderSpec.rank] and [cache], also around a [merge] that contains it. The
+     * searches merged beside it may still use both. Rows supplied through [collectionSource] have no such limit.
+     */
     fun <Row, Key> collection(
         source: CollectionSource<Row, Key>,
         where: PortableRowPredicate<Row>? = null,
@@ -84,8 +96,20 @@ interface SearchSources {
 }
 
 interface SearchProviderSpec<Row, Key> {
+    /**
+     * Wraps this search in [decoration].
+     *
+     * @throws IllegalArgumentException when [decoration] ranks or caches a search that reads a projected collection,
+     * directly or through a merge. See [SearchSources.collection].
+     */
     fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row, Key>
 
+    /**
+     * Orders the results by the declared fields.
+     *
+     * @throws IllegalArgumentException when no field is declared, a weight is not positive, or this search reads a
+     * projected collection, which the realm already ranks. See [SearchSources.collection].
+     */
     fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row, Key>
 }
 
@@ -141,6 +165,12 @@ fun <Row, Key> SearchProviderSpec<Row, Key>.gate(
 fun <Row, Key> SearchProviderSpec<Row, Key>.debounce(duration: Duration): SearchProviderSpec<Row, Key> =
     decorate(SearchDecoration.Debounce(duration))
 
+/**
+ * Keeps the results of up to [capacity] earlier queries.
+ *
+ * @throws IllegalArgumentException when this search reads a projected collection, directly or through a merge, since
+ * kept rows would miss later edits. See [SearchSources.collection].
+ */
 fun <Row, Key> SearchProviderSpec<Row, Key>.cache(
     capacity: Int,
     retainStaleResults: Boolean,
@@ -290,7 +320,10 @@ internal data class DefaultSearchProviderSpec<Row, Key>(
     val description: SearchProviderDescription<Row>,
     val decorations: List<SearchDecoration> = emptyList(),
 ) : SearchProviderSpec<Row, Key> {
-    override fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row, Key> = copy(decorations = decorations + decoration)
+    override fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row, Key> {
+        description.projectedSourceId()?.let { decoration.requireAllowedOnProjected(it) }
+        return copy(decorations = decorations + decoration)
+    }
 
     override fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row, Key> {
         val fields = mutableListOf<SearchRankingField>()
@@ -310,6 +343,30 @@ internal data class DefaultSearchProviderSpec<Row, Key>(
         scope.configure()
         require(fields.isNotEmpty()) { "Search ranking must declare at least one field." }
         return decorate(SearchDecoration.Rank(fields))
+    }
+}
+
+/** The first projected collection this search reads, directly or through its merged searches. */
+private fun SearchProviderDescription<*>.projectedSourceId(): String? =
+    when (this) {
+        is SearchProviderDescription.Collection<*> -> source.id.takeIf { source.rows is CollectionRows.Projected }
+
+        is SearchProviderDescription.Merge<*> -> children.firstNotNullOfOrNull { it.description.projectedSourceId() }
+
+        is SearchProviderDescription.Static<*>,
+        is SearchProviderDescription.HttpJson<*>,
+        is SearchProviderDescription.RealmCallback<*>,
+        -> null
+    }
+
+private fun SearchDecoration.requireAllowedOnProjected(sourceId: String) {
+    require(this !is SearchDecoration.Rank) {
+        "A search over the projected collection $sourceId cannot use rank, because the realm already ranks all of its rows. " +
+            "Remove rank, or rank only the other searches before merging them."
+    }
+    require(this !is SearchDecoration.Cache) {
+        "A search over the projected collection $sourceId cannot use cache, because cached rows would miss later edits. " +
+            "Remove cache, or cache only the other searches before merging them."
     }
 }
 

@@ -86,6 +86,52 @@ void main() {
       expect(inner.searches, [context, context]);
     });
 
+    testWidgets("ignores the previous search while a newer one waits", (
+      tester,
+    ) async {
+      final inner = FakeSearchSource();
+      final source = inner.debounced(const Duration(milliseconds: 100));
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      source.search(queryContext("alpha"));
+      await tester.pump(const Duration(milliseconds: 100));
+      source.search(queryContext("beta"));
+      inner.emitSnapshot(
+        SearchSourceSnapshot.loading(nodes: [resultNode("alpha")]),
+      );
+      inner.emitSnapshot(errorSnapshot("Alpha failed"));
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("alpha")]));
+      expect(snapshots, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      final beta = readySnapshot(nodes: [resultNode("beta")]);
+      inner.emitSnapshot(beta);
+
+      expect(snapshots, [beta]);
+    });
+
+    testWidgets("stops the previous search before waiting for the next", (
+      tester,
+    ) async {
+      final inner = FakeSearchSource();
+      final source = inner
+          .debounced(const Duration(milliseconds: 50))
+          .debounced(const Duration(milliseconds: 100));
+      addTearDown(source.dispose);
+      final beta = queryContext("beta");
+
+      source.search(queryContext("alpha"));
+      await tester.pump(const Duration(milliseconds: 100));
+      source.search(beta);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(inner.searches, [beta]);
+    });
+
     testWidgets("debounces preview and resolves after duration", (
       tester,
     ) async {

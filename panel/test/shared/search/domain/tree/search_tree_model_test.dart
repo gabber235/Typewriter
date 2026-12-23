@@ -39,6 +39,24 @@ void main() {
       expect(nested.resultCount, 1);
     });
 
+    test("a gap takes the room of the results it stands for, and counts those "
+        "beyond it", () {
+      final viewModel = buildSearchTreeViewModel(
+        nodes: [
+          sectionNode("root", [
+            resultNode("alpha"),
+            const SearchNode.gap(id: "rest", count: 3, beyond: 40),
+          ], title: "Root"),
+        ],
+        isCollapsed: (_) => false,
+      );
+
+      final group = viewModel.groups.single;
+      expect(group.section!.resultCount, 44);
+      expect(group.rows, hasLength(4));
+      expect(group.rows.map((row) => row.key).toSet(), hasLength(4));
+    });
+
     test("sections are expanded by default", () {
       final viewModel = buildSearchTreeViewModel(
         nodes: [sectionNode("root", const [], title: "Root")],

@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { bucketGrants, grantSubject, grantText, routeGrants } from "../src/routes/grants.js";
 import { parseManifest } from "../src/routes/manifest.js";
 import { routeChannels, SubjectTemplate } from "../src/routes/subject.js";
-import { MANIFEST_PATH, manifestSource } from "./support.js";
+import { committedManifest, MANIFEST_PATH, manifestSource } from "./support.js";
 
 const manifest = (routes: string, components: readonly string[]) =>
   parseManifest(manifestSource(routes, components), "routes.yaml");
@@ -154,6 +154,55 @@ describe("grant rule", () => {
       "organization_member publish service.to.*.organization.{organization}.realm.event.emit.user.{user}",
       "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.event.emit.user.*",
     ]);
+  });
+
+  test("the committed manifest lets a member start, hear and cancel only its own presentation searches", () => {
+    const parsed = committedManifest();
+    // Every grant of the whole manifest, since a broader one on another route would open these subjects too.
+    const granted = [
+      ...parsed.routes.flatMap((route) => routeGrants(routeChannels(route, parsed.roles), parsed.roles)),
+      ...parsed.buckets.flatMap((bucket) => bucketGrants(bucket, parsed.roles)),
+    ];
+    // One connection may hold every role of its side, bound to the identities it was admitted with.
+    const allows = (
+      { side, ...identity }: { side: "panel" | "service" } & Record<string, string>,
+      direction: "publish" | "subscribe",
+      subject: string,
+    ) => {
+      const named = subject.split(".");
+      return granted
+        .filter((grant) => grant.direction === direction && parsed.roles.get(grant.role)!.side === side)
+        .some((grant) => {
+          const tokens = grantText(grant.tokens)
+            .replace(/\{(\w+)\}/gu, (placeholder, name: string) => identity[name] ?? placeholder)
+            .split(".");
+          return tokens.length === named.length && tokens.every((token, index) => token === "*" || token === named[index]);
+        });
+    };
+    const search = (family: "to" | "from", { realm = "realm", organization = "acme", user = "ada" } = {}) =>
+      `service.${family}.${realm}.organization.${organization}.realm.user.${user}.editor.presentation.search.token`;
+    const ada = { side: "panel", organization: "acme", user: "ada" } as const;
+    const realm = { side: "service", organization: "acme", realm: "realm", service: "realm" } as const;
+
+    expect(allows(ada, "publish", search("to"))).toBe(true);
+    expect(allows(ada, "publish", `${search("to")}.cancel`)).toBe(true);
+    expect(allows(ada, "subscribe", search("from"))).toBe(true);
+    expect(allows(realm, "subscribe", search("to"))).toBe(true);
+    expect(allows(realm, "subscribe", `${search("to")}.cancel`)).toBe(true);
+    expect(allows(realm, "publish", search("from"))).toBe(true);
+
+    for (const other of [{ user: "grace" }, { organization: "rival" }]) {
+      expect(allows(ada, "publish", search("to", other))).toBe(false);
+      expect(allows(ada, "publish", `${search("to", other)}.cancel`)).toBe(false);
+      expect(allows(ada, "subscribe", search("from", other))).toBe(false);
+    }
+    // A member neither reads requests nor sends steps, and a realm reaches no other realm.
+    expect(allows(ada, "subscribe", search("to"))).toBe(false);
+    expect(allows(ada, "publish", search("from"))).toBe(false);
+    for (const other of [{ realm: "other" }, { organization: "rival" }]) {
+      expect(allows(realm, "subscribe", search("to", other))).toBe(false);
+      expect(allows(realm, "publish", search("from", other))).toBe(false);
+    }
   });
 
   test("a realm bucket's writers reach their own realm's keys and only its owner creates it", () => {

@@ -88,6 +88,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
 
   PortableCollectionProjection _projectCollection(
     String sourceId, {
+    required Set<skir.ResourceId>? among,
     required skir.PresentationMaterial material,
     required PortableInvocationContext context,
   }) {
@@ -116,10 +117,12 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
       );
     }
     final rows = <PortableCollectionRowProjection>[];
-    final entries = observation.resources.entries.toList()
-      ..sort((left, right) => left.key.value.compareTo(right.key.value));
-    for (final entry in entries) {
-      final record = entry.value;
+    // Reading all resources copies the document, so only a whole collection does.
+    final resources = (among ?? observation.resources.keys).toList()
+      ..sort((left, right) => left.value.compareTo(right.value));
+    for (final resource in resources) {
+      final record = observation.resource(resource);
+      if (record == null) continue;
       if (!checked.matchesNamedTemplate(record.configuration, projected.root)) {
         continue;
       }
@@ -134,7 +137,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
       final bindings = {
         ...context.bindings,
         definition.rowBinding.id: PortableExpressionBinding(value: row),
-        projected.resourceBinding.id: entry.key.toExpressionBinding(),
+        projected.resourceBinding.id: resource.toExpressionBinding(),
       };
       final key = PortableExpressionEvaluator.located(
         bindings,
@@ -164,7 +167,7 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
       };
       rows.add(
         PortableCollectionRowProjection(
-          resource: entry.key,
+          resource: resource,
           configuration: record.configuration,
           label: checked.appearanceOf(record).label,
           row: row,
@@ -175,6 +178,46 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
       );
     }
     return PortableCollectionProjection(definition: definition, rows: rows);
+  }
+
+  PortableProjectedRows? _openProjectedRows(
+    String sourceId, {
+    required skir.PresentationMaterial material,
+    required skir.ExpressionNode? where,
+  }) {
+    final definition = material.dependencies.collections
+        .where((candidate) => candidate.sourceId == sourceId)
+        .firstOrNull;
+    final projection = definition?.projection;
+    return switch ((edit, readCollection)) {
+      (final binding?, final read?)
+          when definition != null && projection != null =>
+        RealmProjectedRows(
+          editing: binding.workspace,
+          read: read,
+          collection: material.collectionNamed(sourceId),
+          where: where,
+          given: {definition.rowBinding.id, projection.resourceBinding.id},
+          project: (among) {
+            final observation = authored;
+            return _projectCollection(
+              sourceId,
+              among: among,
+              material: material,
+              // The key and selectability of a collection read the row alone.
+              context: PortableInvocationContext(
+                bindings: const {},
+                catalogGeneration: observation.generation,
+                queries: PortableExpressionQueries(
+                  catalog: observation.catalog,
+                  authored: observation,
+                ),
+              ),
+            );
+          },
+        ),
+      _ => null,
+    };
   }
 
   skir.DataValue? _projectionRow(
@@ -189,7 +232,9 @@ extension _AuthoredPresentationCollections on AuthoredPresentationHost {
         skir.PresentationCollectionProjectionValue_contentWrapper(
           :final value,
         ) =>
-          switch (record.readAt(value)) {
+          // As the Realm reads it: an omitted field follows its declared
+          // default, an explicit null or unfilled value stays.
+          switch (record.effectiveAt(value, catalog)) {
             PortablePathValue(:final value) => value,
             PortablePathUnavailable() => skir.DataValue.unfilled,
           },

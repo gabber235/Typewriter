@@ -62,41 +62,106 @@ SearchTreeDiff diffSearchTreeRows({
   return SearchTreeDiff(removals: removals, insertions: insertions);
 }
 
+/// Puts rows of [next] in the place of gap rows of [previous], and gap rows in
+/// the place of rows that were dropped.
+///
+/// A gap and the results it stands for take the same places in a list, so
+/// neither arrives or leaves. The result still differs from [next] where rows
+/// really came or went, which [diffSearchTreeRows] tells.
+List<SearchTreeRow> fillSearchTreeGaps({
+  required List<SearchTreeRow> previous,
+  required List<SearchTreeRow> next,
+}) {
+  final previousKeys = previous.map((row) => row.key).toList();
+  final known = previousKeys.toSet();
+  final stable = _longestCommonSubsequence(
+    previousKeys,
+    next.map((row) => row.key).toList(),
+  );
+
+  final filled = [...previous];
+  var from = 0;
+  var to = 0;
+  for (final key in [...stable, null]) {
+    // Between two rows that stay, both lists show the same places.
+    while (from < previous.length &&
+        to < next.length &&
+        previous[from].key != key &&
+        next[to].key != key) {
+      final replacement = next[to++];
+      final place = from++;
+      if (previous[place] is! SearchTreeGapRow &&
+          replacement is! SearchTreeGapRow) {
+        continue;
+      }
+      // A row that moved here is still elsewhere in the list.
+      if (!known.contains(replacement.key)) filled[place] = replacement;
+    }
+    while (from < previous.length && previous[from].key != key) {
+      from++;
+    }
+    while (to < next.length && next[to].key != key) {
+      to++;
+    }
+    from++;
+    to++;
+  }
+  return filled;
+}
+
+/// The longest keys both lists have in the same order.
+///
+/// Finds them by the places of equal keys instead of comparing every pair, so a
+/// list of thousands of rows costs about its length.
 List<String> _longestCommonSubsequence(
   List<String> previous,
   List<String> next,
 ) {
-  final lengths = List.generate(
-    previous.length + 1,
-    (_) => List.filled(next.length + 1, 0),
-  );
+  final places = <String, List<int>>{};
+  for (var i = 0; i < previous.length; i++) {
+    places.putIfAbsent(previous[i], () => []).add(i);
+  }
 
-  for (var i = previous.length - 1; i >= 0; i--) {
-    for (var j = next.length - 1; j >= 0; j--) {
-      if (previous[i] == next[j]) {
-        lengths[i][j] = lengths[i + 1][j + 1] + 1;
+  // The best start of a common sequence of each length, built from the end:
+  // the one furthest back in `previous` leaves the most room before it.
+  final best = <_CommonKey>[];
+  for (final key in next.reversed) {
+    for (final place in places[key] ?? const <int>[]) {
+      // The first one that starts no later than this place.
+      var length = 0;
+      for (var end = best.length; length < end;) {
+        final middle = (length + end) ~/ 2;
+        if (best[middle].place > place) {
+          length = middle + 1;
+        } else {
+          end = middle;
+        }
+      }
+      final common = _CommonKey(
+        key,
+        place,
+        length == 0 ? null : best[length - 1],
+      );
+      if (length == best.length) {
+        best.add(common);
       } else {
-        lengths[i][j] = lengths[i + 1][j] >= lengths[i][j + 1]
-            ? lengths[i + 1][j]
-            : lengths[i][j + 1];
+        best[length] = common;
       }
     }
   }
 
   final sequence = <String>[];
-  var i = 0;
-  var j = 0;
-  while (i < previous.length && j < next.length) {
-    if (previous[i] == next[j]) {
-      sequence.add(previous[i]);
-      i++;
-      j++;
-    } else if (lengths[i + 1][j] >= lengths[i][j + 1]) {
-      i++;
-    } else {
-      j++;
-    }
+  for (var common = best.lastOrNull; common != null; common = common.rest) {
+    sequence.add(common.key);
   }
-
   return sequence;
+}
+
+/// A key at [place] with the common keys after it.
+class _CommonKey {
+  const _CommonKey(this.key, this.place, this.rest);
+
+  final String key;
+  final int place;
+  final _CommonKey? rest;
 }

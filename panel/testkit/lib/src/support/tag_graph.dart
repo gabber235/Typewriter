@@ -1,6 +1,8 @@
+import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/doubles/realm.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
 import "package:typewriter_testkit/src/support/portable_operations.dart";
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
@@ -8,10 +10,13 @@ import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 /// Authored tags linked by their `next` field: by default `tag:one`
 /// (Alpha) leads to `tag:two` (Beta). An inspector material declares them
 /// as the collection `tags` with the relation `next`, and [scope] renders
-/// it for `tag:one`.
+/// it for `tag:one`. A [realm] holds the tags until the test ends.
 final class TagGraph {
   TagGraph._({
     required this.scope,
+    required this.host,
+    required this.realm,
+    required this.editing,
     required this.material,
     required this.document,
   });
@@ -19,8 +24,10 @@ final class TagGraph {
   /// Builds the graph; [graph] replaces the default links with tags keyed by
   /// id that lead to the listed ids. [cycle] links Beta back to Alpha,
   /// [duplicateKey] names both Alpha, and [projected] keys rows by name
-  /// instead of by resource.
+  /// instead of by resource. A tag that omits its name follows [defaultName]
+  /// when given.
   factory TagGraph({
+    String? defaultName,
     bool cycle = false,
     bool projected = false,
     bool duplicateKey = false,
@@ -51,6 +58,7 @@ final class TagGraph {
             type,
             "name",
             skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
+            fallback: defaultName,
           ),
           _field(type, "next", listOfResourcesTemplate),
         ],
@@ -188,11 +196,32 @@ final class TagGraph {
         arguments: const [],
       ),
     );
-    final document = draft.toDocument();
+    final document = draft.toDocument().copyWith(
+      confirmedObservation: snapshot.confirmedObservation,
+    );
     final budget = skir.EvaluationBudget(
       maxSteps: 1000,
       maxCollectionItems: 1000,
     );
+    final realm = FakeRealm(
+      scope: AuthoringScope(
+        organizationId: skir.recordId("organization:tags"),
+        realmId: skir.recordId("realm_instance:tags"),
+      ),
+      name: "Tags",
+      document: document,
+    )..holdSaves = true;
+    final submissions = ScopedWorkSession();
+    final editing = RealmEditing(
+      persistence: realm.persistence,
+      submissions: submissions,
+      initial: document,
+    );
+    final edit = editing.attach(one, policy: EditorCommitPolicy.applyResource);
+    addTearDown(submissions.dispose);
+    addTearDown(edit.detach);
+    addTearDown(editing.dispose);
+    addTearDown(realm.close);
     final host = AuthoredPresentationHost(
       resource: one,
       source: document,
@@ -200,8 +229,14 @@ final class TagGraph {
       role: skir.PresentationRole.inspector,
       budget: budget,
       capabilities: const PortablePresentationCapabilities(),
+      readCollection: realm.commands.readCollection,
+      edit: edit,
     );
+    addTearDown(host.dispose);
     return TagGraph._(
+      host: host,
+      realm: realm,
+      editing: editing,
       material: material,
       document: document,
       scope: PortablePresentationScope(
@@ -214,6 +249,10 @@ final class TagGraph {
           ),
           rootsBinding: PortableExpressionBinding(
             value: _values([one], listOfResources),
+          ),
+          nextBinding: PortableExpressionBinding(
+            value: _values([two], listOfResources),
+            location: authoredFieldLocation(one, ["next"]),
           ),
         },
         budget: budget,
@@ -229,6 +268,15 @@ final class TagGraph {
   /// The scope that renders the material for `tag:one`, with the lookup key
   /// and the graph roots supplied.
   final PortablePresentationScope scope;
+
+  /// The host of [scope].
+  final AuthoredPresentationHost host;
+
+  /// The Realm that holds the tags and every save.
+  final FakeRealm realm;
+
+  /// The editing of the tags.
+  final RealmEditing editing;
 
   /// The inspector material declaring the `tags` collection.
   final skir.PresentationMaterial material;
@@ -266,6 +314,9 @@ final class TagGraph {
 
   /// The binding the graph reads its roots from.
   static final rootsBinding = skir.ExpressionBindingId(value: "graph.roots");
+
+  /// The binding of the tags `tag:one` leads to, which are authored there.
+  static final nextBinding = skir.ExpressionBindingId(value: "tag.next");
 
   /// The binding of a node's children.
   static final childrenBinding = skir.ExpressionBindingId(
@@ -410,12 +461,18 @@ skir.DataValue _values(
 skir.FieldDeclaration _field(
   skir.TypeDefinitionId type,
   String name,
-  skir.TypeTemplate fieldType,
-) => skir.FieldDeclaration(
+  skir.TypeTemplate fieldType, {
+  String? fallback,
+}) => skir.FieldDeclaration(
   owner: skir.FieldOwner(definition: type, name: name),
   type: fieldType,
   overrides: const [],
-  fallback: null,
+  fallback: fallback == null
+      ? null
+      : skir.FieldDefault(
+          owner: skir.FieldOwner(definition: type, name: name),
+          value: skir.DataValue.wrapStringValue(fallback),
+        ),
 );
 
 skir.EffectiveFieldTemplate _effective(

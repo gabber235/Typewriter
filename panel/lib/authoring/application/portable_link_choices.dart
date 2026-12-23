@@ -149,9 +149,11 @@ bool _sameResources(List<skir.ResourceId> first, List<skir.ResourceId> second) {
 /// observations of the current draft, so callers must resolve them again within
 /// edit preparation after any asynchronous counterpart creation.
 extension ReferencePlanning on PortableAuthoringView {
+  /// Each plan covers [among] in that order, or every resource when null.
   PortableLinkPlanResult linkPlans({
     required CheckedEditorCatalog catalog,
     required skir.ValueLocation source,
+    Iterable<skir.ResourceId>? among,
   }) {
     final sourceRecord = resource(source.resource);
     if (sourceRecord == null) {
@@ -208,13 +210,15 @@ extension ReferencePlanning on PortableAuthoringView {
           ),
     );
     final targets = <PortableLinkTargetChoice>[];
-    for (final entry in resources.entries) {
-      if (catalog.fits(entry.value.configuration, reference.target) !=
+    for (final id in among ?? resources.keys) {
+      final record = resource(id);
+      if (record == null) continue;
+      if (catalog.fits(record.configuration, reference.target) !=
           ResourceFit.yes) {
         continue;
       }
       final oppositeBindings = catalog
-          .endpointBindings(entry.value.configuration)
+          .endpointBindings(record.configuration)
           .where((candidate) => candidate.template.endpoint == opposite.id)
           .toList(growable: false);
       final compatibleBindings = oppositeBindings
@@ -230,16 +234,16 @@ extension ReferencePlanning on PortableAuthoringView {
       final direct =
           compatibleBindings.length == 1 &&
           catalog
-              .nominalDefinitions(entry.value.configuration)
+              .nominalDefinitions(record.configuration)
               .contains(compatibleBindings.single.template.valueOwner);
       final existing = <skir.LinkOccurrence>[];
       final creatable = <PortableNewCounterpartChoice>[];
       final locations = catalog
-          .referenceLocations(entry.value)
+          .referenceLocations(record)
           .where((location) => location.endpoint == opposite.id)
           .toList();
       final collections = catalog
-          .referenceCollections(entry.value)
+          .referenceCollections(record)
           .where((location) => location.endpoint == opposite.id)
           .toList();
       final compatibleLocations = locations.where(
@@ -253,7 +257,7 @@ extension ReferencePlanning on PortableAuthoringView {
             ResourceFit.yes,
       );
       for (final location in compatibleLocations) {
-        final previous = switch (entry.value.readAt(location.path)) {
+        final previous = switch (record.readAt(location.path)) {
           PortablePathValue(value: final value) => value.authoredLink?.target,
           PortablePathUnavailable() => null,
         };
@@ -261,12 +265,9 @@ extension ReferencePlanning on PortableAuthoringView {
           skir.LinkOccurrence(
             id: skir.LinkOccurrenceId(
               endpoint: opposite.id,
-              location: skir.ValueLocation(
-                resource: entry.key,
-                path: location.path,
-              ),
+              location: skir.ValueLocation(resource: id, path: location.path),
             ),
-            source: entry.key,
+            source: id,
             target:
                 previous ??
                 skir.LinkTarget(
@@ -281,19 +282,19 @@ extension ReferencePlanning on PortableAuthoringView {
           creatable.addAll(
             _newCounterpartChoices(
               catalog: catalog,
-              resource: entry.key,
-              record: entry.value,
+              resource: id,
+              record: record,
               binding: oppositeBinding,
             ),
           );
         }
       }
       final unfinishedForms = catalog
-          .unselectedReferenceForms(entry.value, opposite.id)
+          .unselectedReferenceForms(record, opposite.id)
           .toList();
       targets.add(
         PortableLinkTargetChoice(
-          resource: entry.key,
+          resource: id,
           automaticCounterpart:
               (oppositeBindings.isEmpty &&
                   locations.isEmpty &&
@@ -302,7 +303,7 @@ extension ReferencePlanning on PortableAuthoringView {
               direct,
           collections: [
             for (final location in compatibleCollections)
-              skir.ValueLocation(resource: entry.key, path: location.path),
+              skir.ValueLocation(resource: id, path: location.path),
           ],
           disabledReason:
               unfinishedForms.isNotEmpty &&

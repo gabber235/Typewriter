@@ -4,6 +4,7 @@ import com.typewritermc.services.libs.communicator.address.decodeSubjectToken
 import com.typewritermc.services.libs.communicator.address.encodeSubjectToken
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 
 val SubjectValuesTest by testSuite {
@@ -16,4 +17,13 @@ val SubjectValuesTest by testSuite {
             decodeSubjectToken(token) shouldBe value
         }
     }
+
+    test("a token that encodes no value is invalid") {
+        malformedSubjectTokens.forEach { token ->
+            withClue(token) { shouldThrow<IllegalArgumentException> { decodeSubjectToken(token) } }
+        }
+    }
 }
+
+/** Tokens that miss the prefix, the value, the alphabet, valid UTF-8 or the one canonical spelling. */
+internal val malformedSubjectTokens = listOf("garbage", "v", "v!", "v_w", "vYQ==", "vYR")

@@ -30,6 +30,9 @@ final class RendererWorkspace {
           ),
       },
       links: links,
+      confirmedObservation: skir.AuthoringObservationId(
+        value: "renderer:saved",
+      ),
     );
     realm = FakeRealm(
       scope: AuthoringScope(
@@ -98,6 +101,7 @@ final class RendererWorkspace {
       budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
       capabilities: const PortablePresentationCapabilities(),
       prepareValue: prepareValue,
+      readCollection: realm.commands.readCollection,
       edit: binding,
     );
     addTearDown(host.dispose);

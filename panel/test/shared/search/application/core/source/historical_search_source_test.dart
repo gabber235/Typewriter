@@ -39,6 +39,37 @@ void main() {
       expect(storage.loadKeys, ["icons"]);
     });
 
+    test("does not show the previous query's results as history", () async {
+      final inner = FakeSearchSource();
+      final selections = StreamController<SearchResult>.broadcast(sync: true);
+      final source = inner.withHistory(
+        key: "icons",
+        label: "Recent",
+        capacity: 10,
+        storage: MemorySearchHistory(results: [searchResult("recent")]),
+        committedSelections: selections.stream,
+      );
+      addTearDown(source.dispose);
+      addTearDown(selections.close);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+      source.initialize(SearchQueryContext.empty);
+      await pumpEventQueue();
+      source.search(queryContext("home"));
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("home")]));
+
+      source.search(SearchQueryContext.empty);
+
+      expect(resultIds(snapshots.last), ["recent"]);
+      expect(snapshots.last.status, SearchSourceStatus.loading);
+
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("any")]));
+
+      expect(resultIds(snapshots.last), ["recent", "any"]);
+      expect(snapshots.last.status, SearchSourceStatus.ready);
+    });
+
     test("records committed child results with newest first", () async {
       final inner = FakeSearchSource();
       final selections = StreamController<SearchResult>.broadcast(sync: true);

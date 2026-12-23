@@ -2,8 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Adds keyboard commands for the current preview and source result tree.
 ///
-/// Preview commands are exposed while a result is active. Control plus digit
-/// shortcuts activate the first nine results in the controller tree, including
+/// Preview commands are exposed while a result is active, and the new order of
+/// the results while a source holds one back. Control plus digit
+/// shortcuts activate the first nine results of the shown groups, including
 /// descendants of collapsed sections.
 class SearchShortcuts extends HookConsumerWidget {
   const SearchShortcuts({required this.child, super.key});
@@ -89,7 +90,26 @@ class SearchShortcuts extends HookConsumerWidget {
       ];
     }
 
-    final fastLinks = controller.snapshot.nodes
+    if (controller.newOrderNotice != null) {
+      shortcuts.add(
+        ActionShortcut(
+          id: "search_show_new_order",
+          label: searchNewOrderLabel,
+          description: "Put the results in the order they have now",
+          // Browsers and desktops use Control or Command with most letters,
+          // and Control or Command with Enter opens the selected resource.
+          // Shift with Space would get in the way of typing.
+          activators: const [
+            SingleActivator(LogicalKeyboardKey.enter, shift: true),
+            SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true),
+          ],
+          priority: 0,
+          onInvoke: (_) => controller.showNewOrder(),
+        ),
+      );
+    }
+
+    final fastLinks = controller.shownNodes
         .walk()
         .whereType<SearchResultNode>()
         .map((node) => node.result)

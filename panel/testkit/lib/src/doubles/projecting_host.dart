@@ -78,6 +78,7 @@ final class ProjectingHost
     String sourceId, {
     required skir.PresentationMaterial material,
     required PortableInvocationContext context,
+    Set<skir.ResourceId>? among,
   }) =>
       collections?.call(sourceId, material) ??
       PortableCollectionProjection(

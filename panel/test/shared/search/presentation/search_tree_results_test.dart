@@ -34,6 +34,17 @@ void main() {
     expect(panel.shows("Pages"), isTrue);
   });
 
+  testWidgets("a section cannot be shown on its own unless the search offers "
+      "it", (tester) async {
+    final source = FakeSearchSource();
+    final panel = await tester.showSearch(source);
+    await panel.search.show(source, [
+      sectionNode("Books", [resultNode("alpha")]),
+    ]);
+
+    expect(find.byTooltip("Show only Books"), findsNothing);
+  });
+
   testWidgets("clicking a section hides and shows its results", (tester) async {
     final source = FakeSearchSource();
     final panel = await tester.showSearch(source);
@@ -243,6 +254,29 @@ void main() {
       expect(tops[0], lessThan(tops[1]));
       expect(tops[1], lessThan(tops[2]));
     });
+  });
+
+  group("the keyboard focus stays on its result", () {
+    final changes = <String, List<String>>{
+      "one arrives above it": ["new", "alpha", "beta", "gamma"],
+      "one above it leaves": ["beta", "gamma"],
+      "it moves": ["alpha", "gamma", "beta"],
+    };
+    for (final MapEntry(key: change, value: ids) in changes.entries) {
+      testWidgets("when $change", (tester) async {
+        final source = FakeSearchSource();
+        final panel = await tester.showSearch(source);
+        await panel.search.show(source, [
+          for (final id in ["alpha", "beta", "gamma"]) resultNode(id),
+        ]);
+        await panel.search.result("Result beta").focus();
+        expect(panel.search.result("Result beta").isFocused, isTrue);
+
+        await panel.search.show(source, [for (final id in ids) resultNode(id)]);
+
+        expect(panel.search.result("Result beta").isFocused, isTrue);
+      });
+    }
   });
 
   testWidgets("results replace the empty message", (tester) async {

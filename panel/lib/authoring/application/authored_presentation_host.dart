@@ -22,6 +22,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortablePresentationHost,
         PortableCollectionMutationHost,
         PortableCollectionProjectionHost,
+        PortableProjectedRowsHost,
         PortableLinkHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
@@ -34,6 +35,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.available = true,
     this.readOnly = false,
     this.prepareValue,
+    this.readCollection,
     this.edit,
     this.issues,
   });
@@ -51,6 +53,12 @@ final class AuthoredPresentationHost extends ChangeNotifier
   bool readOnly;
   Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)?
   prepareValue;
+
+  /// Asks the Realm for a range of a collection; null where no Realm answers.
+  Future<skir.ReadCollectionResponse> Function(
+    skir.ReadCollectionRequest request,
+  )?
+  readCollection;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -64,6 +72,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
     ResourceIssues? issues,
     Future<skir.PreparedValue> Function(skir.ValuePreparationRequest)?
     prepareValue,
+    Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
+    readCollection,
   }) {
     _source = source;
     this.issues = issues;
@@ -71,6 +81,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.available = available;
     this.readOnly = readOnly;
     this.prepareValue = prepareValue;
+    this.readCollection = readCollection;
   }
 
   @override
@@ -279,7 +290,20 @@ final class AuthoredPresentationHost extends ChangeNotifier
     String sourceId, {
     required skir.PresentationMaterial material,
     required PortableInvocationContext context,
-  }) => _projectCollection(sourceId, material: material, context: context);
+    Set<skir.ResourceId>? among,
+  }) => _projectCollection(
+    sourceId,
+    among: among,
+    material: material,
+    context: context,
+  );
+
+  @override
+  PortableProjectedRows? openProjectedRows(
+    String sourceId, {
+    required skir.PresentationMaterial material,
+    required skir.ExpressionNode? where,
+  }) => _openProjectedRows(sourceId, material: material, where: where);
 
   @override
   PortableResourceProjection? projectResource(
@@ -288,10 +312,17 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) => _projectResource(resource, context: context);
 
   @override
+  PortableLinkTargets? openLinkTargets(
+    skir.ValueLocation source, {
+    required skir.PublishedCollection? collection,
+  }) => _openLinkTargets(source, collection);
+
+  @override
   PortableLinkPlanResult planLink(
     skir.ValueLocation source, {
+    required Iterable<skir.ResourceId> targets,
     required PortableInvocationContext context,
-  }) => _planLink(source, context: context);
+  }) => _planLink(source, targets: targets, context: context);
 
   @override
   bool get canPrepareCounterpart => prepareValue != null;

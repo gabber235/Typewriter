@@ -6,6 +6,7 @@ import "package:typewriter_testkit/src/authoring/realm_world.dart";
 import "package:typewriter_testkit/src/core/stage.dart";
 import "package:typewriter_testkit/src/core/test_world.dart";
 import "package:typewriter_testkit/src/core/world.dart";
+import "package:typewriter_testkit/src/doubles/realm.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";
 import "package:typewriter_testkit/src/drivers/finders.dart";
 import "package:typewriter_testkit/src/support/portable_operations.dart";
@@ -36,7 +37,17 @@ final class LinkChooserDriver extends ComponentDriver {
     Widget Function(BuildContext, skir.ValueLocation, Widget)? linkFieldBuilder,
     bool readOnly = false,
   }) async {
-    final world = testWorld(adaServing(document));
+    // An edited document names no saved state, while the Realm's reply does.
+    final saved = document.copyWith(
+      confirmedObservation:
+          document.confirmedObservation ??
+          skir.AuthoringObservationId(value: "fixture:saved"),
+    );
+    final world = testWorld(adaServing(saved));
+    tester.view
+      ..physicalSize = world.window
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       PanelStage.world(world, at: const PanelLocation.component(SizedBox())),
     );
@@ -56,6 +67,7 @@ final class LinkChooserDriver extends ComponentDriver {
       budget: budget,
       capabilities: const PortablePresentationCapabilities(),
       prepareValue: prepareValue,
+      readCollection: world.requireRealm.commands.readCollection,
       edit: binding,
     );
     addTearDown(host.dispose);
@@ -125,6 +137,9 @@ final class LinkChooserDriver extends ComponentDriver {
     return LinkChooserDriver._(tester, world, binding);
   }
 
+  /// The Realm the link is edited in.
+  FakeRealm get realm => world.requireRealm;
+
   /// Opens the chooser through the control's button [tooltip].
   Future<void> open({String tooltip = "Choose linked resource"}) async {
     await tester.tap(find.tooltip(tooltip));
@@ -147,6 +162,76 @@ final class LinkChooserDriver extends ComponentDriver {
   Future<void> choose(skir.ResourceId target, String counterpart) async {
     await tester.tap(choice(target, counterpart));
     await tester.pumpAndSettle();
+  }
+
+  /// Where each range the open chooser read started.
+  List<int> get rangesRead => [
+    for (final read in realm.collectionReads) read.range.from,
+  ];
+
+  /// Whether the first row of [first] stands above the first of [second].
+  bool isAbove(skir.ResourceId first, skir.ResourceId second) =>
+      tester.getTopLeft(choice(first, "").first).dy <
+      tester.getTopLeft(choice(second, "").first).dy;
+
+  /// Asks for the order the chooser holds back, through its notice.
+  Future<void> showNewOrder() async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SearchNewOrderNotice),
+        matching: find.text(searchNewOrderLabel),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Scrolls the chooser down, or [up], until it shows the row that links
+  /// [target] with the counterpart [counterpart]; fails once dragging moves
+  /// nothing any more.
+  Future<void> scrollTo(
+    skir.ResourceId target,
+    String counterpart, {
+    bool up = false,
+  }) async {
+    final results = find.byType(SearchTreeResults);
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: results, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    final row = choice(target, counterpart).hitTestable();
+    while (row.evaluate().isEmpty) {
+      final before = position.pixels;
+      await tester.drag(results, Offset(0, up ? 400 : -400));
+      await tester.pumpAndSettle();
+      if (position.pixels == before) {
+        throw TestFailure("Scrolling never reached ${target.value}");
+      }
+    }
+  }
+
+  /// Selects the row that links [target] with [counterpart] by keyboard,
+  /// without choosing it.
+  Future<void> select(skir.ResourceId target, String counterpart) async {
+    Focus.of(tester.element(choice(target, counterpart))).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+  }
+
+  /// Whether the row that links [target] with [counterpart] shows as selected.
+  bool isSelected(skir.ResourceId target, String counterpart) {
+    var selected = false;
+    // The card inside the announced row tells whether it is selected.
+    bool visit(SemanticsNode node) {
+      selected |=
+          node.getSemanticsData().flagsCollection.isSelected == Tristate.isTrue;
+      node.visitChildren(visit);
+      return true;
+    }
+
+    visit(tester.getSemantics(choice(target, counterpart)));
+    return selected;
   }
 
   /// Saves the edit and returns the Realm's saved document.

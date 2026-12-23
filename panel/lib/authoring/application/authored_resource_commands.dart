@@ -31,7 +31,7 @@ AuthoredResourceCommands authoredResourceCommands(
     prepareStep: session.prepareStep,
     invokeCommand: session.invokeCommand,
     watchSearch: session.watchPresentationSearch,
-    search: session.search,
+    readCollection: session.readCollection,
     reload: () => ref.read(realmEditingProvider(scope)).refreshConfirmed(),
   );
 }
@@ -44,7 +44,7 @@ final class AuthoredResourceCommands {
     required this.prepareStep,
     required this.invokeCommand,
     required this.watchSearch,
-    required this.search,
+    required this.readCollection,
     required this.reload,
     required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
@@ -78,10 +78,12 @@ final class AuthoredResourceCommands {
     skir.RealmPresentationSearchRequest request,
   )
   watchSearch;
-  final Future<skir.SearchAuthoringResponse> Function(
-    skir.SearchAuthoringRequest request,
+
+  /// Reads one range of a collection as the sent working context holds it.
+  final Future<skir.ReadCollectionResponse> Function(
+    skir.ReadCollectionRequest request,
   )
-  search;
+  readCollection;
   final Future<skir.InspectResourceResult> Function(
     skir.InspectResourceRequest request,
   )

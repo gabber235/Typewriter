@@ -267,6 +267,19 @@ function routeFile(
       blocks.push(...address.declarations);
     }
     const { flow } = route;
+    /** The contracts of a request route: the one its callers use and, when its scope names the caller, its server's. */
+    const requestContracts = (build: (boundAddress: string) => string): string[] => {
+      const callers = `${address.accessor(name)} = ${build(`${requestAddress}.subscribedAt(${address.bound})`)}`;
+      if (kind !== "realm_actor") {
+        return [callers];
+      }
+      imports.push(`import ${SCOPES}.${REALM_ACTOR_SERVER_SCOPE}`);
+      return [
+        callers,
+        `/** The ${route.name} contract its server registers: every member's requests in this realm. */
+val ${REALM_ACTOR_SERVER_SCOPE}.${name} get() = ${build(`${requestAddress}.subscribedWhere("organization" to organizationId, "realm" to realmId)`)}`,
+      ];
+    };
     const contract = CONTRACT_BUILDERS[flow.kind];
     imports.push(`import ${COMMUNICATOR}.skir.${contract}`);
     switch (flow.kind) {
@@ -278,28 +291,32 @@ function routeFile(
     method = ${method.name}, name = OperationName.of(${operation}),
     address = ${bound}, responsePolicy = ${policyOf(flow.method)},${replyAddresses(route, roles, address.scopeOf)}${routeLimits(route, defaults)}
 )`;
-        blocks.push(`private val ${requestAddress} = ${address.template(serviceSubject(route, "request"))}
-${address.accessor(name)} = ${build(`${requestAddress}.subscribedAt(${address.bound})`)}`);
-        if (kind === "realm_actor") {
-          imports.push(`import ${SCOPES}.${REALM_ACTOR_SERVER_SCOPE}`);
-          blocks.push(`/** The ${route.name} contract its server registers: every member's requests in this realm. */
-val ${REALM_ACTOR_SERVER_SCOPE}.${name} get() = ${build(`${requestAddress}.subscribedWhere("organization" to organizationId, "realm" to realmId)`)}`);
-        }
+        const [callers, ...servers] = requestContracts(build);
+        blocks.push(
+          `private val ${requestAddress} = ${address.template(serviceSubject(route, "request"))}
+${callers}`,
+          ...servers,
+        );
         break;
       }
       case "watch": {
         const method = importedKotlinSymbol(symbols.method(flow.method.module, flow.method.method));
         const update = symbols.record(flow.updates.payload).reference;
         imports.push(...method.imports, `import ${COMMUNICATOR}.skir.${CONTRACT_BUILDERS.unary}`);
-        blocks.push(`private val ${requestAddress} = ${address.template(serviceSubject(route, "request"))}
-private val ${updateAddress} = ${address.template(serviceSubject(route, "updates"))}
-${address.accessor(name)} = ${contract}(
+        const build = (bound: string) => `${contract}(
     initial = ${CONTRACT_BUILDERS.unary}(
         method = ${method.name}, name = OperationName.of(${operation}),
-        address = ${requestAddress}.subscribedAt(${address.bound}), responsePolicy = ${policyOf(flow.method)},${deeper(`${replyAddresses(route, roles, address.scopeOf)}${routeLimits(route, defaults)}`)}
+        address = ${bound}, responsePolicy = ${policyOf(flow.method)},${deeper(`${replyAddresses(route, roles, address.scopeOf)}${routeLimits(route, defaults)}`)}
     ),
     updateSerializer = ${update}.serializer, updateAddress = ${updateAddress},
-)`);
+)`;
+        const [callers, ...servers] = requestContracts(build);
+        blocks.push(
+          `private val ${requestAddress} = ${address.template(serviceSubject(route, "request"))}
+private val ${updateAddress} = ${address.template(serviceSubject(route, "updates"))}
+${callers}`,
+          ...servers,
+        );
         break;
       }
       case "event": {

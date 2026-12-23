@@ -9,7 +9,6 @@ import com.typewritermc.realm.operation.ResourceOperationRuntime
 import com.typewritermc.realm.publication.CompiledRootStatuses
 import com.typewritermc.realm.publication.PublicationResults
 import com.typewritermc.realm.publication.RealmPublicationCoordinator
-import com.typewritermc.realm.search.AuthoringSearchRepository
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutes
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
@@ -23,7 +22,6 @@ import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 internal class RealmRouteFactory(
     private val stored: (RealmRouteScope, Communicator) -> StoredRoutes,
     private val authoring: AuthoringRepository,
-    private val authoringSearch: AuthoringSearchRepository,
     private val views: AuthoringViewStore,
     private val checks: RealmCheckRuntime,
     private val compiledContent: PublicationResults,
@@ -51,7 +49,7 @@ internal class RealmRouteFactory(
         activeStore = storedRoutes
         editorUpdates.configure(address, communicator)
         val authoringRoutes = AuthoringRoutes(authoring, views, checks::findings, address = address)
-        val authoringSearchRoutes = AuthoringSearchRoutes(authoringSearch, views, address)
+        val collectionReadRoutes = CollectionReadRoutes(views, address)
         val compiledContentRoutes = EditorCompiledContentRoutes(compiledContent, address)
         val compiledResourceStatusRoutes = EditorCompiledResourceStatusRoutes(views, compiledRootStatuses, address)
         val publicationRoutes = PublicationRoutes(publisher, address)
@@ -66,7 +64,7 @@ internal class RealmRouteFactory(
         return communicatorRoutes {
             storedRoutes.register(this)
             authoringRoutes.register(this)
-            authoringSearchRoutes.register(this)
+            collectionReadRoutes.register(this)
             compiledContentRoutes.register(this)
             compiledResourceStatusRoutes.register(this)
             publicationRoutes.register(this)

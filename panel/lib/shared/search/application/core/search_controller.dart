@@ -29,15 +29,16 @@ class SearchController<T> extends ChangeNotifier
        _onCloseRequested = onCloseRequested,
        _onCompleted = onCompleted {
     _commands = _indexCommands(session.interaction.commands);
-    _sourceController = SourceController(
-      source: session.source,
-      baseSelectors: baseSelectors,
-      initialQuery: session.initialQuery,
-    );
     _commandController = CommandController(
       effectCallback: _onCommandEffect,
       prompts: prompts,
       hostEffectExecutors: hostEffectExecutors,
+    );
+    // Last, since this starts the source and nothing may fail after it.
+    _sourceController = SourceController(
+      source: session.source,
+      baseSelectors: baseSelectors,
+      initialQuery: session.initialQuery,
     );
 
     _dependencies = {
@@ -235,13 +236,61 @@ class SearchController<T> extends ChangeNotifier
   List<String> get collapsedSectionIds =>
       List.unmodifiable(_collapsedSectionIds);
 
-  bool isCollapsed(String id) => _collapsedSectionIds.contains(id);
+  bool isCollapsed(String id) =>
+      id != openedSectionId && _collapsedSectionIds.contains(id);
 
   void toggleSection(String id) {
     if (!_collapsedSectionIds.remove(id)) {
       _collapsedSectionIds.add(id);
     }
     notifyListeners();
+  }
+
+  /// The top level section shown on its own, or null while every group shows.
+  ///
+  /// It is a view on the same results: the query, the selection and what the
+  /// sources read stay as they are. The section stays open for other queries.
+  String? get openedSectionId => _openedSection?.id;
+
+  /// The opened section without its results, to name it while a query finds
+  /// none of them.
+  SearchSectionNode? _openedSection;
+
+  /// The part of the results to show: the opened section, or everything.
+  List<SearchNode> get shownNodes => _shownNodes;
+  List<SearchNode> _shownNodes = const [];
+
+  /// Shows only the top level section [id].
+  void openSection(String id) {
+    final section = _topLevelSection(id);
+    if (section == null) return;
+    _openedSection = section.copyWith(children: const []);
+    _projectShownNodes();
+    // A result that is hidden now must not be opened by accident.
+    if (_currentPreview case final preview?
+        when _shownNodes.findResults({preview.id}).isEmpty) {
+      _currentPreview = null;
+    }
+    notifyListeners();
+  }
+
+  /// Shows every group again.
+  void closeSection() {
+    if (_openedSection == null) return;
+    _openedSection = null;
+    _projectShownNodes();
+    notifyListeners();
+  }
+
+  SearchSectionNode? _topLevelSection(String id) => snapshot.nodes
+      .whereType<SearchSectionNode>()
+      .firstWhereOrNull((section) => section.id == id);
+
+  void _projectShownNodes() {
+    final opened = _openedSection;
+    _shownNodes = opened == null
+        ? snapshot.nodes
+        : [_topLevelSection(opened.id) ?? opened];
   }
 
   SearchResult? _currentPreview;
@@ -254,6 +303,44 @@ class SearchController<T> extends ChangeNotifier
   }
 
   void refresh() => _sourceController.triggerQuery();
+
+  /// Tells the source that the results and gaps with [visible] IDs are on
+  /// screen. Selected and previewed results are asked for as well, so they do
+  /// not lose that state by being scrolled away.
+  void showRows(Set<String> visible) {
+    _visibleRows = visible;
+    _demand();
+  }
+
+  Set<String> _visibleRows = const {};
+
+  /// The notice of a source that holds back a new order of its results.
+  SearchGuidance? get newOrderNotice =>
+      snapshot.guidance.firstWhereOrNull((guidance) => guidance.offersNewOrder);
+
+  /// Lets the results take the order a source holds back. Selects and activates
+  /// nothing.
+  void showNewOrder() {
+    if (newOrderNotice == null) return;
+    _newOrderAskedFor = query;
+    _demand(newOrder: true);
+  }
+
+  /// The query whose results were asked to take their new order.
+  String? _newOrderAskedFor;
+
+  /// How often the results took the order that was asked for. A list follows
+  /// the result it was at when this changes.
+  int get acceptedOrders => _acceptedOrders;
+  var _acceptedOrders = 0;
+
+  void _demand({bool newOrder = false}) => _sourceController.source.demandRange(
+    SearchDemand(
+      visible: _visibleRows,
+      kept: {..._selectedIds, ?_currentPreview?.id},
+      newOrder: newOrder,
+    ),
+  );
 
   Future<SearchPreviewRequestResult> requestPreview(
     SearchPreviewRequest request,
@@ -289,8 +376,13 @@ class SearchController<T> extends ChangeNotifier
     _snapshot = sourceSnapshot.copyWith(
       nodes: _projectNodes(sourceSnapshot.nodes),
     );
+    _projectShownNodes();
     _cleanupState();
     _syncSelectedResults();
+    if (_newOrderAskedFor != null && newOrderNotice == null) {
+      if (_newOrderAskedFor == query) _acceptedOrders++;
+      _newOrderAskedFor = null;
+    }
   }
 
   List<SearchNode> _projectNodes(List<SearchNode> nodes) {
@@ -307,6 +399,8 @@ class SearchController<T> extends ChangeNotifier
           if (children.isNotEmpty || node.children.isEmpty) {
             projected.add(node.copyWith(children: children));
           }
+        case SearchGapNode():
+          projected.add(node);
       }
     }
     return List.unmodifiable(projected);

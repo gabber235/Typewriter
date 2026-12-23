@@ -31,14 +31,7 @@ void main() {
       links: const [],
     );
     final payload = AuthoringSearchResultPayload(
-      hit: skir.AuthoringSearchHit(
-        resource: resource,
-        subject: skir.PresentationSubject(resource: resource, content: content),
-        context: skir.PortableValue(
-          actualType: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
-          payload: skir.DataValue.wrapStringValue("library"),
-        ),
-      ),
+      id: resource,
       document: document,
       issues: ResourceIssues.evaluate(document: document),
     );

@@ -84,13 +84,15 @@ SearchContribution<void> _builder(Ref ref, BuildContext context) {
       sources.addAll([
         AuthoringCreationSearchSource(ref),
         RealmAuthoringSearchSource(
-          ref: ref,
-          organizationId: organizationId,
-          realmId: realmId,
-          hostContext: HostContext(
-            activeResource: ref.read(routedResourceProvider(scope)),
-          ),
-        ).debounced(100.ms).cached(),
+              ref: ref,
+              organizationId: organizationId,
+              realmId: realmId,
+              hostContext: HostContext(
+                activeResource: ref.read(routedResourceProvider(scope)),
+              ),
+            )
+            .debounced(100.ms)
+            .inSection(id: "resources", title: (_) => "Resources"),
       ]);
       commands.addAll([
         ...openAuthoringCommands(organizationId, realmId),

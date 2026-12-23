@@ -25,8 +25,13 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.time.Duration.Companion.seconds
 
+/** The panel member whose requests the fixture delivers unless a call names another. */
+private const val PANEL_USER = "member"
+
+private fun panelReplyInbox(user: String) = "_INBOX.$user.0123456789abcdef0123456789abcdef"
+
 /** The session reply inbox prefix of the panel member whose requests the fixture delivers. */
-internal const val PANEL_REPLY_INBOX = "_INBOX.member.0123456789abcdef0123456789abcdef"
+internal val PANEL_REPLY_INBOX = panelReplyInbox(PANEL_USER)
 
 internal class RouteFixture(
     routes: (RealmRouteScope, Communicator) -> CommunicatorRoutes,
@@ -66,6 +71,32 @@ internal class RouteFixture(
         return unary.replies.codec.decode(exchange(unary.request.address.render(address), payload))
     }
 
+    /** Sends [request] to [to] as [user], a member of the realm, and returns the decoded reply. */
+    suspend fun <Address : Any, Request : Any, Response : Any> callAs(
+        user: String,
+        contract: UnaryContract<Address, Request, Response>,
+        to: Address,
+        request: Request,
+    ): Response =
+        contract.replies.codec.decode(
+            exchange(
+                contract.request.address.render(to),
+                contract.request.codec
+                    .encode(request)
+                    .toByteArray(),
+                user,
+            ),
+        )
+
+    /** The updates of [contract] the routes published to [to] so far, in order. */
+    fun <Address : Any, Update : Any> updates(
+        contract: WatchContract<Address, *, *, Update>,
+        to: Address,
+    ): List<Update> {
+        val address = contract.updates.address.render(to)
+        return transport.publications.filter { it.address == address }.map { contract.updates.codec.decode(it.payload) }
+    }
+
     /** Opens the watch of [contract] with [request] and returns the initial reply the route answers with. */
     suspend fun <Request : Any, Initial : Any> watch(
         contract: RealmRouteScope.() -> WatchContract<RealmRouteScope, Request, Initial, *>,
@@ -96,7 +127,8 @@ internal class RouteFixture(
     private suspend fun exchange(
         to: MessageAddress,
         payload: ByteArray,
-    ): Payload = transport.exchange(to, payload, replyTo = MessageAddress.of("$PANEL_REPLY_INBOX.${replySequence++}"))
+        user: String = PANEL_USER,
+    ): Payload = transport.exchange(to, payload, replyTo = MessageAddress.of("${panelReplyInbox(user)}.${replySequence++}"))
 
     override fun close() {
         runBlocking { router.stop() }

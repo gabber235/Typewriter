@@ -12,23 +12,26 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
     if (location == null || catalog == null) {
       return _diagnostic("The link control binding is unavailable");
     }
-    Map<skir.ResourceId, _AuthoredCollectionRow>? candidates;
-    skir.PresentationCollectionDefinition? candidateDefinition;
+    final value = childScope.read(control.control.binding);
+    final items = value?.authoredItems?.toList(growable: false);
+    var selectedRows = const <skir.ResourceId, _AuthoredCollectionRow>{};
     if (control.sourceId case final sourceId?) {
-      final collection = _authoredCollection(sourceId, childScope);
+      final collection = _authoredCollection(
+        sourceId,
+        childScope,
+        among: {
+          for (final link in items?.map((item) => item.value) ?? [?value])
+            ?link.authoredLink?.target.resource,
+        },
+      );
       if (collection.problem != null) {
         return _diagnostic(collection.problem!);
       }
-      candidateDefinition = collection.definition;
-      candidates = {
+      selectedRows = {
         for (final row in collection.rows)
           if (row.selectable) row.resource: row,
       };
     }
-    final items = childScope
-        .read(control.control.binding)
-        ?.authoredItems
-        ?.toList(growable: false);
     if (items == null) {
       return PortableResourcesInteractionScope.wrapLinkField(
         context,
@@ -41,8 +44,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
           scope: childScope,
           reference: control.control.binding,
           location: location,
-          candidates: candidates,
-          candidateDefinition: candidateDefinition,
+          selectedRows: selectedRows,
         ),
       );
     }
@@ -116,8 +118,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
                 scope: childScope,
                 owner: node,
                 control: rowControl,
-                candidates: candidates,
-                candidateDefinition: candidateDefinition,
+                selectedRows: selectedRows,
                 fallbackHeader: () =>
                     _generatedEntryHeader("Item ${index + 1}"),
                 movementControls: [
@@ -176,8 +177,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
     required PortablePresentationScope scope,
     required skir.PresentationNode owner,
     required skir.LinkControl control,
-    required Map<skir.ResourceId, _AuthoredCollectionRow>? candidates,
-    required skir.PresentationCollectionDefinition? candidateDefinition,
+    required Map<skir.ResourceId, _AuthoredCollectionRow> selectedRows,
     required List<_SuppliedHeaderControl> movementControls,
     required skir.PresentationHeader Function() fallbackHeader,
   }) {
@@ -192,7 +192,7 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
         final enabled = scope.canExecuteAction;
         final selectedRow = link == null
             ? null
-            : candidates?[link.target.resource];
+            : selectedRows[link.target.resource];
         final summary = link == null
             ? Text(
                 _entryPlaceholder(control.inputContent, scope) ??
@@ -258,8 +258,6 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
                               scope: scope,
                               control: control,
                               location: location,
-                              candidates: candidates,
-                              candidateDefinition: candidateDefinition,
                             )
                           : null,
                       icon: _operationGlyph(
@@ -342,8 +340,6 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
     required PortablePresentationScope scope,
     required skir.LinkControl control,
     required skir.ValueLocation location,
-    required Map<skir.ResourceId, _AuthoredCollectionRow>? candidates,
-    required skir.PresentationCollectionDefinition? candidateDefinition,
   }) {
     _CollectionInteractionScope.invalidateAncestors(context);
     unawaited(
@@ -352,8 +348,6 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
         scope: scope,
         control: control,
         location: location,
-        candidates: candidates,
-        candidateDefinition: candidateDefinition,
       ),
     );
   }
@@ -403,8 +397,7 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
     required this.scope,
     required this.reference,
     required this.location,
-    required this.candidates,
-    required this.candidateDefinition,
+    required this.selectedRows,
     super.key,
   });
 
@@ -413,8 +406,7 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
   final PortablePresentationScope scope;
   final skir.BindingRef reference;
   final skir.ValueLocation location;
-  final Map<skir.ResourceId, _AuthoredCollectionRow>? candidates;
-  final skir.PresentationCollectionDefinition? candidateDefinition;
+  final Map<skir.ResourceId, _AuthoredCollectionRow> selectedRows;
 
   @override
   Widget build(BuildContext context) {
@@ -422,7 +414,9 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
     final value = scope.read(reference);
     final link = value?.authoredLink;
     final enabled = scope.enabled && !scope.readOnly;
-    final selectedRow = link == null ? null : candidates?[link.target.resource];
+    final selectedRow = link == null
+        ? null
+        : selectedRows[link.target.resource];
     final summary = link == null
         ? Text(
             _entryPlaceholder(control.inputContent, scope) ??
@@ -486,8 +480,6 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
                           scope: scope,
                           control: control,
                           location: location,
-                          candidates: candidates,
-                          candidateDefinition: candidateDefinition,
                         )
                       : null,
                   icon: _operationGlyph(

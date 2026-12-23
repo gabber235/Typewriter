@@ -24,6 +24,13 @@ sealed class SearchTreeRow with _$SearchTreeRow {
     required SearchResult result,
     required int? shortcutNumber,
   }) = SearchTreeResultRow;
+
+  /// One of the rows a [SearchGapNode] with [id] stands for.
+  const factory SearchTreeRow.gap({
+    required String key,
+    required int depth,
+    required String id,
+  }) = SearchTreeGapRow;
 }
 
 /// One top level sliver group, with an optional pinned section header.
@@ -50,7 +57,13 @@ String searchTreeSectionKey(String id) => "section:$id";
 /// Builds the stable key used for a result row.
 String searchTreeResultKey(String id) => "result:$id";
 
+/// Builds the stable key used for row [index] of a gap.
+String searchTreeGapKey(String id, int index) => "gap:$id:$index";
+
 /// Flattens [nodes] into visible rows while retaining nested section counts.
+///
+/// A gap becomes as many rows as it stands for. It counts as that many results
+/// and those beyond it.
 ///
 /// [isCollapsed] owns expansion state outside this pure projection. Collapsed
 /// sections keep their header and count descendants, but hide descendant rows.
@@ -95,6 +108,8 @@ class _SearchTreeBuilder {
           );
         case SearchResultNode(:final result):
           looseRows.add(_resultRow(result, depth: 0));
+        case SearchGapNode():
+          looseRows.addAll(_gapRows(node, depth: 0));
       }
     }
 
@@ -151,10 +166,25 @@ class _SearchTreeBuilder {
         case SearchResultNode(:final result):
           resultCount++;
           if (visible) visibleRows.add(_resultRow(result, depth: depth));
+        case SearchGapNode(:final count, :final beyond):
+          resultCount += count + beyond;
+          if (visible) visibleRows.addAll(_gapRows(node, depth: depth));
       }
     }
     return _BuiltChildren(resultCount: resultCount, visibleRows: visibleRows);
   }
+
+  Iterable<SearchTreeGapRow> _gapRows(
+    SearchGapNode gap, {
+    required int depth,
+  }) => Iterable.generate(
+    gap.count,
+    (index) => SearchTreeGapRow(
+      key: searchTreeGapKey(gap.id, index),
+      depth: depth,
+      id: gap.id,
+    ),
+  );
 
   SearchTreeResultRow _resultRow(SearchResult result, {required int depth}) {
     _visibleResultIndex++;

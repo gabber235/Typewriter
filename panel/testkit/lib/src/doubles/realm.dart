@@ -230,12 +230,18 @@ final class FakeRealm {
   /// a refresh the test answers later; by default it reads [document].
   Future<AuthoringDocument> Function()? answerRefresh;
 
-  /// Replaces how the Realm answers a resource search; by default it has no
-  /// search.
-  Future<skir.SearchAuthoringResponse> Function(
-    skir.SearchAuthoringRequest request,
+  /// Replaces how the Realm answers a collection read; by default it answers
+  /// with [readCollection].
+  Future<skir.ReadCollectionResponse> Function(
+    skir.ReadCollectionRequest request,
   )?
-  answerSearch;
+  answerReadCollection;
+
+  final _collectionReads = <skir.ReadCollectionRequest>[];
+
+  /// Every collection read the Realm received, in the order it received them.
+  List<skir.ReadCollectionRequest> get collectionReads =>
+      List.unmodifiable(_collectionReads);
 
   /// The publication the Realm reports for its content.
   late final TestPublicationRepository publication;
@@ -299,6 +305,76 @@ final class FakeRealm {
     for (final listener in [..._listeners]) {
       listener();
     }
+  }
+
+  /// Reads the resources whose name holds the search text, ordered by name and
+  /// ID, from the saved document with the caller's unsaved edits over it, and
+  /// only those asked for by name when any are. For a link it reads what the
+  /// panel itself plans as targets. It applies no other restriction and ranks
+  /// nothing; the Realm's own tests prove those.
+  skir.ReadCollectionResponse readCollection(
+    skir.ReadCollectionRequest request,
+  ) {
+    final saved = document;
+    if (request.context.confirmedObservation != saved.confirmedObservation) {
+      return skir.ReadCollectionResponse.createStaleObservationError(
+        actual: saved.confirmedObservation!,
+      );
+    }
+    final working = {
+      for (final entry in saved.entries.values) entry.id: entry.content,
+      for (final upsert in request.context.overlay.upserts)
+        upsert.resource: upsert.content,
+    };
+    request.context.overlay.removals.forEach(working.remove);
+    final text = request.search.toLowerCase();
+    final offered = switch (request.source) {
+      skir.CollectionReadSource_linkTargetsWrapper(:final value) =>
+        _linkTargets(value, saved.catalog, working),
+      _ => working.keys.toSet(),
+    };
+    final found =
+        [
+          for (final MapEntry(key: id, value: record) in working.entries)
+            if (saved.catalog.appearanceOf(record).label.toLowerCase()
+                case final name
+                when offered.contains(id) &&
+                    (request.among?.contains(id) ?? true) &&
+                    name.contains(text))
+              (name, id),
+        ].sorted(
+          (left, right) => switch (left.$1.compareTo(right.$1)) {
+            0 => left.$2.value.compareTo(right.$2.value),
+            final order => order,
+          },
+        );
+    return skir.ReadCollectionResponse.createRows(
+      rows: [
+        for (final (_, id)
+            in found.skip(request.range.from).take(request.range.limit))
+          skir.CollectionReadRow(key: skir.resourceIdValue(id), resource: null),
+      ],
+      total: found.length,
+    );
+  }
+
+  Set<skir.ResourceId> _linkTargets(
+    skir.LinkTargetCollection source,
+    CheckedEditorCatalog catalog,
+    Map<skir.ResourceId, skir.AuthoringRecord> working,
+  ) {
+    final plans = AuthoringDocument(
+      catalog: catalog,
+      entries: {
+        for (final MapEntry(key: id, value: record) in working.entries)
+          id: skir.AuthoringResource(id: id, content: record),
+      },
+      links: const [],
+    ).linkPlans(catalog: catalog, source: source.link) as PortableLinkPlanReady;
+    return {
+      for (final plan in plans.plans)
+        for (final target in plan.targets) target.resource,
+    };
   }
 
   /// The edit each committed submission carried, by key.
@@ -411,9 +487,11 @@ final class FakeRealm {
         _answer(() => document.prepareStep(step)),
     invokeCommand: ({required capabilityId, required payload}) async =>
         throw StateError("The Realm double runs no commands"),
-    search: (request) async =>
-        answerSearch?.call(request) ??
-        (throw StateError("The Realm double has no search")),
+    readCollection: (request) {
+      _collectionReads.add(request);
+      return answerReadCollection?.call(request) ??
+          _answer(() => readCollection(request));
+    },
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),

@@ -107,6 +107,9 @@ abstract class SearchQueryContext with _$SearchQueryContext {
 enum SearchGuidanceVisibility { always, emptyOnly }
 
 /// Non error information a source wants the search UI to display.
+///
+/// [offersNewOrder] is set when the source holds back an order until the person
+/// asks for it, which reaches the source as [SearchDemand.newOrder].
 @freezed
 abstract class SearchGuidance with _$SearchGuidance {
   @Assert("id != \"\"", "ID must not be empty.")
@@ -118,6 +121,7 @@ abstract class SearchGuidance with _$SearchGuidance {
     @Default(SearchGuidanceVisibility.emptyOnly)
     SearchGuidanceVisibility visibility,
     @Default(0) int priority,
+    @Default(false) bool offersNewOrder,
   }) = _SearchGuidance;
 }
 
@@ -125,6 +129,8 @@ abstract class SearchGuidance with _$SearchGuidance {
 enum SearchErrorSeverity { warning, error }
 
 /// A source scoped warning or error rendered above the result tree.
+///
+/// [lostAccess] is set when the source may no longer show what it found.
 @freezed
 abstract class SearchErrorSummary with _$SearchErrorSummary {
   @Assert("id != \"\"", "ID must not be empty.")
@@ -134,6 +140,7 @@ abstract class SearchErrorSummary with _$SearchErrorSummary {
     required String message,
     required SearchErrorSeverity severity,
     String? sourceLabel,
+    SearchAccessLoss? lostAccess,
   }) = _SearchErrorSummary;
 }
 
@@ -214,6 +221,13 @@ abstract class SearchSourceSnapshot with _$SearchSourceSnapshot {
 
 /// A result tree node. Sections may contain nested sections and results.
 ///
+/// A gap stands for results a [RangedSearchSource] knows of but does not hold.
+/// It takes the room of [SearchGapNode.count] rows, so rows after it stay where
+/// they are when it is filled or when shown rows are dropped. Its ID tells the
+/// source which results are meant when a list shows it. A long result has more
+/// after its last gap, which takes no room yet: [SearchGapNode.beyond] counts
+/// it, so a list can stay short and still tell how much was found.
+///
 /// Child order is significant. Sources and tree builders preserve it for
 /// display, traversal, ranking tie breaks, and stable row identity.
 @freezed
@@ -229,6 +243,15 @@ sealed class SearchNode with _$SearchNode {
 
   const factory SearchNode.result({required SearchResult result}) =
       SearchResultNode;
+
+  @Assert("id != \"\"", "ID must not be empty.")
+  @Assert("count > 0", "A gap must stand for results.")
+  @Assert("beyond >= 0", "A gap cannot stand for fewer than no results.")
+  const factory SearchNode.gap({
+    required String id,
+    required int count,
+    @Default(0) int beyond,
+  }) = SearchGapNode;
 }
 
 /// Traversal helpers that preserve depth first, source order.
@@ -254,6 +277,7 @@ extension SearchNodes on List<SearchNode> {
           if (wanted.remove(node.result.id)) {
             results.add(node.result);
           }
+        case SearchGapNode():
       }
     }
 
@@ -277,7 +301,7 @@ extension SearchNodes on List<SearchNode> {
           for (var i = node.children.length - 1; i >= 0; i--) {
             stack.add(node.children[i]);
           }
-        case SearchResultNode():
+        case SearchResultNode() || SearchGapNode():
       }
     }
   }

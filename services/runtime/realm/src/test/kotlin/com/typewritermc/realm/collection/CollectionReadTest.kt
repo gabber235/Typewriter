@@ -8,6 +8,8 @@ import com.typewritermc.realm.operation.WorkingObservation
 import com.typewritermc.realm.operation.operationObservation
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.namedBy
+import com.typewritermc.types.integer
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
 import de.infix.testBalloon.framework.core.testSuite
@@ -42,6 +44,35 @@ val CollectionReadTest by testSuite {
                         range.total shouldBe expected.size
                     }
                 }
+            }
+        }
+    }
+
+    test("a searched view restricts, ranks and counts every row before it takes the range, and an order it asks for wins") {
+        val saved =
+            mapOf(
+                "a-word" to Thing("Red Dragon", 1),
+                "b-none" to Thing("Goblin", 1),
+                "c-start" to Thing("Dragon Slayer", 2),
+                "d-empty" to Thing("Dragon", 0),
+                "e-exact" to Thing("dragon", 3),
+            )
+        RealmFixture.of(catalog.copy(displays = namedBy("name")), saved.records()).use { realm ->
+            realm.views.capture().use { lease ->
+                fun read(vararg order: CollectionOrder) =
+                    lease.root
+                        .readCollection(
+                            things(),
+                            CollectionView(
+                                where = isAfter(rowField("count"), DataValue.integer(0)),
+                                search = "dragon",
+                                order = order.toList(),
+                                limit = 2,
+                            ),
+                        ).let { range -> range.rows.map { it.resource.value } to range.total }
+
+                read() shouldBe (listOf("e-exact", "c-start") to 3)
+                read(CollectionOrder(rowField("count"))) shouldBe (listOf("a-word", "c-start") to 3)
             }
         }
     }

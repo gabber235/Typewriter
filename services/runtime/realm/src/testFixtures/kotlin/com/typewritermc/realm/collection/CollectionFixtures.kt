@@ -26,8 +26,8 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.random.Random
 
-private val ROW = ExpressionBindingId(value = "collection.things.row")
-private val RESOURCE = ExpressionBindingId(value = "collection.things.resource")
+internal val ROW = ExpressionBindingId(value = "collection.things.row")
+internal val RESOURCE = ExpressionBindingId(value = "collection.things.resource")
 
 /** The field [name] of a row of [things]. */
 internal fun rowField(name: String): ExpressionNode = ExpressionNode.createInput(binding = ROW, path = ValuePath.root.field(name))
@@ -36,14 +36,20 @@ internal fun rowField(name: String): ExpressionNode = ExpressionNode.createInput
 internal fun isAfter(
     value: ExpressionNode,
     other: DataValue,
+): ExpressionNode = isAfter(value, ExpressionNode.LiteralWrapper(other))
+
+/** Whether [value] orders after what [other] evaluates to. */
+internal fun isAfter(
+    value: ExpressionNode,
+    other: ExpressionNode,
 ): ExpressionNode =
     call(
         "value.equals",
-        call("value.compare", value, ExpressionNode.LiteralWrapper(other)),
+        call("value.compare", value, other),
         ExpressionNode.LiteralWrapper(DataValue.integer(1)),
     )
 
-private fun call(
+internal fun call(
     operation: String,
     vararg arguments: ExpressionNode,
 ): ExpressionNode =
@@ -91,6 +97,7 @@ internal data class CollectionCase(
     val removed: Set<String>,
     val countAbove: Int?,
     val nameAfter: String?,
+    val search: String,
     val byName: Boolean?,
     val descending: Boolean,
     val from: Int,
@@ -106,16 +113,22 @@ internal data class CollectionCase(
             return CollectionView(
                 where = restrictions.reduceOrNull { left, right -> ExpressionNode.createAnd(left = left, right = right) },
                 order = listOfNotNull(byName?.let { CollectionOrder(rowField(if (it) "name" else "count"), descending) }),
+                search = search,
                 from = from,
                 limit = limit,
             )
         }
 
-    /** The things this view shows of [saved], found by scanning them all without the realm. */
+    /**
+     * The things this view shows of [saved], found by scanning them all without the realm. No thing has a display name, so
+     * all matches rank alike.
+     */
     fun scan(saved: Map<String, Thing>): List<String> {
         val matching =
-            (saved + edited - removed).entries.filter { (_, thing) ->
-                (countAbove == null || thing.count > countAbove) && (nameAfter == null || (thing.name != null && thing.name > nameAfter))
+            (saved + edited - removed).entries.filter { (id, thing) ->
+                "$id ${thing.name.orEmpty()}".contains(search.trim(), ignoreCase = true) &&
+                    (countAbove == null || thing.count > countAbove) &&
+                    (nameAfter == null || (thing.name != null && thing.name > nameAfter))
             }
         val byKey = compareBy<Map.Entry<String, Thing>> { it.key }
         val value: (Map.Entry<String, Thing>) -> Comparable<*>? = { if (byName == true) it.value.name else it.value.count }
@@ -142,6 +155,7 @@ internal fun collectionCases(saved: Map<String, Thing>): Arb<CollectionCase> =
             removed = removed,
             countAbove = random.nextInt(4).takeIf { it < 3 },
             nameAfter = listOf(null, null, "a", "b")[random.nextInt(4)],
+            search = listOf("", " ", "b", "É", "NEW", "thing-1")[random.nextInt(6)],
             byName = listOf(null, true, false)[random.nextInt(3)],
             descending = random.nextBoolean(),
             from = random.nextInt(6),

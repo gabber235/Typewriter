@@ -292,6 +292,13 @@ final class ResourceOperationRunner {
     };
   }
 
+  skir.SearchCapabilityDefinition? _searchOf(skir.CapabilityId capability) =>
+      workspace.document.catalog.snapshot.capabilities
+          .whereType<skir.CapabilityDefinition_searchWrapper>()
+          .map((search) => search.value)
+          .where((search) => search.capabilityId == capability)
+          .firstOrNull;
+
   void _requireResponse(skir.InvocationId id, int received, int submitted) {
     if (id != invocation.invocationId || received != submitted) {
       throw StateError("The operation response belongs to another invocation");
@@ -354,9 +361,33 @@ final class ResourceOperationRunner {
     answers,
     required String? retryMessage,
   }) async {
+    // Choices answered against older saved resources no longer hold.
+    Future<skir.ReadCollectionResponse> readCandidates(
+      skir.ReadCollectionRequest request,
+    ) async {
+      if (!mutationAllowed) throw StateError("The operation has ended");
+      final response = await commands.readCollection(request);
+      if (response
+          case skir.ReadCollectionResponse_staleObservationErrorWrapper() ||
+              skir.ReadCollectionResponse_catalogChangedErrorWrapper()) {
+        answers.clear();
+      }
+      return response;
+    }
+
     final host = input?.createHost(
       presentation: presentation,
       candidateSearches: candidateSearches,
+      candidates: (capability) => switch (_searchOf(capability)) {
+        final search? when candidateSearches.containsValue(capability) =>
+          RealmOperationCandidates(
+            editing: workspace,
+            read: readCandidates,
+            definition: search,
+            invocation: invocation,
+          ),
+        _ => null,
+      },
       capabilities: PortablePresentationCapabilities(
         watchSearch: (request) async* {
           final revision = input.revision;

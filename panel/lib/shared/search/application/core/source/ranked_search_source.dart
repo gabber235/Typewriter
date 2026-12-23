@@ -17,6 +17,7 @@ final class SearchRankField {
 /// Fields are scored independently and combined by weight. Section scores are
 /// the highest score among their descendants, preserving the tree while moving
 /// stronger matches first. An empty query leaves the child ordering unchanged.
+/// Gaps have no text to score and follow what is ranked.
 final class RankedSearchSource extends DelegatingSearchSource {
   RankedSearchSource({required super.source, required this.fields})
     : assert(fields.isNotEmpty);
@@ -26,9 +27,15 @@ final class RankedSearchSource extends DelegatingSearchSource {
   String _query = "";
 
   @override
+  void initialize(SearchQueryContext context) {
+    _query = _normalize(context.normalizedQuery);
+    super.initialize(context);
+  }
+
+  @override
   void search(SearchQueryContext context) {
     _query = _normalize(context.normalizedQuery);
-    source.search(context);
+    super.search(context);
   }
 
   @override
@@ -62,6 +69,8 @@ final class RankedSearchSource extends DelegatingSearchSource {
             score: highestScore,
             index: index,
           ));
+        case SearchGapNode():
+          ranked.add((node: node, score: -1, index: index));
       }
     }
 

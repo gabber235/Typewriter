@@ -1,4 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
@@ -140,6 +141,63 @@ void main() {
       expect(diff.removals.map((removal) => removal.row.key), ["a"]);
       expect(diff.insertions.map((insertion) => insertion.row.key), ["a"]);
       expect(diff.insertions.single.index, 1);
+    });
+  });
+
+  group("fillSearchTreeGaps", () {
+    List<String> filled(
+      List<SearchTreeRow> previous,
+      List<SearchTreeRow> next,
+    ) => fillSearchTreeGaps(
+      previous: previous,
+      next: next,
+    ).map((row) => row.key).toList();
+    SearchTreeRow gap(int index) =>
+        SearchTreeRow.gap(key: "gap$index", depth: 0, id: "gap");
+
+    test("loaded rows take the places of their gap", () {
+      expect(
+        filled(
+          [searchSectionRow("a"), gap(0), gap(1), searchSectionRow("z")],
+          [
+            searchSectionRow("a"),
+            searchSectionRow("b"),
+            searchSectionRow("c"),
+            searchSectionRow("z"),
+          ],
+        ),
+        ["a", "b", "c", "z"],
+      );
+    });
+
+    test("a gap takes the places of dropped rows", () {
+      expect(
+        filled(
+          [searchSectionRow("a"), searchSectionRow("b"), searchSectionRow("z")],
+          [searchSectionRow("a"), gap(0), searchSectionRow("z")],
+        ),
+        ["a", "gap0", "z"],
+      );
+    });
+
+    test("rows that come and go without a gap are left to the diff", () {
+      expect(
+        filled(
+          [searchSectionRow("a"), searchSectionRow("b")],
+          [searchSectionRow("a"), searchSectionRow("c")],
+        ),
+        ["a", "b"],
+      );
+    });
+
+    test("a row that moved into a gap never shows twice", () {
+      expect(
+        filled(
+          [gap(0), searchSectionRow("a"), searchSectionRow("b")],
+          [searchSectionRow("b"), searchSectionRow("a")],
+        ).where((key) => key == "b"),
+        hasLength(1),
+      );
     });
   });
 }

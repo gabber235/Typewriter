@@ -64,16 +64,18 @@ final class OperationInputDraft extends ChangeNotifier {
   /// The dialog disposes the returned host before disposing this draft.
   ///
   /// Without a declared [presentation], fields named in [candidateSearches]
-  /// get a search input backed by that capability, which offers the field's
-  /// declared candidates; every other field gets its default control.
+  /// get a search input over what [candidates] opens for that capability; every
+  /// other field gets its default control.
   BoundPresentationHost createHost({
     skir.PresentationId? presentation,
     Map<String, skir.CapabilityId> candidateSearches = const {},
+    PortableCandidates? Function(skir.CapabilityId capability)? candidates,
     PortablePresentationCapabilities capabilities =
         const PortablePresentationCapabilities(),
   }) => BoundPresentationHost(
     catalog: catalog,
     capabilities: capabilities,
+    candidates: candidates,
     root: () => presentation == null && candidateSearches.isNotEmpty
         ? _generatedForm(candidateSearches)
         : _node(

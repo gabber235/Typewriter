@@ -7,7 +7,6 @@
     <ID>CyclomaticComplexMethod:AuthoringMutationPlanner.kt:AuthoringMutationPlanner$private fun delete</ID>
     <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$fun append</ID>
     <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$private fun connection</ID>
-    <ID>CyclomaticComplexMethod:AuthoringSearchProjection.kt:private fun DataValue.collectText</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$fun discoverOccurrences: List&lt;DraftBinding&gt;</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$internal fun bindOccurrence: DraftBinding?</ID>
     <ID>CyclomaticComplexMethod:CapturedAuthoringReads.kt:CapturedAuthoringReads$override fun &lt;D&gt; select: PartialSelection&lt;D&gt;</ID>
@@ -18,7 +17,6 @@
     <ID>CyclomaticComplexMethod:EditExpectations.kt:internal fun AuthoringFacts.requiredExpectations: List&lt;EditExpectation&gt;</ID>
     <ID>CyclomaticComplexMethod:GraphGroupPlacement.kt:GraphGroupPlacement$fun place: List&lt;GraphPlacement&gt;</ID>
     <ID>CyclomaticComplexMethod:OperationClonePreparation.kt:OperationClonePreparation$context(operation: OperationPreparation) suspend fun duplicateOwned: List&lt;ResourceId&gt;</ID>
-    <ID>CyclomaticComplexMethod:OperationRealmPresentationSearchSource.kt:OperationRealmPresentationSearchSource$override suspend fun watch: RealmPresentationSearchUpdate</ID>
     <ID>CyclomaticComplexMethod:OperationRelationPreparation.kt:OperationRelationPreparation$private fun counterpartCandidates: List&lt;CounterpartChoice?&gt;</ID>
     <ID>CyclomaticComplexMethod:OwnershipClosureCompiler.kt:OwnershipClosureCompiler$context(snapshot: AuthoringView) fun compile: ResourceGraphCompileResult</ID>
     <ID>CyclomaticComplexMethod:PreparedIntentIdentity.kt:private fun EditIntent.canonical: String</ID>
@@ -27,7 +25,6 @@
     <ID>CyclomaticComplexMethod:RealmGraphReads.kt:CapturedGraph$fun &lt;D : ResourceDraft&gt; bind: BoundMatch&lt;D&gt;</ID>
     <ID>CyclomaticComplexMethod:RealmGraphReads.kt:RealmGraphReads$context(reads: CapturedAuthoringReads) fun &lt;D : ResourceDraft&gt; reachable: ReachabilityResult&lt;D&gt;</ID>
     <ID>CyclomaticComplexMethod:RealmGraphReads.kt:RealmGraphReads$context(reads: CapturedAuthoringReads) fun routes: RouteResult</ID>
-    <ID>CyclomaticComplexMethod:RealmPresentationSearchSource.kt:CapabilityRealmPresentationSearchSource$override suspend fun watch: RealmPresentationSearchUpdate</ID>
     <ID>CyclomaticComplexMethod:RealmPublicationCoordinator.kt:RealmPublicationCoordinator$suspend fun publish: PublicationResult</ID>
     <ID>CyclomaticComplexMethod:RealmPublicationCoordinator.kt:RealmPublicationCoordinator$suspend fun refresh</ID>
     <ID>CyclomaticComplexMethod:RelationValueSynchronizer.kt:RelationValueSynchronizer$fun connect</ID>
@@ -43,7 +40,6 @@
     <ID>TooGenericExceptionCaught:DatabaseProvider.kt:DatabaseProvider$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:DefaultRealmRuntimeFactory.kt:DefaultRealmRuntimeFactory$failure: Throwable</ID>
     <ID>TooGenericExceptionCaught:EditorUpdatePublisher.kt:EditorUpdatePublisher$failure: Exception</ID>
-    <ID>TooGenericExceptionCaught:OperationRealmPresentationSearchSource.kt:OperationRealmPresentationSearchSource$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:PatchRunner.kt:PatchRunner$cause: Exception</ID>
     <ID>TooGenericExceptionCaught:PublicationAcceptance.kt:AuthoringAcceptance$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:Realm.kt:Realm$failure: Throwable</ID>

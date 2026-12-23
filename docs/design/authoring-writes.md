@@ -303,7 +303,7 @@ struct AuthoringState {
 }
 ```
 
-Finding a resource by name stays `SearchAuthoring` (`authoring.skir:236-249`); a client searches, then reads the hits by id.
+Finding a resource by name is `ReadCollection` (`collection.skir`) over the authored resources; a client searches, then reads the found resources by id.
 
 ## Tier B: generated helpers
 

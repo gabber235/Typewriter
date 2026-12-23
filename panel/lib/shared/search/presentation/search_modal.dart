@@ -8,6 +8,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// future completes when the route is removed. [onBack] enables a previous
 /// question button that closes this route before invoking the callback.
 /// [cancelled] removes this exact route when its owning operation ends.
+/// [openableSections] lets each group of results be shown as a full list.
 Future<T?> showSearchModal<T>(
   BuildContext context,
   SearchContributionBuilder<T> contributionBuilder, {
@@ -22,6 +23,7 @@ Future<T?> showSearchModal<T>(
   Future<void>? cancelled,
   Map<String, SearchResultRowBuilder> rowRenderers = const {},
   Map<String, SearchResultPreviewBuilder> previewRenderers = const {},
+  bool openableSections = false,
 }) {
   final navigator = Navigator.of(context);
   final route = _PopupRoute<T>(
@@ -53,6 +55,7 @@ Future<T?> showSearchModal<T>(
                 useDefaultQueryIcon: useDefaultQueryIcon,
                 rowRenderers: rowRenderers,
                 previewRenderers: previewRenderers,
+                openableSections: openableSections,
               ),
             ),
           ),
@@ -89,6 +92,7 @@ class SearchModal<T> extends HookWidget {
     this.useDefaultQueryIcon = true,
     this.rowRenderers = const {},
     this.previewRenderers = const {},
+    this.openableSections = false,
     super.key,
   });
 
@@ -103,6 +107,7 @@ class SearchModal<T> extends HookWidget {
   final String searchHint;
   final Map<String, SearchResultRowBuilder> rowRenderers;
   final Map<String, SearchResultPreviewBuilder> previewRenderers;
+  final bool openableSections;
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +168,7 @@ class SearchModal<T> extends HookWidget {
         useDefaultQueryIcon: useDefaultQueryIcon,
         rowRenderers: rowRenderers,
         previewRenderers: previewRenderers,
+        openableSections: openableSections,
       ),
     );
   }

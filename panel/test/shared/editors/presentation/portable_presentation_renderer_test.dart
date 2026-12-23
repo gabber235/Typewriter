@@ -2110,6 +2110,43 @@ void main() {
     );
   });
 
+  testWidgets("a link over a collection asks the Realm for the one its own "
+      "presentation publishes", (tester) async {
+    final fixture = authoredLinkCollection(adaptiveAppearance: true);
+    final panel = await tester.showComponent(fixture.widget);
+
+    await panel.tapOn(find.tooltip("Add link"));
+
+    final source =
+        (fixture.document.realm.collectionReads.single.source
+                as skir.CollectionReadSource_linkTargetsWrapper)
+            .value;
+    expect(source.link.resource, RendererWorkspace.resource);
+    expect(
+      source.collection,
+      skir.PublishedCollection(
+        provider: skir.PresentationId(
+          namespace: "test",
+          name: "link.collection",
+        ),
+        role: skir.PresentationRole.inspector,
+        subject: typeTemplateOf(
+          skir.NamedTypeTemplate(
+            definition: skir.TypeDefinitionId(
+              typeId: skir.TypeId.createQualified(
+                namespace: "test",
+                name: "Node",
+              ),
+              revision: 1,
+            ),
+            arguments: const [],
+          ),
+        ),
+        sourceId: "nodes",
+      ),
+    );
+  });
+
   testWidgets("cancelling first link selection leaves the set untouched", (
     tester,
   ) async {

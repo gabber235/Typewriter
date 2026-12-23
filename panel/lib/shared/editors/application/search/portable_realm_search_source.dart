@@ -1,6 +1,13 @@
 part of "portable_search_compiler.dart";
 
-final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
+/// Watches one search of the Realm, which the panel's transport gives as
+/// complete snapshots.
+///
+/// The Realm sends each value once, and the transport adds them up.
+///
+/// A failure keeps the rows the same search already found. Losing access
+/// clears them, and tells everything around this source to do the same.
+final class _PortableRealmSearchSource extends _PortableRemoteSearchSource {
   _PortableRealmSearchSource({
     required this.provider,
     required super.evaluation,
@@ -8,181 +15,146 @@ final class _PortableRealmSearchSource extends _PortableLeafSearchSource {
   }) : super(selectorDefinitions: provider.selectors);
 
   final skir.RealmCallbackSearchProvider provider;
-  StreamSubscription<skir.RealmPresentationSearchUpdate>? _subscription;
-  var _generation = 0;
 
   @override
-  void search(SearchQueryContext context) {
-    final generation = ++_generation;
-    unawaited(_replace(context, generation));
-  }
+  void start(_PortableSearchRequest request) {
+    var found = const <SearchNode>[];
+    void fail(String message) =>
+        finish(request, _searchError(providerPath, message, nodes: found));
 
-  Future<void> _replace(SearchQueryContext context, int generation) async {
-    final previous = _subscription;
-    _subscription = null;
-    await previous?.cancel();
-    if (disposed || generation != _generation) return;
     final environment = evaluation.environment;
     final watch = environment.watchRealm;
-    if (watch == null) {
-      emit(_searchError(providerPath, "Realm search is unavailable"));
-      return;
-    }
+    if (watch == null) return fail("Realm search is unavailable");
     final definition = environment.catalog.snapshot.capabilities
         .whereType<skir.CapabilityDefinition_searchWrapper>()
         .map((entry) => entry.value)
         .where((entry) => entry.capabilityId == provider.capabilityId)
         .firstOrNull;
-    if (definition == null) {
-      emit(_searchError(providerPath, "The Realm search is not published"));
-      return;
-    }
+    if (definition == null) return fail("The Realm search is not published");
     final payload = evaluation.evaluate(
       provider.payload,
-      query: context,
+      query: request.context,
       selectors: selectorDefinitions,
     );
     if (payload is! PortableExpressionAvailable) {
-      emit(
-        _searchError(providerPath, "The Realm search payload is unavailable"),
-      );
-      return;
+      return fail("The Realm search payload is unavailable");
     }
     final subscriptionId = "panel:search:${const Uuid().v4()}";
-    final request = skir.RealmPresentationSearchRequest(
-      subscriptionId: subscriptionId,
-      generation: environment.context.catalogGeneration,
-      capabilityId: provider.capabilityId,
-      payload: payload.value,
-      resultType: definition.resultType.portableTemplate,
-      query: context.realmQuery,
-      operationContext: null,
-    );
-    emit(SearchSourceSnapshot.loading());
-    late final StreamSubscription<skir.RealmPresentationSearchUpdate> owned;
-    final updates = watch(request).forSubscription(subscriptionId);
-    owned = updates.listen(
-      (update) {
-        if (disposed || generation != _generation) return;
-        switch (update) {
-          case skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value):
-            if (value.status != skir.RealmPresentationSearchStatus.loading &&
-                value.status != skir.RealmPresentationSearchStatus.ready) {
-              emit(
-                _searchError(
-                  providerPath,
-                  value.diagnostics.firstOrNull?.message ??
-                      "Realm search failed",
-                ),
-              );
-              return;
-            }
-            final nodes = mapValues(
-              value.values,
-              provider.key,
-              provider.result,
-              context,
-            );
-            final guidance = [
-              for (final (index, message) in value.guidance.indexed)
-                SearchGuidance(
-                  id: "$providerPath.guidance.$index",
-                  title: message,
-                ),
-            ];
-            emit(
-              value.status == skir.RealmPresentationSearchStatus.loading
-                  ? SearchSourceSnapshot.loading(
-                      nodes: nodes,
-                      guidance: guidance,
-                    )
-                  : SearchSourceSnapshot.ready(
-                      nodes: nodes,
-                      guidance: guidance,
-                    ),
-            );
-          case skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
-            :final value,
-          ):
-            emit(
-              _searchError(
-                providerPath,
-                value.diagnostics.firstOrNull?.message ??
-                    "Realm search is unavailable",
-              ),
-            );
-          case skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper():
-            emit(
-              _searchError(
-                providerPath,
-                "Saved resources changed. Review the operation input",
-              ),
-            );
-          case skir.RealmPresentationSearchUpdate_internalErrorWrapper():
-            emit(_searchError(providerPath, "Realm search is unavailable"));
-          case skir.RealmPresentationSearchUpdate_unknown():
-            emit(
-              _searchError(
-                providerPath,
-                "Realm search returned an unknown update",
-              ),
-            );
-        }
-      },
-      onError: (Object error) {
-        if (!disposed && generation == _generation) {
-          emit(_searchError(providerPath, "Realm search failed: $error"));
-        }
-      },
-    );
-    if (disposed || generation != _generation) {
-      await owned.cancel();
-      return;
-    }
-    _subscription = owned;
-  }
 
-  @override
-  void dispose() {
-    _generation++;
-    final subscription = _subscription;
-    _subscription = null;
-    unawaited(subscription?.cancel());
-    super.dispose();
+    void showSnapshot(skir.RealmPresentationSearchSnapshot snapshot) {
+      final loading =
+          snapshot.status == skir.RealmPresentationSearchStatus.loading;
+      if (!loading &&
+          snapshot.status != skir.RealmPresentationSearchStatus.ready) {
+        return fail(
+          snapshot.diagnostics.firstOrNull?.message ?? "Realm search failed",
+        );
+      }
+      found = mapValues(
+        snapshot.values,
+        provider.key,
+        provider.result,
+        request.context,
+      );
+      final guidance = [
+        for (final (index, message) in snapshot.guidance.indexed)
+          SearchGuidance(id: "$providerPath.guidance.$index", title: message),
+      ];
+      if (loading) {
+        emit(SearchSourceSnapshot.loading(nodes: found, guidance: guidance));
+      } else {
+        finish(
+          request,
+          SearchSourceSnapshot.ready(nodes: found, guidance: guidance),
+        );
+      }
+    }
+
+    void showUpdate(skir.RealmPresentationSearchUpdate update) {
+      // The transport gives only the updates of this search. An update that
+      // names another one is still never shown.
+      if (request.isRetired || !update.mayAnswer(subscriptionId)) return;
+      switch (update) {
+        case skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value):
+          showSnapshot(value);
+        case skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
+          :final value,
+        ):
+          fail(
+            value.diagnostics.firstOrNull?.message ??
+                "Realm search is unavailable",
+          );
+        case skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper():
+          fail("Saved resources changed. Review the operation input");
+        case skir.RealmPresentationSearchUpdate_permissionDeniedErrorWrapper(
+          :final value,
+        ):
+          loseAccess(
+            request,
+            value.diagnostics.firstOrNull?.message ??
+                "You may not see what this search finds",
+          );
+        case skir.RealmPresentationSearchUpdate_internalErrorWrapper():
+          fail("Realm search is unavailable");
+        case skir.RealmPresentationSearchUpdate_unknown():
+          fail("Realm search returned an unknown update");
+      }
+    }
+
+    void failWith(Object error) {
+      final message = "Realm search failed: $error";
+      if (isAccessRefusal(error)) return loseAccess(request, message);
+      fail(message);
+    }
+
+    try {
+      final updates =
+          watch(
+            skir.RealmPresentationSearchRequest(
+              subscriptionId: subscriptionId,
+              generation: environment.context.catalogGeneration,
+              capabilityId: provider.capabilityId,
+              payload: payload.value,
+              resultType: definition.resultType.portableTemplate,
+              query: request.context.realmQuery,
+              operationContext: null,
+            ),
+          ).listen(
+            showUpdate,
+            onError: failWith,
+            onDone: () => fail("Realm search ended before it was complete"),
+          );
+      // Nobody waits for the release, so a slow or failing one is ignored.
+      request.retired.then((_) => updates.cancel()).ignore();
+    } on Object catch (error) {
+      failWith(error);
+    }
   }
 }
 
-/// The realm broadcasts updates on one subject. Only this subscription's
-/// loading snapshots keep its watch open.
-extension _RealmSearchUpdates on Stream<skir.RealmPresentationSearchUpdate> {
-  Stream<skir.RealmPresentationSearchUpdate> forSubscription(
-    String id,
-  ) => transform(
-    StreamTransformer.fromHandlers(
-      handleData: (update, sink) {
-        final subscription = switch (update) {
-          skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value) =>
-            value.subscriptionId,
-          skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
-            :final value,
-          ) =>
-            value.subscriptionId,
-          skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper(
-            :final value,
-          ) =>
-            value.subscriptionId,
-          skir.RealmPresentationSearchUpdate_internalErrorWrapper() ||
-          skir.RealmPresentationSearchUpdate_unknown() => null,
-        };
-        if (subscription != null && subscription != id) return;
-        sink.add(update);
-        if (update is! skir.RealmPresentationSearchUpdate_snapshotWrapper ||
-            update.value.status != skir.RealmPresentationSearchStatus.loading) {
-          sink.close();
-        }
-      },
-    ),
-  );
+extension on skir.RealmPresentationSearchUpdate {
+  /// Whether this update can answer search [id]. Some failures name no search.
+  bool mayAnswer(String id) {
+    final subscription = switch (this) {
+      skir.RealmPresentationSearchUpdate_snapshotWrapper(:final value) =>
+        value.subscriptionId,
+      skir.RealmPresentationSearchUpdate_unavailableErrorWrapper(
+        :final value,
+      ) =>
+        value.subscriptionId,
+      skir.RealmPresentationSearchUpdate_staleObservationErrorWrapper(
+        :final value,
+      ) =>
+        value.subscriptionId,
+      skir.RealmPresentationSearchUpdate_permissionDeniedErrorWrapper(
+        :final value,
+      ) =>
+        value.subscriptionId,
+      skir.RealmPresentationSearchUpdate_internalErrorWrapper() ||
+      skir.RealmPresentationSearchUpdate_unknown() => null,
+    };
+    return subscription == null || subscription == id;
+  }
 }
 
 extension _PortableRealmSearchQuery on SearchQueryContext {

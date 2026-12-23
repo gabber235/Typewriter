@@ -5,14 +5,19 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Result trees are concatenated in source order. Duplicate result IDs remain
 /// in the tree, but preview routing chooses the first source with that ID.
 /// Guidance and error IDs are deduplicated. Queries are projected onto each
-/// child's selectors; incompatible children contribute no results.
+/// child's selectors; incompatible children are cancelled and contribute no
+/// results. A child is initialized by the first query it can answer.
 ///
 /// Nonidle progress remains loading while children are outstanding. An all idle
 /// observation remains idle, and error status requires every child to have
 /// failed with no results. Selector rejection requires agreement from all
 /// active owners, while any acceptance is sufficient.
 final class MergedSearchSource
-    implements SearchSource, SearchSelectorCompletionSource {
+    implements
+        SearchSource,
+        SearchSelectorCompletionSource,
+        CancellableSearchSource,
+        RangedSearchSource {
   MergedSearchSource({required this.sources}) : assert(sources.isNotEmpty) {
     _latestSnapshots = List.filled(sources.length, null);
     final definitions = <QuerySelectorDefinition>[];
@@ -46,6 +51,7 @@ final class MergedSearchSource
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final Map<String, SearchSource> _resultSources = {};
   final Set<int> _activeSourceIndexes = {};
+  final Set<int> _initializedSourceIndexes = {};
   SearchQueryContext _activeContext = SearchQueryContext.empty;
   bool _initialized = false;
   bool _disposed = false;
@@ -68,10 +74,8 @@ final class MergedSearchSource
       final projected = context.projectFor(selectorIds);
       if (projected == null) {
         _latestSnapshots[index] = SearchSourceSnapshot.ready(nodes: const []);
-        source.initialize(SearchQueryContext.empty);
       } else {
-        _activeSourceIndexes.add(index);
-        source.initialize(projected);
+        _start(index, projected);
       }
     }
   }
@@ -90,12 +94,39 @@ final class MergedSearchSource
         _latestSnapshots[entry.$1] = SearchSourceSnapshot.ready(
           nodes: const [],
         );
+        source.cancelSearch();
         continue;
       }
-      _activeSourceIndexes.add(entry.$1);
-      source.search(projected);
+      _start(entry.$1, projected);
     }
     _snapshots.add(_mergeSnapshots());
+  }
+
+  void _start(int index, SearchQueryContext context) {
+    _activeSourceIndexes.add(index);
+    if (_initializedSourceIndexes.add(index)) {
+      sources[index].initialize(context);
+    } else {
+      sources[index].search(context);
+    }
+  }
+
+  /// Keeps the result sources, so results still on screen can be previewed.
+  @override
+  void cancel() {
+    _activeSourceIndexes.clear();
+    for (final source in sources) {
+      source.cancelSearch();
+    }
+  }
+
+  /// Tells every child the current query reaches; each knows its own rows.
+  @override
+  void demand(SearchDemand demand) {
+    if (_disposed) return;
+    for (final index in _activeSourceIndexes.toList()) {
+      sources[index].demandRange(demand);
+    }
   }
 
   @override

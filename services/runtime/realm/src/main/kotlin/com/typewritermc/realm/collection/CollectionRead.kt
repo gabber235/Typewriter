@@ -13,6 +13,9 @@ import com.typewritermc.expression.operations.CatalogPortableTypes
 import com.typewritermc.expression.operations.portableCompare
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
+import com.typewritermc.realm.authoring.SearchMatch
+import com.typewritermc.realm.authoring.SearchQuery
+import com.typewritermc.realm.search.resourcesAmong
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.actualType
 import com.typewritermc.types.canonicalValueKey
@@ -48,11 +51,17 @@ internal data class CollectionOrder(
 )
 
 /**
- * Which rows of a collection to read, and in what order. [where] and [order] read the bindings the collection declares.
- * Rows equal under every order follow their key. [from] and [limit] take a range of the ordered rows.
+ * Which rows of a collection to read, and in what order. [among] keeps the rows of those resources, where null keeps every
+ * row. [where] and [order] read the bindings the collection declares and what [inputs] holds.
+ * [search] keeps the rows whose resource matches its words, as a search over every resource matches them. Rows follow
+ * [order] when it is given, otherwise how well they match, and rows equal under that follow their key. [from] and [limit]
+ * take a range of the ordered rows.
  */
 internal data class CollectionView(
+    val among: Set<ResourceId>? = null,
     val where: ExpressionNode? = null,
+    val inputs: Map<ExpressionBindingId, DataValue> = emptyMap(),
+    val search: String = "",
     val order: List<CollectionOrder> = emptyList(),
     val from: Int = 0,
     val limit: Int,
@@ -83,20 +92,25 @@ internal class InvalidCollection(
 
 /**
  * Reads [view] of the resources [definition] declares, as this authoring view holds them: a view with a caller's unsaved
- * edits answers with those edits. Restriction and order run over every row before the range is taken, so a range never
- * misses a row that belongs in it.
+ * edits answers with those edits. Restriction, search and order run over every row before the range is taken, so a range
+ * never misses a row that belongs in it. Search a captured view, since the first search of a saved view prepares the text of
+ * every resource.
  */
 internal fun AuthoringView.readCollection(
     definition: PresentationCollectionDefinition,
     view: CollectionView,
 ): CollectionRange {
     val projection = definition.projection ?: throw InvalidCollection("The collection ${definition.sourceId} does not read resources.")
-    val rows = ProjectedRows(this, definition, projection)
+    val rows = ProjectedRows(this, definition, projection, view.inputs)
+    val query = SearchQuery.of(view.search)
+    val texts = if (query == null) emptyMap() else searchTexts
     val candidates =
-        resources.mapNotNull { (id, record) ->
+        resourcesAmong(view.among).mapNotNull { (id, record) ->
+            // Matched first, since a row that is not found needs no projection.
+            val match = if (query == null) null else query.match(texts.getValue(id)) ?: return@mapNotNull null
             val row = rows.row(id, record) ?: return@mapNotNull null
             if (view.where != null && !row.holds(view.where)) return@mapNotNull null
-            OrderedRow(row, row.key(), view.order.map { row.valueOf(it.by) })
+            OrderedRow(row, row.key(), view.order.map { row.valueOf(it.by) }, match)
         }
     val keys = hashSetOf<String>()
     if (!candidates.all { keys.add(it.identity) }) {
@@ -105,7 +119,7 @@ internal fun AuthoringView.readCollection(
     return CollectionRange(
         rows =
             candidates
-                .sortedWith(rowOrder(view.order).then(keyOrder(candidates)))
+                .sortedWith((if (view.order.isEmpty()) MATCH_ORDER else rowOrder(view.order)).then(keyOrder(candidates)))
                 .drop(view.from)
                 .take(view.limit)
                 .map { CollectionRow(it.key, it.row.resource, it.row.value, it.row.holds(definition.selectability)) },
@@ -117,9 +131,14 @@ private class OrderedRow(
     val row: ProjectedRow,
     val key: DataValue,
     val ordered: List<DataValue?>,
+    /** How the row's resource matches the search, or null when the view searches for nothing. */
+    val match: SearchMatch?,
 ) {
     val identity: String = key.canonicalValueKey()
 }
+
+/** The best match first; without a search every row is equal here. */
+private val MATCH_ORDER: Comparator<OrderedRow> = compareBy(nullsLast()) { it.match }
 
 private fun rowOrder(order: List<CollectionOrder>): Comparator<OrderedRow> =
     order
@@ -156,6 +175,7 @@ private class ProjectedRows(
     private val view: AuthoringView,
     private val definition: PresentationCollectionDefinition,
     private val projection: PresentationCollectionProjection,
+    private val inputs: Map<ExpressionBindingId, DataValue>,
 ) {
     private val catalog: CheckedCatalog = view.catalog.checked
     private val reads = CapturedAuthoringReads(view)
@@ -180,12 +200,14 @@ private class ProjectedRows(
         expression: ExpressionNode,
         row: ProjectedRow,
     ): DataValue? {
+        // Added last, so no input can stand in for the row or its resource.
         val locals: Map<ExpressionBindingId, DataValue> =
-            mapOf(
-                definition.rowBinding.id to row.value,
-                projection.resourceBinding.id to
-                    DataValue.named(ResourceIdDefinition.use, DataValue.StringValueWrapper(row.resource.value)),
-            )
+            inputs +
+                mapOf(
+                    definition.rowBinding.id to row.value,
+                    projection.resourceBinding.id to
+                        DataValue.named(ResourceIdDefinition.use, DataValue.StringValueWrapper(row.resource.value)),
+                )
         val result = with(reads) { evaluator.evaluateScoped(expression, ExpressionBindings(emptyMap()), locals, ROW_BUDGET) }
         return when (result) {
             is Availability.Available -> result.value.takeUnless { it.unwrapNamed() == DataValue.NULL }

@@ -6,19 +6,26 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// A changed parsed context
 /// triggers one source search, so callers should use [updateQuery] for user
 /// input and [triggerQuery] only when the same context must be reissued.
+/// A source that fails to start is disposed before the error is passed on.
 class SourceController extends ChangeNotifier {
   SourceController({
     required this.source,
     required this.baseSelectors,
     String initialQuery = "",
-  }) : _mergedSelectors = List.unmodifiable(
-         baseSelectors.merge(source.selectors),
-       ) {
-    _lastRawQuery = initialQuery;
-    _lastSearchedContext = _parseContext(initialQuery);
+  }) {
+    try {
+      _mergedSelectors = List.unmodifiable(
+        baseSelectors.merge(source.selectors),
+      );
+      _lastRawQuery = initialQuery;
+      _lastSearchedContext = _parseContext(initialQuery);
 
-    _sourceSubscription = source.snapshots.listen(_onSourceSnapshot);
-    source.initialize(_lastSearchedContext);
+      _sourceSubscription = source.snapshots.listen(_onSourceSnapshot);
+      source.initialize(_lastSearchedContext);
+    } on Object {
+      dispose();
+      rethrow;
+    }
   }
 
   final SearchSource source;
@@ -27,7 +34,7 @@ class SourceController extends ChangeNotifier {
   SearchSourceSnapshot _snapshot = SearchSourceSnapshot.idle();
   SearchSourceSnapshot get snapshot => _snapshot;
 
-  final List<QuerySelectorDefinition> _mergedSelectors;
+  late final List<QuerySelectorDefinition> _mergedSelectors;
   List<QuerySelectorDefinition> get selectors => _mergedSelectors;
 
   late String _lastRawQuery;
@@ -69,7 +76,7 @@ class SourceController extends ChangeNotifier {
         .toList(growable: false);
   }
 
-  late StreamSubscription<SearchSourceSnapshot> _sourceSubscription;
+  StreamSubscription<SearchSourceSnapshot>? _sourceSubscription;
 
   /// Parses [rawQuery], updates the authoritative query context, and searches
   /// when the parsed context differs from the previous search.
@@ -179,7 +186,7 @@ class SourceController extends ChangeNotifier {
   void dispose() {
     super.dispose();
 
-    _sourceSubscription.cancel();
+    _sourceSubscription?.cancel();
     source.dispose();
   }
 }

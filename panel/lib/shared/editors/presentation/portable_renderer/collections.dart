@@ -24,6 +24,95 @@ final class _AuthoredCollectionRow {
   final AuthoredBindingAddress authoredAddress;
 }
 
+/// The rows of the collection [sourceId] that the material of [scope] declares;
+/// [among] keeps the rows of those resources.
+({
+  skir.PresentationCollectionDefinition? definition,
+  List<_AuthoredCollectionRow> rows,
+  String? problem,
+})
+_authoredCollection(
+  String sourceId,
+  PortablePresentationScope scope, {
+  Set<skir.ResourceId>? among,
+}) {
+  final host = scope.host;
+  if (host is! PortableCollectionProjectionHost) {
+    return (
+      definition: null,
+      rows: const [],
+      problem: "The presentation collection is unavailable",
+    );
+  }
+  final collectionHost = switch (host) {
+    final PortableCollectionProjectionHost value => value,
+    _ => throw StateError("Collection host checked before projection"),
+  };
+  final material = scope.material;
+  if (material == null) {
+    return (
+      definition: null,
+      rows: const [],
+      problem: "The presentation collection is unavailable",
+    );
+  }
+  final projected = collectionHost.projectCollection(
+    sourceId,
+    among: among,
+    material: material,
+    context: scope.invocation,
+  );
+  final definition = projected.definition;
+  if (definition == null || projected.problem != null) {
+    return (definition: definition, rows: const [], problem: projected.problem);
+  }
+  final resourceBinding = definition.projection!.resourceBinding;
+  return (
+    definition: definition,
+    rows: [
+      for (final row in projected.rows)
+        _AuthoredCollectionRow(
+          resource: row.resource,
+          configuration: row.configuration,
+          label: row.label,
+          row: row.row,
+          key: row.key,
+          canonicalKey: row.canonicalKey,
+          selectable: row.selectable,
+          authoredAddress: AuthoredBindingAddress(
+            root: AuthoredBindingRoot.collection(sourceId),
+            path: [
+              AuthoredPathStep.exact(
+                skir.PathSegment.createItem(
+                  id: skir.ItemId(value: row.canonicalKey),
+                ),
+              ),
+            ],
+          ),
+          scope: scope
+              .declare(definition.rowBinding, row.row)
+              .declare(resourceBinding, row.resource.toExpressionValue())
+              .copyWith(
+                authoredAliases: {
+                  ...scope.authoredAliases,
+                  definition.rowBinding.id: AuthoredBindingAddress(
+                    root: AuthoredBindingRoot.collection(sourceId),
+                    path: [
+                      AuthoredPathStep.exact(
+                        skir.PathSegment.createItem(
+                          id: skir.ItemId(value: row.canonicalKey),
+                        ),
+                      ),
+                    ],
+                  ),
+                },
+              ),
+        ),
+    ],
+    problem: null,
+  );
+}
+
 extension _PortableCollectionRendering on PortablePresentationNodeRenderer {
   Widget _renderCollectionLookup(
     skir.CollectionLookupElement element,
@@ -287,92 +376,6 @@ extension _PortableCollectionRendering on PortablePresentationNodeRenderer {
       sequence.layout,
       fallbackScope,
       itemScopes: itemScopes,
-    );
-  }
-
-  ({
-    skir.PresentationCollectionDefinition? definition,
-    List<_AuthoredCollectionRow> rows,
-    String? problem,
-  })
-  _authoredCollection(String sourceId, PortablePresentationScope scope) {
-    final host = scope.host;
-    if (host is! PortableCollectionProjectionHost) {
-      return (
-        definition: null,
-        rows: const [],
-        problem: "The presentation collection is unavailable",
-      );
-    }
-    final collectionHost = switch (host) {
-      final PortableCollectionProjectionHost value => value,
-      _ => throw StateError("Collection host checked before projection"),
-    };
-    final material = scope.material;
-    if (material == null) {
-      return (
-        definition: null,
-        rows: const [],
-        problem: "The presentation collection is unavailable",
-      );
-    }
-    final projected = collectionHost.projectCollection(
-      sourceId,
-      material: material,
-      context: scope.invocation,
-    );
-    final definition = projected.definition;
-    if (definition == null || projected.problem != null) {
-      return (
-        definition: definition,
-        rows: const [],
-        problem: projected.problem,
-      );
-    }
-    final resourceBinding = definition.projection!.resourceBinding;
-    return (
-      definition: definition,
-      rows: [
-        for (final row in projected.rows)
-          _AuthoredCollectionRow(
-            resource: row.resource,
-            configuration: row.configuration,
-            label: row.label,
-            row: row.row,
-            key: row.key,
-            canonicalKey: row.canonicalKey,
-            selectable: row.selectable,
-            authoredAddress: AuthoredBindingAddress(
-              root: AuthoredBindingRoot.collection(sourceId),
-              path: [
-                AuthoredPathStep.exact(
-                  skir.PathSegment.createItem(
-                    id: skir.ItemId(value: row.canonicalKey),
-                  ),
-                ),
-              ],
-            ),
-            scope: scope
-                .declare(definition.rowBinding, row.row)
-                .declare(resourceBinding, row.resource.toExpressionValue())
-                .copyWith(
-                  authoredAliases: {
-                    ...scope.authoredAliases,
-                    definition.rowBinding.id: AuthoredBindingAddress(
-                      root: AuthoredBindingRoot.collection(sourceId),
-                      path: [
-                        AuthoredPathStep.exact(
-                          skir.PathSegment.createItem(
-                            id: skir.ItemId(value: row.canonicalKey),
-                          ),
-                        ),
-                      ],
-                    ),
-                  },
-                ),
-          ),
-      ],
-      problem: null,
     );
   }
 

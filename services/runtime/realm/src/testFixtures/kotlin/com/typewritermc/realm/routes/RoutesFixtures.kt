@@ -8,7 +8,6 @@ import com.typewritermc.authoring.HierarchyPath
 import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.TimelineEntryPlacement
-import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
@@ -18,7 +17,6 @@ import com.typewritermc.library.Page
 import com.typewritermc.library.Tag
 import com.typewritermc.library.TagDefinition
 import com.typewritermc.library.TagFields
-import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.tag
 import com.typewritermc.library.taxonomy
@@ -42,15 +40,12 @@ import com.typewritermc.protocol.transport.generated.authoringCompiledStatusQuer
 import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringPublish
-import com.typewritermc.protocol.transport.generated.authoringSearch
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
 import com.typewritermc.protocol.transport.generated.authoringTypeCommit
 import com.typewritermc.protocol.transport.generated.authoringTypePreview
+import com.typewritermc.protocol.transport.generated.collectionRead
 import com.typewritermc.protocol.transport.generated.editorCatalogFetch
 import com.typewritermc.protocol.transport.generated.editorCatalogWatch
-import com.typewritermc.realm.authoring.TEST_DEFINITIONS
-import com.typewritermc.realm.authoring.TEST_TYPE
-import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.installTestCatalog
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
@@ -97,8 +92,8 @@ import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
 import com.typewritermc.types.requirePortable
 import com.typewritermc.types.requireValid
-import com.typewritermc.types.template
 import com.typewritermc.types.toTemplate
+import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContain
@@ -126,8 +121,6 @@ import skirout.editor.v1.authoring.PreviewTypeArgumentChangeRequest
 import skirout.editor.v1.authoring.PreviewTypeArgumentChangeResponse
 import skirout.editor.v1.authoring.QueryAuthoringStateRequest
 import skirout.editor.v1.authoring.QueryAuthoringStateResponse
-import skirout.editor.v1.authoring.SearchAuthoringRequest
-import skirout.editor.v1.authoring.SearchAuthoringResponse
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.capability.CapabilityDefinition
 import skirout.editor.v1.capability.CapabilityInvocationRequest
@@ -143,6 +136,11 @@ import skirout.editor.v1.catalog.WatchEditorCatalogRequest
 import skirout.editor.v1.catalog.WatchEditorCatalogResponse
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.checking.FindingStatus
+import skirout.editor.v1.collection.CollectionReadRange
+import skirout.editor.v1.collection.CollectionReadSource
+import skirout.editor.v1.collection.ReadCollectionRequest
+import skirout.editor.v1.collection.ReadCollectionResponse
+import skirout.editor.v1.collection.ResourceCollection
 import skirout.editor.v1.compilation_root.CompilationProjectionId
 import skirout.editor.v1.compilation_root.CompilationRoot
 import skirout.editor.v1.compiled_content.CompilationStatusSelection
@@ -154,7 +152,6 @@ import skirout.editor.v1.compiled_content.QueryCompiledResourceStatusResponse
 import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.diagnostic.Diagnostic
-import skirout.editor.v1.operation.ResourceOperationId
 import skirout.editor.v1.publication.EngineImplementationInputs
 import skirout.editor.v1.publication.PublicationCandidateId
 import skirout.editor.v1.publication.PublicationView
@@ -164,12 +161,14 @@ import skirout.editor.v1.publication.PublishAuthoringResponse
 import skirout.editor.v1.publication.QueryPublicationViewRequest
 import skirout.editor.v1.publication.QueryPublicationViewResponse
 import skirout.editor.v1.resource_operations.AuthoringActionResult
+import skirout.editor.v1.resource_operations.OperationResourceUpsert
 import skirout.editor.v1.resource_operations.OperationSelectionEffect
+import skirout.editor.v1.resource_operations.OperationWorkingContext
+import skirout.editor.v1.resource_operations.OperationWorkingOverlay
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsResult
 import skirout.editor.v1.search.RealmPresentationSearchStatus
 import skirout.editor.v1.search.RealmPresentationSearchUpdate
-import skirout.editor.v1.search.RealmSearchQuery
 import skirout.editor.v1.search.RealmSearchSelector
 import skirout.editor.v1.search.RealmSearchSelectorExpression
 import skirout.editor.v1.search.RealmSearchSelectorOperator
@@ -193,22 +192,53 @@ internal suspend fun RouteFixture.state(generation: CatalogGeneration) =
         .shouldBeInstanceOf<QueryAuthoringStateResponse.StateWrapper>()
         .value
 
-/**
- * Runs [test] against the search route of a Realm that has saved [book] under its current name, over a [StaleIndex]
- * that still lists [book] and the [removed] resource.
- */
-internal suspend fun withSearch(
-    book: skirout.kernel.v1.resource_id.ResourceId,
-    removed: skirout.kernel.v1.resource_id.ResourceId,
+/** Runs [test] against the collection read route of a Realm that saved [resources] of [catalog]. */
+internal fun withCollectionReads(
+    catalog: DefinitionCatalog,
+    resources: Map<skirout.kernel.v1.resource_id.ResourceId, AuthoringRecord>,
     test: suspend RealmFixture.(RouteFixture) -> Unit,
-) = RealmFixture.of(DefinitionCatalog(TEST_DEFINITIONS), mapOf(book to record(name = "Readable Book"))).use { realm ->
-    RouteFixture {
-        address,
-        _,
-        ->
-        communicatorRoutes { AuthoringSearchRoutes(StaleIndex(book, removed), realm.views, address).register(this) }
-    }.use { wire -> realm.test(wire) }
+) = runTest {
+    RealmFixture.of(catalog, resources).use { realm -> realm.collectionReads { wire -> realm.test(wire) } }
 }
+
+/** Runs [test] against the collection read route of this Realm. */
+internal suspend fun RealmFixture.collectionReads(test: suspend (RouteFixture) -> Unit) =
+    RouteFixture { address, _ -> communicatorRoutes { CollectionReadRoutes(views, address).register(this) } }.use { test(it) }
+
+/** A read of [source] by a caller that saw this Realm's saved state and holds unsaved edits over it. */
+internal fun RealmFixture.readRequest(
+    search: String = "",
+    edited: Map<skirout.kernel.v1.resource_id.ResourceId, AuthoringRecord> = emptyMap(),
+    removed: Set<skirout.kernel.v1.resource_id.ResourceId> = emptySet(),
+    source: CollectionReadSource = CollectionReadSource.ResourcesWrapper(ResourceCollection.partial()),
+    from: Int = 0,
+    limit: Int = 10,
+    among: List<skirout.kernel.v1.resource_id.ResourceId>? = null,
+) = ReadCollectionRequest(
+    generation = generation,
+    context =
+        OperationWorkingContext(
+            confirmedObservation = AuthoringObservationId(value = views.read { it.observationId }),
+            overlay =
+                OperationWorkingOverlay(
+                    upserts = edited.map { (id, record) -> OperationResourceUpsert(resource = id, content = record) },
+                    removals = removed.toList(),
+                ),
+        ),
+    source = source,
+    search = search,
+    range = CollectionReadRange(from = from, limit = limit),
+    among = among,
+)
+
+internal suspend fun RouteFixture.read(request: ReadCollectionRequest) = call(RealmRouteScope::collectionRead, request)
+
+/** The resources of the answered range in order, and the total. */
+internal val ReadCollectionResponse.found: Pair<List<String>, Int>
+    get() =
+        shouldBeInstanceOf<ReadCollectionResponse.RowsWrapper>().value.let { answer ->
+            answer.rows.map { (it.key.requirePortable().unwrapNamed() as DataValue.StringValueWrapper).value } to answer.total
+        }
 
 /** Runs [test] against the catalog routes of a Realm that installed the catalog [generation]. */
 internal suspend fun withCatalogRoutes(
@@ -382,23 +412,6 @@ internal fun FakeMessageTransport.announcements(): List<String> =
                 .fromBytes(it.payload.toByteArray())
                 .generation.value
         }
-
-/** A search over the candidates of [field] in the input of the operation object [operation], for dragging [subjects]. */
-internal fun RealmFixture.candidateRequest(
-    operation: ResourceOperationId,
-    field: String,
-    query: String,
-    vararg subjects: skirout.kernel.v1.resource_id.ResourceId,
-) = validSearchRequest().copy(
-    generation = views.read { it.catalog.generation },
-    capabilityId = CapabilityId(value = operations.candidateSearch(operation, field).value),
-    resultType =
-        com.typewritermc.operations.OperationResourceOptionDefinition.use
-            .toTemplate()
-            .template,
-    operationContext = operations.searchContext(*subjects),
-    query = RealmSearchQuery(normalizedQuery = query, terms = listOf(query), selectors = emptyList(), selectorExpression = null),
-)
 
 /** The simple names of the operation objects resolved for [targets]. */
 internal fun RealmFixture.operationsOf(vararg targets: skirout.kernel.v1.resource_id.ResourceId): Set<String> =

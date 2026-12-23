@@ -17,11 +17,14 @@ abstract interface class SearchHistoryStorage {
 ///
 /// History is loaded asynchronously. Selections received before loading are
 /// held and applied afterward. Nonempty queries pass through unchanged, while
-/// empty queries receive a history section before the child tree.
-final class HistoricalSearchSource
-    implements SearchSource, SearchSelectorCompletionSource {
+/// empty queries receive a history section before the child tree. While the
+/// child has not answered the current query, history shows as loading.
+///
+/// When the child reports a [SearchAccessLoss], the results it covers leave
+/// the history and its storage, also when they load later.
+final class HistoricalSearchSource extends DelegatingSearchSource {
   HistoricalSearchSource({
-    required this.source,
+    required super.source,
     required this.key,
     required this.label,
     required this.capacity,
@@ -30,37 +33,29 @@ final class HistoricalSearchSource
   }) : assert(key.isNotEmpty),
        assert(label.isNotEmpty),
        assert(capacity > 0) {
-    _snapshotSubscription = source.snapshots.listen(_onSnapshot);
     _selectionSubscription = committedSelections.listen(_onSelection);
   }
 
-  final SearchSource source;
   final String key;
   final String label;
   final int capacity;
   final SearchHistoryStorage storage;
   final Stream<SearchResult> committedSelections;
 
-  final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
-    sync: true,
-  );
-  StreamSubscription<SearchSourceSnapshot>? _snapshotSubscription;
   StreamSubscription<SearchResult>? _selectionSubscription;
   final Map<String, SearchResult> _knownResults = {};
   final List<SearchResult> _pendingSelections = [];
   List<SearchResult> _recent = const [];
+
+  /// Losses reported before the stored history arrived.
+  final List<SearchAccessLoss> _lossesBeforeLoad = [];
   SearchQueryContext _activeContext = SearchQueryContext.empty;
-  SearchSourceSnapshot? _lastChildSnapshot;
+
+  /// The child's latest answer to the current query.
+  SearchSourceSnapshot? _childSnapshot;
   Future<void> _writeChain = Future.value();
   bool _initialized = false;
   bool _loaded = false;
-  bool _disposed = false;
-
-  @override
-  Stream<SearchSourceSnapshot> get snapshots => _snapshots.stream;
-
-  @override
-  List<QuerySelectorDefinition> get selectors => source.selectors;
 
   @override
   void initialize(SearchQueryContext context) {
@@ -68,47 +63,22 @@ final class HistoricalSearchSource
     _initialized = true;
     _activeContext = context;
     unawaited(_load());
-    source.initialize(context);
+    super.initialize(context);
   }
 
   @override
   void search(SearchQueryContext context) {
     _activeContext = context;
-    if (_isEmptyQuery && _loaded) {
-      _emitHistory(_lastChildSnapshot ?? SearchSourceSnapshot.idle());
-    }
-    source.search(context);
-  }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
-    return source.preview(request);
-  }
-
-  @override
-  Future<SearchSelectorCompletionResult> completeSelector(
-    SearchSelectorCompletionRequest request,
-  ) {
-    final child = source;
-    if (child is! SearchSelectorCompletionSource) {
-      return Future.value(const SearchSelectorCompletionResult());
-    }
-    return (child as SearchSelectorCompletionSource).completeSelector(request);
+    _childSnapshot = null;
+    if (_isEmptyQuery && _loaded) _emitHistory();
+    super.search(context);
   }
 
   @override
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
-    unawaited(_snapshotSubscription?.cancel());
-    _snapshotSubscription = null;
-
     unawaited(_selectionSubscription?.cancel());
-
     _selectionSubscription = null;
-
-    unawaited(_snapshots.close());
-    source.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -118,22 +88,28 @@ final class HistoricalSearchSource
     } on Object {
       loaded = const [];
     }
-    if (_disposed) return;
+    if (disposed) return;
 
     _recent = _deduplicate(loaded);
     _loaded = true;
+    _forget(_lossesBeforeLoad);
     for (final result in _pendingSelections) {
       _remember(result);
     }
     _pendingSelections.clear();
-    if (_isEmptyQuery) {
-      _emitHistory(_lastChildSnapshot ?? SearchSourceSnapshot.idle());
-    }
+    if (_isEmptyQuery) _emitHistory();
   }
 
-  void _onSnapshot(SearchSourceSnapshot snapshot) {
-    if (_disposed) return;
-    _lastChildSnapshot = snapshot;
+  @override
+  void onSnapshot(SearchSourceSnapshot snapshot) {
+    _childSnapshot = snapshot;
+    final losses = snapshot.accessLosses;
+    if (_loaded) {
+      _forget(losses);
+    } else {
+      _lossesBeforeLoad.addAll(losses);
+      _pendingSelections.removeWhere(losses.cover);
+    }
     _knownResults
       ..clear()
       ..addEntries(
@@ -143,14 +119,13 @@ final class HistoricalSearchSource
       );
 
     if (!_isEmptyQuery || !_loaded) {
-      _snapshots.add(snapshot);
+      emit(snapshot);
       return;
     }
-    _emitHistory(snapshot);
+    _emitHistory();
   }
 
   void _onSelection(SearchResult selection) {
-    if (_disposed) return;
     final result = _knownResults[selection.id] ?? _findRecent(selection.id);
     if (result == null) return;
     if (!_loaded) {
@@ -159,9 +134,7 @@ final class HistoricalSearchSource
     }
 
     _remember(result);
-    if (_isEmptyQuery) {
-      _emitHistory(_lastChildSnapshot ?? SearchSourceSnapshot.idle());
-    }
+    if (_isEmptyQuery) _emitHistory();
   }
 
   void _remember(SearchResult result) {
@@ -169,6 +142,17 @@ final class HistoricalSearchSource
       result,
       ..._recent.where((item) => item.id != result.id),
     ].take(capacity).toList(growable: false);
+    _store();
+  }
+
+  void _forget(List<SearchAccessLoss> losses) {
+    final allowed = _recent.whereNot(losses.cover).toList(growable: false);
+    if (allowed.length == _recent.length) return;
+    _recent = allowed;
+    _store();
+  }
+
+  void _store() {
     final stored = _recent;
     _writeChain = _writeChain
         .then((_) => storage.replaceResults(key: key, results: stored))
@@ -190,10 +174,10 @@ final class HistoricalSearchSource
     return null;
   }
 
-  void _emitHistory(SearchSourceSnapshot snapshot) {
-    if (_disposed) return;
+  void _emitHistory() {
+    final snapshot = _childSnapshot ?? SearchSourceSnapshot.loading();
     if (_recent.isEmpty) {
-      _snapshots.add(snapshot);
+      emit(snapshot);
       return;
     }
 
@@ -210,7 +194,7 @@ final class HistoricalSearchSource
     final status = snapshot.status == SearchSourceStatus.idle
         ? SearchSourceStatus.ready
         : snapshot.status;
-    _snapshots.add(snapshot.copyWith(status: status, nodes: nodes));
+    emit(snapshot.copyWith(status: status, nodes: nodes));
   }
 
   bool get _isEmptyQuery => _activeContext.normalizedQuery.isEmpty;

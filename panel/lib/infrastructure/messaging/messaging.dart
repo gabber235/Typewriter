@@ -5,6 +5,7 @@
 /// adapters transfer captured submissions to the shared local work owner.
 library;
 
+export "access_refusal.dart";
 export "api_exception.dart";
 export "generated/generated.dart";
 export "nats.dart";

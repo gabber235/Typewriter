@@ -85,6 +85,7 @@ final class CollectionEditorScenario extends ChangeNotifier {
       role: skir.PresentationRole.workspace,
       budget: skir.EvaluationBudget(maxSteps: 2000, maxCollectionItems: 200),
       capabilities: capabilities,
+      readCollection: realm.commands.readCollection,
       edit: binding,
     );
     workspace.addListener(notifyListeners);
