@@ -9,8 +9,10 @@ import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.live.ComputedLive
+import com.typewritermc.engine.runtime.testing.deploymentContext
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
 import com.typewritermc.events.EnginePart
@@ -43,9 +45,11 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.live.LiveShape
+import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.channels.Channel
@@ -66,13 +70,16 @@ import kotlin.time.TestTimeSource
  * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
  * session of each protagonist in [held] (alex by default); [join] and [leave] change it, as an engine kind's sessions
  * would. Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand
- * that ended closes only once the test lets its grace pass with [afterGrace].
+ * that ended closes only once the test lets its grace pass with [afterGrace]. Without [ticked] the engine kind has no
+ * ticks. With [stored] it has stored data that never connects.
  */
 class EventHarness(
     vararg parts: EnginePart,
     held: Set<Protagonist> = setOf(protagonist("alex")),
+    ticked: Boolean = true,
+    stored: StoredCodec? = null,
 ) : AutoCloseable {
-    val chains = ChainKit()
+    val chains = ChainKit(ticked)
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
     private val interleaved = InterleavedHolding(holding)
 
@@ -105,6 +112,8 @@ class EventHarness(
             telemetry.openTelemetry,
             chains.scope,
             DemandGrace(GRACE, time),
+            chains.ticks,
+            stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
@@ -143,9 +152,17 @@ class EventHarness(
 
     /** Ends a tick and waits until every chain it started, and the chains those started, ran or parked again. */
     suspend fun tick() {
+        // A real tick lasts far longer than the work queued during it.
+        chains.settled()
         chains.tickEnds()
         chains.settled()
     }
+
+    /** Waits until every engine task ran, without ending a tick. */
+    suspend fun settled() = chains.settled()
+
+    /** Runs [block] inside a tick, on the thread that owns the players. */
+    fun <T> owning(block: () -> T): T = checkNotNull(chains.ticks) { "This engine kind has no ticks." }.owning(block)
 
     /** Lets the demand grace pass: every key no longer demanded since before now is closed. */
     fun afterGrace() {

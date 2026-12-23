@@ -52,7 +52,7 @@ val StoredProvidersTest by testSuite {
             RuleBindings(storedRuleProviders(listOf(shape)) + provider).link(
                 listOf(RuleInput("label", typeOf<String>())),
                 listOf(RuleSlot("player", typeOf<Protagonist>()), StoredReads.slot),
-                pure = true,
+                use = RuleUse.Maintained,
             )
         plan.resolve(mapOf("player" to player, StoredReads.slot.name to reader)) shouldBe listOf("present")
         plan.resolve(mapOf("player" to Protagonist(PrincipalId("minecraft", "other")), StoredReads.slot.name to reader)) shouldBe

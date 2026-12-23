@@ -12,6 +12,7 @@ import com.typewritermc.events.RuleResultPolicy
 import com.typewritermc.events.RuleResultRegistration
 import com.typewritermc.events.RuleResults
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.RuleUse
 import com.typewritermc.events.StoredRuleHost
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.formula.execution.ExecutionValues
@@ -142,17 +143,17 @@ internal class StoredRuleRuntime private constructor(
         val stored =
             rule.inputs.mapNotNull { input ->
                 shapes[input.type.classifier]?.let { shape ->
-                    StoredInput(input.name, shape as StoredShape<Stored>, linker.link(shape.inputs, keySlots, pure = true))
+                    StoredInput(input.name, shape as StoredShape<Stored>, linker.link(shape.inputs, keySlots, use = RuleUse.Maintained))
                 }
             }
         val slots = keySlots + rule.inputs.filter { input -> stored.any { it.name == input.name } }.map { RuleSlot(it.name, it.type) }
-        val inputs = linker.link(rule.inputs, slots, pure = true)
+        val inputs = linker.link(rule.inputs, slots, use = RuleUse.Maintained)
         val output =
             checkNotNull(shapes[rule.result.classifier]) {
                 "A stored rule requires a concrete addressable result: ${rule.result}"
             } as StoredShape<Stored>
         val outputSlots = keySlots
-        val outputKeys = RuleBindings(emptyList()).link(output.inputs, outputSlots, pure = true)
+        val outputKeys = RuleBindings(emptyList()).link(output.inputs, outputSlots, use = RuleUse.Maintained)
         keySpace.register(rule.id, declaration(output), receiver.inputs.mapTo(linkedSetOf()) { it.name }, outputKeys)
         return LinkedRule(rule, receiver, stored, inputs, output, outputKeys)
     }

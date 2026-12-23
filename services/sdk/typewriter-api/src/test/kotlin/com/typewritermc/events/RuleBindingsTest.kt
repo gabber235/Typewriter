@@ -85,10 +85,40 @@ val RuleBindingsTest by testSuite {
                 RuleBindings(emptyList()).link(
                     listOf(RuleInput("chat", typeOf<HasChat>())),
                     listOf(RuleSlot("chat", typeOf<HasChat>(), effectful = true)),
-                    pure = true,
+                    use = RuleUse.Maintained,
                 )
             }
         error.message shouldBe "Pure rule input chat requires an effect capability"
+    }
+
+    listOf(
+        Triple("effectful", RuleUse.Sample, "Live writer input value requires effect provider outer"),
+        Triple("effectful", RuleUse.Handler, null),
+        Triple("sampled", RuleUse.Maintained, "Pure rule input value requires sampled provider outer"),
+        Triple("sampled", RuleUse.Sample, null),
+        Triple("tracked", RuleUse.Maintained, null),
+    ).forEach { (kind, use, refusal) ->
+        test("what a $kind provider gives ${if (refusal == null) "is allowed" else "is refused"} for $use") {
+            val outer =
+                object : RuleProvider {
+                    override val id = "outer"
+                    override val inputs = emptyList<RuleInput>()
+                    override val result = typeOf<Int>()
+                    override val effectful = kind == "effectful"
+                    override val sampled = kind == "sampled"
+
+                    override suspend fun resolve(values: List<Any?>): Any = 1
+                }
+            val link = { RuleBindings(listOf(outer)).link(listOf(RuleInput("value", typeOf<Int>())), emptyList(), use = use) }
+
+            if (refusal ==
+                null
+            ) {
+                link().resolve(emptyMap()) shouldBe listOf(1)
+            } else {
+                shouldThrow<RuleLinkException> { link() }.message shouldBe refusal
+            }
+        }
     }
 
     test("partial selection excludes known absence and keeps an unknown occurrence possible") {

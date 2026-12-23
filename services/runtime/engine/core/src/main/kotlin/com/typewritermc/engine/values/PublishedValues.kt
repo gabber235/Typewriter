@@ -3,6 +3,7 @@ package com.typewritermc.engine.values
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -57,4 +58,4 @@ class FormulaReadException(
  */
 class NotLoaded(
     what: String,
-) : IllegalStateException("$what is not loaded yet.")
+) : NoAnswerYet("$what is not loaded yet.")

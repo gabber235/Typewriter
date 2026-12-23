@@ -8,6 +8,7 @@ import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.RuleUse
 import com.typewritermc.events.StoredHandler
 import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Declaration
@@ -55,7 +56,7 @@ internal class RealmStoredHandlers(
                     else -> error("A realm handler needs portable inputs: $param")
                 }
             }
-        return Plan(handler, subscription, shape, linker.link(inputs, slots, pure = true))
+        return Plan(handler, subscription, shape, linker.link(inputs, slots, use = RuleUse.Maintained))
     }
 
     private data class Plan(

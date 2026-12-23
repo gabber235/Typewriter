@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.events.RuleUse
 import com.typewritermc.realm.SURREALDB_EMBEDDED_VERSION
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanBlocking
@@ -162,7 +163,7 @@ val StoredRepositoryTest by testSuite {
                             com.typewritermc.events.RuleInput("external", kotlin.reflect.typeOf<String>()),
                         ),
                         listOf(com.typewritermc.events.RuleSlot("required", kotlin.reflect.typeOf<Int>())),
-                        pure = true,
+                        use = RuleUse.Maintained,
                     )
                 val excluded = store.view("publication", emptyMap())
                 linked.resolveStored(mapOf("required" to null), excluded, watching) shouldBe null

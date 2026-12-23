@@ -10,13 +10,14 @@ import kotlin.reflect.KType
 /**
  * A value that exists only while an engine runs, such as a player's health. Its [com.typewritermc.stored.Key] fields
  * name whose value it is, and the first of them owns it. A `@Rule` on an event returns it, and runs only for the keys
- * something reads. Its own equality decides what counts as a change.
+ * something reads. Its own equality decides what counts as a change, so it is a snapshot: its properties are `val`,
+ * and what they hold must not change later either, which the build cannot check.
  *
  * ```kotlin
  * data class Health(@Key val player: Protagonist, val value: Double) : Live
  *
  * @Rule
- * fun Tick<EveryTick>.health(player: PaperProtagonist) = Health(player.player.protagonist, player.player.health)
+ * fun Tick<EveryTick>.health(player: PaperPlayerState) = Health(player.protagonist, player.health)
  * ```
  */
 @TypewriterRecordContract

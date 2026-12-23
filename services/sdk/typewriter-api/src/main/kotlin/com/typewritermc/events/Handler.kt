@@ -158,6 +158,11 @@ interface VerdictHandler<E : Event> : HandlerPlan<E> {
 /**
  * A rule that returns a live value: what the event says of it, or null for no value. It runs on the thread that owns
  * the players at the end of the tick its event came in, once per key something reads, so it neither waits nor acts.
+ *
+ * The build refuses `suspend`, a parameter that acts on the game such as [HasChat], and one that is a live or stored
+ * value: a value worked out from others belongs in a derive. It refuses null from a writer whose event and parameters do
+ * not name every key, since nothing would say whose value is gone. The engine refuses the same when a provider between
+ * them would lead there. What neither can see is the body: keep it to copying a value, since every player waits for it.
  */
 interface LiveWriter<E : Event> : HandlerPlan<E> {
     /** The declaration id of the live type it writes. */

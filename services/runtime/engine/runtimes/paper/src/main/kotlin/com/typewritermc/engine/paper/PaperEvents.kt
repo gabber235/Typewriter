@@ -15,7 +15,9 @@ import com.typewritermc.events.ruleState
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.minecraftSession
 import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
 import org.bukkit.event.EventPriority
@@ -211,16 +213,55 @@ class PaperProtagonists(
 
     override suspend fun resolve(values: List<Any?>): PaperProtagonist? = find(values.single() as Protagonist)
 
-    private fun find(identity: Protagonist): PaperProtagonist? {
-        if (identity.principal.kind != PrincipalId.MINECRAFT || online.sessions.keys.none { it.protagonist == identity }) return null
-        val uuid = runCatching { UUID.fromString(identity.principal.id) }.getOrNull() ?: return null
-        return plugin.server.getPlayer(uuid)?.let(::PaperProtagonist)
-    }
+    private fun find(identity: Protagonist): PaperProtagonist? = online.player(plugin, identity)?.let(::PaperProtagonist)
+}
+
+/**
+ * What an online protagonist's player is like now. It only reads, so a live writer can take it where it could not take a
+ * [PaperProtagonist]. Each property asks Paper when it is read, so read it on the thread that owns the player and keep
+ * the value, not this.
+ */
+class PaperPlayerState internal constructor(
+    private val player: Player,
+) {
+    val protagonist: Protagonist get() = player.protagonist
+    val health: Double get() = player.health
+}
+
+/** Finds what the online player of a Minecraft protagonist is like now, for live writers. */
+class PaperPlayerStates(
+    private val plugin: Plugin,
+    private val online: SessionListener,
+) : RuleProvider {
+    override val id = "typewriter.paper.player_state"
+    override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
+    override val result = typeOf<PaperPlayerState>()
+    override val sampled = true
+
+    override val state = online.snapshots.ruleState { RuleAnswer.Ready(it.token) }
+
+    override fun peek(values: List<Any?>) = RuleAnswer.Ready(find(values.single() as Protagonist))
+
+    override suspend fun resolve(values: List<Any?>): PaperPlayerState? = find(values.single() as Protagonist)
+
+    private fun find(identity: Protagonist): PaperPlayerState? = online.player(plugin, identity)?.let(::PaperPlayerState)
+}
+
+/** The online player of [identity], or null for one that is no Minecraft player here. */
+private fun SessionListener.player(
+    plugin: Plugin,
+    identity: Protagonist,
+): Player? {
+    if (identity.principal.kind != PrincipalId.MINECRAFT) return null
+    val uuid = runCatching { UUID.fromString(identity.principal.id) }.getOrNull() ?: return null
+    return if (minecraftSession(uuid) in sessions) plugin.server.getPlayer(uuid) else null
 }
 
 /** Paper's server tick end, where the engine's parked chains start: a chain a tick parked starts right after it. */
 class PaperTickEnds(
     private val events: PaperEvents,
 ) : TickEnds {
+    override val owned: Boolean get() = Bukkit.isPrimaryThread()
+
     override fun each(ended: () -> Unit): AutoCloseable = events.listen(ServerTickEndEvent::class, EventPriority.MONITOR) { ended() }
 }

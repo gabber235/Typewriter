@@ -46,6 +46,15 @@ class FailedEvaluation(
 ) : RuntimeException(reason.toString(), cause, false, false)
 
 /**
+ * A read that has no answer yet. It stops the evaluation without a result, so nobody can take a value that is still
+ * loading for a failure, null or false. It passes every provider call unchanged, also one that catches what its lambda
+ * throws.
+ */
+open class NoAnswerYet(
+    message: String,
+) : IllegalStateException(message)
+
+/**
  * A function value: a lambda, a local function, a function Definition's body or a provider function used as a value.
  * It holds no graph frame: its body runs in the environment of whoever calls it, so that caller records the body's
  * reads and reruns when they change. Plain data, so it compares by value for early cutoff. A local function names
