@@ -88,7 +88,13 @@ impl Area {
             Self::Services => Some(&Job {
                 name: "services",
                 // Flutter writes the Realm's creation fixtures.
-                caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
+                caches: &[
+                    "gradle",
+                    "gradle-outputs",
+                    "flutter",
+                    "frame-vectors",
+                    "panel-builders",
+                ],
                 seeds: true,
             }),
             // The two Rust jobs each fill a compiler cache of their own; the end to end stacks read
@@ -111,7 +117,13 @@ impl Area {
             // A runner of its own, so the app's tests run beside the rest of the panel's steps.
             Self::PanelApp => Some(&Job {
                 name: "panel-app",
-                caches: &["gradle", "flutter", "frame-vectors", "gradle-outputs"],
+                caches: &[
+                    "gradle",
+                    "flutter",
+                    "frame-vectors",
+                    "gradle-outputs",
+                    "panel-builders",
+                ],
                 ..PANEL_JOB
             }),
             Self::Protocol | Self::Gitops | Self::Docs | Self::Quality | Self::Xtask => {
@@ -173,7 +185,7 @@ const EVERY_AREA: &[&str] = &[
 /// The job of the panel's analysis and its testkit's and widgetbook's tests.
 const PANEL_JOB: Job = Job {
     name: "panel",
-    caches: &["gradle", "flutter", "gradle-outputs"],
+    caches: &["gradle", "flutter", "gradle-outputs", "panel-builders"],
     seeds: false,
 };
 
@@ -591,6 +603,7 @@ const PANEL_CACHES: &[&str] = &[
     "gradle-outputs",
     "sccache",
     "cargo-builds",
+    "panel-builders",
 ];
 
 /// The caches a playtest runner restores: it generates only the protocol's sources, so it needs no
@@ -1063,7 +1076,8 @@ mod tests {
                 "timeout": timeout,
             })
         };
-        let panel = "gradle flutter frame-vectors gradle-outputs sccache cargo-builds";
+        let panel =
+            "gradle flutter frame-vectors gradle-outputs sccache cargo-builds panel-builders";
         // The suites that start the stack build its Rust through the compiler cache and reuse
         // its finished builds; the framework's own suite compiles none.
         assert_eq!(
@@ -1107,7 +1121,7 @@ mod tests {
                 {
                     "job": "services",
                     "areas": ["services"],
-                    "caches": "gradle gradle-outputs flutter frame-vectors",
+                    "caches": "gradle gradle-outputs flutter frame-vectors panel-builders",
                     "seeds": true,
                 },
                 {
@@ -1130,14 +1144,14 @@ mod tests {
                 {
                     "job": "panel",
                     "areas": ["panel"],
-                    "caches": "gradle flutter gradle-outputs",
+                    "caches": "gradle flutter gradle-outputs panel-builders",
                 },
                 // The app's tests take as long as the rest of the panel's steps together, so
                 // they run beside them.
                 {
                     "job": "panel-app",
                     "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "caches": "gradle flutter frame-vectors gradle-outputs panel-builders",
                 },
             ])
         );
@@ -1203,12 +1217,12 @@ mod tests {
                 {
                     "job": "panel",
                     "areas": ["panel"],
-                    "caches": "gradle flutter gradle-outputs",
+                    "caches": "gradle flutter gradle-outputs panel-builders",
                 },
                 {
                     "job": "panel-app",
                     "areas": ["panel-app"],
-                    "caches": "gradle flutter frame-vectors gradle-outputs",
+                    "caches": "gradle flutter frame-vectors gradle-outputs panel-builders",
                 },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])
