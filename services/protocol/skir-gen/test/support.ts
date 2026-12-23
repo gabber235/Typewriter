@@ -72,7 +72,7 @@ const ROLES = `roles:
   organization_member: { side: panel, tenant: [organization], personal: user }
   registered_service: { side: service, personal: service }
   realm_coordinator: { side: service, tenant: [organization, realm] }
-  realm_participant: { side: service, tenant: [organization, realm] }
+  realm_participant: { side: service, tenant: [organization, realm], personal: service }
 `;
 
 /** The committed payload framing limits, appended so inline route lines keep their positions. */

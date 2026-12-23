@@ -3,6 +3,7 @@ package com.typewritermc.realm.edit
 import com.typewritermc.authoring.ConcreteRecord
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.Patch
+import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of

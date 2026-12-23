@@ -9,6 +9,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.checking.RealmChecks
@@ -85,7 +86,6 @@ import com.typewritermc.presentation.DefaultPresentationRuntime
 import com.typewritermc.presentation.PresentationBuildBinding
 import com.typewritermc.presentation.of
 import com.typewritermc.realm.authoring.AuthoringSeed
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.installTestCatalog

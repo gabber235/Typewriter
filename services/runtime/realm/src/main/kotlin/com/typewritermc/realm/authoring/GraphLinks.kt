@@ -3,6 +3,11 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.GraphEndpoint
 import com.typewritermc.authoring.GraphStep
 import com.typewritermc.authoring.RelationSelection
+import com.typewritermc.authoring.edit.DeclaredLinkEvidence
+import com.typewritermc.authoring.edit.LinkJudgement
+import com.typewritermc.authoring.edit.LinkSchemaCapabilities
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.actual
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.types.catalog.completeTypeOf

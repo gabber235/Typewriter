@@ -1,12 +1,12 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FunctionValue
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.TypeDefinitionBuilder
 import com.typewritermc.realm.testing.booleanUse

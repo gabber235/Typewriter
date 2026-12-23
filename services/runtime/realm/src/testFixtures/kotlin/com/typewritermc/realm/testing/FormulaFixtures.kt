@@ -10,6 +10,7 @@ import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.chosen
 import com.typewritermc.authoring.chosenUse
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.nativeReadProjection
 import com.typewritermc.authoring.of
@@ -52,7 +53,6 @@ import com.typewritermc.library.library
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.readNow
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.formula.DynamicOf
 import com.typewritermc.realm.operation.prepare

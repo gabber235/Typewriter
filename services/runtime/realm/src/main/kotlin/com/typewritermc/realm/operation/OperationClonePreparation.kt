@@ -1,5 +1,7 @@
 package com.typewritermc.realm.operation
 
+import com.typewritermc.authoring.edit.projectionKey
+import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.item
@@ -12,8 +14,6 @@ import com.typewritermc.authoring.root
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.realm.authoring.RelationReads
-import com.typewritermc.realm.authoring.projectionKey
-import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.remappingContent

@@ -1,6 +1,7 @@
 package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.edit.SelectionPredicateEvaluator
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.RealmCheckProvider
 import com.typewritermc.checking.RealmChecks
@@ -8,7 +9,6 @@ import com.typewritermc.checking.TypedSelection
 import com.typewritermc.checking.check
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.RealmServices
-import com.typewritermc.realm.authoring.SelectionPredicateEvaluator
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.TestDraftType

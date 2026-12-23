@@ -18,6 +18,10 @@ abstract class AuthoringDocument
     required List<skir.LinkProjection> links,
     @Default(0) int revision,
     skir.AuthoringObservationId? confirmedObservation,
+
+    /// The Realm's window a save of this saved state carries; null for a
+    /// document no Realm reported.
+    skir.AdmissionWindow? window,
     @Default([]) List<LocatedInitializationFinding> initializationFindings,
   }) = _AuthoringDocument;
 
@@ -33,6 +37,7 @@ abstract class AuthoringDocument
     return AuthoringDocument(
       catalog: catalog,
       confirmedObservation: state.confirmedObservation,
+      window: state.window,
       entries: Map.unmodifiable({
         for (final entry in state.resources) entry.id: entry,
       }),

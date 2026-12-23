@@ -1,5 +1,6 @@
 resource/resource.surql
 resource/resource_relation.surql
 compile/publication_attempt.surql
-edit/commit_submission.surql
+edit/authoring_log.surql
+edit/authoring_commit.surql
 stored/stored.surql

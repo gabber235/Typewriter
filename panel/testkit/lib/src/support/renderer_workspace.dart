@@ -3,6 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/document_builder.dart";
+import "package:typewriter_testkit/src/authoring/document_facts.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 import "package:typewriter_testkit/src/drivers/finders.dart";
 import "package:typewriter_testkit/src/drivers/semantics.dart";
@@ -21,6 +22,7 @@ final class RendererWorkspace {
     List<skir.LinkProjection> links = const [],
   }) {
     final document = AuthoringDocument(
+      window: fixtureWindow,
       catalog: catalog,
       entries: {
         for (final entry in resources.entries)

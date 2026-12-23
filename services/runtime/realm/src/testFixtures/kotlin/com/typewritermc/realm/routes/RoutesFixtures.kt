@@ -114,6 +114,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import skirout.editor.v1.authoring.AuthoringChanged
 import skirout.editor.v1.authoring.AuthoringObservationId
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PrepareTypeArgumentChangeResponse
@@ -188,7 +189,7 @@ internal fun RealmFixture.authoringRoutes(findings: () -> List<FindingSet> = { e
     RouteFixture { address, _ -> communicatorRoutes { AuthoringRoutes(owner, views, findings, address = address).register(this) } }
 
 internal suspend fun RouteFixture.state(generation: CatalogGeneration) =
-    call(RealmRouteScope::authoringStateQuery, QueryAuthoringStateRequest(generation = generation))
+    call(RealmRouteScope::authoringStateQuery, QueryAuthoringStateRequest(generation = generation, scope = AuthoringScope.WHOLE))
         .shouldBeInstanceOf<QueryAuthoringStateResponse.StateWrapper>()
         .value
 

@@ -266,6 +266,8 @@ void main() {
         ),
       );
       final snapshot = skir.AuthoringState(
+        window: fixtureWindow,
+        absent: const [],
         confirmedObservation: skir.AuthoringObservationId(
           value: "fixture:saved",
         ),

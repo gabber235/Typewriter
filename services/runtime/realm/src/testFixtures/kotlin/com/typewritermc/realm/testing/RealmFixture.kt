@@ -3,8 +3,13 @@ package com.typewritermc.realm.testing
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
+import com.typewritermc.authoring.edit.digest
+import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
+import com.typewritermc.identity.PrincipalId
 import com.typewritermc.operations.OperationInvocation
 import com.typewritermc.operations.OperationOrigin
 import com.typewritermc.operations.PreparationChoices
@@ -17,9 +22,9 @@ import com.typewritermc.realm.authoring.RealmGraphTelemetry
 import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
-import com.typewritermc.realm.edit.AuthoringMutationPlan
-import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.AuthoringStorage
+import com.typewritermc.realm.edit.COMMITS_KEPT
+import com.typewritermc.realm.edit.EditAttempt
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.edit.Proposal
 import com.typewritermc.realm.edit.RealmAuthoringOwner
@@ -27,7 +32,6 @@ import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.realm.edit.propose
-import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.realm.operation.RuntimeOperationPreparation
 import com.typewritermc.realm.storage.MigrationResources
@@ -42,20 +46,32 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringCommit
+import skirout.editor.v1.authoring.AuthoringCommitId
+import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring.EditSubmission
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
 import skirout.editor.v1.authoring.RelationProjectionDelta
+import skirout.editor.v1.authoring.UndoAuthoringCommitRequest
+import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
 
 /** Where a [RealmFixture] saves authoring: in memory, or in an embedded SurrealDB with the Realm schema. */
 enum class RealmStorage { Memory, Surreal }
@@ -67,15 +83,54 @@ internal fun realmDatabase(name: String = "realm"): Surreal =
         MigrationResources().loadRealmSchema().forEach { query(it.script).take(0) }
     }
 
-/** The key the seeded resources are stored under; no test commits it. */
-internal val SEED_SUBMISSION = SubmissionKey("fixture-seed")
+/** The user a fixture commits as unless a test names another caller. */
+internal val AUTHOR = SkirPrincipalId(kind = PrincipalId.USER, id = "author")
+
+/** The Realm itself, which provisions its structure. */
+private const val REALM_ID = "realm"
+
+/** The attempt of [caller] to submit [edit] as [submission], as the commit route makes it from a request. */
+internal fun editAttempt(
+    edit: PreparedEdit,
+    submission: EditSubmission,
+    caller: SkirPrincipalId = AUTHOR,
+): EditAttempt =
+    EditAttempt.of(
+        caller,
+        submission,
+        CommitPreparedEditRequest(edit = edit, submission = submission).digest(),
+    )
+
+/** A submission named [key] on [window] that asks for the whole state back, as an editor sends one. */
+internal fun submissionOf(
+    key: SubmissionKey,
+    window: AdmissionWindow,
+    reply: AuthoringScope = AuthoringScope.WHOLE,
+) = EditSubmission(key = key.value, window = window, initiatedBy = null, participants = emptyList(), reply = reply)
 
 /** Saves [resources] as one write, as content no author committed. */
 internal fun SurrealAuthoringStorage.storeSeed(resources: Map<ResourceId, AuthoringRecord>) {
     if (resources.isEmpty()) return
     val plan =
         AuthoringMutationPlan(resources, emptySet(), RelationProjectionDelta(removals = emptyList(), created = emptyList()), emptySet())
-    persistAtomic(plan, SEED_SUBMISSION, request = "fixture-seed")
+    val before = log()
+    val log = before.next(COMMITS_KEPT)
+    val attempt =
+        editAttempt(
+            PreparedEdit.partial(),
+            submissionOf(SubmissionKey("fixture-seed"), before.window),
+            SkirPrincipalId(kind = PrincipalId.REALM, id = REALM_ID),
+        )
+    val commit =
+        AuthoringCommit(
+            id = AuthoringCommitId(value = "fixture-seed"),
+            position = log.position,
+            actor = attempt.actor,
+            committedAt = Instant.EPOCH,
+            changes = emptyList(),
+            undoes = null,
+        )
+    persistAtomic(plan, commit, attempt, log)
 }
 
 /**
@@ -144,6 +199,9 @@ class RealmFixture private constructor(
         private set
     internal lateinit var owner: RealmAuthoringOwner
         private set
+
+    /** The commits this realm told others about, oldest first, those of its setup and provisioning included. */
+    internal val announced = mutableListOf<AuthoringCommit>()
 
     /** The check findings committed replies carry, as the Realm reads them from its check runtime; none by default. */
     internal var findings: () -> List<FindingSet> = { emptyList() }
@@ -230,7 +288,9 @@ class RealmFixture private constructor(
         views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork, graphLimits)
         val binding = views.commitRepairs()
         owner =
-            RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->
+            RealmAuthoringOwner(storage, views, findings = {
+                findings()
+            }, telemetry.telemetry, committed = announced::add) { saved, candidate, changed, work ->
                 val fault = repairFault.getAndSet(null)
                 if (fault?.afterBinding == false) throw fault.failure
                 val started = System.nanoTime()
@@ -243,7 +303,7 @@ class RealmFixture private constructor(
     }
 
     /** Ensures the root and one instance of every section type, as Realm start does; a catalog without a root has none. */
-    suspend fun provision() = RealmStructureProvisioning(owner).ensure(views)
+    suspend fun provision() = RealmStructureProvisioning(owner, REALM_ID).ensure(views)
 
     /**
      * Commits [setup] as one author edit and returns its handles; a refused setup throws its problems. Several setups
@@ -263,11 +323,47 @@ class RealmFixture private constructor(
         to: Setup<*>,
     ) = SetupApplier(FixtureSetupEditor(this)).change(from, to)
 
+    /** The window each save was first sent on. A resend repeats its request, so it stays on that window. */
+    private val windows = ConcurrentHashMap<SubmissionKey, AdmissionWindow>()
+
     /** Commits [edit] as the save attempt [submission] through the Realm's admission, as the commit route does. */
     suspend fun commit(
         edit: PreparedEdit,
         submission: SubmissionKey = SubmissionKey(UUID.randomUUID().toString()),
-    ): CommitPreparedEditResponse = owner.commit(edit, submission)
+    ): CommitPreparedEditResponse = commit(edit, submissionOf(submission, windows.computeIfAbsent(submission) { owner.window }))
+
+    /** Commits [edit] exactly as [submission] says, as [caller]. */
+    internal suspend fun commit(
+        edit: PreparedEdit,
+        submission: EditSubmission,
+        caller: SkirPrincipalId = AUTHOR,
+    ): CommitPreparedEditResponse = owner.commit(edit, editAttempt(edit, submission, caller))
+
+    /** What became of saving [edit] as [submission], asked as the lookup route does. */
+    internal suspend fun lookup(
+        edit: PreparedEdit,
+        submission: EditSubmission,
+        caller: SkirPrincipalId = AUTHOR,
+    ): QueryAuthoringSubmissionResponse =
+        owner.submission(
+            caller,
+            SubmissionKey(submission.key),
+            submission.window,
+            CommitPreparedEditRequest(edit = edit, submission = submission).digest(),
+        )
+
+    /** Takes [commit] back as [caller], as the undo route does. */
+    internal suspend fun undo(
+        commit: AuthoringCommitId,
+        submission: EditSubmission = submissionOf(SubmissionKey(UUID.randomUUID().toString()), owner.window),
+        caller: SkirPrincipalId = AUTHOR,
+    ): UndoAuthoringCommitResponse {
+        val request = UndoAuthoringCommitRequest(commit = commit, submission = submission)
+        return owner.undo(commit, EditAttempt.of(caller, submission, request.digest()))
+    }
+
+    /** Every remembered commit, newest first. */
+    internal suspend fun history(): List<AuthoringCommit> = owner.history(before = null, limit = COMMITS_KEPT)
 
     /**
      * Commits [intents] as an editor sends them: one edit on the current state, guarded by exactly the expectations

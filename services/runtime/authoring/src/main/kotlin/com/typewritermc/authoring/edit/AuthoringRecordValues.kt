@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.ValueReplacement
@@ -12,7 +12,6 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.typedAt
 import com.typewritermc.authoring.writeField
-import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.fields
@@ -45,7 +44,7 @@ private data class AuthoredCollection(
     val representation: SequenceResolvedRepresentation,
 )
 
-internal fun update(
+fun update(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     location: ValueLocation,
     value: DataValue,
@@ -54,7 +53,7 @@ internal fun update(
     editRecord(resources, location, problems) { DataValue.RecordWrapper(it.payload).writeField(location.path, value) }
 }
 
-internal fun editField(
+fun editField(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     location: ValueLocation,
     value: DataValue?,
@@ -83,7 +82,7 @@ private inline fun editRecord(
     }
 }
 
-internal fun insert(
+fun insert(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     intent: EditIntent.InsertWrapper,
     catalog: CheckedCatalog,
@@ -109,7 +108,7 @@ internal fun insert(
     editField(resources, intent.value.at, current.withItems(next), catalog, problems)
 }
 
-internal fun remove(
+fun remove(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     intent: EditIntent.RemoveWrapper,
     catalog: CheckedCatalog,
@@ -132,12 +131,12 @@ internal fun remove(
     editField(resources, intent.value.at, current.withItems(items.filterNot { it.id == intent.value.item }), catalog, problems)
 }
 
-internal fun AuthoringRecord.effectiveValue(
+fun AuthoringRecord.effectiveValue(
     location: ValueLocation,
     catalog: CheckedCatalog,
 ): DataValue? = (locateEffective(location, catalog) as? LocatedPortableValue.Value)?.value
 
-internal fun AuthoringRecord.collectionValue(
+fun AuthoringRecord.collectionValue(
     location: ValueLocation,
     catalog: CheckedCatalog,
     problems: MutableList<ValueProblem>,
@@ -167,7 +166,7 @@ internal fun AuthoringRecord.collectionValue(
 }
 
 /** Whether [location] declares a list or set, even while it is still unfilled. */
-internal fun AuthoringRecord.declaresCollection(
+fun AuthoringRecord.declaresCollection(
     location: ValueLocation,
     catalog: CheckedCatalog,
 ): Boolean = declaredCollection(location, catalog) != null
@@ -182,7 +181,7 @@ private fun AuthoringRecord.declaredCollection(
     return AuthoredCollection(type, representation.value)
 }
 
-internal fun DataValue?.itemsOrNull(): List<ListItem>? =
+fun DataValue?.itemsOrNull(): List<ListItem>? =
     when (this) {
         is DataValue.NamedWrapper -> payload.itemsOrNull()
         is DataValue.ListValueWrapper -> items
@@ -190,7 +189,7 @@ internal fun DataValue?.itemsOrNull(): List<ListItem>? =
         else -> null
     }
 
-internal fun DataValue.withItems(items: List<ListItem>): DataValue =
+fun DataValue.withItems(items: List<ListItem>): DataValue =
     when (this) {
         is DataValue.NamedWrapper -> DataValue.named(actualType, payload.withItems(items))
         is DataValue.ListValueWrapper -> DataValue.listValue(items)
@@ -198,27 +197,27 @@ internal fun DataValue.withItems(items: List<ListItem>): DataValue =
         else -> error("Expected a collection value.")
     }
 
-internal fun DataValue.namedType(): NamedTypeUse? = (this as? DataValue.NamedWrapper)?.actualType
+fun DataValue.namedType(): NamedTypeUse? = (this as? DataValue.NamedWrapper)?.actualType
 
-internal fun TypeUse?.namedType(): NamedTypeUse? =
+fun TypeUse?.namedType(): NamedTypeUse? =
     when (this) {
         is TypeUse.NamedWrapper -> value
         is TypeUse.NullableWrapper -> value.value.namedType()
         else -> null
     }
 
-internal fun insertionIndex(
+fun insertionIndex(
     items: List<ListItem>,
     after: ItemId?,
 ): Int? = if (after == null) 0 else items.indexOfFirst { it.id == after }.takeIf { it >= 0 }?.plus(1)
 
-internal fun problem(
+fun problem(
     resource: ResourceId,
     code: String,
 ): ValueProblem = ValueProblem(location = ValueLocation.of(resource), code = code)
 
 /** The link occurrences at or below [at]: all a write at [at] can change, and what a lookup of one occurrence needs. */
-internal fun resourceLinks(
+fun resourceLinks(
     resources: Map<ResourceId, AuthoringRecord>,
     at: ValueLocation,
 ): List<LinkOccurrence> = resources[at.resource]?.let { ResourceValueMapper.discover(at.resource, it, at.path) }.orEmpty()

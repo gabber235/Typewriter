@@ -9,6 +9,8 @@ void main() {
     final generation = skir.CatalogGeneration(value: "catalog:7");
     final resource = skir.ResourceId(value: "book:1");
     final snapshot = skir.AuthoringState(
+      window: skir.AdmissionWindow(epoch: "fixture", position: 1),
+      absent: const [],
       confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
       generation: generation,
       resources: [
@@ -38,6 +40,8 @@ void main() {
 
   test("a catalog from another generation cannot form an authored draft", () {
     final snapshot = skir.AuthoringState(
+      window: skir.AdmissionWindow(epoch: "fixture", position: 1),
+      absent: const [],
       confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
       generation: skir.CatalogGeneration(value: "catalog:7"),
       resources: const [],

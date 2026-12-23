@@ -1,7 +1,6 @@
 package com.typewritermc.realm
 
 import com.surrealdb.Surreal
-import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.RuntimeCleanupOwner
 import com.typewritermc.discovery.RuntimeRegistrar
@@ -17,7 +16,6 @@ import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
-import com.typewritermc.realm.edit.AuthoringRepository
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
@@ -76,8 +74,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import skirout.editor.v1.authoring.CommitPreparedEditResponse
-import skirout.editor.v1.authoring.PreparedEdit
 
 /**
  * Owns the active Realm authoring services between activation and quiescence.
@@ -142,7 +138,14 @@ internal class Realm(
                     graphTelemetry,
                 )
             views = viewStore
-            val authoring = RealmAuthoringOwner(storage, viewStore, findings = { checks?.findings().orEmpty() }, telemetry = telemetry)
+            val authoring =
+                RealmAuthoringOwner(
+                    storage,
+                    viewStore,
+                    findings = { checks?.findings().orEmpty() },
+                    telemetry = telemetry,
+                    committed = { commit -> editorUpdates?.committed(commit) },
+                )
             catalogs.captureCurrent().use { next ->
                 catalogActivator.activate(authoring, next)
             }
@@ -168,8 +171,7 @@ internal class Realm(
             val editorUpdates = EditorUpdatePublisher(viewStore, publisher, checkRuntime.findingChanges, telemetry, scope)
             this.editorUpdates = editorUpdates
             checkRuntime.start()
-            val routedAuthoring = HintingAuthoringRepository(authoring, editorUpdates)
-            RealmStructureProvisioning(routedAuthoring).ensure(viewStore)
+            RealmStructureProvisioning(authoring, realmId).ensure(viewStore)
             publisher.recoverInterrupted()
             publisher.start(scope, viewStore.changes)
             val preparation =
@@ -199,7 +201,7 @@ internal class Realm(
                             }
                         }
                     },
-                    authoring = routedAuthoring,
+                    authoring = authoring,
                     views = viewStore,
                     checks = checkRuntime,
                     compiledContent = compiledContent,
@@ -399,20 +401,6 @@ private object DefaultRealmCatalogActivator : RealmCatalogActivator {
     ) {
         repository.activateCatalog(catalog, install = {}, publish = {})
     }
-}
-
-/** Sends editors a change hint after every committed edit. Checks rerun on their own, from the view store. */
-private class HintingAuthoringRepository(
-    private val delegate: AuthoringRepository,
-    private val events: EditorUpdatePublisher,
-) : AuthoringRepository {
-    override suspend fun commit(
-        edit: PreparedEdit,
-        submission: SubmissionKey,
-    ): CommitPreparedEditResponse =
-        delegate.commit(edit, submission).also { result ->
-            if (result is CommitPreparedEditResponse.CommittedWrapper) events.committed()
-        }
 }
 
 private class RealmRuntimeScope(

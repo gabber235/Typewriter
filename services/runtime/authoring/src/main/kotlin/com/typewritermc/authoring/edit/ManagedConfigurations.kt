@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.chosenArguments
 import com.typewritermc.authoring.field
@@ -7,9 +7,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.configurations.ConfigurationScopeManagedDefinition
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.configurations.ManagedConfigurationTargets
-import com.typewritermc.realm.authoring.AuthoringFacts
-import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.linksAtEnd
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.field
 import com.typewritermc.types.unwrapNamed
@@ -25,7 +22,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** The local set belongs to a target and an applied style, independently of the generated resource id. */
-internal data class ManagedKey(
+data class ManagedKey(
     val target: ResourceId,
     val style: TypeUse,
 ) {
@@ -36,7 +33,7 @@ internal data class ManagedKey(
     }
 }
 
-internal fun AuthoringRecord.managedKey(): ManagedKey? {
+fun AuthoringRecord.managedKey(): ManagedKey? {
     if (configuration.definition != ConfigurationSetDefinition.id) return null
     val style = configuration.chosenArguments[0] ?: return null
     val scope = (field("scope") as? DataValue.NamedWrapper)?.value ?: return null
@@ -46,24 +43,8 @@ internal fun AuthoringRecord.managedKey(): ManagedKey? {
     return ManagedKey(link.value.target.resource, style)
 }
 
-/** Recheck the proposed state under the save lock, including edits that bypassed operation preparation. */
-context(reads: RealmReads)
-internal fun AuthoringFacts.managedProblems(changed: Map<ResourceId, AuthoringRecord>): List<ValueProblem> =
-    changed.mapNotNull { (id, record) ->
-        val key = record.managedKey() ?: return@mapNotNull null
-        if (record.hasNoOverrides()) {
-            return@mapNotNull ValueProblem(
-                location = ValueLocation.of(id).field("values"),
-                code = "empty_managed_configuration",
-            )
-        }
-        val incoming = linksAtEnd(key.target, ManagedConfigurationTargets.id, TraversalDirection.REVERSE)
-        if (incoming.none { it.first != id && resource(it.first)?.managedKey() == key }) return@mapNotNull null
-        ValueProblem(location = ValueLocation.of(id).field("scope"), code = "duplicate_managed_configuration")
-    }
-
 /** Only the final state of an edit decides whether a reset removed the last override. */
-internal fun emptiedManagedSets(
+fun emptiedManagedSets(
     intents: List<EditIntent>,
     resources: Map<ResourceId, AuthoringRecord>,
 ): Set<ResourceId> =
@@ -75,9 +56,9 @@ internal fun emptiedManagedSets(
         id.takeIf { record.hasNoOverrides() }
     }
 
-internal fun ValueLocation.resetsContribution() = (path.segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name == "values"
+fun ValueLocation.resetsContribution() = (path.segments.firstOrNull() as? PathSegment.FieldWrapper)?.value?.name == "values"
 
-private fun AuthoringRecord.hasNoOverrides() = field("values")?.emptyPatch() != false
+fun AuthoringRecord.hasNoOverrides() = field("values")?.emptyPatch() != false
 
 /** Empty collections, nulls and unfinished values are assignments. Only nested patches delegate their presence. */
 private fun DataValue.emptyPatch(): Boolean {

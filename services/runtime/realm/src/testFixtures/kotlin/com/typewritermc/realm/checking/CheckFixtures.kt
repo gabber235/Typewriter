@@ -3,6 +3,8 @@ package com.typewritermc.realm.checking
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.ReadContext
+import com.typewritermc.authoring.edit.ViewReadHealth
+import com.typewritermc.authoring.edit.ViewReadLimits
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.checking.CheckEvaluation
@@ -14,8 +16,6 @@ import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.TestCatalogLease
-import com.typewritermc.realm.authoring.ViewReadHealth
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.testing.viewStore

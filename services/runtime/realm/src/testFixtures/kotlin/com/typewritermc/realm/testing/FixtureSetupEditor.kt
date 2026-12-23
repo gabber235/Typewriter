@@ -2,8 +2,8 @@ package com.typewritermc.realm.testing
 
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
 import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.setup.Setup
 import com.typewritermc.testkit.CatalogEncoder
@@ -67,7 +67,10 @@ internal class WorkingViewSetupEdit(
     ): CatalogEncoder {
         val declaring = id.toSkir()
         val declared = (context.session.resources[declaring] ?: AuthoringRecord.partial()).copy(types = types)
-        val catalog = context.session.catalogWith(mapOf(declaring to declared))
+        val catalog =
+            context.session.view
+                .next(mapOf(declaring to declared))
+                .catalog
         return CatalogEncoder(catalog.checked, catalog.nativeBindings)
     }
 

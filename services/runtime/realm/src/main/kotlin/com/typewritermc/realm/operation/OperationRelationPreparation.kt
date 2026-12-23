@@ -2,17 +2,17 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.DefaultInitializationRuntime
 import com.typewritermc.authoring.authoredTypeAt
+import com.typewritermc.authoring.edit.CounterpartBinding
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.text
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.operations.OperationPreparation
 import com.typewritermc.operations.PreparationChoices
-import com.typewritermc.realm.authoring.CounterpartBinding
 import com.typewritermc.realm.authoring.RelationReads
-import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.authoring.unfilled
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir

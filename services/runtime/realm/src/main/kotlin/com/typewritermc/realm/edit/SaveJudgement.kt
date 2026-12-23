@@ -1,20 +1,25 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.Misfit
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.AuthoringMutationPlanner
+import com.typewritermc.authoring.edit.LinkJudgement
+import com.typewritermc.authoring.edit.Replay
+import com.typewritermc.authoring.edit.WrittenRows
+import com.typewritermc.authoring.edit.isWithin
+import com.typewritermc.authoring.edit.projectionKey
+import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.values.changedValueRows
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.GraphOperation
-import com.typewritermc.realm.authoring.LinkJudgement
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.derived
-import com.typewritermc.realm.authoring.projectionKey
-import com.typewritermc.realm.authoring.sortedByKeyOnce
+import com.typewritermc.realm.formula.BrokenContent
 import com.typewritermc.realm.formula.MisfitsOf
-import com.typewritermc.realm.formula.isWithin
 import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.misfiledDeclarations
@@ -35,6 +40,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 internal sealed interface Proposal {
     class Refused(
         val problems: List<ValueProblem>,
+        /** The content elsewhere a reversal would break; an edit is never refused for it. */
+        val reliedOn: List<ValueLocation> = emptyList(),
     ) : Proposal
 
     /** The plan and the proposed view, whose catalog lease the caller owns and closes when it does not install it. */
@@ -52,24 +59,37 @@ internal fun AuthoringView.propose(
     edit: PreparedEdit,
     operation: GraphOperation,
     repairs: List<EditIntent> = emptyList(),
-): Proposal = answers.counting(operation) { work -> propose(edit, repairs, work) }
+): Proposal = answers.counting(operation) { work -> judged(AuthoringMutationPlanner(this, work).replay(edit, repairs), work) }
 
-private fun AuthoringView.propose(
-    edit: PreparedEdit,
-    repairs: List<EditIntent>,
+/**
+ * Judges the saved state with [reversed] put back and [repairs] replayed on it, as [propose] judges an edit. A reversal is
+ * also refused when content it does not write breaks: what it takes away is relied on since.
+ */
+internal fun AuthoringView.propose(
+    reversed: Reversal.Reversed,
+    operation: GraphOperation,
+    repairs: List<EditIntent> = emptyList(),
+): Proposal =
+    answers.counting(operation) { work ->
+        judged(AuthoringMutationPlanner(this, work).replay(reversed.resources, reversed.removed, repairs), work, Elsewhere.REFUSES)
+    }
+
+private fun AuthoringView.judged(
+    replay: Replay,
     work: GraphWork,
+    elsewhere: Elsewhere = Elsewhere.REPORTS,
 ): Proposal {
     val replayed =
-        when (val replay = AuthoringMutationPlanner(this, work).replay(edit, repairs)) {
+        when (replay) {
             is Replay.Refused -> return Proposal.Refused(replay.problems)
             is Replay.Replayed -> replay
         }
     val proposed = derived(replayed.resources, replayed.removed, catalog.retain())
     try {
-        val judgement = judgeSave(this, proposed, replayed.resources, work)
-        if (judgement.problems.isNotEmpty()) {
+        val judgement = judgeSave(this, proposed, replayed.resources, work, elsewhere)
+        if (judgement.problems.isNotEmpty() || judgement.reliedOn.isNotEmpty()) {
             proposed.catalog.close()
-            return Proposal.Refused(judgement.problems)
+            return Proposal.Refused(judgement.problems, judgement.reliedOn)
         }
         return Proposal.Accepted(
             AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads),
@@ -84,28 +104,20 @@ private fun AuthoringView.propose(
     }
 }
 
-/**
- * The rows of [RecordValues][com.typewritermc.formula.values.RecordValues] a save wrote: each that differs between a
- * record's state before and the one the save gives it. A location is written when it lies at or under one of them. The
- * one definition of what a save wrote, for what refuses it and for what guards it.
- */
-internal class WrittenRows private constructor(
-    private val rows: Map<ResourceId, List<ValueLocation>>,
-) {
-    operator fun contains(location: ValueLocation): Boolean = rows[location.resource].orEmpty().any { location.isWithin(it) }
+/** What a write does when it breaks content it did not write. */
+internal enum class Elsewhere {
+    /** The check reports it and blocks publish; the write is saved. */
+    REPORTS,
 
-    companion object {
-        /** The rows [changed] wrote over the records [before] gives. */
-        fun of(
-            before: (ResourceId) -> AuthoringRecord?,
-            changed: Map<ResourceId, AuthoringRecord>,
-        ): WrittenRows = WrittenRows(changed.mapValues { (id, record) -> changedValueRows(id, before(id), record) })
-    }
+    /** The write is refused. */
+    REFUSES,
 }
 
 /** What a save changed in the realm's judgement: the new problems that refuse it, and how its relations changed. */
 internal data class SaveJudgement(
     val problems: List<ValueProblem>,
+    /** The links, values and formulas that broke without being written, when that refuses the write. */
+    val reliedOn: List<ValueLocation>,
     val relations: RelationProjectionDelta,
 )
 
@@ -118,19 +130,24 @@ internal data class SaveJudgement(
  * [RecordValues][com.typewritermc.formula.values.RecordValues] that differs between the two records, whose code and
  * location no changed link had before. A link that stays broken the same way, a link broken elsewhere, and a verdict that
  * changed with no row of it written are content findings, which block publish but never refuse a save. A misfiled
- * declaration in a record it wrote refuses it too, used or not.
+ * declaration in a record it wrote refuses it too, used or not. Only a write that [Elsewhere.REFUSES] is told what broke
+ * elsewhere, and only what it broke: content that was broken before does not count.
  */
 internal fun judgeSave(
     before: AuthoringView,
     after: AuthoringView,
     changed: Map<ResourceId, AuthoringRecord>,
     work: GraphWork,
+    elsewhere: Elsewhere = Elsewhere.REPORTS,
 ): SaveJudgement =
     before.answers.reading(before, work) { beforeReads ->
         // Settled before [after]'s fork is made: a fork starts from its base's settled verdicts, so an unsettled base
         // would log what the save never changed.
         beforeReads.changes(LinkJudgements, since = beforeReads.revision)
-        after.answers.reading(after, work) { afterReads -> SaveJudge(before, after, changed, beforeReads, afterReads).judge() }
+        if (elsewhere == Elsewhere.REFUSES) beforeReads.changes(BrokenContent, since = beforeReads.revision)
+        after.answers.reading(after, work) { afterReads ->
+            SaveJudge(before, after, changed, beforeReads, afterReads).judge(elsewhere)
+        }
     }
 
 private class SaveJudge(
@@ -145,15 +162,16 @@ private class SaveJudge(
     private val contracts: Map<RelationId, RelationContract> =
         (before.catalog.relations + after.catalog.relations).associateBy(RelationContract::id)
 
-    fun judge(): SaveJudgement {
+    fun judge(elsewhere: Elsewhere): SaveJudgement {
         val keys = changedLinks()
         val earlier = keys.associateWith(::beforeRow)
         val later = keys.associateWith { afterReads.read(LinkJudgements.row(it)) }
         val known = earlier.values.mapNotNullTo(hashSetOf()) { it?.problem?.let { problem -> problem.code to problem.location } }
-        val linkProblems =
+        val (linkProblems, brokenLinks) =
             later.values
                 .mapNotNull { it?.problem }
-                .filter { isWritten(it.location) && (it.code to it.location) !in known }
+                .filter { (it.code to it.location) !in known }
+                .partition { isWritten(it.location) }
         val valueProblems =
             changed.keys.flatMap { id ->
                 val baseline = if (before.resources[id] == null) emptySet() else beforeReads.read(MisfitsOf(id)).toSet()
@@ -165,7 +183,29 @@ private class SaveJudge(
             }
         val misfiled = changed.flatMap { (id, record) -> record.misfiledDeclarations(id) }
         val managed = with(afterReads) { after.facts.managedProblems(changed) }
-        return SaveJudgement((misfiled + linkProblems + valueProblems + managed).distinct(), relations(keys, earlier, later))
+        return SaveJudgement(
+            problems = (misfiled + linkProblems + valueProblems + managed).distinct(),
+            reliedOn =
+                when (elsewhere) {
+                    Elsewhere.REPORTS -> emptyList()
+                    Elsewhere.REFUSES -> (brokenLinks.map { it.location } + brokenContent()).distinct()
+                },
+            relations = relations(keys, earlier, later),
+        )
+    }
+
+    /** Where a value or a formula nobody wrote broke, through a declaration or a name it reads. */
+    private fun brokenContent(): List<ValueLocation> {
+        val rows =
+            afterReads.changes(BrokenContent, since = afterReads.revision - 1).takeIf { before.answers.isCurrent(before) }
+                ?: afterReads.read(BrokenContent.rows())
+        return rows
+            .flatMap { (root, now) ->
+                if (now == null) return@flatMap emptyList()
+                val was = beforeReads.read(BrokenContent.row(root))
+                now.misfits.filter { it.isNewAgainst(was?.misfits.orEmpty()) }.map { it.problem.location } +
+                    (now.formulas - was?.formulas.orEmpty())
+            }.filterNot(::isWritten)
     }
 
     /**

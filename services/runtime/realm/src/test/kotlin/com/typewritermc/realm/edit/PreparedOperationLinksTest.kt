@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.of
 import com.typewritermc.operations.Cloneability
 import com.typewritermc.realm.edit.PreparedOperationCase.LinkChange

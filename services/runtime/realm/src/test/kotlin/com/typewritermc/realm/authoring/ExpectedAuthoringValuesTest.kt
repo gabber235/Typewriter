@@ -1,5 +1,9 @@
 package com.typewritermc.realm.authoring
 
+import com.typewritermc.authoring.edit.CapturedAuthoringFacts
+import com.typewritermc.authoring.edit.actual
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of

@@ -2,6 +2,8 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.realm.authoring.AuthoringSeed
@@ -16,6 +18,7 @@ import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.UNOBSERVED_TELEMETRY
 import com.typewritermc.realm.testing.conflictingFacts
+import com.typewritermc.realm.testing.editAttempt
 import com.typewritermc.realm.testing.expectRefused
 import com.typewritermc.realm.testing.linkOrNull
 import com.typewritermc.realm.testing.linkValue
@@ -24,6 +27,7 @@ import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.shouldBeInvalid
 import com.typewritermc.realm.testing.shouldBeRejected
 import com.typewritermc.realm.testing.storeSeed
+import com.typewritermc.realm.testing.submissionOf
 import com.typewritermc.realm.testing.text
 import com.typewritermc.realm.testing.value
 import com.typewritermc.realm.testing.viewStore
@@ -60,7 +64,7 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 
-val SurrealAuthoringRepositoryTest by testSuite {
+val RealmAuthoringOwnerTest by testSuite {
     val id = ResourceId(value = "quest")
 
     val initial = record(name = "Quest", count = 1)
@@ -501,9 +505,9 @@ val SurrealAuthoringRepositoryTest by testSuite {
             storage.storeSeed(mapOf(id to initial))
             val generation = CatalogGeneration(value = "fresh")
             viewStore(catalog.lease(generation), storage.readCoherent().resources).use { views ->
-                RealmAuthoringOwner(storage, views, findings = { emptyList() }, UNOBSERVED_TELEMETRY)
-                    .commit(renameEdit(generation, id, initial), attempt)
-                    .shouldBeCommitted()
+                val owner = RealmAuthoringOwner(storage, views, findings = { emptyList() }, UNOBSERVED_TELEMETRY)
+                val edit = renameEdit(generation, id, initial)
+                owner.commit(edit, editAttempt(edit, submissionOf(attempt, owner.window))).shouldBeCommitted()
             }
 
             database.query("SELECT VALUE content FROM ONLY resource:quest;").take(0).isObject shouldBe true

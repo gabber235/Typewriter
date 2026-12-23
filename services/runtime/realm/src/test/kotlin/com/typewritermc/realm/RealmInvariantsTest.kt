@@ -6,6 +6,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.library.Book
@@ -24,7 +25,6 @@ import com.typewritermc.library.TagParents
 import com.typewritermc.library.TaxonomyDefinition
 import com.typewritermc.library.TaxonomyFields
 import com.typewritermc.library.TaxonomyTags
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.blockers
 import com.typewritermc.realm.testing.codes

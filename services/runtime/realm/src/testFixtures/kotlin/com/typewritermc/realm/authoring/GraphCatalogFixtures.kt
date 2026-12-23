@@ -7,6 +7,7 @@ import com.typewritermc.authoring.RouteQuery
 import com.typewritermc.authoring.RouteResult
 import com.typewritermc.authoring.TraversalBudget
 import com.typewritermc.authoring.UnresolvedLink
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root

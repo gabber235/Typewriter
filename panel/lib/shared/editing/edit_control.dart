@@ -74,7 +74,7 @@ final class EditGroupControl<S, E> extends ChangeNotifier
   Future<void> retry() => _closed ? Future.value() : workspace.retry(id);
   @override
   Future<void> refresh() =>
-      _closed ? Future.value() : workspace.refreshConfirmed();
+      _closed ? Future.value() : workspace.refreshGroup(id);
   void _changed() {
     if (!_closed) notifyListeners();
   }

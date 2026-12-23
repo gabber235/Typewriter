@@ -1,6 +1,7 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.engine.pages.Definition
@@ -8,7 +9,6 @@ import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.StaticPageDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.operations.Duplicate
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.routes.operations
 import com.typewritermc.realm.testing.ContentTypes

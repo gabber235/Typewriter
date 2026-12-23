@@ -33,6 +33,8 @@ export function scopeParameters(scope: ScopeKind): readonly Parameter[] {
       return ["organization", "user"];
     case "realm_actor":
       return ["organization", "realm", "user"];
+    case "realm_service":
+      return ["organization", "realm", "service"];
     case "organization":
       return ["organization"];
     case "user":
@@ -140,9 +142,9 @@ const isComponent = (party: Party): party is { readonly component: string } => "
  * Derives the subjects of one channel from the route scope and its publishing and receiving
  * parties. This is the only place subject family prefixes exist:
  *
- * - realm and realm actor scopes use the realm mesh, `service.to` toward the realm coordinator and
+ * - realm, realm actor and realm service scopes use the realm mesh, `service.to` toward the realm coordinator and
  *   `service.from` when the coordinator publishes; a realm actor address names its caller with
- *   `{user}`;
+ *   `{user}`, a realm service address with `{service}`;
  * - a role talking to a component crosses the bridge, where `cloud.to` and `typewriter.from` are
  *   one flow seen from each side (`cloud.from` and `typewriter.to` back); component callers of a
  *   bridged request also get the bare address;
@@ -163,7 +165,7 @@ export function channelSubjects(
   const parties = [...publishers, ...receivers];
   const external = parties.some(isRole);
   const internal = parties.some(isComponent);
-  if (scope === "realm" || scope === "realm_actor") {
+  if (scope === "realm" || scope === "realm_actor" || scope === "realm_service") {
     if (internal) {
       throw new Error("realm routes connect roles only");
     }

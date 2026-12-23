@@ -8,6 +8,7 @@ import { SubjectTemplate, scopeParameters, type Parameter } from "./subject.js";
 export const SCOPE_KINDS = [
   "realm",
   "realm_actor",
+  "realm_service",
   "service",
   "organization_actor",
   "organization",

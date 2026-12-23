@@ -270,13 +270,35 @@ describe("grant rule", () => {
     ]);
   });
 
+  test("a realm service route grants a participant its own requests and the coordinator every service's", () => {
+    expect(
+      grants(
+        `  - name: service_commit
+    scope: realm_service
+    callers: [{ role: realm_participant }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:CommitPreparedEdit"
+      operation: commit
+      request: commit.service.{service}
+`,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "realm_participant publish service.to.{realm}.organization.{organization}.realm.commit.service.{service}",
+        "realm_coordinator subscribe service.to.{realm}.organization.{organization}.realm.commit.service.*",
+      ]),
+    );
+  });
+
   test("a persistent watch for a role without a personal identifier is refused", () => {
     expect(() =>
       grants(
         `  - name: realm_watch
     scope: realm
-    callers: [{ role: realm_participant }]
-    server: { role: realm_coordinator }
+    callers: [{ role: realm_coordinator }]
+    server: { role: realm_participant }
     flow:
       kind: watch
       method: "editor/v1/catalog.skir:WatchEditorCatalog"
@@ -288,7 +310,7 @@ describe("grant rule", () => {
         delivery: { kind: persistent, stream: TYPEWRITER_REALM, projection: realm_changed }
 `,
       ),
-    ).toThrow("persistent consumers of role realm_participant need a personal identifier");
+    ).toThrow("persistent consumers of role realm_coordinator need a personal identifier");
   });
 });
 

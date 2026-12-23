@@ -157,7 +157,9 @@ final class FakeRealm {
     required AuthoringDocument document,
     List<RealmOperation> operations = const [],
   }) : _operations = operations,
-       _observation = AsyncData(_withCapabilities(document, operations)) {
+       _observation = AsyncData(
+         _withWindow(_withCapabilities(document, operations)),
+       ) {
     publication = TestPublicationRepository(
       scope,
       initial: PublicationObservation.available(
@@ -287,13 +289,15 @@ final class FakeRealm {
   /// [document] as the Realm saves it, with a new observation.
   AuthoringDocument _withObservation(AuthoringDocument document) =>
       document.copyWith(
+        window: fixtureWindow,
         confirmedObservation: skir.AuthoringObservationId(
           value: "${scope.realmId.id}:saved:${++_observations}",
         ),
       );
 
   /// Replaces the saved document, such as one typed by a newer catalog.
-  void serve(AuthoringDocument document) => _publish(AsyncData(document));
+  void serve(AuthoringDocument document) =>
+      _publish(AsyncData(_withWindow(document)));
 
   /// Makes the saved document unreadable with [error], as when the Realm
   /// cannot be reached.
@@ -382,21 +386,24 @@ final class FakeRealm {
 
   /// The reply to a committed submission: the current saved state.
   skir.CommitPreparedEditResponse get _committedReply =>
-      skir.CommitPreparedEditResponse.wrapCommitted(document.savedState);
+      skir.CommitPreparedEditResponse.createCommitted(
+        commit: skir.AuthoringCommitId(value: "commit:${_committed.length}"),
+        state: document.savedState,
+      );
 
   Future<skir.CommitPreparedEditResponse> _receive(
     skir.CommitPreparedEditRequest commit,
   ) {
-    final save = RealmSave._(this, commit.edit, commit.submission);
+    final save = RealmSave._(this, commit.edit, commit.submission.key);
     _saves.add(save);
-    if (_committed[commit.submission] case final first?) {
+    if (_committed[commit.submission.key] case final first?) {
       // A repeat applies nothing and answers with the current saved state.
       unawaited(
         _reply(
           () => save._response.complete(
             first == commit.edit
                 ? _committedReply
-                : _submissionReused(commit.submission),
+                : _submissionReused(commit.submission.key),
           ),
         ),
       );
@@ -431,7 +438,7 @@ final class FakeRealm {
       return answerRefresh?.call() ?? document;
     },
     request: (commit) => PreparedCommit(
-      id: commit.submission,
+      id: commit.submission.key,
       label: "Save to $name",
       resources: {
         for (final resource in commit.edit.editedResources)
@@ -664,13 +671,24 @@ final class RealmSave {
   /// it and restarted before answering. A resend under the same key is
   /// answered with the current saved state.
   void keepAndLoseReply([Object? error]) {
+    _keep();
+    _realm._committed[submission] = edit;
+    loseReply(error);
+  }
+
+  /// Like [keepAndLoseReply], but the Realm no longer knows the key, so a
+  /// resend waits for its answer like any other save.
+  void keepLoseReplyAndForget([Object? error]) {
+    _keep();
+    loseReply(error);
+  }
+
+  void _keep() {
     _realm._observation = AsyncData(
       _realm._observed(
         AuthoringEdit.fromDocument(_realm.document)..applyPrepared(edit),
       ),
     );
-    _realm._committed[submission] = edit;
-    loseReply(error);
   }
 }
 
@@ -689,6 +707,10 @@ skir.CommitPreparedEditResponse _submissionReused(String submission) =>
         ],
       ),
     );
+
+/// [document] with the window every saved state of a Realm carries.
+AuthoringDocument _withWindow(AuthoringDocument document) =>
+    document.copyWith(window: document.window ?? fixtureWindow);
 
 /// [document] whose catalog declares a capability for each of [operations],
 /// so the panel can prepare them.

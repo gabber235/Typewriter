@@ -3,6 +3,7 @@ package com.typewritermc.realm
 import build.skir.Serializer
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.RealmRootDefinition
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.authoring.of
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.CatalogAssemblyContext
@@ -35,7 +36,6 @@ import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.installTestCatalog
 import com.typewritermc.realm.catalog.testCatalogIncarnation
-import com.typewritermc.realm.edit.AuthoringMutationPlan
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.operation.PreparationEvaluator
 import com.typewritermc.realm.publication.StagedEngineImplementationSource
@@ -82,6 +82,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.QueryAuthoringStateRequest
 import skirout.editor.v1.authoring.QueryAuthoringStateResponse
 import skirout.editor.v1.authoring.RelationProjectionDelta
@@ -121,7 +122,13 @@ val RealmLifecycleTest by testSuite {
             "editor.resources.drops.resolve",
             "editor.resources.actions.prepare",
             "editor.authoring.state.query",
-            "editor.authoring.edit.commit",
+            "editor.authoring.edit.commit.user.*",
+            "editor.authoring.edit.commit.service.*",
+            "editor.authoring.edit.undo.user.*",
+            "editor.authoring.edit.undo.service.*",
+            "editor.authoring.submission.query.user.*",
+            "editor.authoring.submission.query.service.*",
+            "editor.authoring.history.query",
             "editor.authoring.type.preview",
             "editor.authoring.type.commit",
             "editor.collection.read",
@@ -419,6 +426,7 @@ val RealmLifecycleTest by testSuite {
                         "editor.authoring.state.query",
                         QueryAuthoringStateRequest(
                             generation = incarnation.assembly.checked.generation,
+                            scope = AuthoringScope.WHOLE,
                         ),
                         QueryAuthoringStateRequest.serializer,
                         QueryAuthoringStateResponse.serializer,
@@ -503,6 +511,7 @@ val RealmLifecycleTest by testSuite {
                         "editor.authoring.state.query",
                         QueryAuthoringStateRequest(
                             generation = incarnation.assembly.checked.generation,
+                            scope = AuthoringScope.WHOLE,
                         ),
                         QueryAuthoringStateRequest.serializer,
                         QueryAuthoringStateResponse.serializer,

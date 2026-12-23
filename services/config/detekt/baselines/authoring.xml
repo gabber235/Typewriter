@@ -1,0 +1,22 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:AuthoredPathTypes.kt:fun expectedType: TypeUse?</ID>
+    <ID>CyclomaticComplexMethod:AuthoredViewReads.kt:AuthoredViewReads$override fun &lt;D&gt; select: PartialSelection&lt;D&gt;</ID>
+    <ID>CyclomaticComplexMethod:AuthoredViewReads.kt:AuthoredViewReads$override fun &lt;T&gt; readRepresentation: Availability&lt;T&gt;</ID>
+    <ID>CyclomaticComplexMethod:AuthoredViewReads.kt:AuthoredViewReads$override fun binding: Availability&lt;DraftBinding&gt;</ID>
+    <ID>CyclomaticComplexMethod:AuthoredViewReads.kt:AuthoredViewReads$private fun valueAt: LocatedValue</ID>
+    <ID>CyclomaticComplexMethod:AuthoringMutationPlanner.kt:AuthoringMutationPlanner$fun replayStaged: List&lt;ValueProblem&gt;</ID>
+    <ID>CyclomaticComplexMethod:AuthoringMutationPlanner.kt:AuthoringMutationPlanner$private fun delete</ID>
+    <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$fun append</ID>
+    <ID>CyclomaticComplexMethod:AuthoringPlanningSession.kt:AuthoringPlanningSession$private fun connection</ID>
+    <ID>CyclomaticComplexMethod:EditExpectations.kt:fun AuthoringFacts.requiredExpectations: List&lt;EditExpectation&gt;</ID>
+    <ID>CyclomaticComplexMethod:PreparedIntentIdentity.kt:private fun EditIntent.canonical: String</ID>
+    <ID>CyclomaticComplexMethod:RelationValueSynchronizer.kt:RelationValueSynchronizer$fun connect</ID>
+    <ID>CyclomaticComplexMethod:ResourceValueMapper.kt:LinkEvidenceWalk$fun collect</ID>
+    <ID>SwallowedException:WorkingEditContext.kt:WorkingEditContext$failure: IllegalArgumentException</ID>
+    <ID>TooGenericExceptionCaught:AuthoredViewReads.kt:AuthoredViewReads$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:WorkingEditContext.kt:WorkingEditContext$failure: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -29,6 +29,7 @@ import {
   ValuePath,
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
+import { PrincipalId } from "kernel/v1/principal_id.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
 struct AuthoringResource(84020001) {
@@ -76,10 +77,28 @@ struct CatalogChanged(84020008) {
   actual_generation: CatalogGeneration = 0;
 }
 
+/// The span in which the realm can still prove whether a submission was admitted. The realm issues it with every saved
+/// state, and a submission carries the one of the state its edit was made on. The realm keeps the receipt of every commit
+/// after position, or refuses the window, so a key without a receipt in an open window was never admitted.
+struct AdmissionWindow(84020009) {
+  /// The authoring log this window belongs to. A realm that lost its log starts another one.
+  epoch: string = 0;
+  /// The newest commit of the log when the realm issued the window.
+  position: int64 = 1;
+}
+
+/// The saved resources a client reads or wants back.
+enum AuthoringScope(84020010) {
+  /// Every saved resource with the check findings.
+  whole = 1;
+  /// These resources and the links at them, without findings.
+  resources: [ResourceId] = 2;
+}
+
 /// Captures one saved resource graph and its catalog for editor synchronization.
 /// Findings retain their own execution evidence and freshness. The state describes one confirmed
 /// observation, which resource operations must echo before supplying a working overlay.
-struct AuthoringState(84020009) {
+struct AuthoringState(84020011) {
   generation: CatalogGeneration = 0;
   resources: [AuthoringResource] = 1;
   links: [LinkProjection] = 2;
@@ -88,74 +107,77 @@ struct AuthoringState(84020009) {
   /// whether checking is still running.
   findings: [FindingSet] = 3;
   confirmed_observation: AuthoringObservationId = 4;
+  window: AdmissionWindow = 5;
+  /// The resources the scope names that no saved resource has.
+  absent: [ResourceId] = 6;
 }
 
-struct SetValueIntent(84020010) {
+struct SetValueIntent(84020012) {
   at: ValueLocation = 0;
   value: DataValue = 1;
 }
 
-struct InsertIntent(84020011) {
+struct InsertIntent(84020013) {
   at: ValueLocation = 0;
   after: ItemId? = 1;
   item: ListItem = 2;
 }
 
-struct RemoveIntent(84020012) {
+struct RemoveIntent(84020014) {
   at: ValueLocation = 0;
   item: ItemId = 1;
 }
 
-struct MoveIntent(84020013) {
+struct MoveIntent(84020015) {
   at: ValueLocation = 0;
   item: ItemId = 1;
   after: ItemId? = 2;
 }
 
-struct CreateResourceIntent(84020014) {
+struct CreateResourceIntent(84020016) {
   id: ResourceId = 0;
   record: AuthoringRecord = 1;
 }
 
-struct DeleteResourceIntent(84020015) {
+struct DeleteResourceIntent(84020017) {
   id: ResourceId = 0;
 }
 
-struct NewCounterpartChoice(84020016) {
+struct NewCounterpartChoice(84020018) {
   containing: ValueLocation = 0;
   prepared: PreparedValue = 1;
 }
 
-enum CounterpartChoice(84020017) {
+enum CounterpartChoice(84020019) {
   existing: LinkOccurrence = 1;
   new: NewCounterpartChoice = 2;
 }
 
-struct ConnectIntent(84020018) {
+struct ConnectIntent(84020020) {
   source: LinkOccurrence = 0;
   target: ResourceId = 1;
   counterpart: CounterpartChoice? = 2;
 }
 
-struct RetagIntent(84020019) {
+struct RetagIntent(84020021) {
   at: ValueLocation = 0;
   type: NamedTypeUse = 1;
 }
 
-struct ResourceConfigurationIntent(84020020) {
+struct ResourceConfigurationIntent(84020022) {
   resource: ResourceId = 0;
   configuration: TypeSelection = 1;
 }
 
 /// Replaces the types a resource declares.
-struct ResourceTypesIntent(84020021) {
+struct ResourceTypesIntent(84020023) {
   resource: ResourceId = 0;
   types: [TypeDefinition] = 1;
 }
 
 /// Ordered proposed mutations. Relation intent names exact authored occurrences so admission can
 /// synchronize inverses and validate the resulting graph before persistence.
-enum EditIntent(84020022) {
+enum EditIntent(84020024) {
   create_resource: CreateResourceIntent = 1;
   delete_resource: DeleteResourceIntent = 2;
   set_value: SetValueIntent = 3;
@@ -174,33 +196,155 @@ enum EditIntent(84020022) {
 /// Carries a proposed edit and the original saved facts that justify replaying it.
 /// Matching supplied facts alone is insufficient: Realm admission independently requires guards for
 /// the affected values and relations. Preparation grants no persistence or publication authority.
-struct PreparedEdit(84020023) {
+struct PreparedEdit(84020025) {
   catalog: CatalogGeneration = 0;
   expectations: [EditExpectation] = 1;
   intents: [EditIntent] = 2;
 }
 
-struct PreparedEditReady(84020024) {
+struct PreparedEditReady(84020026) {
   edit: PreparedEdit = 0;
 }
 
-enum AuthoringOperation(84020025) {
+enum AuthoringOperation(84020027) {
   commit_prepared: PreparedEdit = 1;
 }
 
-/// Hints that clients should query saved authoring state or findings. This is not an edit log or revision counter.
-struct AuthoringChanged(84020026) {
-  generation: CatalogGeneration = 0;
+struct AuthoringCommitId(84020028) {
+  value: string = 0;
 }
 
-enum LinkRepairIntent(84020027) {
+/// Who made a commit. The transport proves principal. A service names the others: the person whose act it carried out
+/// and everyone who contributed to the change.
+struct AuthoringActor(84020029) {
+  principal: PrincipalId = 0;
+  initiated_by: PrincipalId? = 1;
+  participants: [PrincipalId] = 2;
+}
+
+/// Names one save attempt. The client makes a new key of 1 to 128 characters per attempt and resends the same request,
+/// byte for byte, while its result is unknown. Keys of different callers never meet.
+struct EditSubmission(84020030) {
+  key: string = 0;
+  window: AdmissionWindow = 1;
+  /// Accepted only from a service.
+  initiated_by: PrincipalId? = 2;
+  /// Accepted only from a service.
+  participants: [PrincipalId] = 3;
+  /// The part of the saved state the reply carries.
+  reply: AuthoringScope = 4;
+}
+
+/// Confirms one commit. commit stays the same however often the attempt is resent; state is the saved state now.
+struct AuthoringReceipt(84020031) {
+  commit: AuthoringCommitId = 0;
+  state: AuthoringState = 1;
+}
+
+/// A saved value before and after a commit. An absent side was not authored, which differs from null and from unfilled.
+struct SavedValueChange(84020032) {
+  before: DataValue? = 0;
+  after: DataValue? = 1;
+}
+
+struct SavedResourceChange(84020033) {
+  before: AuthoringRecord? = 0;
+  after: AuthoringRecord? = 1;
+}
+
+struct SavedConfigurationChange(84020034) {
+  before: TypeSelection = 0;
+  after: TypeSelection = 1;
+}
+
+struct SavedTypesChange(84020035) {
+  before: [TypeDefinition] = 0;
+  after: [TypeDefinition] = 1;
+}
+
+/// An item with the item it followed; absent when it was the first.
+struct PlacedItem(84020036) {
+  item: ListItem = 0;
+  after: ItemId? = 1;
+}
+
+struct MovedItem(84020037) {
+  item: ItemId = 0;
+  before: ItemId? = 1;
+  after: ItemId? = 2;
+}
+
+/// How the membership and order of one list or set changed. An item that stayed changes at its own location.
+struct SavedItemsChange(84020038) {
+  deleted: [PlacedItem] = 0;
+  inserted: [PlacedItem] = 1;
+  moved: [MovedItem] = 2;
+}
+
+enum SavedChangeKind(84020039) {
+  resource: SavedResourceChange = 1;
+  configuration: SavedConfigurationChange = 2;
+  types: SavedTypesChange = 3;
+  value: SavedValueChange = 4;
+  items: SavedItemsChange = 5;
+}
+
+/// One change of a commit at its stable location, including what the realm wrote along with the edit.
+struct SavedChange(84020040) {
+  at: ValueLocation = 0;
+  change: SavedChangeKind = 1;
+}
+
+/// One commit of the authoring log. An undo is a commit of its own that names the one it reverses. A save that left
+/// every value as it was is a commit without changes, so its submission has a receipt like any other.
+struct AuthoringCommit(84020041) {
+  id: AuthoringCommitId = 0;
+  position: int64 = 1;
+  actor: AuthoringActor = 2;
+  committed_at: timestamp = 3;
+  changes: [SavedChange] = 4;
+  undoes: AuthoringCommitId? = 5;
+}
+
+enum UndoObstacle(84020042) {
+  /// A later commit wrote here, even if the value is the same again.
+  changed_by: AuthoringCommitId = 1;
+  /// The saved value is not what the commit left, and no commit explains it.
+  differs = 2;
+  /// Something saved since relies on what the undo would take away.
+  relied_on = 3;
+}
+
+struct UndoConflict(84020043) {
+  at: ValueLocation = 0;
+  obstacle: UndoObstacle = 1;
+}
+
+/// A commit an [AuthoringChanged] tells about: who made it and what it wrote.
+struct ChangedCommit(84020044) {
+  commit: AuthoringCommitId = 0;
+  actor: AuthoringActor = 1;
+  resources: [ResourceId] = 2;
+}
+
+/// Hints that clients should query saved authoring state or findings. This is not an edit log or revision counter: a
+/// hint can be lost, merged or repeated, and findings can change on resources it does not name.
+struct AuthoringChanged(84020045) {
+  generation: CatalogGeneration = 0;
+  /// The commits since the last hint that fit, oldest first.
+  commits: [ChangedCommit] = 1;
+  /// Whether commits or resources were left out.
+  more: bool = 2;
+}
+
+enum LinkRepairIntent(84020046) {
   clear: LinkOccurrenceId = 1;
   remove: LinkOccurrenceId = 2;
 }
 
 /// Proposes a fixed definition type configuration change together with all value and link repairs.
 /// Preparation rechecks expectations and regenerates repairs before yielding a committable edit.
-struct TypeArgumentChangePreview(84020028) {
+struct TypeArgumentChangePreview(84020047) {
   resource: ResourceId = 0;
   next: TypeSelection = 1;
   edit: PreparedEdit = 2;
@@ -208,21 +352,22 @@ struct TypeArgumentChangePreview(84020028) {
   cleared_locations: [ValueLocation] = 4;
 }
 
-struct ArgumentLocation(84020029) {
+struct ArgumentLocation(84020048) {
   index: int32 = 0;
 }
 
 /// Identifies one saved authoring observation without ordering resource changes.
 /// A local operation overlay echoes this identity while carrying separate proposed values; a
 /// changed saved view requires refreshing the baseline.
-struct AuthoringObservationId(84020030) {
+struct AuthoringObservationId(84020049) {
   value: string = 0;
 }
 
-/// Returns the retained saved snapshot for one catalog generation.
+/// Returns the retained saved snapshot for one catalog generation, or the part of it scope names.
 method QueryAuthoringState(
   struct {
     generation: CatalogGeneration = 0;
+    scope: AuthoringScope = 1;
   }
 ): enum {
   state: AuthoringState = 1;
@@ -230,28 +375,83 @@ method QueryAuthoringState(
   internal_error: InternalError = 3;
 } = 940201;
 
-/// Commits one save attempt. submission names the attempt: the client sets a new key of 1 to 128
-/// characters per attempt and keeps it when it resends the same edit. A key already committed
-/// with the same edit applies nothing and answers committed with the current saved state.
+/// Commits one save attempt. A resent attempt applies nothing and answers with the commit it made.
 /// committed confirms installation of saved authoring state and carries the saved state. It does
 /// not confirm check completion, compilation, publication selection, or engine application.
 /// conflict_error requires refreshing original facts; rejected_error reports invalid intent or
 /// missing guards; catalog_changed_error requires a new catalog; invalid_error reports a request
 /// no editor may send, such as an unknown intent, a record with duplicate field names, a missing
-/// submission or a submission reused for a different edit, with the reason.
+/// submission or a submission reused for a different request, with the reason. forbidden_error
+/// refuses attribution the caller may not give. unknown_submission_error means the realm can no longer
+/// tell whether this attempt was admitted: nothing was applied now, and only the saved state can tell.
 method CommitPreparedEdit(
   struct {
     edit: PreparedEdit = 0;
-    submission: string = 1;
+    submission: EditSubmission = 1;
   }
 ): enum {
-  committed: AuthoringState = 1;
+  committed: AuthoringReceipt = 1;
   conflict_error: [ExpectationConflict] = 2;
   rejected_error: [ValueProblem] = 3;
   catalog_changed_error: CatalogGeneration = 4;
   invalid_error: AuthoringInvalid = 5;
   internal_error: InternalError = 6;
+  forbidden_error = 7;
+  unknown_submission_error = 8;
 } = 940202;
+
+/// Reverses one commit as a new commit, all of it or nothing. It keeps every later change it does not
+/// touch. undo_conflict_error names what stands in the way; history_unavailable_error means the log no
+/// longer holds the commit. A caller may undo only its own commits; when a service names who
+/// initiated the undo, the commit must name the same one. Undoing an undo is the redo.
+method UndoAuthoringCommit(
+  struct {
+    commit: AuthoringCommitId = 0;
+    submission: EditSubmission = 1;
+  }
+): enum {
+  committed: AuthoringReceipt = 1;
+  undo_conflict_error: [UndoConflict] = 2;
+  history_unavailable_error = 3;
+  rejected_error: [ValueProblem] = 4;
+  invalid_error: AuthoringInvalid = 5;
+  forbidden_error = 6;
+  unknown_submission_error = 7;
+  internal_error: InternalError = 8;
+  /// Names the commit that undid it. Undo that one to do the change again.
+  already_undone_error: AuthoringCommitId = 9;
+} = 940203;
+
+/// Tells what became of a submission of this caller. It only reads: it admits nothing, so a lost reply can
+/// be settled without sending the edit again. not_committed holds for this moment, a request still on its
+/// way can commit later. unknown_submission_error means the realm no longer has evidence either way.
+method QueryAuthoringSubmission(
+  struct {
+    key: string = 0;
+    window: AdmissionWindow = 1;
+    /// The lowercase hex SHA-256 of the binary form of the whole request the submission was sent in. A key used again
+    /// for another request never answers for this one.
+    request: string = 2;
+  }
+): enum {
+  committed: AuthoringCommit = 1;
+  not_committed = 2;
+  unknown_submission_error = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = 940204;
+
+/// Lists commits newest first, those before the given position when there is one.
+method QueryAuthoringHistory(
+  struct {
+    before: int64? = 0;
+    limit: int32 = 1;
+  }
+): enum {
+  commits: [AuthoringCommit] = 1;
+  invalid_error: AuthoringInvalid = 2;
+  internal_error: InternalError = 3;
+} = 940205;
 
 method PreviewTypeArgumentChange(
   struct {
@@ -265,7 +465,7 @@ method PreviewTypeArgumentChange(
   incomplete: [ArgumentLocation] = 3;
   rejected_error: [ValueProblem] = 4;
   internal_error: InternalError = 5;
-} = 940203;
+} = 940206;
 
 /// Revalidates a preview and returns proposed intent. CommitPreparedEdit performs the separate saved write.
 method PrepareTypeArgumentChange(
@@ -275,4 +475,4 @@ method PrepareTypeArgumentChange(
   needs_input: [ValueLocation] = 2;
   rejected_error: [ValueProblem] = 3;
   internal_error: InternalError = 4;
-} = 940204;
+} = 940207;

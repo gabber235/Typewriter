@@ -165,6 +165,7 @@ const KOTLIN_SCOPES: Partial<Record<ScopeKind, { scope: string; template: string
   realm: { scope: "RealmRouteScope", template: "realmTemplate", path: "RealmRoutes.kt" },
   service: { scope: "ServiceRouteScope", template: "serviceTemplate", path: "ServiceRegistrationRoutes.kt" },
   realm_actor: { scope: "RealmActorRouteScope", template: "realmActorTemplate", path: "RealmActorRoutes.kt" },
+  realm_service: { scope: "RealmServiceRouteScope", template: "realmServiceTemplate", path: "RealmServiceRoutes.kt" },
   organization_actor: {
     scope: "OrganizationActorRouteScope",
     template: "organizationActorTemplate",
@@ -173,10 +174,10 @@ const KOTLIN_SCOPES: Partial<Record<ScopeKind, { scope: string; template: string
 };
 
 /**
- * The scope a realm actor route's server registers on: it hears every member's requests in its realm, so its
- * contract leaves the caller open.
+ * The scope the server of a caller bound realm route registers on: it hears every caller's requests in its realm, so
+ * its contract leaves the caller open.
  */
-const REALM_ACTOR_SERVER_SCOPE = "RealmRouteScope";
+const REALM_SERVER_SCOPE = "RealmRouteScope";
 
 /**
  * How the contracts of one route are addressed. A route whose subjects carry free values gets its own address
@@ -270,14 +271,14 @@ function routeFile(
     /** The contracts of a request route: the one its callers use and, when its scope names the caller, its server's. */
     const requestContracts = (build: (boundAddress: string) => string): string[] => {
       const callers = `${address.accessor(name)} = ${build(`${requestAddress}.subscribedAt(${address.bound})`)}`;
-      if (kind !== "realm_actor") {
+      if (kind !== "realm_actor" && kind !== "realm_service") {
         return [callers];
       }
-      imports.push(`import ${SCOPES}.${REALM_ACTOR_SERVER_SCOPE}`);
+      imports.push(`import ${SCOPES}.${REALM_SERVER_SCOPE}`);
       return [
         callers,
-        `/** The ${route.name} contract its server registers: every member's requests in this realm. */
-val ${REALM_ACTOR_SERVER_SCOPE}.${name} get() = ${build(`${requestAddress}.subscribedWhere("organization" to organizationId, "realm" to realmId)`)}`,
+        `/** The ${route.name} contract its server registers: every caller's requests in this realm. */
+val ${REALM_SERVER_SCOPE}.${name} get() = ${build(`${requestAddress}.subscribedWhere("organization" to organizationId, "realm" to realmId)`)}`,
       ];
     };
     const contract = CONTRACT_BUILDERS[flow.kind];

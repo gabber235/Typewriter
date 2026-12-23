@@ -1,8 +1,8 @@
 package com.typewritermc.realm.collection
 
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.matches
 import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.authoring.matches
 import com.typewritermc.realm.search.rankedResources
 import com.typewritermc.realm.search.reachedFrom
 import com.typewritermc.realm.search.resourcesAmong

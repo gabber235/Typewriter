@@ -83,7 +83,11 @@ extension AuthoringSessionWaits on World {
   ) => nats.connection.emitMessageOnSubject(
     subject,
     skir.AuthoringChanged.serializer.toBytes(
-      skir.AuthoringChanged(generation: generation),
+      skir.AuthoringChanged(
+        generation: generation,
+        commits: const [],
+        more: false,
+      ),
     ),
   );
 }

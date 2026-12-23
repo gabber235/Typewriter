@@ -1,6 +1,9 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
+import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.contract.EventContract
@@ -23,15 +26,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import skirout.editor.v1.authoring.CommitPreparedEditRequest
+import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import kotlin.time.Duration.Companion.seconds
 
-/** The panel member whose requests the fixture delivers unless a call names another. */
-private const val PANEL_USER = "member"
-
-private fun panelReplyInbox(user: String) = "_INBOX.$user.0123456789abcdef0123456789abcdef"
+/** The member whose requests the fixture delivers unless a test names another. */
+internal const val ROUTE_MEMBER = "member"
 
 /** The session reply inbox prefix of the panel member whose requests the fixture delivers. */
-internal val PANEL_REPLY_INBOX = panelReplyInbox(PANEL_USER)
+internal val PANEL_REPLY_INBOX = panelInbox(ROUTE_MEMBER)
+
+/** The session reply inbox prefix of a panel connection of [user]. */
+private fun panelInbox(user: String) = "_INBOX.$user.0123456789abcdef0123456789abcdef"
 
 internal class RouteFixture(
     routes: (RealmRouteScope, Communicator) -> CommunicatorRoutes,
@@ -71,6 +77,37 @@ internal class RouteFixture(
         return unary.replies.codec.decode(exchange(unary.request.address.render(address), payload))
     }
 
+    /** Sends [request] to the commit route as the member [user] does. */
+    suspend fun commit(
+        request: CommitPreparedEditRequest,
+        user: String = ROUTE_MEMBER,
+    ): CommitPreparedEditResponse = sendCommit(encode(request), user)
+
+    /** Sends the raw [payload] to the commit route as the member [user], as a client with a broken encoder would. */
+    suspend fun sendCommit(
+        payload: ByteArray,
+        user: String = ROUTE_MEMBER,
+    ): CommitPreparedEditResponse {
+        val caller = RealmActorRouteScope(address.organizationId, address.realmId, user)
+        val commit = caller.authoringEditCommit
+        return commit.replies.codec.decode(exchange(commit.request.address.render(caller), payload, inbox = panelInbox(user)))
+    }
+
+    /** Sends [request] to the realm service route of [contract] as the service [service] does. */
+    suspend fun <Request : Any, Response : Any> callAsService(
+        service: String,
+        contract: RealmServiceRouteScope.() -> UnaryContract<RealmServiceRouteScope, Request, Response>,
+        request: Request,
+    ): Response {
+        val caller = RealmServiceRouteScope(address.organizationId, address.realmId, service)
+        val unary = caller.contract()
+        val payload =
+            unary.request.codec
+                .encode(request)
+                .toByteArray()
+        return unary.replies.codec.decode(exchange(unary.request.address.render(caller), payload, inbox = "_INBOX.$service"))
+    }
+
     /** Sends [request] to [to] as [user], a member of the realm, and returns the decoded reply. */
     suspend fun <Address : Any, Request : Any, Response : Any> callAs(
         user: String,
@@ -84,7 +121,7 @@ internal class RouteFixture(
                 contract.request.codec
                     .encode(request)
                     .toByteArray(),
-                user,
+                inbox = panelInbox(user),
             ),
         )
 
@@ -127,8 +164,8 @@ internal class RouteFixture(
     private suspend fun exchange(
         to: MessageAddress,
         payload: ByteArray,
-        user: String = PANEL_USER,
-    ): Payload = transport.exchange(to, payload, replyTo = MessageAddress.of("${panelReplyInbox(user)}.${replySequence++}"))
+        inbox: String = PANEL_REPLY_INBOX,
+    ): Payload = transport.exchange(to, payload, replyTo = MessageAddress.of("$inbox.${replySequence++}"))
 
     override fun close() {
         runBlocking { router.stop() }

@@ -1,6 +1,9 @@
 package com.typewritermc.engine.runtime
 
+import com.typewritermc.authoring.RealmAuthoring
 import com.typewritermc.discovery.RuntimeRegistrar
+import com.typewritermc.engine.authoring.AuthoringConnection
+import com.typewritermc.engine.authoring.RoutedAuthoring
 import com.typewritermc.engine.events.Chains
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventParts
@@ -18,8 +21,10 @@ import com.typewritermc.events.RuleResults
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.loader.api.HostedDeploymentContext
+import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.types.NativeBindingRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -45,13 +50,14 @@ internal class EngineWiring(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
     codec: StoredCodec,
+    bindings: NativeBindingRegistry,
     kind: Module,
     parts: List<EnginePartProvider> = emptyList(),
 ) : AutoCloseable {
     val application: KoinApplication =
         koinApplication(createEagerInstances = false) {
             allowOverride(false)
-            modules(engineCoreModule(context, scope, codec), enginePartModule(parts), kind)
+            modules(engineCoreModule(context, scope, codec, bindings), enginePartModule(parts), kind)
         }.also { app ->
             runCatching { app.createEagerInstances() }.onFailure { failure ->
                 runCatching { app.close() }.exceptionOrNull()?.let(failure::addSuppressed)
@@ -78,6 +84,7 @@ private fun engineCoreModule(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
     codec: StoredCodec,
+    bindings: NativeBindingRegistry,
 ) = module {
     // The deployment's lifetime: an engine kind part runs its work here, on the engine's dispatcher, and it ends with
     // the deployment.
@@ -110,6 +117,22 @@ private fun engineCoreModule(
         )
     } onClose { it?.close() } bind Holding::class
     single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
+    single<RealmAuthoring> {
+        val connections = context.host.messaging.map { it?.authoring() }
+        RoutedAuthoring(
+            connections =
+                connections.stateIn(
+                    scope,
+                    SharingStarted.Eagerly,
+                    context.host.messaging.value
+                        ?.authoring(),
+                ),
+            realmId = context.identity.realmId,
+            serviceId = context.identity.serviceId,
+            bindings = bindings,
+            scope = scope,
+        )
+    }
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.
     single {
         Chains(context.host.work, CoroutineScope(scope.coroutineContext + get<EngineStoredData>()), getOrNull())
@@ -136,6 +159,8 @@ private fun engineCoreModule(
         )
     } onClose { it?.close() }
 }
+
+private fun HostedMessagingSession.authoring() = AuthoringConnection(organizationId, communicator)
 
 /**
  * Each generated part is bound to its roles. The shared owner resolves part dependencies and closes their instances.

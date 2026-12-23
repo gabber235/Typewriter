@@ -345,7 +345,7 @@ data class CaptureLocation(@EventSubject val player: Protagonist, val into: Boun
 @Rule
 suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin): EditOutcome<Unit> {
     val position = target.location.fromPlatform()
-    return realm.edit(baseline = baseline, initiatedBy = origin.principal) { into.set(Var.value(position)) }
+    return realm.edit(reads = baseline.reads(), initiatedBy = origin.principal) { into.set(Var.value(position)) }
 }
 ```
 

@@ -1,6 +1,14 @@
 package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.ReadContext
+import com.typewritermc.authoring.edit.AuthoringBaseline
+import com.typewritermc.authoring.edit.AuthoringFacts
+import com.typewritermc.authoring.edit.CapturedAuthoringFacts
+import com.typewritermc.authoring.edit.LinkReader
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.expectations
+import com.typewritermc.authoring.edit.projectionKey
+import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
@@ -42,8 +50,8 @@ import java.util.concurrent.atomic.AtomicReference
  * the observation identity while carrying request local values, without installing them as saved state.
  */
 class AuthoringView internal constructor(
-    val catalog: AuthoringCatalogLease,
-    val resources: Map<ResourceId, AuthoringRecord>,
+    override val catalog: AuthoringCatalogLease,
+    override val resources: Map<ResourceId, AuthoringRecord>,
     /** This view's stored links and their slices, made on first need. */
     internal val linkIndex: StoredLinkIndex,
     /** Identifies this saved view until replacement, including across state transfer chunks. */
@@ -58,7 +66,7 @@ class AuthoringView internal constructor(
      * installed view, like the catalog, so a commit reply and the checks it judges read one coverage.
      */
     val coverage: EngineCoverage = EngineCoverage.UNKNOWN,
-) {
+) : AuthoringBaseline<AuthoringView> {
     internal constructor(
         catalog: AuthoringCatalogLease,
         resources: Map<ResourceId, AuthoringRecord>,
@@ -73,7 +81,7 @@ class AuthoringView internal constructor(
     /** Each resource's stored links. A view prepared from another shares every slice its change did not touch. */
     internal val linkSlices: Map<ResourceId, LinkSlice> get() = linkIndex.made.slices
 
-    internal val readContext = ReadContext(catalog.generation)
+    override val readContext = ReadContext(catalog.generation)
 
     /** Where [searchTexts] comes from: a view prepared from another shares the text its change did not touch. */
     internal val preparedText = PreparedText(resources)
@@ -90,7 +98,7 @@ class AuthoringView internal constructor(
      * This view's facts: what edit expectations compare, which never ask what a name means. Its links are the graph's
      * judgements at one node ([linksAtEnd]), read through [read], so reading one node's links judges only that node.
      */
-    internal val facts: AuthoringFacts by lazy {
+    override val facts: AuthoringFacts by lazy {
         CapturedAuthoringFacts(resources, catalog.code.checked) { resource, contract, direction ->
             read { reads -> with(reads) { linksAtEnd(resource, contract, direction) }.toCollection(linkedSetOf()) }
         }
@@ -104,8 +112,33 @@ class AuthoringView internal constructor(
     internal fun linkProjections(work: GraphWork): List<LinkProjection> =
         answers.reading(this, work) { reads -> reads.read(JudgedLinks).total.values }.distinct().sortedByKeyOnce(::projectionKey)
 
+    /**
+     * Every judged link with one of [resources] at either end, each once in projection order, counting the graph work on
+     * [work]. It reads the links at those resources and no other.
+     */
+    internal fun linkProjections(
+        resources: Set<ResourceId>,
+        work: GraphWork,
+    ): List<LinkProjection> {
+        if (resources.isEmpty()) return emptyList()
+        return answers
+            .reading(this, work) { reads -> with(reads) { resources.flatMap { judgedLinksAt(it) } } }
+            .distinct()
+            .sortedByKeyOnce(::projectionKey)
+    }
+
     /** What names mean in this view and which resources sit on a cycle, counting the graph work of each answer on [work]. */
     internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
+
+    override fun <T> links(
+        work: GraphWork,
+        block: (LinkReader) -> T,
+    ): T =
+        answers.reading(this, work) { reads ->
+            block(LinkReader { resource, endpoints -> with(reads) { judgementsAt(resource, endpoints) }.projections(resource) })
+        }
+
+    override fun <T> preparing(block: (GraphWork) -> T): T = answers.counting(GraphOperation.PREPARATION, block)
 
     /**
      * The graph that reads this view, made on first need and kept for the view's whole life: names judged here, binding
@@ -126,9 +159,9 @@ class AuthoringView internal constructor(
      * of the saved view it was staged from. Views staged one from the other share one graph, which advances with each
      * staged write a read needs ([StagedGraph]), so what one staged write costs does not grow with the writes before it.
      */
-    internal fun next(
+    override fun next(
         upserts: Map<ResourceId, AuthoringRecord>,
-        removed: Set<ResourceId> = emptySet(),
+        removed: Set<ResourceId>,
     ): AuthoringView {
         if (upserts.isEmpty() && removed.isEmpty()) return this
         val next = derived(upserts, removed, catalog)
@@ -788,5 +821,3 @@ private fun discoverLinks(resources: Map<ResourceId, AuthoringRecord>): Map<Link
         .associateBy(LinkOccurrence::id)
 
 private fun immutableResources(resources: Map<ResourceId, AuthoringRecord>): Map<ResourceId, AuthoringRecord> = resources.toPersistentMap()
-
-internal val RESOURCE_SELECTION_INPUT: InputIdentity = InputIdentity.Selection(SelectionId(value = "realm.resources"))

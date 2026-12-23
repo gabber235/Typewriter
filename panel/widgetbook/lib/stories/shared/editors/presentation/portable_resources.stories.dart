@@ -408,6 +408,8 @@ _PageFixture _pageFixture() {
   ];
   final draft = AuthoringEdit.fromState(
     skir.AuthoringState(
+      window: skir.AdmissionWindow(epoch: "fixture", position: 1),
+      absent: const [],
       confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
       generation: generation,
       resources: resources,

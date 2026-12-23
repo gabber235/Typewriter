@@ -2,6 +2,9 @@ package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.authoredTypeAt
+import com.typewritermc.authoring.edit.CounterpartBinding
+import com.typewritermc.authoring.edit.RESOURCE_SELECTION_INPUT
+import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text

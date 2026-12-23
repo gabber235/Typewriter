@@ -7,6 +7,7 @@ import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.boundPath
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
@@ -29,7 +30,6 @@ import com.typewritermc.realm.authoring.evidence
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.authoring.savedState
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.formula.FitOf
@@ -64,6 +64,8 @@ import io.kotest.property.Arb
 import io.kotest.property.arbitrary.boolean
 import io.kotest.property.arbitrary.choice
 import io.kotest.property.arbitrary.map
+import skirout.editor.v1.authoring.AdmissionWindow
+import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.TraversalDirection
@@ -393,7 +395,7 @@ internal fun RealmFixture.findingOver(query: RealmQuery<*>): FindingSet =
 
 /** The finding sets a state reply of the saved view lists when the check runtime holds [findings]. */
 internal fun RealmFixture.stateReply(findings: List<FindingSet>): List<FindingSet> =
-    unobserved { work -> views.read { it.savedState(findings, work) } }.findings
+    unobserved { work -> views.read { it.savedState({ findings }, AuthoringScope.WHOLE, AdmissionWindow.partial(), work) } }.findings
 
 /** A current, clean finding set whose only evidence is what a name no check looks up means at [at]. */
 internal fun nameFinding(

@@ -1,4 +1,4 @@
-package com.typewritermc.realm.authoring
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.Opened
@@ -58,7 +58,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.ConcurrentHashMap
 
-internal data class StoredDeclaredEdge(
+data class StoredDeclaredEdge(
     val physicalId: String,
     val relation: RelationId,
     val source: ResourceId,
@@ -71,7 +71,7 @@ internal data class StoredDeclaredEdge(
  * What the catalog says about one stored link: what it projects to, or the hard problem that keeps it from projecting,
  * and whether it fits its holder's current schema, which a link that projects can also fail.
  */
-internal data class LinkJudgement(
+data class LinkJudgement(
     val occurrence: LinkOccurrence,
     val projection: LinkProjection? = null,
     val problem: ValueProblem? = null,
@@ -87,13 +87,13 @@ private fun List<RelationContract>.byEndpoint(): Map<EndpointId, List<Pair<Relat
         )
     }.groupBy({ it.first }, { it.second })
 
-internal data class DeclaredLinkEvidence(
+data class DeclaredLinkEvidence(
     val values: List<ValueLocation>,
     val memberships: List<ValueLocation>,
     val forms: List<ValueLocation>,
 )
 
-internal class LinkSchemaCapabilities(
+class LinkSchemaCapabilities(
     private val catalog: CheckedCatalog,
 ) {
     private val cache = ConcurrentHashMap<Pair<TypeUse, EndpointId>, Boolean>()
@@ -140,7 +140,7 @@ internal class LinkSchemaCapabilities(
     }
 }
 
-internal sealed interface CounterpartBinding {
+sealed interface CounterpartBinding {
     data class Scalar(
         val location: ValueLocation,
     ) : CounterpartBinding
@@ -162,7 +162,7 @@ internal sealed interface CounterpartBinding {
  * Stored edge rows and graph indexes are rebuildable views of those values, never independent authoring state.
  * Schema evidence also records unfilled locations and collection membership needed for conflict tracking.
  */
-internal object ResourceValueMapper {
+object ResourceValueMapper {
     fun discover(resources: Map<ResourceId, AuthoringRecord>): List<LinkOccurrence> =
         resources.flatMap { (source, record) -> links(source, ValuePath.root, DataValue.RecordWrapper(record.payload)) }
 
@@ -387,7 +387,7 @@ internal object ResourceValueMapper {
 }
 
 /** The [endpoint] a link in one slot belongs to, and the [target] the slot accepts. */
-internal data class LinkSlot(
+data class LinkSlot(
     val endpoint: EndpointId,
     val target: ResourceMatch,
 )
@@ -544,7 +544,7 @@ private class LinkEvidenceWalk(
 private const val MAX_SCHEMA_CAPABILITY_DEPTH = 64
 
 /** Whether the creator's choices fit [match]; which resources a slot accepts asks this, never what binds compute. */
-internal fun AuthoringRecord.matches(
+fun AuthoringRecord.matches(
     match: ResourceMatch,
     catalog: CheckedCatalog,
 ): Boolean = catalog.fits(configuration, match, owner = null) == Fit.YES
@@ -555,17 +555,17 @@ private fun occurrenceKey(value: LinkOccurrence): String =
     )}:${value.target.resource.value}"
 
 /** The fit problems of these judgements, each once, in the order a projection of their links lists them. */
-internal fun Collection<LinkJudgement>.fitInOrder(): List<ValueProblem> =
+fun Collection<LinkJudgement>.fitInOrder(): List<ValueProblem> =
     filter { it.fit != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.fit }.distinct()
 
 /** The problems of these judgements' broken links, each once, in the order a projection of their links lists them. */
-internal fun Collection<LinkJudgement>.problemsInOrder(): List<ValueProblem> =
+fun Collection<LinkJudgement>.problemsInOrder(): List<ValueProblem> =
     filter { it.problem != null }.sortedByKeyOnce { occurrenceKey(it.occurrence) }.mapNotNull { it.problem }.distinct()
 
 /** Sorts by [key] built once per element; the keys serialize paths, which costs too much to repeat on every comparison. */
-internal fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map { key(it) to it }.sortedBy { it.first }.map { it.second }
+fun <T> Iterable<T>.sortedByKeyOnce(key: (T) -> String): List<T> = map { key(it) to it }.sortedBy { it.first }.map { it.second }
 
-internal fun projectionKey(value: LinkProjection): String =
+fun projectionKey(value: LinkProjection): String =
     "${value.contract.value}:${value.first.value}:${value.second.value}:" +
         "${value.firstLocation?.let(ValuePath.serializer::toJsonCode)}:${value.secondLocation?.let(ValuePath.serializer::toJsonCode)}"
 

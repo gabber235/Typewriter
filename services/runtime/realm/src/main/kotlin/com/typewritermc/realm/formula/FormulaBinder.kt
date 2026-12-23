@@ -1,5 +1,6 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.edit.toDataValue
 import com.typewritermc.formula.check.NameAnswer
 import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.StoredFormula
@@ -141,7 +142,7 @@ internal fun AuthoringViewStore.repairIntents(
                 else -> BindingReason.Broken
             }
         site?.let { at.bound(it, reason, proposed, after) }?.takeIf { it != site.formula }?.let { wanted ->
-            EditIntent.createSetValue(at = at, value = wanted.toDataValue(proposed, at.resource))
+            EditIntent.createSetValue(at = at, value = wanted.toDataValue(proposed.catalog, at.resource))
         }
     }
 }

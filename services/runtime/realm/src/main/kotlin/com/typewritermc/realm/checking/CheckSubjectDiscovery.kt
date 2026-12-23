@@ -1,12 +1,12 @@
 package com.typewritermc.realm.checking
 
+import com.typewritermc.authoring.edit.ViewReadHealth
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.checking.reason
 import com.typewritermc.formula.values.ValueShape
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
-import com.typewritermc.realm.authoring.ViewReadHealth
 import com.typewritermc.realm.catalog.CheckPlan
 import com.typewritermc.realm.catalog.ExtensionCatalog
 import com.typewritermc.realm.formula.REALM_SUBJECT

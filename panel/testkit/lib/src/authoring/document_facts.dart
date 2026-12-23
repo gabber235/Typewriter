@@ -69,6 +69,9 @@ extension AuthoringDocumentFacts on AuthoringDocument {
       );
 }
 
+/// The admission window of every saved state a fixture reports.
+final fixtureWindow = skir.AdmissionWindow(epoch: "fixture", position: 1);
+
 /// The Realm editor's replies on the wire, as the handlers a test registers
 /// on its NATS double return them.
 extension RealmEditorReplies on AuthoringDocument {
@@ -79,6 +82,8 @@ extension RealmEditorReplies on AuthoringDocument {
     resources: entries.values.toList(),
     links: links,
     findings: const [],
+    window: this.window ?? fixtureWindow,
+    absent: const [],
   );
 
   /// The Realm's reply to a saved state query: this document.

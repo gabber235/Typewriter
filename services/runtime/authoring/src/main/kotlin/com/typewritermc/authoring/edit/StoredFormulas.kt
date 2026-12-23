@@ -1,4 +1,4 @@
-package com.typewritermc.realm.formula
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
@@ -12,8 +12,6 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.values.referenceTarget
 import com.typewritermc.formula.values.storedFormula
 import com.typewritermc.formula.values.storedReference
-import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
@@ -78,7 +76,7 @@ private fun ListItem.target(): ResourceId? = (value.unwrapNamed() as? DataValue.
  * reference whose span lies in its text and whose target [exists], or that is already emptied. So whatever a client
  * sent for references never reaches storage unchecked.
  */
-internal fun AuthoringRecord.withRealmReferences(
+fun AuthoringRecord.withRealmReferences(
     saved: AuthoringRecord?,
     removed: Set<ResourceId>,
     exists: (ResourceId) -> Boolean,
@@ -180,17 +178,17 @@ private fun mapItems(
 }
 
 /**
- * This formula as [view] stores it. A filled reference is a link of the content references contract; an emptied one
- * keeps its span and stores its target unfilled. [holder] is any resource of [view], used only while encoding.
+ * This formula as records of [catalog] store it. A filled reference is a link of the content references contract; an emptied one
+ * keeps its span and stores its target unfilled. [holder] is any resource, used only while encoding.
  */
-internal fun StoredFormula.toDataValue(
-    view: AuthoringView,
+fun StoredFormula.toDataValue(
+    catalog: PlanningCatalog,
     holder: ResourceId,
 ): DataValue {
-    val checked = (view.catalog.checked.resolve(FORMULA_USE.use) as Resolution.Ready).value
+    val checked = (catalog.checked.resolve(FORMULA_USE.use) as Resolution.Ready).value
 
     @Suppress("UNCHECKED_CAST")
-    val binding = view.catalog.nativeBindings.bind(checked) as NativeBinding<Formula>
+    val binding = catalog.nativeBindings.bind(checked) as NativeBinding<Formula>
     val encoded = binding.encode(Formula(source, references.map { FormulaReference(it.at, Ref(it.target ?: holder.toResourceId())) }))
     val emptied = references.mapIndexedNotNull { index, reference -> index.takeIf { reference.target == null } }.toSet()
     if (emptied.isEmpty()) return encoded

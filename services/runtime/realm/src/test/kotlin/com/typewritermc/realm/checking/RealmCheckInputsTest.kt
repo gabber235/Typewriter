@@ -1,5 +1,6 @@
 package com.typewritermc.realm.checking
 
+import com.typewritermc.authoring.edit.ViewReadLimits
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
@@ -12,7 +13,6 @@ import com.typewritermc.formula.FormulaReferenceDefinition
 import com.typewritermc.realm.authoring.INT_USE
 import com.typewritermc.realm.authoring.LIST_USE
 import com.typewritermc.realm.authoring.TEST_TYPE
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.listItemAt
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.testkit.generatedProviders

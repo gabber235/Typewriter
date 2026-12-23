@@ -20,10 +20,10 @@ use wasmcloud_utils::{
         },
     },
     skir_utils::RecordIdKeyIdentity,
-    transport::{GrantSet, RealmScope, ServiceScope, SubjectToken, request_route},
+    transport::{GrantSet, RealmScope, RealmServiceScope, ServiceScope, request_route},
     transport_routes::{
-        RealmRole, SERVICE_RESPONSE_LIMIT, ServiceBindingQueryRoute, ServiceMessagingScopeRoute,
-        ServiceRole, service_reply_inbox_prefix,
+        RealmRole, RealmServiceRole, SERVICE_RESPONSE_LIMIT, ServiceBindingQueryRoute,
+        ServiceMessagingScopeRoute, ServiceRole, service_reply_inbox_prefix,
     },
 };
 
@@ -176,8 +176,8 @@ async fn handle_bound_binding(
         .map(|record| record.key.raw_identity())
         .transpose()?
     {
-        grant_realm(&org_id, realm, RealmRole::RealmCoordinator, grants)?;
-        grant_realm(&org_id, realm, RealmRole::RealmParticipant, grants)?;
+        RealmScope::from_tokens(&org_id, realm)?.grant(RealmRole::RealmCoordinator, grants);
+        grant_participant(&org_id, realm, service_id, grants)?;
     }
 
     if let Some(realm) = scope
@@ -186,23 +186,22 @@ async fn handle_bound_binding(
         .map(|record| record.key.raw_identity())
         .transpose()?
     {
-        grant_realm(&org_id, realm, RealmRole::RealmParticipant, grants)?;
+        grant_participant(&org_id, realm, service_id, grants)?;
     }
 
     Ok(())
 }
 
-fn grant_realm(
+/// Lets a service take part in a Realm. Where a route names its caller, the grant holds this
+/// service's own id, so the Realm can trust the subject for who called.
+fn grant_participant(
     organization_id: &str,
     realm_id: &str,
-    role: RealmRole,
+    service_id: &str,
     grants: &mut GrantSet,
 ) -> Result<(), otel_wasi::Error> {
-    let scope = RealmScope {
-        organization: SubjectToken::try_from(organization_id)?,
-        realm: SubjectToken::try_from(realm_id)?,
-    };
-    scope.grant(role, grants);
+    let scope = RealmServiceScope::from_tokens(organization_id, realm_id, service_id)?;
+    scope.grant(RealmServiceRole::RealmParticipant, grants);
     Ok(())
 }
 

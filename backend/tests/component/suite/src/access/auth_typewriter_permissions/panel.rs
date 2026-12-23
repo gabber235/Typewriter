@@ -207,7 +207,10 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         format!("{realm}.editor.capability.command.invoke"),
         format!("{realm}.editor.creation.prepare"),
         format!("{realm}.editor.authoring.state.query"),
-        format!("{realm}.editor.authoring.edit.commit"),
+        format!("{realm}.editor.authoring.history.query"),
+        format!("{realm}.editor.authoring.edit.commit.user.user_ada"),
+        format!("{realm}.editor.authoring.edit.undo.user.user_ada"),
+        format!("{realm}.editor.authoring.submission.query.user.user_ada"),
         format!("{realm}.editor.authoring.publish"),
         format!("{realm}.editor.authoring.compiled.query"),
         format!("{realm}.shared.blob.fetch"),
@@ -242,6 +245,10 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "cloud.to.user.user_ada.organization.globex.members.update",
         "service.to.quests.organization.globex.realm.editor.catalog.fetch",
         "service.to.quests.organization.globex.realm.editor.collection.read",
+        "service.to.quests.organization.acme.realm.editor.authoring.edit.commit.user.user_grace",
+        "service.to.quests.organization.acme.realm.editor.authoring.edit.undo.user.user_grace",
+        "service.to.quests.organization.acme.realm.editor.authoring.submission.query.user.user_grace",
+        "service.to.quests.organization.acme.realm.editor.authoring.edit.commit.service.engine_one",
         "typewriter.presence.organization.globex.user.user_ada",
     ] {
         assert!(

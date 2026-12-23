@@ -1,12 +1,12 @@
 # Authoring writes from any client
 
-> **Decided** for the actor, tiers A and B and saved drafts. The open questions at the end remain. Names marked *(proposed)* do not exist yet.
+> **Decided** for the actor, tiers A and B and saved drafts. The open questions at the end remain. Names marked *(proposed)* do not exist yet. Where a later sketch differs from [what is built](#what-is-built), that section is right.
 
 How any client writes authored state (entries, fields, resources, list items, records of any catalog type) to the realm through the one existing edit contract, `CommitPreparedEdit`. Related: [engines.md](engines.md#engine-communication) (engines write authored state directly), [stored-data.md](stored-data.md#transactions) (the optimistic transaction pattern this mirrors), [live-data.md](live-data.md#session) (sessions).
 
 ## Editing a saved draft
 
-Approved for [live editing](live-gameplay-and-editing.md). Keep the existing admission path. The current realm already checks `EditExpectation.exists` for named items and remembers a submission key with the digest of the submitted edit. A matching retry returns a committed view. A different edit under that key gives `submission_reused`. That bounded receipt store is insufficient as an undo history.
+Approved for [live editing](live-gameplay-and-editing.md). Keep the existing admission path. The numbered rules are the design; [what is built](#what-is-built) says how far it goes today.
 
 1. An editor activity observes the smallest authorized draft scope it needs. `Saved<T>` binds the stable resource id, catalog, saved value and original facts. Load it even if the resource has never been published. Treat `AuthoringChanged` as an invalidation hint. The shared authoring client subscribes before taking the snapshot, remembers hints during installation and rereads on hints or reconnect. While demand remains, refresh the scoped snapshot on a bounded interval even when silent. Expire freshness if the refresh fails. Coalesce concurrent refreshes and discard obsolete replies. Drop the last hint during installation and again while idle. Both tests must converge with no catalog change, further edit or reconnect. Close with the activity. Ordinary gameplay reads the published graph only.
 2. On grab, freeze the field or item identity, original facts and author. Temporary geometry is a replaceable Live value per gesture and creator. Draw both names on competing drags. A cancel discards the preview. On release keep the preview until the committed view catches up or the edit is refused.
@@ -14,11 +14,56 @@ Approved for [live editing](live-gameplay-and-editing.md). Keep the existing adm
 4. For a human replacement, never rerun the gesture or sample on conflict. Show saved and proposed values. Allow an explicit new decision. Automatic replanning below is limited to repeatable operations whose intent does not depend on replacing an observed value.
 5. Undo is an authorized inverse commit by id. Check the last writer on each touched path, including structural dependencies, under the same lock. Value equality alone misses another author changing a value and changing it back. Preserve unrelated edits, unset versus explicit defaults, formulas, stable list positions and repairs. Redo guards the undo commit. A creator may undo their own game edit from the panel after the relevant authorization. Target selection alone grants no rights. Return a specific conflict or history unavailable when evidence is missing.
 
+### What is built
+
+`RealmAuthoringOwner` admits every edit and undo under one lock. `SurrealAuthoringStorage` saves the change, its receipt and its history in one transaction.
+
+- **Caller.** The user or service id in the request subject is bound by the caller's own grant (`authoring_edit_commit` and `authoring_service_edit_commit` in `transport-routes.yaml`), so it is verified. Only a service may name `initiated_by` and `participants`. Each needs a kind and an id, and any kind is accepted. They are recorded and grant nothing.
+- **Submission.** A caller names an attempt with a key and the admission window of the state it read. The receipt holds the digest of the whole request. An exact resend answers with its commit. The same key with another request gives `submission_reused`. Without a receipt, only a window the log still covers proves that nothing was saved. Past that the answer is `unknown_submission_error`, and nothing is admitted.
+- **Lookup.** `QueryAuthoringSubmission` takes the key, the window and the digest of the request, and only reads. A later save under the same key never answers for an earlier one.
+- **History.** The realm remembers its newest 1024 commits, each with its actor, position, changes at stable locations and what the realm wrote along. A receipt lives as long as its commit.
+- **Empty commits.** A save that leaves every value as it was is a commit without changes. It has a receipt, takes a place in the log and can be undone once.
+- **Undo.** `UndoAuthoringCommit` takes a whole commit back as a new commit, or nothing. It is refused when a later commit wrote what it relies on, even with the same value again (`changed_by`), when a saved value is not what the commit left (`differs`), and when a link, value or formula it does not write would break (`relied_on`), naming where. Content that was broken before does not count. A formula gets back the references it had, by identity, so a renamed target is still found and a new resource with the old name is not. A deleted target refuses the undo with `target_resource_missing`. An undone commit answers `already_undone_error` with the commit that undid it; undoing that one is the redo.
+- **Who may undo.** Only the principal that made the commit, and for a service only in the name of the same `initiated_by`. Undoing a game edit from the panel needs a verified link between the two identities and is not built.
+- **Scoped reads.** `QueryAuthoringState` takes `AuthoringScope`: `whole`, or a list of resources, which returns those resources, every link at either end of them and the ids that do not exist, without findings. A save names the scope of its reply the same way. A scope reads no links of other resources, and an empty scope reads none.
+- **Hints.** `AuthoringChanged` names recent commits with their actor and resources, at most 16 commits and 64 resources, and says when it left something out. It can be lost, merged or repeated, so clients only use it to decide to read again.
+
+An engine reaches this through `RealmAuthoring` in `typewriter-api`, which every engine part can inject:
+
+```kotlin
+interface RealmAuthoring {
+    fun follow(resources: Set<ResourceId>): Flow<SavedState>
+    suspend fun read(resources: Set<ResourceId>): EditBaseline
+    suspend fun <R> edit(
+        reads: EditReads,
+        initiatedBy: PrincipalId? = null,
+        participants: List<PrincipalId> = emptyList(),
+        block: suspend context(EditContext) () -> R,
+    ): EditOutcome<R>
+}
+
+val gesture = saved.baseline.reads()                       // on grab
+val grabbed = context(gesture) { BookDraftType.draft(book) }
+authoring.edit(gesture, initiatedBy = player) { ... }      // on release
+```
+
+- **One gesture, one `reads()`.** The edit relies on everything its gesture read, from the grab on, also when it writes somewhere else. Two gestures on one shared baseline never refuse each other for what the other looked at.
+- **Sharing.** Readers of the same resources share one request while it is on its way. Followers of the same resources share one observation, which ends with the last of them. An edit and a hint stop later readers from joining an older request. A read without a connection fails at once with `AuthoringUnavailable`.
+- **Following.** It subscribes before it reads, reads again on a hint and at least every 20 seconds, and reports a state it could not refresh as not fresh.
+- **Unknown.** `EditOutcome.Unknown` keeps the frozen request, to look up or to send again as it was. The panel does the same: an autosave resends the same request, and once the realm answers that it no longer knows, the panel keeps the work and its reservations and sends nothing until the user retries or refreshes.
+
+### Not built
+
+- The generated `Saved<T>` binding of an editor activity, with its preview on release.
+- Captures and takes that write through this path.
+- Undo across a user's panel and game identities, and undo in the panel.
+- Tier A for services that know only the catalog: untyped paths, `valueFromJson`, automatic replanning, and scopes by type.
+
 ## Problem
 
 Today only the panel writes authored state, and only the panel knows how:
 
-- The contract is general. `PreparedEdit{catalog, expectations, intents}` (`skir-src/editor/v1/authoring.skir` `PreparedEdit`) carries ordered `EditIntent`s (`authoring.skir` `EditIntent`) and the original facts they relied on (`authoring_facts.skir` `EditExpectation`). Admission (`SurrealAuthoringRepository.kt` `admit`) compares facts, plans, derives the **required** guards itself (`EditExpectations.kt` `requiredExpectations`) and rejects any edit that lacks one with `missing_expectation` (also in `admit`).
+- The contract is general. `PreparedEdit{catalog, expectations, intents}` (`skir-src/editor/v1/authoring.skir` `PreparedEdit`) carries ordered `EditIntent`s (`authoring.skir` `EditIntent`) and the original facts they relied on (`authoring_facts.skir` `EditExpectation`). Admission (`RealmAuthoringOwner.kt` `admit`) compares facts, plans, derives the **required** guards itself (`EditExpectations.kt` `requiredExpectations`) and rejects any edit that lacks one with `missing_expectation` (also in `admit`).
 - The knowledge to build a valid edit lives in two places: the panel's Dart model (`panel/lib/authoring/application/authoring_expectations.dart`, `realm_edit_model.dart`) and the realm's in process path (`WorkingViewEditContext`, `AuthoringPlanningSession`, used by `RealmStructureProvisioning.kt` `ensure`). Neither is usable by another service.
 - Reads are all or nothing. `QueryAuthoringState` (`authoring.skir` `QueryAuthoringState`, `AuthoringState.findings`) returns every resource and link of the realm and every finding set with findings, an unfinished outcome, or an outdated status, each judged against the reply's view first (`FindingFreshness.kt` `forReply`); a check missing from the list has no findings known: it is clean, or it has not run yet. A set's evidence is `CheckEvidence` (`checking.skir` `CheckEvidence`): `fact` entries hold an `EditExpectation` an editor can judge, `scope` entries record a name lookup only the realm judges.
 - Only `organization_member` (a panel user) may call the authoring routes (`transport-routes.yaml:465-525`).
@@ -129,10 +174,16 @@ method CommitPreparedEdit(
   unknown_submission = 8;
 } = 940203;
 
+struct ChangedCommit {
+  commit: AuthoringCommitId = 0;
+  actor: AuthoringActor = 1;
+  resources: [ResourceId] = 2;
+}
+
 struct AuthoringChanged {
   generation: CatalogGeneration = 0;
-  actor: Actor = 1;
-  resources: [ResourceId] = 2;
+  commits: [ChangedCommit] = 1;
+  more: bool = 2;
 }
 ```
 
@@ -411,10 +462,10 @@ Common captures use the core `Capture` event ([capture.md](capture.md)); this fo
 
 ```kotlin
 class CapturePositionTool(private val realm: RealmAuthoring) {
-    suspend fun capture(player: PaperPlayer, entry: ResourceId, origin: Origin, baseline: EditBaseline) {
+    suspend fun capture(player: PaperPlayer, entry: ResourceId, origin: Origin, gesture: EditReads) {
         val position = player.bukkit.location.fromPlatform<Position>()
         val outcome = realm.edit(
-            baseline = baseline,
+            reads = gesture,
             initiatedBy = origin.principal,
         ) {
             when (val draft = TeleportActionEntry.draft(entry)) {
@@ -545,7 +596,7 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 | `services/protocol/skir-gen/src/routes/manifest.ts:118-123`, `subject.ts:146-148`, `grants.ts:72-82` | `caller: bound` key, `by.<kind>.{id}` subject tokens, grants binding them |
 | `services/platform/messaging/.../CommunicatorRouter.kt:103-110` | `IncomingUnaryCall.caller` |
 | `services/runtime/realm/.../routes/AuthoringRoutes.kt:48-53, 56-87` | pass `Actor` to commit; filter the view by scope |
-| `.../edit/AuthoringRepository.kt:10-12`, `SurrealAuthoringRepository.kt:59-107` | `commit(edit, submission, actor)`; reject `initiated_by` from non service principals and apply the authoring policy before planning; publish `AuthoringChanged{actor}` |
+| `.../edit/RealmAuthoringOwner.kt` | built: admission with the caller, receipts, history, undo and the commits `AuthoringChanged` names |
 | `.../edit/EditExpectations.kt`, `AuthoringPlanningSession.kt`, `AuthoringMutationPlanner.kt`, `WorkingViewEditContext.kt`, parts of `authoring/ResourceValueMapper.kt`, `authoring/AuthoringFacts.kt` | move to the shared module over `AuthoringBaseline` |
 | `.../edit/RealmStructureProvisioning.kt:58-62` | use `InProcessRealmAuthoring.edit` *(proposed)* with the realm's own principal |
 | `services/sdk/typewriter-api/.../authoring/EditContext.kt` | `createNative`, `encode`; `AuthoredReads.resourceDraft` |

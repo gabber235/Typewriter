@@ -274,6 +274,84 @@ void editingWorkspaceContract<S, E>(
         expect(read(owner.document), "Draft");
       },
     );
+
+    // Applies "Draft" and answers that nobody can say anymore whether it
+    // landed.
+    Future<void> applyForgotten() async {
+      final reply = boundary.reply = Completer();
+      stage("Draft");
+      final applying = control.apply();
+      await boundary.started.future;
+      reply.complete(
+        SubmissionUncertain(
+          message: "Nobody knows",
+          cause: StateError("Nobody knows"),
+          stackTrace: StackTrace.current,
+          unanswerable: true,
+        ),
+      );
+      await applying;
+    }
+
+    test("a save nobody can answer for anymore keeps its request until the "
+        "user retries it as a new one", () async {
+      await applyForgotten();
+      expect(control.state.hasSubmittedWork, isTrue);
+      expect(control.state.canApply, isFalse);
+      expect(control.state.canDiscard, isFalse);
+      stage("Later");
+      await control.apply();
+      expect(boundary.captures, hasLength(1));
+
+      expect(control.state.canRetry, isTrue);
+      await control.retry();
+
+      expect(boundary.captures, hasLength(2));
+      expect(read(owner.confirmed), "Later");
+      expect(control.state.hasWork, isFalse);
+    });
+
+    test("refreshing a save nobody can answer for anymore returns work that "
+        "did not land, and sends nothing", () async {
+      await applyForgotten();
+
+      await control.refresh();
+
+      expect(control.state.hasSubmittedWork, isFalse);
+      expect(read(owner.document), "Draft");
+      expect(boundary.captures, hasLength(1));
+      expect(control.state.canRetry, isTrue);
+      expect(control.discard(), isTrue);
+      expect(control.state.hasWork, isFalse);
+    });
+
+    test("refreshing a save nobody can answer for anymore retires work that "
+        "landed, and the next save goes out", () async {
+      await applyForgotten();
+      boundary.current = accepted(boundary.captures.single.proposed);
+
+      await control.refresh();
+
+      expect(control.state.hasWork, isFalse);
+      expect(read(owner.confirmed), "Draft");
+      stage("Next");
+      await control.apply();
+      expect(boundary.captures, hasLength(2));
+      expect(read(owner.confirmed), "Next");
+    });
+
+    test("a save nobody can answer for anymore stays retained while the saved "
+        "values cannot be read", () async {
+      await applyForgotten();
+      boundary.refreshFailure = StateError("Offline");
+
+      await control.refresh();
+      await control.retry();
+
+      expect(control.state.hasSubmittedWork, isTrue);
+      expect(control.state.canRetry, isTrue);
+      expect(boundary.captures, hasLength(1));
+    });
   });
 }
 
@@ -284,6 +362,9 @@ final class ContractPersistence<S, E> implements EditPersistence<S, E> {
   S current;
   final S Function(S) accepted;
   final key = Object();
+
+  /// Fails every read of the saved values while set.
+  Object? refreshFailure;
   final captures = <EditCapture<S, E>>[];
   final started = Completer<void>();
   Completer<SubmissionResult<EditSettlement<S>>>? reply;
@@ -292,7 +373,10 @@ final class ContractPersistence<S, E> implements EditPersistence<S, E> {
   @override
   Future<S> observeForCommit(S known) async => current;
   @override
-  Future<S> refresh() async => current;
+  Future<S> refresh() async => switch (refreshFailure) {
+    final failure? => throw failure,
+    null => current,
+  };
 
   @override
   PreparedCommit<EditSettlement<S>> prepare(EditCapture<S, E> capture) =>

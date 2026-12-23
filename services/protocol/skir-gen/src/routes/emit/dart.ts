@@ -88,6 +88,8 @@ function scopeParameters(scope: ScopeKind): readonly ScopeParameter[] {
       return [organization, realm];
     case "realm_actor":
       return [user, organization, realm];
+    case "realm_service":
+      return [service, organization, realm];
     case "organization_actor":
       return [user, organization];
     case "organization":

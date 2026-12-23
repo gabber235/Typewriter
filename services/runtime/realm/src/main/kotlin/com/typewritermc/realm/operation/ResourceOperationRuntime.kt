@@ -7,6 +7,7 @@ import com.typewritermc.authoring.PlacementAnchor
 import com.typewritermc.authoring.ResourceDraft
 import com.typewritermc.authoring.ResourceDrafts
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.discovery.ProviderOrigin
@@ -27,7 +28,6 @@ import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.RealmGraphFacts
 import com.typewritermc.realm.authoring.RelationReads
-import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits

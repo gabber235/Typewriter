@@ -78,6 +78,7 @@ final class RealmEditModel
       branch._initializationFindings.addAll(edit.findings);
       final observation = branch.toDocument().copyWith(
         confirmedObservation: onto.confirmedObservation,
+        window: onto.window,
       );
       final effect =
           !const DeepCollectionEquality().equals(

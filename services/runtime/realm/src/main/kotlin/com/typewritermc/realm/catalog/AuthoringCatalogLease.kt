@@ -2,6 +2,7 @@ package com.typewritermc.realm.catalog
 
 import com.typewritermc.authoring.RealmRootDefinition
 import com.typewritermc.authoring.ResourceDisplayCatalog
+import com.typewritermc.authoring.edit.PlanningCatalog
 import com.typewritermc.discovery.OwnedCheckRecipe
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.formula.ContentReferences
@@ -27,13 +28,15 @@ import skirout.editor.v1.type_catalog.ValuePath
  * retain acquired for that view. Provider callbacks therefore cannot unload while a retained view is
  * still evaluating.
  */
-interface AuthoringCatalogLease : AutoCloseable {
-    val generation: CatalogGeneration
-    val checked: CheckedCatalog
-    val nativeBindings: NativeBindingRegistry
+interface AuthoringCatalogLease :
+    PlanningCatalog,
+    AutoCloseable {
+    override val generation: CatalogGeneration
+    override val checked: CheckedCatalog
+    override val nativeBindings: NativeBindingRegistry
     val providers: OwnedProviderRegistry
     val checks: List<OwnedCheckRecipe>
-    val relations: List<RelationContract>
+    override val relations: List<RelationContract>
     val configuration: List<ConfigurationRecipe>
     val operations: OperationCatalog
 

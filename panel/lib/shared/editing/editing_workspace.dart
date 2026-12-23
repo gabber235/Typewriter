@@ -1000,11 +1000,108 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
       (_groups[id]?.phase is EditGroupRejected<S> ||
           _groups[id]?.phase is EditGroupRepeatedContention<S> ||
           (_groups[id]?.phase is EditGroupUncertain<S> &&
-              (_groups[id]?.submission?.canReplay ?? false)));
+              ((_groups[id]?.submission?.canReplay ?? false) ||
+                  _unanswerable(id))));
+
+  /// Whether the service no longer knows if the save of [id] landed.
+  bool _unanswerable(EditGroupId id) => switch (_groups[id]) {
+    _LiveEditGroup(phase: EditGroupUncertain<S>(), :final submission?) =>
+      submission.unanswerable,
+    _ => false,
+  };
+
+  /// Reads the saved values again. Work whose save nobody can answer for
+  /// anymore is taken back first: what landed is gone from it, and the rest
+  /// waits for Retry or Discard. Nothing is sent.
+  Future<void> refreshGroup(EditGroupId id) =>
+      _unanswerable(id) ? _takeBack(id) : refreshConfirmed();
+
+  Future<void> _takeBack(EditGroupId id) async {
+    final submission = _groups[id]!.submission!;
+    late S observation;
+    try {
+      for (var current = false; !current;) {
+        if (_saving case final saving?) {
+          await saving.then((_) {}, onError: (Object _) {});
+          continue;
+        }
+        observation = await persistence.refresh();
+        // A save that started meanwhile moves the saved values again.
+        current = _saving == null;
+      }
+    } on Object catch (error) {
+      _fail(error);
+      return;
+    }
+    final group = _groups[id];
+    if (_closed || group == null || !identical(group.submission, submission)) {
+      return;
+    }
+    // A save asked for while the outcome was unknown must not send by itself.
+    _requested.remove(id);
+    _unlisten(submission);
+    submission.giveUp();
+    submissions.dismiss(submission.id);
+    final sent = [
+      for (final operation in _operations)
+        if (group.frozen.contains(operation.id)) operation,
+    ];
+    final intended = (
+      state: sent.last.after,
+      resources: model.resources(sent.first.before, sent.last.after),
+    );
+    _install(observation);
+    if (_holds(intended.state, intended.resources) || _holdsAll(sent)) {
+      _operations.removeWhere(sent.contains);
+    }
+    group
+      ..frozen = {}
+      ..submission = null
+      ..attempts = 0
+      ..phase = const EditGroupPhase.dirty();
+    _rebuild();
+    if (_groups[id]?.phase is EditGroupDirty<S> &&
+        _operations.any((operation) => operation.group == id)) {
+      const message =
+          "It is unknown whether this was saved. These changes are not in the "
+          "saved values";
+      group.phase = const EditGroupPhase.rejected(message, message);
+      _rebuild();
+    }
+  }
+
+  /// Whether every one of [resources] is saved as [intended] has it.
+  bool _holds(S intended, Set<Object> resources) =>
+      model.resources(confirmed, intended).intersection(resources).isEmpty;
+
+  /// Whether applying [sent] again would leave the saved values as they are,
+  /// also when another author changed the same resources elsewhere since.
+  bool _holdsAll(List<_EditOperation<S, E>> sent) {
+    var working = confirmed;
+    for (final operation in sent) {
+      final replay = model.replay(working, operation.edit);
+      switch (replay.kind) {
+        case EditReplayKind.applicable ||
+            EditReplayKind.satisfied ||
+            EditReplayKind.conflict:
+          working = replay.observation;
+        case EditReplayKind.invalid ||
+            EditReplayKind.contractChanged ||
+            EditReplayKind.resourceMissing:
+          return false;
+      }
+    }
+    return model.resources(confirmed, working).isEmpty;
+  }
+
   Future<void> retry(EditGroupId id) async {
     if (!canRetry(id)) throw StateError("This work cannot be retried");
     final group = _groups[id]!;
-    if (group.phase is EditGroupUncertain<S>) {
+    if (_unanswerable(id)) {
+      await _takeBack(id);
+      // Nothing is left when it landed; other work asks for a decision first.
+      if (_groups[id]?.phase is! EditGroupRejected<S>) return;
+    } else if (group.phase is EditGroupUncertain<S>) {
       // Retry sends the same request, like every other Retry; the listener
       // settles its result in the lane, and Retry returns once it has.
       await group.submission!.run();

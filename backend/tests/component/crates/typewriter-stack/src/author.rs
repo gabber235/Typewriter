@@ -11,10 +11,10 @@ use nats_broker::{Permission, Permissions};
 use nkeys::KeyPair;
 use serde::Serialize;
 use wasmcloud_utils::transport::{
-    ConnectionSession, GrantSet, OrganizationActorScope, RealmScope, SubjectToken,
+    ConnectionSession, GrantSet, OrganizationActorScope, RealmServiceScope, SubjectToken,
 };
 use wasmcloud_utils::transport_routes::{
-    OrganizationActorRole, RealmRole, panel_reply_inbox_prefix, service_reply_inbox_prefix,
+    OrganizationActorRole, RealmServiceRole, panel_reply_inbox_prefix, service_reply_inbox_prefix,
 };
 
 use crate::broker::{StackKeys, creds_file, user_jwt, write_private};
@@ -23,10 +23,10 @@ use crate::session::connection_session;
 
 /// The request addresses of the Realm routes the author calls: the authored state a setup edits
 /// over, the commit of that edit, the publication review whose candidate it publishes, and the
-/// publish.
+/// publish. `{user}` stands for the owner's token.
 const AUTHORED_ROUTES: &[&str] = &[
     "editor.authoring.state.query",
-    "editor.authoring.edit.commit",
+    "editor.authoring.edit.commit.user.{user}",
     "editor.authoring.publication.query",
     "editor.authoring.publish",
 ];
@@ -46,6 +46,8 @@ struct Minted {
     /// The prefix of the author's reply inboxes; a client creates its inboxes below it.
     inbox: String,
     stored_inbox: String,
+    /// The owner's subject token, which the author's commit subject names.
+    user: String,
 }
 
 /// The owner and the connection session an author of the stack acts as.
@@ -76,9 +78,17 @@ impl Author {
 
     /// The service reply prefix required by stored routes.
     pub fn stored_inbox(&self) -> Result<String> {
-        let token = format!("game_author_{}", self.connection_session()?.as_str());
-        let service = SubjectToken::try_from(token.as_str()).map_err(|error| anyhow!("{error}"))?;
+        let service =
+            SubjectToken::try_from(self.service()?.as_str()).map_err(|error| anyhow!("{error}"))?;
         Ok(service_reply_inbox_prefix(&service))
+    }
+
+    /// The service the author takes part in the Realm as.
+    fn service(&self) -> Result<String> {
+        Ok(format!(
+            "game_author_{}",
+            self.connection_session()?.as_str()
+        ))
     }
 
     /// The owner's organization member publish grants of [`AUTHORED_ROUTES`], and its replies
@@ -96,7 +106,7 @@ impl Author {
         let mut publish = AUTHORED_ROUTES
             .iter()
             .map(|address| {
-                let suffix = format!(".realm.{address}");
+                let suffix = format!(".realm.{}", address.replace("{user}", &self.owner));
                 let granted: Vec<&String> = member
                     .publish
                     .iter()
@@ -114,9 +124,9 @@ impl Author {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut participant = GrantSet::default();
-        RealmScope::from_tokens(&self.organization, &self.realm)
+        RealmServiceScope::from_tokens(&self.organization, &self.realm, &self.service()?)
             .map_err(|error| anyhow!("{error}"))?
-            .grant(RealmRole::RealmParticipant, &mut participant);
+            .grant(RealmServiceRole::RealmParticipant, &mut participant);
         for route in ["stored.follow", "stored.commit"] {
             let suffix = format!(".realm.{route}");
             let subject = participant
@@ -167,6 +177,7 @@ pub async fn run(args: AuthorArgs) -> Result<()> {
             creds: creds.display().to_string(),
             inbox: author.inbox()?,
             stored_inbox: author.stored_inbox()?,
+            user: author.owner.clone(),
         },
     )
 }
@@ -190,7 +201,7 @@ mod tests {
         let realm = "service.to.r1.organization.acme.realm.editor.authoring";
         let subjects = [
             format!("{realm}.state.query"),
-            format!("{realm}.edit.commit"),
+            format!("{realm}.edit.commit.user.user_ada"),
             format!("{realm}.publication.query"),
             format!("{realm}.publish"),
             "service.to.r1.organization.acme.realm.stored.follow".to_owned(),
@@ -219,7 +230,8 @@ mod tests {
         let forbidden = [
             "service.to.r1.organization.acme.realm.editor.authoring.type.commit",
             "service.to.r1.organization.acme.realm.editor.authoring.compiled.query",
-            "service.to.r1.organization.globex.realm.editor.authoring.edit.commit",
+            "service.to.r1.organization.globex.realm.editor.authoring.edit.commit.user.user_ada",
+            "service.to.r1.organization.acme.realm.editor.authoring.edit.commit.user.user_bob",
             "cloud.to.user.user_ada.organization.acme.topology.configure",
             "service.to.r1.organization.acme.realm.stored.purge",
             "service.to.r2.organization.acme.realm.stored.commit",

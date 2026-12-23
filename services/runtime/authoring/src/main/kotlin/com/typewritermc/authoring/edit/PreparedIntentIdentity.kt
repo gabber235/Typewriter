@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.unknownVariant
@@ -20,7 +20,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 import build.skir.Serializer as SkirSerializer
 
 /** Derives stable counterpart item identities from intent without retaining operation history. */
-internal fun canonicalPreparedIntentDigest(edit: PreparedEdit): String =
+fun canonicalPreparedIntentDigest(edit: PreparedEdit): String =
     frame("intents", *edit.intents.map(EditIntent::canonical).toTypedArray()).sha256Hex()
 
 private fun EditIntent.canonical(): String =

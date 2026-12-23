@@ -3,7 +3,7 @@ package com.typewritermc.realm.edit
 import com.surrealdb.RecordId
 import com.surrealdb.Transaction
 import com.surrealdb.Value
-import com.typewritermc.realm.authoring.StoredDeclaredEdge
+import com.typewritermc.authoring.edit.StoredDeclaredEdge
 import com.typewritermc.realm.storage.decodeSkir
 import com.typewritermc.realm.storage.encodeSkir
 import com.typewritermc.realm.storage.surrealRecordId

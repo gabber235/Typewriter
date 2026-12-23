@@ -1,0 +1,6 @@
+// Who an identity acts for: a Minecraft player (`minecraft`, its UUID), a panel user (`user`, its id), a
+// registered service (`service`, its service id) or a realm acting on its own (`realm`, its id).
+struct PrincipalId(80050001) {
+  kind: string;
+  id: string;
+}

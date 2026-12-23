@@ -93,11 +93,14 @@ async fn an_attached_engine_reads_published_content_of_its_realm_only(
             &realm_route("quests", "acme", route)
         ));
     }
-    // Authoring belongs to the realm host, never to an attached engine.
+    // Publishing and serving authoring belong to the realm host, never to an attached engine.
+    assert!(!permits(
+        &permissions.subscribe,
+        &realm_route("quests", "acme", "editor.authoring.state.query")
+    ));
     for route in [
         "editor.authoring.edit.commit",
         "editor.authoring.publish",
-        "editor.authoring.state.query",
         "editor.collection.read",
         "user.user_ada.editor.presentation.search.first_tab",
         "user.user_ada.editor.presentation.search.first_tab.cancel",
@@ -127,6 +130,60 @@ async fn an_attached_engine_reads_published_content_of_its_realm_only(
             &permissions.subscribe,
             &realm_event(realm, organization, "editor.authoring.compiled.changed")
         ));
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
+async fn an_attached_engine_saves_edits_of_its_realm_under_its_own_name_only(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    for (service, other) in [("engine_one", "engine_two"), ("engine_two", "engine_one")] {
+        let permissions = service_grants(context, service, Realm::Attached("quests")).await?;
+
+        for route in [
+            "editor.authoring.state.query",
+            "editor.authoring.history.query",
+        ] {
+            assert!(permits(
+                &permissions.publish,
+                &realm_route("quests", "acme", route)
+            ));
+        }
+        assert!(permits(
+            &permissions.subscribe,
+            &realm_event("quests", "acme", "editor.authoring.changed")
+        ));
+        for route in [
+            "editor.authoring.edit.commit",
+            "editor.authoring.edit.undo",
+            "editor.authoring.submission.query",
+        ] {
+            let own = format!("{route}.service.{service}");
+            assert!(permits(
+                &permissions.publish,
+                &realm_route("quests", "acme", &own)
+            ));
+            for foreign in [
+                format!("{route}.service.{other}"),
+                format!("{route}.user.user_ada"),
+                format!("{route}.user.{service}"),
+            ] {
+                assert!(
+                    !permits(
+                        &permissions.publish,
+                        &realm_route("quests", "acme", &foreign)
+                    ),
+                    "{service} may call {foreign}"
+                );
+            }
+            for (realm, organization) in FOREIGN {
+                assert!(!permits(
+                    &permissions.publish,
+                    &realm_route(realm, organization, &own)
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -276,7 +333,13 @@ async fn a_realm_host_serves_its_realm_routes_only(
         "user.user_ada.editor.presentation.search.first_tab.cancel",
         "user.user_grace.editor.presentation.search.first_tab",
         "editor.authoring.state.query",
-        "editor.authoring.edit.commit",
+        "editor.authoring.history.query",
+        "editor.authoring.edit.commit.user.user_ada",
+        "editor.authoring.edit.commit.service.engine_one",
+        "editor.authoring.edit.undo.user.user_ada",
+        "editor.authoring.edit.undo.service.engine_one",
+        "editor.authoring.submission.query.user.user_ada",
+        "editor.authoring.submission.query.service.engine_one",
         "editor.authoring.publish",
         "editor.authoring.compiled.query",
         "shared.blob.store",

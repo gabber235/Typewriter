@@ -104,8 +104,10 @@ final class AuthoringResourceRepository {
     required skir.CatalogGeneration generation,
   }) async {
     session.checkActive();
-    final operation = skir.QueryAuthoringStateRequest(generation: generation)
-        .operation(organizationId: organization, realmId: realm);
+    final operation = skir.QueryAuthoringStateRequest(
+      generation: generation,
+      scope: skir.AuthoringScope.whole,
+    ).operation(organizationId: organization, realmId: realm);
     final response = await session.transport.request(
       operation.subject,
       operation.requestBytes,
@@ -163,13 +165,18 @@ final class AuthoringResourceRepository {
   }
 
   /// The Realm answers a repeated [skir.CommitPreparedEditRequest.submission]
-  /// with the current saved state and applies nothing, so an unanswered commit
-  /// may be sent again byte for byte.
+  /// with the commit it made and the current saved state, and applies nothing,
+  /// so an unanswered commit may be sent again byte for byte. Once it can no
+  /// longer prove whether the commit was saved, it says so instead.
   PreparedCommit<skir.CommitPreparedEditResponse> prepareCommit(
     skir.CommitPreparedEditRequest commit,
   ) => session.transport.prepare(
-    commit.operation(organizationId: organization, realmId: realm),
-    submissionId: commit.submission,
+    commit.operation(
+      userId: session.requireUserId(),
+      organizationId: organization,
+      realmId: realm,
+    ),
+    submissionId: commit.submission.key,
     replay: SubmissionReplay.identicalRequest,
     label: "Save Realm changes",
     resources: {
@@ -244,6 +251,11 @@ extension CommitPreparedEditResponseMessaging
       "The Realm changed before this edit was saved",
     skir.CommitPreparedEditResponse_catalogChangedErrorWrapper() =>
       "The editor catalog changed",
+    skir.CommitPreparedEditResponse.unknownSubmissionError =>
+      "The Realm can no longer tell whether this edit was saved. Check the "
+          "current value before saving again",
+    skir.CommitPreparedEditResponse.forbiddenError =>
+      "You may not save this edit",
     _ => "The operation was rejected",
   };
 }
