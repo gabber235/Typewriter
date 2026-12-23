@@ -6,7 +6,6 @@ import io.natskt.NatsClient
 import io.natskt.api.AuthPayload
 import io.natskt.api.ConnectionClosedException
 import io.natskt.api.ConnectionPhase
-import io.natskt.api.ConnectionState
 import io.natskt.api.Credentials
 import io.natskt.api.Message
 import io.natskt.api.Subscription
@@ -27,8 +26,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -169,23 +166,16 @@ internal class RealNatsClientAdapter(
         client.drain(timeout)
     }
 
-    private val roundTrips = Mutex()
-
     /**
-     * Writes a PING and waits for its PONG. The server answers operations in order, so the PONG proves every
-     * subscription written before is registered; writing the buffer alone does not. Round trips are serialized so a
-     * PONG answers the PING of the caller that waits for it. The vendor records a PONG only as its time and round trip
-     * time, so the wait ends when that pair changes.
+     * Sends a PING and waits for its PONG. The broker handles one connection's operations in order, so the PONG proves
+     * it processed every SUB this connection sent before; writing the buffer alone does not. It does not prove that the
+     * broker accepted them: a SUB refused for its permissions is answered by the same PONG. Fails with a
+     * [ConnectionClosedException] when the connection ends before the PONG.
      */
-    override suspend fun flush() =
-        roundTrips.withLock {
-            val before = client.connectionState.value.lastPong()
-            client.ping()
-            client.flush()
-            withTimeoutOrNull(ROUND_TRIP_TIMEOUT) { client.connectionState.first { it.lastPong() != before } }
-                ?: throw IllegalStateException("The NATS server did not answer a PING within $ROUND_TRIP_TIMEOUT")
-            Unit
-        }
+    override suspend fun flush() {
+        withTimeoutOrNull(ROUND_TRIP_TIMEOUT) { client.roundTrip() }
+            ?: throw IllegalStateException("The NATS server did not answer a PING within $ROUND_TRIP_TIMEOUT")
+    }
 
     override suspend fun publish(message: NatsClientMessage) {
         client.publish(message.subject, message.payload?.toByteArray(), message.headers, message.replyTo)
@@ -204,8 +194,6 @@ internal class RealNatsClientAdapter(
         return subscription
     }
 }
-
-private fun ConnectionState.lastPong() = lastPongAt to rtt
 
 private val ROUND_TRIP_TIMEOUT = 5.seconds
 

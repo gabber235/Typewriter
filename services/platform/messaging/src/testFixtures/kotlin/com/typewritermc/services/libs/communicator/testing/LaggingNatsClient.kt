@@ -3,6 +3,7 @@ package com.typewritermc.services.libs.communicator.testing
 import io.natskt.api.ConnectionPhase
 import io.natskt.api.ConnectionState
 import io.natskt.api.NatsClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,12 +30,22 @@ class LaggingNatsClient : NatsClient by unusedClient {
         return Result.success(Unit)
     }
 
-    fun close() = states.cancel()
-
-    private fun state(phase: ConnectionPhase) = ConnectionState(phase, null, null, null, 0u, 0u)
+    override suspend fun disconnect() = states.cancel()
 }
+
+/** A connected natskt client whose round trips wait for [reply]. An answer leaves its connection state unchanged. */
+class HeldReplyNatsClient : NatsClient by unusedClient {
+    val reply = CompletableDeferred<Unit>()
+    override val connectionState = MutableStateFlow(state(ConnectionPhase.Connected))
+
+    override suspend fun roundTrip() = reply.await()
+
+    override suspend fun disconnect() = Unit
+}
+
+private fun state(phase: ConnectionPhase) = ConnectionState(phase, null, null, null, 0u, 0u)
 
 private val unusedClient: NatsClient =
     Proxy.newProxyInstance(NatsClient::class.java.classLoader, arrayOf(NatsClient::class.java)) { _, method, _ ->
-        error("The lagging client does not offer ${method.name}.")
+        error("This test client does not offer ${method.name}.")
     } as NatsClient
