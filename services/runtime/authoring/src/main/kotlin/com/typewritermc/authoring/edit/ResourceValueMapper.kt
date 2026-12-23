@@ -387,7 +387,7 @@ object ResourceValueMapper {
 }
 
 /** The [endpoint] a link in one slot belongs to, and the [target] the slot accepts. */
-internal data class LinkSlot(
+data class LinkSlot(
     val endpoint: EndpointId,
     val target: ResourceMatch,
 )
@@ -544,7 +544,7 @@ private class LinkEvidenceWalk(
 private const val MAX_SCHEMA_CAPABILITY_DEPTH = 64
 
 /** Whether the creator's choices fit [match]; which resources a slot accepts asks this, never what binds compute. */
-internal fun AuthoringRecord.matches(
+fun AuthoringRecord.matches(
     match: ResourceMatch,
     catalog: CheckedCatalog,
 ): Boolean = catalog.fits(configuration, match, owner = null) == Fit.YES
