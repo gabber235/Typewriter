@@ -3,6 +3,7 @@
 { pkgs, config, inputs, ... }:
 let
   pins = import ./nix { inherit pkgs; };
+  rustc-cache = import ./nix/rustc-cache.nix { inherit pkgs; };
   # Flutter beta: the panel tracks the newest Dart and Flutter releases.
   flutter = inputs.flutter-overlay.packages.${pkgs.stdenv.hostPlatform.system}.beta;
 in
@@ -28,6 +29,7 @@ in
     pkgs.crane
     pkgs.ast-grep # project rules (sgconfig.yml), run by `cargo xtask review`
     pkgs.sccache # CI's Rust compiler cache (`sccache` in .github/actions/devenv)
+    rustc-cache
     # Secrets (secretspec.toml): the CLI maintainers set values with and CI reads its cache token
     # with, at the version of xtask's secretspec crate, and the 1Password CLI its vault provider calls.
     pkgs.secretspec
@@ -44,7 +46,16 @@ in
   # Unpacks the Flutter SDK into ~/.cache/flutter-overlay on first entry and exports FLUTTER_ROOT
   # to it: `dart` does not know the Flutter it belongs to, so pub cannot resolve `sdk: flutter`
   # packages (`dart run build_runner` in the panel) without being told where Flutter is.
-  enterShell = flutter.shellHook;
+  #
+  # Preserve explicit local overrides. The CI workflow configures its own caches.
+  enterShell = ''
+    ${flutter.shellHook}
+    if [[ -z "''${CI:-}" ]]; then
+      export RUSTC_WRAPPER="''${RUSTC_WRAPPER-${rustc-cache}/bin/typewriter-rustc-cache}"
+      # The Gradle conventions exclude local tests and path-dependent diagnostics.
+      export GRADLE_OPTS="-Dorg.gradle.caching=true ''${GRADLE_OPTS:-}"
+    fi
+  '';
 
   env = {
     NATS_SERVER_BIN = "${pins.nats-server}/bin/nats-server";

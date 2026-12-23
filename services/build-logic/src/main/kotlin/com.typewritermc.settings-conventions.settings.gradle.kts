@@ -25,3 +25,12 @@ if (finalCatalogFile != null) {
         }
     }
 }
+
+// Local tests can read fixtures from other builds that Gradle cannot track.
+gradle.lifecycle.beforeProject {
+    // A lifecycle callback cannot capture the settings script.
+    val inCi = providers.environmentVariable("CI").isPresent
+    tasks.withType<AbstractTestTask>().configureEach {
+        outputs.doNotCacheIf("worktrees share the cache, and tests read files Gradle does not track") { !inCi }
+    }
+}

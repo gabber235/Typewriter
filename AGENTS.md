@@ -15,6 +15,12 @@
 
 - Check with `cargo xtask check <area>...`, not with the tools behind it. `--list --base <ref>` names the
   areas a change affects. Always add `quality`, even for Markdown.
+- While editing, rerun the checks the latest fix can affect, plus `quality`. Before submitting, make
+  sure passing checks cover the whole diff. Run every area only for integration or a change that
+  affects them all.
+- Check for a running or queued verification of the same change before starting another. Queue one
+  heavy command at a time per task. If you measure feedback time, include the wait and report local
+  results separately from time to green CI, including reruns.
 - Wrap any other heavy build or test in `cargo xtask heavy -- <command>`. All worktrees share its lock, so
   wait in the background when it is taken and never stop the holder.
 - Generated sources are not in Git. When `skirout` or a `.g.dart` file is missing, run
