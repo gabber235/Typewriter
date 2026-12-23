@@ -70,6 +70,8 @@ fun HeaderScope.captureButton(text: String, formula: String) =
 
 Freeze the enabled target, field and saved baseline at the click. Flush pending local changes to this field first. Copying an already displayed value uses those exact bytes. For a live sample, the gateway validates the exposed operation and named session, attaches `Origin` and addresses that Minecraft connection. The engine validates the formula and type against the checked catalog. A capture requiring published behaviour also pins its publication. Ordinary draft writes can proceed while publication is blocked.
 
+The example shows the engine side of a single click. The adapter must reconstruct the saved facts from the click and validate the target. An `EditBaseline` is a local SDK object. The wire representation of those facts still needs a contract and a test. For a tool that spans several ticks, create one `EditReads` on grab and reuse it on release so intervening edits to anything the tool read can refuse the save.
+
 ### 5. The engine runs the formula and saves
 
 `BoundPath` already carries the expected type (`TypedPath.kt`), so the formula is checked against the field. A mirror read that misses waits for the next tick end ([live-data.md](live-data.md)).
@@ -88,7 +90,7 @@ suspend fun Capture.write(
         is Evaluation.Failed -> fail(result.reason)
     }
     return realm.edit(
-        baseline = baseline,
+        reads = baseline.reads(),
         initiatedBy = origin.principal,
     ) { into.set(Var.value(value)) }
 }
@@ -110,7 +112,7 @@ data class CaptureLocation(@EventSubject val player: Protagonist, val into: Boun
 suspend fun CaptureLocation.capture(target: PaperPlayer, realm: RealmAuthoring, origin: Origin): EditOutcome<Unit> {
     val location = target.location.fromPlatform()
     return realm.edit(
-        baseline = baseline,
+        reads = baseline.reads(),
         initiatedBy = origin.principal,
     ) { into.set(Var.value(location)) }
 }

@@ -89,7 +89,7 @@ Opening the trace must cause no extra game reads, subscriptions to gameplay sour
 | --- | --- | --- |
 | Engine and SDK | `EngineGraph`, `ServedKeys`, `EventRuntime`, `Chains`, `Presence` and generated rule plans | A cold follow differs from no holder. Local verdicts never wait. An observer cannot change outcome. |
 | Contracts and transport | `skir-src`, `services/protocol/transport-routes.yaml`, generated bindings and backend permission fixtures | A member can invoke only exposed actions. No raw session or player payload proves identity. |
-| Realm and saved data | `SurrealAuthoringRepository`, `EditExpectations`, `WorkingViewEditContext` and existing submission storage | The admission transaction owns attribution and guarded history. One committed response updates every consumer. |
+| Realm and saved data | `RealmAuthoringOwner`, `SurrealAuthoringStorage`, `EditExpectations` and the shared `authoring` module | The admission transaction owns attribution and guarded history. One committed response updates every consumer. |
 | Panel and panel engine | `PresenceSessions`, `PresentationActions`, `HostContextInput`, `EditorAction`, client dispatch and authoring model | A reconnect renews watches without replaying an action. A retired pane cannot receive a pick. |
 | Gameplay extensions | Ordinary rule and presentation declarations, Hold lifetimes, scene tracks and local buffers | First ship a text field and a health value. Feature specifics never leak into grants or the core dispatcher. |
 
