@@ -89,27 +89,21 @@ impl Area {
                 name: "services",
                 // Flutter writes the Realm's creation fixtures.
                 caches: &["gradle", "gradle-outputs", "flutter", "frame-vectors"],
-                seeds: false,
-                gradle_outputs_from: None,
+                seeds: true,
             }),
-            // The two Rust jobs compile what the end to end stacks build: the dependencies of the
-            // component workspace (the backend's support tests and the suite; its own crates are
-            // primary packages there, so they compile again) and the release wasm components (the
-            // suite). The end to end jobs never run on a push, so these fill the compiler cache a
-            // pull request's stacks read from its base branch.
+            // The two Rust jobs each fill a compiler cache of their own; the end to end stacks read
+            // the components job's, which compiles what they build.
             Self::Backend => Some(&Job {
                 name: "backend",
                 caches: &["frame-vectors", "sccache"],
-                seeds: false,
-                gradle_outputs_from: None,
+                seeds: true,
             }),
-            // It builds the components the stacks start from anyway, so a push's run also builds
-            // the stack binary and keeps both.
+            // It builds the components the stacks start from anyway, so a seeding run also builds the
+            // stack binary here and keeps both.
             Self::Components => Some(&Job {
                 name: "components",
                 caches: &["sccache"],
                 seeds: true,
-                gradle_outputs_from: None,
             }),
             // Gradle writes the SDK fixtures the panel embeds; the services check builds the same
             // SDK, so its build cache saves the panel jobs that Gradle build (as the panel suites).
@@ -125,7 +119,6 @@ impl Area {
                     name: "fast",
                     caches: &[],
                     seeds: false,
-                    gradle_outputs_from: None,
                 })
             }
             Self::RealmScale => None,
@@ -182,21 +175,15 @@ const PANEL_JOB: Job = Job {
     name: "panel",
     caches: &["gradle", "flutter", "gradle-outputs"],
     seeds: false,
-    gradle_outputs_from: Some("check-services"),
 };
 
 /// One CI job of the check graph: a runner of its own for one or more areas.
 struct Job {
     name: &'static str,
-    /// The tool caches its runner restores and saves (`caches` in .github/actions/devenv).
+    /// The tool caches its runner restores (`caches` in .github/actions/devenv).
     caches: &'static [&'static str],
-    /// Whether a push run of it also builds what the stacks build of their own (`cargo xtask
-    /// stack build`) and keeps it in the `cargo-builds` cache, for the end to end jobs of the pull
-    /// requests into its branch: those jobs never run on a push, so nothing else fills it there.
+    /// Whether it saves those caches in a seeding run (`seeds-caches` in .github/actions/devenv).
     seeds: bool,
-    /// The job kind whose Gradle build cache entries it restores, read only, instead of saving
-    /// entries of its own (`gradle-outputs-from` in .github/actions/devenv).
-    gradle_outputs_from: Option<&'static str>,
 }
 
 /// What the services steps read: the Skir types, the SDK and creation fixtures and the frame
@@ -573,10 +560,8 @@ pub struct E2eSuite {
     /// The path prefixes beyond [`EVERY_AREA`] whose changes it proves; `None` runs it whenever a
     /// change affects any area.
     paths: Option<&'static [&'static str]>,
-    /// The caches its runner restores and saves.
+    /// The caches its runner restores.
     caches: &'static [&'static str],
-    /// The CI job whose Gradle outputs its runner restores instead of building them itself.
-    gradle_outputs_from: Option<&'static str>,
     /// The runners it splits over, each running one [`Shard`] of its cases.
     shards: NonZeroU32,
     /// The minutes each shard's CI step may run, below the job's limit so a hung suite still
@@ -591,9 +576,9 @@ impl E2eSuite {
     }
 }
 
-/// The caches a panel runner keeps: its stack generates every source, frame vectors included,
-/// restores the services check's Gradle outputs for the SDK fixtures and the Realm host, builds its
-/// Rust through the compiler cache, and keeps its finished Cargo builds, which a game runner shares.
+/// The caches a panel runner restores: its stack generates every source, frame vectors included,
+/// takes the SDK fixtures and the Realm host from Gradle's outputs, builds its Rust through the
+/// compiler cache, and reuses the finished Cargo builds.
 const PANEL_CACHES: &[&str] = &[
     "gradle",
     "flutter",
@@ -603,20 +588,14 @@ const PANEL_CACHES: &[&str] = &[
     "cargo-builds",
 ];
 
-/// The caches a playtest runner keeps: Gradle's outputs (the patched Paper among them) and the
-/// game downloads. It generates only the protocol's sources, so it needs no Flutter or frame
-/// vectors, and starts no stack, so it compiles no Rust but the harness.
-const PLAYTEST_CACHES: &[&str] = &["gradle", "gradle-outputs", "game"];
+/// The caches a playtest runner restores: it generates only the protocol's sources, so it needs no
+/// Flutter or frame vectors, and starts no stack, so it compiles no Rust but the harness. It
+/// downloads the game each run: a cache of that took 660 MB and saved no measurable time.
+const PLAYTEST_CACHES: &[&str] = &["gradle", "gradle-outputs"];
 
-/// The caches a game runner keeps: a playtest runner's, the compiler cache its stack's Rust builds
-/// through, and the finished Cargo builds it shares with a panel runner.
-const GAME_CACHES: &[&str] = &[
-    "gradle",
-    "gradle-outputs",
-    "game",
-    "sccache",
-    "cargo-builds",
-];
+/// The caches a game runner restores: a playtest runner's, the compiler cache its stack's Rust
+/// builds through, and the finished Cargo builds.
+const GAME_CACHES: &[&str] = &["gradle", "gradle-outputs", "sccache", "cargo-builds"];
 
 /// The end to end suites a ready pull request runs, in the order the plan lists them. The desktop
 /// panel suite proves the web suite's scenarios over another transport, so only the
@@ -626,7 +605,6 @@ const SUITES: &[E2eSuite] = &[
         suite: Suite::PanelWeb,
         paths: None,
         caches: PANEL_CACHES,
-        gradle_outputs_from: Some("check-services"),
         // Every runner builds and starts the stack, about 14 minutes, before its scenarios run, so
         // a second runner splits only the scenarios' 9 minutes: by their measured times
         // (`panel/integration_test/scenario_times.toml`) each runner gets about 4.5 of them. A
@@ -642,7 +620,6 @@ const SUITES: &[E2eSuite] = &[
         suite: Suite::Game,
         paths: None,
         caches: GAME_CACHES,
-        gradle_outputs_from: None,
         shards: NonZeroU32::MIN,
         // Its step takes 9 minutes with reused builds and 16 building the stack cold.
         step_minutes: 30,
@@ -662,7 +639,6 @@ const SUITES: &[E2eSuite] = &[
             "services/libs.versions.toml",
         ]),
         caches: PLAYTEST_CACHES,
-        gradle_outputs_from: None,
         shards: NonZeroU32::MIN,
         // Its step takes 2 to 5 minutes; it starts no stack.
         step_minutes: 15,
@@ -695,8 +671,7 @@ pub fn suites() -> Vec<&'static E2eSuite> {
 
 /// `suites` as the CI matrix of the end to end jobs reads them: one job per shard of each suite,
 /// with the name its job and logs carry (the suite's own when it runs whole), its suite and
-/// shard, the caches it keeps, the job whose Gradle outputs it restores, if any, and the minutes
-/// its step may run. The shards of a suite share its caches, since they build the same.
+/// shard, the caches it restores and the minutes its step may run. The shards of a suite share its caches, since they build the same.
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
         .iter()
@@ -712,7 +687,6 @@ fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
                 "suite": suite.name(),
                 "shard": shard.to_string(),
                 "caches": suite.caches.join(" "),
-                "gradle-outputs-from": suite.gradle_outputs_from,
                 "timeout": suite.step_minutes,
             })
         })
@@ -725,9 +699,8 @@ pub fn list_suites(suites: &[&E2eSuite]) {
 }
 
 /// `steps` as the CI matrix of the check jobs reads them: each job with its areas, in the order the
-/// steps list them, leaving out the areas only the nightly run proves, its caches, `seeds` on a
-/// job that seeds the stacks' finished builds ([`Job::seeds`]), and the job kind whose Gradle
-/// build cache it reads, if any.
+/// steps list them, leaving out the areas only the nightly run proves, its caches, and `seeds` on a
+/// job that saves them in a seeding run ([`Job::seeds`]).
 fn jobs_json(steps: &[&Step]) -> serde_json::Value {
     let mut jobs: Vec<(&Job, Vec<Area>)> = Vec::new();
     for area in steps.iter().map(|step| step.area) {
@@ -749,9 +722,6 @@ fn jobs_json(steps: &[&Step]) -> serde_json::Value {
             // Only where true, so a workflow reads its absence as false.
             if job.seeds {
                 row["seeds"] = serde_json::json!(true);
-            }
-            if let Some(kind) = job.gradle_outputs_from {
-                row["gradle-outputs-from"] = serde_json::json!(kind);
             }
             row
         })
@@ -1076,60 +1046,32 @@ mod tests {
 
     /// Each shard runs on a runner of its own, so its job and its uploaded logs carry its name.
     #[test]
-    fn the_ci_plan_lists_each_shard_of_each_suite_with_its_caches_outputs_and_step_limit() {
-        let job = |name: &str,
-                   suite: &str,
-                   shard: &str,
-                   caches: &str,
-                   gradle_outputs_from: Option<&str>,
-                   timeout: u32| {
+    fn the_ci_plan_lists_each_shard_of_each_suite_with_its_caches_and_step_limit() {
+        let job = |name: &str, suite: &str, shard: &str, caches: &str, timeout: u32| {
             serde_json::json!({
                 "name": name,
                 "suite": suite,
                 "shard": shard,
                 "caches": caches,
-                "gradle-outputs-from": gradle_outputs_from,
                 "timeout": timeout,
             })
         };
         let panel = "gradle flutter frame-vectors gradle-outputs sccache cargo-builds";
-        // The suites that start the stack build its Rust through the compiler cache and keep
+        // The suites that start the stack build its Rust through the compiler cache and reuse
         // its finished builds; the framework's own suite compiles none.
         assert_eq!(
             suites_json(&affected_suites(&[PathBuf::from("xtask/src/main.rs")])),
             serde_json::json!([
-                job(
-                    "panel-web-1-of-2",
-                    "panel-web",
-                    "1/2",
-                    panel,
-                    Some("check-services"),
-                    30
-                ),
-                job(
-                    "panel-web-2-of-2",
-                    "panel-web",
-                    "2/2",
-                    panel,
-                    Some("check-services"),
-                    30
-                ),
+                job("panel-web-1-of-2", "panel-web", "1/2", panel, 30),
+                job("panel-web-2-of-2", "panel-web", "2/2", panel, 30),
                 job(
                     "game",
                     "game",
                     "1/1",
-                    "gradle gradle-outputs game sccache cargo-builds",
-                    None,
+                    "gradle gradle-outputs sccache cargo-builds",
                     30
                 ),
-                job(
-                    "playtest",
-                    "playtest",
-                    "1/1",
-                    "gradle gradle-outputs game",
-                    None,
-                    15
-                ),
+                job("playtest", "playtest", "1/1", "gradle gradle-outputs", 15),
             ])
         );
     }
@@ -1159,11 +1101,14 @@ mod tests {
                     "job": "services",
                     "areas": ["services"],
                     "caches": "gradle gradle-outputs flutter frame-vectors",
+                    "seeds": true,
                 },
-                {"job": "backend", "areas": ["backend"], "caches": "frame-vectors sccache"},
-                // The end to end suites never run on a push, so a push's components job, which
-                // builds the components the stacks start from anyway, seeds the rest; no other
-                // job does.
+                {
+                    "job": "backend",
+                    "areas": ["backend"],
+                    "caches": "frame-vectors sccache",
+                    "seeds": true,
+                },
                 {
                     "job": "components",
                     "areas": ["components"],
@@ -1179,7 +1124,6 @@ mod tests {
                     "job": "panel",
                     "areas": ["panel"],
                     "caches": "gradle flutter gradle-outputs",
-                    "gradle-outputs-from": "check-services",
                 },
                 // The app's tests take as long as the rest of the panel's steps together, so
                 // they run beside them.
@@ -1187,7 +1131,6 @@ mod tests {
                     "job": "panel-app",
                     "areas": ["panel-app"],
                     "caches": "gradle flutter frame-vectors gradle-outputs",
-                    "gradle-outputs-from": "check-services",
                 },
             ])
         );
@@ -1227,22 +1170,21 @@ mod tests {
         );
     }
 
-    /// A job restores the Gradle build cache of the job kind its runner calls `check-<job>`
-    /// (ci.yml); a name that matches no kind falls back to any kind's entry without failing.
+    /// Only the seeding jobs save caches, so a cache none of them fills is one every run misses.
     #[test]
-    fn the_panel_jobs_read_the_gradle_outputs_of_the_services_check() {
-        let services = format!("check-{}", Area::Services.job().unwrap().name);
-        for area in [Area::Panel, Area::PanelApp] {
-            assert_eq!(
-                area.job().unwrap().gradle_outputs_from,
-                Some(services.as_str())
-            );
+    fn a_seeding_job_fills_every_cache_another_runner_restores() {
+        let jobs: Vec<_> = select(&[]).iter().filter_map(|it| it.area.job()).collect();
+        // The seeding components job keeps the finished builds of the stack it builds (ci.yml).
+        let seeded: Vec<_> = jobs
+            .iter()
+            .filter(|job| job.seeds)
+            .flat_map(|job| job.caches)
+            .chain(&["cargo-builds"])
+            .collect();
+        let restored = jobs.iter().flat_map(|job| job.caches);
+        for cache in restored.chain(SUITES.iter().flat_map(|suite| suite.caches)) {
+            assert!(seeded.contains(&cache), "no seeding job fills {cache}");
         }
-        assert_eq!(
-            SUITES[0].gradle_outputs_from,
-            Some(services.as_str()),
-            "the panel web suite"
-        );
     }
 
     #[test]
@@ -1255,13 +1197,11 @@ mod tests {
                     "job": "panel",
                     "areas": ["panel"],
                     "caches": "gradle flutter gradle-outputs",
-                    "gradle-outputs-from": "check-services",
                 },
                 {
                     "job": "panel-app",
                     "areas": ["panel-app"],
                     "caches": "gradle flutter frame-vectors gradle-outputs",
-                    "gradle-outputs-from": "check-services",
                 },
                 {"job": "fast", "areas": ["quality"], "caches": ""},
             ])

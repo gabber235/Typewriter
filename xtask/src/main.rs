@@ -4,6 +4,8 @@
 
 mod branch;
 mod cargo_build;
+#[cfg(test)]
+mod ci;
 mod cluster;
 mod components;
 mod database;

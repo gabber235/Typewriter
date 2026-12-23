@@ -25,36 +25,23 @@ runs:
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
-    # xtask's finished Cargo builds, named by the job kind and the stamps the job leaves: the same
-    # builds make the same name, which the cache refuses to save twice. When the stamps are those
-    # of the entry the job restored, whichever kind saved it, the job built nothing and saves
-    # nothing. A stamp is written only once its build succeeded and vouches for each artifact's
-    # contents, so what a failed job leaves is safe to keep.
+    # xtask's finished Cargo builds, in the job that built everything a stack needs (ci.yml): the
+    # suites restore the newest entry, so one that held a part would hide a whole one. Named by the
+    # stamps, so the same builds make the same name, which the cache refuses to save twice.
     - id: cargo-builds
-      if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_CARGO_BUILDS_PREFIX != ''
+      if: env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_STACK_BUILT == 'true'
       shell: bash
       run: |
-        shopt -s nullglob
-        stamps=(.xtask/builds/*.stamp)
-        if (( ${#stamps[@]} == 0 )); then
-          echo "No finished Cargo build to keep"
-          exit 0
-        fi
-        stamped=$(sha256sum "${stamps[@]}" | sha256sum | cut -c 1-32)
-        key="$DEVENV_CARGO_BUILDS_PREFIX$stamped"
         du -sh .xtask/builds
-        if [[ ${DEVENV_CARGO_BUILDS_RESTORED##*-} == "$stamped" ]]; then
-          echo "The finished Cargo builds are the ones restored ($DEVENV_CARGO_BUILDS_RESTORED); nothing to save"
-          exit 0
-        fi
-        echo "key=$key" >> "$GITHUB_OUTPUT"
+        stamped=$(sha256sum .xtask/builds/*.stamp | sha256sum | cut -c 1-32)
+        echo "key=finished-builds-$RUNNER_OS-$stamped" >> "$GITHUB_OUTPUT"
     - if: steps.cargo-builds.outputs.key != ''
       uses: actions/cache/save@v4
       with:
         path: .xtask/builds
         key: ${{ steps.cargo-builds.outputs.key }}
-    # sccache saves each compiled crate as it goes, so there is nothing to save here; its
-    # statistics show in the log how many compiles the cache served, missed and could not cache.
+    # actions/cache saves sccache's directory after the job (the devenv action); its statistics
+    # show in the log how many compiles the cache served, missed and could not cache.
     - if: env.RUSTC_WRAPPER != ''
       shell: bash
       run: '"$RUSTC_WRAPPER" --show-stats'
