@@ -291,7 +291,7 @@ Non cancellable events (`Tick`) accept only after handlers.
 
 ```kotlin
 @Rule
-fun EntityDamage.health(player: PaperPlayer): Health = ...
+fun EntityDamage.health(player: PaperPlayerState): Health = ...
 ```
 
 After phase writers see the post event value; verdict handlers reading the same mirror see the pre event value.
@@ -370,7 +370,7 @@ Chosen 2026-11-03, after a prototype compared it with waiting per write, chain t
 
 1. **In the event, on the owner thread.** The verdict decides at once. Each chain start joins a queue, without waking a thread. Starts with the same subject, entry, and context in one tick merge into one, so an autoclick does not run a chain three times.
 2. **At tick end, on the owner thread.** Mirror writers run for demanded keys (decided 2026-11-04). This is the live copy, so it includes the event's own result, and it is the only handler code on an owner thread. One worker wakes for the whole engine.
-3. **On the worker.** The worker first rechecks the formula graph once for everything that changed (decided 2026-11-04, [live-data.md](live-data.md#formula-changes)), then takes chains until the queue is empty and runs each chain's handlers in one go. A worker stuck in a slow handler holds up only that chain: the next tick's worker takes the rest.
+3. **On the worker.** One worker rechecks the formula graph once for everything that changed (decided 2026-11-04, [live-data.md](live-data.md#formula-changes)). The tick's chains do not wait for it: a chain works out what it reads from the values of its own tick. A handler of a change the recheck finds starts at once instead of at the next tick end. Workers take chains until the queue is empty and run each chain's handlers in one go. A worker stuck in a slow handler holds up only that chain: the next tick's worker takes the rest.
 4. **Effects.** Apart from writers in step 2, handlers never run on an owner thread. An engine's trait implementation chooses where each effect runs, not the shared trait, because this differs between engines. Paper sends chat from the worker and queues a world change for the owner thread; all queued changes of a tick share one visit. An effect sent after a queued change joins that queue, so effects keep their order.
 
 Every chain gets the same limit: at most one owner visit to read live values, one owner visit per tick for world changes, a realm wait only for a `require` guard ([stored-data.md](stored-data.md#transactions)), and a wait only for a mirror read that misses on another engine ([live-data.md](live-data.md#demand-across-engines)).
@@ -379,7 +379,7 @@ Accepted costs: a chain starts up to one tick after its event, while the verdict
 
 Open for the plan: the real names and shapes of the worker and the effect queue (the design so far only sketched them, and they must not become magic types); and how a handler's live reads reach step 2: KSP knows its parameters, and `FormulaReads` knows its fields at publish, so writers can run before the chain ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
-Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context, and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers and the effect queue are not built.
+Built so far: `Chains` parks every chain start until Paper's `ServerTickEndEvent` (`TickEnds`), merges equal starts with equal context, and runs each chain in its own coroutine on at most four workers of the engine's dispatcher; a chain that starts a chain parks it for the next tick end, so a trigger loop runs one hop per tick. Mirror writers run before that tick's chains start and `Rechecks` is the one recheck worker. The effect queue is not built.
 
 Folia (decided 2026-11-03): the first version targets Paper's server wide tick end. Picking up queued chain starts stays one small piece of the Paper engine, so the design does not block Folia. Folia later replaces only that piece, with a next tick task per active player, because no per region tick end hook was found. Expected cost there, not measured: one post per active player per tick, and chains start up to one tick later.
 

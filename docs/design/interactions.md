@@ -961,7 +961,7 @@ An extension only supplies a value, with no group code:
 data class TeamId(@Key val protagonist: Protagonist, val value: String) : Live
 
 @Rule
-fun Tick<EverySecond>.teamId(player: PaperPlayer, teams: TeamPlugin): TeamId? =
+fun Tick<EverySecond>.teamId(player: PaperPlayerState, teams: TeamPlugin): TeamId? =
     teams.teamOf(player)?.let { TeamId(player.protagonist, it.id) }
 ```
 

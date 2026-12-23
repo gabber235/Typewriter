@@ -582,6 +582,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`PaperPlayer`, `PaperProtagonist`**: the Paper engine's live object for a protagonist, implementing traits such as `Player` and `HasChat`. See [live-data.md](live-data.md#live-capability-traits).
 
+**`PaperPlayerState`**: what an online player is like now on Paper, such as `health`. It only reads, so a [writer](live-data.md#writers) takes it where it may not take `PaperProtagonist`.
+
 **`PaperPlayerFormulas`**: example engine implementation of a capability's formula function interface, checked for completeness by KSP. See [formula-language.md](formula-language.md#members-and-providers).
 
 **`PaperServer`**: the live trait of the `Engine` identity on Paper, as `PaperPlayer` is for a protagonist. See [panel-engine-communication.md](panel-engine-communication.md) question 10.

@@ -44,26 +44,38 @@ A bare value keeps its own record, because `Health` and `Hunger` would both be `
 
 A mirror is written by handlers that return it. The handler's return type tells KSP which mirror it produces.
 
-A writer copies a small engine property, so it runs on the owner thread at tick end, in step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline), and only for demanded keys (decided 2026-11-04). This copy is the mirror; there is no separate live copy. A writer runs once per tick and key, however many of its events fired, so at most one `Changed` per tick follows from how it runs. KSP rejects `suspend`, stored writes, and effects in a writer. Anything computed belongs in a derive over the copy, which leaves the owner thread. KSP cannot see a slow body, so this rests on writers being tiny. An engine with no tick, such as the panel engine, runs a writer at once on a worker.
+A writer copies a small engine property, so it runs on the owner thread at tick end, in step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline), and only for demanded keys (decided 2026-11-04). This copy is the mirror; there is no separate live copy. A writer runs once per tick and key, however many of its events fired, so at most one `Changed` per tick follows from how it runs. Anything computed belongs in a derive over the copy, which leaves the owner thread. An engine with no tick, such as the panel engine, runs writers on its one recheck worker, so they never overlap.
 
 ```kotlin
 // A tiny value: one writer, polled every tick while demanded.
 @Rule
-fun Tick<EveryTick>.health(player: PaperPlayer): Health = Health(player.protagonist, player.health)
+fun Tick<EveryTick>.health(player: PaperPlayerState): Health = Health(player.protagonist, player.health)
 
-// A big value: a slower poll, plus the events that change it.
-@Rule fun Tick<EverySecond>.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Rule fun InventoryClick.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Rule fun PlayerDropItem.inventory(player: PaperPlayer) = player.inventoryMirror()
+// A big value: a slower poll, plus the events that change it. PaperPlayerState has no inventory yet.
+@Rule fun Tick<EverySecond>.inventory(player: PaperPlayerState) = player.inventoryMirror()
+@Rule fun InventoryClick.inventory(player: PaperPlayerState) = player.inventoryMirror()
+@Rule fun PlayerDropItem.inventory(player: PaperPlayerState) = player.inventoryMirror()
 ```
+
+A writer only reads, so it takes `PaperPlayerState`, what a player is like now, and never `PaperProtagonist`, which can act on the player. A provider of such a reading says `sampled`; one that can act says `effectful`.
+
+| What a writer may not do | Refused by |
+| --- | --- |
+| suspend, take `HasChat`, take a `Live` or `Stored` value | the build |
+| return `null` when its event and parameters do not name every key | the build |
+| be a `Live` record with a `var` property | the build |
+| reach an effect, a live value or a stored value through a provider | the engine, when it links the writer |
+| be slow, act through something it finds in its body, or keep a value that changes later | nothing; keep the body to copying a value |
+
+Several events about one key in one tick are one run, with the last event. When two writers give the same key, the later event decides. Each writer runs on its own, so one that fails is reported once and holds up no other value.
 
 Phase decides which value a reader sees. A writer in the Unit phase (after the event was allowed) records the post event value; verdict handlers on the same event still see the pre event value.
 
-Returning `null` means there is no value for that identity; a handler that asks for it is skipped.
+Returning `null` means there is no value for that one key; the other keys of the same identity keep theirs. A handler that asks for it is skipped.
 
 ### First read
 
-A tick writer also gives the first value (decided 2026-11-04): when a key becomes demanded, core runs the writer once, whatever its poll rate. So no separate first read handler exists. A tick writer is the default, since a poll cannot miss a change that fires no event, such as another plugin's `setHealth`. Event writers are for a big value, as above, or a value only an event carries; a mirror with only event writers has no value until its event fires. The first value starts tracking, so its `Added<T>` carries `because = Tracking`.
+A tick writer also gives the first value (decided 2026-11-04): when a key becomes demanded, core runs the writer once, whatever its poll rate. So no separate first read handler exists. A tick writer is the default, since a poll cannot miss a change that fires no event, such as another plugin's `setHealth`. Event writers are for a big value, as above, or a value only an event carries; a mirror with only event writers has no value until its event fires, and a reader is told so instead of waiting. The first value starts tracking, so its `Added<T>` carries `because = Tracking`.
 
 ### Added, Changed, Removed and Because
 
@@ -88,7 +100,8 @@ fun Removed<InRegion>.leftArena(chat: HasChat) {
 - Equality is defined by the mirror type, so a record chooses its own precision. A `Mirror<K, V>` uses the equality of `V`, so every small move of a `PlayerPosition` is a change. That cost is not measured.
 - At most one `Changed` fires per mirror and identity per tick; the last value in the tick wins.
 - Writers run on the thread that owns the identity. Other threads read the last committed value without a thread hop.
-- A miss on the owner thread runs the writer inline. A handler on a worker that misses waits for the next tick end, which is the one owner visit in the chain limit; it is never silently skipped (decided 2026-11-04). A key whose subject is held on another engine follows [Demand across engines](#demand-across-engines).
+- Someone who leaves and comes back is a new arrival, also inside one tick: their mirrors are `Removed(Tracking)` and then `Added(Tracking)`, even when the new value equals the old one. A sample taken before they left is dropped.
+- A miss on the owner thread runs the writer inline, also for a verdict or a formula nothing read before. Only that thread does this; a worker never touches the platform to fill a miss. A handler on a worker that misses waits for the next tick end, which is the one owner visit in the chain limit; it is never silently skipped (decided 2026-11-04). A key whose subject is held on another engine follows [Demand across engines](#demand-across-engines).
 
 ### Reading a mirror in a formula
 
@@ -157,7 +170,7 @@ data class InRegion(
 ) : Live
 
 @Rule
-fun Tick<EveryTick>.position(player: PaperPlayer) =
+fun Tick<EveryTick>.position(player: PaperPlayerState) =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
 @Rule
@@ -239,7 +252,7 @@ Formulas read mirrors like any other input. On the engine, evaluation records it
 A formula is evaluated in one of two ways (decided 2026-11-04):
 
 - **Inline.** A chain field, a `Changes` prediction, or a verdict field walks the formula once on the thread that asked, over committed values, and keeps nothing. It never changes the graph, so it needs no lock; where a published result exists for a part's key, it reads that instead of walking. A demand it creates is posted to the next recheck.
-- **On change.** Watched formulas and `Live` and `Hold` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. Only this recheck touches the graph. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. An engine without a game tick rechecks when inputs change; the plan decides how often.
+- **On change.** Watched formulas and `Live` and `Hold` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. Only this recheck touches the graph. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. A key without a value yet is the exception: it is written at once, since a reader may wait for it. An engine without a game tick rechecks when inputs change; the plan decides how often.
 
 A watched formula is a mirror (decided 2026-11-04), so it needs no event of its own. Demand, equality, seeding, and `Because` all come from mirrors:
 
