@@ -1664,8 +1664,8 @@ class TrackedGraph<E> private constructor(
             // An inline read claims nothing: claims are state of the graph, and what it computes is its own.
             if (frame.overlay != null) return cleanOrComputeOnStack(query, found, frame)
             if (frame.stack.runs?.invoke(query) == false) throw RunRefused()
-            // Null once this read waited for another that brought the query up to date, so it looks again.
-            val flight = takeOff(query, frame) ?: continue
+            // Null once another read brought the query up to date since this one looked, so it looks again.
+            val flight = takeOff(query, found?.memo, frame) ?: continue
             try {
                 return cleanOrComputeOnStack(query, found, frame)
             } finally {
@@ -1676,19 +1676,23 @@ class TrackedGraph<E> private constructor(
 
     /**
      * Claims [query] for [frame]'s read and returns the claim, or waits until the read that claimed it at this revision
-     * lands and returns null. A wait that would close a cycle of waits, where the claiming read waits for this one
-     * directly or through others, is not taken: this read cleans or computes the query itself, so the cycle comes back
-     * to this read's own stack and is a cycle there, never a deadlock. No other read can hold a claim while this graph
-     * resolves its indexes at a revision, since every read waits for that before it starts, so the resolve never waits.
+     * lands and returns null. It also returns null when the graph no longer holds [found], what this read is about to
+     * clean: storing another result clears the marks of the one before, which would then look unchanged. A wait that
+     * would close a cycle of waits, where the claiming read waits for this one directly or through others, is not
+     * taken: this read cleans or computes the query itself, so the cycle comes back to this read's own stack and is a
+     * cycle there, never a deadlock. No other read can hold a claim while this graph resolves its indexes at a
+     * revision, since every read waits for that before it starts, so the resolve never waits.
      */
     private fun takeOff(
         query: Query<E, *>,
+        found: Memo?,
         frame: Frame,
     ): Flight? {
         val reader = frame.stack
         val claimed =
             synchronized(maps) {
                 ensureCurrent(frame.revision)
+                if (memos[query] !== found) return null
                 val claimed = flights[query]
                 // A claim of an older revision belongs to a read that can no longer store.
                 if (claimed == null || claimed.revision != frame.revision) {

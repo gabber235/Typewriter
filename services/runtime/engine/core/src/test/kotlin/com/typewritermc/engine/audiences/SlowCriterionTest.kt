@@ -245,9 +245,13 @@ val SlowCriterionTest by testSuite {
                 vigors shouldContainExactly listOf(if (watched) 30.0 else 20.0)
 
                 slow.release()
-                slow.tickAt(30.0)
-                slow.events.settled()
-                soon { slow.asks.fire(Asked(alex, wounded)) }.shouldBeInstanceOf<Outcome.Allowed<*>>()
+                if (watched) {
+                    slow.tickAt(30.0)
+                    slow.events.settled()
+                }
+                // Kept current for who watches. Without one, what the decision that gave up asked for is there for the next,
+                // which has nothing left to wait with in this tick.
+                soon { slow.events.owning { slow.asks.fire(Asked(alex, wounded)) } }.shouldBeInstanceOf<Outcome.Allowed<*>>()
             }
         }
     }

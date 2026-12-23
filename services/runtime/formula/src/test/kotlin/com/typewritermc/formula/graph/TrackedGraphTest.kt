@@ -114,6 +114,30 @@ val TrackedGraphTest by testSuite {
         shouldThrow<StaleRevision> { pinned.read(Cell("a")) }
     }
 
+    test("a read that another one overtook between finding an outdated result and rerunning it gives the new one") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) }
+        val top = bench.query("top") { read(onA) }
+        val graph = TrackedGraph(cells("a" to 1))
+        graph.read(top)
+        graph.change("a" to 2)
+
+        // Asked after the read found the outdated result and before it claims the query.
+        var overtaken = false
+        val slower =
+            graph.pin(GraphWork()) {
+                if (!overtaken) {
+                    overtaken = true
+                    graph.read(top) shouldBe 2
+                }
+                true
+            }
+
+        slower.read(top) shouldBe 2
+        overtaken shouldBe true
+        bench.runs(top) shouldBe 2
+    }
+
     test("a run overtaken by a new revision leaves no result behind") {
         val bench = QueryBench()
         val gate = Gate()
