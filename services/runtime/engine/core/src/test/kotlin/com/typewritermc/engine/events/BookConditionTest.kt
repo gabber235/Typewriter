@@ -30,7 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.time.Clock
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
@@ -226,10 +225,12 @@ val BookConditionTest by testSuite {
     }
 
     test("the runtime follows its clock by itself while a book reads it") {
-        EventHarness().use { events ->
-            events.publish(clocked(Clock.systemUTC().evaluationTime() + 1.seconds))
+        val clock = TestClock()
+        EventHarness(clock = clock).use { events ->
+            events.publish(clocked(clock.evaluationTime() + 2.seconds))
             val book = BookApplies(ResourceIdentity(ResourceId("seasonal")), alex)
             events.read(book) shouldBe false
+            clock += 2.seconds
 
             // Reading never moves the graph's time, so only the runtime's own tick can open the book.
             withContext(Dispatchers.Default) {
