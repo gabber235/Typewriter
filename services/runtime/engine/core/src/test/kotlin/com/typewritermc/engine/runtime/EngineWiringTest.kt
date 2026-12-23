@@ -152,6 +152,7 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             }
         val rule = provided(SameVigor(), MaintainedRule::class)
         val shape = provided(VigorShape(), LiveShape::class)
+
         fun start(parts: List<EnginePartProvider>) = EngineWiring(wiredDeploymentContext(), scope, codec, published.bindings, kind, parts)
 
         try {
