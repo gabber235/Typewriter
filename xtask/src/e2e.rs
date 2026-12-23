@@ -374,8 +374,8 @@ fn run_parts(suite: &str, parts: &[Shard], mut run: impl FnMut(Shard) -> Result<
 
 /// A seed nobody chose, short enough to type again.
 fn fresh_seed() -> u32 {
-    let random = RandomState::new().build_hasher().finish();
-    u32::try_from(random % 1_000_000).unwrap_or_default()
+    let [a, b, c, d, ..] = RandomState::new().build_hasher().finish().to_le_bytes();
+    u32::from_le_bytes([a, b, c, d]) % 1_000_000
 }
 
 /// What a suite runs against: brought up before the stack starts, the stack built on top of it,
