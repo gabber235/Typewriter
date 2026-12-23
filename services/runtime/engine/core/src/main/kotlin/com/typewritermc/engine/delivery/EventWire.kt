@@ -14,8 +14,11 @@ import com.typewritermc.protocol.transport.generated.engineEvent
 import com.typewritermc.services.libs.communicator.result.CommunicationError
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutes
+import com.typewritermc.services.libs.communicator.router.RouterOptions
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
+import com.typewritermc.services.libs.communicator.transfer.TransferSide
+import com.typewritermc.services.libs.communicator.transfer.TransferTooLarge
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -27,9 +30,8 @@ import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.EventOutcome
 import kotlin.time.Duration
 import skirout.editor.v1.event.EventReason as WireReason
-import skirout.kernel.v1.session_id.PrincipalId as WirePrincipalId
-import skirout.kernel.v1.session_id.Protagonist as WireProtagonist
-import skirout.kernel.v1.session_id.Session as WireSession
+import skirout.editor.v1.event.Session as WireSession
+import skirout.kernel.v1.principal_id.PrincipalId as WirePrincipalId
 import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
 /** What one exchange with an engine's inbox proved. */
@@ -43,6 +45,11 @@ internal sealed interface Exchange {
 
     /** The inbox may have received the request. */
     data object Lost : Exchange
+
+    /** The request can never be sent, now or later. This one reached no inbox. */
+    data class Refused(
+        val cause: Throwable,
+    ) : Exchange
 }
 
 /** Reaches the inboxes of the engines of [realm] through the messaging session the host lends now. */
@@ -64,10 +71,7 @@ internal class EventWire(
             }
 
             is CommunicationResult.Failure -> {
-                when (result.error) {
-                    is CommunicationError.NoResponders, is CommunicationError.Encode -> Exchange.NotReceived
-                    else -> Exchange.Lost
-                }
+                result.error.proves()
             }
         }
     }
@@ -77,7 +81,7 @@ internal class EventWire(
         engine: EngineId,
         handle: suspend (DeliverEventRequest) -> DeliverEventResponse,
     ): Nothing =
-        messaging.serveEach { session ->
+        messaging.serveEach(INBOX_PARALLELISM) { session ->
             val scope = RealmRouteScope(session.organizationId, realm)
             communicatorRoutes {
                 unaryAt(scope.engineEvent(engine.value), EngineEventAddress(scope, engine.value), INBOX_PARALLELISM) { call ->
@@ -92,12 +96,33 @@ internal class EventWire(
     }
 }
 
-/** Serves the routes [routes] gives for each messaging session, one session at a time, until cancelled. */
-suspend fun StateFlow<HostedMessagingSession?>.serveEach(routes: (HostedMessagingSession) -> CommunicatorRoutes): Nothing =
+/** What a failed request proves about the inbox it was for. */
+private fun CommunicationError.proves(): Exchange {
+    val cause = cause
+    return when {
+        this is CommunicationError.NoResponders -> Exchange.NotReceived
+
+        this is CommunicationError.Encode -> Exchange.Refused(this.cause)
+
+        // A reply that is too large comes from an inbox that took the request.
+        cause is TransferTooLarge && cause.side == TransferSide.REQUEST -> Exchange.Refused(cause)
+
+        else -> Exchange.Lost
+    }
+}
+
+/**
+ * Serves the routes [routes] gives for each messaging session, one session at a time, until cancelled. At most [calls]
+ * run at once: these routes mostly wait, and the router's own default would let a few waiting calls hold up all others.
+ */
+suspend fun StateFlow<HostedMessagingSession?>.serveEach(
+    calls: Int,
+    routes: (HostedMessagingSession) -> CommunicatorRoutes,
+): Nothing =
     collectLatest { session ->
         if (session == null) return@collectLatest
         coroutineScope {
-            val router = session.communicator.createRouter(routes(session), this)
+            val router = session.communicator.createRouter(routes(session), this, RouterOptions(maxInFlight = calls))
             val started = router.start()
             check(started == RouterResult.Success) { "The event router could not start: $started" }
             try {
@@ -110,12 +135,11 @@ suspend fun StateFlow<HostedMessagingSession?>.serveEach(routes: (HostedMessagin
 
 fun Session.toWire(): WireSession =
     WireSession(
-        protagonist = WireProtagonist(principal = WirePrincipalId(kind = protagonist.principal.kind, id = protagonist.principal.id)),
+        protagonist = WirePrincipalId(kind = protagonist.principal.kind, id = protagonist.principal.id),
         id = WireSessionId(value = id.value),
     )
 
-fun WireSession.toSession(): Session =
-    Session(Protagonist(PrincipalId(protagonist.principal.kind, protagonist.principal.id)), SessionId(id.value))
+fun WireSession.toSession(): Session = Session(Protagonist(PrincipalId(protagonist.kind, protagonist.id)), SessionId(id.value))
 
 fun EventReason.toWire(): WireReason = WireReason(code = code, message = message)
 

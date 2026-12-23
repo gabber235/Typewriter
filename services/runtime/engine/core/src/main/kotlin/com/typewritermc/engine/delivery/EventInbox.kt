@@ -2,8 +2,6 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.events.Delivered
-import com.typewritermc.events.Event
-import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
@@ -17,24 +15,11 @@ import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.DeliveryRefusal
 import skirout.editor.v1.event.EventDelivery
-import java.time.Clock
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-
-/** What the event runtime gives delivery: the subject of an event, and one run of it on this engine. */
-internal interface EventTarget {
-    fun subjectOf(event: Event): Identity?
-
-    /** Queues [event] as a chain and tells how it ended. With a [publication], it only runs while that one is applied. */
-    fun deliver(
-        event: Event,
-        origin: Origin?,
-        publication: String?,
-    ): Deferred<Delivered>
-}
 
 /**
  * The events other engines send this run of the engine. A delivery is admitted once: it must name this [activation], and
@@ -46,11 +31,10 @@ internal class EventInbox(
     private val holding: Holding,
     private val codec: StoredCodec,
     private val target: EventTarget,
-    limits: OccurrenceLimits,
-    clock: Clock,
+    private val admission: Admission,
+    /** By the sender's run and its id for the occurrence. */
+    private val occurrences: Occurrences<Pair<String, String>, Delivered>,
 ) {
-    private val occurrences = Occurrences<Pair<String, String>, EventDelivery, Delivered>(limits, clock)
-
     suspend fun handle(request: DeliverEventRequest): DeliverEventResponse =
         when (request) {
             DeliverEventRequest.DESCRIBE -> DeliverEventResponse.ActivationWrapper(activation.id)
@@ -63,10 +47,11 @@ internal class EventInbox(
         wait: Duration,
     ): DeliverEventResponse {
         if (delivery.activation != activation.id) return refused(DeliveryRefusal.ACTIVATION_CHANGED)
+        val fingerprint = fingerprintOf(EventDelivery.serializer.toBytes(delivery).toByteArray())
         val result =
-            when (val joined = occurrences.join(delivery.sender to delivery.occurrence, delivery, delivery.deadline)) {
-                is Joined.First -> joined.result.also { admit(delivery, it) }
-                is Joined.Again -> joined.result
+            when (val joined = occurrences.join(delivery.sender to delivery.occurrence, fingerprint, delivery.deadline)) {
+                is Joined.First -> joined.occurrence.also { admit(delivery, it) }.result
+                is Joined.Again -> joined.occurrence.also { it.admitted.await() }.result
                 Joined.Reused -> return refused(DeliveryRefusal.REUSED)
                 Joined.Expired -> return refused(DeliveryRefusal.EXPIRED)
                 Joined.Saturated -> return refused(DeliveryRefusal.SATURATED)
@@ -79,71 +64,86 @@ internal class EventInbox(
         return outcome?.let { DeliverEventResponse.FinishedWrapper(it.toWire()) } ?: DeliverEventResponse.RUNNING
     }
 
+    /** Gives [occurrence] its place and its result, whatever happens here: nobody else ever would. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun admit(
         delivery: EventDelivery,
-        result: CompletableDeferred<Delivered>,
+        occurrence: Occurrence<Delivered>,
     ) {
-        val event =
-            try {
-                codec.event(delivery.event)
-            } catch (
-                @Suppress("TooGenericExceptionCaught") failure: Exception,
-            ) {
-                log.log(Level.WARNING, "An engine sent an event this engine cannot read.", failure)
-                result.complete(failed("unreadable_event", "The engine cannot read the event."))
-                return
-            }
-        val refusal = refusal(delivery, target.subjectOf(event))
-        if (refusal != null) {
-            result.complete(refusal)
-            return
+        var running: Deferred<Delivered>? = null
+        try {
+            running = receive(delivery)
+        } finally {
+            // A failure in there may have come after the chain was queued.
+            if (running == null) occurrence.result.complete(Delivered.Unknown)
+            occurrence.admitted.complete(Unit)
         }
-        val origin = delivery.origin?.toSession()?.let { Origin(it, it.protagonist.principal) }
-        val running = target.deliver(event, origin, delivery.publication)
-        running.invokeOnCompletion { failure -> result.complete(if (failure == null) running.getCompleted() else Delivered.Unknown) }
+        running.invokeOnCompletion { failure ->
+            occurrence.result.complete(if (failure == null) running.getCompleted() else Delivered.Unknown)
+        }
     }
 
-    private fun refusal(
+    private fun receive(delivery: EventDelivery): Deferred<Delivered> {
+        val event = delivery.read("the event") { codec.event(this.event) } ?: return refusal(UNREADABLE)
+        val claims =
+            delivery.read("who the event is for") { claims.associate { it.session.toSession() to it.claim } }
+                ?: return refusal(INVALID)
+        val caused =
+            delivery.origin?.let { origin ->
+                delivery.read("who caused the event") { origin.toSession() }
+                    ?: return refusal(INVALID)
+            }
+        val subject = target.subjectOf(event)
+        if (!isFor(delivery, subject, claims.keys)) return refusal(MISADDRESSED)
+        return admission.admit(
+            Delivery(
+                event = event,
+                subject = subject,
+                origin = caused?.let { Origin(it, it.protagonist.principal) },
+                publication = delivery.publication,
+                deadline = delivery.deadline,
+                action = delivery.action,
+                everywhere = delivery.destinations.size > 1,
+            ),
+            claims,
+        )
+    }
+
+    /** What [read] gets from this delivery, or null when another engine wrote something this one cannot take. */
+    private fun <T : Any> EventDelivery.read(
+        what: String,
+        read: EventDelivery.() -> T,
+    ): T? =
+        try {
+            read()
+        } catch (
+            @Suppress("TooGenericExceptionCaught") failure: Exception,
+        ) {
+            log.log(Level.WARNING, "Cannot read $what in a delivery of another engine.", failure)
+            null
+        }
+
+    private fun isFor(
         delivery: EventDelivery,
         subject: Identity?,
-    ): Delivered.Failed? {
-        val claims = delivery.claims.associate { it.session.toSession() to it.claim }
-        val addressed =
-            delivery.destinations.any { it.value == holding.engine.id.value } &&
-                if (subject is Engine) {
-                    subject == holding.engine && claims.isEmpty()
-                } else {
-                    claims.isNotEmpty() &&
-                        claims.keys.all { it.isOf(subject) }
-                }
-        return when {
-            !addressed -> failed("wrong_destination", "The event is not about this engine or a session it was sent for.")
-            !holding.stillHolds(claims) -> MOVED
-            else -> null
-        }
-    }
+        sessions: Set<Session>,
+    ): Boolean =
+        delivery.destinations.any { it.value == holding.engine.id.value } &&
+            if (subject is Engine) {
+                subject == holding.engine && sessions.isEmpty()
+            } else {
+                sessions.isNotEmpty() && sessions.all { it.isOf(subject) }
+            }
+
+    private fun refusal(outcome: Delivered.Failed): Deferred<Delivered> = CompletableDeferred(outcome)
 
     private fun refused(refusal: DeliveryRefusal) = DeliverEventResponse.RefusedErrorWrapper(refusal)
 
     private companion object {
         val MOST_WAIT = 30.seconds
+        val UNREADABLE = failed("unreadable_event", "The engine cannot read the event.")
+        val INVALID = failed("invalid_delivery", "The engine cannot read who the event is for.")
+        val MISADDRESSED = failed("wrong_destination", "The event is not about this engine or a session it was sent for.")
         val log: Logger = Logger.getLogger(EventInbox::class.java.name)
     }
 }
-
-/** The outcome of an event whose session left its engine before the event was admitted there. */
-internal val MOVED = failed("session_moved", "The session is no longer on the engine the event was sent to.")
-
-internal fun failed(
-    code: String,
-    message: String,
-) = Delivered.Failed(EventReason(code, message))
-
-/** Whether this engine still has exactly the holds in [claims], by claim id. */
-internal fun Holding.stillHolds(claims: Map<Session, String>): Boolean {
-    val now = this.claims
-    return claims.all { (session, claim) -> now[session]?.id == claim }
-}
-
-private fun Session.isOf(subject: Identity?): Boolean = this == subject || protagonist == subject

@@ -5,17 +5,23 @@ import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.Joined
+import com.typewritermc.engine.delivery.Lanes
+import com.typewritermc.engine.delivery.Occurrence
+import com.typewritermc.engine.delivery.OccurrenceLimits
 import com.typewritermc.engine.delivery.Occurrences
+import com.typewritermc.engine.delivery.fingerprintOf
 import com.typewritermc.engine.delivery.serveEach
 import com.typewritermc.engine.delivery.toSession
 import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.held
+import com.typewritermc.events.ActionRequest
 import com.typewritermc.events.Event
-import com.typewritermc.events.ExposedEvents
+import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
@@ -24,7 +30,7 @@ import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.eventEmit
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -42,8 +48,12 @@ import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
 /**
  * Sends the events panel users act with. The user is the one the broker bound into the subject, never a value of the
- * request, and the tab must be a session this engine holds of that user. Only [exposed] events are sent. A click sent
- * again joins the first, and one bound to an earlier run of this engine is refused, because that run may have sent it.
+ * request, and the tab must be a session this engine holds of that user. Only events a part exposes are sent, and only
+ * when it permits this user, which the engine that runs the event asks once more. A click sent again joins the first, and
+ * one bound to an earlier run of this engine is refused, because that run may have sent it. A click that is refused is
+ * forgotten, so it takes no room from others.
+ *
+ * The clicks of one user are sent in the order they arrived. Nobody waits for another click's result.
  *
  * Built once by the panel engine's wiring: each parameter is one collaborator.
  */
@@ -52,19 +62,23 @@ class EventGateway(
     private val activation: EngineActivation,
     private val holding: Holding,
     private val delivery: EngineDelivery,
-    exposed: List<ExposedEvents>,
     private val messaging: StateFlow<HostedMessagingSession?>,
     private val realm: String,
     private val clock: Clock = Clock.systemUTC(),
+    limits: OccurrenceLimits = EngineDelivery.INBOX,
 ) : RuntimeRegistrar {
-    private val exposed = exposed.flatMapTo(hashSetOf()) { it.events }
-    private val clicks = Occurrences<Pair<String, String>, EmitEventRequest.Emit, EmitEventResponse>(EngineDelivery.INBOX, clock)
+    private val clicks = Occurrences<Pair<String, String>, EmitEventResponse>(limits, clock)
+    private val lanes = Lanes()
 
     /** Answers the panel until cancelled. */
     suspend fun serve(): Nothing =
-        messaging.serveEach { session ->
+        messaging.serveEach(PARALLELISM) { session ->
             val scope = RealmRouteScope(session.organizationId, realm)
-            communicatorRoutes { unary(scope.eventEmit, PARALLELISM) { call -> handle(call.address.userId, call.request) } }
+            communicatorRoutes {
+                unaryInOrder(scope.eventEmit, PARALLELISM, arrived = { lanes.enter(it.userId) }) { turn, call ->
+                    handle(call.address.userId, call.request, turn)
+                }
+            }
         }
 
     context(scope: RuntimeScope)
@@ -75,58 +89,106 @@ class EventGateway(
     private suspend fun handle(
         user: String,
         request: EmitEventRequest,
+        turn: Lanes.Turn,
     ): EmitEventResponse =
         when (request) {
             EmitEventRequest.OPEN -> EmitEventResponse.createOpened(gateway = activation.id, now = clock.instant())
-            is EmitEventRequest.EmitWrapper -> emit(user, request.value)
+            is EmitEventRequest.EmitWrapper -> emit(user, request.value, turn)
             else -> error("Unknown request to the event gateway")
         }
 
     private suspend fun emit(
         user: String,
         click: EmitEventRequest.Emit,
+        turn: Lanes.Turn,
     ): EmitEventResponse {
-        if (click.gateway != activation.id) return refused(EmitRefusal.GATEWAY_CHANGED)
-        val result =
-            when (val joined = clicks.join(user to click.occurrence, click, click.deadline)) {
-                is Joined.First -> joined.result.also { start(user, click, it) }
-                is Joined.Again -> joined.result
-                Joined.Reused -> return refused(EmitRefusal.REUSED)
-                Joined.Expired -> return refused(EmitRefusal.EXPIRED)
-                Joined.Saturated -> return refused(EmitRefusal.SATURATED)
+        turn.await()
+        val taken = take(user, click)
+        // A click that is sent has its place by now, so the next one of the user may take its own.
+        turn.leave()
+        return when (taken) {
+            is Taken.Refused -> {
+                refused(taken.refusal)
             }
-        // The engine that runs the event counts it as work; this only waits to answer the tab.
-        @Suppress("ForbiddenMethodCall/engineWaits")
-        return withTimeoutOrNull(ANSWER_WITHIN) { result.await() } ?: EmitEventResponse.RUNNING
+
+            is Taken.Sent -> {
+                // The send is counted as work; this only waits to answer the tab.
+                @Suppress("ForbiddenMethodCall/engineWaits")
+                withTimeoutOrNull(ANSWER_WITHIN) { taken.result.await() } ?: EmitEventResponse.RUNNING
+            }
+        }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun start(
+    /** Sends [click] unless it was sent before or may not be. Only a click that is sent is remembered. */
+    private suspend fun take(
         user: String,
         click: EmitEventRequest.Emit,
-        result: CompletableDeferred<EmitEventResponse>,
-    ) {
-        val tab = Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(click.tab.value))
-        if (tab !in holding.held) {
-            result.complete(refused(EmitRefusal.UNKNOWN_TAB))
-            return
-        }
+    ): Taken {
+        if (click.gateway != activation.id) return Taken.Refused(EmitRefusal.GATEWAY_CHANGED)
+        val id = user to click.occurrence
+        val fingerprint =
+            fingerprintOf(
+                EmitEventRequest.Emit.serializer
+                    .toBytes(click)
+                    .toByteArray(),
+            )
+        // Before the checks, as a retry must find its result also when the click would no longer be allowed.
+        clicks.find(id, fingerprint)?.let { return it.taken() }
+        val action =
+            when (val checked = check(user, click)) {
+                is Checked.Allowed -> checked.action
+                is Checked.Refused -> return Taken.Refused(checked.refusal)
+            }
+        val joined = clicks.join(id, fingerprint, click.deadline)
+        if (joined is Joined.First) send(action, click, joined.occurrence)
+        return joined.taken()
+    }
+
+    private suspend fun check(
+        user: String,
+        click: EmitEventRequest.Emit,
+    ): Checked {
+        // A blank tab is no session at all.
+        val tab =
+            click.tab.value
+                .takeIf(String::isNotBlank)
+                ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
+        if (tab == null || tab !in holding.held) return Checked.Refused(EmitRefusal.UNKNOWN_TAB)
+        if (click.occurrence.isBlank() || click.occurrence.length > OCCURRENCE_LENGTH) return invalid("The request has no valid id.")
         val event = exposedEvent(click)
         val subject = event?.let(delivery::subjectOf)
-        val to = click.target.toSendTo()
-        if (event == null || subject == null || to == null) {
-            result.complete(refused(EmitRefusal.NOT_EXPOSED))
-            return
+        if (event == null || subject == null) return Checked.Refused(EmitRefusal.NOT_EXPOSED)
+        val to = click.target.toSendTo() ?: return invalid("The request names no valid target.")
+        val origin = Origin(tab, tab.protagonist.principal)
+        if (!delivery.permits(event, ActionRequest(origin, subject))) return Checked.Refused(EmitRefusal.NOT_PERMITTED)
+        return Checked.Allowed(Action(event, subject, to, origin))
+    }
+
+    private fun invalid(message: String) = Checked.Refused(EmitRefusal.FailedWrapper(EventReason("invalid_request", message).toWire()))
+
+    /** Sends [action] and gives [occurrence] its result, whatever happens here: a retry waits for it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun send(
+        action: Action,
+        click: EmitEventRequest.Emit,
+        occurrence: Occurrence<EmitEventResponse>,
+    ) {
+        var sent: Deferred<SendResult>? = null
+        try {
+            sent =
+                delivery.send(action.event, action.subject, action.to, action.origin, click.publication, click.deadline, action = true)
+        } finally {
+            if (sent == null) occurrence.result.complete(INTERNAL_ERROR)
+            occurrence.admitted.complete(Unit)
         }
-        val sent = delivery.send(event, subject, to, Origin(tab, tab.protagonist.principal), click.publication, click.deadline)
         sent.invokeOnCompletion { failure ->
-            if (failure == null) result.complete(sent.getCompleted().toWire()) else result.completeExceptionally(failure)
+            occurrence.result.complete(if (failure == null) sent.getCompleted().toWire() else INTERNAL_ERROR)
         }
     }
 
     private fun exposedEvent(click: EmitEventRequest.Emit): Event? =
         try {
-            delivery.read(click.event).takeIf { it::class in exposed }
+            delivery.read(click.event).takeIf(delivery::exposes)
         } catch (
             @Suppress("TooGenericExceptionCaught") failure: Exception,
         ) {
@@ -134,8 +196,50 @@ class EventGateway(
             null
         }
 
+    /** An event a user may send, and whom it is for. */
+    private class Action(
+        val event: Event,
+        val subject: Identity,
+        val to: SendTo,
+        val origin: Origin,
+    )
+
+    private sealed interface Checked {
+        class Allowed(
+            val action: Action,
+        ) : Checked
+
+        class Refused(
+            val refusal: EmitRefusal,
+        ) : Checked
+    }
+
+    private sealed interface Taken {
+        /** The click was sent, now or before. */
+        class Sent(
+            val result: Deferred<EmitEventResponse>,
+        ) : Taken
+
+        class Refused(
+            val refusal: EmitRefusal,
+        ) : Taken
+    }
+
+    private fun Joined<EmitEventResponse>.taken(): Taken =
+        when (this) {
+            is Joined.First -> Taken.Sent(occurrence.result)
+            is Joined.Again -> Taken.Sent(occurrence.result)
+            Joined.Reused -> Taken.Refused(EmitRefusal.REUSED)
+            Joined.Expired -> Taken.Refused(EmitRefusal.EXPIRED)
+            Joined.Saturated -> Taken.Refused(EmitRefusal.SATURATED)
+        }
+
     private companion object {
         const val PARALLELISM = 256
+
+        /** Longer than any id a panel makes, and short enough to remember many. */
+        const val OCCURRENCE_LENGTH = 128
+        val INTERNAL_ERROR = EmitEventResponse.createInternalError()
 
         /** Below the panel's request timeout, so a slow event answers running rather than nothing. */
         val ANSWER_WITHIN = 5.seconds
@@ -145,11 +249,12 @@ class EventGateway(
 
 private fun refused(refusal: EmitRefusal) = EmitEventResponse.RefusedErrorWrapper(refusal)
 
+/** Null for a target this engine does not know or a session that cannot exist. */
 private fun EventTarget.toSendTo(): SendTo? =
     when (this) {
         EventTarget.SINGLE -> SendTo.Single
         EventTarget.EVERY -> SendTo.Every
-        is EventTarget.SessionWrapper -> SendTo.Connection(value.toSession())
+        is EventTarget.SessionWrapper -> runCatching { value.toSession() }.getOrNull()?.let { SendTo.Connection(it) }
         else -> null
     }
 
@@ -165,6 +270,10 @@ private fun SendResult.toWire(): EmitEventResponse =
                     )
                 },
             )
+        }
+
+        SendResult.NotHandled -> {
+            EmitEventResponse.NOT_HANDLED
         }
 
         is SendResult.Ambiguous -> {

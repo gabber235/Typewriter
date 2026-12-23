@@ -44,13 +44,12 @@ interface Holding {
 val Holding.held: Set<Session> get() = claims.keys
 
 /**
- * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or an engine, which
- * every engine runs for.
+ * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or itself.
  */
 fun Holding.holds(subject: Identity): Boolean =
     when (subject) {
         is Session -> subject in held
         is Protagonist -> held.any { it.protagonist == subject }
-        is Engine -> true
+        is Engine -> subject == engine
         else -> false
     }

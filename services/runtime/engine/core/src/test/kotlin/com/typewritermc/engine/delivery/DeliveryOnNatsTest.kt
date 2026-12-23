@@ -2,6 +2,7 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.LostReply
+import com.typewritermc.engine.session.HoldersOf
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.events.Delivered
@@ -55,12 +56,17 @@ val DeliveryOnNatsTest by testSuite(testConfig = TestConfig.testScope(isEnabled 
             val sender = DeliveryEngine.start(sessions, "engine-b")
             val new = DeliveryEngine.start(sessions, "engine-c")
             val session = sessions.player()
+            val holders = { engine: DeliveryEngine ->
+                runCatching { engine.runtime.graph.read(HoldersOf(session.protagonist)) }.getOrNull()
+            }
             sessions.joined(old.engine, session)
 
             sender.runtime.emit(Said(session.protagonist, "first"))
             sessions.store.eventually { old.heard.isNotEmpty() }
             sessions.joined(new.engine, session)
             old.engine.online.quit(session)
+            // The bucket names the new holder before the sender's own view of it does, and the view decides.
+            sessions.store.eventually { holders(sender) == setOf(new.engine.id) }
             sender.runtime.emit(Said(session.protagonist, "second"))
 
             sessions.store.eventually { new.heard.isNotEmpty() }

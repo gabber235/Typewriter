@@ -8,6 +8,7 @@ import com.typewritermc.loader.testing.hostedSession
 import com.typewritermc.services.libs.communicator.testing.FakeMessageTransport
 import com.typewritermc.services.libs.communicator.transfer.TransferBusy
 import com.typewritermc.services.libs.communicator.transfer.TransferRejected
+import com.typewritermc.services.libs.communicator.transfer.TransferSide
 import com.typewritermc.services.libs.communicator.transfer.TransferTooLarge
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.filetransfer.blob.BlobResult
@@ -24,7 +25,10 @@ import kotlin.time.Duration.Companion.minutes
 
 val ReconnectingSharedArtifactAccessTest by testSuite {
     listOf(
-        "a payload above the transfer ceiling" to TransportError.Failure(TransferTooLarge(size = 2, limit = 1)),
+        "a payload above the transfer ceiling" to
+            TransportError.Failure(
+                TransferTooLarge(size = 2, limit = 1, side = TransferSide.REQUEST),
+            ),
         "a rejected frame" to TransportError.Failure(TransferRejected("Frame lacks its digest")),
         "a timeout" to TransportError.Timeout(),
     ).forEach { (name, failure) ->

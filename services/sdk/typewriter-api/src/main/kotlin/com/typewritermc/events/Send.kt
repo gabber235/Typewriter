@@ -1,6 +1,7 @@
 package com.typewritermc.events
 
 import com.typewritermc.identity.EngineId
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
@@ -48,10 +49,13 @@ sealed interface Delivered {
 
 /** What became of a sent event. */
 sealed interface SendResult {
-    /** One outcome per recipient; none when nobody holds the subject. */
+    /** One outcome per recipient, of which there is at least one. */
     data class Answered(
         val outcomes: Map<Recipient, Delivered>,
     ) : SendResult
+
+    /** Nobody that the event was for holds its subject. Nothing ran. */
+    data object NotHandled : SendResult
 
     /** The event was for one session and its subject has several. Nothing ran. */
     data class Ambiguous(
@@ -76,7 +80,22 @@ suspend fun send(
     return emitter.send(event, to)
 }
 
-/** The events a panel user may send. The panel engine refuses every event no part of it names here. */
-interface ExposedEvents : EnginePart {
-    val events: Set<KClass<out Event>>
+/**
+ * An event a panel user may ask for. Exposing an event grants nothing: [permits] decides for each request, when the panel
+ * engine takes it and again on the engine that runs it right before its rules do, so access revoked in between stops it.
+ * An event without one, or whose check fails, is refused. A check that cannot tell must return false.
+ */
+interface ExposedEvent<E : Event> : EnginePart {
+    val event: KClass<E>
+
+    suspend fun permits(
+        event: E,
+        request: ActionRequest,
+    ): Boolean
 }
+
+/** Who asks for an exposed event, through which tab, and whom the event is about. */
+data class ActionRequest(
+    val origin: Origin,
+    val subject: Identity,
+)

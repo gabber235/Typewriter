@@ -1,30 +1,11 @@
-// Who is connected and where: identities the contexts share.
-
-// Who an identity acts for: a Minecraft player (`minecraft`, its UUID) or a panel user (`user`, its id).
-struct PrincipalId(80080001) {
-  kind: string;
-  id: string;
-}
-
-// The one actor a protagonist is, across every engine and connection it has.
-struct Protagonist(80080002) {
-  principal: PrincipalId;
-}
-
 // One engine of a realm: the topology engine instance id, `panel.<realm id>` for the realm's panel
 // engine, or `local.<realm id>` for an engine of a host running without topology.
-struct EngineId(80080003) {
+struct EngineId(80080001) {
   value: string;
 }
 
 // One connection of a protagonist, chosen by its engine kind: the player UUID for Minecraft, which
 // survives server moves, or a per tab id for the panel, which survives reloads.
-struct SessionId(80080004) {
+struct SessionId(80080002) {
   value: string;
-}
-
-// One connection of a protagonist, as events and their results name it.
-struct Session(80080005) {
-  protagonist: Protagonist;
-  id: SessionId;
 }

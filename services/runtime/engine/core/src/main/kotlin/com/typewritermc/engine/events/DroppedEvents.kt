@@ -37,17 +37,32 @@ class DroppedEvents(
         counter.add(1, attributes.computeIfAbsent(event::class) { Attributes.of(EVENT, name) })
     }
 
-    /** Records each recipient that did not take [event], which an after handler emitted about [subject]. */
+    /** Records that [event], started for a publication the engine no longer runs, ran no handler. */
+    fun replaced(event: Event) {
+        val name = event::class.simpleName ?: event::class.java.name
+        log.warning("Dropped $name: another publication replaced the one it was started for.")
+        counter.add(1, attributes.computeIfAbsent(event::class) { Attributes.of(EVENT, name) })
+    }
+
+    /**
+     * Records each recipient that did not take [event], which was emitted about [subject]. When it also [ranHere],
+     * finding no other holder lost nothing.
+     */
     fun forwarded(
         event: Event,
         subject: Identity,
         result: SendResult,
+        ranHere: Boolean,
     ) {
+        if (ranHere && result !is SendResult.Answered) return
         val lost =
             when (result) {
                 is SendResult.Answered -> {
-                    if (result.outcomes.isEmpty()) return unheld(event, subject)
                     result.outcomes.values.filter { it is Delivered.Failed || it is Delivered.Unknown }
+                }
+
+                SendResult.NotHandled -> {
+                    return unheld(event, subject)
                 }
 
                 is SendResult.Ambiguous, is SendResult.Refused -> {

@@ -26,10 +26,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import skirout.editor.v1.stored.StoredPlace
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -59,11 +61,16 @@ class EngineGraph(
     private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
-    val reader: ResourceReader =
+    val reader: ResourceReader = readerIn(EmptyCoroutineContext)
+
+    /** The [reader] for what is held to [pin], wherever the handler reads from. */
+    internal fun pinned(pin: PublicationPin): ResourceReader = readerIn(pin)
+
+    private fun readerIn(context: CoroutineContext): ResourceReader =
         EntryValueReader(
             object : EntryReads {
                 override suspend fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T =
-                    awaitRead { reads -> block(reads, reads) }
+                    withContext(context) { awaitRead { reads -> block(reads, reads) } }
             },
         )
 
@@ -299,7 +306,13 @@ class EngineGraph(
     suspend fun <T> await(key: GraphKey<T>): T = awaitRead { it.read(key) }
 
     private suspend fun <T> awaitRead(body: (QueryReads<EngineState>) -> T): T {
-        val query = PendingRead(body)
+        val pin = currentCoroutineContext()[PublicationPin]
+        // Reading what is applied makes a new publication wake a read that waits for data.
+        val query =
+            PendingRead { reads ->
+                pin?.check(reads.read(AppliedContent))
+                body(reads)
+            }
         val demand = graph.observe(query)
         val inputs = currentCoroutineContext()[InputReads]?.takeIf { it.owner === this }
         var retained = false

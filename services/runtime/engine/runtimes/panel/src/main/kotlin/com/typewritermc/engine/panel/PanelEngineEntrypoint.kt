@@ -22,7 +22,6 @@ val panelModule =
                 get(),
                 get(),
                 get(),
-                getAll(),
                 get<HostedRuntimeHost>().messaging,
                 get<HostedRuntimeIdentity>().realmId,
             )

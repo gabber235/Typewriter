@@ -8,18 +8,23 @@ import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
+import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.testShapes
 import com.typewritermc.engine.session.testing.HarnessEngine
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.events.ActionRequest
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
+import com.typewritermc.events.ExposedEvent
 import com.typewritermc.events.HandlerPlan
+import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
 import com.typewritermc.identity.Session
@@ -31,6 +36,7 @@ import com.typewritermc.stored.StoredCodec
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,20 +58,24 @@ class DeliveryEngine private constructor(
     val engine: HarnessEngine,
     val delivery: EngineDelivery,
     val messaging: StateFlow<HostedMessagingSession?>,
+    /** The work the host counts of this run: its chains and its sends. */
+    val work: InFlightWork,
     parts: List<EnginePart>,
+    ticks: TickEnds?,
 ) : AutoCloseable {
     private val messages = CopyOnWriteArrayList<String>()
     private val asked = Channel<suspend () -> Unit>(Channel.UNLIMITED)
-    private val chains = Chains(InFlightWork().of(WorkRuntime("engine")), sessions.store.scope, null)
+    private val chains = Chains(work.of(WorkRuntime("engine")), sessions.store.scope, ticks)
     private val rules =
         listOf(
             after(Said::class) { said, _ ->
                 messages += said.message
                 onSaid(said)
             },
+            after(Announced::class) { announced, _ -> messages += announced.message },
             after(Duel::class) { _, _ -> asked.receive()() },
         )
-    private val serving: Job
+    private var serving: Job? = null
 
     @Volatile
     var onSaid: suspend (Said) -> Unit = {}
@@ -75,7 +86,7 @@ class DeliveryEngine private constructor(
                 handlers = rules + parts.filterIsInstance<HandlerPlan<*>>(),
                 shapes = testShapes,
                 sources = emptyList(),
-                providers = emptyList(),
+                providers = parts.filterIsInstance<RuleProvider>(),
             ),
             chains,
             engine.keeper,
@@ -86,7 +97,18 @@ class DeliveryEngine private constructor(
         )
 
     init {
+        activate()
+    }
+
+    /** Opens the inbox, as an activation or a resume of the deployment does. */
+    fun activate() {
         serving = sessions.store.scope.launch { delivery.serve() }
+    }
+
+    /** Ends the active behavior as a quiesce of the deployment does: the host then drains [work]. */
+    suspend fun quiesce() {
+        serving?.cancelAndJoin()
+        serving = null
     }
 
     val heard: List<String> get() = messages.toList()
@@ -111,7 +133,7 @@ class DeliveryEngine private constructor(
         )
 
     override fun close() {
-        serving.cancel()
+        serving?.cancel()
         runtime.close()
         chains.close()
         engine.keeper.close()
@@ -136,12 +158,14 @@ class DeliveryEngine private constructor(
             id: String,
             online: Map<Session, Instant> = emptyMap(),
             parts: List<EnginePart> = emptyList(),
+            ticks: TickEnds? = null,
             timings: DeliveryTimings = TIMINGS,
             wrap: (MessageTransport) -> MessageTransport = { it },
         ): DeliveryEngine {
             val engine = sessions.engine(id, online)
             val messaging =
                 MutableStateFlow(sessions.messaging().let { it.copy(communicator = it.communicator.over(wrap)) }).asStateFlow()
+            val work = InFlightWork()
             val delivery =
                 EngineDelivery(
                     EngineActivation(engine.activation),
@@ -150,10 +174,26 @@ class DeliveryEngine private constructor(
                     messaging,
                     sessions.realm,
                     sessions.store.scope,
+                    work.of(WorkRuntime("engine")),
+                    parts.filterIsInstance<ExposedEvent<*>>(),
                     timings,
                     sessions.store.clock(),
                 )
-            return DeliveryEngine(sessions, engine, delivery, messaging, parts)
+            return DeliveryEngine(sessions, engine, delivery, messaging, work, parts, ticks)
         }
     }
 }
+
+/** Exposes [event] to panel users whom [permits] allows it. */
+fun <E : Event> exposed(
+    event: KClass<E>,
+    permits: suspend (E, ActionRequest) -> Boolean = { _, _ -> true },
+): ExposedEvent<E> =
+    object : ExposedEvent<E> {
+        override val event = event
+
+        override suspend fun permits(
+            event: E,
+            request: ActionRequest,
+        ): Boolean = permits(event, request)
+    }

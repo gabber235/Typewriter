@@ -39,12 +39,15 @@ import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.CancelableEventDefinition
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
+import com.typewritermc.events.EventDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
@@ -164,6 +167,50 @@ object SaidNativeBindingFactory : NativeBindingFactory {
                     GeneratedNativeField("message", { arguments.resolver.bind(ScalarKind.TEXT.use) }, Said::message),
                 ),
             construct = { fields -> Said(fields["protagonist"] as Protagonist, fields["message"] as String) },
+        )
+}
+
+/** A message for one engine rather than a player, which engines can send each other. */
+data class Announced(
+    val engine: Engine,
+    val message: String,
+) : Event
+
+/** The catalog declaration of [Announced], as codegen declares one. */
+object AnnouncedDefinition {
+    val id: TypeDefinitionId = TypeDefinitionId.declared("e1f0000000000000000000000000a002")
+
+    val definition: TypeDefinition =
+        recordDefinition(
+            id,
+            "engine" to TypeTemplate.createNamed(definition = EngineDefinition.id, arguments = emptyList()),
+            "message" to ScalarKind.TEXT.use.toTemplate(),
+            parents = listOf(NamedTypeTemplate(definition = EventDefinition.id, arguments = emptyList())),
+        )
+}
+
+/** Binds [Announced] as codegen binds an event. */
+@OptIn(GeneratedSdkApi::class)
+object AnnouncedNativeBindingFactory : NativeBindingFactory {
+    override val definition: TypeDefinitionId = AnnouncedDefinition.id
+    override val provider: NativeBindingId = NativeBindingId(value = "test.announced")
+    override val nativeClass: KClass<*> = Announced::class
+
+    override fun bind(
+        actual: CheckedType,
+        arguments: AppliedNativeArguments,
+    ): NativeBinding<*> =
+        GeneratedRecordNativeBinding(
+            checked = actual,
+            provider = provider,
+            signature = "test.announced",
+            nativeClass = Announced::class,
+            fields =
+                listOf(
+                    GeneratedNativeField("engine", { arguments.resolver.bind(EngineDefinition.id.use()) }, Announced::engine),
+                    GeneratedNativeField("message", { arguments.resolver.bind(ScalarKind.TEXT.use) }, Announced::message),
+                ),
+            construct = { fields -> Announced(fields["engine"] as Engine, fields["message"] as String) },
         )
 }
 
@@ -334,8 +381,11 @@ class FormulaPublication(
 ) {
     val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList(), edges)
 
-    /** This publication as the engine applies it, its formulas calling what [formulas] gives. */
-    fun content(formulas: EngineFormulas = catalog.formulas): CompiledContent =
+    /** This publication as the engine applies it, under the id [publication], its formulas calling what [formulas] gives. */
+    fun content(
+        formulas: EngineFormulas = catalog.formulas,
+        publication: String? = null,
+    ): CompiledContent =
         CompiledContent(
             graph,
             PublishedValues(
@@ -346,6 +396,7 @@ class FormulaPublication(
                 emptyList(),
                 catalog.assembly.configurationUses,
             ),
+            publication,
         )
 }
 
@@ -429,9 +480,11 @@ private fun fixtureAssembly(
             declarations =
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +
+                    OwnedTypeDeclaration(origin, AnnouncedDefinition.definition, nativeClass = Announced::class, name = "Announced") +
                     types.map { OwnedTypeDeclaration(origin, it.definition, it.display, it.nativeClass, it.searchKey, it.name) },
             nativeBindings =
                 loaded.nativeBindings + OwnedNativeBinding(origin, SaidNativeBindingFactory) +
+                    OwnedNativeBinding(origin, AnnouncedNativeBindingFactory) +
                     bindings.map { OwnedNativeBinding(origin, it) },
         ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "engine formula test")))
 }

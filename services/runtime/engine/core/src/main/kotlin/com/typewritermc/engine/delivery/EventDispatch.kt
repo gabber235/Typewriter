@@ -1,6 +1,6 @@
 package com.typewritermc.engine.delivery
 
-import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.workSubjects
 import com.typewritermc.engine.session.Holds
 import com.typewritermc.engine.session.HoldsOf
 import com.typewritermc.engine.values.EngineGraph
@@ -15,26 +15,38 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
+import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.DeliveryRefusal
 import skirout.editor.v1.event.EventDelivery
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
 import kotlin.time.toKotlinDuration
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
@@ -60,12 +72,19 @@ internal data class Sending(
     val publication: String?,
     val occurrence: String,
     val deadline: Instant,
+    /** A user asked for it, so each engine that runs it asks for permission. */
+    val action: Boolean,
+    /** This engine runs the event itself, and only the other holders are still to get it. */
+    val ranHere: Boolean,
 )
 
 /**
  * Sends events to the engines holding their subject. The recipients are chosen once, from one revision of who holds
  * what, and are never added to. Each gets the event at most once: a request is repeated only to the same run of the
  * engine, which joins it to the first. When an answer was lost and that run is gone, the outcome is unknown.
+ *
+ * A send is work of its subject in the host from its start to its result, also while it waits. Once the deployment is
+ * [stopping] no engine is tried any more, here or elsewhere; only an event an engine already runs is still waited for.
  *
  * Events about one subject are admitted by each engine in the order they were sent here; other subjects do not wait.
  *
@@ -74,35 +93,47 @@ internal data class Sending(
 @Suppress("LongParameterList")
 internal class EventDispatch(
     private val activation: EngineActivation,
-    private val holding: Holding,
+    private val here: EngineId,
     private val codec: StoredCodec,
     private val graph: EngineGraph,
-    private val target: EventTarget,
+    private val admission: Admission,
     private val wire: EventWire,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
+    private val work: WorkSource,
     private val timings: DeliveryTimings,
     private val clock: Clock,
+    private val stopping: StateFlow<Boolean>,
 ) {
     private val lanes = Lanes()
-    private val here = holding.engine.id
+
+    /** One send that fails ends alone. */
+    private val sends = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     fun send(sending: Sending): Deferred<SendResult> {
         val lane = (sending.subject as? Session)?.protagonist ?: sending.subject
-        val choosing = lanes.enter(lane)
-        return scope.async {
-            val chosen =
-                try {
-                    choosing.await()
-                    // An engine's turn starts before the subject's ends, so two events reach it in the order they were sent.
-                    choose(sending).also { if (it is Chosen.Targets) it.targets.forEach { to -> to.turn = lanes.enter(lane to to.engine) } }
-                } finally {
-                    choosing.leave()
+        val item = work.begin("send ${sending.event::class.simpleName}", sending.subject.workSubjects)
+        val turns = ConcurrentLinkedQueue<Lanes.Turn>()
+        val choosing = lanes.enter(lane).also(turns::add)
+        val sent =
+            sends.async {
+                choosing.await()
+                val chosen = choose(sending)
+                // An engine's turn starts before the subject's ends, so two events reach it in the order they were sent.
+                if (chosen is Chosen.Targets) {
+                    chosen.targets.forEach { to -> to.turn = lanes.enter(lane to to.engine).also(turns::add) }
                 }
-            when (chosen) {
-                is Chosen.Result -> chosen.result
-                is Chosen.Targets -> SendResult.Answered(deliver(sending, chosen.targets))
+                choosing.leave()
+                when (chosen) {
+                    is Chosen.Result -> chosen.result
+                    is Chosen.Targets -> SendResult.Answered(deliver(sending, chosen.targets))
+                }
             }
+        // Also when it was cancelled before it started, which runs none of the above.
+        sent.invokeOnCompletion {
+            turns.forEach(Lanes.Turn::leave)
+            item.end()
         }
+        return sent
     }
 
     private suspend fun deliver(
@@ -116,7 +147,14 @@ internal class EventDispatch(
                     async {
                         try {
                             to.turn.await()
-                            val outcome = if (to.engine == here) runHere(sending, to) else Remote(sending, to, targets, encoded).run()
+                            val outcome =
+                                if (to.engine ==
+                                    here
+                                ) {
+                                    runHere(sending, to, targets)
+                                } else {
+                                    Remote(sending, to, targets, encoded).deliver()
+                                }
                             Recipient(to.engine, to.claims.keys) to outcome
                         } finally {
                             to.turn.leave()
@@ -129,19 +167,39 @@ internal class EventDispatch(
     private suspend fun runHere(
         sending: Sending,
         to: Target,
+        targets: List<Target>,
     ): Delivered {
-        if (!holding.stillHolds(to.claims)) return MOVED
-        val running = target.deliver(sending.event, sending.origin, sending.publication)
+        val delivery =
+            Delivery(
+                event = sending.event,
+                subject = sending.subject,
+                origin = sending.origin,
+                publication = sending.publication,
+                deadline = sending.deadline,
+                action = sending.action,
+                everywhere = targets.size > 1,
+            )
+        val running = admission.admit(delivery, to.claimIds)
         to.turn.leave()
+        // Read directly when it is known, as a wait of no time would lose it.
+        if (running.isCompleted) return running.await()
         return before(sending.deadline) { running.await() } ?: Delivered.Unknown
     }
 
     private suspend fun choose(sending: Sending): Chosen {
+        refusalBefore(sending)?.let { return it }
         val subject = sending.subject
-        if (subject is Engine) return Chosen.Targets(listOf(Target(subject.id, null, emptyMap())))
+        if (subject is Engine) return Chosen.Targets(listOf(Target(subject.id, emptyMap())))
         val holds =
-            before(sending.deadline) { graph.await(HoldsOf(subject)) }
-                ?: return refused("holders_unknown", "Nobody could tell in time which engine holds the subject.")
+            holdsOf(sending)
+                ?: return if (stopping.value) {
+                    STOPPED
+                } else {
+                    refused(
+                        "holders_unknown",
+                        "Nobody could tell in time which engine holds the subject.",
+                    )
+                }
         val sessions = holds.here.keys + holds.elsewhere.keys
         val wanted =
             when (val to = sending.to) {
@@ -149,25 +207,59 @@ internal class EventDispatch(
                 is SendTo.Connection -> sessions.filterTo(linkedSetOf()) { it == to.session }
                 SendTo.Single -> if (sessions.size > 1) return Chosen.Result(SendResult.Ambiguous(sessions)) else sessions
             }
-        return Chosen.Targets(targets(holds, wanted))
+        val targets = targets(holds, wanted).filterNot { sending.ranHere && it.engine == here }
+        return if (targets.isEmpty()) Chosen.Result(SendResult.NotHandled) else Chosen.Targets(targets)
+    }
+
+    /** Why [sending] goes nowhere, whoever holds its subject. */
+    private fun refusalBefore(sending: Sending): Chosen.Result? {
+        val to = sending.to
+        return when {
+            to is SendTo.Connection && !to.session.isOf(sending.subject) -> {
+                refused("wrong_target", "The named session is not one of the event's subject.")
+            }
+
+            !left(sending.deadline).isPositive() -> {
+                refused("expired", "The event was sent too late to run.")
+            }
+
+            stopping.value -> {
+                STOPPED
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    /** Who holds the subject of [sending], or null when that is not known in time. */
+    private suspend fun holdsOf(sending: Sending): Holds? {
+        // The local rules ran already, so this one gives up on unknown holders before a drain of the subject would.
+        val until =
+            if (sending.ranHere) {
+                minOf(
+                    sending.deadline,
+                    clock.instant().plus(timings.request.toJavaDuration()),
+                )
+            } else {
+                sending.deadline
+            }
+        return before(until) { untilStopping { graph.await(HoldsOf(sending.subject)) } }
     }
 
     private fun targets(
         holds: Holds,
         wanted: Set<Session>,
     ): List<Target> {
-        val local = holds.here.filterKeys { it in wanted }
-        // One engine has one run at a time. Rows of an earlier run are stale, so each run keeps its own claims.
+        val local = holds.here.filterKeys { it in wanted }.mapValues { Claim(it.value, activation.id) }
         val remote =
             holds.elsewhere
                 .filterKeys { it in wanted }
                 .entries
                 .groupBy { it.value.holder }
-                .map { (engine, held) ->
-                    val current = held.maxBy { it.value.claimed }.value.activation
-                    Target(engine, current, held.filter { it.value.activation == current }.associate { it.key to it.value.claim })
-                }
-        return if (local.isEmpty()) remote else remote + Target(here, activation.id, local)
+                .map { (engine, held) -> Target(engine, held.associate { it.key to Claim(it.value.claim, it.value.activation) }) }
+        return if (local.isEmpty()) remote else remote + Target(here, local)
     }
 
     private fun refused(
@@ -180,13 +272,20 @@ internal class EventDispatch(
         private val sending: Sending,
         private val to: Target,
         private val targets: List<Target>,
-        private val encoded: Lazy<skirout.editor.v1.type_catalog.DataValue>,
+        private val encoded: Lazy<DataValue>,
     ) {
+        /** Everyone the event is for, so an engine knows whether others run it too. */
+        private val destinations = targets.map { it.engine } + listOfNotNull(here.takeIf { sending.ranHere })
+
         /** Whether the engine may have taken the event, so nothing it says later about not having it is proof. */
         private var possible = false
+
+        /** Whether the engine told that it has the event. Asking again then only waits for the result. */
+        private var admitted = false
+        private var tried = false
         private var pause = timings.backoff
 
-        suspend fun run(): Delivered {
+        suspend fun deliver(): Delivered {
             val event =
                 try {
                     encoded.value
@@ -196,25 +295,31 @@ internal class EventDispatch(
                     log.log(Level.WARNING, "${sending.event::class.simpleName} cannot be sent to another engine.", failure)
                     return failed("unportable_event", "The event cannot be sent to another engine.")
                 }
-            val run = to.activation ?: describe() ?: return unanswered()
+            val run = run() ?: return unanswered()
+            // A claim of an earlier run says nothing about this one, which was not sent anything for it.
+            if (to.claims.isNotEmpty()) {
+                to.claims = to.claims.filterValues { it.activation == run }.ifEmpty { return RESTARTED }
+            }
             val delivery =
                 EventDelivery(
                     occurrence = sending.occurrence,
                     sender = activation.id,
                     origin = sending.origin?.session?.toWire(),
                     event = event,
-                    destinations = targets.map { WireEngineId(value = it.engine.value) },
+                    destinations = destinations.map { WireEngineId(value = it.value) },
                     activation = run,
-                    claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim) },
+                    claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim.id) },
                     publication = sending.publication,
                     deadline = sending.deadline,
+                    action = sending.action,
                 )
             return attempt(delivery)
         }
 
         private suspend fun attempt(delivery: EventDelivery): Delivered {
             var wait = Duration.ZERO
-            while (left().isPositive()) {
+            while (left().isPositive() && (admitted || !stopping.value)) {
+                tried = true
                 val request = DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = wait.inWholeMilliseconds.toInt())
                 when (val exchange = wire.exchange(to.engine, request, wait + timings.request)) {
                     Exchange.NotReceived -> {
@@ -226,36 +331,55 @@ internal class EventDispatch(
                         backOff()
                     }
 
+                    is Exchange.Refused -> {
+                        log.log(Level.WARNING, "${sending.event::class.simpleName} cannot be sent to another engine.", exchange.cause)
+                        return if (possible) Delivered.Unknown else UNDELIVERABLE
+                    }
+
                     is Exchange.Answer -> {
-                        when (val response = exchange.response) {
-                            DeliverEventResponse.RUNNING -> {
-                                possible = true
-                                to.turn.leave()
-                                wait = minOf(timings.poll, left().coerceAtLeast(Duration.ZERO))
-                            }
-
-                            is DeliverEventResponse.FinishedWrapper -> {
-                                return response.value.toDelivered()
-                            }
-
-                            is DeliverEventResponse.RefusedErrorWrapper -> {
-                                return if (possible) Delivered.Unknown else response.value.toFailed()
-                            }
-
-                            else -> {
-                                possible = true
-                                backOff()
-                            }
-                        }
+                        outcomeOf(exchange.response)?.let { return it }
+                        val running = exchange.response == DeliverEventResponse.RUNNING
+                        if (running) wait = minOf(timings.poll, left().coerceAtLeast(Duration.ZERO)) else backOff()
                     }
                 }
             }
             return unanswered()
         }
 
-        /** The current run of an engine that is the subject itself, which no session claim names. */
+        /** The outcome [response] tells, or null when it only says that the engine may have the event. */
+        private fun outcomeOf(response: DeliverEventResponse): Delivered? {
+            when (response) {
+                is DeliverEventResponse.FinishedWrapper -> {
+                    return response.value.toDelivered()
+                }
+
+                is DeliverEventResponse.RefusedErrorWrapper -> {
+                    return if (possible) Delivered.Unknown else response.value.toFailed()
+                }
+
+                DeliverEventResponse.RUNNING -> {
+                    admitted = true
+                    to.turn.leave()
+                }
+
+                else -> {}
+            }
+            possible = true
+            return null
+        }
+
+        /**
+         * The run of the engine the event is for. Its claims name it, unless an earlier run left some behind or the
+         * engine itself is the subject. When a claim was made is no proof, so then the engine is asked.
+         */
+        private suspend fun run(): String? =
+            to.claims.values
+                .mapTo(hashSetOf()) { it.activation }
+                .singleOrNull() ?: describe()
+
         private suspend fun describe(): String? {
-            while (left().isPositive()) {
+            while (left().isPositive() && !stopping.value) {
+                tried = true
                 val exchange = wire.exchange(to.engine, DeliverEventRequest.DESCRIBE, timings.request)
                 ((exchange as? Exchange.Answer)?.response as? DeliverEventResponse.ActivationWrapper)?.let { return it.value }
                 backOff()
@@ -264,14 +388,20 @@ internal class EventDispatch(
         }
 
         private fun unanswered(): Delivered =
-            if (possible) Delivered.Unknown else failed("engine_unreachable", "The engine did not take the event in time.")
+            when {
+                possible -> Delivered.Unknown
+                stopping.value -> STOPPING
+                !tried -> EXPIRED
+                else -> failed("engine_unreachable", "The engine did not take the event in time.")
+            }
 
         private fun left(): Duration = left(sending.deadline)
 
         private suspend fun backOff() {
-            // A pause between requests does no work; the chain that sent the event is counted.
+            val pausing = minOf(pause, left().coerceAtLeast(Duration.ZERO))
+            // A pause between requests does no work; the send is counted. It ends early when no try would follow it.
             @Suppress("ForbiddenMethodCall/engineWaits")
-            delay(minOf(pause, left().coerceAtLeast(Duration.ZERO)))
+            if (admitted) delay(pausing) else withTimeoutOrNull(pausing) { stopping.first { it } }
             pause = minOf(pause * 2, timings.backoffMost)
         }
     }
@@ -281,20 +411,30 @@ internal class EventDispatch(
             .between(clock.instant(), deadline)
             .toKotlinDuration()
 
-    // The sending chain is counted as work while it waits here.
+    // The send is counted as work while it waits here.
     @Suppress("ForbiddenMethodCall/engineWaits")
     private suspend fun <T : Any> before(
         deadline: Instant,
-        wait: suspend () -> T,
+        wait: suspend () -> T?,
     ): T? = withTimeoutOrNull(left(deadline).coerceAtLeast(Duration.ZERO)) { wait() }
 
-    /** An engine to deliver to: its run, null while unknown, and the claims that made it a recipient. */
+    /** What [wait] gives, or null once the deployment stops. */
+    private suspend fun <T : Any> untilStopping(wait: suspend () -> T): T? =
+        merge(flow<T?> { emit(wait()) }, stopping.filter { it }.map { null }).first()
+
+    /** One hold of an engine on a session, and the run of the engine that made it. */
+    private data class Claim(
+        val id: String,
+        val activation: String,
+    )
+
+    /** An engine to deliver to and the claims that made it a recipient, none when the engine itself is the subject. */
     private class Target(
         val engine: EngineId,
-        val activation: String?,
-        val claims: Map<Session, String>,
+        var claims: Map<Session, Claim>,
     ) {
         lateinit var turn: Lanes.Turn
+        val claimIds: Map<Session, String> get() = claims.mapValues { it.value.id }
     }
 
     private sealed interface Chosen {
@@ -308,16 +448,20 @@ internal class EventDispatch(
     }
 
     private companion object {
+        val STOPPED = Chosen.Result(SendResult.Refused(STOPPING.reason))
+        val UNDELIVERABLE = failed("undeliverable_event", "The event cannot be carried to another engine.")
         val log: Logger = Logger.getLogger(EventDispatch::class.java.name)
     }
 }
 
+private val RESTARTED = failed("engine_restarted", "The engine restarted before it took the event.")
+
 /** What a refusal means when no earlier request can have been taken: the event did not run. */
 private fun DeliveryRefusal.toFailed(): Delivered.Failed =
     when (this) {
-        DeliveryRefusal.ACTIVATION_CHANGED -> failed("engine_restarted", "The engine restarted before it took the event.")
+        DeliveryRefusal.ACTIVATION_CHANGED -> RESTARTED
         DeliveryRefusal.REUSED -> failed("occurrence_reused", "The event's id was used for another event.")
-        DeliveryRefusal.EXPIRED -> failed("expired", "The event reached the engine too late.")
+        DeliveryRefusal.EXPIRED -> EXPIRED
         DeliveryRefusal.SATURATED -> failed("saturated", "The engine has too many events to take another.")
         else -> failed("refused", "The engine did not take the event.")
     }

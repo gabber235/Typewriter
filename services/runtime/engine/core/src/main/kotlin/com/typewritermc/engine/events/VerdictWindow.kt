@@ -38,8 +38,10 @@ internal class VerdictWindow(
     ) {
         private var deadline: TimeSource.Monotonic.ValueTimeMark? = null
 
+        /** The verdict of [rule], or what [timeout] says once the wait is over, which [expired] is told of. */
         fun decide(
             timeout: Timeout,
+            expired: () -> Unit = {},
             rule: suspend () -> Verdict,
         ): Verdict =
             runBlocking {
@@ -62,6 +64,7 @@ internal class VerdictWindow(
                         shared?.addAndGet((reserved - start.elapsedNow()).coerceAtLeast(Duration.ZERO).inWholeNanoseconds)
                     }
                 if (answer != null && start.elapsedNow() <= available) return@runBlocking answer
+                expired()
                 when (timeout) {
                     Timeout.Pass -> pass()
                     Timeout.Deny -> deny()

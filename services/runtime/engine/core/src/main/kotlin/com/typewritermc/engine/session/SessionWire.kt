@@ -17,9 +17,9 @@ import okio.ByteString.Companion.toByteString
 import java.io.IOException
 import java.time.Instant
 import java.util.logging.Logger
+import skirout.kernel.v1.principal_id.PrincipalId as WirePrincipalId
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
-import skirout.kernel.v1.session_id.PrincipalId as WirePrincipalId
-import skirout.kernel.v1.session_id.Protagonist as WireProtagonist
+import skirout.service.v1.session.Protagonist as WireProtagonist
 import skirout.service.v1.session.SessionEntry as WireSessionEntry
 import skirout.service.v1.session.SessionHold as WireSessionHold
 import skirout.service.v1.session.SessionState as WireSessionState

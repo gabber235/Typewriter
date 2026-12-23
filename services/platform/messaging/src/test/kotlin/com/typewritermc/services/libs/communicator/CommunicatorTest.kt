@@ -26,6 +26,7 @@ import com.typewritermc.services.libs.communicator.testing.serviceUpdateAddress
 import com.typewritermc.services.libs.communicator.testing.stringPayloadCodec
 import com.typewritermc.services.libs.communicator.testing.throwingCodec
 import com.typewritermc.services.libs.communicator.testing.throwingWatchFixture
+import com.typewritermc.services.libs.communicator.transfer.TransferSide
 import com.typewritermc.services.libs.communicator.transfer.TransferTooLarge
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
 import com.typewritermc.services.libs.communicator.transport.MessageHeaders
@@ -162,7 +163,7 @@ val CommunicatorTest by testSuite {
                 runCurrent()
                 val inbox =
                     requireNotNull(fake.publications.single().replyTo)
-                val tooLarge = TransferTooLarge(size = 10, limit = 5)
+                val tooLarge = TransferTooLarge(size = 10, limit = 5, side = TransferSide.REPLY)
 
                 fake.deliver(TransportDelivery.Failure(TransportError.Failure(tooLarge)))
                 fake.deliver(TransportDelivery.Message(InboundMessage(inbox, "host-b".encodeToByteArray())))

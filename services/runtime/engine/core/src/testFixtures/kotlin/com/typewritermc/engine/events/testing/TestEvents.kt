@@ -2,6 +2,7 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
@@ -11,6 +12,7 @@ import com.typewritermc.events.ProtagonistJoinedEventShape
 import com.typewritermc.events.ProtagonistLeftEventShape
 import com.typewritermc.events.SessionArrivedEventShape
 import com.typewritermc.events.ruleType
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -72,6 +74,7 @@ val testShapes: List<EventShape<*>> =
         shape<Poke>(Protagonist::class) { it.protagonist },
         shape<Shove>(Protagonist::class) { it.protagonist },
         shape<Said>(Protagonist::class) { it.protagonist },
+        shape<Announced>(Engine::class) { it.engine },
         shape<Knock>(Session::class) { it.session },
     ) + sessionShapes
 

@@ -16,18 +16,18 @@ val OccurrencesTest by testSuite {
     fun deadline(seconds: Long): Instant = Instant.EPOCH.plusSeconds(seconds)
 
     test("OCCURRENCE-1 the same occurrence again joins the first, also after it finished, and other content under its id is refused") {
-        val taken = Occurrences<String, String, String>(limits, SetClock())
+        val taken = Occurrences<String, String>(limits, SetClock())
 
         val first = taken.join("a", "input", deadline(10)).shouldBeInstanceOf<Joined.First<String>>()
-        first.result.complete("done")
+        first.occurrence.result.complete("done")
 
-        taken.join("a", "input", deadline(10)) shouldBe Joined.Again(first.result)
+        taken.join("a", "input", deadline(10)) shouldBe Joined.Again(first.occurrence)
         taken.join("a", "other", deadline(10)) shouldBe Joined.Reused
     }
 
     test("OCCURRENCE-2 a full table refuses a new occurrence and still knows every one whose retry is valid") {
         val clock = SetClock()
-        val taken = Occurrences<String, String, String>(limits, clock)
+        val taken = Occurrences<String, String>(limits, clock)
         taken.join("a", "input", deadline(10))
         taken.join("b", "input", deadline(30))
         clock.now = deadline(15)
@@ -42,7 +42,7 @@ val OccurrencesTest by testSuite {
 
     test("OCCURRENCE-3 an occurrence past its deadline is refused, also once the clock is set back after its record went") {
         val clock = SetClock()
-        val taken = Occurrences<String, String, String>(limits, clock)
+        val taken = Occurrences<String, String>(limits, clock)
         taken.join("a", "input", deadline(10))
         taken.join("b", "input", deadline(10))
         clock.now = deadline(20)
@@ -54,7 +54,7 @@ val OccurrencesTest by testSuite {
     }
 
     test("OCCURRENCE-4 an occurrence that asks to be remembered beyond the horizon is refused") {
-        val taken = Occurrences<String, String, String>(limits, SetClock())
+        val taken = Occurrences<String, String>(limits, SetClock())
 
         taken.join("a", "input", deadline(66)) shouldBe Joined.Expired
         taken.join("a", "input", deadline(65)).shouldBeInstanceOf<Joined.First<String>>()
