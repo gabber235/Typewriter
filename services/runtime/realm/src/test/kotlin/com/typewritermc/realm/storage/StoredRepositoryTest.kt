@@ -9,6 +9,7 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -16,8 +17,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
+import java.time.Instant
 
 val StoredRepositoryTest by testSuite {
     test("an explicit write cannot overwrite or remove a maintained answer even when it is null") {
@@ -767,31 +770,10 @@ val StoredRepositoryTest by testSuite {
     }
 
     test("a lost decision, derived work and the reason of a refusal survive closing and reopening SurrealKV") {
-        val directory = Files.createTempDirectory("stored_reopen")
-        val telemetry = TelemetryTestHarness.create()
-        val provider =
-            DatabaseProvider(
-                RealmDatabaseConfiguration(
-                    endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
-                    authentication = DatabaseAuthentication.None,
-                    namespace = "stored",
-                    database = "reopen",
-                    expectedVersion = SURREALDB_EMBEDDED_VERSION,
-                ),
-            )
-
-        fun open() =
-            telemetry.telemetry.mainSpanBlocking(
-                name = "test.stored.reopen",
-                unhandledFailureSlug = ErrorSlug.of("test-stored-reopen-failed"),
-            ) {
-                provider.connect()
-            }
         val address = StoredAddress("coins")
         val submission = StoredSubmission("engine", 1)
-        try {
-            open().use { database ->
-                val store = StoredRepository(database)
+        durableStore { open ->
+            open { store ->
                 store.publication("publication")
                 val view = store.view("publication", emptyMap())
                 view.set(address, JsonPrimitive(4))
@@ -811,8 +793,7 @@ val StoredRepositoryTest by testSuite {
                 val scan = store.startScan("offline")
                 store.advanceScan(scan, "player", emptyList(), finished = false) shouldBe true
             }
-            open().use { database ->
-                val store = StoredRepository(database)
+            open { store ->
                 store.decision(submission) shouldBe Committed
                 store.view("publication", emptyMap()).get(address) shouldBe JsonPrimitive(4)
                 store.work(10).single().key shouldBe "owed"
@@ -820,9 +801,76 @@ val StoredRepositoryTest by testSuite {
                 store.scans(10).single().cursor shouldBe "player"
                 store.refusals(10).map { it.reason } shouldBe listOf("The wall is full")
             }
-        } finally {
-            telemetry.close()
-            directory.toFile().deleteRecursively()
         }
+    }
+
+    test("a deadline ends once when SurrealKV closes before its admission, before its completion and after it") {
+        val forging = StoredAddress("forging")
+        val ending = StoredAddress("ending")
+        val paid = StoredAddress("paid")
+        val soon = Instant.parse("2026-01-01T00:00:00Z")
+        val later = soon.plusSeconds(60)
+        durableStore { open ->
+            open { store ->
+                store.publication("publication")
+                val view = store.view("publication", emptyMap())
+                for ((address, at) in listOf(ending to soon, forging to later)) {
+                    view.set(address, JsonPrimitive(true))
+                    view.arm(address, mapOf("job" to at))
+                }
+                store.commit(StoredSubmission("engine", 1), view.result()) shouldBe StoredCommit.Decided(Committed)
+                store.admitDeadlines(setOf("job"), soon, 10) shouldBe 1
+            }
+            open { store ->
+                store.work(10).map { it.deadline?.address } shouldBe listOf(ending)
+                store.admitDeadlines(setOf("job"), later, 10) shouldBe 1
+                val work = store.work(10)
+                work.map { it.deadline?.address }.toSet() shouldBe setOf(ending, forging)
+                for (end in work) {
+                    val address = checkNotNull(end.deadline).address
+                    val view = store.view("publication", end.owners)
+                    view.set(paid, JsonPrimitive((view.get(paid)?.jsonPrimitive?.int ?: 0) + 1))
+                    view.set(address, null)
+                    view.arm(address, emptyMap())
+                    store.complete(end, view.result()) shouldBe true
+                }
+            }
+            open { store ->
+                store.admitDeadlines(setOf("job"), later, 10) shouldBe 0
+                store.work(10).shouldBeEmpty()
+                listOf(ending, forging).map(store::get) shouldBe listOf(null, null)
+                store.get(paid) shouldBe JsonPrimitive(2)
+            }
+        }
+    }
+}
+
+/** A SurrealKV store on disk. Every `open` of [body] closes the database again, as a realm that stops does. */
+private fun durableStore(body: (open: ((StoredRepository) -> Unit) -> Unit) -> Unit) {
+    val directory = Files.createTempDirectory("stored_reopen")
+    val telemetry = TelemetryTestHarness.create()
+    val provider =
+        DatabaseProvider(
+            RealmDatabaseConfiguration(
+                endpoint = DatabaseEndpoint.Embedded.SurrealKv(directory),
+                authentication = DatabaseAuthentication.None,
+                namespace = "stored",
+                database = "reopen",
+                expectedVersion = SURREALDB_EMBEDDED_VERSION,
+            ),
+        )
+    try {
+        body { use ->
+            telemetry.telemetry
+                .mainSpanBlocking(
+                    name = "test.stored.reopen",
+                    unhandledFailureSlug = ErrorSlug.of("test-stored-reopen-failed"),
+                ) {
+                    provider.connect()
+                }.use { use(StoredRepository(it)) }
+        }
+    } finally {
+        telemetry.close()
+        directory.toFile().deleteRecursively()
     }
 }

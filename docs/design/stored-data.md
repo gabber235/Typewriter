@@ -325,7 +325,7 @@ Legacy timed, cron, countdown, and per session data needs no special storage. A 
 
 ## Due
 
-**Built in node 7g.** The Kotlin side of [durable occurrences](node-7.md#durable-occurrences), whose admission, cancellation and refusal rules apply here. [`DeadlinesTest`](../../services/runtime/realm/src/test/kotlin/com/typewritermc/realm/storage/DeadlinesTest.kt) proves them with an injected clock and a reopened store.
+**Built in node 7g.** The Kotlin side of [durable occurrences](node-7.md#durable-occurrences), whose admission, cancellation and refusal rules apply here. [`DeadlinesTest`](../../services/runtime/realm/src/test/kotlin/com/typewritermc/realm/storage/DeadlinesTest.kt) proves them with an injected clock, and [`StoredRepositoryTest`](../../services/runtime/realm/src/test/kotlin/com/typewritermc/realm/storage/StoredRepositoryTest.kt) that they survive closing and reopening the database.
 
 `Due` is durable time: a stored value with a time (decided 2026-11-04). It is an ordinary `@Key` stored type plus a core source:
 
