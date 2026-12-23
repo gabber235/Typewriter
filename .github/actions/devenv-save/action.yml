@@ -4,7 +4,8 @@ description: >-
   last step with `if: always()`, so a job that failed or timed out still keeps the dependencies,
   build cache entries and builds it downloaded and built. Runs only where the devenv action allowed
   saving, and skips a cache whose restore already matched what it would save. Prints the Rust
-  compiler cache's statistics in the jobs that use it, and the free disk.
+  compiler cache's statistics in the jobs that use it, and the free disk. The services seed also
+  saves the compiled builders for the panel and testkit.
 
 runs:
   using: composite
@@ -40,6 +41,27 @@ runs:
       with:
         path: .xtask/builds
         key: ${{ steps.cargo-builds.outputs.key }}
+    - id: panel-builders
+      if: >-
+        env.DEVENV_SAVE_CACHES == 'true' && env.DEVENV_PANEL_BUILT == 'true'
+        && env.DEVENV_PANEL_BUILDERS_KEY != ''
+      shell: bash
+      env:
+        PANEL_BUILDERS: ${{ github.action_path }}/../devenv/panel-builders.sh
+      run: |
+        if "$PANEL_BUILDERS" seal; then
+          echo "sealed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::The panel's compiled builders were not saved, so pull requests compile them"
+        fi
+    - if: steps.panel-builders.outputs.sealed == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          panel/.dart_tool/build/entrypoint
+          panel/testkit/.dart_tool/build/entrypoint
+          .xtask/panel-builders.sha256
+        key: ${{ env.DEVENV_PANEL_BUILDERS_KEY }}
     # actions/cache saves sccache's directory after the job (the devenv action); its statistics
     # show in the log how many compiles the cache served, missed and could not cache.
     - if: env.RUSTC_WRAPPER != ''

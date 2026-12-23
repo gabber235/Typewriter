@@ -16,7 +16,8 @@ inputs:
     description: >-
       Tool caches besides xtask's Cargo build, space separated: `gradle` (dependencies and the
       wrapper), `gradle-outputs` (Gradle's build cache, which it turns on for this job),
-      `flutter` (the pub cache), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
+      `flutter` (the pub cache), `panel-builders` (the compiled build_runner programs for the panel
+      and testkit), `frame-vectors` (the Cargo build of `cargo xtask generate`'s
       frame vector writer), `sccache` (the Rust compiler cache, for the jobs that compile the
       backend) and `cargo-builds` (xtask's finished Cargo builds, such as the stack binary and the
       backend components, for the jobs whose stacks start from them).
@@ -349,3 +350,24 @@ runs:
         path: ~/.pub-cache
         key: pub-${{ runner.os }}-${{ hashFiles('panel/**/pubspec.lock') }}
         restore-keys: pub-${{ runner.os }}-
+
+    # build_runner checks its dependencies at absolute paths. Each hosted runner has one checkout.
+    # Keep generated sources and the asset graph out of the cache so each PR builds its own outputs.
+    - if: contains(inputs.caches, 'panel-builders')
+      shell: bash
+      env:
+        KEY: panel-builders-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock', 'nix/**') }}-${{ hashFiles('panel/build.yaml', 'panel/pubspec.yaml', 'panel/pubspec.lock', 'panel/testkit/build.yaml', 'panel/testkit/pubspec.yaml', 'panel/testkit/pubspec.lock') }}
+      run: echo "DEVENV_PANEL_BUILDERS_KEY=$KEY" >> "$GITHUB_ENV"
+    - if: contains(inputs.caches, 'panel-builders') && github.event_name == 'pull_request'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          panel/.dart_tool/build/entrypoint
+          panel/testkit/.dart_tool/build/entrypoint
+          .xtask/panel-builders.sha256
+        key: ${{ env.DEVENV_PANEL_BUILDERS_KEY }}
+    - if: contains(inputs.caches, 'panel-builders') && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        PANEL_BUILDERS: ${{ github.action_path }}/panel-builders.sh
+      run: '"$PANEL_BUILDERS" check'

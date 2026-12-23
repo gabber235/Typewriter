@@ -129,6 +129,8 @@ jobs:
           devenv --profile e2e shell -- cargo xtask stack build
           # Only a whole set is saved: the end to end jobs restore the newest.
           echo "DEVENV_STACK_BUILT=true" >> "$GITHUB_ENV"
+      - if: env.SEEDS == 'true' && matrix.job.job == 'services'
+        run: echo "DEVENV_PANEL_BUILT=true" >> "$GITHUB_ENV"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
