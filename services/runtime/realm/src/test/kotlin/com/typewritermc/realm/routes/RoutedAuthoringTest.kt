@@ -29,6 +29,7 @@ import com.typewritermc.realm.testing.RealmStorage
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.text
 import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.services.libs.communicator.address.AddressPattern
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
@@ -38,8 +39,10 @@ import com.typewritermc.services.libs.communicator.transfer.TransportLimits
 import com.typewritermc.services.libs.communicator.transport.InboundMessage
 import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.services.libs.communicator.transport.OutboundMessage
+import com.typewritermc.services.libs.communicator.transport.SubscriptionOptions
 import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
+import com.typewritermc.services.libs.communicator.transport.TransportSubscription
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.fixtureTimelinePage
@@ -428,16 +431,19 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
                 wire.sent(STATE) shouldBe 2
 
                 following.first().cancelAndJoin()
+                wire.subscriptions shouldBe 1
                 rename(book, "Third")
                 hint()
                 states.last().receive().titleOf(book) shouldBe "Third"
                 wire.sent(STATE) shouldBe 3
 
                 following.last().cancelAndJoin()
+                // A hint sent now could reach the next subscription. Check that the old one closed directly.
+                wire.subscriptions shouldBe 0
                 rename(book, "Fourth")
-                hint()
                 authoring.follow(setOf(book)).first().titleOf(book) shouldBe "Fourth"
                 wire.sent(STATE) shouldBe 4
+                wire.subscriptions shouldBe 0
             }
         }
     }
@@ -536,6 +542,30 @@ private class UnreliableTransport(
     private val lostReplies = ConcurrentHashMap<String, AtomicInteger>()
     private val afterReplies = ConcurrentHashMap<String, suspend () -> Unit>()
     private val delivered = CopyOnWriteArrayList<String>()
+
+    private val open = ConcurrentHashMap.newKeySet<TransportSubscription>()
+
+    val subscriptions: Int get() = open.size
+
+    override suspend fun subscribe(
+        pattern: AddressPattern,
+        options: SubscriptionOptions,
+    ): TransportResult<TransportSubscription> {
+        val subscription =
+            when (val result = delegate.subscribe(pattern, options)) {
+                is TransportResult.Failure -> return result
+                is TransportResult.Success -> result.value
+            }
+        open += subscription
+        return TransportResult.Success(
+            object : TransportSubscription by subscription {
+                override suspend fun close() {
+                    subscription.close()
+                    open -= subscription
+                }
+            },
+        )
+    }
 
     /** Loses the next [times] requests to [address] before they reach the Realm. */
     fun loseRequests(
