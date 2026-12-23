@@ -3,12 +3,13 @@ package com.typewritermc.engine.values
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveRow
-import com.typewritermc.engine.live.isHere
+import com.typewritermc.engine.live.LiveSample
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleAnswer
+import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
 import com.typewritermc.formula.graph.GraphKey
@@ -22,7 +23,6 @@ import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
-import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -34,6 +34,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import skirout.editor.v1.stored.StoredPlace
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -62,9 +63,20 @@ class EngineGraph(
     var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers)
         private set
 
+    /** The live values something reads, and those let go since the last advance, whose rows go with the next one. */
+    private val openRows = ConcurrentHashMap.newKeySet<LiveKey<*>>()
+    private val closedRows = ConcurrentHashMap.newKeySet<LiveKey<*>>()
+
+    /**
+     * Asked when a run needs a value that has no answer: gives what this thread can find out at once, and tells whether
+     * the graph changed. The thread that owns the players would otherwise wait for the end of its own tick.
+     */
+    @Volatile
+    internal var supply: () -> Boolean = { false }
+
     private val waiters = mutableMapOf<GraphKey<*>, MutableSet<CompletableDeferred<Unit>>>()
     private val notifications = linkedSetOf<CompletableDeferred<Unit>>()
-    private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
+    private val graph = TrackedGraph(state, demand = GraphDemand(grace, following(listener), forgets = true, time = time))
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
     val reader: ResourceReader = readerIn(EmptyCoroutineContext)
@@ -133,27 +145,43 @@ class EngineGraph(
     fun hold(claims: Map<Session, SessionClaim>) =
         mutate {
             if (claims == state.claims) return@mutate
-            // A subject that comes back is a new connection, so nothing it said before it left still holds.
-            val held = state.copy(claims = claims)
-            val left = held.live.keys.filter { key -> !key.identities.values.all { it.isHere(held.subjects) } }
+            val arrivals = state.arrivals.after(state.claims, claims, revision + 1)
+            val moved = state.arrivals.changed(arrivals)
+            // Whoever comes back is a new connection, so nothing said of them before they left still holds.
+            val gone = state.live.keys.filterTo(linkedSetOf()) { key -> key.identities.values.any { it in moved } }
+            val changed = linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims)
+            moved.mapTo(changed) { Arrival(it) }
+            gone.mapTo(changed) { LiveRow(it) }
+            advance(state.copy(claims = claims, arrivals = arrivals, live = state.live - gone), changed)
+        }
+
+    /**
+     * Puts what writers said of [samples] in one advance. A sample of a value nothing reads any more, or of someone who
+     * left or came back since it was taken, is dropped.
+     */
+    internal fun writeLive(samples: Map<LiveKey<*>, LiveSample>) =
+        mutate {
+            val changed =
+                samples.filter { (key, sample) ->
+                    val current = state.arrivals.holds(key) && state.arrivals.of(key.identities.values) == sample.arrivals
+                    current && key in openRows && state.live[key] != sample.answer
+                }
+            if (changed.isEmpty()) return@mutate
             advance(
-                held.copy(live = held.live - left.toSet()),
-                left.mapTo(linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims)) { LiveRow(it) },
+                state.copy(live = state.live + changed.mapValues { it.value.answer }),
+                changed.keys.mapTo(linkedSetOf()) { LiveRow(it) },
             )
         }
 
-    /** Puts what writers said of [rows] in one advance: a value, no value, or null for a key nothing reads any more. */
-    internal fun writeLive(rows: Map<LiveKey<*>, LiveAnswer<*>?>) =
-        mutate {
-            val subjects = state.subjects
-            val changed =
-                rows.filter { (key, answer) ->
-                    state.live[key] != answer && (answer == null || key.identities.values.all { it.isHere(subjects) })
-                }
-            if (changed.isEmpty()) return@mutate
-            val live = LinkedHashMap(state.live)
-            changed.forEach { (key, answer) -> if (answer == null) live -= key else live[key] = answer }
-            advance(state.copy(live = live), changed.keys.mapTo(linkedSetOf()) { LiveRow(it) })
+    /** Follows which live values are read before telling [listener]. */
+    private fun following(listener: DemandListener) =
+        DemandListener { opened, closed ->
+            closed.filterIsInstance<LiveRow<*>>().forEach {
+                openRows -= it.key
+                closedRows += it.key
+            }
+            opened.filterIsInstance<LiveRow<*>>().forEach { openRows += it.key }
+            listener.changed(opened, closed)
         }
 
     /**
@@ -202,6 +230,21 @@ class EngineGraph(
         }
 
     private fun advance(
+        next: EngineState,
+        changed: Set<InputKey<EngineState, *>>,
+    ) {
+        step(next, changed)
+        // An advance is where a value nobody reads is let go. What it said is not kept: whoever reads it next would take
+        // it for the value now. Someone who already does so again gets a new one.
+        while (closedRows.isNotEmpty()) {
+            val gone = closedRows.toSet()
+            closedRows -= gone
+            val written = gone.filter { it in state.live }
+            if (written.isNotEmpty()) step(state.copy(live = state.live - written.toSet()), written.mapTo(linkedSetOf()) { LiveRow(it) })
+        }
+    }
+
+    private fun step(
         next: EngineState,
         changed: Set<InputKey<EngineState, *>>,
     ) {
@@ -362,28 +405,36 @@ class EngineGraph(
                     }
 
                     RuleAnswer.Pending -> {
-                        Unit
+                        if (supply()) continue
                     }
                 }
-                val changed = CompletableDeferred<Unit>()
-                synchronized(this) {
-                    if (answer.second != graph.revision) {
-                        changed.complete(Unit)
-                    } else {
-                        waiters.getOrPut(query) { linkedSetOf() }.add(changed)
-                    }
-                }
-                try {
-                    changed.await()
-                } finally {
-                    synchronized(this) {
-                        waiters[query]?.let { pending -> if (pending.remove(changed) && pending.isEmpty()) waiters.remove(query) }
-                    }
-                    changed.cancel()
-                }
+                changeAfter(answer.second, query)
             }
         } finally {
             if (!retained) demand.close()
+        }
+    }
+
+    /** Suspends until [query] may answer otherwise than it did at [revision]. */
+    private suspend fun changeAfter(
+        revision: Long,
+        query: PendingRead<*>,
+    ) {
+        val changed = CompletableDeferred<Unit>()
+        synchronized(this) {
+            if (revision != graph.revision) {
+                changed.complete(Unit)
+            } else {
+                waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+            }
+        }
+        try {
+            changed.await()
+        } finally {
+            synchronized(this) {
+                waiters[query]?.let { pending -> if (pending.remove(changed) && pending.isEmpty()) waiters.remove(query) }
+            }
+            changed.cancel()
         }
     }
 
@@ -418,7 +469,7 @@ private class PendingRead<T>(
 internal inline fun <T> answerOf(read: () -> T): RuleAnswer<T> {
     try {
         return RuleAnswer.Ready(read())
-    } catch (_: NotLoaded) {
+    } catch (_: NoAnswerYet) {
         return RuleAnswer.Pending
     }
 }

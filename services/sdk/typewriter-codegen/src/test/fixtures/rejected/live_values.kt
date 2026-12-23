@@ -1,6 +1,7 @@
 package fixture
 
 import com.typewritermc.events.Event
+import com.typewritermc.events.HasChat
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Rule
 import com.typewritermc.identity.Protagonist
@@ -39,3 +40,46 @@ class Loose(@Key val player: Protagonist) : Live // error: A live value must be 
 fun Moved.late(
     outcome: Outcome<Moved>, // error: A live writer takes identities and values; it runs for a key, not for an occurrence.
 ): Speed = Speed(player, 1.0)
+
+class Megaphone : HasChat {
+    override fun send(message: String) = Unit
+}
+
+@Rule
+fun Moved.loud(
+    chat: Megaphone, // error: A live writer only samples, so it cannot take something that acts on the game.
+): Speed = Speed(player, 1.0)
+
+@Rule
+fun Moved.echo(
+    speed: Speed, // error: A live writer cannot read a live or stored value. Work one value out from others in a derive.
+): Pace = Pace(player, speed.value)
+
+@Rule
+fun Moved.remembered(
+    record: Record, // error: A live writer cannot read a live or stored value. Work one value out from others in a derive.
+): Pace = Pace(player, record.best)
+
+@TypewriterType(id = "a0000000000000000000000000000890")
+data class Pace(@Key val player: Protagonist, val value: Double) : Live
+
+@TypewriterType(id = "a0000000000000000000000000000891")
+data class Record(@Key val player: Protagonist, val best: Double) : Stored
+
+@TypewriterType(id = "not a uuid")
+data class Misnamed(@Key val player: Protagonist, val value: Double) : Live // error: Typewriter type ids must be UUIDs.
+
+@Rule fun Moved.misnamed(): Misnamed = Misnamed(player, 1.0)
+
+@Rule suspend fun Added<Misnamed>.told() = Unit // error: A subscribed event's subscription must be a Typewriter type object or an entry type.
+
+@TypewriterType(id = "a0000000000000000000000000000892")
+data class Drifting(
+    @Key var player: Protagonist, // error: A live value is a snapshot, so its properties must be val.
+    var value: Double, // error: A live value is a snapshot, so its properties must be val.
+) : Live
+
+@TypewriterType(id = "a0000000000000000000000000000893")
+data class Beside(@Key val player: Protagonist, @Key val other: Protagonist) : Live
+
+@Rule fun Moved.beside(): Beside? = null // error: A live writer that can return null must be told every key: Beside.other is not in its event or parameters.

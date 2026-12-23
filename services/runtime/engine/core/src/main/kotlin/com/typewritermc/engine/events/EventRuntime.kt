@@ -7,11 +7,14 @@ import com.typewritermc.engine.delivery.EventTarget
 import com.typewritermc.engine.delivery.failed
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.live.EngineLiveReads
+import com.typewritermc.engine.live.EventAbout
 import com.typewritermc.engine.live.LiveEvents
 import com.typewritermc.engine.live.LiveProducers
+import com.typewritermc.engine.live.LiveSample
 import com.typewritermc.engine.live.LiveSubject
 import com.typewritermc.engine.live.LiveWriters
 import com.typewritermc.engine.live.Producer
+import com.typewritermc.engine.live.Rechecks
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -63,6 +66,7 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
+import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.live.liveRuleProviders
 import com.typewritermc.stored.Added
@@ -143,7 +147,7 @@ class EventRuntime(
     openTelemetry: OpenTelemetry,
     private val scope: CoroutineScope,
     grace: DemandGrace,
-    ticks: TickEnds? = null,
+    private val ticks: TickEnds? = null,
     private val stored: EngineStoredData? = null,
     private val delivery: EngineDelivery? = null,
 ) : AutoCloseable {
@@ -156,6 +160,9 @@ class EventRuntime(
     private val providers =
         parts.providers + storedRuleProviders(parts.values.stored) + liveRuleProviders(parts.values.live) + realmSettings(::engineGraph)
     private val bindings = EventBindings(providers)
+
+    /** Every source this engine has, for handlers and live writers alike. */
+    private val sources = parts.sources + stored?.sources(scope, parts.values.stored).orEmpty()
     private val producers = LiveProducers(liveProducers(), parts.values.computed)
 
     /**
@@ -171,20 +178,22 @@ class EventRuntime(
             grace.time,
             producers,
         )
-    private val writers = LiveWriters(graph, producers, parts.values.live, ::subjectOf, ::identitiesOf)
+    private val writers = LiveWriters(graph, producers) { EventAbout(subjectOf(it), identitiesOf(it)) }
+    private val rechecks = Rechecks(graph::revision, graph::writeLive)
     private val content: EngineContent get() = graph.state.content
     private val presence = PresenceFollow()
-    private val sessions = SessionEvents(graph, parts.handlers.filter { it !is LiveWriter<*> }, bindings, shapes, fire = ::startHere)
+    private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, ::wants, fire = ::startHere)
 
     /** Each source's keys, observed so the keys it reads stay demanded. */
     private val keys =
-        (parts.sources + stored?.sources(scope, parts.values.stored).orEmpty()).map { source ->
+        sources.map { source ->
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
         }
-    private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::startHere)
+    private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::tellNow)
     private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
 
     init {
+        graph.supply = ::sampleHere
         stored?.attach(graph, ::change)
         delivery?.attach(
             graph,
@@ -229,8 +238,8 @@ class EventRuntime(
         sessions.claimed(before, claims)
     }
 
-    // Live values are written before the tick's chains start, so a chain sees the tick it follows.
-    private val writing: AutoCloseable = chains.beforeStart(::writeLive)
+    // Live values are sampled before the tick's chains start, so a chain sees the tick it follows.
+    private val sampling: AutoCloseable = chains.beforeStart(::sampleTick)
 
     private val providerChanges =
         providers.mapNotNull { provider ->
@@ -249,6 +258,11 @@ class EventRuntime(
             }
         }
 
+    init {
+        val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
+        rechecks.start(scope, sampled + listOf(::demandAnew, liveEvents::settle))
+    }
+
     /**
      * Makes [published] the content every following occurrence sees, in one advance of the engine graph, and finds each
      * source's keys again.
@@ -263,27 +277,45 @@ class EventRuntime(
     @Synchronized
     private fun change(advance: () -> Unit) {
         advance()
+        demandAnew()
+        rechecks.request()
+    }
+
+    /** Finds each source's keys, book conditions and followed sessions again. What did not change costs nothing. */
+    private fun demandAnew() {
         keys.forEach(graph::read)
         graph.read(HeldBookConditions)
-        liveEvents.watch()
         sessions.settle()
-        if (!chains.ticked) liveEvents.settle()
     }
 
-    /** Writes the live values that are due and tells handlers what changed since the last tick. */
-    private fun writeLive() {
-        val rows = writers.run()
-        if (rows.isNotEmpty()) change { graph.writeLive(rows) }
-        settleLive()
+    /**
+     * Samples what the tick left behind, on the thread that ends it. What follows from it, such as who is in an audience,
+     * is worked out by [rechecks]. The chains of this tick do not wait for that: whatever they read is worked out from
+     * these samples when they read it.
+     */
+    private fun sampleTick() = sampleWith { rechecks.commit(it) { key -> key in graph.state.live } }
+
+    /** An engine without ticks has no tick end to sample at, so the worker does it. */
+    private fun sampleOnWorker() = sampleWith(graph::writeLive)
+
+    private fun sampleWith(write: (Map<LiveKey<*>, LiveSample>) -> Unit) {
+        // Until everything was worked out for the newest graph, a value an event is about may still become wanted.
+        val due = writers.due(keep = graph.revision > rechecks.settled)
+        write(due.samples)
+        due.cancelled?.let { throw it }
     }
 
-    @Synchronized
-    private fun settleLive() = liveEvents.settle()
-
-    /** An engine without ticks has no tick end to write at, so a worker writes at once. */
-    private fun writeSoon() {
-        if (!chains.ticked) scope.launch { writeLive() }
+    /** Samples the values a decision waits for when this thread owns the players: its tick cannot end before it decides. */
+    private fun sampleHere(): Boolean {
+        if (ticks?.owned != true) return false
+        val missing = writers.missing()
+        graph.writeLive(missing.samples)
+        missing.cancelled?.let { throw it }
+        return missing.samples.isNotEmpty()
     }
+
+    /** Whether something waits for what [plan] does: always for a handler, and for a live writer while its value is read. */
+    private fun wants(plan: HandlerPlan<*>): Boolean = plan !is LiveWriter<*> || writers.wants(plan.declaration)
 
     /**
      * Ends the grace of every key no longer demanded since longer than the grace: its source is told it closed. The
@@ -304,7 +336,7 @@ class EventRuntime(
         // The rows of a follow that closes go once the reader half reports it closed, in order with what it reported.
         presence.open(opened.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
         presence.close(closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
-        if (writers.demandChanged(opened, closed)) writeSoon()
+        if (writers.demandChanged(opened, closed)) rechecks.request()
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
             val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
@@ -318,7 +350,8 @@ class EventRuntime(
     @Synchronized
     override fun close() {
         window.close()
-        writing.close()
+        sampling.close()
+        rechecks.close()
         liveEvents.close()
         following.close()
         reading.cancel()
@@ -354,18 +387,25 @@ class EventRuntime(
     /** Whether this handler takes [source]'s events with the subscription class [source] carries. */
     private fun HandlerPlan<*>.serves(source: Source<*, *>): Boolean = this !is StoredHandler<*> && this !is LiveWriter<*> && takes(source)
 
-    /** Every writer with a source of its event here. One whose source or inputs this engine lacks writes nothing on it. */
+    /**
+     * Every writer with each source of its event here, or with none for an event the engine or a handler raises. One
+     * whose inputs this engine lacks writes nothing on it.
+     */
     private fun liveProducers(): List<Producer> =
         parts.handlers.filterIsInstance<LiveWriter<*>>().flatMap { writer ->
-            parts.sources.filter { writer.takes(it) }.mapNotNull { source ->
-                val shape = shapes[source.event]
-                bindings.availableLayout(writer, shape)?.let { Producer(writer, source, shape, it) }
-            }
+            val live = parts.values.live.firstOrNull { it.declaration == writer.declaration } ?: return@flatMap emptyList()
+            sources
+                .filter { writer.takes(it) }
+                .map { it to shapes[it.event] }
+                .ifEmpty { shapes.values.filter { writer.event.java.isAssignableFrom(it.event.java) }.map { null to it } }
+                .mapNotNull { (source, shape) ->
+                    bindings.availableLayout(writer, shape)?.let { Producer(writer, live, source, shape, it) }
+                }
         }
 
     private fun engineGraph(): EngineGraph = graph
 
-    private fun runReads() = RunReads(EngineStoredReads(graph), EngineLiveReads(graph, writers))
+    private fun runReads() = RunReads(EngineStoredReads(graph), EngineLiveReads(graph))
 
     private fun HandlerPlan<*>.takes(source: Source<*, *>): Boolean {
         if (!event.java.isAssignableFrom(source.event.java)) return false
@@ -399,6 +439,9 @@ class EventRuntime(
      * protagonist's leave runs on the engine that held it last, which no longer holds it.
      */
     private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
+
+    /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
+    private fun tellNow(event: Event) = queue(event, Context.EMPTY.with(event), repeat = 0, Lineage(here = subjectOf(event)), now = true)
 
     /**
      * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
@@ -454,16 +497,18 @@ class EventRuntime(
         context: Context,
         repeat: Int,
         lineage: Lineage,
+        now: Boolean = false,
     ) {
         val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication, lineage.claims) else null
         val subject = subjectOf(event)
-        chains.start(subject, nameOf(event), key) {
-            if (subject != null && !holding.stillHolds(lineage.claims)) return@start dropped.disconnected(event, subject)
-            val handling = handling(event, lineage, context) ?: return@start dropped.replaced(event)
+        val run: suspend () -> Unit = execute@{
+            if (subject != null && !holding.stillHolds(lineage.claims)) return@execute dropped.disconnected(event, subject)
+            val handling = handling(event, lineage, context) ?: return@execute dropped.replaced(event)
             val decision = decideOn(event, handling)
             wrote(decision.outcome)
             after(handling, decision, lineage)
         }
+        if (now) chains.startNow(subject, nameOf(event), run) else chains.start(subject, nameOf(event), key, run = run)
     }
 
     /** What the rules run with now for [event], or null when the publication of [lineage] is not the applied one. */
@@ -563,14 +608,14 @@ class EventRuntime(
                 val decision = decideOn(event, handling)
                 apply(decision.outcome)
                 wrote(decision.outcome)
-                if (decision.followUps.isEmpty() && afters.none { it.accepts(decision.outcome.event) }) return
+                if (decision.followUps.isEmpty() && afters.none { it.takes(decision.outcome.event) }) return
                 chains.start(subject, nameOf(event)) { after(handling, decision, lineage) }
             }
         }
 
     /** Marks the live values an allowed event says something about. */
     private fun wrote(outcome: Outcome<*>) {
-        if (outcome is Outcome.Allowed && writers.occurred(outcome.event)) writeSoon()
+        if (outcome is Outcome.Allowed && writers.occurred(outcome.event) && !chains.ticked) rechecks.request()
     }
 
     private fun <E : Event> decideOn(
@@ -580,7 +625,7 @@ class EventRuntime(
     ): Decision<E> {
         val occurrence = window.occurrence()
         val ranked =
-            verdicts.filter { it.accepts(event) }.flatMap { plan ->
+            verdicts.filter { it.takes(event) }.flatMap { plan ->
                 @Suppress("UNCHECKED_CAST")
                 plan as VerdictHandler<Event>
                 runs(plan, handling).map { run ->
@@ -630,7 +675,7 @@ class EventRuntime(
         }
         val event = decision.outcome.event
         afters
-            .filter { it.accepts(event) && (decision.outcome is Outcome.Allowed || Param.Outcome in it.params) }
+            .filter { it.takes(event) && (decision.outcome is Outcome.Allowed || Param.Outcome in it.params) }
             .forEach { plan ->
                 @Suppress("UNCHECKED_CAST")
                 plan as AfterHandler<Event>
@@ -898,23 +943,13 @@ class EventRuntime(
             }
 
             is Param.Subscription -> {
-                (handling.event as? SubscribedEvent<*>)?.subscription?.takeIf { param.type.isInstance(it) }
+                param.valueFor(handling.event)
             }
 
             is Param.Candidate -> {
                 error("Candidates resolve as runs.")
             }
         }
-
-    private fun HandlerPlan<*>.accepts(event: Event): Boolean {
-        if (!this.event.isInstance(event)) return false
-        val subscription = subscription
-        val selected = (event as? SubscribedEvent<*>)?.subscription
-        if (subscription != null && !subscription.type.isInstance(selected)) return false
-        if (subscription is com.typewritermc.events.HandlerSubscription.Object && subscription.instance != selected) return false
-        val entry = entry ?: return true
-        return event is TriggeredEvent<*> && entry.isInstance(event.entry)
-    }
 
     @Suppress("UNCHECKED_CAST")
     private fun subjectOf(event: Event): Identity? =

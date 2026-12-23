@@ -3,7 +3,9 @@ package fixture
 import com.typewritermc.events.Event
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.LiveWriter
+import com.typewritermc.events.Param
 import com.typewritermc.events.Rule
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.live.Live
@@ -23,6 +25,16 @@ data class Stepped(val runner: Protagonist, val left: Double) : Event
 @Rule
 fun Stepped.stamina(): Stamina? = if (left < 0) null else Stamina(runner, left)
 
+/** How often a [Breath] is raised. */
+@TypewriterType(id = "a0000000000000000000000000000894")
+object EveryBreath
+
+@TypewriterType(id = "a0000000000000000000000000000895")
+data class Breath<S : Any>(override val subscription: S) : SubscribedEvent<S>
+
+@Rule
+fun Breath<EveryBreath>.rest(runner: Protagonist, every: EveryBreath): Stamina? = if (every === subscription) Stamina(runner, 1.0) else null
+
 @Rule
 suspend fun Added<Stamina>.rested() {
     check(value.left > 0)
@@ -36,6 +48,10 @@ fun main(args: Array<String>) {
     check(writer.declaration == id)
     check(writer.write(Stepped(runner, 3.0), emptyList()) == Stamina(runner, 3.0))
     check(writer.write(Stepped(runner, -1.0), emptyList()) == null)
+
+    val rest = BreathEveryBreath_restHandler()
+    check(rest.params.map { it::class } == listOf(Param.Identity::class, Param.Subscription::class))
+    check(rest.write(Breath(EveryBreath), listOf(runner, EveryBreath)) == Stamina(runner, 1.0))
 
     val key: LiveKey<Stamina> = StaminaKey(runner = runner)
     check(StaminaLiveShape().key(Stamina(runner, 3.0)) == key)

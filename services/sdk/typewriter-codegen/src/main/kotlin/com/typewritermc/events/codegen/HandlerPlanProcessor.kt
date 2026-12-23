@@ -43,10 +43,12 @@ import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.imprint.HandledEntriesMetadata
 import com.typewritermc.imprint.HandledEntriesMetadataCodec
 import com.typewritermc.imprint.IMPRINT_HANDLED_ENTRIES_PATH
+import com.typewritermc.live.codegen.liveKeys
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.ksp.typeDefinitionIdentity
 import kotlin.reflect.KClass
+import kotlin.uuid.Uuid
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
@@ -102,6 +104,8 @@ internal class HandlerPlanProcessor(
             maintained.generate(function)
             return
         }
+        // The declaration without a usable id already has its own error.
+        if (function.returnedLive()?.let { it.typeId() == null } == true) return
         val site = site(function) ?: return
         val receiver = site.receiver
         val declared = params(function, site) ?: return
@@ -186,8 +190,44 @@ internal class HandlerPlanProcessor(
             function.returnedLive() == null -> null
             Modifier.SUSPEND in function.modifiers -> "A live writer runs on the thread that owns the players, so it cannot suspend."
             receiver.triggeredEntry() != null || (subscription as? Subscription.Stored)?.live == true -> LIVE_WRITER_EVENT
-            else -> null
+            else -> function.unnamedKey(receiver)
         }
+
+    /**
+     * What a writer that returns null leaves open. No value is only a fact about one key, so its event and parameters
+     * must name each: by the key's own name, or as the only identity of its kind.
+     */
+    private fun KSFunctionDeclaration.unnamedKey(receiver: KSType): String? {
+        val written = returnedLive()?.takeIf { returnType?.resolve()?.isMarkedNullable == true } ?: return null
+        val roles =
+            receiver
+                .boundClass()
+                ?.getAllProperties()
+                .orEmpty()
+                .map { it.simpleName.asString() to it.type.resolve() }
+                .toList()
+        val asked = (contextParameters.map { it.type.resolve() } + parameters.map { it.type.resolve() })
+        val keys = written.liveKeys().map { checkNotNull(it.name).asString() to it.type.resolve() }
+        val unnamed =
+            keys.firstOrNull { (name, type) ->
+                val alike = keys.count { it.second.sameKind(type) }
+                val given = asked.count { it.sameKind(type) }
+                val raised =
+                    roles
+                        .filter {
+                            it.second.makeNotNullable().isAssignableFrom(
+                                type,
+                            ) || it.second.sameKind(type)
+                        }.map { it.first }
+                val single = alike == 1 && (given == 1 || (given == 0 && raised.size == 1))
+                !single && name !in raised && type.declaration.qualifiedName?.asString() != Api.Engine.canonicalName
+            } ?: return null
+        return "A live writer that can return null must be told every key: " +
+            "${written.simpleName.asString()}.${unnamed.first} is not in its event or parameters."
+    }
+
+    private fun KSType.sameKind(other: KSType): Boolean =
+        declaration.qualifiedName?.asString() == other.declaration.qualifiedName?.asString()
 
     private fun siteRejection(
         function: KSFunctionDeclaration,
@@ -622,6 +662,26 @@ internal class HandlerPlanProcessor(
             }
         }
 
+    /** Why a live writer cannot take a [type], or null when it can or the handler is none. */
+    private fun HandlerSite.refusesToSample(type: KSClassDeclaration?): String? =
+        when {
+            !writesLive || type == null -> {
+                null
+            }
+
+            type.qualifiedName?.asString() == Api.HasChat.canonicalName || type.implements(Api.HasChat) -> {
+                "A live writer only samples, so it cannot take something that acts on the game."
+            }
+
+            type.implements(Api.Live) || type.implements(Api.Stored) -> {
+                "A live writer cannot read a live or stored value. Work one value out from others in a derive."
+            }
+
+            else -> {
+                null
+            }
+        }
+
     /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
     private fun classify(
         type: KSType,
@@ -633,7 +693,7 @@ internal class HandlerPlanProcessor(
         val declaration = type.declaration
         val name = declaration.qualifiedName?.asString()
         val classDeclaration = declaration as? KSClassDeclaration
-        site.refuses(name)?.let { return ParamPlan.Rejected(it) }
+        (site.refuses(name) ?: site.refusesToSample(classDeclaration))?.let { return ParamPlan.Rejected(it) }
         return when {
             name == Api.Candidate.canonicalName -> {
                 candidateParam(type, site, optional, role)
@@ -820,13 +880,11 @@ internal class HandlerPlanProcessor(
     }
 }
 
-/** The declared id of a catalog type in its canonical form, or null when it declares none. */
+/** The declared id of a catalog type in its canonical form, or null when it declares none or no UUID. */
 private fun KSClassDeclaration.typeId(): String? =
-    (rawAnnotation(TypewriterType::class)?.argument("id") as? String)?.let {
-        kotlin.uuid.Uuid
-            .parse(it)
-            .toHexString()
-    }
+    (rawAnnotation(TypewriterType::class)?.argument("id") as? String)
+        ?.let(Uuid::parseOrNull)
+        ?.toHexString()
 
 /** Whether this class is an event: `Event` itself or any of its subtypes. */
 internal fun KSClassDeclaration.isEvent(): Boolean = qualifiedName?.asString() == Api.Event.canonicalName || implements(Api.Event)

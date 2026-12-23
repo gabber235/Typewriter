@@ -124,4 +124,59 @@ val LiveValuesTest by testSuite {
                 listOf("added 20.0 by Tracking", "removed 20.0 by Tracking", "added 4.0 by Tracking")
         }
     }
+
+    for ((rejoinedAt, addition) in listOf(20.0 to "added 20.0 by Tracking", 4.0 to "added 4.0 by Tracking")) {
+        test("a quit and a rejoin inside one tick end the old tracking before the new one, at $rejoinedAt") {
+            val writer = VigorWriter(alex to 20.0)
+            val told = VigorTold()
+            EventHarness(Beats(), writer, VigorShape(), *told.handlers, *lifecycle).use { events ->
+                repeat(2) { events.tick() }
+
+                events.leave(alex)
+                writer.levels[alex] = rejoinedAt
+                events.join(alex)
+                repeat(2) { events.tick() }
+
+                told.lines shouldContainExactly listOf("added 20.0 by Tracking", "removed 20.0 by Tracking", addition)
+            }
+        }
+    }
+
+    test("a value whose grace ended is gone before anyone reads it again") {
+        val beats = Beats(mirrors = true)
+        EventHarness(beats, VigorWriter(alex to 20.0), VigorShape()).use { events ->
+            val reading = events.observe(LiveValue(vigorKey(alex)))
+            beats.beat()
+            events.tick()
+            events.read(LiveValue(vigorKey(alex))) shouldBe LiveAnswer.Present(Vigor(alex, 20.0))
+
+            reading.close()
+            events.afterGrace()
+            events.observe(LiveValue(vigorKey(alex)))
+            shouldThrow<NotLoaded> { events.read(LiveValue(vigorKey(alex))) }
+
+            events.tick()
+            events.read(LiveValue(vigorKey(alex))) shouldBe LiveAnswer.Absent(Because.Tracking)
+        }
+    }
+
+    test("an engine without ticks lets an unread value go on its own and samples it anew for the next reader") {
+        val beats = Beats()
+        val writer = VigorWriter(alex to 20.0)
+        EventHarness(beats, writer, VigorShape(), ticked = false).use { events ->
+            val reading = events.observe(LiveValue(vigorKey(alex)))
+            events.settled()
+            events.read(LiveValue(vigorKey(alex))) shouldBe LiveAnswer.Present(Vigor(alex, 20.0))
+
+            reading.close()
+            events.afterGrace()
+            events.settled()
+            beats.open shouldBe false
+            writer.levels[alex] = 3.0
+
+            events.observe(LiveValue(vigorKey(alex)))
+            events.settled()
+            events.read(LiveValue(vigorKey(alex))) shouldBe LiveAnswer.Present(Vigor(alex, 3.0))
+        }
+    }
 }

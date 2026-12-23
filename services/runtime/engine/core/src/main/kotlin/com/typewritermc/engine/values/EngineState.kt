@@ -54,12 +54,10 @@ data class EngineState(
     val providerVersions: Map<String, Long> = emptyMap(),
     val live: Map<LiveKey<*>, LiveAnswer<*>> = emptyMap(),
     val producers: LiveProducers = LiveProducers.NONE,
+    internal val arrivals: Arrivals = Arrivals(engine).after(emptyMap(), claims, 0),
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys
-
-    /** Who can own a live value here: each held session, its protagonist, and this engine. */
-    internal val subjects: Set<Identity> get() = held.flatMapTo(linkedSetOf<Identity>(engine)) { listOf(it, it.protagonist) }
 
     override val records: Map<ResourceId, AuthoringRecord> get() = content.values?.records.orEmpty()
 
@@ -90,7 +88,7 @@ internal data object AppliedContent : InputKey<EngineState, EngineContent> {
 
 /** The subjects this engine holds: each session it claims and each protagonist of one. */
 internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
-    override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
+    override fun read(environment: EngineState): Set<Identity> = environment.arrivals.held
 }
 
 /** The id of this engine's current claim on each session it holds, which changes when it claims a session again. */

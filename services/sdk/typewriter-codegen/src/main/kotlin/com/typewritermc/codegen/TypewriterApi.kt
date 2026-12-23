@@ -204,6 +204,8 @@ internal object TypewriterApi {
     val Identity = ClassName(IDENTITY, "Identity")
     val ResourceIdentity = ClassName(IDENTITY, "ResourceIdentity")
     val LiveWriter = ClassName(EVENTS, "LiveWriter")
+    val HasChat = ClassName(EVENTS, "HasChat")
+    val Engine = ClassName(IDENTITY, "Engine")
     val RuleInput = ClassName(EVENTS, "RuleInput")
 
     // Live and stored values

@@ -33,12 +33,16 @@ import kotlin.reflect.KClass
  * claims while one could run for its [ProtagonistLeft], and each that left until its leave is decided; each whose join
  * waits for its sessions while one could run for its [ProtagonistJoined]. What could run changes with each publication
  * and book condition, so the runtime [settle]s after every change of the graph. Each event is handed to [fire].
+ *
+ * A live writer follows who may leave only while something reads what it writes ([wants]). For a join it always counts:
+ * nobody reads a value of someone who is not here yet, and the sessions are followed only until the join is decided.
  */
 internal class SessionEvents(
     private val graph: EngineGraph,
     plans: List<HandlerPlan<*>>,
     private val bindings: EventBindings,
     private val shapes: Map<KClass<out Event>, EventShape<*>>,
+    private val wants: (HandlerPlan<*>) -> Boolean,
     private val fire: (Event) -> Unit,
 ) : AutoCloseable {
     private val joinPlans = plans.filter { it.event.java.isAssignableFrom(ProtagonistJoined::class.java) }
@@ -71,7 +75,8 @@ internal class SessionEvents(
         }
         joining.keys.retainAll(after.keys)
         val claimed = after.keys.mapTo(hashSetOf()) { it.protagonist }
-        leaving += before.keys.map { it.protagonist }.filter { it !in claimed && could(leavePlans, ProtagonistLeft::class, it) }
+        val leavers = leavePlans.filter(wants)
+        leaving += before.keys.map { it.protagonist }.filter { it !in claimed && could(leavers, ProtagonistLeft::class, it) }
         leaving -= claimed
         named -= claimed
     }
@@ -125,10 +130,11 @@ internal class SessionEvents(
     /** Keeps exactly the protagonists a handler could need followed demanded. */
     private fun watch() {
         val wanted = LinkedHashSet<Protagonist>()
+        val leavers = leavePlans.filter(wants)
         joining.keys.mapTo(wanted) { it.protagonist }
         graph.state.held
             .map { it.protagonist }
-            .filterTo(wanted) { could(leavePlans, ProtagonistLeft::class, it) }
+            .filterTo(wanted) { could(leavers, ProtagonistLeft::class, it) }
         wanted += leaving
         (watches.keys - wanted).forEach { watches.remove(it)?.close() }
         (wanted - watches.keys).forEach { watches[it] = graph.observe(FollowedSessions(it)) }

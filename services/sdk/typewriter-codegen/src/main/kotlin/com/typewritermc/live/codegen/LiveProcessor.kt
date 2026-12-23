@@ -1,5 +1,6 @@
 package com.typewritermc.live.codegen
 
+import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
@@ -61,32 +62,43 @@ internal class LiveProcessor(
     context(resolver: Resolver)
     fun record(type: KSClassDeclaration) {
         if (!type.implements(TypewriterApi.Live) || !seen.add(type.qualifiedName?.asString() ?: return)) return
-        val id = (type.rawAnnotation(TypewriterType::class)?.argument("id") as? String)?.let(Uuid::parseOrNull)
+        val written = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
+        val id = written?.let(Uuid::parseOrNull)
+        // A malformed id is reported where every Typewriter type's id is checked.
+        if (written != null && id == null) return
         if (id == null || type.typeParameters.isNotEmpty() || Modifier.DATA !in type.modifiers) {
             logger.error("A live value must be a concrete data class with a Typewriter type id.", type)
             return
         }
-        if (type.implements(TypewriterApi.Stored)) {
-            logger.error("A value is either live or stored.", type)
-            return
-        }
-        val (keys, fields) =
+        val keys = type.liveKeys()
+        if (!accepts(type, keys)) return
+        val fields =
             type.primaryConstructor
                 ?.parameters
                 .orEmpty()
-                .partition { it.isKey() }
-        if (keys.isEmpty()) {
-            logger.error("A live value needs a @Key field that says whose value it is.", type)
-            return
-        }
-        keys.firstOrNull { !it.type.resolve().isIdentity() }?.let {
-            logger.error("A live key must be one identity.", it)
-            return
-        }
+                .minus(keys.toSet())
         val record = LiveRecord(type, type.toClassName(), id.toHexString(), keys, fields)
         writeKey(record)
         writeShape(record)
         writeReader(record)
+    }
+
+    /** Whether [type] with these [keys] can be a live value. Reports why not. */
+    private fun accepts(
+        type: KSClassDeclaration,
+        keys: List<KSValueParameter>,
+    ): Boolean {
+        // A value is told changed by comparing it with the one before, which a write to either would falsify.
+        val changing = type.getDeclaredProperties().filter { it.isMutable }.toList()
+        val stranger = keys.firstOrNull { !it.type.resolve().isIdentity() }
+        when {
+            type.implements(TypewriterApi.Stored) -> logger.error("A value is either live or stored.", type)
+            changing.isNotEmpty() -> changing.forEach { logger.error("A live value is a snapshot, so its properties must be val.", it) }
+            keys.isEmpty() -> logger.error("A live value needs a @Key field that says whose value it is.", type)
+            stranger != null -> logger.error("A live key must be one identity.", stranger)
+            else -> return true
+        }
+        return false
     }
 
     private fun writeKey(record: LiveRecord) {
@@ -189,20 +201,23 @@ internal class LiveProcessor(
         )
     }
 
-    private fun KSValueParameter.isKey(): Boolean =
-        annotations.any {
-            it.annotationType
-                .resolve()
-                .declaration.qualifiedName
-                ?.asString() == TypewriterApi.Key.canonicalName
-        }
-
     private fun KSType.isIdentity(): Boolean =
         !isMarkedNullable && (
             declaration.qualifiedName?.asString() == TypewriterApi.Identity.canonicalName ||
                 (declaration as? KSClassDeclaration)?.implements(TypewriterApi.Identity) == true
         )
 }
+
+/** The keys of a live record in declared order. */
+internal fun KSClassDeclaration.liveKeys(): List<KSValueParameter> =
+    primaryConstructor?.parameters.orEmpty().filter { parameter ->
+        parameter.annotations.any {
+            it.annotationType
+                .resolve()
+                .declaration.qualifiedName
+                ?.asString() == TypewriterApi.Key.canonicalName
+        }
+    }
 
 private val KSValueParameter.fieldName: String get() = checkNotNull(name).asString()
 

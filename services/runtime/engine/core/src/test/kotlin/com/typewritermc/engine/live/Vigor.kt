@@ -1,17 +1,22 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Event
+import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerSubscription
 import com.typewritermc.events.LiveWriter
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.Source
+import com.typewritermc.events.ruleType
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
@@ -65,13 +70,17 @@ private val signature =
     )
 
 /** The fixture formulas and `vigor`. */
-val vigorFormulas: EngineFormulas by lazy {
+val vigorFormulas: EngineFormulas by lazy { vigorFormulas {} }
+
+/** [vigorFormulas], calling [reading] each time a formula reads a vigor. */
+fun vigorFormulas(reading: () -> Unit): EngineFormulas {
     val reader =
         liveReader("vigor", signature) { arguments ->
+            reading()
             val owner = intoKotlin(arguments.single(), signature.context.single().type) as Protagonist
             fromKotlin(present(vigorKey(owner)).value, signature.result)
         }
-    EngineFormulas(fixtureFormulas.functions + ("vigor" to listOf(reader)), fixtureFormulas.typeNames)
+    return EngineFormulas(fixtureFormulas.functions + ("vigor" to listOf(reader)), fixtureFormulas.typeNames)
 }
 
 /** Time passing, about nobody, as a tick is. */
@@ -112,6 +121,76 @@ class VigorWriter(
         asked += protagonist
         return levels[protagonist]?.let { Vigor(protagonist, it) }
     }
+}
+
+/** A hand written writer of [shape]'s live type on [event], as KSP generates one for a rule. */
+class WriterOf<E : Event>(
+    shape: LiveShape<*>,
+    override val event: KClass<E>,
+    vararg params: Param,
+    override val subscription: HandlerSubscription? = null,
+    private val say: (event: E, values: List<Any?>) -> Live?,
+) : LiveWriter<E> {
+    override val declaration = shape.declaration
+    override val params = params.toList()
+
+    override fun write(
+        event: E,
+        values: List<Any?>,
+    ): Live? = say(event, values)
+}
+
+/** [protagonist] was hit and has [left] vigor: an event that carries the value, so two in one tick differ. */
+data class Struck(
+    val protagonist: Protagonist,
+    val left: Double,
+) : Event
+
+class StruckShape : EventShape<Struck> {
+    override val event = Struck::class
+    override val subjectType = Protagonist::class
+    override val identityTypes = mapOf("protagonist" to Protagonist::class.ruleType())
+
+    override fun subject(event: Struck): Identity = event.protagonist
+
+    override fun identities(event: Struck) = mapOf("protagonist" to event.protagonist)
+}
+
+/** That [protagonist] stands in [place]: a live value with two keys. */
+data class Standing(
+    val protagonist: Protagonist,
+    val place: ResourceIdentity<Entry>,
+) : Live
+
+class StandingShape : LiveShape<Standing> {
+    override val type = typeOf<Standing>()
+    override val declaration = "e1f0000000000000000000000000b002"
+    override val inputs =
+        listOf(RuleInput("protagonist", typeOf<Protagonist>()), RuleInput("place", typeOf<ResourceIdentity<Entry>>()))
+
+    override fun key(value: Standing) = standingKey(value.protagonist, value.place)
+}
+
+fun standingKey(
+    protagonist: Protagonist,
+    place: ResourceIdentity<Entry>,
+): LiveKey<Standing> = LiveKey(StandingShape().declaration, mapOf("protagonist" to protagonist, "place" to place))
+
+/** [protagonist] went into [place], or out of it. */
+data class Crossed(
+    val protagonist: Protagonist,
+    val place: ResourceIdentity<Entry>,
+    val inside: Boolean,
+) : Event
+
+class CrossedShape : EventShape<Crossed> {
+    override val event = Crossed::class
+    override val identityTypes =
+        mapOf("protagonist" to Protagonist::class.ruleType(), "place" to typeOf<ResourceIdentity<Entry>>())
+
+    override fun subject(event: Crossed): Identity = event.protagonist
+
+    override fun identities(event: Crossed) = mapOf("protagonist" to event.protagonist, "place" to event.place)
 }
 
 /** Handlers on everything a vigor can do, each told change as one short line in [lines]. */
