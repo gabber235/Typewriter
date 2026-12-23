@@ -162,6 +162,36 @@ val TrackedGraphTest by testSuite {
         bench.runs(held) shouldBe 1
     }
 
+    test("a read that may not run a query is refused instead of running it or waiting, and stores nothing of it") {
+        val bench = QueryBench()
+        val gate = Gate()
+        val held = bench.heldOnFirstRun("held", gate)
+        val cheap = bench.query("cheap") { read(Cell("b")) ?: 0 }
+        val reader = bench.query("reader") { read(cheap) + read(held) }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 2))
+
+        fun asked(runs: (Query<*, *>) -> Boolean) = runCatching { graph.pin(GraphWork(), runs).read(reader) }
+
+        asked { it != held }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        bench.runs(held) shouldBe 0
+        bench.runs(cheap) shouldBe 1
+
+        val computing = Thread { graph.read(held) }
+        computing.start()
+        gate.awaitHeld()
+        asked { true }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        gate.open()
+        computing.join()
+
+        asked { it != held }.getOrThrow() shouldBe 3
+        bench.runs(held) shouldBe 1
+
+        graph.change("a" to 5)
+        asked { it != held }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        graph.read(held)
+        asked { it != held }.getOrThrow() shouldBe 7
+    }
+
     test("a cycle closed across two threads, each computing one member, is reported as a cycle and never deadlocks") {
         val bench = QueryBench()
         // Both first runs start before either reads the other, so each member is being computed when the other reads it.

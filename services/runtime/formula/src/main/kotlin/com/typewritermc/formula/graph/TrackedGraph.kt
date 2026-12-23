@@ -111,6 +111,9 @@ sealed class QueryControl : CancellationException()
 /** The revision a read is pinned to is no longer the newest. */
 class StaleRevision : QueryControl()
 
+/** A read met a query it may not run, or would have had to wait for another read. */
+class RunRefused : QueryControl()
+
 /**
  * A read of a key whose current result is a group the reader is a member of, stored by another read while this one
  * still runs the reader: the reader takes its own recovery value too.
@@ -340,6 +343,15 @@ class TrackedGraph<E> private constructor(
      * clean and walk is counted on [work].
      */
     fun pin(work: GraphWork): QueryReads<E> = Pinned(state, work)
+
+    /**
+     * As [pin], for a caller that must not be held up. A read that would run or recheck a query [runs] says no to, or
+     * wait for another read, throws [RunRefused] instead. A current result is always read as it is.
+     */
+    fun pin(
+        work: GraphWork,
+        runs: (Query<*, *>) -> Boolean,
+    ): QueryReads<E> = Pinned(state, work, runs)
 
     /**
      * A separate graph at [environment], one revision past this one's current. It takes this graph's results and
@@ -1651,6 +1663,7 @@ class TrackedGraph<E> private constructor(
             }
             // An inline read claims nothing: claims are state of the graph, and what it computes is its own.
             if (frame.overlay != null) return cleanOrComputeOnStack(query, found, frame)
+            if (frame.stack.runs?.invoke(query) == false) throw RunRefused()
             // Null once this read waited for another that brought the query up to date, so it looks again.
             val flight = takeOff(query, frame) ?: continue
             try {
@@ -1682,6 +1695,7 @@ class TrackedGraph<E> private constructor(
                     return Flight(reader, frame.revision).also { flights[query] = it }
                 }
                 if (waitsFor(claimed.owner, reader)) return Flight.UNCLAIMED
+                if (reader.runs != null) throw RunRefused()
                 waiting[reader] = claimed
                 claimed
             }
@@ -2412,9 +2426,10 @@ class TrackedGraph<E> private constructor(
     private inner class Pinned(
         snapshot: Snapshot<E>,
         work: GraphWork,
+        private val runs: ((Query<*, *>) -> Boolean)? = null,
     ) : ReadsAt(snapshot, work) {
         /** A frame with no reader, after the graph resolved its indexes at this revision. */
-        override fun frame(): Frame = Frame(snapshot, RunningQueries(), null, work, null).also(::resolveIndexes)
+        override fun frame(): Frame = Frame(snapshot, RunningQueries(runs = runs), null, work, null).also(::resolveIndexes)
     }
 
     /**
@@ -2896,10 +2911,11 @@ private class Flight(
  * each other, after Tarjan: every query this read met that still runs, or finished as a member of a group whose first
  * member still runs, in the order met. A read of an open visit closes a loop. A read moves between threads only by
  * handing off and waiting, so it needs no lock. An inline read keeps what it computes in its [overlay], never in the
- * graph.
+ * graph. With [runs] it never waits for another read and runs only what that allows.
  */
 private class RunningQueries(
     val overlay: Overlay? = null,
+    val runs: ((Query<*, *>) -> Boolean)? = null,
 ) {
     private val calls = ArrayList<Visit>()
     private val open = ArrayList<Visit>()

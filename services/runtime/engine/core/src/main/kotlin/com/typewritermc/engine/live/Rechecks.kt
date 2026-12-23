@@ -1,6 +1,7 @@
 package com.typewritermc.engine.live
 
 import com.typewritermc.discovery.runExtension
+import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.live.LiveKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,18 +17,18 @@ import java.util.logging.Logger
  * Works out again what depends on live values, on one worker, so a formula never costs the thread that owns the players
  * more than its samples.
  *
- * Requests that come while the worker is busy are one next pass. Samples that come meanwhile wait and reach the graph
- * together before that pass, the last of each key: each change of the graph makes a running read start over, so a
- * criterion slower than a tick would otherwise never finish.
+ * Requests that come while the worker is busy are one next pass. Samples that come meanwhile reach the graph together
+ * before that pass, the last of each key: each change of the graph makes a running read start over, so a criterion
+ * slower than a tick would otherwise never finish. Whoever reads meanwhile does see them ([EngineGraph.writeLater]).
  */
 internal class Rechecks(
-    private val revision: () -> Long,
-    private val commit: (Map<LiveKey<*>, LiveSample>) -> Unit,
+    private val graph: EngineGraph,
 ) : AutoCloseable {
     private val requested = Channel<Unit>(Channel.CONFLATED)
     private val handOff = Any()
-    private var busy = false
-    private val waiting = LinkedHashMap<LiveKey<*>, LiveSample>()
+
+    /** How many are working something out that a change of the graph would make start over. */
+    private var busy = 0
     private var worker: Job? = null
 
     /** The graph revision everything was worked out for. What changed after it may still open a key. */
@@ -41,22 +42,30 @@ internal class Rechecks(
     }
 
     /**
-     * Puts [samples] in the graph and asks for a pass. While one runs, only a key that has no value yet ([known] says
-     * not) goes in at once, since someone may wait for it.
+     * Puts [samples] in the graph and asks for a pass. While something is worked out, only a key that has no value yet
+     * goes in at once, since someone may wait for it.
      */
-    fun commit(
-        samples: Map<LiveKey<*>, LiveSample>,
-        known: (LiveKey<*>) -> Boolean,
-    ) {
+    fun commit(samples: Map<LiveKey<*>, LiveSample>) {
         if (samples.isEmpty()) return
         synchronized(handOff) {
-            val later = if (busy) samples.filterKeys(known) else emptyMap()
-            val now = samples - later.keys
-            waiting -= now.keys
-            waiting += later
-            if (now.isNotEmpty()) commit(now)
+            val later = if (busy > 0) samples.filterKeys { it in graph.state.live } else emptyMap()
+            graph.writeLater(later)
+            graph.writeLive(samples - later.keys)
         }
         request()
+    }
+
+    /**
+     * Runs [work], which reads the graph for someone else, without samples making it start over. When samples wait
+     * already it reads a view that has them, which nothing makes start over, and must not hold them up any longer.
+     */
+    fun during(work: () -> Unit) {
+        val counted = synchronized(handOff) { !graph.holdsSamples.also { if (!it) busy++ } }
+        try {
+            work()
+        } finally {
+            if (counted && ended()) request()
+        }
     }
 
     /** Starts the worker in [scope]. Each pass runs [steps] in order; one that fails is reported and holds up no other. */
@@ -68,27 +77,19 @@ internal class Rechecks(
             scope.launch {
                 for (request in requested) {
                     do {
-                        synchronized(handOff) { busy = true }
+                        synchronized(handOff) { busy++ }
                         pass(steps)
-                    } while (takeWaiting())
+                    } while (ended())
                 }
             }
         request()
     }
 
-    /** Puts what waited in the graph. False, and no longer busy, when nothing did. */
-    private fun takeWaiting(): Boolean =
-        synchronized(handOff) {
-            busy = waiting.isNotEmpty()
-            if (busy) {
-                commit(waiting.toMap())
-                waiting.clear()
-            }
-            busy
-        }
+    /** Puts what waited in the graph once nothing is worked out any more. False when nothing went in. */
+    private fun ended(): Boolean = synchronized(handOff) { --busy == 0 && graph.writeWaiting() }
 
     private suspend fun pass(steps: List<() -> Unit>) {
-        val from = revision()
+        val from = graph.revision
         steps.forEach { isolated(it) }
         settled = from
     }

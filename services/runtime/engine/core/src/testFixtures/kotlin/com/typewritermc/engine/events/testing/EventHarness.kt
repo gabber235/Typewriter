@@ -63,6 +63,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -71,13 +73,14 @@ import kotlin.time.TestTimeSource
  * session of each protagonist in [held] (alex by default); [join] and [leave] change it, as an engine kind's sessions
  * would. Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand
  * that ended closes only once the test lets its grace pass with [afterGrace]. Without [ticked] the engine kind has no
- * ticks. With [stored] it has stored data that never connects.
+ * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
  */
 class EventHarness(
     vararg parts: EnginePart,
     held: Set<Protagonist> = setOf(protagonist("alex")),
     ticked: Boolean = true,
     stored: StoredCodec? = null,
+    answerWithin: Duration = 5.milliseconds,
 ) : AutoCloseable {
     val chains = ChainKit(ticked)
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
@@ -114,6 +117,7 @@ class EventHarness(
             DemandGrace(GRACE, time),
             chains.ticks,
             stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
+            answerWithin,
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))

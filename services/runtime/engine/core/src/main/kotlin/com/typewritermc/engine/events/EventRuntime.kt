@@ -21,6 +21,7 @@ import com.typewritermc.engine.stored.sources
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.FollowedSessions
+import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.engine.values.PublicationPin
@@ -62,6 +63,7 @@ import com.typewritermc.events.pass
 import com.typewritermc.events.ruleType
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.RunRefused
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
@@ -90,6 +92,8 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.typeOf
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
 class EventParts(
@@ -149,9 +153,10 @@ class EventRuntime(
     grace: DemandGrace,
     private val ticks: TickEnds? = null,
     private val stored: EngineStoredData? = null,
+    answerWithin: Duration = 5.milliseconds,
     private val delivery: EngineDelivery? = null,
 ) : AutoCloseable {
-    private val window = VerdictWindow(ticks)
+    private val window = VerdictWindow(ticks, answerWithin)
     private val dropped = DroppedEvents(openTelemetry)
     private val shapes = parts.shapes.associateBy { it.event }
     private val verdicts = parts.handlers.filterIsInstance<VerdictHandler<*>>()
@@ -179,7 +184,7 @@ class EventRuntime(
             producers,
         )
     private val writers = LiveWriters(graph, producers) { EventAbout(subjectOf(it), identitiesOf(it)) }
-    private val rechecks = Rechecks(graph::revision, graph::writeLive)
+    private val rechecks = Rechecks(graph)
     private val content: EngineContent get() = graph.state.content
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, ::wants, fire = ::startHere)
@@ -260,7 +265,8 @@ class EventRuntime(
 
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
-        rechecks.start(scope, sampled + listOf(::demandAnew, liveEvents::settle))
+        graph.answerOn(scope, rechecks::during)
+        rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle))
     }
 
     /**
@@ -274,26 +280,37 @@ class EventRuntime(
             stored?.publish(published.values)
         }
 
-    @Synchronized
     private fun change(advance: () -> Unit) {
-        advance()
-        demandAnew()
+        synchronized(this) { advance() }
+        if (ticks?.owned == true) demandHere() else demandAnew(graph)
         rechecks.request()
     }
 
+    /**
+     * As [demandAnew] on the thread that owns the players. A formula that has to run first runs on the worker, and this
+     * thread waits for it only as long as a decision may. A slower one opens its source's keys later, not the tick.
+     */
+    private fun demandHere() {
+        try {
+            demandAnew(graph.quickly)
+        } catch (_: RunRefused) {
+            window.occurrence().within { graph.elsewhere { demandAnew(graph) } }
+        }
+    }
+
     /** Finds each source's keys, book conditions and followed sessions again. What did not change costs nothing. */
-    private fun demandAnew() {
-        keys.forEach(graph::read)
-        graph.read(HeldBookConditions)
-        sessions.settle()
+    private fun demandAnew(reads: GraphReader) {
+        keys.forEach { reads.read(it) }
+        reads.read(HeldBookConditions)
+        sessions.settle(reads)
     }
 
     /**
      * Samples what the tick left behind, on the thread that ends it. What follows from it, such as who is in an audience,
-     * is worked out by [rechecks]. The chains of this tick do not wait for that: whatever they read is worked out from
-     * these samples when they read it.
+     * is worked out by [rechecks]. The chains of this tick read these samples, also while [rechecks] still works on an
+     * earlier tick. One that needs an answer not worked out for them yet suspends until it is.
      */
-    private fun sampleTick() = sampleWith { rechecks.commit(it) { key -> key in graph.state.live } }
+    private fun sampleTick() = sampleWith(rechecks::commit)
 
     /** An engine without ticks has no tick end to sample at, so the worker does it. */
     private fun sampleOnWorker() = sampleWith(graph::writeLive)

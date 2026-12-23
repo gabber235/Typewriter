@@ -34,7 +34,8 @@ internal data object ThisEngine : InputKey<EngineState, Engine> {
 data class BookApplies(
     val book: ResourceIdentity<Book>,
     val protagonist: Protagonist,
-) : Query<EngineState, Boolean> {
+) : Query<EngineState, Boolean>,
+    MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Boolean {
         if (reads.read(PublishedRecord(book.resource.toSkir())) == null) return false

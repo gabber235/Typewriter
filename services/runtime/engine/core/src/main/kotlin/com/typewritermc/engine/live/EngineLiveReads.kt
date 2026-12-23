@@ -1,7 +1,6 @@
 package com.typewritermc.engine.live
 
 import com.typewritermc.engine.values.EngineGraph
-import com.typewritermc.engine.values.answerOf
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveKey
@@ -12,7 +11,7 @@ import com.typewritermc.live.orNull
 internal class EngineLiveReads(
     private val graph: EngineGraph,
 ) : LiveReads {
-    override fun <T : Live> peek(key: LiveKey<T>): RuleAnswer<T?> = answerOf { graph.read(LiveValue(key)).orNull() }
+    override fun <T : Live> peek(key: LiveKey<T>): RuleAnswer<T?> = graph.peek(LiveValue(key)) { it.orNull() }
 
     override suspend fun <T : Live> read(key: LiveKey<T>): T? = graph.await(LiveValue(key)).orNull()
 }

@@ -10,6 +10,7 @@ import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.FormulaReadException
+import com.typewritermc.engine.values.MayBeSlow
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.answerOf
 import com.typewritermc.engine.values.bindingOf
@@ -58,7 +59,8 @@ class AudienceMembership : ComputedLive<InAudience> {
 private data class Membership(
     val protagonist: Protagonist,
     val node: ResourceIdentity<AudienceEntry>,
-) : Query<EngineState, LiveAnswer<InAudience>> {
+) : Query<EngineState, LiveAnswer<InAudience>>,
+    MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<InAudience> {
         val entry = reads.read(AppliedContent).entry(node)?.entry as? AudienceEntry ?: return LiveAnswer.Absent(Because.Tracking)
