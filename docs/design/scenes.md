@@ -69,7 +69,7 @@ fun Added<Running<PlaySceneEntry>>.start() { val _ = StartPlayhead(value.step).a
 fun startPlayhead(step: Step) { playhead(step).set(Playhead(step, frame = 0, since = now)) }
 ```
 
-The playhead replaces the `Skipped` row for scenes: a skip, a pause, and later a preview seek are writes to this one row.
+The playhead replaces the `Skipped` row for scenes. Gameplay skips and pauses write the running step's playhead. A preview seek changes only the [shared rehearsal](#shared-rehearsal-and-recording) for that scene.
 
 ```kotlin
 // The page plays for this member: the same shape as InAudience for an audience node.
@@ -602,13 +602,47 @@ A track's derive is on the track entry, not on `Running<E>`, so the clash rule n
 | Entity | Layer 21 |
 | MythicMob, MythicSkill | The conversion track |
 
+## Shared rehearsal and recording
+
+[Implementation plan](live-gameplay-and-editing.md). The editor shares one timeline per realm and stable scene resource id, including an unpublished scene. Everyone editing that scene sees its playhead, transport state, armed tracks, performers, recording spans and review status. Opening a different scene gives an independent timeline. Local zoom, scroll, inspected property and camera viewpoint stay personal. Selecting a point can be shared explicitly by following the tool that edits it.
+
+### Who does what
+
+An authorized creator opens the scene from the panel or in game. Each pairs their own Minecraft session with the relevant tool, or accepts an invitation to perform for another creator. A second tab observes by default. Controlling the timeline and agreeing to provide input are distinct permissions. A performer may be in game with no panel. A spectator can follow without taking controls. Names and track labels make the owner of each input visible.
+
+The realm serializes transport and track changes against the rehearsal revision. Give each rehearsal lifetime and each recording attempt a fresh identity. A command names the scene, lifetime, expected revision, attempt where applicable and caller. A repeated command returns its earlier decision. A stale command returns the current state and a reason. No leader process or permanent room membership is needed. Stop orphaned work on a bounded deadline. Reopening an abandoned rehearsal never revives a capture.
+
+| Stage | What everyone sees | Rule |
+| --- | --- | --- |
+| Edit | One shared playhead, saved tracks and named previews | Play, pause, seek or change speed from either surface. Drag locally at input rate, project a temporary scrub to others and commit the final frame on release. |
+| Arm | Camera ready for one player, actor ready for another | Claim a track and range with consent. A second claim for the same track fails visibly. A performer may disarm or just edit. Arming starts no recording. |
+| Count in | The agreed tracks, players, start frame and countdown | Record takes a snapshot of armed assignments and the reviewed draft baseline. Reject a stale roster. Require at least one track. Pause roster changes, collect readiness from every selected recorder for this attempt and schedule a common future start. Cancel on missing readiness or a changed assignment. |
+| Record | Shared red indicator, changing frame, per track progress and gaps | Everyone follows the same clock. A recorder samples only its assigned range. A late viewer joins as an observer. No private fork. Reject seek, speed change and pause until Stop. Read only inspection elsewhere is fine. |
+| Review | The same stopped frame, completed takes and identified partial ranges | Stop captures a common end frame. Each performer can withdraw immediately. Review, discard or accept explicitly. A new take requires fresh arming. |
+
+Example. One creator arms a camera at frame 40 and a second arms actor motion at 60. They see both names before either starts. On one shared start the camera begins at 40 and the actor at 60. A third panel opens at 75 and sees the same active take. Stop at 100 keeps frames 40 through 100 and 60 through 100 respectively, inclusive. A duplicate stop changes nothing. A second scene can play throughout.
+
+### Timing and recovery
+
+Reuse the playhead calculation above. The editor keys it by scene and rehearsal lifetime. Gameplay keys it by running step. Share an anchor frame, authority time and speed, plus a monotonically increasing revision. Estimate clock offset and uncertainty from timed exchanges. Ignore older revisions and correct drift against the shared anchor. Draw locally between updates. A client too far out of sync to place a sample within one frame cannot declare readiness. Record at the native tick using the common timebase, never by sampling a remote preview. Countdown acknowledgements carry the attempt and start schedule. If a scheduled participant fails after the decision, mark a partial take. No distributed simultaneous start is assumed.
+
+A local Runtime buffers ordered samples tagged with frame, attempt and track. Live previews can drop intermediate poses. Missing samples in the take remain visible gaps. Interpolate only where the track supports it and the author accepts the repair. Use bounded chunks with sequence and completion checks for uploads. Stage large payloads outside the edit message, expire unclaimed staging data, and commit only verified complete references. If the storage path is unavailable, cap the first proof at an explicit tested size and refuse larger takes before recording.
+
+If a performer disconnects, moves server or loses control during capture, stop the shared take at the first known interruption. Mark that track incomplete and let others finish flushing up to the stop frame. Do not silently resume on a new process. Losing an observing tab changes nothing. A local escape always releases camera and input Holds. Without the authority, stop at the agreed range end or earlier safety deadline, show uncertain status and reconcile the same attempt. Keep recoverable samples for review. A destroyed local buffer cannot be promised back.
+
+### Saving and preview
+
+Accept the selected complete tracks together in one guarded draft edit with a stable take id, recording the operator and contributors. Partial tracks require an explicit trim or repair. Keep older takes as independent segments. For a replaceable track, the last accepted layer wins inside its range. Reorder explicitly. Preserve full boundary poses so the old track resumes outside it. This rule belongs to editing. Resolve layers into the normal track representation before gameplay, respecting each track's mixing rules. Never silently replace another creator's changed range. A conflict keeps the proposed take available for review. Undo removes just that accepted edit if its writes remain current.
+
+Evaluate a validated preview of the chosen draft revision with editor participants only. Show errors if it cannot be evaluated. Reuse camera and display calculations. Suppress gameplay triggers, rewards, progression, world writes and ordinary cue completion. Scrubbing through a reward must never award it. In normal gameplay a skipped cue still follows the [gameplay cue rule](#8-skip-and-cues).
+
 ## What later layers need
 
 | Consumer | Needs | Fit |
 | --- | --- | --- |
 | 21 NPCs | An NPC track playing recorded movement, entities per viewer | The same track shape; the fake entity base from this layer |
-| Recording (A1) | Write frames over a segment's range | Keyframes are resources, so a recording is one authoring edit that creates them |
-| Scrub and preview (A1, A3) | Seek, pause, speed | Writes to `Playhead`; speed later extends that row |
+| Recording (A1) | Record several armed tracks together | [Shared rehearsal](#shared-rehearsal-and-recording) saves the accepted tracks in one edit |
+| Scrub and preview (A1, A3) | Seek, pause, speed | Use the editor clock for the same scene without advancing a gameplay step |
 | 19 debug | Watch a running scene | `Playhead`, `Prepared`, `ScenePlaying`, the Holds |
 | 20 assets | A resource pack ready before a cue | A keyframe that waits and releases on the pack status |
 | 25 in game editor | One editor per camera kind | Each kind owns its points and handles |

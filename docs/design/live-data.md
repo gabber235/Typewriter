@@ -333,20 +333,20 @@ Displays derive from membership: a `SidebarHold` is derived from `InAudience` wi
 
 ### Demand across engines
 
-Node 8 extends local demand to other engines. A remote handler creates demand for its source keys even if the producing engine has no local handler. Combine local and remote keys before notifying `Serving`. Removing one consumer must leave the source open for the others. Once the last demand expires, release it. Prove delivery through 9a separately from observing the source open and close.
+A reader may demand a value without holding its subject. A remote occurrence rule declares its source interest from its handler plan, even when its engine lacks the source class. Combine authorized remote and local keys before notifying `Serving`. Release only after the last interest ends. Distinguish source interests from mirror reads. An occurrence that fires twice must arrive as two observations, even when its data is equal. Control local platform outcomes on the source engine only.
 
 Demand crosses engines through two KV buckets (decided 2026-11-04), replacing `Indexed`. A reader anywhere creates the demand that publishes a mirror, for one key or for every key of a type.
 
 ```
 demand_<realm id>     <type>.<keys>.<reader engine>    one entry per reader; `_` stands for a free key
-mirrors_<realm id>    <type>.<keys>                    MirrorEntry { holder: EngineId; value }
+mirrors_<realm id>    <type>.<keys>.<producer>         MirrorEntry { activation, claim, present(value) | absent }
 ```
 
-- **Same pattern as sessions.** Both are [leases](#leases), rewritten every 20 seconds with a 60 second TTL and checked by revision, so a dead reader stops demand and a dead producer ends its values. A server move rewrites the same key, so a reader sees no removal while the key is vacant; the newer claim holds the key, and the old holder's late write fails and it stops.
-- **Reader.** A watch on the key pattern delivers current values, then updates, and sets them as `TrackedGraph` inputs. A put sets the value, a delete is `Removed` with `because = Value`, and an expiry (`MaxAge` marker, a purge in the watch) is `Removed` with `because = Tracking`.
+- **Leases.** Readers and producers refresh their own rows. Vacate on normal release and expire on lost contact using the existing lease rules. Match the activation and current claim before admitting a value. End tracking on a move and discard stale writes. One producer releasing its row cannot remove a different producer’s answer. Key independent connections by session. A singular read needs one unambiguous owner or an explicit domain aggregation.
+- **Reader.** A watch on the key pattern delivers current values, then updates, and sets them as `TrackedGraph` inputs. A current producer reports an explicit `absent` while it still serves a key whose value has disappeared. Only a transition from present to absent under that same claim is `Removed(Value)`. A vacancy, deletion, expiry or change of claim ends tracking. Remove any previous value with `Removed(Tracking)`. A new producer starts fresh. Guard writes and deletes by row revision so a late release cannot erase a replacement. Prove a move never triggers an audience exit.
 - **Producer.** Every engine watches `demand`. A demanded key this engine can produce becomes necessary here, exactly as if a local reader had asked.
-- **Rate.** A key is published at most 4 times a second across engines, keeping the latest value; local readers stay on every tick.
-- **The browser never touches the buckets.** A tab watches through the panel engine, and the panel engine is the reader ([panel-engine-communication.md](panel-engine-communication.md), question 15).
+- **Rate.** Start remote display reads at four updates per second with the latest answer. Measure interaction latency before choosing a separate preview budget. Render local gestures and clocks locally. Gameplay reads on the producer keep tick precision. Never reconstruct recordings or a trace from this stream.
+- **Browser.** The panel engine is the reader. A tab uses [authorized watches](panel-engine-communication.md#two-way-editing).
 - **Which reads cross** (decided 2026-11-04). `All<T>` of a mirror always means every engine; there is no local variant until a reader needs one. A key read crosses when its subject is not held here. A query without a subject does not cross, because it runs on each owning engine. Live identities and traits never cross, because they have no wire form, and stored values come from the realm. A mirror with a live identity as a key or value has no wire form either, so it stays on its engine: `All<NpcPosition>` is this engine's NPCs, and `NearestNpc` of a protagonist on another engine has no value.
 - **One shot read of a key on another engine** (decided 2026-11-04). An after handler writes the demand and waits up to 1 second for the value, only on a miss (the plan measures this limit). A subject with no session skips at once; a value that does not arrive skips the handler and is logged. A verdict never waits, so KSP rejects a verdict with a non nullable mirror or stored parameter keyed by a field other than the subject; with `Health?` a miss is `null` and the verdict says what it means. A verdict that needs a value every time reads `All<T>`. The demand entry lives out its TTL unrefreshed, so a read soon after is a hit.
 - **Remote values feed the graph.** Reads and derives rerun; lifecycle handlers run only on the engine that owns the mirror, so nothing runs twice.
@@ -443,42 +443,33 @@ Where a handler runs, threads, wire verdicts, live anchors, and cancelling follo
 
 ## Routing
 
-Routing is hybrid: an event goes where a handler for it can run, and engines run what they can locally.
+Approved in the [implementation plan](live-gameplay-and-editing.md). Local event dispatch and demand driven presence are shipped. Start delivery from v1. The earlier delivery PR is closed.
 
-What the realm owns goes through the realm:
+The realm decides stored commits, pushes demanded changes and fires due work. Engines manage session, mirror and demand leases. Direct live actions can continue during a realm outage while transport, the active publication and the required authorization remain available. Refuse work that needs fresh realm authority.
 
-- stored commits
-- `Changed<T>` pushes (the realm knows which stored keys each engine demands and pushes to that engine's own subject; see Lost pushes below)
-- `Due` firing; its handlers run on the realm, and live work follows the commit ([stored-data.md](stored-data.md#due))
+**Choose the destinations once.** Read `HoldersOf(subject)` and the matching session claims at one graph revision. A cold follow means loading. A vacant session has no holder. A specific player action names the selected Minecraft session, an engine action names its engine, and a view action names the registered view in its tab. If a single action is ambiguous, ask for a specific target. A protagonist notification can fan out to the fixed set of eligible holders, once per engine. Explicit per session operations keep each session separate. Return one outcome per intended destination. No holders gives `NotHandled` once known. Never add a new holder after success or uncertain execution.
 
-Engines write the `sessions`, `demand`, and `mirrors` KV buckets themselves (see NATS JetStream).
+**Protect each attempt.** A stable engine id survives restart. Add an activation id for the lifetime of the inbox and its in memory occurrence table. Publish it with held claims and make it discoverable for engine targets. Include a fresh claim incarnation on reacquisition. Session start, connection time and the stored outbox epoch all outlive some of these changes. Before admitting work, check realm, authority, expected activation, claim, target, type, decoded subject and required publication. Reject an expired request. Capture the execution content used by the chain. For a tool command also check its current use and revision at the effect. Do not silently run an action against another player or publication.
 
-**Delivery status.** Local dispatch and the sessions watch are on `features/v1`. The following cross-engine exchange is the design in #582 (9a). Node 8 must also open a source for remote demand. Forwarding cannot recover an occurrence that was never observed.
+**One request and reply protocol.** Give the originating click a stable occurrence id. Bind it to the verified caller, payload and frozen destination set at the gateway and each inbox. Join duplicates to the first in flight execution. Reject reuse with different input. Keep final answers until all valid retries expire. Use an absolute bounded deadline with clock margin and refuse new work before dropping any still valid deduplication record. A running answer means admitted. Retry a lost exchange only against the same activation, with backoff. Preserve order per sender, subject and destination through initial admission. Keep the existing local order and start merging rules. Unrelated subjects can proceed. A gateway restart also loses memory. Bind the request to its gateway activation before the first send and reject replay on a replacement, including a tab retry after reconnect.
 
-Events and live effects for an identity go to the inbox of every engine that holds it (decided 2026-11-22, node 9a). Use the merged `HoldersOf(subject)` query over local claims and demanded session follows. A cold follow must catch up before concluding that there are no holders. Resolve per identity kind: a protagonist's holders are the engines holding one of its sessions, a session's holder is the engine holding that session, and an engine holds only itself. Every new identity kind adds one case there and no subject family; a server move changes the holder in the copy, and a sender that hears `not_held` waits for its copy to change and resolves again.
+**Outcome.** An explicit refusal before any possible acceptance is safe to show. After a lost first answer, a changed incarnation, missing evidence or elapsed deadline gives `Unknown` even if a new holder says it has never seen the id. Never automatically repeat such an effect. If a positive refusal proves that no attempt could have run, refresh the target and let the caller deliberately retry. A known result can be recovered by its receipt. A reply timeout cannot cancel arbitrary code. Gameplay effects use transient transport. A saved obligation requires a realm transaction, and a world effect outside that transaction still needs reconciliation. No automatic replay for offline targets.
 
-- **The sender asks, the holder only answers** (decided 2026-11-22). An ask carries the occurrence and a wait. The holder queues the occurrence at once and answers within the wait, either with the final `EventResult` or with `running`; the sender asks again with the same `OccurrenceId` until the answer is final. One exchange covers the usual case, and a crashed holder shows within seconds instead of at a resend deadline.
-- **One rule for every delivery** (decided 2026-11-23). The sender retries until an answer or timeout. A running holder shares one execution for retries while its occurrence table retains the id (`DeliveryTimings.kept` after the last ask for a completed run). Waiting for the merged result is the sender's only choice; forwarded source events and handler emits do not wait. The origin only names the cause.
-- **Timings** (`DeliveryTimings`, one value an engine kind may bind): the wait is 200 ms normally, 0 when nobody waits for the result or more is queued for that holder, and 3 s when asking again after `running`. A lost exchange is asked again after a gap that doubles from 50 ms to 1 s, and each ask allows 1 s for the answer beyond its wait. No answer within 5 s gives `no_response` for that holder, and a whole delivery ends with `timeout` after 60 s.
-- **Holder failures are results.** `not_held` resolves again; `forgotten`, the answer to an ask that says it had an answer before about an occurrence the holder no longer knows, means the holder restarted and gives `holder_restarted`. A holder that cannot decode the event or finds it about another identity than its subject answers `Failed` (`unknown_type`, `subject_mismatch`).
-- **Open for 9a, restart before the first reply.** If the holder applies an effect, its first answer is lost and the process restarts, the retry has no prior answer to report. The replacement process can execute the same id again. Test this case before promising deduplication across restarts. A reward that must survive this window needs a [durable claim](stored-data.md#offline-changes).
-- **Results merge** in the order Denied, Failed, Done, NotHandled: the strongest result of all holders is the sender's result.
-- **Order per identity** (decided 2026-11-23): one outstanding delivery per subject and holder until its first answer. An ask's wait of 0 lets the holder answer at once when more is queued behind it.
-- **Clients emit through a gateway** (decided 2026-11-23). The `event_emit` route has the `realm_actor` scope: the broker binds the calling user into the subject, so the origin is never taken from the payload. A gateway (the panel engine today; any engine can be one, since it needs only the sessions copy) checks that the caller holds the session it names, makes that session the origin, and relays the event still encoded to every holder, itself included through its own inbox. The client asks again with the same occurrence like any sender.
-- No events are queued for offline identities, and none are replayed after a server move: cross engine events use plain NATS (decided 2026-11-03). JetStream would add a consumer per holder, because the reader changes with every server move.
-- Cross server live effects keep working while the realm is down.
+**Sources and actions.** A Paper source decides synchronously on Paper. After that decision, send portable observations to engines with a matching active source subscription, including remote only consumers. Only allowed, portable observations can leave the source. Registration requires permission and never lends a remote live trait or revises the source verdict. Resolve parameters at the receiving engine. Missing local traits still skip. Forward before the local after handler fast exit. Suppress loops and avoid a second run for a local subscriber. System session lifecycle events retain their existing placement. An explicitly emitted action goes to its destination even with no matching subscription and can return `NotHandled`.
 
 ### Routes
 
-Only the stored changes route below has landed (#630). The two event routes belong to 9a.
+Use `services/protocol/transport-routes.yaml`, generated grants and encoded free segments. No engine id rewrite. These names describe planned additions except the stored route already delivered by node 6.
 
-| Route | Scope | Address | Carries |
-| --- | --- | --- | --- |
-| engine event | `realm`, `realm_participant` only | `engine.{engine}.event` | `DeliverEvent`: the asks of every sender to this engine's inbox |
-| event emit | `realm_actor`, callers `organization_member` | `event.emit.user.{user}` | `EmitEvent`: a client's emit through a gateway |
-| stored changes | `realm` | `engine.{engine}.changed` | `Changed<T>` batches and heartbeats from the realm (node 6) |
+| Route | Scope | Purpose |
+| --- | --- | --- |
+| `engine.{engine}.event` | Realm participants only | Typed engine inbox for requests and delivered observations |
+| `event.emit.user.{user}` | Realm actor | User bound client action, session checked by the panel engine |
+| `session.user.{user}.{session}` | User restricted receive, trusted panel engine publishes | View instructions and watch batches with registration id and sequence |
+| Watch, cancel and view registration | Realm actor | Authorized projection and subscription management |
+| `engine.{engine}.changed` | Realm | Existing stored batches and heartbeats |
 
-Use the generated free route parameter from node 6. It encodes an arbitrary engine id as one broker token. The gateway derives the user from the broker binding and checks the named session against the caught-up sessions copy. Results travel on the request reply inbox.
+A reply goes back to the caller. A view instruction follows the registered tab and waits for its acknowledgement when a result matters. A broker user grant alone cannot distinguish two tabs of the same user. The panel engine and the view check the intended registration. Never use a reply address as proof of identity. See [two way editing](panel-engine-communication.md#two-way-editing).
 
 ### Lost pushes
 
@@ -493,6 +484,8 @@ An engine follows the union of the places its graph demands. It listens for push
 After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. The realm preserves each journal occurrence for stored handlers and tracks current inputs for maintained rules ([stored-data.md](stored-data.md#offline-changes)).
 
 ## NATS JetStream
+
+The session row below describes the shipped lease. Delivery adds the [activation and claim](#routing) to its held state.
 
 Short lived data lives on NATS JetStream. This needs NATS 2.11 or newer with JetStream, for per message TTL and per key TTL with expiry markers. The realm creates these resources at startup. A bucket holds one realm only, so realms stay apart by construction and an owner's optional NATS leaf can hold its realm's bucket. All bucket access goes through one function, because the bucket's JetStream domain will differ on a leaf. Engines get read and write rights through a bucket declaration in `transport-routes.yaml`; the realm coordinator alone may create it, and engines retry until it exists.
 
@@ -538,7 +531,7 @@ A server move is a leave and a rejoin. There is no separate continue or follow s
 | Part | On a server move |
 | --- | --- |
 | Session | kept (the Minecraft session id is the player UUID) |
-| Live effects in flight | one shot effects sent from another engine during the move gap are lost; state is not, because stored data is in the realm and `Added<H>` sends holds again. A session emit reports `Failed("no_response")` |
+| Live effects in flight | A completed effect stays completed. Never replay it at the next holder. An uncertain attempt reports `Unknown`. Stored state can reapply Holds on the new connection. |
 | Mirrors | `Removed` then `Added` with `because = Tracking`; tracking restarts on the new engine |
 | Stored derives over mirrors | keep their last result |
 | Holds | `Removed` on the old connection, `Added` on the new one; derives rerun |

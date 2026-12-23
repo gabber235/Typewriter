@@ -1,6 +1,6 @@
 # Panel and engine communication
 
-> **Status: settled for layer 9** (2026-11-04). Scenarios tagged beta and later are designed by the layers that build them. Sections: Decided, Unreviewed input, Draft.
+> Scenarios confirmed in October 2026. The [revised design](#two-way-editing) is approved for implementation. The inventory is historical research.
 
 Everything where a panel client (browser tab, desktop app, mobile app) and engines talk to each other, in either direction, and how a presentation declares such an action. Related: [engines.md](engines.md), [authoring-writes.md](authoring-writes.md), [live-data.md](live-data.md#session).
 
@@ -17,7 +17,7 @@ Scope rule: a scenario belongs here only when the panel and an engine talk to ea
 
 **A. Scenes, preview, record**
 
-- A1 (beta; alpha edits scenes from the panel with simple recording through the same realm transactions) In game scene editor. The whole scene (camera, NPCs, every track) is edited live in game in one editor, not in separate content modes per track; it records and writes over existing frames, and writes to the realm directly. Several creators record on the same scene at the same time, synchronized, like a group dialogue. A server move cancels the transaction in progress; finished recordings are kept. Its own design topic (scenes layer); this topic carries what it needs from engine and panel communication.
+- A1 (beta, with basic recording earlier) Edit a cinematic in Minecraft and the panel together. Creators can arm separate tracks, record against one shared playhead, review and commit a take. Every participant sees changes. A move interrupts capture and preserves accepted work.
 - A3 (after) Preview a step, dialogue, or scene for a chosen player without changing their real progress, and stop it from the panel or in game.
 
 **B. Inspect and debug**
@@ -153,149 +153,32 @@ Direction: panel to engine (P to E), engine to panel (E to P), engine writes the
 | Other | Publication status and errors pushed to the panel | R to P | stream | out (panel to realm) |
 | Other | MCP or AI assistant writes content | service to R | one shot | H2 |
 
-### Fit map for the panel and engine work
-
-Paper and panel sessions, local event handling and stored writes are available on `features/v1`. The table separates those capabilities from client delivery (9a), communication services (9b) and their panel controls (9p).
-
-| Need | Design | Code |
-| --- | --- | --- |
-| Routing to where the subject is live | Resolve holders from the sessions copy and ask their [engine inboxes](live-data.md#routing) | 9a, open #582 |
-| C1 capture | partly: in game write path decided (engines.md; authoring-writes.md example 2); value via `fromPlatform` | commit route admits members only |
-| C2 pick in the world | settled: questions 5, 6 (waiting modes in layer 25) | not built |
-| C3 in game editors | partly: batching and reruns (authoring-writes.md tier A); undo and drawn handles settled: questions 12, 13 | `XDraft.setX` exists |
-| C6 go to a value | partly: routing and handler placement decided; highlight settled: question 13 | not built |
-| D1 target player | decided (engines.md); settings storage and online list settled: question 9 | panel prefs local only |
-| D2 act on the target | Gateway checks the caller and forwards to the target’s holders | Local triggers exist. #582 covers the remote path, 9p the controls. |
-| D3 explain unavailable | Typed denial and failure reasons, plus disabled actions | Result transport in 9a, disabled reasons in 9p |
-| D5 in game tools | decided (engines.md; authoring-writes.md Principles); authoring policy settled: question 11 | not built |
-| F1 engine reports | concept accepted; shape, merge, storage settled: question 10 | `ProbeRealmHosts` roles and versions only |
-| G1 engine gone, server move | Session vacancy and new holder selection | Presence shipped in #606. Re-resolving after a move belongs to 9a. |
-| G2 realm or cloud offline | partly: live effects survive realm outage; NATS or cloud outage silent | engines keep last publication |
-| G3 several engines, panel engine | One session per tab with a 45 s vacancy | Sessions shipped in #576. Client emits in #582. |
-| Action declaration, context | settled: question 8 (`EditorAction.emit`) | `EditorAction` without engine target |
-| Fresh content | Check the target engine’s active publication before sending | Paper applies live updates (#605). Reporting across engines belongs to 9b. |
-| Long running work | building blocks only (session keyed values, cancellation, `Runtime`, `Simulating`) | search watch only |
-| Feedback | The gateway replies to the caller with the merged result | Delivery in 9a, panel feedback in 9p |
-| Streams on demand | settled: demand crosses engines (question 14) | realm served `watch` only |
-
-### Open questions from the fit map (ordered; earlier answers inform later ones)
-
-1. Settled 2026-10-31: the panel engine holds each tab's session and runs its handlers and derives; the tab is a thin client that talks directly to the panel engine through the user-bound gateway for emits, like a Minecraft client to Paper. The browser has grants only to its own user's subjects (per user, decided 2026-11-04; a connection is bound to its user, not to a tab). Panel session vacancy: 45 s, the current presence expiry: after a tab leaves, its session stays vacant, alive but held by nobody, for 45 s (named a vacancy instead of a grace on 2026-11-25). (G3, C1, C6, D1, D2)
-2. A protagonist reaches each engine holding a session of that protagonist. A session targets only its holder. Both use the same engine inbox. (C6, D2, D3, G1)
-3. Settled 2026-11-03: there is no single writer; every stored write is a realm transaction (stored-data.md). (G1, D2, C3)
-4. Settled 2026-10-31: the result of an event emitted from a session returns through the gateway reply once its after handlers finish: `Done`, `Denied(reason)`, `Failed(reason)`, or `NotHandled`. Deny verdicts carry the typed reason (D3); permission checks are deny handlers. `NotHandled` means no engine holding the subject's sessions has a handler; every holder answers; a holder that stays silent gives `Failed` after a timeout (events-and-handlers.md). Settled 2026-11-03: the reason is `EventReason { code, message, detail? }` (events-and-handlers.md). (D2, D3, G1, G2)
-5. Settled 2026-10-31: there is no mode concept and no generic content framework or helper. Each feature that needs a running mode (capture, pick, an editor, recording) builds it from the primitives: a stored value keyed by the session is the mode, holds draw it and offer its input, a `Runtime` holds in progress buffers, an authoring `edit` saves, an event ends it (its result reaches the panel). Server moves, cancel, clashes, and session loss follow the existing rules. (C1, C2, C3, G1)
-6. Settled 2026-10-31: there is no capture concept; each type owner defines its own event and handler (Location: the Minecraft capability). The engine saves; the value never returns to the panel to be saved. `initiated_by` comes from the occurrence's `Origin` (replaced the `@As(Requester)` role on 2026-11-01, see Draft below). The field to write is a `BoundPath<T>` (exists: `TypedPath.kt:99`). Updated 2026-11-04: the common case is one core event, `Capture`, which runs a formula on the player ([capture.md](capture.md)); a type owner's own event and handler stay possible for everything a formula cannot do. (C1, C2)
-7. Settled 2026-10-31: publish first, then send; an engine never waits for content.
-   - Buttons that act on engines are disabled, with the reason as a tooltip, while the publication view (`authoring_publication_watch`) is `blocked`, `unavailable`, `checking`, `publishing`, or applying, and while their own click is in progress (no double click).
-   - On click: read the view (`QueryPublicationView`). `current{selected: P}` goes straight to the wait; `ready{candidate}` calls `PublishAuthoring(candidate)`. `blocked_error` stops and shows the blockers; `candidate_changed_error`, `publishing`, and `interrupted_error` read the view again; `activated{P}` continues.
-   - Wait until every connected engine that runs this content has applied P ("fully published"). An engine that fails to apply P stops the action with its message ("paper-2 couldn't load your change: ..."). Then the event is sent.
-   - New piece: engines report the publication they applied, or their delivery failure (today `EngineContentDeliveryHealth` in `CompiledContentDelivery.kt` stays local). Part of engine reports (F1); the publication view shows "applied on N of M engines". Until then the game suite learns what its Paper applied from a test only extension, the game bridge (game-verification/README.md); it is deleted once node 9b lands and the game requirements read `ContentDelivery` instead.
-   (C1, D2, D3)
-8. Settled 2026-10-31: a presentation declares an engine action with a new `EditorAction.emit`, built in the scope block style of the DSL.
-   - Wire: `EmitEventAction { event: TypeDefinitionId; fields: [EventFieldValue] }`, `EventFieldValue { path; value: EventFieldSource }`, `EventFieldSource { expression: ExpressionNode; location: BindingRef }`.
-   - Kotlin: KSP generates an emit scope per event with one function per field; the origin is never a field (the panel engine attaches it). `valueLocation` and `locations.<field>` lower to a `BindingRef` the way `createResource` lowers `owner` (`PresentationActions.kt:244`); the panel resolves it with `context.location(...)` (`resource_action_dispatcher.dart:108-112`).
-   - Target: new host context input `target_protagonist` (`HostContextInput`, `EditorContext.targetProtagonist`), filled from user settings; needs the portable form of `Protagonist` (layer 3).
-   - Panel: `canExecuteActionFor` disables `emit` actions while `engineActions.blockedReason` is set (publication blocked, unavailable, checking, publishing, applying; shown as the tooltip) or while the action is pending (`operation_results.dart` `pending`, today tracked but not drawn).
-   ```kotlin
-   section(header = {
-       button(HeaderItemId("capture")) {
-           icon(literal("crosshair"))
-           label(literal("Capture from target"))
-           action(emit(CaptureLocation) {
-               into(valueLocation)
-               player(context.read(EditorContext.targetProtagonist))
-           })
-       }
-   }) { ... }
-   ```
-   (C1, C6, D2, D3)
-   - Settled 2026-11-01: events come from extensions, so the panel and the panel engine never need an event's class. Every event is a Typewriter type with an explicit `@TypewriterType(id = ...)`, like `Location` (`TypewriterTypeProcessorProvider.kt:190`). It travels as its `DataValue`; Paper decodes it through `NativeBindingRegistry.bind` (needs the type in its checked catalog); the tab checks field values against the event's `PublishedType`. KSP rejects fields that are not Typewriter types (`KspTypeGraphConverter.kt:175`).
-9. Settled 2026-11-01: the chosen target is a stored value, `ChosenTarget(@Key val user: Protagonist, val target: Protagonist) : Stored` (the panel user is a protagonist), so it follows the user across devices; the tab reads it through the watch of question 15 and fills `EditorContext.targetProtagonist`. The online list is a mirror in the Minecraft capability, `OnlinePlayer(@Key val protagonist: Protagonist, val name: String, val server: Engine) : Live`, which the panel's target list demands across engines (question 14). Rejected: browser local storage (per device), reading the `sessions` KV (no name, includes panel sessions). (D1)
-10. Engine reports (F1, D3), split in three:
-   - 10a settled 2026-11-01: there is no engine report concept. The engine is an identity, `Engine(id: EngineId) : Identity` (core, like `Session`). The engine kind is not a field and not a closed enum: it is the engine artifact id, `EngineKind(value: String)` = topology `EngineTarget.engine_id` (`topology.skir`), stored once in the topology and open to third party engines. Bridges register per artifact at build time, each engine kind supplies its `SessionTimings`, among them its vacancy (named a vacancy instead of a grace on 2026-11-25), and the realm reads `EngineInstance.target.engine_id` when it keeps an interaction inside one kind, and reports are ordinary typed values keyed by it. What an engine is doing now is `Live`: `ContentDelivery(@Key engine: Engine, health: EngineContentDeliveryHealth) : Live` (today's local type in `CompiledContentDelivery.kt`, made a Typewriter type); its keys are the connected engines of question 7 and `Active(P)` counts "applied on N of M". What an engine knows is `Stored`, written when the engine starts and when the fact changes, so it survives the engine being offline (F1); see 10b for its shape. Extensions report their own facts the same way. `EngineId` is the stable topology `engine_id` (`topology.skir` `EngineInstance`), so an engine identity survives restarts and ends only when the engine leaves the topology. The panel engine is an `Engine` too. `OnlinePlayer.server` (question 9) is an `Engine`. Rejected: a report route plus an `engines` KV (two paths for facts about one engine), and a live mirror copied into a stored value (one fact stored twice).
-   - 10b settled 2026-11-01: worlds, the registry ids marked (R) in minecraft-types.md, and external plugin ids are one abstraction, a reported id: an id type whose valid values only engines know. `interface ReportedId { val key: String }`; `World`, `BlockType`, `NexoItemId`, ... implement it. One stored type serves them all: `KnownIds(@Key engine: Engine, @Key type: TypeDefinitionId, ids: Set<String>) : Stored`, written by the engine for each `ReportedId` type it supports when it starts and when the set changes. The panel has one picker for every `ReportedId` field and the realm one check ("no engine reports this id"); extensions add their own types with no core change, and each engine's own version decides its set (version aware). Replaces `KnownWorlds`, per type stored types, pickers, and checks, and the registry search and existence check request events (engines.md). Engines report through ordinary handlers, no separate reporting path: the Minecraft source turns Bukkit world events into `WorldLoaded(engine, world)` and `WorldUnloaded(engine, world)`; their handlers `append` and `remove` the key on the generated `knownIds(engine, type)` reader (native set operations, so concurrent updates are not lost), and `Added<ContentDelivery>.recordWorlds(server: PaperServer)` `set`s the full set when the engine connects, which also drops worlds deleted while it was offline. `PaperServer` is the live trait of the `Engine` identity on Paper, as `PaperPlayer` is for a protagonist. Not covered yet: tag contents (`#logs` members, with `ItemTag`) and per id extra data (`GameRule` value types, `Statistic` targets), designed with those types.
-   - Renamed 2026-11-04: `ReportedId` is now `DomainValue`, and keys drop the `minecraft:` prefix; the full flow is in [domains.md](domains.md).
-   - 10c settled 2026-11-01: reported ids combine as a union over the engines that run the book (content goes per book to engines whose capabilities support it, vision/publication.md; the same set question 7 waits for), read from `KnownIds`; no merge code. The picker is a realm search capability (`SearchCapabilityDefinition`, capability.skir) listing each id with the engines that report it ("only paper-1"). The realm check is a query: no diagnostic when some engine reports the id, a warning while no engine has reported the type yet (fresh install), an error once one has. A removed engine's `KnownIds` end with its identity; an offline engine's stay. Rejected: a warning when only some engines have the id (normal in a network). Checks and searches read stored data through the query graph (closed-beta-roadmap.md, Decided), as migration dry runs already do (migrations.md).
-11. Settled 2026-11-01: authoring policy for alpha is the existing route roles, no new policy concept: `authoring_edit_commit` (and the scoped read `realm.edit` needs) accept `organization_member` and `realm_participant`, which every service attached to the realm already gets (`services.rs`), so engines can commit. Per player rights in game are deny handlers on the engine (question 4); who acted is `initiated_by` from `Origin`, accepted only from service principals; per user permissions are team management (beta). Rejected: a per realm authoring role (a second permission system that team management replaces). (D5, C1, C3)
-12. Undo and list guards (authoring-writes.md Open 3 and 8). (C3)
-   - Undo settled 2026-11-01, alpha: the realm keeps a commit history, `AuthoringCommit { id: CommitId; actor: Actor; session: SessionId?; changes: [ValueChange { at: ValueLocation; before: DataValue?; after: DataValue? }] }`. Undo is a new commit with the inverse changes, each guarded by `EditExpectation.value(at, expected = after)` (authoring_facts.skir); a newer commit on the same value gives `conflict_error`, shown as entangled, the rule the region extension's `EditHistory` (PR #522) implements privately. `session` (from `Origin`) lets a tool undo only its own session's commits. One history serves the panel, in game editors, and every tool, replacing per tool histories. Built with engine authoring writes in layer 9; the history UI stays beta. Rejected: moving C3's undo to beta (a regression from the region extension).
-   - List guards settled 2026-11-01: list operations guard only the items they name, not the whole list. `EditExpectation.exists { at: ValueLocation; expected: bool }` replaces `resource_exists` (a resource is its root location); insert guards its `after` anchor, remove its item, move its item and anchor, each at the list path plus `ItemPathSegment(id)`. Two tools adding nodes to one road network no longer conflict, and a removed anchor reruns on a fresh read instead of failing at apply (`AuthoringRecordValues.kt` `insertionIndex`). Inserts after the same anchor land in commit order; rules over a whole list stay with realm admission.
-   - Naming settled 2026-11-01 (questions 8 and 9): the host context input is `target_protagonist` (`EditorContext.targetProtagonist`), because core says protagonist, never player (events-and-handlers.md); a Minecraft server is the `Engine` identity, so minecraft-types.md has no separate `Server` type.
-13. Settled 2026-11-01: server drawn visuals need no new concept. Handles and highlights are holds: a mode or a stored value derives a hold (`RegionOutlineHold`), and a handler draws it per viewer (particles through `Player.spawnParticle`, entities shown to one viewer through the packet layer). The C6 highlight is an event (`HighlightRegion`) whose handler stores `Highlighting(@Key viewer, region, at) : Due`, which ends itself at `at`; its outline derive is the same hold the editor uses. All of C6 (teleport and highlight) lands in layer 25 with the editor handles, so C6 is not split inside alpha. Precedent: the region extension draws with per viewer particle packets and a `TextDisplay` (PR #522, `BoundaryPreview.kt`, `EditorHologram.kt`). (C3, C6)
-14. Settled 2026-11-04, alpha (layer 8): `Indexed` is dropped; demand crosses engines through the `demand` and `mirrors` KV buckets, with the TTL pattern of the `sessions` KV ([live-data.md](live-data.md#demand-across-engines)). A reader creates demand wherever it runs (a formula in published content, the panel's target list, question 7 gating, a tab watching one player), for one key or every key of a mirror type, and authors read through `All<T>` unchanged. One mechanism covers what `Indexed` did (`OnlinePlayer`, `ContentDelivery`, audience counts) and B1/B2. A server move rewrites the same key, so a watching tab sees no gap. An offline player has no mirrors, so last known state means stored values. (B1, B2)
-15. Settled 2026-11-04: a tab reads mirrors and stored values through one watch on the panel engine, because the panel engine loads no extension code and the browser never touches the buckets. Values travel as `DataValue`, so `MirrorEntry.value` and the stored `Changed<T>` push carry `DataValue`.
-   ```
-   // Tab to panel engine
-   struct WatchValues { watch: WatchId; type: TypeDefinitionId; keys: [DataValue?]; }   // null = free key
-   struct CancelWatch { watch: WatchId; }
-
-   // Proposed 9b watch updates only, on session.user.{user}.{session}
-   struct WatchUpdate {
-     watch: WatchId; epoch: string; seq: int;
-     entries: [WatchEntry];   // a batch of at most 512 KB, since updates are not framed
-     ready: bool;             // the first values are complete
-   }
-   struct WatchEntry { key: string; value: DataValue?; }   // null = gone
-   struct WatchHeartbeat { epoch: string; seq: int; }      // every 5 seconds
-   ```
-   - The watch is an ordinary reader on the panel engine, so demand starts and stops by the rules of [live-data.md](live-data.md#demand); several tabs share one reader per key. The panel engine picks the source (mirror or stored) from the type. A type with no wire form, such as `NearestNpc`, answers an error.
-   - `key` is the opaque bucket token. The tab never decodes it, since a value holds its `@Key` fields. One function in core turns key values into tokens, because NATS rejects characters such as `:` in a key.
-   - Updates use the per user tab subject, not the realm wide subject of `editor_presentation_search`, where every tab would receive every other tab's updates.
-   - Recovery is the rule of [Lost pushes](live-data.md#lost-pushes): a gap in `seq`, a new `epoch`, a reconnect, or 15 seconds without a heartbeat makes the tab send its watches again. On a reconnect the panel's stream machinery already does this (`skir_nats.dart`, `replaceSubscription`); nothing today notices a server restart, so the heartbeat is new.
-   - The panel engine keeps a permanent reader of `All<ContentDelivery>`, so a new tab never sees 0 of 0 engines and enables a button too early. An engine that has not applied the content answers `Failed`. A crashed engine holds the gate until its key expires, at most 60 seconds, and the button names it.
-   - Any organization member can watch any type in alpha; team permissions tighten it (H3).
-   - `ContentDelivery` has an event writer, because `Tick` is a capability and the fact changes only when core applies content. `OnlinePlayer` has a `Tick<EverySecond>` writer in the Minecraft capability.
-   - Checked 2026-11-04 on a real NATS 2.14.7 server with the `nats` CLI: a wildcard watch delivers current values then updates, and skips other types; `_` is a valid key token and `:` is rejected; a delete and an expiry arrive as DELETE and PURGE; rewriting a key with `Nats-TTL` and a revision check extends it, and a stale revision is rejected. Not checked: `natskt` and NATS 2.15 (layer 3 covers both), and the deployed `max_payload`. (D1, D3, B1, B4)
-
-### Cross cutting needs
-
-1. Target choice: any online player, remembered in the user's settings; account linking is a beta extra (D4).
-2. Routing to where the subject is live, including server moves during long modes.
-3. Action declaration: a type, field, entry, or page declares its actions so a presentation renders the button; engine neutral and filtered by capability.
-4. Context passed with an action: entry, page, field path, current value, range (for example a segment's frames).
-5. Fresh content: the engine acts on the current draft, not on content up to five seconds stale.
-6. Long running work: start, progress, confirm, cancel from either side, nested or swapped modes, undo and redo.
-7. Feedback: success or a typed error to the panel and to the player.
-8. Streams on demand: subscribe and unsubscribe to live values.
-9. Permissions: who may act on which player; attribution through the commit actor.
-10. Offline cases: player offline, engine offline, cloud outage.
-11. Several engines and engine kinds; the co-hosted panel engine.
-12. Works without the panel open; the panel reflects in game writes live.
-13. Large payloads (recordings).
-14. Realm mode: content actions only on development realms; inspection on both.
-
-### What exists for declaring actions
-
-- `EditorAction` (`skir-src/editor/v1/action.skir:118`) on header items, buttons, icon buttons, and menu items (`presentation.skir:78-114, 995-1023`): `local` binding edits, `realm` (reload or a command), `navigate`, `authoring`, `create`.
-- Realm capabilities (`capability.skir`, `@RealmCapability.Search/Computation/Command`): run in the realm process only; commands and computations are unary; search is the only stream (watch plus cancel).
-- `PanelInstruction` (`capability.skir:76`): `invalidate_resource` (a full reload), `open_resource`, `notify`.
-
-Gaps: no engine or player target, no caller in capability contexts, no progress or long running work, no value streams besides search, no action that writes a computed value into a field, thin feedback, and no Kotlin builder that attaches a command to a presentation (`PresentationActions.kt:92-231`).
-
-### Precedent
-
-- Unity, Unreal, Roblox: separate edit and play worlds with live inspection; Roblox distinguishes playing drafts (Play Solo) from committed content (Team Test) and can simulate several clients.
-- Figma: cursor and selection presence.
-- LuckPerms web editor: sessions start in game, edits come back as a diff after the session is trusted.
-
 ## Draft
 
-### Conflicts to settle before layer 3 (from earlier decisions)
+### Two-way editing
 
-1. Settled 2026-11-03: no single writer; every stored write is a realm transaction.
-2. Settled 2026-10-31: engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a. The realm is not a gateway (vision updated).
-3. Settled with 2.
-4. Dropped 2026-11-04: "the realm is treated as untrusted" has no source in any design or vision doc; authoring-writes.md says `initiated_by` comes from a trusted service.
-5. Settled 2026-10-31: the panel session vacancy is 45 s, the current presence expiry: a tab's session stays vacant, alive but held by nobody, for 45 s after the tab leaves.
-6. Settled 2026-11-01 by questions 10a and 14: engine reports are mirrors (published through cross engine demand) and stored values keyed by `Engine`; neither needs a report path.
-7. Settled 2026-11-03: each engine decides for itself, and the sender merges the results (events-and-handlers.md).
+**Approved for implementation.** The [implementation plan](live-gameplay-and-editing.md) coordinates the following changes. The numbered decisions retain the references used by the other records. The scenario inventory above gives the product goals.
 
-### Emit without extension code in the panel engine (2026-11-01)
+1. **Endpoints.** A tab already has a session in the panel engine. An active editor adds a fresh registration for the lifetime of its mounted view. Several panes can coexist. Only a view following the relevant tool can receive its focus actions. On reload restore authorized selections and current state. Never reuse a retired registration.
+2. **Targeting.** A user preference, a Minecraft player session and the pane controlling an activity can be different. Resolve the intended destination once at the click. Use [routing](live-data.md#routing) for addressed actions and deliberate fan out. Keep the result with the initiating view.
+3. **Shared state.** Both environments read and change the same authorized facts. A headless game tool belongs to its player activity. Leaving an observing view removes its demand. A selected point, raised hand and playback position must be discoverable without a preceding message.
+4. **Results.** A single action reports `Done`, `Denied(reason)`, `NotHandled`, `Failed(reason)` or `Unknown`. Show the actual recipient and any partial result. A repeated click while pending joins the same request. An explicit new action after uncertainty warns that the previous effect may have happened. Long operations return an accepted operation identity and expose progress separately.
+5. **Activities.** Use the [Hold clash rules](interactions.md#clashes), a fresh use id, local buffers and typed state. A late stop cannot end a newer use. In game escape works without a tab. [Scene rehearsal](scenes.md#shared-rehearsal-and-recording) is shared by scene across all participants, with one recording roster and playhead.
+6. **Capture.** Copy a value already shown through a normal guarded edit. Sample game state on the engine when current or coherent inputs are required. The engine can save without a tab. A durable field location remains fixed if focus changes mid gesture. See [capture](capture.md).
+7. **Freshness.** Run published content against a named publication. Offer publish now for a newer draft, surface blockers and show progress on relevant engines. Wait for the intended execution targets. Check the publication again on execution. An unrelated engine does not block the click. Draft tools read saved content directly. A preview uses a validated snapshot and suppresses real gameplay effects.
+8. **Presentations.** Extend the existing catalog with typed watch expressions, exposed actions and accepted view events. Use the existing navigation and notification instructions. A Minecraft pick may focus the following inspector. A passive tab stays where it is. An unclaimed request that should survive a closed tab is stored and shown when an authorized reader arrives. Never replay a stale navigation.
+9. **Target choice.** Store `ChosenTarget(user, target)` as a preference. Present a watch of Minecraft `OnlinePlayer` records with principal, session, name and current engine. Preserve individual connections when there are several. A user can pair their own character with a tool while another creator works with a different player. Invitations require both parties and expire. A preference confers no control rights.
+10. **Engine reports.** Read current `ContentDelivery` from engine health, including the applied publication or failure. Show “applied on N of M” using the intended topology and connected engines. Loading is distinct from an empty set. Replace the test bridge's file when the real report can prove readiness. Engine kind remains the topology artifact id. Registry knowledge survives outages in [domain values](domains.md). The Paper server trait belongs to the engine identity.
+11. **Authorization.** Generated routes bind the user or service. The server verifies each tab, exposed operation, payload, resource, player permission and realm mode at execution. Server tools require permission in game. Editing and rehearsal run on development realms. Inspection is read only and separately authorized. Team roles and account links may refine these checks later. Reject forged platform events even from a member. Revoke active views and controls when permission ends.
+12. **History.** Use [guarded draft writes](authoring-writes.md#editing-a-saved-draft). Name the acting service or user and the verified initiator. One accepted gesture or take is one undo unit across clients. Preserve independently changed paths. List edits use the existing item existence guard.
+13. **Visuals.** Derive controls and highlights from live state. Preview geometry is temporary and keyed by gesture and creator. A release presents the saved result without snapping back to published content.
+14. **Demand.** [Remote observation](live-data.md#demand-across-engines) serves panels, formulas and engine rules. Distinguish an observed transition from the start or end of tracking. Multiple readers share one producer. A world action and every recorded frame must survive coalescing of display updates by taking a different path.
+15. **Watch lifecycle.** A tab requests a permitted type, projection and bound keys through `WatchValues`. A view can cancel one watch without disturbing another. The panel engine shares reads, checks wire representability and scopes every push to the intended user, session and registration. The browser has no bucket credentials. Start with a snapshot, epoch and sequence. Batch by bytes with a completion marker. Keep changes during installation. A gap, missed heartbeat, new epoch or reconnect invalidates the old stream and starts a fresh snapshot. Ignore retired pushes. Recover X-ray detail separately by cursor and disclose missing evidence.
 
-- Settled 2026-11-01, explicit form: `Origin(session, principal)` replaces the `Requester` role: the source fills it (the panel engine from the tab session, Paper from the player), never the event. It serves the result back (question 4), deny handlers, and `initiated_by`. A handler asks for `Origin` and passes `initiatedBy = origin.principal` itself; no implicit default (a coroutine context default was rejected as hidden state). With it, `CaptureLocation(player, into)` needs no roles: `player` is the subject as the only `Protagonist` field.
-- The capture button belongs to the `Location` presentation in the Minecraft capability, next to the type and its event, so every `Location` field gets it (legacy precedent: `PositionContentMode` registered per type).
-- The panel engine verifies the session against the broker-bound user on `event_emit`, attaches the origin and asks each holder. KSP writes the subject field's path into the emit action.
-- Settled 2026-11-01: `BoundPath<T>` gets a portable form, because a place in authored content must outlive the panel's view: a mode that waits for the player (pick a block) keeps it in its stored value, so selecting something else, closing the tab, or a second tab cannot redirect the write (legacy: `ContentModeRequest` carried entry id and field path). Returning the value for the panel to write was rejected for that reason. Contract: a `value_location` representation next to `link` (`RepresentationTemplate.value_location: { target: TypeTemplate }`, `DataValue.value_location: ValueLocation`), and `BoundPath<T>` becomes a standard generic type like `List<T>` (`StandardTypes.kt`). Named `value_location`, not `location`, so it never reads as the Minecraft `Location`. Cost: every exhaustive match over these enums (about 31 Kotlin, 13 Dart, 3 Rust files, measured on `link`).
-- Settled 2026-11-01: engines on another extension version need no new piece. An event names its exact `TypeDefinitionId` (type and revision); a primary engine only applies a publication whose `implementation_token` matches its own (`ReloadableEngineRuntime.kt:56-58`), and question 7 waits for that apply. An engine that lacks the exact type or cannot decode the value answers `Failed(reason)` ("paper-2 runs another version of CaptureLocation"); roadmap todo for layer 4.
-- Moved to the roadmap as todos: portable `Protagonist` and the `sessions` KV value (layer 3); merging results across engines and every holder answering (layer 4).
+### Existing seams
+
+The client already has organization presence and a tab session. The gateway can use the generated realm actor scope. `EditorAction` in `skir-src/editor/v1/action.skir` has local, realm, navigation, authoring and create cases. `PanelInstruction` in `capability.skir` has invalidation, opening a resource and notifications. Extend these declarations with typed bindings. The panel engine can relay catalog data without assuming an extension has installed executable code there.
+
+### Proof still required
+
+Use distinct users and two panes of one user, then close, reload and revoke one. Prove a wrong tab cannot move a player or receive another user's data. Confirm a delayed pick cannot navigate a replacement pane. Exercise the same tool with no panel, from a phone, and with keyboard only. Run the cross client and interruption cases in the [plan](live-gameplay-and-editing.md#implementation-and-first-failing-tests).

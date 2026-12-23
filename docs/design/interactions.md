@@ -1035,20 +1035,15 @@ The running activity is a `Runtime` created on `Added<NpcRunning>` and never sav
 
 ## Preview and recording
 
-Preview adds a `Simulating(mode)` stored value to the previewed step. Preview is opt out, like legacy: handlers run for real unless they check for `Simulating`.
+A [draft preview](scenes.md#shared-rehearsal-and-recording) evaluates the selected snapshot for the consenting participants. A `Simulating` value identifies the preview. The runtime admits only explicit preview renderers with display and camera controls for those participants. Reuse pure calculations. Keep ordinary step handlers, world actions, cue completion and progression outside preview dispatch. An extension without a renderer shows an unsupported preview. Never rely on a gameplay handler checking `Simulating` to prevent an effect.
 
-```kotlin
-@Rule
-fun Added<CameraHold>.spectate(player: PaperPlayer, preview: Simulating?) = ...
-```
-
-A camera shows a preview display; a blinding effect shows nothing.
+Prove this with a reward handler that has no preview check. Playing and scrubbing the preview must never invoke it. Normal gameplay must still award the reward.
 
 There is no content mode concept and no generic content framework. A feature that needs a running mode (capture, pick, an in game editor, recording) builds it from the primitives:
 
 - a stored value keyed by the session is the mode; removing it ends the mode and undoes its holds;
 - holds draw the mode and offer its input (input holds);
-- a `Runtime` holds in progress buffers such as a recording, so a server move drops only the recording in progress;
+- a `Runtime` buffers local samples. A move interrupts the shared take and marks incomplete tracks for review. Accepted edits survive the move;
 - an authoring `edit` saves ([authoring-writes.md](authoring-writes.md));
 - an event from the panel or the game ends or changes it, and its result returns to the session it came from.
 
