@@ -59,7 +59,6 @@ jobs:
           name: full-tier-evidence
           path: .xtask/public/
           if-no-files-found: ignore
-      # Last, and whatever happened before: a failed or timed out job still keeps its Gradle caches.
       - if: always()
         uses: ./.github/actions/devenv-save
       - if: failure() && github.event_name == 'schedule'
@@ -78,7 +77,6 @@ jobs:
         with:
           caches: gradle flutter frame-vectors sccache
           profile: e2e
-          cache-scope: e2e-panel
       # Its evidence is uploaded only when it fails, so only the attempts that failed get clips.
       - run: devenv --profile e2e shell -- cargo xtask e2e panel --clips failed
       # The suite's results (failure screenshots, clips, the game's pool and Paper logs) through
@@ -111,8 +109,6 @@ jobs:
       - uses: ./.github/actions/devenv
         with:
           caches: gradle gradle-outputs flutter frame-vectors
-          cache-scope: realm-scale
-          gradle-outputs-from: check-services
       - run: devenv shell -- cargo xtask check realm-scale
       - if: failure()
         uses: actions/upload-artifact@v4
