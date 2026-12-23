@@ -32,6 +32,7 @@ internal fun onceTrue(
     source: String,
     next: String,
     page: String = "sequence",
+    names: Array<String> = emptyArray(),
 ): PublishedResource =
     PublishedResource(
         id,
@@ -40,7 +41,7 @@ internal fun onceTrue(
             page = Ref(ResourceId(page)),
             name = id,
             placement = GraphPlacement(),
-            formula = Var.Computed(formula(source)),
+            formula = Var.Computed(formula(source, *names)),
             triggers = links(listOf(next)),
         ),
     )

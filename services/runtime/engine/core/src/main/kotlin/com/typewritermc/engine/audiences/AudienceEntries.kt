@@ -6,15 +6,34 @@ import com.typewritermc.engine.pages.ManifestPage
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.types.Many
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
+import kotlin.time.Instant
 
-/** What the criterion of an audience reads: the protagonist it is asked about. */
-interface AudienceContext : InteractionContext
+/** What the criterion of an audience reads: the protagonist it is asked about, this engine and who can take a place. */
+interface AudienceContext : InteractionContext {
+    val engine: Engine
+
+    /**
+     * Who can take a place: at a root everyone in the game its book applies to, by when they came, and below it who is
+     * in one of its parents, by when they entered it. A panel user takes no place.
+     */
+    val considered: List<AudienceMember>
+}
+
+/** [protagonist] has a place [since] then. [here] says whether this engine holds their session. */
+@TypewriterType(id = "01b2c4a1-6e10-7c35-9a41-5d0f4be27a06")
+data class AudienceMember(
+    val protagonist: Protagonist,
+    val since: Instant,
+    val here: Boolean,
+)
 
 /**
  * A node of an audience tree. A protagonist is inside it only while inside one of the entries naming it as a child; an

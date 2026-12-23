@@ -17,8 +17,10 @@ import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.MemberName
+import com.squareup.kotlinpoet.NOTHING
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.STAR
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.joinToCode
@@ -175,7 +177,7 @@ internal class LiveProcessor(
                 1 -> record.fields.single().type
                 else -> record.type.type
             }
-        val read = record.keys.map { it.type } + result
+        val read = record.keys.map { resolver.formulaType(it) } + result
         // Only a record of the catalog can be an item of a list a formula reads.
         val every = if (record.type.generic) null else resolver.listTypeOf(record.type.type)
         val slots = (read + listOfNotNull(every)).map { resolver.createKSTypeReferenceFromKSType(it) }
@@ -227,6 +229,26 @@ internal class LiveProcessor(
     }
 }
 
+/** What a formula gives for [key]. Naming an entry gives a reference to an `E`, where the key is a `ResourceIdentity<E>`. */
+private fun Resolver.formulaType(key: LiveField): KSType {
+    if (!key.namesContent()) return key.type
+    val reference = checkNotNull(getClassDeclarationByName(TypewriterApi.Ref.canonicalName))
+    val source = checkNotNull(getClassDeclarationByName(TypewriterApi.ContentReferencesSource.canonicalName)).asStarProjectedType()
+    val endpoint = getTypeArgument(createKSTypeReferenceFromKSType(source), Variance.INVARIANT)
+    return reference.asType(
+        listOf(
+            endpoint,
+            key.type
+                .expanded()
+                .arguments
+                .single(),
+        ),
+    )
+}
+
+private fun LiveField.namesContent(): Boolean =
+    (type.expanded().declaration as? KSClassDeclaration)?.isA(TypewriterApi.ResourceIdentity) == true
+
 private fun Resolver.listTypeOf(item: KSType): KSType {
     val list = checkNotNull(getClassDeclarationByName("kotlin.collections.List"))
     return list.asType(listOf(getTypeArgument(createKSTypeReferenceFromKSType(item), Variance.INVARIANT)))
@@ -249,9 +271,6 @@ private class LiveRecord(
     /** The keys scope fills, then the keys a call passes. */
     private val filled = keys.filterIndexed { index, key -> index == 0 || !key.namesContent() }
     private val passed = keys - filled.toSet()
-
-    private fun LiveField.namesContent(): Boolean =
-        (type.expanded().declaration as? KSClassDeclaration)?.isA(TypewriterApi.ResourceIdentity) == true
 
     /** The key whose parts are what [part] gives. */
     fun key(part: (LiveField) -> CodeBlock): CodeBlock =
@@ -281,7 +300,18 @@ private class LiveRecord(
             key { part ->
                 val slot = if (part in filled) "context[${filled.indexOf(part)}]" else "parameters[${passed.indexOf(part)}]"
                 val position = (filled + passed).indexOf(part)
-                CodeBlock.of("intoKotlin(arguments[%L], signature.%L.type) as %T", position, slot, part.type.bounded())
+                val given = CodeBlock.of("intoKotlin(arguments[%L], signature.%L.type)", position, slot)
+                if (part.namesContent()) {
+                    CodeBlock.of(
+                        "%T((%L as %T).target)",
+                        // It fits a key naming any entry, also where nothing says which.
+                        TypewriterApi.ResourceIdentity.parameterizedBy(NOTHING),
+                        given,
+                        TypewriterApi.Ref.parameterizedBy(STAR, STAR),
+                    )
+                } else {
+                    CodeBlock.of("%L as %T", given, part.type.bounded())
+                }
             }
         val value =
             when (fields.size) {

@@ -46,6 +46,7 @@ import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.codegen.DefinitionOwners
 import com.typewritermc.types.codegen.SdkNames
+import com.typewritermc.types.codegen.isResolvedTypeGraph
 import com.typewritermc.types.ksp.KspSignatureConversion
 import com.typewritermc.types.ksp.KspTypeGraphConverter
 import com.typewritermc.types.parts
@@ -68,22 +69,45 @@ import com.typewritermc.codegen.TypewriterApi as Api
  * parameter by passing `NotProvided`; the invoke has one Kotlin call per subset of left out parameters, since a call
  * site cannot name a Kotlin default any other way, which is why at most four parameters may have a default.
  *
- * Context parameters are not supported yet: KSP does not report them, so a provider function that declares one gets
- * a generated call without it, which does not compile. Reading them is added when KSP reports them.
+ * A function whose context parameter is the [com.typewritermc.formula.FormulaCall] reads live values through it, so it
+ * is a live function: only a running engine calls it. The generated invoke has the call as its receiver, which fills it.
  */
 internal class FormulaProviderProcessor(
     private val output: GeneratedOutput,
     private val owners: DefinitionOwners,
     private val logger: KSPLogger,
     /** Whether this compilation generates the definition of a declaration that has no `@TypewriterType`. */
-    private val imported: (KSClassDeclaration) -> Boolean,
+    private val emitted: (KSClassDeclaration) -> Boolean,
 ) {
     /** Processes this round's formula providers and returns the symbols to defer. */
     fun process(resolver: Resolver): List<KSAnnotated> {
         val symbols = resolver.getSymbolsWithAnnotation(TypewriterFormulaProvider::class).toList()
-        context(resolver) { symbols.filter(KSAnnotated::validate).forEach { provide(it) } }
-        return symbols.filterNot(KSAnnotated::validate)
+        val (ready, later) = symbols.partition { it.isReady() }
+        context(resolver) { ready.forEach { provide(it) } }
+        return later
     }
+
+    /** Whether every type its functions reach resolves. An entry they take can name references a later round generates. */
+    private fun KSAnnotated.isReady(): Boolean =
+        validate() &&
+            (this as? KSClassDeclaration)?.declarations.orEmpty().all { member ->
+                val types =
+                    when (member) {
+                        is KSFunctionDeclaration -> {
+                            listOfNotNull(member.extensionReceiver, member.returnType) +
+                                member.parameters.map { it.type }
+                        }
+
+                        is KSPropertyDeclaration -> {
+                            listOfNotNull(member.extensionReceiver, member.type)
+                        }
+
+                        else -> {
+                            emptyList()
+                        }
+                    }
+                types.all { it.resolve().isResolvedTypeGraph() }
+            }
 
     context(_: Resolver)
     private fun provide(symbol: KSAnnotated) {
@@ -188,7 +212,7 @@ internal class FormulaProviderProcessor(
     private fun catalogProblems(conversion: KspSignatureConversion): List<String> =
         conversion.declarations.mapNotNull { (id, declaration) ->
             val generated = resolver.getClassDeclarationByName(SdkNames.of(declaration).definition.canonicalName) != null
-            "${declaration.simpleName.asString()} has no catalog type.".takeIf { id.isPlainKotlin && !imported(declaration) && !generated }
+            "${declaration.simpleName.asString()} has no catalog type.".takeIf { id.isPlainKotlin && !emitted(declaration) && !generated }
         }
 }
 
@@ -201,6 +225,14 @@ private class ProviderMember(
     private val kotlinName = declaration.simpleName.asString()
     val receiver: KSTypeReference? = function?.extensionReceiver ?: property?.extensionReceiver
     private val parameters = function?.parameters.orEmpty()
+    private val contexts =
+        function?.contextParameters.orEmpty().map {
+            it.type
+                .resolve()
+                .declaration.qualifiedName
+                ?.asString()
+        }
+    private val live = contexts == listOf(Api.FormulaCall.canonicalName)
     private val result: KSTypeReference = function?.returnType ?: requireNotNull(property).type
 
     /** The receiver, then the parameters, then the result. */
@@ -211,6 +243,7 @@ private class ProviderMember(
         val receiverDeclaration = receiver?.resolve()?.declaration as? KSClassDeclaration
         return listOfNotNull(
             "A formula provider function cannot suspend.".takeIf { function != null && Modifier.SUSPEND in function.modifiers },
+            "A formula provider function can only take the FormulaCall as a context parameter.".takeIf { contexts.isNotEmpty() && !live },
             "A formula provider function cannot take a vararg.".takeIf { parameters.any { it.isVararg } },
             "A member of ${receiverDeclaration?.simpleName?.asString()} hides $kotlinName. Give it another Kotlin name and @TypewriterFormulaName."
                 .takeIf { receiverDeclaration?.hasMember(kotlinName) == true },
@@ -248,6 +281,7 @@ private class ProviderMember(
             .add("typeParameters = %L,\n", conversion.typeParameters.map { it.kotlinCode() }.listCode())
             .add("signature = %N,\n", signature)
             .add("defaulted = %L,\n", parameters.filter { it.hasDefault }.map { CodeBlock.of("%S", it.name!!.asString()) }.setCode())
+            .apply { if (live) add("live = %T(),\n", Api.LiveRead) }
             .add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
             .build()
 }

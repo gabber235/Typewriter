@@ -120,7 +120,7 @@ live("inRegion", keys = { protagonist: Protagonist, region: RegionEntry }, value
 ```
 health                        // protagonist from scope
 it.protagonist.health         // a dot call fills the first key
-inRegion(arena)              // a key scope cannot fill is an argument
+inRegion(arena)              // a key scope cannot fill is an argument, here an entry by its name
 health.all                    // every key, on every engine
 health.orNull                 // null when there is no value
 ```
@@ -308,7 +308,6 @@ data class FormulaAudienceEntry(
 data class InAudience(
     @Key val protagonist: Protagonist,
     @Key val node: AudienceEntry,
-    val since: Instant, // when they entered; core stamps it and equality ignores it
 ) : Live
 
 data class Members(@Key val node: AudienceEntry, val value: List<AudienceMember>) : Live
@@ -336,6 +335,11 @@ spawn.contains(it.protagonist)                                                  
 
 - A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; the `info` finding for `All<T>` of a frequently changing mirror flags it.
 - `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session.
+- `since` stands on `AudienceMember`, beside `InAudience` and not in it (decided 2026-12-23), so `inAudience(spawn)` reads as true or false and equality never sees a time. The engine that holds the player keeps it.
+- In `considered` at a root, `since` is when the session began, also after a move to another engine. Everywhere else it is when the owning engine first saw the player in the audience, without having seen them leave since.
+- `since` stays while the player remains inside: when a value the criterion reads changes, while one is loading, when the audience is renamed or its criterion edited, and while nothing reads the audience. A leave the engine sees, a new session and taking the audience out of the publication each end it, and whoever comes back enters anew.
+- An audience nothing reads is not computed. So someone who leaves and returns in that time keeps the earlier `since`, and someone who entered then counts from the first read.
+- `considered` and `spawn.members` list the longest there first. Players with the same `since` keep one order on every engine.
 - `considered` exists only in a criterion. `spawn.members` is a reader usable in any formula. A criterion reading its own node's members, even through other nodes, is an error at publish.
 - `spawn.contains(protagonist)` is a plain definition over the `inAudience` key read: it reads one key, so it does not publish everyone. It replaces `InAudienceFact`.
 - Engines can disagree for a moment on a shared cap such as "first 5"; they converge as `sessions` and `InAudience` arrive.

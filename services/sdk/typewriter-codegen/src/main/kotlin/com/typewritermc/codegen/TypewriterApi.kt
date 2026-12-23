@@ -32,6 +32,8 @@ internal object TypewriterApi {
     val BindParameter = ClassName(FORMULA, "BindParameter")
     val Formula = ClassName(FORMULA, "Formula")
     val FormulaCall = ClassName(FORMULA, "FormulaCall")
+    val ContentReferencesSource = ClassName(FORMULA, "ContentReferences", "Source")
+    val LiveRead = ClassName(FORMULA, "LiveRead")
     val FormulaFunction = ClassName(FORMULA, "FormulaFunction")
     val GeneratedFormulaProvider = ClassName(FORMULA, "GeneratedFormulaProvider")
     val GeneratedDynamicProvider = ClassName(FORMULA, "GeneratedDynamicProvider")
@@ -293,6 +295,7 @@ internal object TypewriterApi {
     val GeneratedRecordNativeBinding = ClassName(TYPES, "GeneratedRecordNativeBinding")
     val GeneratedScalarNativeBinding = ClassName(TYPES, "GeneratedScalarNativeBinding")
     val NativeBinding = ClassName(TYPES, "NativeBinding")
+    val Ref = ClassName(TYPES, "Ref")
     val NativeBindingException = ClassName(TYPES, "NativeBindingException")
     val NativeBindingFactory = ClassName(TYPES, "NativeBindingFactory")
 }

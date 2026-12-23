@@ -1,5 +1,6 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.formula.ContentReferences
 import com.typewritermc.types.function
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.named
@@ -77,7 +78,10 @@ private fun Checker.fitsNamed(
 ): Boolean {
     val own = actual.value
     val matching = if (own.definition == definition) own else ancestors(actual).firstOrNull { it.definition == definition }
-    return matching != null && matching.arguments.size == arguments.size && matching.arguments.zip(arguments).all { (a, b) -> same(a, b) }
+    if (matching == null || matching.arguments.size != arguments.size) return false
+    // A reference only names its target, so one to a town is one to any place. Every other argument is invariant.
+    val reference = definition == ContentReferences.Source.Definition.id
+    return matching.arguments.zip(arguments).all { (a, b) -> if (reference) fitsExpanded(a, b) else same(a, b) }
 }
 
 private fun Checker.fitsFunction(

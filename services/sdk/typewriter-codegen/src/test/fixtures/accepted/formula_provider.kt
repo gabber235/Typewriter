@@ -50,6 +50,9 @@ object Sample {
 
     fun Gold.doubled(): Gold = Gold(amount * 2)
 
+    context(call: FormulaCall)
+    fun Int.shown(suffix: String): String = call.display(this) + suffix
+
     private fun helper(): Int = 0
 }
 
@@ -86,7 +89,7 @@ fun main(args: Array<String>) {
             parentClassLoader = Gold::class.java.classLoader,
         ).use { deployment ->
             val functions = deployment.providers.contributions.formulas.associate { it.function.name to it.function }
-            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled")
+            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown")
 
             fun call(
                 name: String,
@@ -126,6 +129,10 @@ fun main(args: Array<String>) {
                     parameters = listOf(),
                     result = ScalarKind.DURATION.template,
                 )
+
+            // It can read live values through the call, so only a running engine calls it.
+            call("shown", 5, "!") shouldBe "5!"
+            functions.filterValues { it.live != null }.keys shouldBe setOf("shown")
 
             call("doubled", Gold(2)) shouldBe Gold(4)
             functions.getValue("doubled").signature.result shouldBe GoldDefinition.id.template()

@@ -143,19 +143,21 @@ internal fun valueAt(
 
 /**
  * What a formula reads that is asked of someone rather than by a chain, such as a book's condition or an audience's
- * criterion: that [protagonist], when there is one, and this engine. [owner] names what the formula belongs to.
+ * criterion: that [protagonist], when there is one, this engine, and by name what [more] gives. [owner] names what the
+ * formula belongs to.
  */
 context(values: QueryReads<EngineState>)
 internal fun askedOf(
     protagonist: Protagonist?,
     owner: String,
+    more: (name: String) -> Any? = { null },
 ): (FunctionParameterUse, SourceEvaluationEnvironment) -> Any? =
     { parameter, environment ->
         val value =
             when (parameter.name) {
                 PROTAGONIST -> protagonist
                 ENGINE -> values.read(ThisEngine)
-                else -> null
+                else -> more(parameter.name)
             } ?: throw FormulaReadException("The formula of $owner reads ${parameter.name}, which it does not have.")
         bindingOf(parameter.type).toValueAny(value, environment)
     }

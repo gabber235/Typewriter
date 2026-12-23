@@ -30,6 +30,7 @@ import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.live.orNull
 import com.typewritermc.stored.Because
+import java.time.Instant
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
@@ -39,6 +40,12 @@ interface ComputedLive<T : Live> : EnginePart {
 
     /** The query that answers [key], which reads whatever it depends on. */
     fun query(key: LiveKey<T>): Query<EngineState, LiveAnswer<T>>
+
+    /**
+     * Since when the value of [key] holds, for a type that keeps count. Without one it holds since its owner's session
+     * began. It must not depend on when somebody started to read the value.
+     */
+    fun since(key: LiveKey<T>): Query<EngineState, Instant>? = null
 }
 
 /** What works out a live type the engine makes this for itself, such as one a rule derives. */

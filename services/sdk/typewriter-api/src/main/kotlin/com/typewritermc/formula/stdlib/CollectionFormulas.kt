@@ -2,6 +2,7 @@ package com.typewritermc.formula.stdlib
 
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
+import kotlin.time.Instant
 
 /**
  * List, set, map and Int range functions. Sums are checked like the arithmetic operators. Kotlin's own collection
@@ -50,6 +51,20 @@ object CollectionFormulas {
 
     @TypewriterFormulaName("filter")
     fun <T> List<T>.kept(predicate: (T) -> Boolean): List<T> = filter(predicate)
+
+    /** The first [count] items, or all when there are fewer. */
+    @TypewriterFormulaName("take")
+    fun <T> List<T>.firstItems(count: Int): List<T> = take(count.coerceAtLeast(0))
+
+    /** The items from the smallest to the largest [selector]; equal ones keep their order. */
+    @TypewriterFormulaName("sortedBy")
+    fun <T> List<T>.sortedByInt(selector: (T) -> Int): List<T> = sortedBy(selector)
+
+    @TypewriterFormulaName("sortedBy")
+    fun <T> List<T>.sortedByDouble(selector: (T) -> Double): List<T> = sortedBy(selector)
+
+    @TypewriterFormulaName("sortedBy")
+    fun <T> List<T>.sortedByInstant(selector: (T) -> Instant): List<T> = sortedBy(selector)
 
     @TypewriterFormulaName("count")
     fun <T> List<T>.counted(predicate: (T) -> Boolean): Int = count(predicate)

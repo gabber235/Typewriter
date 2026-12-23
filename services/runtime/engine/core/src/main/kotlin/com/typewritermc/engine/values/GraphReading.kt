@@ -31,7 +31,10 @@ internal class ReadView(
      * Whether [other] has the publication, claims and stored data of this view. A handler of an ended tick may decide on
      * that tick's samples, never on content or a session that is no longer here.
      */
-    fun differsOnlyInSamples(other: EngineState): Boolean = state?.copy(live = emptyMap()) == other.copy(live = emptyMap())
+    fun differsOnlyInSamples(other: EngineState): Boolean = state?.withoutSamples() == other.withoutSamples()
+
+    /** Every sample also starts a new moment. */
+    private fun EngineState.withoutSamples() = copy(live = emptyMap(), moment = 0)
 }
 
 /** An [answer] with where it was read. */

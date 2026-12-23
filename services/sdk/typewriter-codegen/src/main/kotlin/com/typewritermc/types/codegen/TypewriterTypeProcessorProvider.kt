@@ -183,9 +183,8 @@ private class TypewriterTypeProcessor(
     private val collectionProjectionProviders = CollectionProjectionProviderProcessor(output, logger)
     private val capabilityProviders = CapabilityProviderProcessor(output, owners, logger, options[SOURCE_PART_OPTION].orEmpty())
     private val formulaProviders =
-        FormulaProviderProcessor(output, owners, logger) {
-            it.qualifiedName?.asString() in
-                explicitlyImportedTypes
+        FormulaProviderProcessor(output, owners, logger) { type ->
+            type.qualifiedName?.asString().let { it in explicitlyImportedTypes || it in generatedTypes }
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)

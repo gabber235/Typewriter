@@ -23,8 +23,11 @@ import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.LiveKey
+import com.typewritermc.types.Resource
+import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -118,6 +121,7 @@ class EngineGraph(
             changed += ContentTypes
             val earlier = before.records
             val later = next.records
+            before.stays.forget((earlier.keys - later.keys).mapTo(linkedSetOf()) { ResourceIdentity<Resource>(it.toResourceId()) })
             (earlier.keys + later.keys).forEach { resource ->
                 val was = earlier[resource]
                 val now = later[resource]
@@ -162,9 +166,10 @@ class EngineGraph(
             val moved = state.arrivals.changed(arrivals)
             // Whoever comes back is a new connection, so nothing said of them before they left still holds.
             val gone = state.live.keys.filterTo(linkedSetOf()) { key -> key.identities.values.any { it in moved } }
-            val changed = linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims)
+            val changed = linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims, ConnectedSince)
             moved.mapTo(changed) { Arrival(it) }
             gone.mapTo(changed) { LiveRow(it) }
+            state.stays.forget(moved)
             advance(state.copy(claims = claims, arrivals = arrivals, live = state.live - gone), changed)
         }
 
@@ -285,13 +290,13 @@ class EngineGraph(
         next: EngineState,
         changed: Set<InputKey<EngineState, *>>,
     ) {
-        state = next
+        state = next.copy(moment = state.moment + 1)
         ahead = null
         notifications += anyChange
         anyChange.clear()
         GraphWork.counted(record = { work ->
             work.invalidated().forEach { key -> waiters.remove(key)?.let(notifications::addAll) }
-        }, listKeys = true) { work -> graph.advance(next, changed, work) }
+        }, listKeys = true) { work -> graph.advance(state, changed, work) }
     }
 
     /** Resumes readers after a mutation has released the graph's monitor. */
@@ -566,7 +571,14 @@ class EngineGraph(
         return synchronized(this) {
             ahead ?: run {
                 val samples = applicable(waiting)
-                if (samples.isEmpty()) now else fork(state.with(samples), samples.keys.mapTo(linkedSetOf()) { LiveRow(it) })
+                if (samples.isEmpty()) {
+                    now
+                } else {
+                    fork(
+                        state.with(samples).copy(moment = state.moment + 1),
+                        samples.keys.mapTo(linkedSetOf()) { LiveRow(it) },
+                    )
+                }
             }.also { ahead = it }
         }
     }

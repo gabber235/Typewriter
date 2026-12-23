@@ -8,6 +8,7 @@ import com.typewritermc.engine.events.fire
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.values.AppliedContent
+import com.typewritermc.engine.values.Arrival
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.FormulaReadException
 import com.typewritermc.engine.values.MayBeSlow
@@ -21,6 +22,7 @@ import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
@@ -33,6 +35,7 @@ import com.typewritermc.stored.Removed
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.ValueLocation
+import java.time.Instant
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -53,6 +56,37 @@ class AudienceMembership : ComputedLive<InAudience> {
             key.identities.getValue("protagonist") as Protagonist,
             key.identities.getValue("node") as ResourceIdentity<AudienceEntry>,
         )
+
+    @Suppress("UNCHECKED_CAST")
+    override fun since(key: LiveKey<InAudience>): Query<EngineState, Instant> =
+        MemberSince(
+            key.identities.getValue("protagonist") as Protagonist,
+            key.identities.getValue("node") as ResourceIdentity<AudienceEntry>,
+        )
+}
+
+/** The criterion's name for who can take a place. */
+private const val CONSIDERED = "considered"
+
+/**
+ * Since when [protagonist] is in [node]: when this engine first saw them in it, without having seen them leave since. It
+ * holds only while they are in it.
+ */
+internal data class MemberSince(
+    val protagonist: Protagonist,
+    val node: ResourceIdentity<AudienceEntry>,
+) : Query<EngineState, Instant> {
+    @OptIn(UntrackedEnvironment::class)
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Instant {
+        val key = InAudienceKey(protagonist, node)
+        // What the memory says changes only with these three. An audience taken away and put back can give the same answer.
+        reads.read(AppliedContent)
+        reads.read(LiveValue(key))
+        val arrival = reads.read(Arrival(protagonist))
+        return reads.environment.stays.since(key, listOf(arrival))
+            ?: throw NotLoaded("Since when ${protagonist.principal} is in ${node.resource.value}")
+    }
 }
 
 private data class Membership(
@@ -62,6 +96,26 @@ private data class Membership(
     MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): LiveAnswer<InAudience> {
+        val answer = answer()
+        remember(answer)
+        return answer
+    }
+
+    /** Whoever works the membership out is the one who sees somebody enter or leave. Only a real leave ends a stay. */
+    @OptIn(UntrackedEnvironment::class)
+    context(reads: QueryReads<EngineState>)
+    private fun remember(answer: LiveAnswer<InAudience>) {
+        val key = InAudienceKey(protagonist, node)
+        val arrival = reads.read(Arrival(protagonist))
+        val state = reads.environment
+        when (answer) {
+            is LiveAnswer.Present -> state.stays.holds(key, listOf(arrival), state.moment)
+            is LiveAnswer.Absent -> if (answer.because == Because.Value) state.stays.ends(key, state.moment)
+        }
+    }
+
+    context(reads: QueryReads<EngineState>)
+    private fun answer(): LiveAnswer<InAudience> {
         val entry = reads.read(AppliedContent).entry(node)?.entry as? AudienceEntry ?: return LiveAnswer.Absent(Because.Tracking)
         if (!reads.read(AppliesTo(node, protagonist))) return LiveAnswer.Absent(Because.Value)
         outsideParents()?.let { return LiveAnswer.Absent(it) }
@@ -86,7 +140,22 @@ private data class Membership(
         val at = ValueLocation.of(node.resource.toSkir()).append(FormulaAudienceEntryFields.criterion.path)
         return try {
             val owner = "the audience ${node.resource.value}"
-            val holds = valueAt(at, reads, owner, contextOf = askedOf(protagonist, owner)) as Boolean?
+            val holds =
+                valueAt(
+                    at,
+                    reads,
+                    owner,
+                    contextOf =
+                        askedOf(protagonist, owner) {
+                            if (it ==
+                                CONSIDERED
+                            ) {
+                                reads.read(Considered(node))
+                            } else {
+                                null
+                            }
+                        },
+                ) as Boolean?
             Because.Value.takeUnless { holds == true }
         } catch (failure: FormulaReadException) {
             val missing = failure.reason as? FormulaFailure.NoValue
@@ -101,7 +170,7 @@ private data class Membership(
 }
 
 /** The entries that name each audience entry as a child. A root is not in it. */
-private data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>>> {
+internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>>> {
     @Suppress("UNCHECKED_CAST")
     context(reads: QueryReads<EngineState>)
     override fun compute(): Map<ResourceIdentity<*>, List<ResourceIdentity<AudienceEntry>>> =

@@ -54,7 +54,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Audience**: an `AudienceEntry` tree whose criteria are formulas over mirrors and whose membership is the `InAudience` mirror. See [live-data.md](live-data.md#audiences).
 
-**`AudienceContext`**: what an audience criterion sees: the protagonist, the engine, and the members already considered. See [live-data.md](live-data.md#audiences).
+**`AudienceContext`**: what an audience criterion sees: the protagonist, the engine, and `considered`, who can take a place. See [live-data.md](live-data.md#audiences).
 
 **`AudienceMember`**: one protagonist in an audience, with when they entered and whether they are on this engine. See [live-data.md](live-data.md#audiences).
 
@@ -402,7 +402,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Importer**: a separate one time tool that moves legacy 0.9 content and data into the new model. See [migrations.md](migrations.md#importer-for-09).
 
-**`InAudience`**: `Live` mirror for a protagonist being inside an audience node, with `since`, the moment they entered. See [live-data.md](live-data.md#audiences).
+**`InAudience`**: `Live` mirror for a protagonist being inside an audience node. Since when is on `AudienceMember`. See [live-data.md](live-data.md#audiences).
 
 **`InSteps`**, **`InStep`**: core `Live` per member listing their running steps, each with its interaction and whether that interaction is leavable. See [interactions.md](interactions.md#the-rule).
 

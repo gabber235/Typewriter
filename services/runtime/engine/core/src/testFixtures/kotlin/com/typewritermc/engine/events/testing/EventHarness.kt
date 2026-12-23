@@ -12,6 +12,7 @@ import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.runtime.testing.deploymentContext
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
+import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
@@ -127,8 +128,17 @@ class EventHarness(
     /** Emits [event] as an after handler would. */
     fun emit(event: Event) = runtime.emit(event)
 
-    /** The engine claims a session of [protagonist] from now on, as a join adds it, and its first write found none. */
-    fun join(protagonist: Protagonist) = holding.change { it + sessionOf(protagonist) }
+    /**
+     * The engine claims a session of [protagonist] from now on, as a join adds it: [connected] then, and its first write
+     * found none, or one that [began] on another engine.
+     */
+    fun join(
+        protagonist: Protagonist,
+        connected: Instant = Instant.EPOCH,
+        began: Instant? = null,
+    ) = holding.change(connected, began?.let { LeasePrevious.Kept(SessionValue(protagonist, it)) } ?: LeasePrevious.None) {
+        it + sessionOf(protagonist)
+    }
 
     /** The engine lets [protagonist]'s session go, as a quit removes it. */
     fun leave(protagonist: Protagonist) = holding.change { it - sessionOf(protagonist) }
@@ -226,14 +236,21 @@ private class TestHolding(
         applied.receive()
     }
 
-    fun change(by: (Set<Session>) -> Set<Session>) {
+    fun change(
+        connected: Instant = Instant.EPOCH,
+        found: LeasePrevious<SessionValue> = LeasePrevious.None,
+        by: (Set<Session>) -> Set<Session>,
+    ) {
         val before = claims
-        claims = by(before.keys).associateWith { before[it] ?: firstWrite() }
+        claims = by(before.keys).associateWith { before[it] ?: firstWrite(connected, found) }
         observers.forEach { it() }
     }
 
-    /** A new claim whose first write landed and found no entry under its key. */
-    private fun firstWrite(): SessionClaim = LeaseClaim("claim ${claimed.incrementAndGet()}", Instant.EPOCH, LeasePrevious.None, lives = 1)
+    /** A new claim whose first write landed and [found] this under its key. */
+    private fun firstWrite(
+        connected: Instant = Instant.EPOCH,
+        found: LeasePrevious<SessionValue> = LeasePrevious.None,
+    ): SessionClaim = LeaseClaim("claim ${claimed.incrementAndGet()}", connected, found, lives = 1)
 }
 
 /** Published entries in memory. */
