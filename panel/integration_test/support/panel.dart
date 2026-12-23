@@ -19,6 +19,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart"
     show FieldDriver, SemanticsReading, visibleTextFields;
 
+import "scrolling.dart";
 import "stack.dart" as stack;
 import "wait.dart" as wait;
 
@@ -36,8 +37,14 @@ const _result = Duration(milliseconds: 1500);
 const _resultFrames = 20;
 const _resultLimit = Duration(seconds: 10);
 
+/// How long a step waits for what no scrollable built before it looks through
+/// them, since what is missing is mostly still loading; and how long it waits
+/// before it looks again.
+const _missing = Duration(seconds: 2);
+const _lookAgain = Duration(seconds: 5);
+
 /// Platform services initialize once per run, however many panels launch.
-final Future<void> _platform = initializePanel();
+final Future<void> platform = initializePanel();
 
 /// The running panel and the session store it keeps between launches.
 /// The page size a web recording keeps, set by `cargo xtask e2e` where it
@@ -60,6 +67,11 @@ void _requireRecordedViewport(WidgetTester tester) {
 
 final class Panel {
   Panel._(this.tester, this._onCapture);
+
+  /// Drives the panel a widget test pumped, to prove how a scenario finds what
+  /// is on screen without a stack.
+  @visibleForTesting
+  Panel.over(this.tester) : _onCapture = ((_, _) {});
 
   /// What the scenario did and checked so far, for the captions of its
   /// recording. Typed values stay out: a caption cannot be scrubbed later.
@@ -107,7 +119,7 @@ final class Panel {
     WidgetTester tester, {
     required void Function(String name, Uint8List png) onCapture,
   }) async {
-    await _platform;
+    await platform;
     _requireRecordedViewport(tester);
     final panel = Panel._(tester, onCapture);
     addTearDown(() => panel._container?.dispose());
@@ -296,14 +308,13 @@ final class Panel {
   /// secondary click does, and chooses [entry] in it.
   Future<void> menu(String item, String entry) =>
       _step("open the menu of \"$item\" and choose \"$entry\"", () async {
-        SemanticsNode? target;
-        await until("\"$item\" is on screen", () {
-          target = _tappable(
+        final target = await _reach(
+          "\"$item\" is on screen",
+          () => _tappable(
             (spoken) => spoken == item || spoken.split("\n").first == item,
-          );
-          return target != null;
-        });
-        await tester.tapAt(_centerOf(target!), buttons: kSecondaryMouseButton);
+          ),
+        );
+        await tester.tapAt(_centerOf(target), buttons: kSecondaryMouseButton);
         await tester.pump(_frame);
         await press(entry);
       });
@@ -407,18 +418,10 @@ final class Panel {
   }
 
   /// Publishes the realm from its inbox once [ownPage] is listed there, so the
-  /// inbox has loaded before it is read. Publishing covers every scenario's
-  /// pending content in the shared realm, so a block another scenario left
-  /// fails here under its cause instead of as a broken publish.
+  /// inbox has loaded before it is read.
   Future<void> publishRealm({required String ownPage}) async {
     await press("Realm inbox");
     await expectVisible(ownPage);
-    if (sees("Publish blocked")) {
-      fail(
-        "Realm content from another scenario blocks publishing; "
-        "find the scenario that left a broken book in this drive",
-      );
-    }
     await press("Publish");
     await expectVisible("Everything is published");
   }
@@ -457,7 +460,7 @@ final class Panel {
     await tester.pump(_frame);
   }
 
-  DateTime _lastScroll = DateTime(0);
+  late final _scrolling = Scrolling(tester);
 
   /// Whether the panel built [text], as text or as a semantics label, on
   /// screen or not. [expectVisible] asks whether the user can read it.
@@ -465,7 +468,7 @@ final class Panel {
 
   /// Waits up to [within] until the user can read [text], outside the node
   /// labeled [outside] if given. A label a scrollable only built does not
-  /// count: it comes into view the way a screen reader user reaches it.
+  /// count: it is scrolled to, up or down.
   ///
   /// A state the panel derives from a slow signal, such as a host's heartbeat,
   /// needs longer.
@@ -474,15 +477,11 @@ final class Panel {
     String? outside,
     Duration within = wait.patience,
   }) => _step("expect \"$text\"", () async {
-    await until(
+    await _reach(
       "the screen shows \"$text\"${outside == null ? "" : " outside \"$outside\""}",
-      () async {
-        final nodes = _nodesSaying(text, outside: outside);
-        if (nodes.any(_onScreen)) return _bringIntoView(text);
-        if (nodes.isNotEmpty) _scrollToward();
-        return false;
-      },
-      timeout: within,
+      () => _nodesSaying(text, outside: outside),
+      shown: () => _bringIntoView(text),
+      within: within,
     );
     _proof = (text: text, outside: outside);
   });
@@ -663,125 +662,102 @@ final class Panel {
         if (text.isNotEmpty) text,
   ];
 
+  /// Waits until one of the nodes [built] finds is on screen and [shown] agrees,
+  /// and returns the last such node, the one in front. A user acts on and reads
+  /// only what they see, so a node beyond the edge of a scrollable is scrolled
+  /// to, and one no scrollable built yet is looked for.
+  Future<SemanticsNode> _reach(
+    String description,
+    Iterable<SemanticsNode> Function() built, {
+    Future<bool> Function()? shown,
+    Duration within = wait.patience,
+  }) async {
+    SemanticsNode? reached;
+    var look = clock.now().add(_missing);
+    await until(description, () async {
+      final nodes = built().toList();
+      reached = nodes.where(_onScreen).lastOrNull;
+      if (reached != null) return shown == null || await shown();
+      if (nodes.lastOrNull case final beyond?) {
+        await _scrolling.reveal(beyond);
+      } else if (clock.now().isAfter(look)) {
+        await _scrolling.seek(() => built().isNotEmpty);
+        look = clock.now().add(_lookAgain);
+      }
+      return false;
+    }, timeout: within);
+    return reached!;
+  }
+
   /// Waits for the control the user activates as [label] and returns it: a
   /// button, link or tile reading [label], or one whose first line does, or
   /// one that reads [label] and then its state, such as
   /// `Realm inbox. 2 issues`.
-  Future<SemanticsNode> _control(String label) async {
-    SemanticsNode? found;
-    await until("a control reads \"$label\"", () {
-      found = _tappable(
-        (spoken) =>
-            spoken == label ||
-            spoken.split("\n").first == label ||
-            spoken.startsWith("$label. "),
-      );
-      return found != null;
-    });
-    return found!;
-  }
+  Future<SemanticsNode> _control(String label) => _reach(
+    "a control reads \"$label\"",
+    () => _tappable(
+      (spoken) =>
+          spoken == label ||
+          spoken.split("\n").first == label ||
+          spoken.startsWith("$label. "),
+    ),
+  );
 
   /// Waits for the search result row reading [label] and returns it.
-  Future<SemanticsNode> _row(String label) async {
-    SemanticsNode? found;
-    await until("a search result reads \"$label\"", () {
-      found = _tappable(
-        (spoken) => spoken.split("\n").any((line) => line.trim() == label),
-      );
-      return found != null;
-    });
-    return found!;
-  }
+  Future<SemanticsNode> _row(String label) => _reach(
+    "a search result reads \"$label\"",
+    () => _tappable(
+      (spoken) => spoken.split("\n").any((line) => line.trim() == label),
+    ),
+  );
 
-  /// The last enabled control whose name [reads] accepts. A user can only
-  /// press what they see, so a control beyond the edge of a scrollable is
-  /// scrolled to first.
-  SemanticsNode? _tappable(bool Function(String spoken) reads) {
-    final controls = find.semantics
-        .byPredicate(
-          (node) =>
-              node.isTappable &&
-              node.isEnabled &&
-              !node.isInvisible &&
-              reads(node.named),
-        )
-        .evaluate();
-    final seen = controls.where(_onScreen).lastOrNull;
-    if (seen == null && controls.isNotEmpty) _scrollToward();
-    return seen;
-  }
-
-  /// Scrolls forward at the pace a person does, so a scrollable has moved and
-  /// rebuilt before the next look.
-  void _scrollToward() {
-    final now = DateTime.now();
-    if (now.difference(_lastScroll) < _refocus) return;
-    _lastScroll = now;
-    _scrollContentForward();
-  }
+  /// The enabled controls whose name [reads] accepts, on screen or not.
+  Iterable<SemanticsNode> _tappable(bool Function(String spoken) reads) => find
+      .semantics
+      .byPredicate(
+        (node) =>
+            node.isTappable &&
+            node.isEnabled &&
+            !node.isInvisible &&
+            reads(node.named),
+      )
+      .evaluate();
 
   /// Opens [place]: the entry reading it nearest the left edge, where the
   /// navigation lists places, so a sidebar link wins over a breadcrumb of
   /// the same name; a services graph card of that kind, which reads
   /// `Kind, Name, Status`, opens with a double click once its host is
   /// connected.
-  ///
-  /// An entry a long list has not built yet comes into view the way a screen
-  /// reader user reaches it: by scrolling the content forward.
   Future<void> _activate(String place) async {
-    SemanticsNode? entry;
-    SemanticsNode? card;
-    var scrolled = DateTime.now();
-    await until("\"$place\" can be opened", () {
-      if (DateTime.now().difference(scrolled) > _refocus) {
-        scrolled = DateTime.now();
-        _scrollContentForward();
-      }
-      entry = find.semantics
-          .byPredicate(
-            (node) =>
-                !node.isInvisible &&
-                !node.isMergedIntoParent &&
-                node.isTappable &&
-                _onScreen(node) &&
-                (node.named == place || node.named.split("\n").first == place),
-          )
-          .evaluate()
-          .sortedBy<num>((node) => node.screenRect.left)
-          .firstOrNull;
-      card = _tappable((spoken) {
-        final parts = spoken.split(", ");
-        return parts.length == 3 &&
-            parts.first == place &&
-            parts.last != "Host offline";
-      });
-      return entry != null || card != null;
+    Iterable<SemanticsNode> entries() => find.semantics
+        .byPredicate(
+          (node) =>
+              !node.isInvisible &&
+              !node.isMergedIntoParent &&
+              node.isTappable &&
+              (node.named == place || node.named.split("\n").first == place),
+        )
+        .evaluate();
+    Iterable<SemanticsNode> cards() => _tappable((spoken) {
+      final parts = spoken.split(", ");
+      return parts.length == 3 &&
+          parts.first == place &&
+          parts.last != "Host offline";
     });
-    if (entry case final entry?) return _tap(entry);
-    final target = _centerOf(card!);
+    final reached = await _reach(
+      "\"$place\" can be opened",
+      () => [...cards(), ...entries()],
+    );
+    final entry = entries()
+        .where(_onScreen)
+        .sortedBy<num>((node) => node.screenRect.left)
+        .firstOrNull;
+    if (entry != null) return _tap(entry);
+    final target = _centerOf(reached);
     await tester.tapAt(target);
     await tester.pump(const Duration(milliseconds: 80));
     await tester.tapAt(target);
     await tester.pump(_frame);
-  }
-
-  /// Scrolls the largest scrollable on screen one page forward through its
-  /// scroll action, as a screen reader's scroll gesture does.
-  void _scrollContentForward() {
-    final content = find.semantics
-        .byPredicate(
-          (node) =>
-              !node.isInvisible &&
-              node.getSemanticsData().hasAction(SemanticsAction.scrollUp),
-        )
-        .evaluate()
-        .sortedBy<num>((node) => -node.screenRect.size.longestSide)
-        .firstOrNull;
-    if (content == null) return;
-    tester.semantics.performAction(
-      find.semantics.byPredicate((node) => identical(node, content)),
-      SemanticsAction.scrollUp,
-    );
   }
 
   /// Activates [node] the way assistive technology does, through its tap

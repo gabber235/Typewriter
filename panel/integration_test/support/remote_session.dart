@@ -19,7 +19,7 @@ import "wait.dart";
 /// the scenario ends.
 Future<RemoteSession> remoteSession(String username) async {
   final session = RemoteSession._(username);
-  addTearDown(session._close);
+  addTearDown(session.close);
   await session._signIn();
   return session;
 }
@@ -83,11 +83,13 @@ final class RemoteSession {
     (await work.execute(commands.remove(removed.userId))).requireAccepted();
   }
 
-  /// Makes [person] a stranger to [organization] again: removes their
-  /// membership and declines their pending join requests, so a scenario that
-  /// has them join starts from the same state on every run, a rerun
-  /// included.
-  Future<void> forget(String organization, String person) async {
+  /// Takes [organization], by the name the panel shows, back to its fixture:
+  /// only [members] belong to it, nobody asks to join it, no join code is out,
+  /// and its realms are online with nothing authored or published.
+  Future<void> restore(
+    String organization, {
+    required Set<String> members,
+  }) async {
     final (scoped, id) = await _openOrganization(organization);
     // Held while the commands run, as a screen holding the repository does;
     // a bare read lets it dispose at the first await.
@@ -95,38 +97,95 @@ final class RemoteSession {
         .listen(membershipResourceRepositoryProvider(id), (_, _) {})
         .read();
     final work = scoped.read(localWorkControllerProvider);
-    final members = await _watch(scoped, organizationMembersProvider.future);
-    for (final member in members.where((member) => member.name == person)) {
+    final joined = await _watch(scoped, organizationMembersProvider.future);
+    for (final member in joined) {
+      if (members.contains(member.name)) continue;
       (await work.execute(commands.remove(member.userId))).requireAccepted();
     }
     final requests = await _watch(
       scoped,
       organizationJoinRequestsProvider.future,
     );
-    for (final request in requests.where(
-      (request) => request.userName == person,
-    )) {
+    for (final request in requests) {
       (await work.execute(commands.decline(request.requestId)))
           .requireAccepted();
     }
+    final codes = await _watch(scoped, organizationJoinCodesProvider.future);
+    for (final code in codes) {
+      (await work.execute(commands.revoke(code.code))).requireAccepted();
+    }
+    for (final realm in await _watch(scoped, realmsProvider.future)) {
+      await _clear(AuthoringScope(organizationId: id, realmId: realm.realmId));
+    }
+  }
+
+  /// Deletes everything users authored in the realm of [scope] and publishes that.
+  Future<void> _clear(AuthoringScope scope) async {
+    final container = await _openRealm(scope);
+    container.listen(realmConnectionProvider, (_, _) {});
+    await until(
+      "the realm is online",
+      () =>
+          container.read(realmConnectionProvider).value ==
+          RealmConnectionState.online,
+      within: stack.hostPatience,
+      shows: () => container.read(realmConnectionProvider),
+    );
+    final document = container.read(realmEditingProvider(scope)).document;
+    // The realm's root and sections come with it, and no user can delete them.
+    final authored = [
+      for (final entry in document.entries.values)
+        if (!document.catalog.isRealmRoot(entry.content.configuration) &&
+            !document.catalog.isRealmSection(entry.content.configuration))
+          entry.id,
+    ];
+    if (authored.isNotEmpty) {
+      await _save(scope, "Clear the realm", (edit) {
+        for (final resource in authored) {
+          // Deleting a resource takes what it owns along.
+          if (edit.resource(resource) != null) edit.delete(resource);
+        }
+      });
+    }
+    // Watched only now: the Realm answers a new watch from what is saved, while
+    // an older one could still show the review from before the deletion.
+    final publication = realmPublicationProvider(
+      scope.organizationId,
+      scope.realmId,
+    );
+    container.listen(publication, (_, _) {});
+    await until("the empty realm is published", () async {
+      switch (container.read(publication).value) {
+        case EmptyRealmPublication() || CurrentRealmPublication():
+          return true;
+        case ReadyRealmPublication(:final command):
+          await command.invoke();
+        case _:
+      }
+      return false;
+    }, shows: () => container.read(publication));
   }
 
   /// Opens the realm holding [target] in this session, as having it on
   /// screen does, so a later [write] needs no setup.
-  Future<void> follow(OpenResource target) async {
+  Future<void> follow(OpenResource target) => _openRealm(target.scope);
+
+  /// This session with the realm of [scope] open and read, opened now unless it
+  /// is already.
+  Future<ProviderContainer> _openRealm(AuthoringScope scope) async {
+    if (_container case final open? when _followed == scope) return open;
     final container = _open(
-      organization: target.scope.organizationId,
-      realm: target.scope.realmId,
+      organization: scope.organizationId,
+      realm: scope.realmId,
     );
-    _followed = target.scope;
+    _followed = scope;
     await container.read(authProvider.future);
-    container.listen(workingAuthoringDocumentProvider(target.scope), (_, _) {});
+    container.listen(workingAuthoringDocumentProvider(scope), (_, _) {});
     await until(
       "$username's session reads the realm",
-      () => container
-          .read(workingAuthoringDocumentProvider(target.scope))
-          .hasValue,
+      () => container.read(workingAuthoringDocumentProvider(scope)).hasValue,
     );
+    return container;
   }
 
   /// Waits until this session reads [text] at [fields] of [target], the
@@ -136,8 +195,7 @@ final class RemoteSession {
     List<String> fields,
     String text,
   ) async {
-    if (_followed != target.scope) await follow(target);
-    final container = _container!;
+    final container = await _openRealm(target.scope);
     String? saved() {
       final document = container
           .read(workingAuthoringDocumentProvider(target.scope))
@@ -165,7 +223,7 @@ final class RemoteSession {
   /// user typing it on their own panel does.
   Future<void> write(OpenResource target, List<String> fields, String text) =>
       _save(
-        target,
+        target.scope,
         "Set ${fields.join(".")}",
         (edit) => edit.setFieldPayload(
           resource: target.resource,
@@ -174,19 +232,14 @@ final class RemoteSession {
         ),
       );
 
-  /// Deletes [target] when the scenario ends, passed or failed, so content
-  /// the scenario breaks on purpose never outlives it.
-  void deleteAfterwards(OpenResource target) => addTearDown(
-    () => _save(target, "Delete", (edit) => edit.delete(target.resource)),
-  );
-
+  /// Makes the edit [apply] in the realm of [scope] and waits until it is saved.
   Future<void> _save(
-    OpenResource target,
+    AuthoringScope scope,
     String label,
     void Function(AuthoringEdit edit) apply,
   ) async {
-    if (_followed != target.scope) await follow(target);
-    final editing = _container!.read(realmEditingProvider(target.scope));
+    final container = await _openRealm(scope);
+    final editing = container.read(realmEditingProvider(scope));
     final staged = editing.edit(
       label: label,
       policy: EditorCommitPolicy.applyResource,
@@ -198,7 +251,7 @@ final class RemoteSession {
     await editing.save(staged.group);
     await until(
       "$username's \"$label\" is saved",
-      () => !editing.hasWorkFor(target.resource),
+      () => !editing.hasPendingWork,
     );
   }
 
@@ -231,7 +284,8 @@ final class RemoteSession {
     ProviderListenable<Future<T>> provider,
   ) => container.listen(provider, (_, _) {}).read();
 
-  void _close() {
+  /// Ends the session, as closing that user's panel does.
+  void close() {
     _container?.dispose();
     _container = null;
   }

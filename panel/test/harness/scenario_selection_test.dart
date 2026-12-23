@@ -7,15 +7,16 @@ import "../../integration_test/support/scenario_selection.dart";
 RegisteredScenario proving(String requirement) =>
     RegisteredScenario(requirement, "holds");
 
-/// The ids of the scenarios of [registered] that [selection] runs, in order.
+/// The ids of the scenarios of [registered] that [selection] runs, in the order
+/// it runs them.
 List<String> runs(
   ScenarioSelection selection,
   List<RegisteredScenario> registered,
 ) {
   final selected = selection.selects(registered);
   return [
-    for (final (position, scenario) in registered.indexed)
-      if (selected[position]) scenario.id,
+    for (final position in selection.order(registered))
+      if (selected[position]) registered[position].id,
   ];
 }
 
@@ -198,5 +199,56 @@ void main() {
       ]),
       ["[CONN-1] reconnects", "[AUTH-1] signs out"],
     );
+  });
+
+  test("a seed repeats its order, and another seed gives another", () {
+    final registered = [
+      for (var index = 1; index <= 19; index++) proving("CASE-$index"),
+    ];
+    List<String> shuffled(int seed) =>
+        runs(ScenarioSelection(seed: seed), registered);
+    final inOrder = runs(ScenarioSelection(), registered);
+
+    expect(inOrder, [for (final scenario in registered) scenario.id]);
+    expect(shuffled(7), shuffled(7));
+    expect(shuffled(7), isNot(shuffled(8)));
+    expect(shuffled(7), isNot(inOrder));
+  });
+
+  test("a shuffled part runs the scenarios it runs unshuffled, in the order "
+      "the whole suite has", () {
+    for (var seed = 0; seed < 200; seed++) {
+      final generator = Generator(seed);
+      final count = generator.integer(30);
+      final registered = [
+        for (var index = 0; index < count; index++) proving("CASE-$index"),
+      ];
+      final seconds = {
+        for (final scenario in registered) scenario.id: generator.integer(200),
+      };
+      final ids = [
+        for (final scenario in registered)
+          if (generator.chance(0.5)) scenario.id,
+      ];
+      final shards = generator.integer(4, min: 1);
+      final whole = runs(ScenarioSelection(seed: seed), registered);
+      for (var shard = 1; shard <= shards; shard++) {
+        ScenarioSelection part({int? seed}) => ScenarioSelection(
+          ids: ids,
+          shard: shard,
+          shards: shards,
+          seconds: seconds,
+          seed: seed,
+        );
+        final plain = runs(part(), registered);
+        final shuffled = runs(part(seed: seed), registered);
+        final reason = "seed $seed, shard $shard of $shards";
+        expect(shuffled, unorderedEquals(plain), reason: reason);
+        expect(shuffled, [
+          for (final id in whole)
+            if (plain.contains(id)) id,
+        ], reason: reason);
+      }
+    }
   });
 }

@@ -10,7 +10,6 @@ void main() {
     "a user joins with a code, the owner approves, and the user reaches the realm",
     Demonstrates.happyPath,
     (panel) async {
-      await (await remoteSession("ada")).forget("Acme", "alan");
       await panel.signIn("ada");
       await panel.open("Acme", "Join Codes");
       await panel.press("Generate Join Code");
@@ -43,7 +42,6 @@ void main() {
     "a declined request gives no access",
     Demonstrates.edgeCase,
     (panel) async {
-      await (await remoteSession("ada")).forget("Acme", "grace");
       await panel.signIn("ada");
       await panel.open("Acme", "Join Codes");
       final acme = panel.address;
@@ -101,7 +99,6 @@ void main() {
     "a removed member loses the organization without signing out",
     Demonstrates.happyPath,
     (panel) async {
-      await (await remoteSession("ada")).forget("Acme", "barbara");
       await panel.signIn("ada");
       await panel.open("Acme", "Join Codes");
       await panel.press("Generate Join Code");

@@ -1,6 +1,7 @@
-/// The scenario runner: every scenario boots the real panel against the
-/// target's backend (the worktree stack or the CI cluster), acts through the
-/// [Panel] driver and reports what it proves.
+/// The scenario runner: every scenario starts from the stack's fixture
+/// (`fixture.dart`), boots the real panel against the target's backend (the
+/// worktree stack or the CI cluster), acts through the [Panel] driver and
+/// reports what it proves.
 ///
 /// Each [scenario] names the plan requirement it proves and what kind of
 /// behavior it demonstrates. The runner hands the host driver
@@ -15,6 +16,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skirout/harness/v
     as results;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+import "fixture.dart";
 import "panel.dart";
 import "reported_run.dart";
 import "scenario_selection.dart";
@@ -27,8 +29,9 @@ export "package:typewriter_panel/infrastructure/protocols/skir/skirout/harness/v
 
 export "panel.dart";
 
-/// The scenarios to run. `cargo xtask e2e` sets it for `--only`, to run failed
-/// scenarios again and to run one shard of a split suite.
+/// The scenarios to run and their order. `cargo xtask e2e` sets it for `--only`,
+/// to run failed scenarios again, to run one shard of a split suite and to
+/// shuffle.
 final ScenarioSelection _selection = ScenarioSelection.fromEnvironment();
 
 /// The scenarios the groups declared, each with how to register it. They
@@ -80,16 +83,17 @@ void runScenarios(List<void Function()> groups) {
   for (final group in groups) {
     group();
   }
-  final selected = _selection.selects([
-    for (final declared in _declared) declared.scenario,
-  ]);
-  for (final (position, declared) in _declared.indexed) {
-    declared.register(skip: !selected[position]);
+  final suite = [for (final declared in _declared) declared.scenario];
+  final selected = _selection.selects(suite);
+  for (final position in _selection.order(suite)) {
+    _declared[position].register(skip: !selected[position]);
   }
+  tearDownAll(restoreStorage);
 }
 
 /// A user scenario proving [requirement], a plan requirement ID such as
-/// `REALM-1` or its edge case `REALM-1.E1`, on a freshly launched panel.
+/// `REALM-1` or its edge case `REALM-1.E1`, on a freshly launched panel and the
+/// stack's fixture, whatever ran before it.
 ///
 /// The scenario's outcome, its span in Unix milliseconds and its captures land
 /// in the `TestRun`; a failing scenario also captures the screen it failed on
@@ -153,8 +157,20 @@ void _register(
       log.writeln("${_now()} ${details.exceptionAsString()}\n${details.stack}");
       reportError?.call(details);
     };
+    void keepLog() {
+      final path = "logs/$requirement/panel.log";
+      _captures[path] = base64Encode(utf8.encode(log.toString()));
+      artifacts.add(
+        results.Artifact(kind: results.ArtifactKind.logExcerpt, path: path),
+      );
+    }
+
     final Panel panel;
+    final prepared = DateTime.now().millisecondsSinceEpoch;
+    var preparing = "restoring the stack's fixture";
     try {
+      await _withinLimit(restoreFixture());
+      preparing = "launching the panel";
       panel = await _withinLimit(
         Panel.launch(
           tester,
@@ -171,17 +187,18 @@ void _register(
           },
         ),
       );
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       debugPrint = original;
       FlutterError.onError = reportError;
-      final now = DateTime.now().millisecondsSinceEpoch;
+      log.writeln("${_now()} $error\n$stackTrace");
+      keepLog();
       _run.add(
         requirement: requirement,
         title: title,
         demonstrates: demonstrates,
-        outcome: failedWith(error, firstBroken: "launching the panel"),
-        start: now,
-        end: now,
+        outcome: failedWith(error, firstBroken: preparing),
+        start: prepared,
+        end: DateTime.now().millisecondsSinceEpoch,
         artifacts: artifacts,
       );
       _publish();
@@ -226,11 +243,7 @@ void _register(
       } on Object catch (captureError) {
         log.writeln("${_now()} no failure screenshot: $captureError");
       }
-      final path = "logs/$requirement/panel.log";
-      _captures[path] = base64Encode(utf8.encode(log.toString()));
-      artifacts.add(
-        results.Artifact(kind: results.ArtifactKind.logExcerpt, path: path),
-      );
+      keepLog();
       rethrow;
     } finally {
       // Restored before the test ends, since the binding checks they were.
@@ -272,8 +285,8 @@ Future<T> _withinLimit<T>(Future<T> running) => running.timeout(
   ),
 );
 
-/// A scenario that switches the stack's faults through [stack]. Faults are
-/// reset after the scenario, so the next one starts from a healthy stack.
+/// A scenario that switches the stack's faults through [stack]. They end with
+/// it, so its panel closes and the stack stops over healthy links.
 void faultScenario(
   String requirement,
   String title,
