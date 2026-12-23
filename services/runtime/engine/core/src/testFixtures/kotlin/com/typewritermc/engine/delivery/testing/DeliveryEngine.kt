@@ -10,6 +10,7 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.events.testing.Duel
+import com.typewritermc.engine.events.testing.InterleavedHolding
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.testShapes
@@ -65,6 +66,9 @@ class DeliveryEngine private constructor(
 ) : AutoCloseable {
     private val messages = CopyOnWriteArrayList<String>()
     private val asked = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    /** What the event runtime reads this engine's claims from. */
+    val holding = InterleavedHolding(engine.keeper)
     private val chains = Chains(work.of(WorkRuntime("engine")), sessions.store.scope, ticks)
     private val rules =
         listOf(
@@ -89,7 +93,7 @@ class DeliveryEngine private constructor(
                 providers = parts.filterIsInstance<RuleProvider>(),
             ),
             chains,
-            engine.keeper,
+            holding,
             OpenTelemetry.noop(),
             sessions.store.scope,
             DemandGrace(SessionHarness.DEMAND_GRACE, sessions.store.time),

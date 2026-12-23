@@ -323,9 +323,8 @@ class EventRuntime(
         val context = Context.EMPTY.with(event)
         val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
         if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
-        if (!holding.stillHolds(lineage.claimsOf(checkNotNull(subject)))) return dropped.disconnected(event, subject)
-        // Read once: whom it runs for here is whom the other engines need not run it for, wherever they are by then.
-        val here = holding.claimsOf(subject)
+        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
+        val here = holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return dropped.disconnected(event, subject)
         if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject))
         // A session has one holder, so once it is this engine there is no other to tell.
         if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys)
@@ -355,8 +354,8 @@ class EventRuntime(
             return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()))
         }
         val within = lineage.claimsOf(subject)
-        if (!holding.stillHolds(within)) return dropped.disconnected(event, subject)
-        val claims = within.ifEmpty { holding.claimsOf(subject) }
+        val held = holding.select(subject, within) ?: return dropped.disconnected(event, subject)
+        val claims = within.ifEmpty { held }
         if (claims.isEmpty()) return dropped.unheld(event, subject)
         queue(event, context, repeat, lineage.about(subject, claims))
     }
@@ -487,11 +486,12 @@ class EventRuntime(
                     return
                 }
                 val subject = subjectOf(event)
-                if (subject != null && !holding.holds(subject)) {
+                val claims = subject?.let { holding.select(it) }.orEmpty()
+                if (subject != null && subject != holding.engine && claims.isEmpty()) {
                     dropped.unheld(event, subject)
                     return
                 }
-                val lineage = Lineage(origin = origin, claims = subject?.let(holding::claimsOf).orEmpty())
+                val lineage = Lineage(origin = origin, claims = claims)
                 val handling = checkNotNull(handling(event, lineage))
                 val decision = decideOn(event, handling)
                 apply(decision.outcome)

@@ -70,6 +70,7 @@ class EventHarness(
 ) : AutoCloseable {
     val chains = ChainKit()
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
+    private val interleaved = InterleavedHolding(holding)
 
     /** The telemetry the runtime records dropped occurrences into. */
     val telemetry = TelemetryTestHarness.create()
@@ -91,7 +92,7 @@ class EventHarness(
                 storedShapes = parts.filterIsInstance<StoredShape<*>>(),
             ),
             chains.chains,
-            holding,
+            interleaved,
             telemetry.openTelemetry,
             chains.scope,
             DemandGrace(GRACE, time),
@@ -110,6 +111,11 @@ class EventHarness(
 
     /** The engine lets [protagonist]'s session go, as a quit removes it. */
     fun leave(protagonist: Protagonist) = holding.change { it - sessionOf(protagonist) }
+
+    /** Runs [change] once, right after the runtime's next read of the claims and before it goes on. */
+    fun afterNextClaimsRead(change: () -> Unit) {
+        interleaved.afterNextRead = change
+    }
 
     /** The protagonists whose sessions the runtime follows now, as its graph demands them. */
     val followed: Set<Protagonist> get() = holding.following.value

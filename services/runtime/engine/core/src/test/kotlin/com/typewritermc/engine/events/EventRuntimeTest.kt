@@ -364,6 +364,27 @@ val EventRuntimeTest by testSuite {
         }
     }
 
+    test("a source event whose player reconnects while it is taken belongs to the connection it was taken for") {
+        val pokes = plainSource(Poke::class)
+        val seen = CopyOnWriteArrayList<String>()
+        EventHarness(
+            pokes,
+            after(Poke::class) { _, _ -> emit(Shove(alex)) },
+            after(Shove::class) { shove, _ -> seen += shove.protagonist.principal.id },
+        ).use { events ->
+            events.publish()
+            events.afterNextClaimsRead {
+                events.leave(alex)
+                events.join(alex)
+            }
+            pokes.fire(Poke(alex))
+            events.tick()
+            events.tick()
+
+            seen.shouldBeEmpty()
+        }
+    }
+
     test("what follows an occurrence never runs inside the platform event that raised it, only once its tick ends") {
         val pokes = plainSource(Poke::class)
         val seen = CopyOnWriteArrayList<String>()

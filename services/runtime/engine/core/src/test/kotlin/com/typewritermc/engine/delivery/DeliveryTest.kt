@@ -14,6 +14,7 @@ import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.reason
 import com.typewritermc.engine.events.testing.verdict
+import com.typewritermc.engine.session.testing.OnlineSet
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
@@ -839,6 +840,52 @@ val DeliveryTest by testSuite {
         sent.await() shouldBe SendResult.Answered(mapOf(Recipient(holder.engine.id, both) to MOVED))
         holder.heard shouldBe emptyList()
     }
+
+    test("DELIVER-38 a player who reconnects at the moment a rule emits about them gets nothing on the new connection") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val holder = DeliveryEngine.start(sessions, "engine-a")
+        sessions.joined(holder.engine, session)
+        val claim = {
+            holder.engine.keeper.claims
+                .getValue(session)
+                .id
+        }
+        val before = claim()
+        holder.onSaid = {
+            if (it.message == "hello") {
+                holder.holding.afterNextRead = { holder.engine.online.reconnect(session) }
+                emit(it.copy(message = "echo"))
+            }
+        }
+
+        holder.sendTo(session, "hello", action = false).await()
+        sessions.store.settle()
+
+        (claim() == before) shouldBe false
+        holder.heard shouldBe listOf("hello")
+    }
+
+    test("DELIVER-39 what a rule emits goes to no other engine when its own connection is gone before the others are known") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val first = DeliveryEngine.start(sessions, "engine-a")
+        val second = DeliveryEngine.start(sessions, "engine-b")
+        sessions.joined(first.engine, session)
+        sessions.joined(second.engine, Session(session.protagonist, SessionId("other")))
+        first.onSaid = { if (it.message == "hello") emit(it.copy(message = "echo")) }
+        // The first engine runs the rule before it can tell who else holds the player.
+        first.engine.buckets.unreachable = true
+        second.sendTo(session, "hello", action = false).await() shouldBe answered("engine-a", session, Delivered.Done)
+        sessions.store.settle()
+        first.heard shouldBe listOf("hello", "echo")
+
+        first.engine.online.reconnect(session)
+        first.engine.buckets.unreachable = false
+        sessions.store.advance(5.seconds)
+
+        second.heard shouldBe emptyList()
+    }
 }
 
 /** Sends a line [message] to exactly [session], as its own user asks for it when it is an [action]. */
@@ -855,6 +902,12 @@ private fun DeliveryEngine.sendTo(
         publication = null,
         action = action,
     )
+
+/** [session] leaves and is back at once, which is another connection. */
+private fun OnlineSet.reconnect(session: Session) {
+    quit(session)
+    join(session)
+}
 
 /** [session] leaves [holder] and connects to it again, which is another connection with a claim of its own. */
 private suspend fun SessionHarness.replaced(
