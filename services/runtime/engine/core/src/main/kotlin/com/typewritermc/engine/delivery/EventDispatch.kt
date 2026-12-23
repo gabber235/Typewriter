@@ -74,9 +74,14 @@ internal data class Sending(
     val deadline: Instant,
     /** A user asked for it, so each engine that runs it asks for permission. */
     val action: Boolean,
-    /** This engine runs the event itself, and only the other holders are still to get it. */
-    val ranHere: Boolean,
-)
+    /**
+     * The sessions this engine held when it ran the event itself, none when it did not. The event reached them, so only
+     * other sessions on other engines are still to get it: one of these that moves takes the event nowhere.
+     */
+    val ranFor: Set<Session>,
+) {
+    val ranHere: Boolean get() = ranFor.isNotEmpty()
+}
 
 /**
  * Sends events to the engines holding their subject. The recipients are chosen once, from one revision of who holds
@@ -200,7 +205,7 @@ internal class EventDispatch(
                         "Nobody could tell in time which engine holds the subject.",
                     )
                 }
-        val sessions = holds.here.keys + holds.elsewhere.keys
+        val sessions = holds.here.keys + holds.elsewhere.keys - sending.ranFor
         val wanted =
             when (val to = sending.to) {
                 SendTo.Every -> sessions

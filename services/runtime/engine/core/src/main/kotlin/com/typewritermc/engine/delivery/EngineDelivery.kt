@@ -12,6 +12,7 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Session
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.stored.StoredCodec
@@ -80,23 +81,23 @@ class EngineDelivery(
         deadline: Instant = clock.instant().plus(timings.within.toJavaDuration()),
         action: Boolean = false,
     ): Deferred<SendResult> =
-        dispatch.send(Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranHere = false))
+        dispatch.send(Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranFor = emptySet()))
 
     /**
-     * Sends [event], which this engine runs itself when it [ranHere], to every other engine that holds [subject]. Null
-     * when this engine has no way to reach another now.
+     * Sends [event], which this engine runs itself for the sessions in [ranFor], to every other engine that holds another
+     * session of [subject]. Null when this engine has no way to reach another now.
      */
     internal fun forward(
         event: Event,
         subject: Identity,
         lineage: Lineage,
-        ranHere: Boolean,
+        ranFor: Set<Session>,
     ): Deferred<SendResult>? {
-        if (ranHere && messaging.value == null) return null
+        if (ranFor.isNotEmpty() && messaging.value == null) return null
         val deadline = clock.instant().plus(timings.within.toJavaDuration())
         val occurrence = UUID.randomUUID().toString()
         return dispatch.send(
-            Sending(event, subject, SendTo.Every, lineage.origin, lineage.publication, occurrence, deadline, action = false, ranHere),
+            Sending(event, subject, SendTo.Every, lineage.origin, lineage.publication, occurrence, deadline, action = false, ranFor),
         )
     }
 

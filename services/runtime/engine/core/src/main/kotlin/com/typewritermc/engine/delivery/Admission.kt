@@ -53,30 +53,40 @@ internal class Admission(
     private val clock: Clock,
     private val stopping: StateFlow<Boolean>,
 ) {
-    /** Queues [delivery], which was sent here for the [claims] of this engine, or gives why not at once. */
+    /**
+     * Queues [delivery], which was sent here for the [claims] of this engine, or gives why not at once. It is for those
+     * claims only: a session that is gone when the chain starts gets nothing, also when it is held again by then.
+     */
     fun admit(
         delivery: Delivery,
         claims: Map<Session, String>,
     ): Deferred<Delivered> {
         val refusal =
             when {
-                delivery.isLate() -> EXPIRED
                 stopping.value -> STOPPING
-                !holding.stillHolds(claims) -> MOVED
-                else -> return target.deliver(delivery) { refusalAtStart(delivery) }
+                else -> outdated(delivery, claims) ?: return target.deliver(delivery) { refusalAtStart(delivery, claims) }
             }
         return CompletableDeferred(refusal)
     }
 
-    private suspend fun refusalAtStart(delivery: Delivery): Delivered.Failed? =
+    private suspend fun refusalAtStart(
+        delivery: Delivery,
+        claims: Map<Session, String>,
+    ): Delivered.Failed? {
+        // Permission is asked only for a target that is still there, and asking takes time, so both hold again after it.
+        outdated(delivery, claims)?.let { return it }
+        if (!delivery.action) return null
+        return if (permitted(delivery)) outdated(delivery, claims) else NOT_PERMITTED
+    }
+
+    /** Why [delivery] came too late: past its deadline, or after the holds it was sent for. */
+    private fun outdated(
+        delivery: Delivery,
+        claims: Map<Session, String>,
+    ): Delivered.Failed? =
         when {
             delivery.isLate() -> EXPIRED
-
-            delivery.action && !permitted(delivery) -> NOT_PERMITTED
-
-            // Asking took time as well.
-            delivery.isLate() -> EXPIRED
-
+            !holding.stillHolds(claims) -> MOVED
             else -> null
         }
 
@@ -88,7 +98,7 @@ internal class Admission(
     private fun Delivery.isLate() = clock.instant().isAfter(deadline)
 }
 
-/** The outcome of an event whose session left its engine before the event was admitted there. */
+/** The outcome of an event whose session left its engine, or connected to it again, before the event could start there. */
 internal val MOVED = failed("session_moved", "The session is no longer on the engine the event was sent to.")
 internal val EXPIRED = failed("expired", "The event reached the engine too late.")
 internal val STOPPING = failed("engine_stopping", "The engine is stopping.")

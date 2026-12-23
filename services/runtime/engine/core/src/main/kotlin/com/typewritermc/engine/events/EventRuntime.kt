@@ -5,6 +5,7 @@ import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.EventTarget
 import com.typewritermc.engine.delivery.failed
+import com.typewritermc.engine.delivery.isOf
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -321,10 +322,11 @@ class EventRuntime(
         val context = Context.EMPTY.with(event)
         val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
         if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
-        val runsHere = holding.holds(checkNotNull(subject))
-        if (runsHere) queue(event, context, repeat = 0, lineage.about(subject).copy(everywhere = subject))
+        // Read once: whom it runs for here is whom the other engines need not run it for, wherever they are by then.
+        val here = holding.held.filterTo(linkedSetOf()) { it.isOf(subject) }
+        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject).copy(everywhere = subject))
         // A session has one holder, so once it is this engine there is no other to tell.
-        if (!runsHere || subject !is Session) forward(event, subject, lineage, runsHere)
+        if (here.isEmpty() || subject !is Session) forward(event, checkNotNull(subject), lineage, here)
     }
 
     /**
@@ -350,18 +352,21 @@ class EventRuntime(
         queue(event, context, repeat, lineage.about(subject))
     }
 
-    /** Sends [event] to the other holders of [subject], in the order of the calls, and records whoever did not take it. */
+    /**
+     * Sends [event], which runs here for the sessions in [ranFor], to the other holders of [subject], in the order of the
+     * calls, and records whoever did not take it.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun forward(
         event: Event,
         subject: Identity,
         lineage: Lineage,
-        ranHere: Boolean,
+        ranFor: Set<Session>,
     ) {
-        val sent = delivery?.forward(event, subject, lineage, ranHere) ?: return
+        val sent = delivery?.forward(event, subject, lineage, ranFor) ?: return
         sent.invokeOnCompletion { failure ->
             when (failure) {
-                null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere)
+                null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere = ranFor.isNotEmpty())
                 is CancellationException -> Unit
                 else -> log.log(Level.WARNING, "${nameOf(event)} could not be sent on.", failure)
             }

@@ -2,6 +2,7 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.LostReply
+import com.typewritermc.engine.delivery.testing.exposed
 import com.typewritermc.engine.events.Event_startHandler
 import com.typewritermc.engine.events.testing.BrokenProvider
 import com.typewritermc.engine.events.testing.ManualTicks
@@ -47,7 +48,9 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
@@ -538,6 +541,179 @@ val DeliveryTest by testSuite {
         answers shouldBe List(2) { Exchange.Answer(DeliverEventResponse.FinishedWrapper(invalid.toWire())) }
         holder.heard shouldBe emptyList()
     }
+
+    test("DELIVER-27 an event queued for a connection never runs on the one that replaced it, nor asks permission for it") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val other = sessions.player()
+        val ticks = ManualTicks()
+        val asked = mutableListOf<String>()
+        val permits = exposed(Said::class) { said, _ -> asked.add(said.message) }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(permits), ticks = ticks)
+        val sender = DeliveryEngine.start(sessions, "engine-b")
+        sessions.joined(holder.engine, session)
+        sessions.joined(holder.engine, other)
+        val replaced =
+            listOf(holder, sender).flatMap { from ->
+                listOf(false, true).map { action -> from.sendTo(session, "${from.engine.id.value} $action", action) }
+            }
+        val unrelated = listOf(holder, sender).map { it.sendTo(other, "other", action = true) }
+        sessions.store.settle()
+        holder.work.items.count { it.name == "chain Said" } shouldBe 6
+
+        sessions.replaced(holder, session)
+        ticks.end()
+
+        replaced.awaitAll() shouldBe List(4) { answered("engine-a", session, MOVED) }
+        unrelated.awaitAll() shouldBe List(2) { answered("engine-a", other, Delivered.Done) }
+        holder.heard shouldBe listOf("other", "other")
+        asked shouldBe listOf("other", "other")
+    }
+
+    test("DELIVER-28 a connection replaced while permission is asked gets nothing of the event, though it was permitted") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val other = sessions.player()
+        val answer = CompletableDeferred<Boolean>()
+        var asked = 0
+        val permits =
+            exposed(Said::class) { _, _ ->
+                asked++
+                answer.await()
+            }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(permits))
+        val sender = DeliveryEngine.start(sessions, "engine-b")
+        sessions.joined(holder.engine, session)
+        sessions.joined(holder.engine, other)
+        val replaced = listOf(holder, sender).map { it.sendTo(session, "replaced", action = true) }
+        val unrelated = sender.sendTo(other, "other", action = true)
+        sessions.store.settle()
+        asked shouldBe 3
+
+        sessions.replaced(holder, session)
+        answer.complete(true)
+
+        replaced.awaitAll() shouldBe List(2) { answered("engine-a", session, MOVED) }
+        unrelated.await() shouldBe answered("engine-a", other, Delivered.Done)
+        holder.heard shouldBe listOf("other")
+        asked shouldBe 3
+    }
+
+    test("DELIVER-29 a finished action sent again after its connection was replaced gets its result without running again") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        var asked = 0
+        val permits = exposed(Said::class) { _, _ -> ++asked > 0 }
+        val holder = DeliveryEngine.start(sessions, "engine-a", parts = listOf(permits))
+        sessions.joined(holder.engine, session)
+        val claim =
+            holder.engine.keeper.claims
+                .getValue(session)
+                .id
+        val delivery =
+            delivery(holder, session.toWire()).copy(
+                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello")),
+                claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
+                origin = session.toWire(),
+                action = true,
+            )
+        val wire = EventWire(holder.messaging, sessions.realm)
+        val send =
+            suspend {
+                wire.exchange(holder.engine.id, DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = 500), 1.seconds)
+            }
+        val done = Exchange.Answer(DeliverEventResponse.FinishedWrapper(Delivered.Done.toWire()))
+
+        send() shouldBe done
+        sessions.replaced(holder, session)
+        send() shouldBe done
+
+        holder.heard shouldBe listOf("hello")
+        asked shouldBe 1
+    }
+
+    test("DELIVER-30 a session that moves after an emitted event ran for it does not get the event or its follow up again") {
+        val sessions = testScope.sessions()
+        val first = DeliveryEngine.start(sessions, "engine-a")
+        val second = DeliveryEngine.start(sessions, "engine-b")
+        val third = DeliveryEngine.start(sessions, "engine-c")
+        val session = sessions.player()
+        sessions.joined(first.engine, session)
+        sessions.joined(second.engine, Session(session.protagonist, SessionId("other")))
+        val engines = listOf(first, second, third)
+        engines.forEach { engine -> engine.onSaid = { if (it.message == "hello") emit(it.copy(message = "echo")) } }
+        // The event runs on the first engine before that one can tell who else holds the player.
+        first.engine.buckets.unreachable = true
+        first.runtime.emit(Said(session.protagonist, "hello"))
+        sessions.store.settle()
+        first.heard shouldBe listOf("hello", "echo")
+
+        first.engine.online.quit(session)
+        sessions.joined(third.engine, session)
+        first.engine.buckets.unreachable = false
+        sessions.store.advance(5.seconds)
+
+        engines.map { it.heard } shouldBe listOf(listOf("hello", "echo"), listOf("hello", "echo"), emptyList())
+    }
+
+    test("DELIVER-31 a session that moves while the rules of an event run is not followed by what they emit after it") {
+        val sessions = testScope.sessions()
+        val first = DeliveryEngine.start(sessions, "engine-a")
+        val second = DeliveryEngine.start(sessions, "engine-b")
+        val third = DeliveryEngine.start(sessions, "engine-c")
+        val session = sessions.player()
+        val moving = Session(session.protagonist, SessionId("other"))
+        sessions.joined(first.engine, session)
+        sessions.joined(second.engine, moving)
+        val moved = CompletableDeferred<Unit>()
+        listOf(first, second, third).forEach { engine ->
+            engine.onSaid = {
+                if (it.message == "hello") {
+                    moved.await()
+                    emit(it.copy(message = "echo"))
+                }
+            }
+        }
+
+        first.runtime.emit(Said(session.protagonist, "hello"))
+        sessions.store.eventually { second.heard == listOf("hello") }
+        sessions.joined(third.engine, moving)
+        second.engine.online.quit(moving)
+        moved.complete(Unit)
+        sessions.store.advance(5.seconds)
+
+        listOf(first, second, third).map { it.heard } shouldBe listOf(listOf("hello", "echo"), listOf("hello"), emptyList())
+    }
+}
+
+/** Sends a line [message] to exactly [session], as its own user asks for it when it is an [action]. */
+private fun DeliveryEngine.sendTo(
+    session: Session,
+    message: String,
+    action: Boolean,
+): Deferred<SendResult> =
+    delivery.send(
+        Said(session.protagonist, message),
+        session.protagonist,
+        SendTo.Connection(session),
+        Origin(session, session.protagonist.principal),
+        publication = null,
+        action = action,
+    )
+
+/** [session] leaves [holder] and connects to it again, which is another connection with a claim of its own. */
+private suspend fun SessionHarness.replaced(
+    holder: DeliveryEngine,
+    session: Session,
+) {
+    val claim = {
+        holder.engine.keeper.claims[session]
+            ?.id
+    }
+    val before = claim()
+    holder.engine.online.quit(session)
+    joined(holder.engine, session)
+    store.eventually { claim().let { it != null && it != before } }
 }
 
 private suspend fun TestScope.sessions(): SessionHarness = SessionHarness(KeyValueStore.Memory(this)).apply { createBucket() }
