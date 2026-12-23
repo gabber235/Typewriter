@@ -1,7 +1,7 @@
 //! Exercise the local Rust wrapper with a separate cache and server for each test.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -45,6 +45,10 @@ impl Machine {
 
     /// Use the same compiler inputs with a distinct output directory per checkout.
     fn compile(&self, checkout: &str, source: &Path) -> Vec<u8> {
+        self.compile_with(checkout, source, &[])
+    }
+
+    fn compile_with(&self, checkout: &str, source: &Path, env: &[(&str, &Path)]) -> Vec<u8> {
         let checkout = self.root.join(checkout);
         let out = checkout.join("target/deps");
         fs::create_dir_all(&out).unwrap();
@@ -63,6 +67,7 @@ impl Machine {
             .env("CARGO_PKG_NAME", "dependency")
             .env("CARGO_INSTALL_ROOT", checkout.join("cargo-install"))
             .env("CARGO_TARGET_DIR", checkout.join("target"))
+            .envs(env.iter().copied())
             .output()
             .unwrap_or_else(|error| panic!("cannot run {WRAPPER} of the devenv shell: {error}"));
         succeeded(&output);
@@ -116,6 +121,20 @@ fn a_dependency_one_checkout_compiled_serves_every_other() {
     assert_eq!(first, second);
 }
 
+#[test]
+fn a_symlinked_cargo_home_shares_dependencies() {
+    let machine = Machine::new("linked");
+    let home = machine.root.join("linked-cargo");
+    symlink(machine.root.join("cargo"), &home).unwrap();
+    let dependency = home.join("registry/src/dependency");
+    let env = [("CARGO_HOME", home.as_path())];
+    let first = machine.compile_with("one", &dependency, &env);
+    let second = machine.compile_with("two", &dependency, &env);
+
+    assert_eq!(machine.hits_and_misses(), (1, 1));
+    assert_eq!(first, second);
+}
+
 /// Concurrent cold starts should send all eight requests to the same Linux server.
 #[cfg(target_os = "linux")]
 #[test]
@@ -156,6 +175,21 @@ fn a_checkouts_own_crates_stay_out_of_the_cache() {
     fs::write(own.join("lib.rs"), "pub fn own() {}\n").unwrap();
     machine.compile("one", &own);
     machine.compile("one", &own);
+
+    assert_eq!(machine.hits_and_misses(), (0, 0));
+}
+
+#[test]
+fn a_checkout_linked_below_cargo_home_stays_out_of_the_cache() {
+    let machine = Machine::new("alias");
+    let own = machine.root.join("one/src");
+    fs::create_dir_all(&own).unwrap();
+    fs::write(own.join("lib.rs"), "pub fn own() {}\n").unwrap();
+    let home = fs::canonicalize(machine.root.join("cargo")).unwrap();
+    let alias = home.join("checkout");
+    symlink(&own, &alias).unwrap();
+    let env = [("CARGO_HOME", home.as_path()), ("PWD", alias.as_path())];
+    machine.compile_with("one", &alias, &env);
 
     assert_eq!(machine.hits_and_misses(), (0, 0));
 }

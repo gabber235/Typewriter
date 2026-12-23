@@ -7,8 +7,12 @@ pkgs.writeShellApplication {
   name = "typewriter-rustc-cache";
   text = ''
     # Worktree crates can read local files that Cargo does not include in the cache key.
-    if [[ $1 != -* && $PWD != "''${CARGO_HOME:-$HOME/.cargo}"/* ]]; then
-      exec "$@"
+    if [[ $1 != -* ]]; then
+      cargo_home="$(CDPATH="" cd -P -- "''${CARGO_HOME:-$HOME/.cargo}" 2>/dev/null && pwd -P)" || exec "$@"
+      directory="$(pwd -P)" || exec "$@"
+      if [[ $directory != "$cargo_home"/* ]]; then
+        exec "$@"
+      fi
     fi
 
     cache="''${XDG_CACHE_HOME:-$HOME/.cache}/typewriter/sccache"
