@@ -21,6 +21,7 @@ import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
+import com.typewritermc.events.LiveRuleHost
 import com.typewritermc.events.MaintainedRule
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
@@ -91,11 +92,8 @@ class EventHarness(
 
     /** The clock demand grace is measured on, which moves only when the test says so. */
     private val time = TestTimeSource()
-    private val results =
-        RuleResults(
-            parts.filterIsInstance<MaintainedRule<*, *>>(),
-            parts.filterIsInstance<RuleResultPolicy>(),
-        ).install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
+    private val rules = RuleResults(parts.filterIsInstance<MaintainedRule<*, *>>(), parts.filterIsInstance<RuleResultPolicy>())
+    private val results = rules.install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
     private val runtime =
         EventRuntime(
             EventParts(
@@ -108,6 +106,7 @@ class EventHarness(
                         stored = parts.filterIsInstance<StoredShape<*>>(),
                         live = parts.filterIsInstance<LiveShape<*>>(),
                         computed = parts.filterIsInstance<ComputedLive<*>>(),
+                        derived = rules.forHost(LiveRuleHost::class),
                     ),
             ),
             chains.chains,

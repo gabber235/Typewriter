@@ -12,6 +12,7 @@ import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.RuleLinkException
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
@@ -38,15 +39,28 @@ interface ComputedLive<T : Live> : EnginePart {
 class LiveProducers internal constructor(
     internal val written: List<Producer>,
     computed: List<ComputedLive<*>>,
+    derived: List<LiveDerive> = emptyList(),
 ) {
     private val writers = written.groupBy { it.writer.declaration }
     private val computed = computed.associateBy { it.declaration }
+    private val derived = derived.associateBy { it.declaration }
+
+    init {
+        // Writers of one type take turns by when their events happen. A derived value holds always, so nothing can decide between two.
+        val sources = computed.map { it.declaration } + derived.map { it.declaration } + writers.keys
+        derived.forEach { derive ->
+            if (sources.count { it == derive.declaration } > 1) {
+                throw RuleLinkException("${derive.name} works out a live type that more than one rule gives: only writers can share one.")
+            }
+        }
+    }
 
     internal fun writers(declaration: String): List<Producer> = writers[declaration].orEmpty()
 
     @Suppress("UNCHECKED_CAST")
     internal fun <T : Live> query(key: LiveKey<T>): Query<EngineState, LiveAnswer<T>>? =
         (computed[key.declaration] as ComputedLive<T>?)?.query(key)
+            ?: derived[key.declaration]?.query(key as LiveKey<Live>) as Query<EngineState, LiveAnswer<T>>?
 
     internal companion object {
         val NONE = LiveProducers(emptyList(), emptyList())

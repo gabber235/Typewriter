@@ -200,12 +200,6 @@ internal class LiveProcessor(
             record.type,
         )
     }
-
-    private fun KSType.isIdentity(): Boolean =
-        !isMarkedNullable && (
-            declaration.qualifiedName?.asString() == TypewriterApi.Identity.canonicalName ||
-                (declaration as? KSClassDeclaration)?.implements(TypewriterApi.Identity) == true
-        )
 }
 
 /** The keys of a live record in declared order. */

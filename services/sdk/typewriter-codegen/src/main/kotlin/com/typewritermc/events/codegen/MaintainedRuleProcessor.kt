@@ -24,6 +24,7 @@ import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.kotlinCode
+import com.typewritermc.live.codegen.liveRuleRejection
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.codegen.SdkNames
 import com.typewritermc.types.ksp.KspTypeConversionResult
@@ -48,7 +49,7 @@ internal class MaintainedRuleProcessor(
 
     fun accepts(receiver: KSType): Boolean =
         receiver.declaration.qualifiedName?.asString() in setOf("com.typewritermc.events.Values", stored.canonicalName) ||
-            receiver.boundClass()?.implements(stored) == true
+            receiver.boundClass()?.let { it.implements(stored) || it.implements(TypewriterApi.Live) } == true
 
     fun generate(function: KSFunctionDeclaration) {
         if (!validSignature(function)) return
@@ -149,9 +150,17 @@ internal class MaintainedRuleProcessor(
     }
 
     private fun validSignature(function: KSFunctionDeclaration): Boolean {
-        if (function.parentDeclaration != null || function.isPrivate() || Modifier.SUSPEND !in function.modifiers) {
-            logger.error("A maintained rule must be a visible top level suspend function.", function)
+        val live = checkNotNull(function.extensionReceiver).resolve().boundClass()?.implements(TypewriterApi.Live) == true
+        val hidden = function.parentDeclaration != null || function.isPrivate()
+        if (hidden || (!live && Modifier.SUSPEND !in function.modifiers)) {
+            logger.error("A maintained rule must be a visible top level${if (live) "" else " suspend"} function.", function)
             return false
+        }
+        if (live) {
+            liveRuleRejection(function)?.let {
+                logger.error(it.message, it.at)
+                return false
+            }
         }
         val result = checkNotNull(function.returnType).resolve()
         val resultClass = result.boundClass()

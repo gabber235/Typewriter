@@ -83,3 +83,19 @@ data class Drifting(
 data class Beside(@Key val player: Protagonist, @Key val other: Protagonist) : Live
 
 @Rule fun Moved.beside(): Beside? = null // error: A live writer that can return null must be told every key: Beside.other is not in its event or parameters.
+
+@Rule suspend fun Speed.slowly(): Pace = Pace(player, value) // error: A live rule is worked out again whenever what it reads changes, so it cannot suspend.
+
+@Rule fun Speed.counted(): Int = value.toInt() // error: A rule on a live value returns a live value.
+
+@Rule
+fun Speed.shouted(
+    chat: Megaphone, // error: A live rule takes only identities and live values.
+): Pace = Pace(player, value)
+
+@Rule
+fun Speed.together(
+    beside: Beside, // error: A live rule reads values of the keys its result has, and Pace does not have Beside.other.
+): Pace = Pace(player, value)
+
+@Rule fun Speed.nearby(): Beside? = null // error: A live rule must be told every key: Beside.other is not in its parameters.

@@ -1,5 +1,6 @@
 package com.typewritermc.events
 
+import com.typewritermc.live.Live
 import com.typewritermc.stored.Stored
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
@@ -25,6 +26,9 @@ interface StoredRuleHost : RuleResultHost
 
 interface ComputedRuleHost : RuleResultHost
 
+/** Works out live values from others for the keys something reads. An engine is one; its graph runs the rules. */
+interface LiveRuleHost : RuleResultHost
+
 /** Dependencies introduced by a host are ordinary providers. Closing releases the host's runtime claims and jobs. */
 interface RuleResultRegistration : AutoCloseable {
     val providers: List<RuleProvider> get() = emptyList()
@@ -36,6 +40,14 @@ object StoredResultPolicy : RuleResultPolicy {
 
     override fun accepts(result: KType): Boolean =
         (result.classifier as? KClass<*>)?.let { Stored::class.java.isAssignableFrom(it.java) } == true
+}
+
+object LiveResultPolicy : RuleResultPolicy {
+    override val id = "live"
+    override val host = LiveRuleHost::class
+
+    override fun accepts(result: KType): Boolean =
+        (result.classifier as? KClass<*>)?.let { Live::class.java.isAssignableFrom(it.java) } == true
 }
 
 object ComputedResultPolicy : RuleResultPolicy {
