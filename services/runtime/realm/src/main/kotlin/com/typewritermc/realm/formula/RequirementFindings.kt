@@ -37,7 +37,8 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What is wrong with the requirements of the variable [resource]: a rule that reads more than the value it judges, also
- * through a definition it calls, and a default its own rules refuse, which nothing could be cleared to.
+ * through a definition it calls, and a default its own rules refuse, which nothing could be cleared to. Read through
+ * [EntryFindings], which asks only a variable that can declare requirements.
  */
 internal data class RequirementFindings(
     override val resource: ResourceId,

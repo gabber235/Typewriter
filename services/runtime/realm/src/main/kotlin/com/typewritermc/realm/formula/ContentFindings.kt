@@ -12,11 +12,13 @@ import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.tracked
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
@@ -58,11 +60,10 @@ internal data class ContentFindings(
                             .partial(),
                 )
             hookFailures(resource).forEach { add(ContentFinding("dynamic_failed", it.message, root)) }
-            reads.read(NoEngineRuns(resource))?.let(::add)
+            addAll(reads.read(EntryFindings(resource)))
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
-            addAll(reads.read(RequirementFindings(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->
@@ -86,18 +87,31 @@ internal data class ContentFindings(
 }
 
 /**
- * The warning that no engine of the realm runs [resource]'s entry type, naming what the source parts that handle it
- * need, or null when an engine runs it or nothing is known. It reads only the coverage of its own type, so a coverage
- * change reruns the resources of the types it changed and no other.
+ * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], and what is
+ * wrong with its requirements. The graph keeps a result and its reads for every resource, so each kind is asked here,
+ * once it applies, and costs every other resource no result of its own.
  */
-internal data class NoEngineRuns(
+internal data class EntryFindings(
     override val resource: ResourceId,
 ) : ResourceKey(),
-    RealmQuery<ContentFinding?> {
+    RealmQuery<List<ContentFinding>> {
+    context(reads: RealmReads)
+    override fun compute(): List<ContentFinding> {
+        val type = tracked().configuredType(resource) ?: return emptyList()
+        return buildList {
+            noEngineRuns(type)?.let(::add)
+            if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
+        }
+    }
+
+    /**
+     * The warning that no engine of the realm runs [type], naming what the source parts that handle it need, or null
+     * when an engine runs it or nothing is known. It reads only the coverage of [type], so a coverage change reruns the
+     * resources of the types it changed and no other.
+     */
     @OptIn(UntrackedEnvironment::class)
     context(reads: RealmReads)
-    override fun compute(): ContentFinding? {
-        val type = tracked().configuredType(resource) ?: return null
+    private fun noEngineRuns(type: TypeDefinitionId): ContentFinding? {
         val needs = reads.read(EngineCoverageOf(type)).takeIf { it.isNotEmpty() } ?: return null
         // Display names come with the catalog, and only a new generation changes the catalog, which resets the graph.
         val name =
