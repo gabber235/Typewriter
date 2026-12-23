@@ -21,6 +21,11 @@ const _users = String.fromEnvironment("STACK_USERS", defaultValue: "[]");
 /// connects over websockets, so it has its own.
 const _panelLink = kIsWeb ? "nats-web" : "nats";
 
+/// How long the panel may take to learn that a host went away or came back: a
+/// host sends a heartbeat every 30 seconds, and counts as gone once the last one
+/// is two minutes old.
+const hostPatience = Duration(minutes: 3);
+
 /// A fixture user the target's identity provider accepts with the password
 /// grant.
 class StackUser {

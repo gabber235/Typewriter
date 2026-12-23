@@ -574,6 +574,11 @@ impl E2eSuite {
     pub fn name(&self) -> &'static str {
         self.suite.name()
     }
+
+    /// The parts it splits into, each on a runner of its own.
+    fn parts(&self) -> impl Iterator<Item = Shard> {
+        Shard::split(self.shards)
+    }
 }
 
 /// The caches a panel runner restores: its stack generates every source, frame vectors included,
@@ -664,6 +669,13 @@ pub fn affected_suites(paths: &[std::path::PathBuf]) -> Vec<&'static E2eSuite> {
         .collect()
 }
 
+/// The parts CI runs `suite` in, for `cargo xtask e2e <suite> --as-ci`; `None` for a suite no pull
+/// request runs.
+pub fn ci_shards(suite: Suite) -> Option<Vec<Shard>> {
+    let planned = SUITES.iter().find(|planned| planned.suite == suite)?;
+    Some(planned.parts().collect())
+}
+
 /// Every end to end suite, in [`SUITES`] order.
 pub fn suites() -> Vec<&'static E2eSuite> {
     SUITES.iter().collect()
@@ -675,15 +687,10 @@ pub fn suites() -> Vec<&'static E2eSuite> {
 fn suites_json(suites: &[&E2eSuite]) -> serde_json::Value {
     suites
         .iter()
-        .flat_map(|suite| Shard::split(suite.shards).map(move |shard| (suite, shard)))
+        .flat_map(|suite| suite.parts().map(move |shard| (suite, shard)))
         .map(|(suite, shard)| {
-            let name = if shard.is_whole() {
-                suite.name().to_owned()
-            } else {
-                format!("{}-{}-of-{}", suite.name(), shard.index(), shard.count())
-            };
             serde_json::json!({
-                "name": name,
+                "name": shard.name(suite.name()),
                 "suite": suite.name(),
                 "shard": shard.to_string(),
                 "caches": suite.caches.join(" "),

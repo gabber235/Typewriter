@@ -8,13 +8,12 @@ void main() {
     "a dropped link shows waiting for connection, and saved work is intact once it returns",
     Demonstrates.edgeCase,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.create("Book", "Before the drop $run");
+      await panel.create("Book", "Before the drop");
       final book = panel.openResource;
       await (await remoteSession("ada"))
-          .expectSaved(book, ["title"], "Before the drop $run");
+          .expectSaved(book, ["title"], "Before the drop");
 
       await stack.natsLink(enabled: false);
       await panel.expectVisible("Waiting for connection");
@@ -22,13 +21,13 @@ void main() {
 
       await stack.natsLink(enabled: true);
       await panel.expectHidden("Waiting for connection");
-      expect(await panel.fieldValue("Title"), "Before the drop $run");
-      await panel.type("Title", "After the drop $run");
+      expect(await panel.fieldValue("Title"), "Before the drop");
+      await panel.type("Title", "After the drop");
       await panel.capture("edited-after-drop");
       // A session opened after the drop, so its own reconnect cannot hide or
       // fake the save.
       await (await remoteSession("ada"))
-          .expectSaved(book, ["title"], "After the drop $run");
+          .expectSaved(book, ["title"], "After the drop");
       await panel.capture("editing-resumed");
     },
   );
@@ -38,26 +37,28 @@ void main() {
     "a Realm that goes away pauses editing, and editing resumes with the work intact once it returns",
     Demonstrates.edgeCase,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.create("Book", "Before the outage $run");
+      await panel.create("Book", "Before the outage");
       final book = panel.openResource;
 
-      // The panel learns a host is gone only when its 30 second heartbeat
-      // goes stale for two minutes, and that it is back from the next one.
-      const heartbeat = Duration(minutes: 3);
       await stack.realmLink(enabled: false);
-      await panel.expectVisible("Realm connection lost", within: heartbeat);
+      await panel.expectVisible(
+        "Realm connection lost",
+        within: stack.hostPatience,
+      );
       await panel.capture("realm-connection-lost");
 
       await stack.realmLink(enabled: true);
-      await panel.expectHidden("Realm connection lost", within: heartbeat);
-      expect(await panel.fieldValue("Title"), "Before the outage $run");
-      await panel.type("Title", "After the outage $run");
+      await panel.expectHidden(
+        "Realm connection lost",
+        within: stack.hostPatience,
+      );
+      expect(await panel.fieldValue("Title"), "Before the outage");
+      await panel.type("Title", "After the outage");
       await panel.capture("edited-after-outage");
       await (await remoteSession("ada"))
-          .expectSaved(book, ["title"], "After the outage $run");
+          .expectSaved(book, ["title"], "After the outage");
       await panel.capture("realm-resumed");
     },
   );

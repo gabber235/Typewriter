@@ -8,6 +8,8 @@ This document outlines the process for setting up the local development environm
 
 On Linux the end to end suites (`cargo xtask e2e`) also need the virtual display, recorder and browser of the `e2e` profile: `devenv --profile e2e shell`.
 
+CI splits the panel suite over several runners. `cargo xtask e2e panel-web --as-ci` runs every part of that split, and `--shard 2/2` runs the part of the job `e2e (panel-web-2-of-2)`. Add `--shuffle` to run the scenarios in another order; it prints the seed that repeats it.
+
 ### Reusing builds across worktrees
 
 The development shell lets worktrees reuse compiled dependencies while keeping each checkout's build

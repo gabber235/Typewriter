@@ -21,6 +21,9 @@ description: Chooses the harness for a Typewriter test and names the traps of ea
   passes on a timeout.
 - Do not rebuild grants, maths or rules inside a test, or repeat constants and generated code.
 - When only tests call the code, delete the code and its tests.
+- A panel scenario starts from the stack's fixture, which `restoreFixture` restores before each one. Never
+  clean up for the next scenario or rely on the one before. When a scenario changes a new kind of shared
+  state, restore that there.
 - When several files need the same setup, show the user the places and propose one general driver or builder
   for the shared kit. Never add another narrow helper such as `createJoinCode`.
 

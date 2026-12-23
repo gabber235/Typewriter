@@ -95,10 +95,12 @@ extension DiagnosticInPublication on skir.Diagnostic {
       );
 }
 
-/// The publication status blocked by [problems], the first one first.
+/// The publication status blocked by [problems], the first one first, with
+/// the root of every resource in [added] waiting to be published.
 skir.PublicationStatus blockedPublication(
-  List<skir.PublicationDiagnosticDetails> problems,
-) => skir.PublicationStatus.createBlocked(
+  List<skir.PublicationDiagnosticDetails> problems, {
+  List<String> added = const [],
+}) => skir.PublicationStatus.createBlocked(
   notices: const [],
   baseline: skir.PublicationBaseline.initial,
   blockers: skir.PublicationBlockers(
@@ -108,7 +110,10 @@ skir.PublicationStatus blockedPublication(
         skir.PublicationBlocker(details: problem),
     ],
   ),
-  confirmedChanges: const [],
+  confirmedChanges: [
+    for (final resource in added)
+      skir.PublicationChange.wrapRootAdded(publicationRoot(resource)),
+  ],
   pendingRoots: const [],
 );
 

@@ -7,7 +7,9 @@
 //! failed attempt also leaves a local failure folder there ([`failures`]). `--only` selects scenarios and `--repeat` runs each of
 //! them an exact number of times, to hunt a flaky scenario; `--shard 2/3` runs one part of a
 //! panel suite split over several runners ([`Shard`]) by its scenarios' measured times, which a
-//! whole run with `--record-times` refreshes ([`times`]); `--clips failed` cuts clips only of the
+//! whole run with `--record-times` refreshes ([`times`]), and `--as-ci` runs every part CI splits
+//! the suite into, one after another; `--shuffle` runs the scenarios in an order a seed decides, to
+//! prove that none depends on the ones before it; `--clips failed` cuts clips only of the
 //! attempts that did not pass, for CI, which keeps a suite's evidence only when it fails. The full suite runs the panel web
 //! scenarios against a fresh CI cluster instead (`cargo xtask cluster ci`, `cargo xtask deploy ci`),
 //! with the worktree's organization and Realm host on top of the cluster's backend, plus the sign
@@ -21,6 +23,7 @@ pub(crate) mod failures;
 mod game;
 mod times;
 
+use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
 use std::num::NonZeroU32;
@@ -39,7 +42,7 @@ use crate::results::{self, AttemptPolicy, Outcome, Quarantine, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::stack::spec::StackSpec;
 use crate::stack::{self, typewriter};
-use crate::{CommandExt, Context, cluster, generate, secrets};
+use crate::{CommandExt, Context, cluster, generate, graph, process, secrets};
 
 /// Where the stack writes the panel's compile time defines (it publishes the same path as
 /// `STACK_PANEL_DEFINES`), relative to the repository root.
@@ -90,6 +93,15 @@ pub struct E2eArgs {
     /// whole suite (`1/1`) by default.
     #[arg(long, default_value_t = Shard::WHOLE)]
     shard: Shard,
+    /// Runs the suite the way a ready pull request does: every shard CI gives a runner of its own,
+    /// one after another, each on a fresh stack and with its own results folder.
+    #[arg(long, conflicts_with_all = ["shard", "only", "record_times"])]
+    as_ci: bool,
+    /// Runs the panel scenarios in an order the seed decides instead of the order they register in.
+    /// Without a seed it picks one and prints it; `--shuffle=<seed>` repeats that order. Which
+    /// scenarios run stays the same, and a selection keeps the order the whole suite has.
+    #[arg(long, value_name = "SEED", num_args = 0..=1, require_equals = true)]
+    shuffle: Option<Option<u32>>,
     /// Writes each scenario's measured seconds to `panel/integration_test/scenario_times.toml`,
     /// which places the scenarios of a split suite in its shards; only a whole run of a panel
     /// suite records them.
@@ -122,6 +134,35 @@ impl E2eArgs {
             bail!("--only names scenarios of any shard, so it runs without --shard");
         }
         Ok(self.shard)
+    }
+
+    /// The parts of the suite this command runs, one after another: the one `--shard` names, or with
+    /// `--as-ci` each one CI plans.
+    fn parts(&self) -> Result<Vec<Shard>> {
+        if !self.as_ci {
+            return Ok(vec![self.shard()?]);
+        }
+        graph::ci_shards(self.suite).with_context(|| {
+            format!(
+                "no pull request runs the {} suite, so it has no CI split; run it without --as-ci",
+                self.suite.name()
+            )
+        })
+    }
+
+    /// The seed that orders the scenarios, or `None` for the order they register in; refused for a
+    /// suite whose cases Gradle orders.
+    fn seed(&self) -> Result<Option<u32>> {
+        let Some(asked) = self.shuffle else {
+            return Ok(None);
+        };
+        if !self.suite.drives_scenarios() {
+            bail!(
+                "the {} suite runs no panel scenarios, which are what --shuffle orders",
+                self.suite.name()
+            );
+        }
+        Ok(Some(asked.unwrap_or_else(fresh_seed)))
     }
 
     /// Whether this run writes its scenarios' times ([`times`]).
@@ -169,6 +210,16 @@ impl Shard {
 
     pub fn count(self) -> NonZeroU32 {
         self.count
+    }
+
+    /// What a run of this part of `suite` is called: its CI job, its results folder and the holder
+    /// other runs wait for. A whole suite keeps its own name.
+    pub fn name(self, suite: &str) -> String {
+        if self.is_whole() {
+            suite.to_owned()
+        } else {
+            format!("{suite}-{}-of-{}", self.index, self.count)
+        }
     }
 }
 
@@ -233,6 +284,11 @@ impl Suite {
         matches!(self, Self::Panel | Self::PanelWeb)
     }
 
+    /// Whether it runs the panel's `integration_test` scenarios, whose runner orders them.
+    fn drives_scenarios(self) -> bool {
+        matches!(self, Self::Panel | Self::PanelWeb | Self::Full)
+    }
+
     /// The whole run of one attempt once the stack is up: the app build, the scenarios and
     /// one rerun.
     fn budget(self) -> Duration {
@@ -266,16 +322,60 @@ impl Device {
 
 /// Runs the selected cases of the suite and reports them.
 pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
-    let shard = args.shard()?;
+    let parts = args.parts()?;
     // Refused before the suite runs, not once it has.
     args.records_times()?;
-    match args.suite {
-        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, Device::Desktop),
-        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, Device::Chrome),
-        Suite::Full => scenarios::<CiCluster>(ctx, args, shard, Device::Chrome),
+    let seed = args.seed()?;
+    let suite = args.suite.name();
+    if let Some(seed) = seed {
+        println!("{suite}: shuffled with --shuffle={seed}, which repeats this order");
+    }
+    let ran = run_parts(suite, &parts, |shard| match args.suite {
+        Suite::Panel => scenarios::<WorktreeStack>(ctx, args, shard, seed, Device::Desktop),
+        Suite::PanelWeb => scenarios::<WorktreeStack>(ctx, args, shard, seed, Device::Chrome),
+        Suite::Full => scenarios::<CiCluster>(ctx, args, shard, seed, Device::Chrome),
         Suite::Game => game::run(ctx, args, game::GameSuite::Game),
         Suite::Playtest => game::run(ctx, args, game::GameSuite::Playtest),
+    });
+    match seed {
+        Some(seed) => ran.with_context(|| format!("{suite} ran shuffled with --shuffle={seed}")),
+        None => ran,
     }
+}
+
+/// Runs each of `parts` of `suite` through `run`, those after a failed one too, as CI's runners do,
+/// and fails naming the parts that failed.
+fn run_parts(suite: &str, parts: &[Shard], mut run: impl FnMut(Shard) -> Result<()>) -> Result<()> {
+    if let [only] = parts {
+        return run(*only);
+    }
+    let mut failed = Vec::new();
+    for part in parts {
+        if process::interrupted() {
+            bail!("interrupted");
+        }
+        let name = part.name(suite);
+        println!("{name}: runs as its CI job does");
+        if let Err(error) = run(*part) {
+            eprintln!("{name}: {error:#}");
+            failed.push(name);
+        }
+    }
+    if !failed.is_empty() {
+        bail!(
+            "{} of {} parts failed: {}",
+            failed.len(),
+            parts.len(),
+            failed.join(", ")
+        );
+    }
+    Ok(())
+}
+
+/// A seed nobody chose, short enough to type again.
+fn fresh_seed() -> u32 {
+    let random = RandomState::new().build_hasher().finish();
+    u32::try_from(random % 1_000_000).unwrap_or_default()
 }
 
 /// What a suite runs against: brought up before the stack starts, the stack built on top of it,
@@ -369,17 +469,17 @@ fn take_turn(lock: &Path, holder: &str, evidence: &Path, kept: &[&str]) -> Resul
     Ok(held)
 }
 
-/// Brings `T` up, then runs the selected cases of its drives' `shard` on `device` and reports
-/// them.
-fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Device) -> Result<()> {
+/// Brings `T` up, then runs the selected cases of its drives' `shard` on `device`, in the order
+/// `seed` decides, and reports them.
+fn scenarios<T: Target>(
+    ctx: &Context,
+    args: &E2eArgs,
+    shard: Shard,
+    seed: Option<u32>,
+    device: Device,
+) -> Result<()> {
     let target = T::prepare(ctx)?;
-    let name = format!("{}{}", T::PREFIX, device.name());
-    // A shard runs on a runner of its own, so its results keep the suite's folder.
-    let label = if shard.is_whole() {
-        name.clone()
-    } else {
-        format!("{name} {shard}")
-    };
+    let name = shard.name(&format!("{}{}", T::PREFIX, device.name()));
     let shown = Path::new(evidence::RESULTS).join(&name);
     let evidence = ctx.root.join(&shown);
     let commit = ctx
@@ -392,7 +492,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
     let lock = || {
         take_turn(
             Path::new(lock::HEAVY_LOCK),
-            &format!("e2e {label}"),
+            &format!("e2e {name}"),
             &evidence,
             &[],
         )
@@ -405,6 +505,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
         defines: &defines,
         target: &target,
         shard,
+        seed,
         seconds: times.of(args.suite)?,
     };
     let budget = args.suite.budget() * args.repeat.get();
@@ -445,10 +546,10 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
     if args.record_times {
         times.record(args.suite, &run)?;
         times.write(&ctx.root)?;
-        println!("{label}: recorded the scenarios' times in {}", times::TIMES);
+        println!("{name}: recorded the scenarios' times in {}", times::TIMES);
     }
     verdict(
-        &label,
+        &name,
         &file,
         &run,
         &quarantine,
@@ -456,7 +557,7 @@ fn scenarios<T: Target>(ctx: &Context, args: &E2eArgs, shard: Shard, device: Dev
         &mut std::io::stderr(),
     )?;
     println!(
-        "{label}: {} scenarios passed ({})",
+        "{name}: {} scenarios passed ({})",
         run.cases.len(),
         file.display()
     );
@@ -541,6 +642,8 @@ struct Launch<'a, T> {
     target: &'a T,
     /// The part of the suite the scenario drive runs.
     shard: Shard,
+    /// What orders the scenarios, or `None` for the order they register in.
+    seed: Option<u32>,
     /// The suite's measured scenario times ([`ScenarioTimes::of`]), which place each scenario in
     /// its shard.
     seconds: String,
@@ -684,6 +787,9 @@ fn scenario_drive<T: Target>(launch: &Launch<'_, T>, ids: &[String]) -> Result<R
             format!("--dart-define=SHARDS={}", launch.shard.count()),
             format!("--dart-define=SCENARIO_SECONDS={}", launch.seconds),
         ]);
+    }
+    if let Some(seed) = launch.seed {
+        command.push(format!("--dart-define=SHUFFLE={seed}"));
     }
     match launch.device {
         Device::Desktop => {
@@ -1133,21 +1239,22 @@ mod tests {
         }
     }
 
-    /// The scenario runner splits the suite itself, so a shard's drive hands it the shard and the
-    /// measured times; a whole run splits nothing and passes neither.
+    /// The scenario runner splits and orders the suite itself, so a shuffled shard's drive hands it
+    /// the shard, the measured times and the seed; a plain whole run passes none of them.
     #[test]
-    fn a_shard_s_drive_hands_the_scenario_runner_its_part_and_the_suite_s_times() {
+    fn a_shard_s_drive_hands_the_scenario_runner_its_part_the_suite_s_times_and_its_seed() {
         let ctx = Context {
             root: PathBuf::from("/repo"),
         };
         let seconds = r#"{"[CONN-1.E1] resumes":112}"#.to_owned();
-        let defines = |shard: &str| {
+        let defines = |shard: &str, seed: Option<u32>| {
             let launch = Launch {
                 ctx: &ctx,
                 device: Device::Chrome,
                 defines: Path::new("/repo/panel.json"),
                 target: &WorktreeStack,
                 shard: shard.parse().unwrap(),
+                seed,
                 seconds: seconds.clone(),
             };
             scenario_drive(&launch, &[])
@@ -1155,20 +1262,72 @@ mod tests {
                 .command
                 .into_iter()
                 .filter(|argument| {
-                    argument.starts_with("--dart-define=SHARD")
-                        || argument.starts_with("--dart-define=SCENARIO_SECONDS")
+                    ["SHARD", "SCENARIO_SECONDS", "SHUFFLE"]
+                        .iter()
+                        .any(|define| argument.starts_with(&format!("--dart-define={define}")))
                 })
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            defines("2/2"),
+            defines("2/2", Some(7)),
             [
                 "--dart-define=SHARD=2",
                 "--dart-define=SHARDS=2",
                 r#"--dart-define=SCENARIO_SECONDS={"[CONN-1.E1] resumes":112}"#,
+                "--dart-define=SHUFFLE=7",
             ]
         );
-        assert!(defines("1/1").is_empty());
+        assert!(defines("1/1", None).is_empty());
+    }
+
+    #[test]
+    fn a_run_as_ci_makes_every_part_ci_plans_and_nothing_else() {
+        let parts = |args: &[&str]| -> Vec<String> {
+            let parts = parsed(args).unwrap().parts().unwrap();
+            parts.iter().map(Shard::to_string).collect()
+        };
+        assert_eq!(parts(&["panel-web", "--as-ci"]), ["1/2", "2/2"]);
+        assert_eq!(parts(&["game", "--as-ci"]), ["1/1"]);
+        assert_eq!(parts(&["panel-web"]), ["1/1"]);
+        assert_eq!(
+            refusal(parsed(&["panel", "--as-ci"]).unwrap().parts()),
+            "no pull request runs the panel suite, so it has no CI split; run it without --as-ci"
+        );
+        for beside in [
+            &["--shard", "1/2"][..],
+            &["--only", "CONN-1"],
+            &["--record-times"],
+        ] {
+            let args = [&["panel-web", "--as-ci"], beside].concat();
+            assert!(parsed(&args).is_err(), "{beside:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_part_does_not_keep_the_next_from_running() {
+        let parts: Vec<Shard> = Shard::split(NonZeroU32::new(3).unwrap()).collect();
+        let mut ran = Vec::new();
+        let error = refusal(run_parts("panel-web", &parts, |part| {
+            ran.push(part);
+            if part.index().get() == 2 {
+                bail!("boom");
+            }
+            Ok(())
+        }));
+        assert_eq!(ran, parts);
+        assert_eq!(error, "1 of 3 parts failed: panel-web-2-of-3");
+    }
+
+    #[test]
+    fn a_shuffle_keeps_the_seed_it_is_given_and_picks_one_otherwise() {
+        let seed = |args: &[&str]| parsed(args).unwrap().seed();
+        assert_eq!(seed(&["panel-web"]).unwrap(), None);
+        assert_eq!(seed(&["panel-web", "--shuffle=7"]).unwrap(), Some(7));
+        assert!(seed(&["panel", "--shuffle"]).unwrap().is_some());
+        assert_eq!(
+            refusal(seed(&["game", "--shuffle"])),
+            "the game suite runs no panel scenarios, which are what --shuffle orders"
+        );
     }
 
     /// A whole run reports every scenario the suite registers, so its times replace the suite's

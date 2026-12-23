@@ -2,6 +2,7 @@
 library;
 
 import "dart:convert";
+import "dart:math";
 
 import "reported_run.dart";
 
@@ -17,7 +18,8 @@ final class RegisteredScenario {
   String get id => ReportedRun.id(requirement, title);
 }
 
-/// The scenarios one drive runs: those in its shard that its ids name.
+/// The scenarios one drive runs, those in its shard that its ids name, and
+/// their order.
 ///
 /// `cargo xtask e2e` splits a suite over several runners with `--shard`; each
 /// scenario belongs to exactly one shard of a split, so the shards together run
@@ -25,18 +27,23 @@ final class RegisteredScenario {
 /// measured [seconds] alone, so every shard of a run, given the same commit,
 /// computes the same split. The ids never move a scenario to another shard, so
 /// a rerun of failed scenarios stays inside its shard.
+///
+/// The scenarios run in the order they register, or in the order a [seed]
+/// decides. A seed orders the whole suite and changes no selection, so a shard
+/// and a rerun keep the order the whole suite has under the same seed.
 class ScenarioSelection {
   ScenarioSelection({
     this.ids = const [],
     this.shard = 1,
     this.shards = 1,
     this.seconds = const {},
+    this.seed,
   });
 
   /// The selection `cargo xtask e2e` passes: the `SCENARIOS` define, a JSON
-  /// list of scenario or requirement ids, the `SHARD` of `SHARDS`, and the
+  /// list of scenario or requirement ids, the `SHARD` of `SHARDS`, the
   /// `SCENARIO_SECONDS` define, a JSON object of measured seconds by scenario
-  /// id (`panel/integration_test/scenario_times.toml`).
+  /// id (`panel/integration_test/scenario_times.toml`), and the `SHUFFLE` seed.
   factory ScenarioSelection.fromEnvironment() {
     const ids = String.fromEnvironment("SCENARIOS");
     const seconds = String.fromEnvironment("SCENARIO_SECONDS");
@@ -47,6 +54,9 @@ class ScenarioSelection {
       seconds: seconds.isEmpty
           ? const {}
           : (jsonDecode(seconds) as Map).cast<String, int>(),
+      seed: const bool.hasEnvironment("SHUFFLE")
+          ? const int.fromEnvironment("SHUFFLE")
+          : null,
     );
   }
 
@@ -65,6 +75,9 @@ class ScenarioSelection {
   /// make the shards less even.
   final Map<String, int> seconds;
 
+  /// What orders the scenarios, or null for the order they register in.
+  final int? seed;
+
   /// For each scenario of [registered], every scenario of the suite in the
   /// order they register, whether this drive runs it.
   List<bool> selects(List<RegisteredScenario> registered) {
@@ -76,6 +89,14 @@ class ScenarioSelection {
                 ids.contains(scenario.id) ||
                 ids.contains(scenario.requirement)),
     ];
+  }
+
+  /// The positions of [registered], every scenario of the suite in the order
+  /// they register, in the order they run.
+  List<int> order(List<RegisteredScenario> registered) {
+    final positions = [for (var i = 0; i < registered.length; i++) i];
+    if (seed case final seed?) positions.shuffle(Random(seed));
+    return positions;
   }
 
   /// The shard of each scenario of [registered], counted from 1: longest

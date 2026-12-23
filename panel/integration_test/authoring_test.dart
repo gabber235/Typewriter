@@ -2,16 +2,13 @@ import "support/remote_session.dart";
 import "support/scenarios.dart";
 import "support/stack.dart" as stack;
 
-// Every name carries the run's start time: the stack keeps what earlier runs
-// and reruns authored, and a name must find this run's resource only.
-
 void main() {
   scenario(
     "BOOK-1",
     "an author creates a book and finds it after reopening the realm",
     Demonstrates.happyPath,
     (panel) async {
-      final title = "The Lost Map ${DateTime.now().millisecondsSinceEpoch}";
+      const title = "The Lost Map";
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.create("Book", title);
@@ -28,12 +25,11 @@ void main() {
     "a deleted book disappears and the inbox lists its page as removed",
     Demonstrates.happyPath,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
-      final title = "Old Notes $run";
+      const title = "Old Notes";
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.createBookWithPage(title, page: "Old Chapter $run");
-      await panel.publishRealm(ownPage: "Old Chapter $run");
+      await panel.createBookWithPage(title, page: "Old Chapter");
+      await panel.publishRealm(ownPage: "Old Chapter");
       await panel.press("Close");
       await panel.open("Library");
       await panel.open(title);
@@ -43,7 +39,7 @@ void main() {
       // The realm publishes the book's page, so the inbox names the page
       // the deletion takes out of the published content.
       await panel.press("Realm inbox");
-      await panel.expectVisible("Old Chapter $run");
+      await panel.expectVisible("Old Chapter");
       await panel.expectVisible("Removed");
       await panel.capture("book-removed");
     },
@@ -54,22 +50,21 @@ void main() {
     "an author adds a page and an entry and places the entry on the graph",
     Demonstrates.happyPath,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.createBookWithPage("Chronicle $run", page: "Opening $run");
+      await panel.createBookWithPage("Chronicle", page: "Opening");
       await panel.press("New Element");
       await panel.press("Simple Message Action Entry");
-      await panel.submit("name", "Greeting $run");
+      await panel.submit("name", "Greeting");
       // The message is a Var: the inspector edits its plain value in the
       // field "value" under "message".
       await panel.submit("value", "Welcome");
       await panel.submit("X coordinate", "2");
       await panel.restart();
       await panel.open("Acme", "Realm");
-      await panel.search("Greeting $run", choose: "Greeting $run");
+      await panel.search("Greeting", choose: "Greeting");
       expect(await panel.fieldValue("X coordinate"), "2");
-      await panel.expectVisible("Greeting $run", outside: "Inspector");
+      await panel.expectVisible("Greeting", outside: "Inspector");
       await panel.capture("entry-placed");
     },
   );
@@ -79,9 +74,8 @@ void main() {
     "a tag linked to a book shows on the book",
     Demonstrates.happyPath,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
-      final tag = "Legend $run";
-      final book = "Myths $run";
+      const tag = "Legend";
+      const book = "Myths";
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.open("Tags");
@@ -105,7 +99,7 @@ void main() {
     "search finds a resource by name and opens it",
     Demonstrates.happyPath,
     (panel) async {
-      final title = "Hidden Atlas ${DateTime.now().millisecondsSinceEpoch}";
+      const title = "Hidden Atlas";
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.create("Book", title);
@@ -121,7 +115,7 @@ void main() {
     "leaving with unsaved work asks first; staying keeps the work",
     Demonstrates.edgeCase,
     (panel) async {
-      final title = "Draft ${DateTime.now().millisecondsSinceEpoch}";
+      const title = "Draft";
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
       await panel.create("Book", title);
@@ -144,33 +138,32 @@ void main() {
         "and nothing is lost",
     Demonstrates.edgeCase,
     (panel) async {
-      final run = DateTime.now().millisecondsSinceEpoch;
       await panel.signIn("ada");
       await panel.open("Acme", "Realm");
-      await panel.create("Book", "Shared $run");
+      await panel.create("Book", "Shared");
       final book = panel.openResource;
       final other = await remoteSession("ada");
       await other.follow(book);
       // A slow link keeps the other edit from reaching this panel before the
       // user's own edit leaves it, the way two people typing at once race.
       await stack.natsLatency(const Duration(seconds: 3));
-      final theirs = other.write(book, ["title"], "Theirs $run");
-      await panel.type("Title", "Mine $run");
+      final theirs = other.write(book, ["title"], "Theirs");
+      await panel.type("Title", "Mine");
       await theirs;
       await panel.expectVisible("Saved values changed");
       await panel.press("Review changes");
-      await panel.expectVisible("Mine $run");
-      await panel.expectVisible("Theirs $run");
+      await panel.expectVisible("Mine");
+      await panel.expectVisible("Theirs");
       await panel.capture("comparison");
       await panel.press("Close");
       await panel.press("Discard");
-      expect(await panel.fieldValue("Title"), "Theirs $run");
+      expect(await panel.fieldValue("Title"), "Theirs");
       await stack.resetFaults();
-      await other.expectSaved(book, ["title"], "Theirs $run");
+      await other.expectSaved(book, ["title"], "Theirs");
       await panel.restart();
       await panel.open("Acme", "Realm");
-      await panel.search("Theirs $run", choose: "Theirs $run");
-      expect(await panel.fieldValue("Title"), "Theirs $run");
+      await panel.search("Theirs", choose: "Theirs");
+      expect(await panel.fieldValue("Title"), "Theirs");
       await panel.capture("their-value-kept");
     },
   );

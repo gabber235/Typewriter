@@ -9,11 +9,16 @@ description: Runs Typewriter's stacks and end to end suites and finds out why a 
 stacks and suites.
 
 - Read the results of a failed run before you run it again.
-- To reproduce a CI job, give it the same `--shard`, so the scenarios run in the same order.
+- To run the panel suite exactly as CI splits it, use `cargo xtask e2e panel-web --as-ci`. It runs every
+  shard, each on a fresh stack. To reproduce one CI job, such as `panel-web-2-of-2`, use `--shard 2/2`.
+- To look for a scenario that depends on another, add `--shuffle`. It prints the seed, and
+  `--shuffle=<seed>` repeats that order, also with `--shard`, `--as-ci` or `--only`.
 - Never start game tests through Gradle. They need the stack's environment.
 - Never run the `full` suite in an agent worktree. It deploys to a cluster.
 
 ## Where to look
+
+A shard's `<suite>` is its CI job's name, such as `panel-web-2-of-2`.
 
 | Look for | In |
 |---|---|
