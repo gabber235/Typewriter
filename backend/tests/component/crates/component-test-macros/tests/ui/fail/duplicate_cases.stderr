@@ -1,0 +1,5 @@
+error: duplicate component test case name
+ --> tests/ui/fail/duplicate_cases.rs:8:9
+  |
+8 | #[case::same(1)]
+  |         ^^^^
