@@ -39,7 +39,6 @@ import com.typewritermc.realm.routes.RealmCatalogInvalidationProcess
 import com.typewritermc.realm.routes.RealmRouteFactory
 import com.typewritermc.realm.routes.RetainedRealmEditorCatalogSource
 import com.typewritermc.realm.routes.StoredRoutes
-import com.typewritermc.realm.search.SurrealAuthoringSearchRepository
 import com.typewritermc.realm.session.RealmSessionsBucket
 import com.typewritermc.realm.session.SessionAdmissions
 import com.typewritermc.realm.storage.RealmDatabaseProvider
@@ -201,7 +200,6 @@ internal class Realm(
                         }
                     },
                     authoring = routedAuthoring,
-                    authoringSearch = SurrealAuthoringSearchRepository(connected),
                     views = viewStore,
                     checks = checkRuntime,
                     compiledContent = compiledContent,

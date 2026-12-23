@@ -3,6 +3,7 @@
 package com.typewritermc.realm.authoring
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.ResourceDisplayCatalog
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
@@ -41,6 +42,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring_facts.EditExpectation
+import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
@@ -85,6 +87,8 @@ internal class TestCatalogLease private constructor(
     private val definitions: List<TypeDefinition>,
     private val nativeBindingFactories: List<NativeBindingFactory>,
     override val relations: List<RelationContract>,
+    override val displays: ResourceDisplayCatalog,
+    override val presentationMaterials: List<PresentationMaterial>,
 ) : AuthoringCatalogLease {
     constructor(
         generation: CatalogGeneration = CatalogGeneration(value = "catalog"),
@@ -94,6 +98,8 @@ internal class TestCatalogLease private constructor(
         definitions: List<TypeDefinition> = TEST_DEFINITIONS,
         nativeBindingFactories: List<NativeBindingFactory> = emptyList(),
         relations: List<RelationContract> = emptyList(),
+        displays: ResourceDisplayCatalog = ResourceDisplayCatalog(),
+        presentationMaterials: List<PresentationMaterial> = emptyList(),
     ) : this(
         State(),
         generation,
@@ -103,6 +109,8 @@ internal class TestCatalogLease private constructor(
         definitions,
         nativeBindingFactories,
         relations,
+        displays,
+        presentationMaterials,
     )
 
     override val checked: CheckedCatalog = DefaultCheckedCatalog(generation, definitions)
@@ -123,6 +131,8 @@ internal class TestCatalogLease private constructor(
             definitions,
             nativeBindingFactories,
             relations,
+            displays,
+            presentationMaterials,
         )
     }
 

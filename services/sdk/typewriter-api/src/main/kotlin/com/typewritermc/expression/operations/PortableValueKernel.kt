@@ -118,7 +118,7 @@ fun portableScalarText(value: Any?): String = PortableValueKernel.toText(scalarD
  * The portable order: text by code point sequence, numbers by value within one family, false before true, timestamps
  * and durations chronologically, after removing nominal wrappers. Any other pair is ill typed.
  */
-internal fun portableCompare(
+fun portableCompare(
     left: DataValue,
     right: DataValue,
 ): Int {

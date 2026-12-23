@@ -5,39 +5,44 @@ Future<void> _chooseLink({
   required PortablePresentationScope scope,
   required skir.LinkControl control,
   required skir.ValueLocation location,
-  required Map<skir.ResourceId, _AuthoredCollectionRow>? candidates,
-  required skir.PresentationCollectionDefinition? candidateDefinition,
 }) async {
   final linkHost = switch (scope.host) {
     final PortableLinkHost value => value,
     _ => null,
   };
   if (linkHost == null) return;
-  final plans = linkHost.planLink(location, context: scope.invocation);
-  if (!context.mounted) return;
-  final choices = _authoredLinkChoices(
-    plans: plans,
-    scope: scope,
-    candidates: candidates,
-    candidateDefinition: candidateDefinition,
-  );
-  final selected = await showReferencePicker<_AuthoredLinkChoice>(
+  final selected = await showSearchModal<_AuthoredLinkChoice>(
     context,
-    candidates: [
-      for (final choice in choices)
-        ReferencePickerCandidate(
-          id: choice.id,
-          value: choice,
-          label: choice.label,
-          description: "${choice.typeLabel}. ${choice.subtitle}",
-          searchText: choice.searchText,
-          disabledReason: choice.disabledReason,
+    (_, _) {
+      final source = _LinkTargetSearchSource(
+        scope: scope,
+        host: linkHost,
+        control: control,
+        location: location,
+      );
+      return SearchContribution(
+        session: SearchSession(
+          source: source,
+          interaction: SearchInteraction(
+            activation: SearchActivation.custom(
+              dependencies: const [],
+              evaluate: (_, result) =>
+                  switch ((result.payload as _AuthoredLinkChoice)
+                      .disabledReason) {
+                    final reason? => SearchActivationState.disabled(reason),
+                    null => const SearchActivationState.enabled(),
+                  },
+              activate: (_, result) async => switch (await source.confirm(
+                result.payload as _AuthoredLinkChoice,
+              )) {
+                final choice? => SearchActivationResult.complete(choice),
+                null => const SearchActivationResult.keepOpen(),
+              },
+            ),
+            selectionMode: SearchSelectionMode.single,
+          ),
         ),
-    ],
-    candidatePolicy: control.candidatePolicy,
-    problem: switch (plans) {
-      PortableLinkPlanUnavailable(:final message) => message,
-      PortableLinkPlanReady() => null,
+      );
     },
     searchHint:
         _entryPlaceholder(control.inputContent, scope) ??
@@ -70,7 +75,10 @@ Future<void> _chooseLink({
           ? null
           : _presentationInsets(control.popup!.padding),
     ),
-    rowBuilder: (row) => _buildAuthoredLinkChoiceResult(row, scope: scope),
+    rowRenderers: {
+      referencePickerResultType.rowRendererId: (row) =>
+          _buildAuthoredLinkChoiceResult(row, scope: scope),
+    },
   );
   if (selected == null || !context.mounted) return;
   final decision = await _resolveAuthoredLinkChoice(choice: selected);
@@ -118,9 +126,7 @@ abstract class _AuthoredLinkChoice with _$AuthoredLinkChoice {
     required String label,
     required String typeLabel,
     required String subtitle,
-    required String searchText,
     _AuthoredCollectionRow? row,
-    skir.PresentationCollectionDefinition? definition,
     skir.LinkOccurrence? occurrence,
     PortableNewCounterpartChoice? slot,
     skir.ValueLocation? collection,
@@ -128,24 +134,28 @@ abstract class _AuthoredLinkChoice with _$AuthoredLinkChoice {
   }) = __AuthoredLinkChoice;
 }
 
+/// Every way to make the planned links. With [rows], a target needs its row
+/// there to be offered.
 List<_AuthoredLinkChoice> _authoredLinkChoices({
   required PortableLinkPlanResult plans,
   required PortablePresentationScope scope,
-  required Map<skir.ResourceId, _AuthoredCollectionRow>? candidates,
-  required skir.PresentationCollectionDefinition? candidateDefinition,
+  required Map<skir.ResourceId, _AuthoredCollectionRow>? rows,
 }) {
   if (plans case PortableLinkPlanUnavailable()) return const [];
   final choices = <_AuthoredLinkChoice>[];
-  for (final plan in (plans as PortableLinkPlanReady).plans) {
+  for (final planned in (plans as PortableLinkPlanReady).plans) {
     final planId = [
-      plan.relation.id.value,
-      plan.source.id.endpoint.value,
-      plan.source.id.location.resource.value,
-      _pathLabel(plan.source.id.location.path),
+      planned.relation.id.value,
+      planned.source.id.endpoint.value,
+      planned.source.id.location.resource.value,
+      _pathLabel(planned.source.id.location.path),
     ].join(":");
-    for (final target in plan.targets) {
-      final row = candidates?[target.resource];
-      if (candidates != null && row == null) continue;
+    for (final target in planned.targets) {
+      // With every target in every choice, comparing or printing the choices
+      // grows with the square of how many there are.
+      final plan = planned.copyWith(targets: [target]);
+      final row = rows?[target.resource];
+      if (rows != null && row == null) continue;
       final host = scope.host;
       final projectionHost = switch (host) {
         final PortableCollectionProjectionHost value => value,
@@ -161,12 +171,6 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
           ? "Resource"
           : scope.catalog?.typeSelectionName(resource.configuration) ??
                 "Resource";
-      final targetSearchText = [
-        target.resource.value,
-        label,
-        typeLabel,
-        if (row != null) canonicalAuthoredValue(row.row),
-      ].join(" ").toLowerCase();
       if (target.automaticCounterpart) {
         choices.add(
           _AuthoredLinkChoice(
@@ -177,9 +181,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
             label: label,
             typeLabel: typeLabel,
             subtitle: "Use the declared counterpart",
-            searchText: "$targetSearchText declared counterpart",
             row: row,
-            definition: candidateDefinition,
           ),
         );
       }
@@ -194,9 +196,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
             label: label,
             typeLabel: typeLabel,
             subtitle: "Use $path",
-            searchText: "$targetSearchText use $path",
             row: row,
-            definition: candidateDefinition,
             occurrence: occurrence,
           ),
         );
@@ -212,9 +212,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
             label: label,
             typeLabel: typeLabel,
             subtitle: "Add counterpart to $path",
-            searchText: "$targetSearchText add counterpart $path",
             row: row,
-            definition: candidateDefinition,
             collection: collection,
           ),
         );
@@ -230,9 +228,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
             label: label,
             typeLabel: typeLabel,
             subtitle: "Create counterpart in $path",
-            searchText: "$targetSearchText create counterpart $path",
             row: row,
-            definition: candidateDefinition,
             slot: slot,
             disabledReason:
                 scope.host is! PortableLinkHost ||
@@ -257,9 +253,7 @@ List<_AuthoredLinkChoice> _authoredLinkChoices({
             subtitle:
                 target.disabledReason ??
                 "Choose or create a counterpart location first",
-            searchText: targetSearchText,
             row: row,
-            definition: candidateDefinition,
             disabledReason:
                 target.disabledReason ?? "No counterpart location is available",
           ),

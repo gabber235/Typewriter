@@ -23,26 +23,26 @@ private val SEARCH_SUMMARY = ExpressionBindingId(value = "search_summary")
 /**
  * Captures one search input. It is configured while the query binding is declared, so every expression of the input
  * may read the query; selectors add their bindings to that scope. The result mapping is lowered once the provider
- * fixes the row type, with the result row bound.
+ * fixes the row and key types, with the result row and its key bound.
  */
-internal class RuntimeSearchInputScope<Value, Row>(
+internal class RuntimeSearchInputScope<Value, Row, Key>(
     private val state: PresentationBuildState,
     private val author: RuntimePresentationBuildScope,
     private val value: TypeTemplate,
     private val common: InputConfigurationDraft = InputConfigurationDraft(),
-) : SearchInputScope<Value, Row>,
+) : SearchInputScope<Value, Row, Key>,
     TextEntryAppearanceScope by common.appearance(state),
     InputContentScope by common.content(state, author),
     PopupAppearanceScope by common.popup(state) {
     override val query = com.typewritermc.expression.inputExpression<String, Handled>(SEARCH_QUERY)
     override val sources: SearchSources = SearchSources
     private val selectors = mutableListOf<skirout.editor.v1.presentation.SearchSelectorDefinition>()
-    private var result: (SearchResultScope<Value, Row>.() -> Unit)? = null
+    private var result: (SearchResultScope<Value, Row, Key>.() -> Unit)? = null
     private var summary: PresentationNode? = null
     private var initialQuery: skirout.editor.v1.expression.ExpressionNode? = null
     private var customValue: skirout.editor.v1.expression.ExpressionNode? = null
     private var selectionMode: SearchSelectionMode = SearchSelectionMode.SINGLE
-    private var provider: DefaultSearchProviderSpec<Row>? = null
+    private var provider: DefaultSearchProviderSpec<Row, Key>? = null
     private var popupSide: skirout.editor.v1.presentation.PopupSide = skirout.editor.v1.presentation.PopupSide.AUTOMATIC
     private var emptyText: skirout.editor.v1.expression.ExpressionNode? = null
     private var loadingText: skirout.editor.v1.expression.ExpressionNode? = null
@@ -80,7 +80,7 @@ internal class RuntimeSearchInputScope<Value, Row>(
         scope.configure()
     }
 
-    override fun result(configure: SearchResultScope<Value, Row>.() -> Unit) {
+    override fun result(configure: SearchResultScope<Value, Row, Key>.() -> Unit) {
         check(result == null) { "Search input may declare one result mapping." }
         result = configure
     }
@@ -133,7 +133,7 @@ internal class RuntimeSearchInputScope<Value, Row>(
         selectionMode = value
     }
 
-    override fun provider(source: SearchProviderSpec<Row>) {
+    override fun provider(source: SearchProviderSpec<Row, Key>) {
         provider = source.runtime()
     }
 
@@ -142,9 +142,12 @@ internal class RuntimeSearchInputScope<Value, Row>(
         val configureResult = requireNotNull(result) { "Search input must declare its result mapping." }
         val source = requireNotNull(provider) { "Search input must declare a provider." }
         val rowType = source.rowType(state)
+        val keyType = source.keyType(state)
         val mapping =
             state.declare(SEARCH_RESULT_ROW, rowType, mayBeMissing = false) { row ->
-                RuntimeSearchResultScope<Value, Row>(state, value).apply(configureResult).build(row)
+                state.declare(SEARCH_RESULT_KEY, keyType, mayBeMissing = false) { key ->
+                    RuntimeSearchResultScope<Value, Row, Key>(state, value).apply(configureResult).build(row, key)
+                }
             }
         val wireProvider = source.wire(state, mapping, selectors, rowType)
         val maximumExtent = state.lower(literal(400.0), DOUBLE_SLOT)
@@ -183,19 +186,15 @@ internal class RuntimeSearchInputScope<Value, Row>(
     }
 }
 
-private class RuntimeSearchResultScope<Value, Row>(
+private class RuntimeSearchResultScope<Value, Row, Key>(
     private val state: PresentationBuildState,
     private val value: TypeTemplate,
-) : SearchResultScope<Value, Row> {
-    override val row = com.typewritermc.expression.inputExpression<Row, Handled>(SEARCH_RESULT_ROW)
-    private var key: skirout.editor.v1.expression.ExpressionNode? = null
+) : SearchResultScope<Value, Row, Key> {
+    override val row = resultRow<Row>()
+    override val key = com.typewritermc.expression.inputExpression<Key, Handled>(SEARCH_RESULT_KEY)
     private var selectedValue: skirout.editor.v1.expression.ExpressionNode? = null
     private var presentation: PresentationNode? = null
     private var label: skirout.editor.v1.expression.ExpressionNode? = null
-
-    override fun key(value: Expr<*, out com.typewritermc.expression.MissingPolicy>) {
-        key = state.lowerInferred(value).first
-    }
 
     override fun selectedValue(value: Expr<Value, out com.typewritermc.expression.MissingPolicy>) {
         selectedValue = state.lower(value, this.value, mayBeMissing = true)
@@ -210,10 +209,13 @@ private class RuntimeSearchResultScope<Value, Row>(
         label = state.lower(value, TEXT_SLOT)
     }
 
-    fun build(row: skirout.editor.v1.presentation.BindingDeclaration): skirout.editor.v1.presentation.SearchResultMapping =
+    fun build(
+        row: skirout.editor.v1.presentation.BindingDeclaration,
+        key: skirout.editor.v1.presentation.BindingDeclaration,
+    ): skirout.editor.v1.presentation.SearchResultMapping =
         skirout.editor.v1.presentation.SearchResultMapping(
-            binding = row,
-            key = requireNotNull(key) { "Search result mapping must declare a key." },
+            rowBinding = row,
+            keyBinding = key,
             selectedValue = requireNotNull(selectedValue) { "Search result mapping must declare a selected value." },
             presentation = requireNotNull(presentation) { "Search result mapping must declare a presentation." },
             label = label,

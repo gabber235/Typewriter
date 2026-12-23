@@ -2,14 +2,32 @@ part of "authored_presentation_host.dart";
 
 /// Link planning, connection and disconnection.
 extension _AuthoredPresentationLinks on AuthoredPresentationHost {
+  PortableLinkTargets? _openLinkTargets(
+    skir.ValueLocation source,
+    skir.PublishedCollection? collection,
+  ) => switch ((edit, readCollection)) {
+    (final binding?, final read?) => RealmLinkTargets(
+      editing: binding.workspace,
+      read: read,
+      link: source,
+      collection: collection,
+    ),
+    _ => null,
+  };
+
   PortableLinkPlanResult _planLink(
     skir.ValueLocation source, {
+    required Iterable<skir.ResourceId> targets,
     required PortableInvocationContext context,
   }) {
     if (context.catalogGeneration != authored.generation) {
       return const PortableLinkPlanUnavailable("The editor catalog changed");
     }
-    return authored.linkPlans(catalog: authored.catalog, source: source);
+    return authored.linkPlans(
+      catalog: authored.catalog,
+      source: source,
+      among: targets,
+    );
   }
 
   Future<PortablePresentationWriteResult> _connectLink({

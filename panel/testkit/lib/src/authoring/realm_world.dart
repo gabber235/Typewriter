@@ -6,8 +6,6 @@ import "package:typewriter_testkit/src/core/eventually.dart";
 import "package:typewriter_testkit/src/core/test_world.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
-import "package:typewriter_testkit/src/traits/authoring/realm.dart";
-import "package:typewriter_testkit/src/traits/session.dart";
 
 /// The [testWorld] of [traits] once its signed in session resolved, see
 /// [RealmWorld.whenSignedIn].
@@ -15,29 +13,6 @@ Future<World> signedInWorld(List<Trait> traits) async {
   final world = testWorld(traits);
   await world.whenSignedIn();
   return world;
-}
-
-/// The panel's search over an empty Realm of Ada's organization, once the
-/// Realm opened for editing and the first search answered. Every search the
-/// Realm receives records in requests, and none finds anything.
-Future<
-  ({SourceController controller, List<skir.SearchAuthoringRequest> requests})
->
-startedEmptyRealmSearch() async {
-  final world = testWorld([signedIn(ada, organization: acme), realm()]);
-  final requests = <skir.SearchAuthoringRequest>[];
-  world.requireRealm.answerSearch = (request) async {
-    requests.add(request);
-    return skir.SearchAuthoringResponse.createSuccess(
-      generation: world.requireRealm.document.generation,
-      hits: const [],
-      diagnostics: const [],
-    );
-  };
-  await world.openRealmEditing();
-  final controller = world.realmSearch();
-  await pumpEventQueue();
-  return (controller: controller, requests: requests);
 }
 
 /// The panel's authoring state of a world's seeded Realm, for application
@@ -128,8 +103,8 @@ extension RealmWorld on World {
       .singleWhere((entry) => entry.id.driver.domain == domain);
 
   /// The panel's search over the seeded Realm, disposed with the test. It
-  /// searches once on its own.
-  SourceController realmSearch() {
+  /// searches [query] once on its own.
+  SourceController realmSearch({String query = ""}) {
     final scope = requireRealm.scope;
     final controller = SourceController(
       source: RealmAuthoringSearchSource(
@@ -138,6 +113,7 @@ extension RealmWorld on World {
         realmId: scope.realmId,
       ),
       baseSelectors: const [],
+      initialQuery: query,
     );
     addTearDown(controller.dispose);
     return controller;

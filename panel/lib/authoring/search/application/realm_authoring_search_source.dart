@@ -10,6 +10,7 @@ const authoringResourceSearchResultType = SearchResultType(
   label: "Resource",
 );
 
+/// A found resource as [document] holds it, which always has it.
 @Freezed(
   copyWith: false,
   map: FreezedMapOptions.none,
@@ -18,7 +19,7 @@ const authoringResourceSearchResultType = SearchResultType(
 abstract class AuthoringSearchResultPayload
     with _$AuthoringSearchResultPayload {
   const factory AuthoringSearchResultPayload({
-    required skir.AuthoringSearchHit hit,
+    required skir.ResourceId id,
     required AuthoringDocument document,
     required ResourceIssues issues,
     @Default(HostContext.empty) HostContext hostContext,
@@ -26,38 +27,50 @@ abstract class AuthoringSearchResultPayload
 
   const AuthoringSearchResultPayload._();
 
-  CheckedEditorCatalog get catalog => document.catalog;
-  skir.ResourceId get id => hit.resource;
-  skir.PresentationSubject get subject => hit.subject;
-  skir.PortableValue get context => hit.context;
-  skir.TypeSelection get configuration => hit.subject.content.configuration;
+  /// The resource's name from its declared display.
+  String get title =>
+      document.catalog.appearanceOf(document.resource(id)!).label;
 
-  /// The hit's name from its declared display, read from the hit's content.
-  String get title => catalog.appearanceOf(subject.content).label;
+  /// Leaves out [document], which every row of a list holds. A failure report
+  /// writes out all rows, so with it one report took gigabytes.
+  @override
+  String toString() => "AuthoringSearchResultPayload(${id.value})";
 }
 
-/// Uses Realm search to choose saved resource hits, then renders surviving hits
-/// from the current working document so local edits appear immediately. Local
-/// additions do not enter that server result set. Query revisions suppress late
-/// replies and catalog identity prevents mixing hits with another schema.
-final class RealmAuthoringSearchSource implements SearchSource {
+/// Finds resources through the Realm, which searches the saved state with this
+/// panel's unsaved edits over it.
+///
+/// The Realm decides which resources are found and their order. The rows show
+/// the current working document, so an edit shows at once and a deleted
+/// resource goes at once, while the Realm is asked again who belongs in the
+/// result. One read is out at a time: an edit made meanwhile lets the running
+/// read finish, drops its answer and reads again.
+///
+/// The Realm answers in ranges of [rangeSize]. The first is read for every
+/// query, and any other when a list comes near it. Ranges far from what the
+/// list shows are dropped, and read again when it comes back.
+///
+/// The result is live. Once a list showed it, a change that would move its rows
+/// waits with a notice until the person asks for the new order, while values,
+/// removals and a new query show at once. [LiveSearchRanges] decides which it is.
+final class RealmAuthoringSearchSource
+    implements SearchSource, CancellableSearchSource, RangedSearchSource {
   RealmAuthoringSearchSource({
     required this.ref,
     required this.organizationId,
     required this.realmId,
-    this.contextResource,
     this.target,
-    this.contexts = const [],
     this.typeFilter = const {},
     this.hostContext = HostContext.empty,
   });
 
+  /// How many resources one read asks for.
+  static const rangeSize = 100;
+
   final Ref ref;
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
-  final skir.ResourceId? contextResource;
   final skir.NamedTypeUse? target;
-  final List<skir.ResourceId> contexts;
 
   /// Types whose resources the search returns; empty returns every type.
   final Set<skir.TypeDefinitionId> typeFilter;
@@ -68,11 +81,72 @@ final class RealmAuthoringSearchSource implements SearchSource {
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
-  var _revision = 0;
-  var _disposed = false;
-  skir.SearchAuthoringResponse? _response;
-  CheckedEditorCatalog? _catalog;
   ProviderSubscription<AsyncValue<AuthoringDocument>>? _working;
+  var _disposed = false;
+
+  /// The query to answer; null when nobody waits for one.
+  SearchQueryContext? _query;
+
+  /// Identifies the running read; any other read is retired.
+  var _turn = 0;
+  var _reading = false;
+
+  /// The ranges the list needs; every search starts with the first.
+  var _wanted = const {0};
+
+  /// What a list last showed of the found rows; null until it showed any.
+  SearchDemand? _shownTo;
+  _FoundRows? _found;
+  List<String>? _failure;
+
+  OperationWorkspaceCapture? _capture;
+  AuthoringDocument? _confirmed;
+  ({AuthoringDocument document, ResourceIssues issues})? _judged;
+
+  late final _scope = AuthoringScope(
+    organizationId: organizationId,
+    realmId: realmId,
+  );
+
+  /// Reads the ranges near what the list shows, which stays shown meanwhile. A
+  /// running read takes a changed demand along. A failed range is read again
+  /// only after the list went away from it and came back.
+  @override
+  void demand(SearchDemand demand) {
+    if (_disposed || _query == null) return;
+    if (demand.newOrder) _showNewOrder(demand.kept);
+    final found = _found;
+    final wanted = found?.live.shown.wantedBy(demand);
+    if (found == null || wanted == null) return;
+    _shownTo = demand;
+    if (setEquals(wanted, _wanted)) return;
+    _wanted = wanted;
+    if (_reading) return;
+    if (found.live.nextRead(wanted) != null) {
+      unawaited(_read());
+      return;
+    }
+    final settled = found.settled(wanted, demand);
+    if (identical(settled.live.shown, found.live.shown)) return;
+    _found = settled;
+    _publish();
+  }
+
+  /// Shows the new order once the [kept] rows are found in it. Until then the
+  /// earlier order stays.
+  void _showNewOrder(Set<String> kept) {
+    final found = _found;
+    if (found == null || !found.live.orderWaits) return;
+    final accepted = _FoundRows(found.capture, found.live.accepted(kept));
+    // A running read does not know yet that the order was asked for.
+    if (_reading || accepted.live.nextRead(_wanted) != null) {
+      _found = accepted;
+      unawaited(_read());
+      return;
+    }
+    _found = accepted.settled(_wanted, _shownTo);
+    _publish();
+  }
 
   @override
   Stream<SearchSourceSnapshot> get snapshots => _snapshots.stream;
@@ -82,147 +156,263 @@ final class RealmAuthoringSearchSource implements SearchSource {
 
   @override
   void initialize(SearchQueryContext context) {
-    final scope = AuthoringScope(
-      organizationId: organizationId,
-      realmId: realmId,
+    _working = ref.listen(
+      workingAuthoringDocumentProvider(_scope),
+      (_, _) => _workingChanged(),
     );
-    _working = ref.listen(workingAuthoringDocumentProvider(scope), (_, next) {
-      final response = _response;
-      final catalog = _catalog;
-      if (!_disposed && response != null && catalog != null) {
-        _publish(response, catalog);
-      }
-    });
     search(context);
   }
 
   @override
   void search(SearchQueryContext context) {
     if (_disposed) return;
-    final revision = ++_revision;
-    _response = null;
-    _catalog = null;
-    _snapshots.add(SearchSourceSnapshot.loading());
-    unawaited(_search(context, revision));
+    cancel();
+    _query = context;
+    unawaited(_read());
   }
 
-  Future<void> _search(SearchQueryContext query, int revision) async {
+  @override
+  void cancel() {
+    _turn++;
+    _reading = false;
+    _query = null;
+    _wanted = const {0};
+    _shownTo = null;
+    _found = null;
+    _failure = null;
+  }
+
+  void _workingChanged() {
+    if (_disposed || _query == null) return;
+    // The running read sees the change when its answer arrives.
+    if (_reading && _document != null) return _publish();
+    unawaited(_read());
+  }
+
+  AuthoringDocument? get _document =>
+      ref.read(workingAuthoringDocumentProvider(_scope)).value;
+
+  /// Reads until every wanted range is found in the current working state.
+  Future<void> _read() async {
+    final query = _query!;
+    final turn = ++_turn;
+    final working = ref.read(workingAuthoringDocumentProvider(_scope));
+    if (working.value == null) {
+      // The rows were read from a document this panel no longer holds. The
+      // next document starts this read again.
+      _reading = false;
+      _found = null;
+      _failure = working.hasError
+          ? ["The Realm's resources are unavailable: ${working.error}"]
+          : null;
+      return _publish();
+    }
+
+    _reading = true;
+    _failure = null;
+    var found = _found;
+    OperationWorkspaceCapture? capture;
+    var refusals = 0;
     try {
-      final scope = AuthoringScope(
-        organizationId: organizationId,
-        realmId: realmId,
-      );
-      final document = ref
-          .read(workingAuthoringDocumentProvider(scope))
-          .requireValue;
-      final catalog = document.catalog;
-      final response = await ref
-          .read(authoredResourceCommandsProvider(scope))
-          .search(
-            skir.SearchAuthoringRequest(
-              generation: document.generation,
-              query: query.normalizedQuery,
-              roots: typeFilter.toList(growable: false),
-              contexts: contexts.isNotEmpty ? contexts : [?contextResource],
-              target: target,
-            ),
-          );
-      if (_disposed || revision != _revision) return;
-      _response = response;
-      _catalog = catalog;
-      _publish(response, catalog);
-    } on Object catch (error) {
-      if (_disposed || revision != _revision) return;
-      _publishError(["Realm search failed: $error"]);
-    }
-  }
-
-  void _publish(
-    skir.SearchAuthoringResponse response,
-    CheckedEditorCatalog catalog,
-  ) {
-    final scope = AuthoringScope(
-      organizationId: organizationId,
-      realmId: realmId,
-    );
-    final working = ref.read(workingAuthoringDocumentProvider(scope)).value;
-    switch (response) {
-      case skir.SearchAuthoringResponse_successWrapper(:final value):
-        if (value.generation != working?.generation ||
-            catalog.snapshot.generation != working?.generation) {
-          _publishError(const ["The Realm editor catalog changed"]);
-          return;
+      while (true) {
+        final editing = ref.read(realmEditingProvider(_scope));
+        capture = null;
+        capture = _captureOf(editing);
+        if (found == null || !found.capture.sees(capture)) {
+          final shown = _found;
+          // An edit that was undone meanwhile leaves the shown rows true.
+          found = shown != null && shown.capture.sees(capture)
+              ? shown
+              : _FoundRows(
+                  capture,
+                  shown?.live.restarted(seen: _shownTo != null) ?? _nothingRead,
+                );
         }
-        final document = working!;
-        final issues = ResourceIssues.evaluate(document: document);
-        final payloads = [
-          for (final hit in value.hits)
-            if (document.entry(hit.resource) != null)
-              AuthoringSearchResultPayload(
-                hit: skir.AuthoringSearchHit(
-                  resource: hit.resource,
-                  subject: skir.PresentationSubject(
-                    resource: hit.resource,
-                    content: document.resource(hit.resource)!,
-                  ),
-                  context: hit.context,
-                ),
-                document: document,
-                issues: issues,
-                hostContext: hostContext,
-              ),
-        ];
-        _snapshots.add(
-          SearchSourceSnapshot.ready(
-            nodes: [
-              for (final payload in payloads)
-                SearchNode.result(
-                  result: SearchResult(
-                    id: payload.id.value,
-                    type: authoringResourceSearchResultType,
-                    payload: payload,
-                    title: payload.title,
-                  ),
-                ),
-            ],
-            errorSummaries: [
-              for (final diagnostic in value.diagnostics)
-                SearchErrorSummary(
-                  id: "realm.authoring.${diagnostic.code}",
-                  message: diagnostic.message,
-                  severity: SearchErrorSeverity.error,
-                  sourceLabel: "Realm",
-                ),
-            ],
-          ),
-        );
-      case skir.SearchAuthoringResponse_invalidErrorWrapper(:final value):
-        _publishError(
-          value.diagnostics.map((diagnostic) => diagnostic.message).toList(),
-        );
-      case skir.SearchAuthoringResponse_catalogChangedErrorWrapper():
-        _publishError(const ["The Realm editor catalog changed"]);
-      case skir.SearchAuthoringResponse_internalErrorWrapper():
-        _publishError(const ["Realm could not complete the search"]);
-      case skir.SearchAuthoringResponse_unknown():
-        _publishError(const ["Realm returned an unknown search response"]);
+        final next = found.live.nextRead(_wanted);
+        if (next == null) {
+          _found = found.settled(_wanted, _shownTo);
+          _reading = false;
+          return _publish();
+        }
+        // Rows of an earlier state stay until the new ones are complete.
+        if (_found?.capture.sees(capture) ?? false) _found = found;
+        _publish();
+        final response = await ref
+            .read(authoredResourceCommandsProvider(_scope))
+            .readCollection(_request(query, capture, next));
+        if (turn != _turn) return;
+        switch (response) {
+          case skir.ReadCollectionResponse_rowsWrapper(:final value):
+            found = found.answered(next, value);
+          case skir.ReadCollectionResponse_staleObservationErrorWrapper() ||
+              skir.ReadCollectionResponse_catalogChangedErrorWrapper():
+            if (++refusals == _maxRefusals) {
+              return _fail(const [
+                "Saved resources changed again during the search",
+              ], capture);
+            }
+            await editing.refreshConfirmed();
+            if (turn != _turn) return;
+            if (editing.workspace.applying &&
+                capture.sees(_captureOf(editing))) {
+              // A refresh waits for the running save. Its reply changes the
+              // working document, which starts this read again.
+              _reading = false;
+              return;
+            }
+          case skir.ReadCollectionResponse_invalidErrorWrapper(:final value):
+            return _fail([
+              for (final diagnostic in value.diagnostics) diagnostic.message,
+            ], capture);
+          case skir.ReadCollectionResponse_permissionDeniedErrorWrapper(
+            :final value,
+          ):
+            return _fail([
+              for (final diagnostic in value.diagnostics) diagnostic.message,
+            ], null);
+          case skir.ReadCollectionResponse_internalErrorWrapper():
+            return _fail(const [
+              "Realm could not complete the search",
+            ], capture);
+          case skir.ReadCollectionResponse_unknown():
+            return _fail(const [
+              "Realm returned an unknown search response",
+            ], capture);
+        }
+      }
+    } on Object catch (error) {
+      if (turn != _turn) return;
+      // Whoever lost access may not keep any row, whatever state it is of.
+      final readable = isAccessRefusal(error) ? null : capture;
+      _fail(["Realm search failed: $error"], readable);
     }
   }
 
-  void _publishError(List<String> messages) {
+  /// The unsaved edits over the saved state, captured once per state, since a
+  /// capture compares every resource. A save can change what is saved and leave
+  /// the working document as it is.
+  OperationWorkspaceCapture _captureOf(RealmEditing editing) {
+    final held = _capture;
+    final confirmed = editing.workspace.confirmed;
+    if (held != null &&
+        identical(held.document, editing.document) &&
+        identical(_confirmed, confirmed)) {
+      return held;
+    }
+    _confirmed = confirmed;
+    return _capture = editing.captureOperationContext();
+  }
+
+  skir.ReadCollectionRequest _request(
+    SearchQueryContext query,
+    OperationWorkspaceCapture capture,
+    LiveSearchRead<skir.ResourceId> read,
+  ) => skir.ReadCollectionRequest(
+    generation: capture.document.generation,
+    context: capture.context,
+    source: skir.CollectionReadSource.createResources(
+      contexts: const [],
+      roots: typeFilter,
+      target: target,
+    ),
+    search: query.normalizedQuery,
+    range: skir.CollectionReadRange(from: read.from, limit: rangeSize),
+    among: read.among,
+  );
+
+  /// Ends the read. Rows found in what [capture] saw stay, since only the
+  /// range after them is missing; any other rows are of a state that is gone.
+  /// Without a [capture] no row stays.
+  void _fail(List<String> messages, OperationWorkspaceCapture? capture) {
+    if (capture == null || _found?.capture.sees(capture) != true) _found = null;
+    _reading = false;
+    _failure = messages;
+    _publish();
+  }
+
+  void _publish() {
+    final nodes = _nodes();
+    final guidance = _guidance();
+    final failure = _failure;
+    if (failure != null) {
+      return _snapshots.add(
+        SearchSourceSnapshot.error(
+          nodes: nodes,
+          guidance: guidance,
+          errorSummaries: [
+            for (final (index, message) in failure.indexed)
+              SearchErrorSummary(
+                id: "realm.authoring.response.$index",
+                message: message,
+                severity: SearchErrorSeverity.error,
+                sourceLabel: "Realm",
+              ),
+          ],
+        ),
+      );
+    }
     _snapshots.add(
-      SearchSourceSnapshot.error(
-        errorSummaries: [
-          for (final item in messages.indexed)
-            SearchErrorSummary(
-              id: "realm.authoring.response.${item.$1}",
-              message: item.$2,
-              severity: SearchErrorSeverity.error,
-              sourceLabel: "Realm",
-            ),
-        ],
-      ),
+      _reading || _found == null
+          ? SearchSourceSnapshot.loading(nodes: nodes, guidance: guidance)
+          : SearchSourceSnapshot.ready(nodes: nodes, guidance: guidance),
     );
+  }
+
+  List<SearchNode> _nodes() {
+    final document = _document;
+    final found = _found;
+    if (document == null || found == null) return const [];
+    final issues = _issuesOf(document);
+    return found.live.shown.nodes((id) {
+      if (document.entry(id) == null) return null;
+      final payload = AuthoringSearchResultPayload(
+        id: id,
+        document: document,
+        issues: issues,
+        hostContext: hostContext,
+      );
+      return SearchNode.result(
+        result: SearchResult(
+          id: id.value,
+          type: authoringResourceSearchResultType,
+          payload: payload,
+          title: payload.title,
+        ),
+      );
+    });
+  }
+
+  ResourceIssues _issuesOf(AuthoringDocument document) {
+    final judged = _judged;
+    if (judged != null && identical(judged.document, document)) {
+      return judged.issues;
+    }
+    final issues = ResourceIssues.evaluate(document: document);
+    _judged = (document: document, issues: issues);
+    return issues;
+  }
+
+  List<SearchGuidance> _guidance() {
+    final live = _found?.live;
+    final total = live?.current.total;
+    return [
+      if (live != null && live.orderWaits)
+        const SearchGuidance(
+          id: "realm.authoring.order",
+          title: "The order of the resources changed",
+          visibility: SearchGuidanceVisibility.always,
+          offersNewOrder: true,
+        ),
+      if (total != null && total > rangeSize)
+        SearchGuidance(
+          id: "realm.authoring.more",
+          title: "$total resources",
+          description: _failure == null
+              ? "Scroll down to see them all"
+              : "Scroll away and back to load the missing ones again",
+          visibility: SearchGuidanceVisibility.always,
+        ),
+    ];
   }
 
   @override
@@ -236,9 +426,58 @@ final class RealmAuthoringSearchSource implements SearchSource {
   @override
   void dispose() {
     if (_disposed) return;
+    cancel();
     _disposed = true;
-    _revision++;
     _working?.close();
     unawaited(_snapshots.close());
   }
+}
+
+/// How often one read may be refused for an older saved state: a refresh
+/// answers the first refusal, so a second means the state keeps changing.
+const _maxRefusals = 2;
+
+/// The rows of a search as they were read in what [capture] saw.
+final class _FoundRows {
+  const _FoundRows(this.capture, this.live);
+
+  final OperationWorkspaceCapture capture;
+  final LiveSearchRanges<skir.ResourceId> live;
+
+  _FoundRows answered(
+    LiveSearchRead<skir.ResourceId> read,
+    skir.CollectionReadRows answer,
+  ) => _FoundRows(
+    capture,
+    live.answered(read, [
+      for (final row in answer.rows)
+        skir.ResourceId(
+          value:
+              row.key.authoredString ??
+              (throw StateError("A found row has no resource identity")),
+        ),
+    ], total: answer.total),
+  );
+
+  _FoundRows settled(Set<int> wanted, SearchDemand? demand) =>
+      _FoundRows(capture, live.settled(wanted, demand: demand));
+}
+
+const _nothingRead = LiveSearchRanges<skir.ResourceId>(
+  SearchRanges(
+    size: RealmAuthoringSearchSource.rangeSize,
+    gapId: "realm.authoring.gap",
+    idOf: _resultId,
+  ),
+  namesAtOnce: RealmAuthoringSearchSource.rangeSize,
+);
+
+String _resultId(skir.ResourceId id) => id.value;
+
+extension on OperationWorkspaceCapture {
+  /// Whether [other] holds the same saved state and unsaved edits.
+  bool sees(OperationWorkspaceCapture other) =>
+      identical(this, other) ||
+      (document.generation == other.document.generation &&
+          context == other.context);
 }

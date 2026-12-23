@@ -102,7 +102,10 @@ class AddressTemplate<Address : Any> internal constructor(
         )
     }
 
-    /** Structurally parses [address], returning null when it does not match. */
+    /**
+     * Structurally parses [address], returning null when it does not match or holds a token that encodes no value. Any
+     * other failure of the parser is a mistake in the contract and is thrown.
+     */
     fun match(address: MessageAddress): Address? {
         val actual = address.value.split('.')
         if (actual.size != segments.size) return null
@@ -111,7 +114,11 @@ class AddressTemplate<Address : Any> internal constructor(
             if (expected.placeholder == null && expected.source != value) return null
             expected.placeholder?.let { values[it] = value }
         }
-        return parseValues(AddressValues.of(*values.map { it.key to it.value }.toTypedArray()))
+        try {
+            return parseValues(AddressValues.of(*values.map { it.key to it.value }.toTypedArray()))
+        } catch (_: InvalidSubjectToken) {
+            return null
+        }
     }
 
     /** Restricts transport subscriptions to one address while retaining the stable template. */

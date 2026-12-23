@@ -104,29 +104,137 @@ abstract base class _PortableLeafSearchSource implements SearchSource {
     if (!disposed) _snapshots.add(snapshot);
   }
 
+  /// The results of [values], each identified by what [key] reads from it. A
+  /// value without a key is no result.
   List<SearchNode> mapValues(
     Iterable<skir.DataValue> values,
+    skir.ExpressionNode key,
     skir.SearchResultMapping mapping,
-    SearchQueryContext query,
-  ) => values
-      .map(
-        (value) => evaluation.mapResult(
-          value,
-          mapping,
-          query,
-          selectorDefinitions,
-          providerPath,
-        ),
-      )
-      .nonNulls
-      .map((result) => SearchNode.result(result: result))
-      .toList(growable: false);
+    SearchQueryContext query, {
+    _PortableSearchEvaluation? within,
+  }) {
+    final evaluation = within ?? this.evaluation;
+    return [
+      for (final value in values)
+        if (evaluation.evaluate(
+              key,
+              query: query,
+              selectors: selectorDefinitions,
+              row: [(mapping.rowBinding, value)],
+            )
+            case PortableExpressionAvailable(value: final key))
+          if (evaluation.mapResult(
+                value,
+                key,
+                mapping,
+                query,
+                selectorDefinitions,
+                providerPath,
+              )
+              case final result?)
+            SearchNode.result(result: result),
+    ];
+  }
 
   @override
   void dispose() {
     if (disposed) return;
     disposed = true;
     unawaited(_snapshots.close());
+  }
+}
+
+/// A leaf whose answer comes from outside the panel.
+///
+/// One request is current at a time. A new search, [cancel] and [dispose]
+/// retire it at once, also before its first answer, and never wait for its
+/// cleanup.
+abstract base class _PortableRemoteSearchSource
+    extends _PortableLeafSearchSource
+    implements CancellableSearchSource {
+  _PortableRemoteSearchSource({
+    required super.evaluation,
+    required super.providerPath,
+    required super.selectorDefinitions,
+  });
+
+  _PortableSearchRequest? _current;
+
+  /// Starts the outside work of [request], which stops once it retires.
+  void start(_PortableSearchRequest request);
+
+  @override
+  void search(SearchQueryContext context) {
+    if (disposed) return;
+    cancel();
+    final request = _current = _PortableSearchRequest(context);
+    emit(SearchSourceSnapshot.loading());
+    // A listener may have replaced or disposed this search already.
+    if (!request.isRetired) start(request);
+  }
+
+  @override
+  void cancel() {
+    final request = _current;
+    _current = null;
+    request?.retire();
+  }
+
+  /// Shows [snapshot] as the last answer to [request], which then retires.
+  void finish(_PortableSearchRequest request, SearchSourceSnapshot snapshot) {
+    if (request.isRetired) return;
+    cancel();
+    emit(snapshot);
+  }
+
+  /// Ends [request] because its reader may no longer see what this provider
+  /// gave, now or in an earlier search.
+  void loseAccess(_PortableSearchRequest request, String message) => finish(
+    request,
+    _searchError(
+      providerPath,
+      message,
+      lostAccess: _PortableAccessLoss(providerPath),
+    ),
+  );
+
+  @override
+  void dispose() {
+    cancel();
+    super.dispose();
+  }
+}
+
+/// Covers every result the provider at [providerPath] ever gave.
+final class _PortableAccessLoss implements SearchAccessLoss {
+  const _PortableAccessLoss(this.providerPath);
+
+  final String providerPath;
+
+  @override
+  bool covers(SearchResult result) => switch (result.payload) {
+    PortableSearchPayload(:final providerPath) =>
+      providerPath == this.providerPath,
+    _ => false,
+  };
+}
+
+/// One search sent outside the panel, until its reader no longer waits for it.
+final class _PortableSearchRequest {
+  _PortableSearchRequest(this.context);
+
+  final SearchQueryContext context;
+
+  // Synchronous, so the outside work stops before a replacement starts.
+  final _retired = Completer<void>.sync();
+
+  bool get isRetired => _retired.isCompleted;
+
+  /// Completes when nothing this request still sends may be shown.
+  Future<void> get retired => _retired.future;
+
+  void retire() {
+    if (!isRetired) _retired.complete();
   }
 }
 
@@ -153,6 +261,7 @@ final class _PortableStaticSearchSource extends _PortableLeafSearchSource {
           SearchSourceSnapshot.ready(
             nodes: mapValues(
               items.map((item) => item.value),
+              provider.key,
               provider.result,
               context,
             ),
@@ -162,64 +271,6 @@ final class _PortableStaticSearchSource extends _PortableLeafSearchSource {
       }
     }
     emit(_searchError(providerPath, "Static search values are unavailable"));
-  }
-}
-
-final class _PortableCollectionSearchSource extends _PortableLeafSearchSource {
-  _PortableCollectionSearchSource({
-    required this.provider,
-    required super.evaluation,
-    required super.providerPath,
-  }) : super(selectorDefinitions: provider.selectors);
-
-  final skir.CollectionSearchProvider provider;
-
-  @override
-  void search(SearchQueryContext context) {
-    final environment = evaluation.environment;
-    final host = environment.collectionHost;
-    final material = environment.material;
-    if (host == null || material == null) {
-      emit(_searchError(providerPath, "Collection search is unavailable"));
-      return;
-    }
-    final projection = host.projectCollection(
-      provider.sourceId,
-      material: material,
-      context: environment.context,
-    );
-    if (projection.problem case final problem?) {
-      emit(_searchError(providerPath, problem));
-      return;
-    }
-    final rows = provider.where == null
-        ? projection.rows
-        : projection.rows.where((row) {
-            return _boolean(
-              evaluation.evaluate(
-                provider.where!,
-                query: context,
-                selectors: selectorDefinitions,
-                row: (provider.result.binding, row.row),
-              ),
-            );
-          });
-    emit(
-      SearchSourceSnapshot.ready(
-        nodes: [
-          for (final row in rows)
-            if (evaluation.mapResult(
-                  row.row,
-                  provider.result,
-                  context,
-                  selectorDefinitions,
-                  providerPath,
-                )
-                case final result?)
-              SearchNode.result(result: result),
-        ],
-      ),
-    );
   }
 }
 

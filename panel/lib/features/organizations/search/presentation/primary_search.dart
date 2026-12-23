@@ -35,6 +35,7 @@ Future<void> openPrimarySearch(BuildContext context, WidgetRef ref) async {
     searchHint: request.searchHint,
     rowRenderers: request.rowRenderers,
     previewRenderers: request.previewRenderers,
+    openableSections: true,
   );
 }
 

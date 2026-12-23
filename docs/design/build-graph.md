@@ -23,6 +23,7 @@ Base `b0f7964685`. Local events landed in #602 through #607. Stored data and inh
 | 9a | Start fresh on v1 with [fixed destinations](live-data.md#routing). PR #582 is closed. | Prove two holders, a move after success and loss of the first reply across restart. |
 | 9b | Start scoped draft reads, guarded writes and undo on 6. | Finish client actions and watches with 9a and 8. See the [combined plan](live-gameplay-and-editing.md). |
 | 12 | Inherited configurations landed in #629. | Preserve the difference between unset and explicit values in 9b undo. |
+| Collections | [Authored collections](collections.md) serve global search and pickers in #651. | Value collections and custom ordering remain proposals. |
 | Panel | Finish P. | 2 and 4p then have their server prerequisites. 9p also needs 9b. |
 
 ## Graph
@@ -61,6 +62,9 @@ graph LR
   L10A --> L10B[10B items]
   L7 --> L10C[10C known ids, capture]
   L9b --> L10C
+  L6 --> C[C collections]
+  L12 --> C
+  C --> L10C
   L10A --> L10C
   L1b --> L11[11 groups]
   L9a --> L11
@@ -140,9 +144,10 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 9b | Engine authoring, history, undo, publication visibility, targeting, typed actions and watches | 6, G; finish 8, 9a | realm, engine, contract | approved |
 | 10A | Space, text, and ids: the `Location` family, `PlayerPosition` on 8’s mirror, `RichText`, domain types and formula lookup, Paper events with their fields, formula reads of upstream chain records by name (`on_block_break.location`), the layer 10 actions | 1, 6, 8, G | engine, realm, codegen | roughly designed |
 | 10B | Items and generation: both generators, the shape lock, item components, `CustomData`, version layers | 10A, G | codegen, engine | roughly designed |
-| 10C | Known ids and capture: `KnownIds` reports, search, the domain check using 6’s tracked reads, capture | 7, 9b, 10A, G | realm, engine | roughly designed |
+| 10C | Known ids and capture: `KnownIds` reports, their collection, the domain check using 6’s tracked reads, capture | 7, 9b, 10A, C, G | realm, engine | roughly designed |
 | 11 | Groups, variables keyed by a group, `ContinueFor*`, the `GroupTrigger` action (from 4) | 1b, 6, 8, 9a, G; demo 10A (world group) | engine, realm, codegen | roughly designed |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
+| C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | authored collections built (#651) |
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |

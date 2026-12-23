@@ -1,0 +1,147 @@
+// A collection read answers one range of the rows a source has, as the caller's working
+// observation holds them. The Realm restricts, searches and orders every row before it takes the
+// range, so a range never misses a row that belongs in it and the total counts them all.
+
+import {
+  AuthoringInvalid,
+  CatalogChanged,
+} from "editor/v1/authoring.skir";
+import { PresentationRole } from "editor/v1/catalog.skir";
+import { ExpressionNode } from "editor/v1/expression.skir";
+import {
+  OperationInvocation,
+  OperationWorkingContext,
+  StaleAuthoringObservation,
+} from "editor/v1/resource_operations.skir";
+import {
+  CapabilityId,
+  CatalogGeneration,
+  DataValue,
+  ExpressionBindingId,
+  NamedTypeUse,
+  PresentationId,
+  TypeDefinitionId,
+  TypeTemplate,
+  ValueLocation,
+} from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
+
+/// Every authored resource except the Realm root. contexts keeps those resources and what they
+/// own, roots keeps the subtypes of any of them, and target keeps what is readable as that type.
+/// An empty restriction keeps everything. The key of a row is its resource ID.
+struct ResourceCollection(84090001) {
+  contexts: [ResourceId] = 0;
+  roots: [TypeDefinitionId] = 1;
+  target: NamedTypeUse? = 2;
+}
+
+/// Names a collection the installed catalog publishes. provider, role and subject find the
+/// presentation material that declares it, since source_id is unique only within one material.
+struct PublishedCollection(84090002) {
+  provider: PresentationId = 0;
+  role: PresentationRole = 1;
+  subject: TypeTemplate = 2;
+  source_id: string = 3;
+}
+
+/// The resources the link at link can select: those its slot accepts, except the ones that would
+/// close a cycle of an acyclic relation. link may be an item the caller has not written yet.
+/// collection keeps the resources that collection lets a creator choose. The key of a row is its
+/// resource ID.
+struct LinkTargetCollection(84090003) {
+  link: ValueLocation = 0;
+  collection: PublishedCollection? = 1;
+}
+
+/// The resources an operation input field offers for the selection of invocation: its declared
+/// candidates that the operation accepts. capability is the candidate search the catalog publishes
+/// for the field. The read already carries the working observation, so the invocation must name the
+/// catalog the read names. Without search text the rows follow their name. The key of a row is its
+/// resource ID.
+struct OperationCandidateCollection(84090004) {
+  capability: CapabilityId = 0;
+  invocation: OperationInvocation = 1;
+}
+
+/// What one input of a filter holds where the caller shows the collection. The Realm reads a location
+/// from the working observation of the read, so unsaved edits count and no authored value is repeated.
+enum CollectionFilterValue(84090005) {
+  value: DataValue = 1;
+  location: ValueLocation = 2;
+}
+
+struct CollectionFilterInput(84090006) {
+  binding: ExpressionBindingId = 0;
+  value: CollectionFilterValue = 1;
+}
+
+/// The where a search input puts on its collection. The Realm evaluates only a where that the
+/// presentation naming the collection publishes for it. inputs holds each binding where reads exactly
+/// once, except the row and its resource: those come from the Realm, and a caller cannot replace them.
+struct CollectionFilter(84090007) {
+  where: ExpressionNode = 0;
+  inputs: [CollectionFilterInput] = 1;
+}
+
+/// The rows of a published collection that a creator can choose and filter keeps. A search matches
+/// and ranks the resource behind each row, as over every resource. The key of a row is the one the
+/// collection declares.
+struct ProjectedCollection(84090008) {
+  collection: PublishedCollection = 0;
+  filter: CollectionFilter? = 1;
+}
+
+/// Which rows a read chooses from.
+enum CollectionReadSource(84090009) {
+  resources: ResourceCollection = 1;
+  link_targets: LinkTargetCollection = 2;
+  operation_candidates: OperationCandidateCollection = 3;
+  projected: ProjectedCollection = 4;
+}
+
+/// The rows to answer by their position in the order, from the first row at 0. The Realm refuses
+/// a limit outside 1 to 200.
+struct CollectionReadRange(84090010) {
+  from: int32 = 0;
+  limit: int32 = 1;
+}
+
+/// Identifies one row within its source. A caller shows an authored row from the working
+/// observation it sent, so a row repeats no authored content. resource names the resource behind a
+/// row whose collection declares its own key; without it, the key is that resource's ID.
+struct CollectionReadRow(84090011) {
+  key: DataValue = 0;
+  resource: ResourceId? = 1;
+}
+
+/// The rows of the asked range in order, and how many rows the read has over all ranges. Another
+/// range of the same read continues this one as long as it sends the same context.
+struct CollectionReadRows(84090012) {
+  rows: [CollectionReadRow] = 0;
+  total: int32 = 1;
+}
+
+/// Without search text the rows follow the order of the source, otherwise how well they match.
+/// The overlay in context is private to this read. among keeps only those resources, beside every
+/// other restriction: without it nothing is left out, and an empty list finds nothing. The Realm
+/// refuses more than 200. stale_observation_error and catalog_changed_error require a refresh of
+/// the saved state before asking again. permission_denied_error takes back the rows of earlier
+/// reads too.
+method ReadCollection(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    source: CollectionReadSource = 2;
+    search: string = 3;
+    range: CollectionReadRange = 4;
+    among: [ResourceId]? = 5;
+  }
+): enum {
+  rows: CollectionReadRows = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  permission_denied_error: AuthoringInvalid = 5;
+  internal_error: InternalError = 6;
+} = 940901;

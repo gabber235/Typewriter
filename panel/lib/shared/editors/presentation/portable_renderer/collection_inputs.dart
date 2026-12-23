@@ -228,27 +228,11 @@ extension _PortableCollectionInputRendering
       ),
     );
     if (linkControl != null) {
-      Map<skir.ResourceId, _AuthoredCollectionRow>? candidates;
-      skir.PresentationCollectionDefinition? candidateDefinition;
-      if (linkControl.sourceId case final sourceId?) {
-        final resolved = _authoredCollection(sourceId, childScope);
-        if (resolved.problem != null) {
-          childScope.reportStatus?.call(resolved.problem!);
-          return;
-        }
-        candidateDefinition = resolved.definition;
-        candidates = {
-          for (final row in resolved.rows)
-            if (row.selectable) row.resource: row,
-        };
-      }
       await _chooseLink(
         context: context,
         scope: childScope,
         control: linkControl,
         location: itemLocation,
-        candidates: candidates,
-        candidateDefinition: candidateDefinition,
       );
       return;
     }

@@ -174,7 +174,7 @@ void main() {
       final provider = skir.SearchProvider.wrapStaticValues(
         (skir.StaticSearchProvider.defaultInstance.toMutable()
               ..result = (skir.SearchResultMapping.defaultInstance.toMutable()
-                ..binding = untypedBinding(configured)
+                ..rowBinding = untypedBinding(configured)
                 ..presentation = item))
             .toFrozen(),
       );

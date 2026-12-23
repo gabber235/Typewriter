@@ -9,5 +9,6 @@ export "historical_search_source.dart";
 export "limited_search_source.dart";
 export "merged_search_source.dart";
 export "ranked_search_source.dart";
+export "search_ranges.dart";
 export "section_search_source.dart";
 export "sources.dart";

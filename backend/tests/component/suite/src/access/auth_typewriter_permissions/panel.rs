@@ -203,7 +203,7 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "cloud.to.user.user_ada.organization.acme.topology.watch".to_owned(),
         "cloud.to.user.user_ada.organization.acme.topology.configure".to_owned(),
         format!("{realm}.editor.catalog.fetch"),
-        format!("{realm}.editor.presentation.search"),
+        format!("{realm}.editor.collection.read"),
         format!("{realm}.editor.capability.command.invoke"),
         format!("{realm}.editor.creation.prepare"),
         format!("{realm}.editor.authoring.state.query"),
@@ -241,6 +241,7 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
     for foreign in [
         "cloud.to.user.user_ada.organization.globex.members.update",
         "service.to.quests.organization.globex.realm.editor.catalog.fetch",
+        "service.to.quests.organization.globex.realm.editor.collection.read",
         "typewriter.presence.organization.globex.user.user_ada",
     ] {
         assert!(
@@ -251,6 +252,65 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
     assert!(!permits(
         &permissions.subscribe,
         "service.from.quests.organization.globex.realm.editor.catalog.invalidate"
+    ));
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
+async fn member_starts_cancels_and_follows_only_its_own_presentation_searches(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    seed_organization(context, &acme(), ada(), &[]).await?;
+
+    let permissions = member_grants(context, ada(), &acme()).await?;
+
+    let own = "user.user_ada.editor.presentation.search.first_tab";
+    let own_cancel = format!("{own}.cancel");
+    let start = realm_route("quests", "acme", own);
+    let updates = realm_event("quests", "acme", own);
+    assert!(permits(&permissions.publish, &start));
+    assert!(permits(
+        &permissions.publish,
+        &realm_route("quests", "acme", &own_cancel)
+    ));
+    assert!(permits(&permissions.subscribe, &updates));
+
+    // The last user is a wildcard: one subscription must not follow every member's searches.
+    for (organization, user) in [
+        ("acme", "user_grace"),
+        ("globex", "user_ada"),
+        ("acme", "*"),
+    ] {
+        let foreign = format!("user.{user}.editor.presentation.search.first_tab");
+        for route in [foreign.clone(), format!("{foreign}.cancel")] {
+            let subject = realm_route("quests", organization, &route);
+            assert!(
+                !permits(&permissions.publish, &subject),
+                "{subject} is granted"
+            );
+        }
+        let subject = realm_event("quests", organization, &foreign);
+        assert!(
+            !permits(&permissions.subscribe, &subject),
+            "{subject} is granted"
+        );
+    }
+
+    // Only the realm sends updates and reads requests, also for the member's own search.
+    assert!(!permits(&permissions.publish, &updates));
+    assert!(!permits(&permissions.subscribe, &start));
+
+    // An address without a member would bring every search of the realm to every tab.
+    let shared = "editor.presentation.search";
+    for route in [shared, "editor.presentation.search.cancel"] {
+        assert!(!permits(
+            &permissions.publish,
+            &realm_route("quests", "acme", route)
+        ));
+    }
+    assert!(!permits(
+        &permissions.subscribe,
+        &realm_event("quests", "acme", shared)
     ));
     Ok(())
 }

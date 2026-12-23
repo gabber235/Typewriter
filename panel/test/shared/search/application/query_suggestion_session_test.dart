@@ -34,6 +34,29 @@ void main() {
     });
   });
 
+  test("a request withdrawn while waiting is never sent", () {
+    fakeAsync((async) {
+      final requests = <SearchSelectorCompletionRequest>[];
+      final session = QuerySuggestionSession(
+        completeSelector: (request) async {
+          requests.add(request);
+          return const SearchSelectorCompletionResult(values: ["arrival"]);
+        },
+      );
+      addTearDown(session.dispose);
+
+      session
+        ..update(firstRequest)
+        ..update(null);
+      async
+        ..elapse(const Duration(milliseconds: 150))
+        ..flushMicrotasks();
+
+      expect(requests, isEmpty);
+      expect(session.value.values, isEmpty);
+    });
+  });
+
   test("publishes only the latest completion", () {
     fakeAsync((async) {
       final completions =

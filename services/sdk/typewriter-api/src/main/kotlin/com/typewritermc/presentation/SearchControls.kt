@@ -12,7 +12,7 @@ import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import kotlin.time.Duration
 
-interface SearchInputScope<Value, Row> :
+interface SearchInputScope<Value, Row, Key> :
     TextEntryAppearanceScope,
     InputContentScope,
     PopupAppearanceScope {
@@ -21,7 +21,7 @@ interface SearchInputScope<Value, Row> :
 
     fun selectors(configure: SearchSelectorsScope.() -> Unit)
 
-    fun result(configure: SearchResultScope<Value, Row>.() -> Unit)
+    fun result(configure: SearchResultScope<Value, Row, Key>.() -> Unit)
 
     fun summary(body: Layout.() -> Unit)
 
@@ -33,7 +33,7 @@ interface SearchInputScope<Value, Row> :
 
     fun selectionMode(value: SearchSelectionMode)
 
-    fun provider(source: SearchProviderSpec<Row>)
+    fun provider(source: SearchProviderSpec<Row, Key>)
 
     fun popupSide(value: PopupSide)
 
@@ -52,33 +52,65 @@ interface SearchInputScope<Value, Row> :
 
 /**
  * Describes portable search sources for the consuming editor runtime to execute.
+ * A source states the key that identifies each of its rows, and merged sources must identify rows the same way.
  * Sources share the search input's result mapping and selectors. Decorations wrap in call order, so the last
  * decoration becomes the outermost provider. Network work, query cancellation, caches, and history are owned by the consumer.
  */
 interface SearchSources {
-    fun <Row> staticValues(values: Expr<List<Row>, Handled>): SearchProviderSpec<Row>
+    fun <Row, Key> staticValues(
+        values: Expr<List<Row>, Handled>,
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+    ): SearchProviderSpec<Row, Key>
 
-    fun <Row> collection(
-        source: CollectionSource<Row, *>,
+    /**
+     * Searches the rows of [source]. [where] only leaves rows out, and never changes how the others are matched or
+     * ordered.
+     *
+     * The realm searches a projected source, made with [projectedCollectionSource], the way global search does. A row
+     * matches when every word of the query is part of its name or content, in any case. Rows named exactly like the
+     * query come first, then names that start with it, then names with every word, then matches in the content. Equal
+     * rows follow their name, then their key.
+     *
+     * Such a search refuses [rank][SearchProviderSpec.rank] and [cache], also around a [merge] that contains it. The
+     * searches merged beside it may still use both. Rows supplied through [collectionSource] have no such limit.
+     */
+    fun <Row, Key> collection(
+        source: CollectionSource<Row, Key>,
         where: PortableRowPredicate<Row>? = null,
-    ): SearchProviderSpec<Row>
+    ): SearchProviderSpec<Row, Key>
 
-    fun <Row> httpJson(configure: HttpJsonSearchScope<Row>.() -> Unit): SearchProviderSpec<Row>
+    fun <Row, Key> httpJson(
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+        configure: HttpJsonSearchScope<Row>.() -> Unit,
+    ): SearchProviderSpec<Row, Key>
 
-    fun <Payload, Row> realmCallback(
+    fun <Payload, Row, Key> realmCallback(
         capability: SearchCapability<Payload, Row>,
         payload: Expr<Payload, Handled>,
-    ): SearchProviderSpec<Row>
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+    ): SearchProviderSpec<Row, Key>
 
-    fun <Row> merge(vararg sources: SearchProviderSpec<Row>): SearchProviderSpec<Row>
+    fun <Row, Key> merge(vararg sources: SearchProviderSpec<Row, Key>): SearchProviderSpec<Row, Key>
 
     companion object : SearchSources by DefaultSearchSources
 }
 
-interface SearchProviderSpec<Row> {
-    fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row>
+interface SearchProviderSpec<Row, Key> {
+    /**
+     * Wraps this search in [decoration].
+     *
+     * @throws IllegalArgumentException when [decoration] ranks or caches a search that reads a projected collection,
+     * directly or through a merge. See [SearchSources.collection].
+     */
+    fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row, Key>
 
-    fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row>
+    /**
+     * Orders the results by the declared fields.
+     *
+     * @throws IllegalArgumentException when no field is declared, a weight is not positive, or this search reads a
+     * projected collection, which the realm already ranks. See [SearchSources.collection].
+     */
+    fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row, Key>
 }
 
 /** Wraps a search provider. Expressions are lowered with the search input's query and selectors bound. */
@@ -125,32 +157,40 @@ data class SearchRankingField(
     val weight: Int,
 )
 
-fun <Row> SearchProviderSpec<Row>.gate(
+fun <Row, Key> SearchProviderSpec<Row, Key>.gate(
     condition: Expr<Boolean, Handled>,
     guidance: Expr<String, Handled>? = null,
-): SearchProviderSpec<Row> = decorate(SearchDecoration.Gate(condition, guidance))
+): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Gate(condition, guidance))
 
-fun <Row> SearchProviderSpec<Row>.debounce(duration: Duration): SearchProviderSpec<Row> = decorate(SearchDecoration.Debounce(duration))
+fun <Row, Key> SearchProviderSpec<Row, Key>.debounce(duration: Duration): SearchProviderSpec<Row, Key> =
+    decorate(SearchDecoration.Debounce(duration))
 
-fun <Row> SearchProviderSpec<Row>.cache(
+/**
+ * Keeps the results of up to [capacity] earlier queries.
+ *
+ * @throws IllegalArgumentException when this search reads a projected collection, directly or through a merge, since
+ * kept rows would miss later edits. See [SearchSources.collection].
+ */
+fun <Row, Key> SearchProviderSpec<Row, Key>.cache(
     capacity: Int,
     retainStaleResults: Boolean,
-): SearchProviderSpec<Row> = decorate(SearchDecoration.Cache(capacity, retainStaleResults))
+): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Cache(capacity, retainStaleResults))
 
-fun <Row> SearchProviderSpec<Row>.limit(maximum: Expr<Int, Handled>): SearchProviderSpec<Row> = decorate(SearchDecoration.Limit(maximum))
+fun <Row, Key> SearchProviderSpec<Row, Key>.limit(maximum: Expr<Int, Handled>): SearchProviderSpec<Row, Key> =
+    decorate(SearchDecoration.Limit(maximum))
 
-fun <Row> SearchProviderSpec<Row>.distinct(): SearchProviderSpec<Row> = decorate(SearchDecoration.Distinct)
+fun <Row, Key> SearchProviderSpec<Row, Key>.distinct(): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Distinct)
 
-fun <Row> SearchProviderSpec<Row>.history(
+fun <Row, Key> SearchProviderSpec<Row, Key>.history(
     key: String,
     label: Expr<String, Handled>,
     capacity: Int,
-): SearchProviderSpec<Row> = decorate(SearchDecoration.History(key, label, capacity))
+): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.History(key, label, capacity))
 
-fun <Row> SearchProviderSpec<Row>.section(
+fun <Row, Key> SearchProviderSpec<Row, Key>.section(
     id: String,
     label: Expr<String, Handled>,
-): SearchProviderSpec<Row> = decorate(SearchDecoration.Section(id, label))
+): SearchProviderSpec<Row, Key> = decorate(SearchDecoration.Section(id, label))
 
 interface SearchSelectorsScope {
     fun selector(
@@ -164,14 +204,14 @@ interface SearchSelectorsScope {
 }
 
 /**
- * Maps a provider row to a stable result key, a value to write on selection, and its displayed presentation.
- * The selected value can differ from the row's type and identity. Required mappings are checked when the search
- * input is captured; a row's [presentation] body is captured with it.
+ * Maps a row to the value a choice writes and to its displayed presentation. The source of the row states its
+ * [key]; the selected value can differ from both the row and that key. Required mappings are checked when the
+ * search input is captured; a row's [presentation] body is captured with it.
  */
-interface SearchResultScope<Value, Row> {
+interface SearchResultScope<Value, Row, Key> {
     val row: Expr<Row, Handled>
 
-    fun key(value: Expr<*, out com.typewritermc.expression.MissingPolicy>)
+    val key: Expr<Key, Handled>
 
     fun selectedValue(value: Expr<Value, out com.typewritermc.expression.MissingPolicy>)
 
@@ -235,6 +275,7 @@ interface RankingScope<Row> {
 internal sealed interface SearchProviderDescription<Row> {
     data class Static<Row>(
         val values: Expr<List<Row>, Handled>,
+        val key: Expr<*, Handled>,
     ) : SearchProviderDescription<Row>
 
     data class Collection<Row>(
@@ -249,15 +290,17 @@ internal sealed interface SearchProviderDescription<Row> {
         val resultType: TypeTemplate,
         val contexts: List<HttpContext>,
         val timeout: Duration,
+        val key: Expr<*, Handled>,
     ) : SearchProviderDescription<Row>
 
     data class RealmCallback<Row>(
         val capability: SearchCapability<*, Row>,
         val payload: Expr<*, Handled>,
+        val key: Expr<*, Handled>,
     ) : SearchProviderDescription<Row>
 
     data class Merge<Row>(
-        val children: List<DefaultSearchProviderSpec<Row>>,
+        val children: List<DefaultSearchProviderSpec<Row, *>>,
     ) : SearchProviderDescription<Row>
 }
 
@@ -273,15 +316,18 @@ internal data class HttpContext(
     val type: TypeTemplate,
 )
 
-internal data class DefaultSearchProviderSpec<Row>(
+internal data class DefaultSearchProviderSpec<Row, Key>(
     val description: SearchProviderDescription<Row>,
     val decorations: List<SearchDecoration> = emptyList(),
-) : SearchProviderSpec<Row> {
-    override fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row> = copy(decorations = decorations + decoration)
+) : SearchProviderSpec<Row, Key> {
+    override fun decorate(decoration: SearchDecoration): SearchProviderSpec<Row, Key> {
+        description.projectedSourceId()?.let { decoration.requireAllowedOnProjected(it) }
+        return copy(decorations = decorations + decoration)
+    }
 
-    override fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row> {
+    override fun rank(configure: RankingScope<Row>.() -> Unit): SearchProviderSpec<Row, Key> {
         val fields = mutableListOf<SearchRankingField>()
-        val row = com.typewritermc.expression.inputExpression<Row, Handled>(SEARCH_RESULT_ROW)
+        val row = resultRow<Row>()
         val scope =
             object : RankingScope<Row> {
                 override val row = row
@@ -300,30 +346,61 @@ internal data class DefaultSearchProviderSpec<Row>(
     }
 }
 
-internal object DefaultSearchSources : SearchSources {
-    override fun <Row> staticValues(values: Expr<List<Row>, Handled>): SearchProviderSpec<Row> =
-        DefaultSearchProviderSpec(SearchProviderDescription.Static(values))
+/** The first projected collection this search reads, directly or through its merged searches. */
+private fun SearchProviderDescription<*>.projectedSourceId(): String? =
+    when (this) {
+        is SearchProviderDescription.Collection<*> -> source.id.takeIf { source.rows is CollectionRows.Projected }
 
-    override fun <Row> collection(
-        source: CollectionSource<Row, *>,
+        is SearchProviderDescription.Merge<*> -> children.firstNotNullOfOrNull { it.description.projectedSourceId() }
+
+        is SearchProviderDescription.Static<*>,
+        is SearchProviderDescription.HttpJson<*>,
+        is SearchProviderDescription.RealmCallback<*>,
+        -> null
+    }
+
+private fun SearchDecoration.requireAllowedOnProjected(sourceId: String) {
+    require(this !is SearchDecoration.Rank) {
+        "A search over the projected collection $sourceId cannot use rank, because the realm already ranks all of its rows. " +
+            "Remove rank, or rank only the other searches before merging them."
+    }
+    require(this !is SearchDecoration.Cache) {
+        "A search over the projected collection $sourceId cannot use cache, because cached rows would miss later edits. " +
+            "Remove cache, or cache only the other searches before merging them."
+    }
+}
+
+internal object DefaultSearchSources : SearchSources {
+    override fun <Row, Key> staticValues(
+        values: Expr<List<Row>, Handled>,
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+    ): SearchProviderSpec<Row, Key> = DefaultSearchProviderSpec(SearchProviderDescription.Static(values, key(resultRow())))
+
+    override fun <Row, Key> collection(
+        source: CollectionSource<Row, Key>,
         where: PortableRowPredicate<Row>?,
-    ): SearchProviderSpec<Row> =
+    ): SearchProviderSpec<Row, Key> =
         DefaultSearchProviderSpec(
             SearchProviderDescription.Collection(source, where?.expression),
         )
 
-    override fun <Row> httpJson(configure: HttpJsonSearchScope<Row>.() -> Unit): SearchProviderSpec<Row> {
+    override fun <Row, Key> httpJson(
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+        configure: HttpJsonSearchScope<Row>.() -> Unit,
+    ): SearchProviderSpec<Row, Key> {
         val scope = DefaultHttpJsonSearchScope<Row>()
         scope.configure()
-        return DefaultSearchProviderSpec(scope.description())
+        return DefaultSearchProviderSpec(scope.description(key(resultRow())))
     }
 
-    override fun <Payload, Row> realmCallback(
+    override fun <Payload, Row, Key> realmCallback(
         capability: SearchCapability<Payload, Row>,
         payload: Expr<Payload, Handled>,
-    ): SearchProviderSpec<Row> = DefaultSearchProviderSpec(SearchProviderDescription.RealmCallback(capability, payload))
+        key: (Expr<Row, Handled>) -> Expr<Key, Handled>,
+    ): SearchProviderSpec<Row, Key> =
+        DefaultSearchProviderSpec(SearchProviderDescription.RealmCallback(capability, payload, key(resultRow())))
 
-    override fun <Row> merge(vararg sources: SearchProviderSpec<Row>): SearchProviderSpec<Row> {
+    override fun <Row, Key> merge(vararg sources: SearchProviderSpec<Row, Key>): SearchProviderSpec<Row, Key> {
         val children = sources.map { it.runtime() }
         require(children.isNotEmpty()) { "Merged search providers must contain at least one child." }
         return DefaultSearchProviderSpec(SearchProviderDescription.Merge(children))
@@ -376,7 +453,7 @@ private class DefaultHttpJsonSearchScope<Row> : HttpJsonSearchScope<Row> {
         timeout = value
     }
 
-    fun description(): SearchProviderDescription.HttpJson<Row> =
+    fun description(key: Expr<*, Handled>): SearchProviderDescription.HttpJson<Row> =
         SearchProviderDescription.HttpJson(
             requireNotNull(uri) { "HTTP search must declare a URI." },
             parameters.toList(),
@@ -384,12 +461,16 @@ private class DefaultHttpJsonSearchScope<Row> : HttpJsonSearchScope<Row> {
             requireNotNull(resultType) { "HTTP search must declare a result type." },
             contexts.toList(),
             timeout,
+            key,
         )
 }
 
-internal fun <Row> SearchProviderSpec<Row>.runtime(): DefaultSearchProviderSpec<Row> =
-    this as? DefaultSearchProviderSpec<Row>
+internal fun <Row, Key> SearchProviderSpec<Row, Key>.runtime(): DefaultSearchProviderSpec<Row, Key> =
+    this as? DefaultSearchProviderSpec<Row, Key>
         ?: throw IllegalArgumentException("Search providers must be created by SearchSources.")
 
 internal val SEARCH_QUERY = ExpressionBindingId(value = "search_query")
 internal val SEARCH_RESULT_ROW = ExpressionBindingId(value = "search_result")
+internal val SEARCH_RESULT_KEY = ExpressionBindingId(value = "search_result_key")
+
+internal fun <Row> resultRow(): Expr<Row, Handled> = com.typewritermc.expression.inputExpression(SEARCH_RESULT_ROW)

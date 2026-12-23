@@ -79,6 +79,24 @@ void main() {
       expect(resultIds(snapshots.single), ["subtitle", "title"]);
     });
 
+    test("ranks the answer to the initial query", () {
+      final inner = FakeSearchSource();
+      final source = inner.ranked([
+        SearchRankField(text: (result) => result.title, weight: 1),
+      ]);
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      source.initialize(queryContext("home"));
+      inner.emitSnapshot(
+        readySnapshot(nodes: [resultNode("sword"), resultNode("home")]),
+      );
+
+      expect(resultIds(snapshots.single), ["home"]);
+    });
+
     test("recursively removes empty sections", () {
       final inner = FakeSearchSource();
       final source = inner.ranked([
@@ -222,6 +240,59 @@ void main() {
         "Second",
       );
     });
+  });
+
+  testWidgets("a late answer is never cached for the query that replaced it", (
+    tester,
+  ) async {
+    final inner = FakeSearchSource();
+    final source = inner.debounced(const Duration(milliseconds: 100)).cached();
+    addTearDown(source.dispose);
+    final snapshots = <SearchSourceSnapshot>[];
+    final subscription = source.snapshots.listen(snapshots.add);
+    addTearDown(subscription.cancel);
+
+    source.search(queryContext("alpha"));
+    await tester.pump(const Duration(milliseconds: 100));
+    source.search(queryContext("beta"));
+    inner.emitSnapshot(readySnapshot(nodes: [resultNode("alpha")]));
+    source.search(queryContext("gamma"));
+    source.search(queryContext("beta"));
+
+    expect(snapshots, isEmpty);
+  });
+
+  testWidgets("one input's late answer leaves the other input's results", (
+    tester,
+  ) async {
+    final local = FakeSearchSource();
+    final remote = FakeSearchSource();
+    final source = [
+      local,
+      remote.debounced(const Duration(milliseconds: 100)),
+    ].merged();
+    addTearDown(source.dispose);
+    final snapshots = <SearchSourceSnapshot>[];
+    final subscription = source.snapshots.listen(snapshots.add);
+    addTearDown(subscription.cancel);
+    source.initialize(SearchQueryContext.empty);
+
+    source.search(queryContext("alpha"));
+    await tester.pump(const Duration(milliseconds: 100));
+    source.search(queryContext("beta"));
+    local.emitSnapshot(readySnapshot(nodes: [resultNode("local beta")]));
+    remote.emitSnapshot(errorSnapshot("Alpha failed"));
+    remote.emitSnapshot(readySnapshot(nodes: [resultNode("remote alpha")]));
+
+    expect(snapshots.last.status, SearchSourceStatus.loading);
+    expect(snapshots.last.errorSummaries, isEmpty);
+    expect(resultIds(snapshots.last), ["local beta"]);
+
+    await tester.pump(const Duration(milliseconds: 100));
+    remote.emitSnapshot(readySnapshot(nodes: [resultNode("remote beta")]));
+
+    expect(snapshots.last.status, SearchSourceStatus.ready);
+    expect(resultIds(snapshots.last), ["local beta", "remote beta"]);
   });
 
   test("rank before limit differs from limit before rank", () {

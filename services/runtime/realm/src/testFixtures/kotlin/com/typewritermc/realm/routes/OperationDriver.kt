@@ -18,6 +18,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.capability.InvocationId
+import skirout.editor.v1.collection.CollectionReadSource
 import skirout.editor.v1.operation.ResourceOperationId
 import skirout.editor.v1.resource_operations.AuthoringAction
 import skirout.editor.v1.resource_operations.AuthoringActionResult
@@ -58,6 +59,16 @@ internal class OperationDriver(
         operation: ResourceOperationId,
         field: String,
     ): CapabilityId = operation.candidateSearch(ValuePath.root.field(field))
+
+    /** What [field] in the input of [operation] offers for [targets], as a collection read asks for it. */
+    fun candidates(
+        operation: ResourceOperationId,
+        field: String,
+        vararg targets: ResourceId,
+    ) = CollectionReadSource.createOperationCandidates(
+        capability = CapabilityId(value = candidateSearch(operation, field).value),
+        invocation = invocation(*targets),
+    )
 
     /** [value] as the operation input of [type]. */
     fun input(

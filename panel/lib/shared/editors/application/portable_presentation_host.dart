@@ -114,10 +114,13 @@ abstract class PortableResourceProjection with _$PortableResourceProjection {
 }
 
 abstract interface class PortableCollectionProjectionHost {
+  /// The rows of the collection [sourceId] that [material] declares; [among]
+  /// keeps the rows of those resources, where null keeps every row.
   PortableCollectionProjection projectCollection(
     String sourceId, {
     required skir.PresentationMaterial material,
     required PortableInvocationContext context,
+    Set<skir.ResourceId>? among,
   });
 
   PortableResourceProjection? projectResource(
@@ -145,8 +148,19 @@ sealed class PortableLinkCounterpartRequest
 abstract interface class PortableLinkHost {
   bool get canPrepareCounterpart;
 
+  /// Searches the resources the link at [source] can select, which may be an
+  /// item not written yet. [collection] keeps what that collection lets a
+  /// creator choose. Null when no Realm can be asked.
+  PortableLinkTargets? openLinkTargets(
+    skir.ValueLocation source, {
+    required skir.PublishedCollection? collection,
+  });
+
+  /// How the link at [source] can be made to each of [targets], in their
+  /// order.
   PortableLinkPlanResult planLink(
     skir.ValueLocation source, {
+    required Iterable<skir.ResourceId> targets,
     required PortableInvocationContext context,
   });
 

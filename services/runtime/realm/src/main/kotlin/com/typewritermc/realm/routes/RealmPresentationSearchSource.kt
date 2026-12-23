@@ -1,5 +1,6 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.capability.RealmCapabilityPermissionDeniedException
 import com.typewritermc.capability.RealmCapabilityRegistry
 import com.typewritermc.capability.RealmCapabilityRuntime
 import com.typewritermc.capability.RealmSearchContext
@@ -18,27 +19,24 @@ import com.typewritermc.types.payload
 import com.typewritermc.types.requirePortable
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.transformWhile
+import skirout.editor.v1.authoring.AuthoringObservationId
 import skirout.editor.v1.capability.CapabilityDefinition
+import skirout.editor.v1.resource_operations.StaleAuthoringObservation
 import skirout.editor.v1.search.RealmPresentationSearchRequest
 import skirout.editor.v1.search.RealmPresentationSearchStatus
 import skirout.editor.v1.search.RealmPresentationSearchUpdate
-import skirout.editor.v1.type_catalog.CapabilityId
 import skirout.editor.v1.type_catalog.DataValue
-import java.util.concurrent.ConcurrentHashMap
 
 interface RealmPresentationSearchSource {
     suspend fun watch(
+        id: PresentationSearchId,
         request: RealmPresentationSearchRequest,
         updates: RealmPresentationSearchUpdatePublisher,
     ): RealmPresentationSearchUpdate
 
-    fun cancel(subscriptionId: String): Boolean
+    fun cancel(id: PresentationSearchId): Boolean
 }
 
 fun interface RealmPresentationSearchUpdatePublisher {
@@ -47,133 +45,101 @@ fun interface RealmPresentationSearchUpdatePublisher {
 
 class UnavailableRealmPresentationSearchSource : RealmPresentationSearchSource {
     override suspend fun watch(
+        id: PresentationSearchId,
         request: RealmPresentationSearchRequest,
         updates: RealmPresentationSearchUpdatePublisher,
     ): RealmPresentationSearchUpdate = unavailableRealmPresentationSearchUpdate(request.subscriptionId)
 
-    override fun cancel(subscriptionId: String): Boolean = false
+    override fun cancel(id: PresentationSearchId): Boolean = false
 }
 
 /**
- * Owns active presentation search jobs and their retained provider catalogs.
+ * Answers presentation searches from the capability a request names.
  *
- * Reusing a subscription identity cancels its previous job. Provider partial batches accumulate into complete
- * snapshots, and explicit completion marks them ready. Operation searches also retain the caller working
- * baseline and check its saved observation before publishing updates. Explicit cancellation and the supplied
- * scope bound lifetime; the unary startup response does not own the continuing search job.
+ * Starting a search under an identity retires the previous one there. Every value a provider finds is published once,
+ * and explicit completion marks the search ready and ends it. A search made for an operation selection also retains the
+ * caller's working baseline and checks its saved observation before publishing updates. [PresentationSearchSubscriptions]
+ * owns every running search, so explicit cancellation and the supplied scope bound its lifetime; the unary startup
+ * response does not own the continuing search.
  */
 class CapabilityRealmPresentationSearchSource(
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val catalogs: RealmCatalogStore,
     private val views: AuthoringViewStore,
-    private val operationSearch: RealmPresentationSearchSource = OperationRealmPresentationSearchSource(scope, views),
 ) : RealmPresentationSearchSource {
-    private val subscriptions = ConcurrentHashMap<String, Job>()
+    private val subscriptions = PresentationSearchSubscriptions(scope)
 
     override suspend fun watch(
+        id: PresentationSearchId,
         request: RealmPresentationSearchRequest,
         updates: RealmPresentationSearchUpdatePublisher,
-    ): RealmPresentationSearchUpdate {
-        cancel(request.subscriptionId)
-        val capability = request.capabilityId
-        if (views.read { it.catalog.operations.candidateSearch(capability) != null }) {
-            return operationSearch.watch(request, updates)
-        }
-        val catalog =
+    ): RealmPresentationSearchUpdate = subscriptions.open(id, request.subscriptionId, updates) { search(request, this) }
+
+    override fun cancel(id: PresentationSearchId): Boolean = subscriptions.cancel(id)
+
+    private suspend fun search(
+        request: RealmPresentationSearchRequest,
+        subscription: PresentationSearchSubscription,
+    ) {
+        val current =
             catalogs.captureCurrentOrNull()
-                ?: return unavailableRealmPresentationSearchUpdate(request.subscriptionId, "Realm catalog is unavailable")
-        validate(request, catalog)?.let { failure ->
-            catalog.close()
-            return failure
-        }
-        val operation =
-            try {
-                captureOperation(request)
-            } catch (stale: StaleOperationObservation) {
-                catalog.close()
-                return staleSearch(request.subscriptionId, stale.actual)
-            } catch (failure: Exception) {
-                catalog.close()
-                return unavailableRealmPresentationSearchUpdate(
-                    request.subscriptionId,
-                    failure.message ?: "Operation search context is invalid",
+                ?: return subscription.refuse(
+                    unavailableRealmPresentationSearchUpdate(request.subscriptionId, "Realm catalog is unavailable"),
                 )
-            }
-
-        val job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                val values = mutableListOf<DataValue>()
+        current.use { catalog ->
+            validate(request, catalog)?.let { return subscription.refuse(it) }
+            val captured =
                 try {
-                    val registry = RealmCapabilityRegistry(catalog.capabilities)
-                    val provider = registry.requireSearch(capability)
-                    val payload = request.payload.requirePortable()
-                    provider
-                        .invoke(
-                            SearchContext(request.subscriptionId, operation?.context),
-                            RealmCapabilityRuntime(catalog.checked, catalog.nativeBindings),
-                            payload,
-                            request.query,
-                        ).updates
-                        .collect { update ->
-                            operation?.requireCurrent()
-                            when (update) {
-                                is RealmSearchUpdate.Partial -> {
-                                    values += update.values.map { value -> value.requirePortable() }
-                                    updates.publish(
-                                        searchSnapshot(
-                                            request.subscriptionId,
-                                            RealmPresentationSearchStatus.LOADING,
-                                            values,
-                                            update.guidance,
-                                        ),
-                                    )
-                                }
-
-                                RealmSearchUpdate.Complete -> {
-                                    updates.publish(
-                                        searchSnapshot(
-                                            request.subscriptionId,
-                                            RealmPresentationSearchStatus.READY,
-                                            values,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                } catch (stale: StaleOperationObservation) {
-                    updates.publish(staleSearch(request.subscriptionId, stale.actual))
-                } catch (failure: CancellationException) {
-                    throw failure
-                } catch (failure: Throwable) {
-                    updates.publish(
-                        unavailableRealmPresentationSearchUpdate(
-                            request.subscriptionId,
-                            failure.message ?: "Realm presentation search failed",
-                        ),
-                    )
-                } finally {
-                    catalog.close()
-                    operation?.lease?.close()
-                    subscriptions.remove(request.subscriptionId, coroutineContext[Job])
+                    captureOperation(request)
+                } catch (failure: Exception) {
+                    return subscription.refuse(searchFailure(request.subscriptionId, failure, "Operation search context is invalid"))
                 }
+            captured.use { operation ->
+                subscription.accept()
+                subscription.conclude("Realm presentation search failed") { results(request, catalog, operation, subscription) }
             }
-        subscriptions[request.subscriptionId] = job
-        job.invokeOnCompletion {
-            catalog.close()
-            operation?.lease?.close()
         }
-        job.start()
-        return searchSnapshot(request.subscriptionId, RealmPresentationSearchStatus.LOADING, emptyList())
     }
 
-    override fun cancel(subscriptionId: String): Boolean {
-        val ordinary =
-            subscriptions.remove(subscriptionId)?.let { job ->
-                job.cancel()
-                true
-            } ?: false
-        val operation = operationSearch.cancel(subscriptionId)
-        return ordinary || operation
+    /**
+     * Publishes what the provider finds as it finds it, and returns the ending once the provider completed.
+     *
+     * Completing stops the provider, and the result is only returned after it stopped, so nothing it still does can follow
+     * the end of the search. A provider that returns without completing may have missed rows, which is a failure. A batch
+     * that changes nothing is no progress, so it is not published.
+     */
+    private suspend fun results(
+        request: RealmPresentationSearchRequest,
+        catalog: RealmCatalogLease,
+        operation: CapturedOperationSearch?,
+        subscription: PresentationSearchSubscription,
+    ): RealmPresentationSearchUpdate {
+        var guidance = emptyList<String>()
+        var completed = false
+        RealmCapabilityRegistry(catalog.capabilities)
+            .requireSearch(request.capabilityId)
+            .invoke(
+                SearchContext(request.subscriptionId, operation?.context),
+                RealmCapabilityRuntime(catalog.checked, catalog.nativeBindings),
+                request.payload.requirePortable(),
+                request.query,
+            ).updates
+            .transformWhile { update ->
+                when (update) {
+                    is RealmSearchUpdate.Partial -> emit(update)
+                    RealmSearchUpdate.Complete -> completed = true
+                }
+                !completed
+            }.collect { partial ->
+                operation?.requireCurrent()
+                if (partial.values.isEmpty() && partial.guidance == guidance) return@collect
+                guidance = partial.guidance
+                val found = partial.values.map { value -> value.requirePortable() }
+                subscription.publish(searchSnapshot(request.subscriptionId, RealmPresentationSearchStatus.LOADING, found, guidance))
+            }
+        check(completed) { "Realm search ended before it was complete" }
+        operation?.requireCurrent()
+        return searchSnapshot(request.subscriptionId, RealmPresentationSearchStatus.READY, emptyList())
     }
 
     private fun captureOperation(request: RealmPresentationSearchRequest): CapturedOperationSearch? {
@@ -237,7 +203,7 @@ private data class CapturedOperationSearch(
     val reads: CapturedAuthoringReads,
     val observation: String,
     val views: AuthoringViewStore,
-) {
+) : AutoCloseable by lease {
     val context get() = ResourceOperationSearchContext(invocation, reads)
 
     fun requireCurrent() {
@@ -248,7 +214,7 @@ private data class CapturedOperationSearch(
     }
 }
 
-private fun searchSnapshot(
+internal fun searchSnapshot(
     subscriptionId: String,
     status: RealmPresentationSearchStatus,
     values: List<DataValue>,
@@ -273,6 +239,37 @@ private fun searchError(
         guidance = emptyList(),
         diagnostics = listOf(realmDiagnostic(message)),
     )
+
+/**
+ * The update that tells the panel why a search failed: its saved resources changed, its provider denied permission, or
+ * [failure]'s own reason or [fallback].
+ */
+internal fun searchFailure(
+    subscriptionId: String,
+    failure: Throwable,
+    fallback: String,
+): RealmPresentationSearchUpdate =
+    when (failure) {
+        is StaleOperationObservation -> staleSearch(subscriptionId, failure.actual)
+        is RealmCapabilityPermissionDeniedException -> deniedSearch(subscriptionId, failure.message ?: fallback)
+        else -> unavailableRealmPresentationSearchUpdate(subscriptionId, failure.message ?: fallback)
+    }
+
+private fun deniedSearch(
+    subscriptionId: String,
+    message: String,
+) = RealmPresentationSearchUpdate.createPermissionDeniedError(
+    subscriptionId = subscriptionId,
+    diagnostics = listOf(realmDiagnostic(message)),
+)
+
+private fun staleSearch(
+    subscriptionId: String,
+    actual: String,
+) = RealmPresentationSearchUpdate.createStaleObservationError(
+    subscriptionId = subscriptionId,
+    observation = StaleAuthoringObservation(actual = AuthoringObservationId(value = actual)),
+)
 
 internal fun unavailableRealmPresentationSearchUpdate(
     subscriptionId: String,

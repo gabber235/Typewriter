@@ -51,7 +51,7 @@ final class BoundPresentationBinding {
 /// before calling the writer. Disposal releases binding controls and observer
 /// subscriptions; the feature retains ownership of the underlying draft.
 final class BoundPresentationHost extends ChangeNotifier
-    implements PortablePresentationHost {
+    implements PortablePresentationHost, PortableCandidateHost {
   BoundPresentationHost({
     required this.catalog,
     required this.root,
@@ -60,6 +60,7 @@ final class BoundPresentationHost extends ChangeNotifier
     this._enabled = true,
     this.readOnly = false,
     this.capabilities = const PortablePresentationCapabilities(),
+    this.candidates,
     this.role,
     this.material,
     this.contextInputs,
@@ -96,6 +97,13 @@ final class BoundPresentationHost extends ChangeNotifier
 
   @override
   final PortablePresentationCapabilities capabilities;
+
+  /// Opens the candidates of a field; absent when no Realm can be asked.
+  final PortableCandidates? Function(skir.CapabilityId capability)? candidates;
+
+  @override
+  PortableCandidates? openCandidates(skir.CapabilityId capability) =>
+      candidates?.call(capability);
 
   Set<Listenable> get _owners => _bindings.values
       .map((candidate) => candidate.owner)

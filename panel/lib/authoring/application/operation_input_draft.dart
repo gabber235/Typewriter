@@ -64,16 +64,18 @@ final class OperationInputDraft extends ChangeNotifier {
   /// The dialog disposes the returned host before disposing this draft.
   ///
   /// Without a declared [presentation], fields named in [candidateSearches]
-  /// get a search input backed by that capability, which offers the field's
-  /// declared candidates; every other field gets its default control.
+  /// get a search input over what [candidates] opens for that capability; every
+  /// other field gets its default control.
   BoundPresentationHost createHost({
     skir.PresentationId? presentation,
     Map<String, skir.CapabilityId> candidateSearches = const {},
+    PortableCandidates? Function(skir.CapabilityId capability)? candidates,
     PortablePresentationCapabilities capabilities =
         const PortablePresentationCapabilities(),
   }) => BoundPresentationHost(
     catalog: catalog,
     capabilities: capabilities,
+    candidates: candidates,
     root: () => presentation == null && candidateSearches.isNotEmpty
         ? _generatedForm(candidateSearches)
         : _node(
@@ -149,6 +151,7 @@ final class OperationInputDraft extends ChangeNotifier {
     skir.TypeTemplate template(skir.TypeUse? use) =>
         use?.portableTemplate ?? skir.TypeTemplate.unknown;
     final row = skir.ExpressionBindingId(value: "operation.input.$field.row");
+    final key = skir.ExpressionBindingId(value: "operation.input.$field.key");
     final id = skir.ExpressionNode.createInput(
       binding: row,
       path: editorRootPath.field("id"),
@@ -178,13 +181,20 @@ final class OperationInputDraft extends ChangeNotifier {
         provider: skir.SearchProvider.createRealmCallback(
           capabilityId: capability,
           payload: text(""),
+          key: id,
           result: skir.SearchResultMapping(
-            binding: skir.BindingDeclaration(
+            rowBinding: skir.BindingDeclaration(
               id: row,
               type: template(resultType),
             ),
-            key: id,
-            selectedValue: id,
+            keyBinding: skir.BindingDeclaration(
+              id: key,
+              type: template(applied.type),
+            ),
+            selectedValue: skir.ExpressionNode.createInput(
+              binding: key,
+              path: editorRootPath,
+            ),
             label: label,
             presentation: _node(
               "operation.input.$field.result",

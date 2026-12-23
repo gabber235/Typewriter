@@ -4,6 +4,8 @@ import com.typewritermc.services.libs.communicator.address.AddressValues
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.address.addressTemplate
 import com.typewritermc.services.libs.communicator.address.addressValuesOf
+import com.typewritermc.services.libs.communicator.address.decodeSubjectToken
+import com.typewritermc.services.libs.communicator.address.encodeSubjectToken
 import com.typewritermc.services.libs.communicator.contract.OperationOutcome
 import com.typewritermc.services.libs.communicator.contract.ResponseClassification
 import com.typewritermc.services.libs.communicator.contract.ResponseOutcome
@@ -16,6 +18,7 @@ import com.typewritermc.services.libs.communicator.transport.OutboundMessage
 import com.typewritermc.services.libs.communicator.transport.Payload
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import java.util.Locale
 
@@ -62,6 +65,25 @@ val CoreFoundationsTest by testSuite {
         template.render(value).value shouldBe "realm.engine.organization.org-1"
         template.match(MessageAddress.of("realm.engine.organization.org-1")) shouldBe value
         template.match(MessageAddress.of("other.engine.organization.org-1")) shouldBe null
+    }
+
+    test("an address whose free value cannot be decoded matches nothing") {
+        val free =
+            "search.{search}".addressTemplate<String>(
+                { addressValuesOf("search" to encodeSubjectToken(it)) },
+                { decodeSubjectToken(it.require("search")) },
+            )
+
+        free.match(free.render("local.realm")) shouldBe "local.realm"
+        malformedSubjectTokens.forEach { token ->
+            withClue(token) { free.match(MessageAddress.of("search.$token")) shouldBe null }
+        }
+    }
+
+    test("a parser that asks for a value its template lacks fails instead of matching nothing") {
+        val broken = "search.{search}".addressTemplate<String>({ addressValuesOf("search" to it) }, { it.require("missing") })
+
+        shouldThrow<IllegalArgumentException> { broken.match(MessageAddress.of("search.any")) }
     }
 
     test("a bound subscription listens on its one address and still reads it") {

@@ -381,27 +381,6 @@ final class AuthoredGraphFixture {
     value: "moveToOwner/candidates/destination",
   );
 
-  /// An operation resource option row, as candidate searches return them.
-  skir.DataValue option(skir.ResourceId id, String label) =>
-      skir.DataValue.createNamed(
-        actualType: skir.NamedTypeUse(
-          definition: _type("OperationResourceOption"),
-          arguments: const [],
-        ),
-        payload: skir.DataValue.createRecord(
-          fields: [
-            skir.FieldValue(
-              name: "id",
-              value: skir.DataValue.wrapStringValue(id.value),
-            ),
-            skir.FieldValue(
-              name: "label",
-              value: skir.DataValue.wrapStringValue(label),
-            ),
-          ],
-        ),
-      );
-
   final source = skir.ResourceId(value: "entry:source");
   final second = skir.ResourceId(value: "entry:second");
   final target = skir.ResourceId(value: "entry:target");

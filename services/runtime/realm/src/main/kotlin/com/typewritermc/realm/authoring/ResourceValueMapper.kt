@@ -322,6 +322,14 @@ internal object ResourceValueMapper {
         return ValueProblem(location = occurrence.id.location, code = code)
     }
 
+    /** The slot a link at [path] of [record] fills, stored there yet or not; null where its type declares no link. */
+    fun linkSlot(
+        owner: ResourceId,
+        record: AuthoringRecord,
+        path: ValuePath,
+        catalog: CheckedCatalog,
+    ): LinkSlot? = record.linkSlotAt(owner, path, catalog)?.let { LinkSlot(it.endpoint, it.target) }
+
     fun declaredLocations(
         endpoint: EndpointId,
         resource: ResourceId,
@@ -377,6 +385,12 @@ internal object ResourceValueMapper {
             ?.takeIf { it.endpoint == occurrence.id.endpoint }
             ?.target
 }
+
+/** The [endpoint] a link in one slot belongs to, and the [target] the slot accepts. */
+internal data class LinkSlot(
+    val endpoint: EndpointId,
+    val target: ResourceMatch,
+)
 
 /**
  * A link slot this record's schema declares: its [endpoint] and [target], where it sits ([location], null for the
@@ -530,7 +544,7 @@ private class LinkEvidenceWalk(
 private const val MAX_SCHEMA_CAPABILITY_DEPTH = 64
 
 /** Whether the creator's choices fit [match]; which resources a slot accepts asks this, never what binds compute. */
-private fun AuthoringRecord.matches(
+internal fun AuthoringRecord.matches(
     match: ResourceMatch,
     catalog: CheckedCatalog,
 ): Boolean = catalog.fits(configuration, match, owner = null) == Fit.YES

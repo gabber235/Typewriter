@@ -28,6 +28,7 @@ part "portable_renderer/header_layout.dart";
 part "portable_renderer/layout.dart";
 part "portable_renderer/link_input.dart";
 part "portable_renderer/link_selection.dart";
+part "portable_renderer/link_targets.dart";
 part "portable_renderer/paint.dart";
 part "portable_renderer/resources.dart";
 part "portable_renderer/reorder_handle.dart";

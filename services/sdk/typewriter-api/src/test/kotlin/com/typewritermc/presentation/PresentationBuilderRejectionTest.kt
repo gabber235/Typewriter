@@ -5,6 +5,7 @@ package com.typewritermc.presentation
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
+import com.typewritermc.expression.length
 import com.typewritermc.expression.literal
 import com.typewritermc.testkit.buildPresentation
 import com.typewritermc.testkit.definitions
@@ -250,31 +251,42 @@ val PresentationBuilderRejectionTest by testSuite {
         }
     }
 
-    buildMap<Pair<String, String>, SearchSources.() -> SearchProviderSpec<String>> {
+    buildMap<Pair<String, String>, SearchSources.() -> SearchProviderSpec<String, String>> {
         put("a search ranking with a weight of zero" to "Search ranking weight must be positive.") {
-            staticValues(values).rank { field(row, weight = 0) }
+            staticValues(values) { it }.rank { field(row, weight = 0) }
         }
-        put("a search ranking without fields" to "Search ranking must declare at least one field.") { staticValues(values).rank {} }
+        put("a search ranking without fields" to "Search ranking must declare at least one field.") { staticValues(values) { it }.rank {} }
         put("merging no search providers" to "Merged search providers must contain at least one child.") { merge() }
         put("merging search providers of different row types" to "Merged search providers must yield rows of one type.") {
             @Suppress("UNCHECKED_CAST")
             merge(
-                staticValues(values),
-                httpJson<Int> {
+                staticValues(values) { it },
+                httpJson<Int, Int>({ it }) {
                     uri(literal("https://example.com"))
                     result("items", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).template)
-                } as SearchProviderSpec<String>,
+                } as SearchProviderSpec<String, String>,
             )
         }
-        put("an HTTP search without a URI" to "HTTP search must declare a URI.") { httpJson { result("items", ScalarKind.TEXT.template) } }
+        put(
+            "merging search providers that identify rows differently" to "Merged search providers must identify rows by one key type.",
+        ) {
+            @Suppress("UNCHECKED_CAST")
+            merge(
+                staticValues(values) { it },
+                staticValues(values) { it.length } as SearchProviderSpec<String, String>,
+            )
+        }
+        put("an HTTP search without a URI" to "HTTP search must declare a URI.") {
+            httpJson<String, String>({ it }) { result("items", ScalarKind.TEXT.template) }
+        }
         put("an HTTP search without a result" to "HTTP search must declare a result path.") {
-            httpJson { uri(literal("https://example.com")) }
+            httpJson<String, String>({ it }) { uri(literal("https://example.com")) }
         }
         put("an HTTP search with a zero timeout" to "HTTP search timeout must be positive.") {
-            httpJson { timeout(kotlin.time.Duration.ZERO) }
+            httpJson<String, String>({ it }) { timeout(kotlin.time.Duration.ZERO) }
         }
         put("an HTTP search parameter with a blank name" to "HTTP search parameter name must not be blank.") {
-            httpJson { parameter(" ", query) }
+            httpJson<String, String>({ it }) { parameter(" ", query) }
         }
     }.forEach { (case, search) ->
         test("${case.first} is refused") {
@@ -282,10 +294,9 @@ val PresentationBuilderRejectionTest by testSuite {
                 buildPresentation(subject, PresentationRole.INSPECTOR) {
                     val title: PresentedField<String, TextControl> = field("title", TextControl::class)
                     title {
-                        searchInput<String> {
+                        searchInput<String, String> {
                             provider(search(sources))
                             result {
-                                key(row)
                                 selectedValue(row)
                                 presentation { text(row) }
                             }

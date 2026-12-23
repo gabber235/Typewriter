@@ -51,7 +51,7 @@ interface ChoiceControl<V> : Control {
         configure: SelectInputScope<V>.() -> Unit = {},
     )
 
-    fun <Row> searchInput(configure: SearchInputScope<V, Row>.() -> Unit)
+    fun <Row, Key> searchInput(configure: SearchInputScope<V, Row, Key>.() -> Unit)
 }
 
 interface TextControl : ChoiceControl<String> {

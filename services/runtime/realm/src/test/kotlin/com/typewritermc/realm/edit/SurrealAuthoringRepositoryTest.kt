@@ -38,7 +38,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -496,7 +495,7 @@ val SurrealAuthoringRepositoryTest by testSuite {
         }
     }
 
-    test("a committed record is stored as a native object with its search text and a fresh owner reads it back") {
+    test("a committed record is stored as a native object and a fresh owner reads it back") {
         realmDatabase("native_owner").use { database ->
             val storage = SurrealAuthoringStorage(database)
             storage.storeSeed(mapOf(id to initial))
@@ -508,7 +507,6 @@ val SurrealAuthoringRepositoryTest by testSuite {
             }
 
             database.query("SELECT VALUE content FROM ONLY resource:quest;").take(0).isObject shouldBe true
-            database.query("SELECT VALUE search.text FROM ONLY resource:quest;").take(0).getString() shouldContain "Story"
             storage
                 .readCoherent()
                 .resources

@@ -182,6 +182,7 @@ final class MockSearchSource implements SearchSource {
         ),
       SearchResultNode(:final result) =>
         _matches(result, query, selectors, selectorExpression) ? node : null,
+      SearchGapNode() => node,
     };
   }
 

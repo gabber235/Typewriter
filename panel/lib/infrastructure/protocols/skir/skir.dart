@@ -28,6 +28,7 @@ export "skirout/editor/v1/capability.dart";
 export "skirout/editor/v1/catalog.dart";
 export "skirout/editor/v1/catalog_presentation.dart";
 export "skirout/editor/v1/checking.dart";
+export "skirout/editor/v1/collection.dart";
 export "skirout/editor/v1/compilation_root.dart";
 export "skirout/editor/v1/compiled_content.dart";
 export "skirout/editor/v1/diagnostic.dart";

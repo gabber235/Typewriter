@@ -20,12 +20,16 @@ void main() {
           parameters: const [],
           resultPath: r"$.results[*]",
           resultType: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
+          key: row,
           result: skir.SearchResultMapping(
-            binding: declareBinding(
+            rowBinding: declareBinding(
               SearchControlScenario.rowBinding,
               textTemplate,
             ),
-            key: row,
+            keyBinding: declareBinding(
+              SearchControlScenario.keyBinding,
+              textTemplate,
+            ),
             selectedValue: row,
             label: row,
             presentation: skir.PresentationNode.defaultInstance,
@@ -280,10 +284,7 @@ void main() {
     expect(results.map((result) => result.id).toSet(), hasLength(2));
     expect(
       results
-          .map(
-            (result) =>
-                (result.payload as PortableMappedSearchPayload).distinctKey,
-          )
+          .map((result) => (result.payload as PortableMappedSearchPayload).key)
           .toSet(),
       hasLength(1),
     );

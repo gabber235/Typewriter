@@ -18,7 +18,8 @@ abstract class ReferencePickerCandidate<T extends Object>
   }) = _ReferencePickerCandidate<T>;
 }
 
-const _referencePickerResultType = SearchResultType(
+/// A resource offered as the target of a link.
+const referencePickerResultType = SearchResultType(
   id: "authoring.reference.choice",
   rowRendererId: "authoring.reference.choice",
   label: "Linked resource",
@@ -82,7 +83,7 @@ Future<T?> showReferencePicker<T extends Object>(
     queryAlignment: queryAlignment,
     useDefaultQueryIcon: useDefaultQueryIcon,
     rowRenderers: {
-      _referencePickerResultType.rowRendererId:
+      referencePickerResultType.rowRendererId:
           rowBuilder ??
           (row) => buildReferencePickerResult(byId[row.result.id]!, row),
     },
@@ -140,7 +141,7 @@ final class _ReferencePickerSearchSource<T extends Object>
                   SearchNode.result(
                     result: SearchResult(
                       id: candidate.id,
-                      type: _referencePickerResultType,
+                      type: referencePickerResultType,
                       payload: candidate.value,
                       title: candidate.label,
                       subtitle: candidate.description,

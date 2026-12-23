@@ -948,14 +948,15 @@ internal val ALLOWED: Map<String, Set<String>> =
         "catalog" to setOf(),
         "session" to setOf("storage"),
         "authoring" to setOf("catalog"),
-        "search" to setOf("authoring", "catalog", "storage"),
+        "search" to setOf("authoring", "catalog"),
+        "collection" to setOf("search", "authoring", "catalog"),
         "formula" to setOf("authoring", "catalog"),
         "checking" to setOf("formula", "authoring", "catalog"),
-        "edit" to setOf("formula", "authoring", "catalog", "search", "storage"),
+        "edit" to setOf("formula", "authoring", "catalog", "storage"),
         "operation" to setOf("edit", "checking", "authoring", "catalog"),
         "publication" to setOf("checking", "authoring", "catalog", "storage"),
-        "routes" to setOf("storage", "operation", "publication", "edit", "checking", "search", "authoring", "catalog"),
-        ROOT to setOf("routes", "operation", "publication", "edit", "checking", "search", "authoring", "catalog", "storage", "session"),
+        "routes" to setOf("storage", "operation", "publication", "edit", "checking", "collection", "search", "authoring", "catalog"),
+        ROOT to setOf("routes", "operation", "publication", "edit", "checking", "authoring", "catalog", "storage", "session"),
     )
 
 internal val PACKAGE_LINE = Regex("""^package com\.typewritermc\.realm(?:\.(\w+))?""", RegexOption.MULTILINE)

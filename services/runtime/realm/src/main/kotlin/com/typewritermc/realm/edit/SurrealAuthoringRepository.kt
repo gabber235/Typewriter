@@ -17,7 +17,6 @@ import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.formula.CommitRepairs
 import com.typewritermc.realm.formula.commitRepairs
-import com.typewritermc.realm.search.authoredSearchText
 import com.typewritermc.realm.storage.encodeSkir
 import com.typewritermc.realm.storage.inTransaction
 import com.typewritermc.realm.storage.surrealRecordId
@@ -312,11 +311,10 @@ internal class SurrealAuthoringStorage(
             plan.resources.forEach { (id, record) ->
                 transaction
                     .query(
-                        "UPSERT ONLY \$resource SET content = \$content, search = \$search;",
+                        "UPSERT ONLY \$resource SET content = \$content;",
                         mapOf(
                             "resource" to id.surrealRecordId(),
                             "content" to encodeSkir(AuthoringRecord.serializer, record),
-                            "search" to mapOf("text" to authoredSearchText(id, record)),
                         ),
                     ).take(0)
             }

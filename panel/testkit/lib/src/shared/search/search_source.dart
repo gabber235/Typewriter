@@ -122,6 +122,32 @@ SearchSourceSnapshot errorSnapshot(
   ],
 );
 
+/// A failed snapshot saying that the results [ids] may no longer be shown,
+/// still showing [nodes].
+SearchSourceSnapshot lostAccessSnapshot(
+  Set<String> ids, {
+  List<SearchNode> nodes = const [],
+}) => SearchSourceSnapshot.error(
+  nodes: nodes,
+  errorSummaries: [
+    SearchErrorSummary(
+      id: "refused",
+      message: "Access was refused",
+      severity: SearchErrorSeverity.error,
+      lostAccess: _LostResults(ids),
+    ),
+  ],
+);
+
+final class _LostResults implements SearchAccessLoss {
+  const _LostResults(this.ids);
+
+  final Set<String> ids;
+
+  @override
+  bool covers(SearchResult result) => ids.contains(result.id);
+}
+
 /// A session over [source] filtered by [scope], selecting by
 /// [selectionMode] and offering [commands]. Activating a result runs the
 /// first command; without commands it records the result id in [activated]
@@ -230,6 +256,10 @@ final class FakeSearchSource
   final completionRequests = <SearchSelectorCompletionRequest>[];
   SearchPreviewRequestResult previewResult =
       const SearchPreviewRequestResult.data(data: "preview");
+
+  /// What later previews answer with while it is set, so a test controls when
+  /// a preview arrives.
+  Future<SearchPreviewRequestResult>? pendingPreview;
   SearchSelectorCompletionResult completionResult =
       const SearchSelectorCompletionResult();
   Object? completionError;
@@ -253,7 +283,7 @@ final class FakeSearchSource
     SearchPreviewRequest request,
   ) async {
     previewRequests.add(request);
-    return previewResult;
+    return pendingPreview ?? previewResult;
   }
 
   @override

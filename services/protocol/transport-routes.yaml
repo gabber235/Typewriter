@@ -15,7 +15,7 @@
 # generator derives each service role's NATS response limit from the largest framed reply it serves.
 limits: { chunk_bytes: 524288, window_frames: 8, request_max_bytes: 524288, reply_max_bytes: 33554432, frame_inactivity_ms: 30000, reply_ttl_ms: 300000 }
 
-parameters: [engine]
+parameters: [engine, search]
 
 roles:
   authenticated_user: { side: panel, personal: user }
@@ -439,29 +439,30 @@ routes:
       operation: editor.creation.prepare
       request: editor.creation.prepare
 
+  # Every search has an address of its own below its member, so its rows reach only the tab that asked.
   - name: editor_presentation_search
-    scope: realm
+    scope: realm_actor
     callers: [{ role: organization_member }]
     server: { role: realm_coordinator }
     flow:
       kind: watch
       method: "editor/v1/search.skir:WatchRealmPresentationSearch"
       operation: editor.presentation.search
-      request: editor.presentation.search
+      request: user.{user}.editor.presentation.search.{search}
       updates:
-        payload: "editor/v1/search.skir:RealmPresentationSearchUpdate"
-        address: editor.presentation.search
+        payload: "editor/v1/search.skir:RealmPresentationSearchStep"
+        address: user.{user}.editor.presentation.search.{search}
         delivery: { kind: transient }
 
   - name: editor_presentation_search_cancel
-    scope: realm
+    scope: realm_actor
     callers: [{ role: organization_member }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
       method: "editor/v1/search.skir:CancelRealmPresentationSearch"
       operation: editor.presentation.search.cancel
-      request: editor.presentation.search.cancel
+      request: user.{user}.editor.presentation.search.{search}.cancel
 
   - name: editor_capability_computation_invoke
     scope: realm
@@ -563,15 +564,15 @@ routes:
       operation: editor.authoring.type.commit
       request: editor.authoring.type.commit
 
-  - name: authoring_search
+  - name: collection_read
     scope: realm
     callers: [{ role: organization_member }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
-      method: "editor/v1/authoring.skir:SearchAuthoring"
-      operation: editor.authoring.search
-      request: editor.authoring.search
+      method: "editor/v1/collection.skir:ReadCollection"
+      operation: editor.collection.read
+      request: editor.collection.read
 
   - name: authoring_changed
     scope: realm

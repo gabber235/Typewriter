@@ -98,6 +98,9 @@ async fn an_attached_engine_reads_published_content_of_its_realm_only(
         "editor.authoring.edit.commit",
         "editor.authoring.publish",
         "editor.authoring.state.query",
+        "editor.collection.read",
+        "user.user_ada.editor.presentation.search.first_tab",
+        "user.user_ada.editor.presentation.search.first_tab.cancel",
     ] {
         assert!(!permits(
             &permissions.publish,
@@ -108,6 +111,13 @@ async fn an_attached_engine_reads_published_content_of_its_realm_only(
             &realm_route("quests", "acme", route)
         ));
     }
+    let search_updates = realm_event(
+        "quests",
+        "acme",
+        "user.user_ada.editor.presentation.search.first_tab",
+    );
+    assert!(!permits(&permissions.publish, &search_updates));
+    assert!(!permits(&permissions.subscribe, &search_updates));
     for (realm, organization) in FOREIGN {
         assert!(!permits(
             &permissions.publish,
@@ -261,7 +271,10 @@ async fn a_realm_host_serves_its_realm_routes_only(
 
     for route in [
         "editor.catalog.fetch",
-        "editor.presentation.search",
+        "editor.collection.read",
+        "user.user_ada.editor.presentation.search.first_tab",
+        "user.user_ada.editor.presentation.search.first_tab.cancel",
+        "user.user_grace.editor.presentation.search.first_tab",
         "editor.authoring.state.query",
         "editor.authoring.edit.commit",
         "editor.authoring.publish",
@@ -285,6 +298,8 @@ async fn a_realm_host_serves_its_realm_routes_only(
     }
     for event in [
         "editor.catalog.invalidate",
+        "user.user_ada.editor.presentation.search.first_tab",
+        "user.user_grace.editor.presentation.search.first_tab",
         "editor.authoring.changed",
         "editor.authoring.compiled.changed",
     ] {
@@ -299,6 +314,11 @@ async fn a_realm_host_serves_its_realm_routes_only(
             ));
         }
     }
+    // Search updates name the member that asked, so none can go to the whole realm at once.
+    assert!(!permits(
+        &permissions.publish,
+        &realm_event("quests", "acme", "editor.presentation.search")
+    ));
     // Bulk reads reply on the requester inbox under the response permission, not on a subject.
     assert!(!permits(
         &permissions.publish,

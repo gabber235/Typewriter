@@ -154,6 +154,70 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("a host refresh with the same values keeps a later range and the "
+      "highlighted result", (tester) async {
+    final candidates = <_Candidates>[];
+    final fixture = SearchInputScenario(
+      candidates: (_) {
+        candidates.add(_Candidates());
+        return candidates.last;
+      },
+    );
+    fixture.control =
+        (fixture.control.toMutable()
+              ..provider = skir.SearchProvider.createRealmCallback(
+                capabilityId: skir.CapabilityId(value: "candidates"),
+                payload: textLiteral(""),
+                key: _rowRead,
+                result: skir.SearchResultMapping(
+                  rowBinding: declareBinding(_rowBinding, textTemplate),
+                  keyBinding: declareNamedBinding("key", textTemplate),
+                  selectedValue: _rowRead,
+                  label: _rowRead,
+                  presentation: presentationText("result", _rowRead),
+                ),
+                selectors: const [],
+              ))
+            .toFrozen();
+    final panel = await fixture.show(tester);
+    await panel.searchInput.open();
+    await panel.searchInput.query.type("Row");
+    await panel.settle();
+    final list = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(SearchTreeResults),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    // Once to the end of the first range, once to the end of the second.
+    for (var jump = 0; jump < 2; jump++) {
+      list.jumpTo(list.maxScrollExtent);
+      await panel.settle();
+    }
+    await panel.press(LogicalKeyboardKey.arrowUp);
+    expect(panel.searchInput.highlighted, "Row 149");
+
+    fixture.owner.value++;
+    await panel.settle();
+
+    expect(panel.searchInput.query.value, "Row");
+    expect(panel.searchInput.query.isFocused, isTrue);
+    expect(panel.searchInput.highlighted, "Row 149");
+    expect(candidates, hasLength(1));
+
+    // A changed value is a new input: choosing must replace that value.
+    fixture.value = skir.DataValue.wrapStringValue("Map");
+    fixture.owner.value++;
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(fixture.writes, hasLength(1));
+  });
+
   testWidgets(
     "outside click closes search without applying a highlighted result",
     (tester) async {
@@ -317,3 +381,56 @@ final _scenarioList = skir.TypeDefinitionId(
 );
 
 final _queryBinding = skir.ExpressionBindingId(value: "query");
+
+final _rowBinding = skir.ExpressionBindingId(value: "row");
+final _rowRead = inputExpression(_rowBinding);
+
+/// 150 candidates named "Row 000" and on, whose ranges are held once asked for.
+final class _Candidates extends ChangeNotifier implements PortableCandidates {
+  static const _none = SearchRanges<skir.ResourceId>(
+    size: 100,
+    gapId: "candidates.gap",
+    idOf: _idOf,
+  );
+
+  static String _idOf(skir.ResourceId candidate) => candidate.value;
+
+  @override
+  SearchRanges<skir.ResourceId> ranges = _none;
+  @override
+  bool get orderWaits => false;
+  @override
+  bool get reading => false;
+  @override
+  String? get failure => null;
+  @override
+  bool get lostAccess => false;
+
+  void _hold(int range) => ranges = ranges.withRange(range, [
+    for (var row = range * 100; row < min(150, (range + 1) * 100); row++)
+      skir.ResourceId(value: "Row ${"$row".padLeft(3, "0")}"),
+  ], total: 150);
+
+  @override
+  void search(String text) {
+    ranges = _none;
+    _hold(0);
+    notifyListeners();
+  }
+
+  @override
+  void cancel() {}
+
+  @override
+  void demand(SearchDemand demand) {
+    final wanted = ranges.wantedBy(demand);
+    final missing = wanted == null ? null : ranges.missing(wanted);
+    if (missing == null) return;
+    _hold(missing);
+    notifyListeners();
+  }
+
+  @override
+  skir.DataValue rowOf(skir.ResourceId candidate) =>
+      skir.DataValue.wrapStringValue(candidate.value);
+}

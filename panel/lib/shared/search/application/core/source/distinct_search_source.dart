@@ -27,6 +27,8 @@ final class DistinctSearchSource extends DelegatingSearchSource {
           if (children.isNotEmpty) {
             distinct.add(node.copyWith(children: children));
           }
+        case SearchGapNode():
+          distinct.add(node);
       }
     }
     return distinct;

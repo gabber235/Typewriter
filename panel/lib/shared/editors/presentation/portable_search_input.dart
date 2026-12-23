@@ -2,7 +2,8 @@ part of "portable_presentation_renderer.dart";
 
 /// Owns an inline search binding and controller for the current lexical inputs.
 /// A pending activation retains its invocation across host notifications, then
-/// subsequent sessions use refreshed bindings. A supplied HTTP client is borrowed.
+/// subsequent sessions use refreshed bindings. An open search keeps its place
+/// while a host notification changes nothing it reads. A supplied HTTP client is borrowed.
 /// Hiding the search surface keeps this mounted controller and query alive.
 final class PortableSearchInput extends HookWidget {
   const PortableSearchInput({
@@ -58,18 +59,27 @@ final class PortableSearchInput extends HookWidget {
           : PortableLocalSearchHistoryStorage(catalog: catalog),
       [catalog, scope.searchHistoryNamespace],
     );
+    final invocation = searchScope.invocation;
+    final observed = useRef(PortableSearchObservation(invocation));
+    if (!observed.value.follow(invocation)) {
+      observed.value = PortableSearchObservation(invocation);
+    }
+    final observation = observed.value;
     final picker = useMemoized(
       () {
         final environment = PortableSearchEnvironment(
           catalog: catalog,
           budget: searchScope.budget,
-          context: searchScope.invocation,
+          observation: observation,
           http: http,
           historyStorage: history,
           historyNamespace: scope.searchHistoryNamespace ?? "ephemeral",
           watchRealm: searchScope.watchSearch,
-          collectionHost: host is PortableCollectionProjectionHost
-              ? host as PortableCollectionProjectionHost
+          candidateHost: host is PortableCandidateHost
+              ? host as PortableCandidateHost
+              : null,
+          collectionHost: host is PortableProjectedRowsHost
+              ? host as PortableProjectedRowsHost
               : null,
           material: searchScope.material,
           subject: searchScope.materialSubject,
@@ -84,8 +94,7 @@ final class PortableSearchInput extends HookWidget {
         http,
         history,
         control,
-        searchScope.bindings,
-        searchScope.queries,
+        observation,
         host,
         searchScope.material,
         catalog,

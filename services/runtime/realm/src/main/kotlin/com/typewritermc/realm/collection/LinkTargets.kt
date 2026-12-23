@@ -1,0 +1,76 @@
+package com.typewritermc.realm.collection
+
+import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.authoring.ResourceValueMapper
+import com.typewritermc.realm.authoring.matches
+import com.typewritermc.realm.search.rankedResources
+import com.typewritermc.realm.search.reachedFrom
+import com.typewritermc.realm.search.resourcesAmong
+import com.typewritermc.types.isAcyclic
+import com.typewritermc.types.widest
+import skirout.editor.v1.authoring_facts.TraversalDirection
+import skirout.editor.v1.collection.LinkTargetCollection
+import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
+
+/** The targets of the asked range, and how many there are in [total]. */
+internal class LinkTargetRange(
+    val targets: List<ResourceId>,
+    val total: Int,
+)
+
+/**
+ * Reads what the link [source] names can select in this view, unsaved edits included, or which of [among] it can select. A
+ * target that is not legal is left out before the search, the count and the range, so a caller never pages past one and
+ * never sees a total that counts it.
+ */
+internal fun AuthoringView.readLinkTargets(
+    source: LinkTargetCollection,
+    search: String,
+    from: Int,
+    limit: Int,
+    among: Set<ResourceId>? = null,
+): LinkTargetRange {
+    val definition = source.collection?.let { published(it).definition }
+    val legal = legalTargets(source.link, among)
+    if (definition == null) {
+        val found = rankedResources(search, from, limit, among = legal)
+        return LinkTargetRange(found.hits.map { it.resource }, found.total)
+    }
+    val view = CollectionView(among = legal, where = definition.selectability, search = search, from = from, limit = limit)
+    return readCollection(definition, view).let { range -> LinkTargetRange(range.rows.map { it.resource }, range.total) }
+}
+
+/**
+ * The resources of [among], or of the whole view when it is null, that fit the slot at [link] and the other end of its
+ * relation. Those a link to would close a cycle of an acyclic relation are left out: the ones that already lead to the
+ * link's own resource, and that resource itself.
+ */
+private fun AuthoringView.legalTargets(
+    link: ValueLocation,
+    among: Set<ResourceId>?,
+): Set<ResourceId> {
+    val types = catalog.checked
+    val slot =
+        resources[link.resource]?.let { ResourceValueMapper.linkSlot(link.resource, it, link.path, types) }
+            ?: throw InvalidCollection("The resource ${link.resource.value} has no link at the asked place.")
+    val relation =
+        catalog.relations.find { it.first.id == slot.endpoint || it.second.id == slot.endpoint }
+            ?: throw InvalidCollection("The link belongs to no relation of the catalog.")
+    val linksOut = slot.endpoint == relation.first.id
+    val otherEnd = (if (linksOut) relation.second else relation.first).resource.widest()
+    val closing =
+        if (relation.isAcyclic) {
+            reachedFrom(setOf(link.resource), setOf(relation.id), if (linksOut) TraversalDirection.REVERSE else TraversalDirection.FORWARD)
+        } else {
+            emptySet()
+        }
+    // Many resources share a configuration, so it is judged once.
+    val accepted = HashMap<TypeSelection, Boolean>()
+    return resourcesAmong(among)
+        .filter { (id, record) ->
+            id !in closing &&
+                accepted.getOrPut(record.configuration) { record.matches(slot.target, types) && record.matches(otherEnd, types) }
+        }.keys
+}

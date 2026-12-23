@@ -62,9 +62,10 @@ skir.SearchControl staticSearchControl({
           ],
         ),
       ),
+      key: rowRead,
       result: skir.SearchResultMapping(
-        binding: declareBinding(row, resultType ?? textTemplate),
-        key: rowRead,
+        rowBinding: declareBinding(row, resultType ?? textTemplate),
+        keyBinding: declareNamedBinding("key", resultType ?? textTemplate),
         selectedValue: rowRead,
         label: rowRead,
         presentation: presentationText("result", rowRead),
@@ -147,7 +148,11 @@ final class SearchInputScenario {
     this.reject = false,
     this.rebuildDuringWrite = false,
     this.resources = false,
+    this.candidates,
   });
+
+  /// Opens the candidates of a search the host answers itself.
+  final PortableCandidates? Function(skir.CapabilityId capability)? candidates;
 
   /// Offers links to resources the host projects, instead of text values.
   final bool resources;
@@ -198,6 +203,7 @@ final class SearchInputScenario {
   Future<PanelDriver> show(WidgetTester tester, {double width = 360}) async {
     final host = BoundPresentationHost(
       readOnly: readOnly,
+      candidates: candidates,
       catalog: CheckedEditorCatalog(skir.EditorCatalog.defaultInstance),
       root: () => presentationNode(
         "search",

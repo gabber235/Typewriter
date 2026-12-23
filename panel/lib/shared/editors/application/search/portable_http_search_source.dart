@@ -1,6 +1,6 @@
 part of "portable_search_compiler.dart";
 
-final class _PortableHttpSearchSource extends _PortableLeafSearchSource {
+final class _PortableHttpSearchSource extends _PortableRemoteSearchSource {
   _PortableHttpSearchSource({
     required this.provider,
     required super.evaluation,
@@ -8,16 +8,12 @@ final class _PortableHttpSearchSource extends _PortableLeafSearchSource {
   }) : super(selectorDefinitions: provider.selectors);
 
   final skir.HttpJsonSearchProvider provider;
-  var _generation = 0;
 
   @override
-  void search(SearchQueryContext context) {
-    final generation = ++_generation;
-    emit(SearchSourceSnapshot.loading());
-    unawaited(_load(context, generation));
-  }
+  void start(_PortableSearchRequest request) => unawaited(_load(request));
 
-  Future<void> _load(SearchQueryContext context, int generation) async {
+  Future<void> _load(_PortableSearchRequest request) async {
+    final context = request.context;
     try {
       final uriText = _text(
         evaluation.evaluate(
@@ -53,22 +49,17 @@ final class _PortableHttpSearchSource extends _PortableLeafSearchSource {
       final uri = parameters.isEmpty
           ? original
           : original.replace(queryParameters: parameters);
-      final response = await evaluation.environment.http
-          .get(uri, headers: const {"Accept": "application/json"})
-          .timeout(
-            Duration(
-              milliseconds: provider.timeoutMilliseconds.clamp(1, 60000),
-            ),
-          );
-      if (disposed || generation != _generation) return;
+      final response = await _fetch(uri, request);
+      if (response == null) return;
       final responseUri = response.request?.url ?? uri;
       if (responseUri.scheme != "https") {
         throw const FormatException("Search redirects must remain on HTTPS");
       }
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw FormatException(
-          "Search request returned status ${response.statusCode}",
-        );
+      final status = response.statusCode;
+      if (status < 200 || status >= 300) {
+        final message = "Search request returned status $status";
+        if (status case 401 || 403) return loseAccess(request, message);
+        throw FormatException(message);
       }
       final document = jsonDecode(utf8.decode(response.bodyBytes));
       final catalog = evaluation.environment.catalog;
@@ -122,58 +113,60 @@ final class _PortableHttpSearchSource extends _PortableLeafSearchSource {
           );
         }
       }
-      if (disposed || generation != _generation) return;
-      emit(
+      finish(
+        request,
         SearchSourceSnapshot.ready(
           nodes: _mapHttpValues(values, context, extraBindings),
           guidance: guidance,
         ),
       );
     } on TimeoutException {
-      if (!disposed && generation == _generation) {
-        emit(_searchError(providerPath, "Search request timed out"));
-      }
+      finish(request, _searchError(providerPath, "Search request timed out"));
     } on FormatException catch (error) {
-      if (!disposed && generation == _generation) {
-        emit(_searchError(providerPath, error.message));
-      }
+      finish(request, _searchError(providerPath, error.message));
     } on Object catch (error) {
-      if (!disposed && generation == _generation) {
-        emit(_searchError(providerPath, "Search provider failed: $error"));
-      }
+      finish(
+        request,
+        _searchError(providerPath, "Search provider failed: $error"),
+      );
     }
   }
+
+  /// The complete answer from [uri], or null once [request] retired. Retiring
+  /// aborts the transfer, also when it timed out.
+  Future<Response?> _fetch(Uri uri, _PortableSearchRequest request) =>
+      Future.any<Response?>([
+        _send(uri, abortTrigger: request.retired),
+        // A client may ignore the abort, so this does not wait for it.
+        request.retired.then((_) => null),
+      ]).timeout(
+        Duration(milliseconds: provider.timeoutMilliseconds.clamp(1, 60000)),
+      );
+
+  Future<Response> _send(Uri uri, {required Future<void> abortTrigger}) async =>
+      Response.fromStream(
+        await evaluation.environment.http.send(
+          AbortableRequest("GET", uri, abortTrigger: abortTrigger)
+            ..headers["Accept"] = "application/json",
+        ),
+      );
 
   List<SearchNode> _mapHttpValues(
     Iterable<skir.DataValue> values,
     SearchQueryContext query,
     Map<skir.ExpressionBindingId, PortableExpressionBinding> extraBindings,
   ) {
-    if (extraBindings.isEmpty) {
-      return mapValues(values, provider.result, query);
-    }
-    final mapper = _PortableSearchEvaluation(
-      environment: evaluation.environment.withBindings(extraBindings),
-      queryBinding: evaluation.queryBinding,
+    return mapValues(
+      values,
+      provider.key,
+      provider.result,
+      query,
+      within: extraBindings.isEmpty
+          ? null
+          : _PortableSearchEvaluation(
+              environment: evaluation.environment.withBindings(extraBindings),
+              queryBinding: evaluation.queryBinding,
+            ),
     );
-    return values
-        .map(
-          (value) => mapper.mapResult(
-            value,
-            provider.result,
-            query,
-            selectorDefinitions,
-            providerPath,
-          ),
-        )
-        .nonNulls
-        .map((result) => SearchNode.result(result: result))
-        .toList(growable: false);
-  }
-
-  @override
-  void dispose() {
-    _generation++;
-    super.dispose();
   }
 }

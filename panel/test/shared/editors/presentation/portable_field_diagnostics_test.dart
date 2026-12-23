@@ -114,6 +114,7 @@ void main() {
                     values: skir.ExpressionNode.wrapLiteral(
                       skir.DataValue.createListValue(items: const []),
                     ),
+                    key: skir.ExpressionNode.unknown,
                     result: skir.SearchResultMapping.defaultInstance,
                     selectors: const [],
                   ))

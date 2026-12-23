@@ -1,5 +1,7 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.realm.search.RARE_NOTES
+import com.typewritermc.realm.search.measureNoteSearches
 import com.typewritermc.realm.testing.NAME_KINDS
 import com.typewritermc.realm.testing.SeededSize
 import com.typewritermc.realm.testing.measureChurn
@@ -12,9 +14,11 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.inspectors.forAll
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
+import io.kotest.matchers.shouldBe
 import kotlin.time.Duration.Companion.minutes
 
 // Prints its numbers for the pull request and asserts the layer's gates on them, all of them graph work or bytes, never
@@ -29,6 +33,9 @@ import kotlin.time.Duration.Companion.minutes
 // The findings of a reply with 20 broken formulas stay under 1 MB.
 // Commit and pass times are printed only, and so is the heap a round of churn on the shared page keeps: the graph keeps
 // every result it computed, also those only a deleted element could reach, and freeing them is a recorded follow-up.
+// Ranked searches of authored resources are measured on realms of notes. Each gives the range, order and total a full scan
+// gives. A search prepares only the text of its own unsaved edits, and a commit only that of the note it changed. The heap
+// prepared text keeps is measured as the slope between two sizes: its characters and a fixed number of bytes per note.
 val SeededRealmMeasurement by testSuite {
     // Thousands of resources seed, bind and check for real, twice, which outlasts the default minute.
     test(
@@ -68,6 +75,34 @@ val SeededRealmMeasurement by testSuite {
     ) {
         measureChurn(SeededSize(names = 500, holders = 500, contentHolders = 100), rounds = CHURN_ROUNDS, perRound = CHURN_ELEMENTS)
     }
+
+    test(
+        "every ranked search of a large realm gives what a full scan gives, prepares only its unsaved edits and after a " +
+            "commit only the changed note, and prepared text keeps at most $BYTES_PER_PREPARED_NOTE heap bytes per note " +
+            "besides its characters",
+        testConfig = TestConfig.testScope(isEnabled = true, timeout = 15.minutes),
+    ) {
+        // Loads the classes a search needs, so the heap of the first measured realm does not count them.
+        measureNoteSearches(200)
+        val small = measureNoteSearches(2_000)
+        val large = measureNoteSearches(8_000)
+        val overhead = (large.retainedBytes - small.retainedBytes) - (large.characters - small.characters)
+        val overheadPerNote = overhead / (large.size - small.size)
+        println("prepared text heap bytes per note besides its characters $overheadPerNote")
+
+        assertSoftly {
+            listOf(small, large).forEach { costs ->
+                costs.searches.forEach { withClue(it.label) { it.answers shouldBe setOf(it.expected) } }
+                withClue("texts prepared by commits in a realm of ${costs.size}") { costs.preparedSinceCold shouldBe listOf(1, 2) }
+                // What the searches above are worth: the words are as rare and as common as they are meant to be.
+                costs.rare.expected.range shouldBe RARE_NOTES
+                costs.noMatch.expected.total shouldBe 0
+                costs.broad.expected.total shouldBeGreaterThan costs.size * 9 / 10
+                costs.oneLetter.expected.total shouldBeGreaterThan costs.size * 9 / 10
+            }
+            withClue("heap bytes per note besides its characters") { overheadPerNote shouldBeLessThanOrEqual BYTES_PER_PREPARED_NOTE }
+        }
+    }
 }
 
 /** How many elements one round of churn adds and deletes, and how many rounds follow the warm up. */
@@ -76,3 +111,9 @@ private const val CHURN_ROUNDS = 10
 
 /** What one more stored broken formula may add to a commit: its binding asks again for each name it could not bind. */
 private const val STEPS_PER_BROKEN_FORMULA = 4L
+
+/**
+ * The most live heap prepared text may keep per note besides its characters, which take one byte each. An estimate from
+ * object sizes: about 130 bytes for two strings and their holder and 100 for the note's place in the map, with room above.
+ */
+private const val BYTES_PER_PREPARED_NOTE = 400L

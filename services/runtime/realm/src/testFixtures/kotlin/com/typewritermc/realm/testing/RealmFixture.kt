@@ -30,7 +30,6 @@ import com.typewritermc.realm.edit.propose
 import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.realm.operation.RuntimeOperationPreparation
-import com.typewritermc.realm.search.SurrealAuthoringSearchRepository
 import com.typewritermc.realm.storage.MigrationResources
 import com.typewritermc.realm.storage.openTestDatabase
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -50,7 +49,6 @@ import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
-import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
@@ -321,21 +319,6 @@ class RealmFixture private constructor(
                 }
             }
         }
-
-    /**
-     * The resources a search finds in saved authoring, as the search route runs it under the current view. Only a
-     * fixture that saves into SurrealDB has the search index.
-     */
-    internal fun search(
-        query: String = "",
-        contexts: Set<ResourceId> = emptySet(),
-        roots: Set<TypeDefinitionId> = emptySet(),
-        target: NamedTypeUse? = null,
-        limit: Int = 10,
-    ): List<ResourceId> {
-        val repository = SurrealAuthoringSearchRepository(checkNotNull(database) { "Search needs a Realm that saves into SurrealDB." })
-        return views.read { view -> repository.search(view, query, contexts, roots, target, limit).map { it.resource } }
-    }
 
     /**
      * The saved relation rows of [contract], each as its row id with the first and second resource it joins. Only a

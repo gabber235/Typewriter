@@ -142,6 +142,11 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               }
             },
     );
+    Future<skir.ReadCollectionResponse> readCollection(
+      skir.ReadCollectionRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .readCollection(request);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -155,6 +160,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               available: enabled,
               readOnly: readOnly || edit == null,
               prepareValue: prepareValue,
+              readCollection: scope == null ? null : readCollection,
               issues: issues,
             )
           : null,
@@ -180,6 +186,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       available: enabled,
       readOnly: readOnly || edit == null,
       prepareValue: prepareValue,
+      readCollection: scope == null ? null : readCollection,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");

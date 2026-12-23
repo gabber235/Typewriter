@@ -73,6 +73,7 @@ final class ResourcesWorkspaceStory extends HookConsumerWidget {
         role: skir.PresentationRole.workspace,
         budget: _budget,
         capabilities: const PortablePresentationCapabilities(),
+        readCollection: realm.commands.readCollection,
         edit: binding,
       ),
     );

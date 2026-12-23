@@ -158,9 +158,10 @@ final class _InspectorSections extends HookWidget {
                       field: field,
                       openResource: openResource,
                       enabled:
-                          ready &&
+                          error == null &&
                           !binding.blocked &&
                           workspace.state.available,
+                      waiting: !done,
                       onChange: () => reveal(section.id),
                     ),
               ],
@@ -206,6 +207,7 @@ final class _InspectorField extends HookWidget {
     required this.field,
     required this.openResource,
     required this.enabled,
+    required this.waiting,
     required this.onChange,
     super.key,
   });
@@ -216,6 +218,9 @@ final class _InspectorField extends HookWidget {
   final skir.InspectorField field;
   final ValueChanged<skir.ResourceId>? openResource;
   final bool enabled;
+
+  /// Whether a newer answer is on its way, so nothing here can change yet.
+  final bool waiting;
   final VoidCallback onChange;
 
   String source(skir.InspectorLayer? layer) {
@@ -258,6 +263,12 @@ final class _InspectorField extends HookWidget {
     };
   }
 
+  /// Whether [layer] comes from another resource that can be opened.
+  bool _links(skir.InspectorLayer? layer) {
+    final id = layer?.at?.resource;
+    return id != null && id != section.local && openResource != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final busy = useState(false);
@@ -265,8 +276,26 @@ final class _InspectorField extends HookWidget {
     final first = field.layers.firstOrNull;
     final local = section.local != null && first?.at?.resource == section.local;
     final editable = section.writer == skir.InspectorWriter.configuration;
-    final available = enabled && !busy.value;
+    final linked = _links(first);
+    final resettable = editable && (local || field.canPin);
     final theme = Theme.of(context);
+
+    // Another source can take away the control that has focus. The row itself
+    // stays, so focus moves to the control every editable row has.
+    final edit = useFocusNode();
+    final originLink = useFocusNode();
+    final reset = useFocusNode();
+    final sources = useFocusNode();
+    final leaving = [
+      if (!linked) originLink,
+      if (!resettable) reset,
+      if (field.layers.length < 2) sources,
+    ];
+    useEffect(() {
+      if (editable && leaving.any((node) => node.hasFocus)) edit.requestFocus();
+      return null;
+    });
+
     Future<EditStageResult> change(skir.ConfigurationChange action) async {
       busy.value = true;
       onChange();
@@ -282,9 +311,33 @@ final class _InspectorField extends HookWidget {
       }
     }
 
-    Widget origin(skir.InspectorLayer layer) {
-      final id = layer.at?.resource;
-      final linked = id != null && id != section.local && openResource != null;
+    Widget action({
+      required FocusNode focus,
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback onPressed,
+    }) {
+      final pending = waiting || busy.value;
+      final media = MediaQuery.of(context);
+      return MediaQuery(
+        key: ObjectKey(focus),
+        // Flutter takes focus from a disabled button, except in directional
+        // navigation. A pending button is only disabled until the answer, so
+        // it keeps its focus.
+        data: pending
+            ? media.copyWith(navigationMode: NavigationMode.directional)
+            : media,
+        child: IconButton(
+          focusNode: focus,
+          tooltip: tooltip,
+          icon: Icon(icon),
+          onPressed: enabled && !pending ? onPressed : null,
+        ),
+      );
+    }
+
+    Widget origin(skir.InspectorLayer layer, {FocusNode? focus}) {
+      final linked = _links(layer);
       final label = Text(
         source(layer),
         style: theme.textTheme.bodySmall?.copyWith(
@@ -297,7 +350,8 @@ final class _InspectorField extends HookWidget {
       return Tooltip(
         message: "Open source for ${field.label}",
         child: InkWell(
-          onTap: () => openResource!(id),
+          focusNode: focus,
+          onTap: () => openResource!(layer.at!.resource),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -326,33 +380,31 @@ final class _InspectorField extends HookWidget {
                       summary(first?.value),
                       style: theme.textTheme.bodyLarge,
                     ),
-                    if (first != null) origin(first),
+                    if (first != null) origin(first, focus: originLink),
                   ],
                 ),
               ),
-              if (editable && (local || field.canPin))
-                IconButton(
+              if (resettable)
+                action(
+                  focus: reset,
                   tooltip: local
                       ? "Reset ${field.label} to ${source(field.layers.elementAtOrNull(1))}"
                       : "Pin ${field.label}",
-                  icon: Icon(
-                    local ? Icons.restart_alt : Icons.push_pin_outlined,
+                  icon: local ? Icons.restart_alt : Icons.push_pin_outlined,
+                  onPressed: () => change(
+                    local
+                        ? skir.ConfigurationChange.unset
+                        : skir.ConfigurationChange.wrapPin(first!.value),
                   ),
-                  onPressed: available
-                      ? () => change(
-                          local
-                              ? skir.ConfigurationChange.unset
-                              : skir.ConfigurationChange.wrapPin(first!.value),
-                        )
-                      : null,
                 ),
               if (editable)
-                IconButton(
+                action(
+                  focus: edit,
                   tooltip: local
                       ? "Edit ${field.label}"
                       : "Override ${field.label}",
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: available ? () => _edit(context, change) : null,
+                  icon: Icons.edit_outlined,
+                  onPressed: () => _edit(context, change),
                 ),
             ],
           ),
@@ -360,6 +412,7 @@ final class _InspectorField extends HookWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
+                focusNode: sources,
                 onPressed: () => expanded.value = !expanded.value,
                 icon: Icon(
                   expanded.value ? Icons.expand_less : Icons.expand_more,

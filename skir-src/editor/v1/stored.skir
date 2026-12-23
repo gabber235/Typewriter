@@ -5,35 +5,35 @@ import {
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 
-enum StoredDeclaration(84180001) {
+enum StoredDeclaration(84190001) {
   published = 1;
   declared: string = 2;
   content: ValueLocation = 3;
 }
 
-enum StoredOwner(84180002) {
+enum StoredOwner(84190002) {
   one: DataValue = 1;
   group: [DataValue] = 2;
 }
 
-struct StoredKey(84180003) {
+struct StoredKey(84190003) {
   role: string = 0;
   owner: StoredOwner = 1;
 }
 
 /// A query may leave roles open. A row supplies all roles.
-struct StoredPlace(84180004) {
+struct StoredPlace(84190004) {
   declaration: StoredDeclaration = 0;
   keys: [StoredKey] = 1;
   path: ValuePath = 2;
 }
 
-struct StoredLifetime(84180005) {
+struct StoredLifetime(84190005) {
   owner: DataValue = 0;
   token: string = 1;
 }
 
-struct StoredSubmission(84180006) {
+struct StoredSubmission(84190006) {
   engine: string = 0;
   epoch: string = 1;
   sequence: int64 = 2;
@@ -41,19 +41,19 @@ struct StoredSubmission(84180006) {
   call: DataValue = 4;
 }
 
-enum StoredDecision(84180007) {
+enum StoredDecision(84190007) {
   committed = 1;
   refused: string = 2;
 }
 
-struct StoredRow(84180008) {
+struct StoredRow(84190008) {
   place: StoredPlace = 0;
   value: DataValue? = 1;
   pending: bool = 2;
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.
-struct StoredBatch(84180009) {
+struct StoredBatch(84190009) {
   stream: string = 0;
   sequence: int64 = 1;
   engine_epoch: string = 2;
@@ -67,7 +67,7 @@ method CommitStored(
 ): enum {
   decided: StoredDecision = 1;
   internal_error: InternalError = 2;
-} = 941801;
+} = 941901;
 
 method FollowStored(
   struct {
@@ -79,9 +79,9 @@ method FollowStored(
 ): enum {
   snapshot: StoredBatch = 1;
   internal_error: InternalError = 2;
-} = 941802;
+} = 941902;
 
-enum PurgeKind(84180010) {
+enum PurgeKind(84190010) {
   reset = 1;
   forget = 2;
 }
@@ -95,4 +95,4 @@ method PurgeStored(
   purged = 1;
   stale_error = 2;
   internal_error: InternalError = 3;
-} = 941803;
+} = 941903;

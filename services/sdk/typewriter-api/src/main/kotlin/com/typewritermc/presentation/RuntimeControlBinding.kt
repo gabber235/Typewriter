@@ -119,10 +119,10 @@ internal class RuntimeControlBinding(
         configure: SliderInputScope<N>.() -> Unit,
     ) = select(factories.slider(minimum, maximum, configure))
 
-    fun <V, Row> searchInput(configure: SearchInputScope<V, Row>.() -> Unit) {
+    fun <V, Row, Key> searchInput(configure: SearchInputScope<V, Row, Key>.() -> Unit) {
         val element =
             state.declare(SEARCH_QUERY, TEXT_SLOT, mayBeMissing = false) { query ->
-                val scope = RuntimeSearchInputScope<V, Row>(state, author, checked.type)
+                val scope = RuntimeSearchInputScope<V, Row, Key>(state, author, checked.type)
                 scope.configure()
                 scope.finish(query)
             }

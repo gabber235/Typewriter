@@ -2,45 +2,37 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Delays search and preview requests until input has been quiet for [duration].
 ///
+/// A new search retires the previous one at once, so nothing the child still
+/// sends can pass for an answer to the query that waits.
+///
 /// A newer request supersedes a pending preview with an explicit error result.
 /// Disposal cancels timers and completes any pending preview request.
-final class DebouncedSearchSource
-    implements SearchSource, SearchSelectorCompletionSource {
-  DebouncedSearchSource({required this.source, required this.duration});
+final class DebouncedSearchSource extends DelegatingSearchSource {
+  DebouncedSearchSource({required super.source, required this.duration});
 
-  final SearchSource source;
   final Duration duration;
 
   Timer? _timer;
-  SearchQueryContext? _pendingContext;
 
   Timer? _previewTimer;
   SearchPreviewRequest? _pendingPreviewRequest;
   Completer<SearchPreviewRequestResult>? _pendingPreviewCompleter;
-  bool _disposed = false;
-
-  @override
-  Stream<SearchSourceSnapshot> get snapshots => source.snapshots;
-
-  @override
-  List<QuerySelectorDefinition> get selectors => source.selectors;
-
-  @override
-  void initialize(SearchQueryContext context) {
-    source.initialize(context);
-  }
 
   @override
   void search(SearchQueryContext context) {
-    _pendingContext = context;
-    _timer?.cancel();
-    _timer = Timer(duration, () {
-      final context = _pendingContext;
-      if (context == null) return;
-      _pendingContext = null;
-      source.search(context);
-    });
+    cancel();
+    _timer = Timer(duration, () => super.search(context));
   }
+
+  @override
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+    super.cancel();
+  }
+
+  @override
+  void onSnapshot(SearchSourceSnapshot snapshot) => emit(snapshot);
 
   @override
   Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
@@ -83,23 +75,10 @@ final class DebouncedSearchSource
   }
 
   @override
-  Future<SearchSelectorCompletionResult> completeSelector(
-    SearchSelectorCompletionRequest request,
-  ) {
-    final child = source;
-    if (child is! SearchSelectorCompletionSource) {
-      return Future.value(const SearchSelectorCompletionResult());
-    }
-    return (child as SearchSelectorCompletionSource).completeSelector(request);
-  }
-
-  @override
   void dispose() {
-    if (_disposed) return;
-    _disposed = true;
+    if (disposed) return;
     _timer?.cancel();
     _timer = null;
-    _pendingContext = null;
 
     _previewTimer?.cancel();
     _previewTimer = null;
@@ -114,7 +93,7 @@ final class DebouncedSearchSource
       );
     }
 
-    source.dispose();
+    super.dispose();
   }
 }
 

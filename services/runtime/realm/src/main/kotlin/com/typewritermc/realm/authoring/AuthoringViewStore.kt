@@ -75,6 +75,15 @@ class AuthoringView internal constructor(
 
     internal val readContext = ReadContext(catalog.generation)
 
+    /** Where [searchTexts] comes from: a view prepared from another shares the text its change did not touch. */
+    internal val preparedText = PreparedText(resources)
+
+    /**
+     * What a search compares of each resource, unsaved edits included, prepared on first need. The first search of a
+     * saved view reads every resource, so read this from a captured view, never while holding the view store.
+     */
+    internal val searchTexts: Map<ResourceId, SearchText> by lazy(LazyThreadSafetyMode.PUBLICATION) { prepareSearchTexts() }
+
     internal fun linkSlice(resource: ResourceId): LinkSlice = linkSlices[resource] ?: LinkSlice.EMPTY
 
     /**
@@ -530,6 +539,7 @@ class InMemoryAuthoringViewStore(
             val before = current
             current = RootRetention(view)
             roots[view.readContext] = current
+            view.preparedText.install()
             before.current = false
             prune(before)
             val environment = RealmEnvironment(view, services)
@@ -672,7 +682,9 @@ internal fun AuthoringView.derived(
                 removed.forEach(resources::remove)
             }
         return viewOver(catalog, resources) { viewCatalog ->
-            AuthoringView(viewCatalog, resources, linkIndex.after(upserts.keys + removed, resources), observationId, answers, coverage)
+            val changed = upserts.keys + removed
+            AuthoringView(viewCatalog, resources, linkIndex.after(changed, resources), observationId, answers, coverage)
+                .also { it.preparedText.follow(preparedText, changed) }
         }
     } catch (
         // Any failure releases the catalog this view would have held, and the caller still sees it.

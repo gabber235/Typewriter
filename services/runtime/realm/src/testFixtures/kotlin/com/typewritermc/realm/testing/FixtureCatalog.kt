@@ -1,6 +1,12 @@
 package com.typewritermc.realm.testing
 
+import com.typewritermc.authoring.CheckedResourceDisplay
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.ResourceDisplayCatalog
+import com.typewritermc.authoring.ResourceDisplaySubject
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.requireValid
+import com.typewritermc.authoring.root
 import com.typewritermc.discovery.OwnedCheckRecipe
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.realm.authoring.EmptyProviders
@@ -16,14 +22,19 @@ import skirout.editor.v1.catalog.EditorCatalog
 import skirout.editor.v1.catalog.EndpointCardinality
 import skirout.editor.v1.catalog.EndpointDefinition
 import skirout.editor.v1.catalog.EndpointSlot
+import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.catalog.RelationDeletePolicy
+import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.RelationId
+import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.ResourceMatchTemplate
 import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.editor.v1.type_catalog.ValuePath
 
 /** The catalog a [RealmFixture] activates on each start. */
 sealed interface FixtureCatalog {
@@ -49,12 +60,32 @@ data class DefinitionCatalog(
     val checks: List<OwnedCheckRecipe> = emptyList(),
     val configuration: List<ConfigurationRecipe> = emptyList(),
     val nativeBindingFactories: List<NativeBindingFactory> = emptyList(),
+    val displays: ResourceDisplayCatalog = ResourceDisplayCatalog(),
+    val presentationMaterials: List<PresentationMaterial> = emptyList(),
 ) : FixtureCatalog {
     override fun activate(generation: String): ActiveCatalog = ActiveCatalog(lease(CatalogGeneration(value = generation)))
 
     /** A lease on this catalog as [generation], for tests that drive a view store directly. */
     fun lease(generation: CatalogGeneration = CatalogGeneration(value = "catalog")): AuthoringCatalogLease =
-        TestCatalogLease(generation, providers, checks, configuration, definitions, nativeBindingFactories, relations)
+        TestCatalogLease(
+            generation,
+            providers,
+            checks,
+            configuration,
+            definitions,
+            nativeBindingFactories,
+            relations,
+            displays,
+            presentationMaterials,
+        )
+}
+
+/** Displays that name every resource by its text field [field], and by nothing while an author has not filled it in. */
+@OptIn(GeneratedSdkApi::class)
+fun namedBy(field: String): ResourceDisplayCatalog {
+    val nothing = ExpressionNode.LiteralWrapper(DataValue.NULL)
+    val label = ExpressionNode.createInput(binding = ResourceDisplaySubject.binding, path = ValuePath.root.field(field))
+    return ResourceDisplayCatalog(listOf(CheckedResourceDisplay(ResourceMatch.ANY_RESOURCE, label, accent = nothing, icon = nothing)))
 }
 
 /**

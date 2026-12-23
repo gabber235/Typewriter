@@ -70,10 +70,7 @@ void main() {
       },
       "a mapped entry without its mapping": (entry) =>
           {...entry}..remove("mapping"),
-      "a mapped entry without its distinct key": (entry) => {
-        ...entry,
-        "distinctKey": "",
-      },
+      "a mapped entry without its key": (entry) => {...entry}..remove("key"),
     };
     for (final MapEntry(key: name, value: breakEntry) in cases.entries) {
       test(name, () async {

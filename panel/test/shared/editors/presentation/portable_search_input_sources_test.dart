@@ -19,43 +19,12 @@ void main() {
                     path: editorRootPath,
                   ),
                   maximumExtent: 240,
-                  choices: {
-                    for (final value in const ["Pending"])
-                      value.toLowerCase(): skir.DataValue.wrapStringValue(
-                        value,
-                      ),
-                  },
+                  choices: const {},
                   summary: presentationText(
                     "summary",
                     inputExpression(_summary.id),
                   ),
                 ).toMutable()
-                ..provider = skir.SearchProvider.createStaticValues(
-                  values: skir.ExpressionNode.wrapLiteral(
-                    skir.DataValue.createListValue(items: const []),
-                  ),
-                  result:
-                      (staticSearchControl(
-                                target: skir.BindingRef(
-                                  bindingId: _target,
-                                  path: editorRootPath,
-                                ),
-                                maximumExtent: 240,
-                                choices: {
-                                  for (final value in const ["Pending"])
-                                    value.toLowerCase():
-                                        skir.DataValue.wrapStringValue(value),
-                                },
-                                summary: presentationText(
-                                  "summary",
-                                  inputExpression(_summary.id),
-                                ),
-                              ).provider
-                              as skir.SearchProvider_staticValuesWrapper)
-                          .value
-                          .result,
-                  selectors: const [],
-                )
                 ..appearance =
                     (skir.InputAppearance.mutable()
                           ..density = skir.ControlDensity.compact
@@ -247,15 +216,22 @@ void main() {
           definition: resultType,
           arguments: const [],
         ),
+        key: rowRead,
         result: skir.SearchResultMapping(
-          binding: skir.BindingDeclaration(
+          rowBinding: skir.BindingDeclaration(
             id: row,
             type: skir.TypeTemplate.createNamed(
               definition: resultType,
               arguments: const [],
             ),
           ),
-          key: rowRead,
+          keyBinding: declareNamedBinding(
+            "key",
+            skir.TypeTemplate.createNamed(
+              definition: resultType,
+              arguments: const [],
+            ),
+          ),
           selectedValue: rowRead,
           presentation: resultNode,
           label: null,

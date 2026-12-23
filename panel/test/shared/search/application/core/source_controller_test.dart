@@ -191,6 +191,20 @@ void main() {
       expect(controller.validationIssues.single.range, const QueryRange(5, 12));
     });
 
+    test("releases a source that fails to start", () {
+      final inner = FakeSearchSource();
+
+      expect(
+        () => SourceController(
+          source: inner.limited((_) => -1),
+          baseSelectors: baseSelectors,
+        ),
+        throwsArgumentError,
+      );
+
+      expect(inner.disposeCount, 1);
+    });
+
     test("dispose disposes the source", () {
       final source = FakeSearchSource();
       final controller = SourceController(

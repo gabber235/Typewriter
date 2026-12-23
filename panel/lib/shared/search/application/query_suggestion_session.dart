@@ -2,7 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Owns asynchronous selector completion for one query editor session.
 ///
-/// Only a response matching the current request may publish. Work already in
+/// Only the current request may start work or publish its response. Work already in
 /// flight can finish after a newer request arrives. Exhaustive results can serve
 /// narrower partials with the same selector and expression scope.
 final class QuerySuggestionSession {
@@ -12,6 +12,7 @@ final class QuerySuggestionSession {
   }) {
     _subscription = _requests
         .debounceTime(debounceDuration)
+        .where((request) => request == _activeRequest)
         .flatMap(_complete)
         .listen(_publish);
   }

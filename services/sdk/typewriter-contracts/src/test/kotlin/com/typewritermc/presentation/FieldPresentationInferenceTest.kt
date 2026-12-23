@@ -360,7 +360,7 @@ val FieldPresentationInferenceTest by testSuite {
     test("search result aliases remain foreign through provider composition") {
         val result =
             skirout.editor.v1.presentation.SearchResultMapping.partial(
-                binding = declared("configured_value"),
+                rowBinding = declared("configured_value"),
                 presentation = fieldNode("name"),
             )
         val source =

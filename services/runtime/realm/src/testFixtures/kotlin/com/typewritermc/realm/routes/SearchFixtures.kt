@@ -1,12 +1,5 @@
 package com.typewritermc.realm.routes
 
-import com.typewritermc.authoring.CompletenessResult
-import com.typewritermc.authoring.complete
-import com.typewritermc.operations.OperationResourceOption
-import com.typewritermc.realm.testing.RealmFixture
-import com.typewritermc.testkit.ready
-import com.typewritermc.types.requirePortable
-import com.typewritermc.types.use
 import skirout.editor.v1.search.RealmPresentationSearchRequest
 import skirout.editor.v1.search.RealmSearchQuery
 import skirout.editor.v1.type_catalog.CapabilityId
@@ -14,6 +7,9 @@ import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeTemplate
+
+/** The identity a member's panel gave the search of [validSearchRequest]. */
+internal val searchId = PresentationSearchId(user = "member", search = "search")
 
 /** A presentation search request for a text capability over the subscription "search", valid for every source. */
 internal fun validSearchRequest() =
@@ -33,16 +29,5 @@ internal fun validSearchRequest() =
             ),
     )
 
-/** Decodes one search result value of the saved Realm as an operation resource option. */
-internal fun RealmFixture.option(value: DataValue): OperationResourceOption =
-    views.read { root ->
-        val checked =
-            root.catalog.checked.ready(com.typewritermc.operations.OperationResourceOptionDefinition.use.use)
-        val complete =
-            checked.complete(
-                value.requirePortable(),
-            ) as CompletenessResult.Complete
-        root.catalog.nativeBindings
-            .bind(checked)
-            .decode(complete.value) as OperationResourceOption
-    }
+/** One search result value per text, of the type [validSearchRequest] asks for. */
+internal fun texts(vararg texts: String): List<DataValue> = texts.map(DataValue::StringValueWrapper)

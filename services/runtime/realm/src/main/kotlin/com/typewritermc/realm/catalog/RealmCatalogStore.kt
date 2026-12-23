@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import skirout.editor.v1.catalog.ConfigurationRecipe
 import skirout.editor.v1.catalog.EditorCatalog
+import skirout.editor.v1.catalog.PresentationMaterial
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -139,6 +140,7 @@ class RealmCatalogStore : AutoCloseable {
         override val operations: OperationCatalog get() = assembly.operations
         override val placementFields: Map<TypeDefinitionId, ValuePath> get() = assembly.placementFields
         override val displays: ResourceDisplayCatalog get() = assembly.displays
+        override val presentationMaterials: List<PresentationMaterial> get() = assembly.editorCatalog.presentationMaterials
         override val extensions: ExtensionCatalog get() = retention.extensions.value
         override val editorCatalog: EditorCatalog get() = assembly.editorCatalog
         override val formulaTypeNames: Map<String, List<CatalogType>> get() = retention.typeNames

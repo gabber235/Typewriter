@@ -12,7 +12,6 @@ import { PreparedValue } from "editor/v1/catalog.skir";
 import { FindingSet } from "editor/v1/checking.skir";
 import {
   DeclarationDiagnostic,
-  Diagnostic,
   ValueProblem,
 } from "editor/v1/diagnostic.skir";
 import {
@@ -25,12 +24,10 @@ import {
   ListItem,
   NamedTypeUse,
   TypeDefinition,
-  TypeDefinitionId,
   TypeSelection,
   ValueLocation,
   ValuePath,
 } from "editor/v1/type_catalog.skir";
-import { PortableValue } from "editor/v1/typed_value.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
@@ -215,22 +212,10 @@ struct ArgumentLocation(84020029) {
   index: int32 = 0;
 }
 
-struct AuthoringSearchHit(84020030) {
-  resource: ResourceId = 0;
-  subject: PresentationSubject = 1;
-  context: PortableValue = 2;
-}
-
-struct AuthoringSearchResult(84020031) {
-  generation: CatalogGeneration = 0;
-  hits: [AuthoringSearchHit] = 1;
-  diagnostics: [Diagnostic] = 2;
-}
-
 /// Identifies one saved authoring observation without ordering resource changes.
 /// A local operation overlay echoes this identity while carrying separate proposed values; a
 /// changed saved view requires refreshing the baseline.
-struct AuthoringObservationId(84020032) {
+struct AuthoringObservationId(84020030) {
   value: string = 0;
 }
 
@@ -244,21 +229,6 @@ method QueryAuthoringState(
   catalog_changed_error: CatalogChanged = 2;
   internal_error: InternalError = 3;
 } = 940201;
-
-method SearchAuthoring(
-  struct {
-    generation: CatalogGeneration = 0;
-    query: string = 1;
-    roots: [TypeDefinitionId] = 2;
-    contexts: [ResourceId] = 3;
-    target: NamedTypeUse? = 4;
-  }
-): enum {
-  success: AuthoringSearchResult = 1;
-  invalid_error: AuthoringInvalid = 2;
-  catalog_changed_error: CatalogChanged = 3;
-  internal_error: InternalError = 4;
-} = 940202;
 
 /// Commits one save attempt. submission names the attempt: the client sets a new key of 1 to 128
 /// characters per attempt and keeps it when it resends the same edit. A key already committed
@@ -281,7 +251,7 @@ method CommitPreparedEdit(
   catalog_changed_error: CatalogGeneration = 4;
   invalid_error: AuthoringInvalid = 5;
   internal_error: InternalError = 6;
-} = 940203;
+} = 940202;
 
 method PreviewTypeArgumentChange(
   struct {
@@ -295,7 +265,7 @@ method PreviewTypeArgumentChange(
   incomplete: [ArgumentLocation] = 3;
   rejected_error: [ValueProblem] = 4;
   internal_error: InternalError = 5;
-} = 940204;
+} = 940203;
 
 /// Revalidates a preview and returns proposed intent. CommitPreparedEdit performs the separate saved write.
 method PrepareTypeArgumentChange(
@@ -305,4 +275,4 @@ method PrepareTypeArgumentChange(
   needs_input: [ValueLocation] = 2;
   rejected_error: [ValueProblem] = 3;
   internal_error: InternalError = 4;
-} = 940205;
+} = 940204;

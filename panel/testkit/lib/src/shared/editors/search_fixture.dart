@@ -5,6 +5,7 @@ import "package:typewriter_testkit/src/doubles/local_storage.dart";
 import "package:typewriter_testkit/src/doubles/search_history.dart";
 import "package:typewriter_testkit/src/shared/editors/catalog_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
+import "package:typewriter_testkit/src/support/tag_graph.dart";
 
 /// One search control bound through the portable search compiler over a
 /// [FakeSearchHost], offering the static result "Result".
@@ -25,10 +26,12 @@ final class SearchControlScenario {
   final SearchHistoryStorage storage;
   final String historyNamespace;
 
-  /// The value the search writes, the row a result maps and the context row
-  /// the invocation carries.
+  /// The value the search writes, the typed text, the row a result maps, the
+  /// key its source identifies it by and the context row the invocation carries.
   static final targetBinding = skir.ExpressionBindingId(value: "target");
+  static final queryBinding = skir.ExpressionBindingId(value: "query");
   static final rowBinding = skir.ExpressionBindingId(value: "row");
+  static final keyBinding = skir.ExpressionBindingId(value: "row_key");
   static final rowContextBinding = skir.ExpressionBindingId(
     value: "row_context",
   );
@@ -38,6 +41,7 @@ final class SearchControlScenario {
   /// choices into a list. [historyStorage] adds a recent history around the
   /// static provider unless [provider] replaces it; [rejection] refuses every
   /// write and action with that message and [writeCompletion] answers writes.
+  /// The catalog publishes [capabilities], unless [catalog] replaces it.
   factory SearchControlScenario({
     String rowValue = "row",
     String? rejection,
@@ -47,19 +51,25 @@ final class SearchControlScenario {
     skir.SearchProvider? provider,
     Completer<PortablePresentationWriteResult>? writeCompletion,
     String historyNamespace = "user:test:organization:test",
+    List<skir.CapabilityDefinition> capabilities = const [],
+    CheckedEditorCatalog? catalog,
   }) {
-    final generation = skir.CatalogGeneration(value: "catalog:test");
-    final catalog = CheckedEditorCatalog(
-      testCatalogSnapshot(generation: generation),
-    );
+    final checked =
+        catalog ??
+        CheckedEditorCatalog(
+          testCatalogSnapshot(
+            generation: skir.CatalogGeneration(value: "catalog:test"),
+            capabilities: capabilities,
+          ),
+        );
     final chosen = selected ?? skir.DataValue.wrapStringValue("chosen");
     final rowRead = skir.ExpressionNode.createInput(
       binding: rowBinding,
       path: skir.ValuePath(segments: const []),
     );
     final mapping = skir.SearchResultMapping(
-      binding: declareBinding(rowBinding, textTemplate),
-      key: rowRead,
+      rowBinding: declareBinding(rowBinding, textTemplate),
+      keyBinding: declareBinding(keyBinding, textTemplate),
       selectedValue: selected == null
           ? skir.ExpressionNode.createInput(
               binding: rowContextBinding,
@@ -86,13 +96,13 @@ final class SearchControlScenario {
         ? skir.DataValue.createListValue(items: const [])
         : skir.DataValue.unfilled;
     final host = FakeSearchHost(
-      catalog: catalog,
+      catalog: checked,
       initial: initial,
       rejection: rejection,
       writeCompletion: writeCompletion,
     );
     return SearchControlScenario._(
-      catalog: catalog,
+      catalog: checked,
       host: host,
       invocation: PortableInvocationContext(
         bindings: {
@@ -103,7 +113,7 @@ final class SearchControlScenario {
             value: skir.DataValue.wrapStringValue(rowValue),
           ),
         },
-        catalogGeneration: generation,
+        catalogGeneration: checked.snapshot.generation,
       ),
       control: searchControl(
         control: skir.BoundControl(
@@ -117,7 +127,7 @@ final class SearchControlScenario {
           semanticLabel: null,
         ),
         provider: selectedProvider,
-        queryBinding: declareNamedBinding("query", textTemplate),
+        queryBinding: declareBinding(queryBinding, textTemplate),
         summaryBinding: declareNamedBinding("summary", textTemplate),
         maximumExtent: 320,
         multiple: multiple,
@@ -127,20 +137,38 @@ final class SearchControlScenario {
     );
   }
 
-  /// Binds the control, fetching over [http] or a fresh client.
-  PortableSearchBinding bind({Client? http}) =>
-      const PortableSearchCompiler().bindControl(
-        control: control,
-        environment: PortableSearchEnvironment(
-          catalog: catalog,
-          budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
-          context: invocation,
-          http: http ?? Client(),
-          historyStorage: storage,
-          historyNamespace: historyNamespace,
-        ),
-        host: host,
-      );
+  /// Binds the control, fetching over [http] or a fresh client. [tags]
+  /// supplies the authored collections a collection provider reads and
+  /// [watchRealm] answers a realm provider, unless [candidateHost] opens its
+  /// candidates.
+  PortableSearchBinding bind({
+    Client? http,
+    TagGraph? tags,
+    Stream<skir.RealmPresentationSearchUpdate> Function(
+      skir.RealmPresentationSearchRequest request,
+    )?
+    watchRealm,
+    PortableCandidateHost? candidateHost,
+  }) => const PortableSearchCompiler().bindControl(
+    control: control,
+    environment: PortableSearchEnvironment(
+      catalog: tags?.scope.catalog ?? catalog,
+      budget:
+          tags?.scope.budget ??
+          skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
+      observation: PortableSearchObservation(
+        tags?.scope.invocation ?? invocation,
+      ),
+      http: http ?? Client(),
+      historyStorage: storage,
+      historyNamespace: historyNamespace,
+      watchRealm: watchRealm,
+      candidateHost: candidateHost,
+      collectionHost: tags?.host,
+      material: tags?.material,
+    ),
+    host: host,
+  );
 }
 
 /// A provider of the static text [values], with item ids `result_<index>`,
@@ -165,14 +193,18 @@ skir.SearchProvider staticSearchProvider(
         ],
       ),
     ),
+    key: rowRead,
     result:
         mapping ??
         skir.SearchResultMapping(
-          binding: declareBinding(
+          rowBinding: declareBinding(
             SearchControlScenario.rowBinding,
             textTemplate,
           ),
-          key: rowRead,
+          keyBinding: declareBinding(
+            SearchControlScenario.keyBinding,
+            textTemplate,
+          ),
           selectedValue: rowRead,
           presentation: skir.PresentationNode.defaultInstance,
           label: rowRead,
@@ -335,16 +367,22 @@ SearchResult mappedSearchResult(String id, skir.DataValue value) {
     title: id,
     payload: PortableSearchPayload.mapped(
       sourceValue: value,
+      key: value,
       selectedValue: value,
       mapping: skir.SearchResultMapping(
-        binding: declareBinding(SearchControlScenario.rowBinding, textTemplate),
-        key: read,
+        rowBinding: declareBinding(
+          SearchControlScenario.rowBinding,
+          textTemplate,
+        ),
+        keyBinding: declareBinding(
+          SearchControlScenario.keyBinding,
+          textTemplate,
+        ),
         selectedValue: read,
         presentation: skir.PresentationNode.defaultInstance,
         label: read,
       ),
       providerPath: "root",
-      distinctKey: id,
       query: SearchQueryContext.empty,
     ),
   );

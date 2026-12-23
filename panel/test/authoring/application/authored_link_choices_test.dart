@@ -495,6 +495,154 @@ void main() {
     expect(fixture.draft.links.single.secondLocation, fixture.nestedLinkPath);
   });
 
+  testWidgets("the chooser lists what the Realm finds for the link, not every "
+      "resource this panel holds", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+    chooser.realm.answerReadCollection = (_) async =>
+        _targets([fixture.emptyTarget]);
+
+    await chooser.open();
+
+    expect(chooser.choice(fixture.emptyTarget, ""), findsOneWidget);
+    expect(chooser.choice(fixture.existingTarget, ""), findsNothing);
+    expect(
+      chooser.realm.collectionReads.single.source,
+      skir.CollectionReadSource.createLinkTargets(
+        link: fixture.source,
+        collection: null,
+      ),
+    );
+  });
+
+  testWidgets("a chooser the Realm does not answer says so and offers "
+      "nothing", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+    chooser.realm.answerReadCollection = (_) async =>
+        throw StateError("The link dropped");
+
+    await chooser.open();
+
+    expect(find.textContaining("The link dropped"), findsOneWidget);
+    expect(chooser.choice(fixture.emptyTarget, ""), findsNothing);
+    expect(chooser.choice(fixture.existingTarget, ""), findsNothing);
+  });
+
+  testWidgets("a target the Realm no longer allows stays unlinked, and the "
+      "chooser stays open to pick another", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+    await chooser.open();
+    final realm = chooser.realm
+      ..answerReadCollection = (request) async =>
+          request.among?.contains(fixture.existingTarget) ?? false
+          ? _targets(const [])
+          : chooser.realm.readCollection(request);
+
+    await chooser.choose(fixture.existingTarget, "Use wrapper / back");
+
+    // The list also builds a hidden copy of the message to measure it.
+    expect(
+      find.textContaining("can no longer be linked").hitTestable(),
+      findsOneWidget,
+    );
+    expect(chooser.binding.dirty, isFalse);
+
+    realm.answerReadCollection = null;
+    await chooser.choose(fixture.existingTarget, "Use wrapper / back");
+    final saved = await chooser.save();
+    expect(saved.links.single.second, fixture.existingTarget);
+  });
+
+  testWidgets("a new order of the targets waits until the author asks for "
+      "it", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      fixture.draft.toDocument(),
+      source: fixture.source,
+    );
+    final first = fixture.existingTarget;
+    final second = fixture.emptyTarget;
+    chooser.realm.answerReadCollection = (_) async => _targets([first, second]);
+    await chooser.open();
+    expect(chooser.isAbove(first, second), isTrue);
+
+    chooser.realm
+      ..answerReadCollection = ((_) async => _targets([second, first]))
+      ..remoteChange((_) {});
+    await tester.pumpAndSettle();
+    expect(chooser.rangesRead, [0, 0]);
+    expect(chooser.isAbove(first, second), isTrue);
+
+    await chooser.showNewOrder();
+    expect(chooser.isAbove(second, first), isTrue);
+  });
+
+  testWidgets("scrolling the chooser reads on, and a target far down can be "
+      "linked", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final crowd = _crowd(fixture, 250);
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      crowd.document,
+      source: fixture.source,
+    );
+    await chooser.open();
+    expect(chooser.rangesRead, [0]);
+
+    await chooser.scrollTo(crowd.targets[160], "Use wrapper / back");
+    expect(chooser.rangesRead, [0, 100]);
+
+    await chooser.choose(crowd.targets[160], "Use wrapper / back");
+    final saved = await chooser.save();
+    expect(saved.links.single.second, crowd.targets[160]);
+  });
+
+  testWidgets("a selected target stays selected while the chooser scrolls far "
+      "away and back", (tester) async {
+    final fixture = LinkChoicesFixture();
+    final crowd = _crowd(fixture, 500);
+    final chooser = await LinkChooserDriver.show(
+      tester,
+      crowd.document,
+      source: fixture.source,
+    );
+    await chooser.open();
+    await chooser.scrollTo(crowd.targets[230], "Use wrapper / back");
+    await chooser.select(crowd.targets[230], "Use wrapper / back");
+    expect(
+      chooser.isSelected(crowd.targets[230], "Use wrapper / back"),
+      isTrue,
+    );
+
+    await chooser.scrollTo(crowd.targets[450], "Use wrapper / back");
+    await chooser.scrollTo(crowd.targets[230], "Use wrapper / back", up: true);
+
+    expect(
+      chooser.isSelected(crowd.targets[230], "Use wrapper / back"),
+      isTrue,
+    );
+    expect(
+      chooser.rangesRead.where((from) => from == 200),
+      hasLength(1),
+      reason: "the range of a selected row is never dropped",
+    );
+  });
+
   testWidgets("link input hands its location to the link field builder", (
     tester,
   ) async {
@@ -634,3 +782,36 @@ void main() {
     expect(saved.links.single.secondLocation, fixture.nestedLinkPath);
   });
 }
+
+/// The document of [fixture] with [count] more targets like its existing one,
+/// which the Realm finds before the others.
+({AuthoringDocument document, List<skir.ResourceId> targets}) _crowd(
+  LinkChoicesFixture fixture,
+  int count,
+) {
+  final document = fixture.draft.toDocument();
+  final content = document.resource(fixture.existingTarget)!;
+  final targets = [
+    for (var index = 0; index < count; index++)
+      skir.ResourceId(value: "resource:crowd-${1000 + index}"),
+  ];
+  return (
+    document: document.copyWith(
+      entries: {
+        ...document.entries,
+        for (final id in targets)
+          id: skir.AuthoringResource(id: id, content: content),
+      },
+    ),
+    targets: targets,
+  );
+}
+
+skir.ReadCollectionResponse _targets(List<skir.ResourceId> found) =>
+    skir.ReadCollectionResponse.createRows(
+      rows: [
+        for (final id in found)
+          skir.CollectionReadRow(key: skir.resourceIdValue(id), resource: null),
+      ],
+      total: found.length,
+    );

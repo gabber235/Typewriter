@@ -27,6 +27,93 @@ void main() {
       expect(inner.searches, [alpha, beta, alpha]);
     });
 
+    test("memoizes the answer to the initial query", () {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+      final initial = readySnapshot(nodes: [resultNode("initial")]);
+
+      source.initialize(SearchQueryContext.empty);
+      inner.emitSnapshot(initial);
+      source.search(queryContext("beta"));
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("beta")]));
+      source.search(SearchQueryContext.empty);
+
+      expect(snapshots.last, initial);
+    });
+
+    test("the first fresh batch replaces retained results", () {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      source.search(queryContext("alpha"));
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("alpha")]));
+      source.search(queryContext("beta"));
+      inner.emitSnapshot(SearchSourceSnapshot.loading());
+      expect(resultIds(snapshots.last), ["alpha"]);
+
+      final batch = SearchSourceSnapshot.loading(nodes: [resultNode("beta")]);
+      inner.emitSnapshot(batch);
+
+      expect(snapshots.last, batch);
+    });
+
+    test("keeps partial results when the same search then fails", () {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      source.search(queryContext("alpha"));
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("alpha")]));
+      source.search(queryContext("beta"));
+      inner.emitSnapshot(
+        SearchSourceSnapshot.loading(nodes: [resultNode("beta")]),
+      );
+      inner.emitSnapshot(errorSnapshot("Beta failed"));
+
+      expect(
+        snapshots.last,
+        errorSnapshot("Beta failed", nodes: [resultNode("beta")]),
+      );
+    });
+
+    test("does not carry errors of the previous query into the next", () {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+
+      source.search(queryContext("alpha"));
+      inner.emitSnapshot(
+        SearchSourceSnapshot.ready(
+          nodes: [resultNode("alpha")],
+          errorSummaries: const [
+            SearchErrorSummary(
+              id: "alpha",
+              message: "Alpha was incomplete",
+              severity: SearchErrorSeverity.warning,
+            ),
+          ],
+        ),
+      );
+      source.search(queryContext("beta"));
+
+      expect(resultIds(snapshots.last), ["alpha"]);
+      expect(snapshots.last.errorSummaries, isEmpty);
+    });
+
     test("retains the previous result while a new query starts", () {
       final inner = FakeSearchSource();
       final source = inner.cached();
@@ -107,6 +194,126 @@ void main() {
       expect(first, const SearchPreviewRequestResult.data(data: "preview"));
       expect(second, const SearchPreviewRequestResult.data(data: "preview"));
       expect(inner.previewRequests, [request]);
+    });
+
+    test("forgets the previews of results that lost access", () async {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      const secret = SearchPreviewRequest(resultId: "secret");
+      const public = SearchPreviewRequest(resultId: "public");
+      source.initialize(SearchQueryContext.empty);
+      inner.emitSnapshot(
+        readySnapshot(nodes: [resultNode("secret"), resultNode("public")]),
+      );
+      await source.preview(secret);
+      await source.preview(public);
+
+      inner
+        ..emitSnapshot(
+          lostAccessSnapshot({"secret"}, nodes: [resultNode("public")]),
+        )
+        ..previewResult = const SearchPreviewRequestResult.error(
+          message: "refused",
+        );
+
+      expect(
+        await source.preview(secret),
+        const SearchPreviewRequestResult.error(message: "refused"),
+      );
+      expect(
+        await source.preview(public),
+        const SearchPreviewRequestResult.data(data: "preview"),
+      );
+    });
+
+    test("a preview on its way cannot return after access was lost", () async {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      const secret = SearchPreviewRequest(resultId: "secret");
+      const public = SearchPreviewRequest(resultId: "public");
+      source.initialize(SearchQueryContext.empty);
+      final found = readySnapshot(
+        nodes: [resultNode("secret"), resultNode("public")],
+      );
+      inner.emitSnapshot(found);
+      final lateSecret = Completer<SearchPreviewRequestResult>();
+      final latePublic = Completer<SearchPreviewRequestResult>();
+      inner.pendingPreview = lateSecret.future;
+      final refused = source.preview(secret);
+      inner.pendingPreview = latePublic.future;
+      final allowed = source.preview(public);
+
+      inner.emitSnapshot(
+        lostAccessSnapshot({"secret"}, nodes: [resultNode("public")]),
+      );
+      expect(await refused, isA<SearchPreviewRequestResultError>());
+
+      // Access returns before the old answer arrives.
+      source.search(SearchQueryContext.empty);
+      inner.emitSnapshot(found);
+      lateSecret.complete(const SearchPreviewRequestResult.data(data: "old"));
+      latePublic.complete(
+        const SearchPreviewRequestResult.data(data: "public"),
+      );
+      await pumpEventQueue();
+      inner.pendingPreview = null;
+
+      expect(
+        await allowed,
+        const SearchPreviewRequestResult.data(data: "public"),
+      );
+      expect(
+        await source.preview(public),
+        const SearchPreviewRequestResult.data(data: "public"),
+      );
+      expect(
+        await source.preview(secret),
+        const SearchPreviewRequestResult.data(data: "preview"),
+      );
+    });
+
+    test("a preview answered as access is lost is refused", () async {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      source.initialize(SearchQueryContext.empty);
+      inner.emitSnapshot(readySnapshot(nodes: [resultNode("secret")]));
+      final answer = Completer<SearchPreviewRequestResult>();
+      inner.pendingPreview = answer.future;
+      final preview = source.preview(
+        const SearchPreviewRequest(resultId: "secret"),
+      );
+
+      answer.complete(const SearchPreviewRequestResult.data(data: "secret"));
+      inner.emitSnapshot(lostAccessSnapshot({"secret"}));
+
+      expect(await preview, isA<SearchPreviewRequestResultError>());
+    });
+
+    test("a replayed answer does not report lost access again", () {
+      final inner = FakeSearchSource();
+      final source = inner.cached();
+      addTearDown(source.dispose);
+      final snapshots = <SearchSourceSnapshot>[];
+      final subscription = source.snapshots.listen(snapshots.add);
+      addTearDown(subscription.cancel);
+      source.initialize(queryContext("alpha"));
+      // One source lost access while another answered.
+      inner.emitSnapshot(
+        lostAccessSnapshot(
+          {"secret"},
+          nodes: [resultNode("public")],
+        ).copyWith(status: SearchSourceStatus.ready),
+      );
+      expect(snapshots.last.accessLosses, hasLength(1));
+      source.search(queryContext("beta"));
+
+      source.search(queryContext("alpha"));
+
+      expect(resultIds(snapshots.last), ["public"]);
+      expect(snapshots.last.accessLosses, isEmpty);
     });
 
     test("does not cache preview errors", () async {
@@ -234,7 +441,7 @@ void main() {
       expect(resultIds(snapshots.last), ["beta"]);
     });
 
-    test("loading does not replace cache", () {
+    test("partial results are not retained for the next query", () {
       final inner = FakeSearchSource();
       final source = inner.cached();
       addTearDown(source.dispose);
@@ -249,12 +456,13 @@ void main() {
 
       inner.emitSnapshot(ready);
       inner.emitSnapshot(loadingWithDifferentNode);
+      source.search(queryContext("next"));
       inner.emitSnapshot(SearchSourceSnapshot.loading());
 
       expect(resultIds(snapshots.last), ["alpha"]);
     });
 
-    test("error does not replace cache", () {
+    test("results of a failed search are not retained for the next query", () {
       final inner = FakeSearchSource();
       final source = inner.cached();
       addTearDown(source.dispose);
@@ -270,6 +478,7 @@ void main() {
 
       inner.emitSnapshot(ready);
       inner.emitSnapshot(errorWithDifferentNode);
+      source.search(queryContext("next"));
       inner.emitSnapshot(SearchSourceSnapshot.loading());
 
       expect(resultIds(snapshots.last), ["alpha"]);

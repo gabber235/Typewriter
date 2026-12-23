@@ -33,7 +33,6 @@ import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.fits
 import com.typewritermc.types.toResourceIds
 import com.typewritermc.types.toSkir
-import com.typewritermc.types.use
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.operation.OperationAvailability
@@ -114,7 +113,7 @@ internal class ResourceOperationRuntime(
         working: WorkingObservation,
         expand: InspectorExpansion? = null,
     ): List<InspectorSection> =
-        observe(expectedCatalog, working) { view ->
+        views.observe(expectedCatalog, working) { view ->
             inspectors.inspect(view, subject, expand)
         }
 
@@ -123,7 +122,7 @@ internal class ResourceOperationRuntime(
         expectedCatalog: CatalogGeneration,
         working: WorkingObservation,
     ): ResolvedResourceOperations =
-        observe(expectedCatalog, working) { view ->
+        views.observe(expectedCatalog, working) { view ->
             val operations =
                 invocation
                     .applicableIn(view, CapturedAuthoringReads(view))
@@ -155,7 +154,7 @@ internal class ResourceOperationRuntime(
         expectedCatalog: CatalogGeneration,
         working: WorkingObservation,
     ): List<DropCandidates> =
-        observe(expectedCatalog, working) { view ->
+        views.observe(expectedCatalog, working) { view ->
             invocation
                 .applicableIn(view, CapturedAuthoringReads(view))
                 .mapNotNull { operation ->
@@ -187,7 +186,7 @@ internal class ResourceOperationRuntime(
         working: WorkingObservation,
         action: AuthoringAction.Configuration,
     ): OperationPreparationResult =
-        observe(expectedCatalog, working) { baseline ->
+        views.observe(expectedCatalog, working) { baseline ->
             require(invocation.targets.size == 1) { "A configuration edit requires one subject." }
             val edit = WorkingViewEditContext(baseline, invocation.invocationId)
             validateOrigin(invocation, baseline, edit.capturedReads)
@@ -207,7 +206,7 @@ internal class ResourceOperationRuntime(
         input: DataValue?,
         choices: PreparationChoices,
     ): OperationPreparationResult =
-        observe(expectedCatalog, working) { baseline ->
+        views.observe(expectedCatalog, working) { baseline ->
             val edit = WorkingViewEditContext(baseline, invocation.invocationId)
             val operation = baseline.catalog.operations.requireAuthoring(capability)
             if (operation !in invocation.applicableIn(baseline, edit.capturedReads)) {
@@ -256,17 +255,6 @@ internal class ResourceOperationRuntime(
                 failure.rethrowExceptional()
                 OperationPreparationResult.Failed(failure)
             }
-        }
-
-    /** Runs [body] against the caller's working observation once its catalog and saved observation are confirmed. */
-    private inline fun <T> observe(
-        expectedCatalog: CatalogGeneration,
-        working: WorkingObservation,
-        body: (AuthoringView) -> T,
-    ): T =
-        views.capture().use { lease ->
-            if (lease.root.catalog.generation != expectedCatalog) throw OperationCatalogChanged(lease.root.catalog.generation)
-            body(lease.operationObservation(working))
         }
 
     /** Availability of this operation for [subjects]; a callback failure or incomplete read is a resolution failure. */

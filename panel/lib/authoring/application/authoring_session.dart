@@ -322,9 +322,9 @@ class AuthoringSession extends _$AuthoringSession {
       NatsRealmEditorCatalogSource(ref)
           .prepareValue(_organizationId, _realmId, request);
 
-  Future<skir.SearchAuthoringResponse> search(
-    skir.SearchAuthoringRequest request,
-  ) => _repository.search(request);
+  Future<skir.ReadCollectionResponse> readCollection(
+    skir.ReadCollectionRequest request,
+  ) => _repository.readCollection(request);
 
   Future<skir.CommandResult> invokeCommand({
     required skir.CapabilityId capabilityId,
@@ -347,6 +347,9 @@ class AuthoringSession extends _$AuthoringSession {
     skir.RealmPresentationSearchRequest request,
   ) => NatsRealmPresentationSearchTransport(
     ref: ref,
+    userId:
+        ref.read(userIdProvider).value ??
+        (throw ApiException.notAuthenticated()),
     organizationId: _organizationId,
     realmId: _realmId,
   ).watch(request);

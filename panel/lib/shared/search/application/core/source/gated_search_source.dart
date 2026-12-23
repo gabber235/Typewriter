@@ -10,8 +10,8 @@ typedef SearchSourceClosedGuidance = SearchGuidance? Function(
 
 /// Blocks searches and previews until [isOpen] accepts their query context.
 ///
-/// While closed, child snapshots are ignored and an idle snapshot with optional
-/// guidance is emitted. Opening the gate does not replay a previous query.
+/// Closing cancels the child's search and emits an idle snapshot with optional
+/// guidance. Opening the gate does not replay a previous query.
 final class GatedSearchSource extends DelegatingSearchSource {
   GatedSearchSource({
     required super.source,
@@ -22,7 +22,6 @@ final class GatedSearchSource extends DelegatingSearchSource {
   final SearchSourceGate isOpen;
   final SearchSourceClosedGuidance? closedGuidance;
 
-  bool _acceptSnapshots = true;
   bool _initializationPending = false;
 
   @override
@@ -35,17 +34,16 @@ final class GatedSearchSource extends DelegatingSearchSource {
   @override
   void search(SearchQueryContext context) {
     if (isOpen(context)) {
-      _acceptSnapshots = true;
       if (_initializationPending) {
         _initializationPending = false;
-        source.initialize(context);
+        super.initialize(context);
       } else {
-        source.search(context);
+        super.search(context);
       }
       return;
     }
 
-    _acceptSnapshots = false;
+    cancel();
     final guidance = closedGuidance?.call(context);
     emit(SearchSourceSnapshot.idle(guidance: [?guidance]));
   }
@@ -65,10 +63,7 @@ final class GatedSearchSource extends DelegatingSearchSource {
   }
 
   @override
-  void onSnapshot(SearchSourceSnapshot snapshot) {
-    if (!_acceptSnapshots) return;
-    emit(snapshot);
-  }
+  void onSnapshot(SearchSourceSnapshot snapshot) => emit(snapshot);
 }
 
 /// Adds query dependent access gating to a source.

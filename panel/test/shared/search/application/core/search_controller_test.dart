@@ -32,6 +32,22 @@ void main() {
       expect(source.searches, isEmpty);
     });
 
+    test("does not start its source when its setup is invalid", () {
+      final source = FakeSearchSource();
+      final executor = SearchHostEffectExecutor<NamedHostEffect>((_) {});
+
+      expect(
+        () => SearchController(
+          session: searchSession(source),
+          baseSelectors: const [],
+          hostEffectExecutors: [executor, executor],
+        ),
+        throwsArgumentError,
+      );
+
+      expect(source.initializeCount, 0);
+    });
+
     test("command applicability reacts without recreating source", () {
       final source = FakeSearchSource();
       final enabled = ValueNotifier(false);
@@ -125,6 +141,41 @@ void main() {
       await controller.activate(controller.snapshot.nodes.firstResult!);
 
       expect(completed, "a");
+    });
+
+    test("an opened section keeps the query and selection, and forgets a "
+        "preview it does not show", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(source),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(
+        readySnapshot(
+          nodes: [
+            sectionNode("Books", [resultNode("a")]),
+            sectionNode("Pages", [resultNode("b")]),
+          ],
+        ),
+      );
+      final [books, pages] = controller.snapshot.nodes
+          .cast<SearchSectionNode>();
+      controller
+        ..updateQuery("story")
+        ..toggleSelected("a", isMultiSelect: true)
+        ..preview(books.children.firstResult)
+        ..openSection(pages.id);
+
+      expect(controller.shownNodes, [pages]);
+      expect(controller.currentPreview, isNull);
+      expect(controller.selectedIds, ["a"]);
+
+      controller.closeSection();
+      expect(controller.shownNodes, [books, pages]);
+      expect(controller.query, "story");
+      expect(controller.selectedIds, ["a"]);
+      expect(source.searches, hasLength(1), reason: "only the typed query");
     });
 
     test("selection cleanup follows projected snapshots", () {
