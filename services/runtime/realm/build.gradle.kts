@@ -33,6 +33,7 @@ dependencies {
     testFixturesApi(project(":authoring"))
     // Realm tests load the engine core artifact the way a deployment lists it, so its core pages are real.
     testFixturesApi(project(":engine-core"))
+    testFixturesApi(testFixtures(project(":engine-core")))
     testFixturesApi(project(":loader-api"))
     testFixturesApi(testFixtures(project(":messaging")))
     testFixturesApi(testFixtures(project(":file-transfer")))

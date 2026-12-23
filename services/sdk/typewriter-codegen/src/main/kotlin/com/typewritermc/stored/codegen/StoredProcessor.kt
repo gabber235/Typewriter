@@ -29,6 +29,7 @@ import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.events.codegen.EnginePartProviderProcessor
+import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
@@ -68,7 +69,8 @@ internal class StoredProcessor(
         Uuid.parseOrNull(id) != null && typeParameters.isEmpty() && Modifier.DATA in modifiers
 
     fun record(type: KSClassDeclaration) {
-        if (!type.implements(stored) || !seen.add(type.qualifiedName?.asString() ?: return)) return
+        if (!type.implements(stored) || type.rawAnnotation(TypewriterRecordContract::class) != null) return
+        if (!seen.add(type.qualifiedName?.asString() ?: return)) return
         val id = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
         if (id == null || !type.validStoredRecord(id)) {
             logger.error("A stored value must be a concrete data class with a Typewriter type id.", type)

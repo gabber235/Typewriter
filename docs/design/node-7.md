@@ -91,7 +91,8 @@ across them. Adding a live listener must never alter whether a stored change hap
   [RealmStoredHandlers](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/storage/RealmStoredHandlers.kt)
   accepts declared Kotlin storage and skips content declarations. [StoredRepository](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/storage/StoredRepository.kt)
   already journals differences, validates optimistic reads and lifetimes, and commits
-  returned writes with completion tokens. It has no deadline index or timed admission.
+  returned writes with completion tokens. [StoredDeadlines](../../services/runtime/realm/src/main/kotlin/com/typewritermc/realm/storage/StoredDeadlines.kt)
+  keeps the deadline index since 7g.
 
 - [Changes checker](../../services/runtime/formula/src/main/kotlin/com/typewritermc/formula/check/Changes.kt)
   currently accepts a writable ResourceRead as the assignment target. Use typed
@@ -204,26 +205,28 @@ For Kotlin, use an ordinary keyed stored deadline (provisional `Due`) and a type
 `Elapsed<D>` rule returning a portable Write or GuardedWrite. A creator's Deadline Event
 reads the existing variable directly. Only the Kotlin case stores a separate Due
 record. Both use the same deadline index, admission and completion tokens. Keep
-the fired payload, scheduled
-instant and occurrence ID for the handler. Use existing resource IDs, ValueLocation,
+the scheduled instant and occurrence ID with the work. The handler reads the row when
+it runs (7g): a row that changed without moving its end is still the same job, and
+one that moved it has already cancelled the work. Use existing resource IDs, ValueLocation,
 stored keys and owner lifetimes. No new BoundPath identity is required for a top-level
 subscription. Defer general path identity to its first proven nested consumer.
 
 **Realm source.** Reuse subscription discovery and rule binding. Time is driven by
 the realm even with no engine or current observations. The live Sink cannot acknowledge
 durable work. Implement time admission beside stored maintenance. Index by due instant
-and stable key, update the index with the row, wake for an earlier insertion, and scan
-bounded overdue pages at startup and after wake. Seconds precision, fair turns with
+and stable key, update the index with the row, and scan
+bounded overdue pages. The realm looks once a second (7g), which needs no wake for
+an earlier insertion. Seconds precision, fair turns with
 other work, no per-owner coroutine or full-table poll. Future work never holds a drain.
 
 **Winning the race.** The source keeps an internal arm token per subscription and
-key, using the originating commit identity. This is runtime metadata, never an
-extra creator field. In a transaction verify the current arm, due time, publication
-and lifetimes, move it to pending and enqueue work with its captured occurrence.
+key: the number of the commit that asked for it. This is runtime metadata, never an
+extra creator field. In a transaction verify the current arm, due time
+and lifetimes, mark it admitted and enqueue its work.
 Competing workers can only admit it once. Complete the stored handler write and
-its work token together. At completion validate the same arm again. Cancellation
-or replacement before settlement fences pending work, including a clear followed
-by recreation at the same time. Owner retirement fences both. Settlement that wins
+its work token together. Cancellation or replacement deletes the arm together with its
+work, so completion finds no token to settle. That fences pending work, including a
+clear followed by recreation at the same time. Owner retirement fences both. Settlement that wins
 first is final. Retain the completed arm while its instant stays selected so neither
 restart nor an unrelated edit fires it again. Remove it when the projection goes
 null. A fresh handler attempt sees now at least as late as the fired instant.
@@ -325,9 +328,8 @@ expected. Recheck CI selection if a shared catalog or generator changes.
   transaction sees one time and one run across all its fields. In 7j add the event ID at
   the sink boundary and preserve it in chain context. Never spend randomness while
   discovering field dependencies.
-- For 7g to 7i introduce a typed occurrence payload in stored work. The realm still
-  infers an occurrence from a nonempty after-map and decodes a single changed
-  row, which 7f kept because its occurrences are changed rows. A deadline has none.
+- For 7h and 7i reuse the deadline that 7g put beside the changed rows of stored work.
+  Work is an occurrence when it has either.
   Dispatch via the existing rule registry, extend codegen for elapsed handlers,
   and preserve before/after, work tokens and recipient lifetime checks. Keep one
   completion path. Content subscribers resolve their key roles and portable
@@ -357,5 +359,5 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 
 ## Not proven
 
-- **`Due` and Deadline Event (7g, 7h).** Check whether a `Due` can be a deadline subscription with a fixed
-  expression, leaving settlement as the only difference.
+- **Deadline Event (7h).** 7g made a `Due` a deadline subscription named after its type. Check that an
+  entry's subscription needs nothing else than another name and its own settlement.

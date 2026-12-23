@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 
 /** A portable address. The path is canonical serialized ValuePath, including typed map keys. */
 internal class StoredAddress(
@@ -115,6 +116,8 @@ internal data class StoredEvaluation(
     val directMembership: Set<StoredQuery> = membership.keys,
     val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
     val event: StoredEvent? = null,
+    /** The moments each written row waits for now, by who waits. A row that never has any is left out. */
+    val deadlines: Map<StoredAddress, Map<String, Instant>> = emptyMap(),
 )
 
 /**
@@ -182,6 +185,7 @@ internal class StoredView(
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
     private val subscribers = linkedMapOf<StoredAddress, StoredSubscription>()
+    private val deadlines = linkedMapOf<StoredAddress, Map<String, Instant>>()
     private var event: StoredEvent? = null
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
@@ -301,6 +305,19 @@ internal class StoredView(
     ) {
         subscribers[address] = subscription
     }
+
+    /** From this change on, the row at [address] waits for [moments] and nothing else. */
+    @Synchronized
+    fun arm(
+        address: StoredAddress,
+        moments: Map<String, Instant>,
+    ) {
+        deadlines[address] = moments
+    }
+
+    /** The moments this change makes the row at [address] wait for, or null when it leaves that row alone. */
+    @Synchronized
+    fun armed(address: StoredAddress): Map<String, Instant>? = deadlines[address]
 
     /** The outcome of this work is one players can see. */
     @Synchronized
@@ -428,6 +445,7 @@ internal class StoredView(
             directMembership.toSet(),
             subscribers.toMap(),
             event,
+            deadlines.toMap(),
         )
 }
 

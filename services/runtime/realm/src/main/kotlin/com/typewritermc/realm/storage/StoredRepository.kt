@@ -27,6 +27,10 @@ import java.util.UUID
 private const val DEMAND_BATCH = 128
 private const val KEPT_REFUSALS = 10_000
 
+/** What ends with its owner, beside the values themselves. */
+private val OWNED_TABLES =
+    listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal", "stored_deadline")
+
 private enum class StoredAdmission { ADMITTED, OBSOLETE, CONFLICT, WAITING }
 
 private val storedLog =
@@ -52,7 +56,12 @@ internal data class StoredWork(
     val earliest: Long,
     val before: Map<StoredAddress, JsonElement?>,
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
-)
+    /** The moment this work runs for, when it does not run for a change. */
+    val deadline: StoredDeadline? = null,
+) {
+    /** Whether this work runs once for something that happened, instead of keeping an answer up to date. */
+    val occurrence: Boolean get() = after.isNotEmpty() || deadline != null
+}
 
 /** Why the work of one occurrence was refused. Nothing tries it again, so this is all that is left of it. */
 internal data class StoredRefusal(
@@ -427,7 +436,7 @@ internal class StoredRepository(
                 val address = StoredAddress.decode(claim.getString())
                 get(address)?.let { before[address] = it }
             }
-            for (table in listOf("stored_work", "stored_dependency", "stored_production", "stored_binding_error", "stored_refusal")) {
+            for (table in OWNED_TABLES) {
                 query("DELETE $table WHERE owner_keys CONTAINS \$owner;", parameters).take(0)
             }
         }
@@ -678,9 +687,31 @@ internal class StoredRepository(
                     checkNotNull(row.long("earliest")),
                     decodeChanges(checkNotNull(row.string("before"))),
                     decodeChanges(checkNotNull(row.string("after"))),
+                    row.string("deadline")?.let(StoredDeadline::decode),
                 )
             }
         }
+
+    /**
+     * Schedules the work of at most [limit] deadlines of [subscriptions] that passed by [now], the earliest first, and
+     * gives how many there were. Each is scheduled once.
+     */
+    fun admitDeadlines(
+        subscriptions: Set<String>,
+        now: Instant,
+        limit: Int,
+    ): Int =
+        database
+            .inTransaction { transaction ->
+                require(limit > 0)
+                val passed = transaction.passed(subscriptions, now, limit)
+                val earliest = transaction.record("stored_state", "sequence").long("number") ?: 0L
+                for ((deadline, owners) in passed) {
+                    transaction.enqueue(deadline.key, owners, earliest, emptyMap(), deadline = deadline)
+                    transaction.admitted(deadline)
+                }
+                passed.size
+            }.also { if (it > 0) mutableUpdates.tryEmit(Unit) }
 
     fun attempt(work: StoredWork): Boolean =
         database.inTransaction { transaction ->
@@ -705,7 +736,7 @@ internal class StoredRepository(
         return database
             .inTransaction { transaction ->
                 if (!transaction.canComplete(work, evaluation)) return@inTransaction false
-                val occurrence = work.after.isNotEmpty()
+                val occurrence = work.occurrence
                 val refusal = transaction.workRefusal(work, evaluation, occurrence)
                 val refused = refusal != null
                 if (refused && !occurrence) return@inTransaction false
@@ -1071,6 +1102,7 @@ internal class StoredRepository(
         before: Map<StoredAddress, JsonElement?>,
         outputs: Set<StoredAddress> = emptySet(),
         after: Map<StoredAddress, JsonElement?> = emptyMap(),
+        deadline: StoredDeadline? = null,
     ): StoredAdmission {
         if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
             return StoredAdmission.OBSOLETE
@@ -1091,6 +1123,7 @@ internal class StoredRepository(
                 "earliest" to minOf(earliest, invalidation),
                 "before" to encodeChanges(firstBefore),
                 "after" to encodeChanges((previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after),
+                "deadline" to deadline?.encoded,
                 "priority" to (previous.long("priority") ?: 0L),
                 "turn" to (previous.long("turn") ?: 0L),
             ),
@@ -1146,9 +1179,12 @@ internal class StoredRepository(
             }
         }
         if (different.isEmpty()) return
-        journal(different, before.filterKeys { it in different }, subscribers = evaluation.subscribers.filterKeys { it in different })
+        val commit =
+            journal(different, before.filterKeys { it in different }, subscribers = evaluation.subscribers.filterKeys { it in different })
+        arm(evaluation, different.keys, commit)
     }
 
+    /** Gives the number of the change. */
     private fun Transaction.journal(
         changes: Map<StoredAddress, JsonElement?>,
         before: Map<StoredAddress, JsonElement?>,
@@ -1156,7 +1192,7 @@ internal class StoredRepository(
         lifetimes: Map<String, String>? = null,
         providers: Set<String> = emptySet(),
         subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
-    ) {
+    ): Long {
         val captured =
             lifetimes ?: (changes.keys.flatMap { it.owners } + population)
                 .distinct()
@@ -1183,6 +1219,7 @@ internal class StoredRepository(
                 "subscribers" to encodeSubscribers(subscribers),
             ),
         )
+        return sequence
     }
 }
 
@@ -1211,7 +1248,7 @@ private fun Transaction.decision(submission: StoredSubmission): Decision? {
     return if (row.isNone || row.isNull) null else row.string("reason")?.let(::Refused) ?: Committed
 }
 
-private fun Transaction.record(
+internal fun Transaction.record(
     table: String,
     key: String,
 ): Value =
@@ -1220,7 +1257,7 @@ private fun Transaction.record(
         mapOf("record" to RecordId(table, key)),
     ).take(0)
 
-private fun Transaction.put(
+internal fun Transaction.put(
     table: String,
     key: String,
     fields: Map<String, Any?>,
@@ -1237,19 +1274,19 @@ private fun Transaction.put(
     ).take(0)
 }
 
-private fun Transaction.delete(
+internal fun Transaction.delete(
     table: String,
     key: String,
 ) {
     query("DELETE ONLY \$record;", mapOf("record" to RecordId(table, key))).take(0)
 }
 
-private fun Transaction.rows(
+internal fun Transaction.rows(
     query: String,
     parameters: Map<String, Any?> = emptyMap(),
 ): List<Value> = query(query, parameters).take(0).getArray().toList()
 
-private fun Value.string(field: String): String? =
+internal fun Value.string(field: String): String? =
     if (isNone ||
         isNull
     ) {
@@ -1278,9 +1315,9 @@ private fun Value.strings(field: String): List<String> {
     return if (value.isNone || value.isNull) emptyList() else value.getArray().map { it.getString() }
 }
 
-private fun encodeOwners(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) }).toString()
+internal fun encodeOwners(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) }).toString()
 
-private fun decodeOwners(encoded: String) = Json.parseToJsonElement(encoded).jsonObject.mapValues { it.value.jsonPrimitive.content }
+internal fun decodeOwners(encoded: String) = Json.parseToJsonElement(encoded).jsonObject.mapValues { it.value.jsonPrimitive.content }
 
 private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription>) =
     JsonObject(

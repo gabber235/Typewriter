@@ -4,6 +4,7 @@ import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Due
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
@@ -14,6 +15,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.concurrent.CancellationException
 import java.util.logging.Level
 import java.util.logging.Logger
+import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 
 /** A typed transaction sees only this attempt's observations. Validation still happens in the repository. */
@@ -46,8 +48,20 @@ internal fun StoredView.execute(
         val address = codec.wire(place).address()
         if (occurrence) requireExistingOwners(address) else requireSubmittedOwners(address)
         set(address, payload)
+        armDue(codec, place, value)
     }
     subscribed?.bind()
+}
+
+/** The realm ends a [value] with a time when that time passes. Without a value, nothing at [place] waits any longer. */
+private fun StoredView.armDue(
+    codec: StoredCodec,
+    place: Place,
+    value: Any?,
+) {
+    if (!codec.isDue(place.declaration)) return
+    val address = codec.wire(place).address()
+    arm(address, listOfNotNull(value as Due?).associate { address.dueSubscription to it.at.toJavaInstant() })
 }
 
 /** The [changes] of variables that entries follow. Create it before the changes are set, and [bind] it after. */

@@ -39,6 +39,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 private val maintained = ClassName("com.typewritermc.events", "MaintainedRule")
 private val input = ClassName("com.typewritermc.events", "RuleInput")
 private val stored = ClassName("com.typewritermc.stored", "Stored")
+private val due = ClassName("com.typewritermc.stored", "Due")
 private val kType = ClassName("kotlin.reflect", "KType")
 private val typeOf = MemberName("kotlin.reflect", "typeOf")
 
@@ -174,6 +175,13 @@ internal class MaintainedRuleProcessor(
             resultClass.qualifiedName?.asString() in setOf("kotlin.Unit", "kotlin.Nothing", TypewriterApi.Verdict.canonicalName)
         ) {
             logger.error("A maintained rule returns a value with a result policy.", function)
+            return false
+        }
+        if (resultClass.implements(due)) {
+            logger.error(
+                "A maintained rule cannot return a Due, because a Due ends by itself. Store it in a transaction.",
+                function,
+            )
             return false
         }
         if (function.parameters.any { it.isVararg }) {

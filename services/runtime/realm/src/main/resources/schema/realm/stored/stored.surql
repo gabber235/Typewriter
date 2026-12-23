@@ -47,6 +47,7 @@ DEFINE FIELD OVERWRITE owner_keys ON stored_work TYPE array<string>;
 DEFINE FIELD OVERWRITE earliest ON stored_work TYPE int;
 DEFINE FIELD OVERWRITE before ON stored_work TYPE string;
 DEFINE FIELD OVERWRITE after ON stored_work TYPE string;
+DEFINE FIELD OVERWRITE deadline ON stored_work TYPE option<string>;
 DEFINE FIELD OVERWRITE priority ON stored_work TYPE int DEFAULT 0;
 DEFINE FIELD OVERWRITE turn ON stored_work TYPE int DEFAULT 0;
 DEFINE INDEX OVERWRITE stored_work_order ON stored_work FIELDS earliest, key;
@@ -126,3 +127,15 @@ DEFINE INDEX OVERWRITE stored_binding_error_owners ON stored_binding_error FIELD
 DEFINE TABLE OVERWRITE stored_discovery SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE publication ON stored_discovery TYPE option<string>;
 DEFINE FIELD OVERWRITE source ON stored_discovery TYPE string;
+
+DEFINE TABLE OVERWRITE stored_deadline SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE deadline ON stored_deadline TYPE string;
+DEFINE FIELD OVERWRITE subscription ON stored_deadline TYPE string;
+DEFINE FIELD OVERWRITE address ON stored_deadline TYPE string;
+DEFINE FIELD OVERWRITE at ON stored_deadline TYPE int;
+DEFINE FIELD OVERWRITE armed ON stored_deadline TYPE bool;
+DEFINE FIELD OVERWRITE owners ON stored_deadline TYPE string;
+DEFINE FIELD OVERWRITE owner_keys ON stored_deadline TYPE array<string>;
+DEFINE INDEX OVERWRITE stored_deadline_order ON stored_deadline FIELDS armed, at;
+DEFINE INDEX OVERWRITE stored_deadline_address ON stored_deadline FIELDS address;
+DEFINE INDEX OVERWRITE stored_deadline_owners ON stored_deadline FIELDS owner_keys;

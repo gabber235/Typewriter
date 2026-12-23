@@ -6,6 +6,9 @@ internal interface StoredWorkPolicy : AutoCloseable {
 
     val outputs: Set<String> get() = emptySet()
 
+    /** Whose deadlines this policy runs. Those of anyone else wait until whoever runs them is back. */
+    val deadlines: Set<String> get() = emptySet()
+
     fun scanKeys(publication: String): Map<String, Set<String>> = emptyMap()
 
     suspend fun enumerate(
