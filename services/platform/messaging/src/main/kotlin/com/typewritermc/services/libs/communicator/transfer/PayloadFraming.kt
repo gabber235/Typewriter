@@ -59,10 +59,20 @@ sealed class TransferFailure(
     message: String,
 ) : RuntimeException(message)
 
-/** The encoded payload of [size] bytes exceeded the [limit] its direction carries; no frame was sent. */
+/** Which payload of an exchange a transfer failure is about. */
+enum class TransferSide {
+    /** The request: nothing of it was sent, so no server saw it. */
+    REQUEST,
+
+    /** The reply: the server handled the request. */
+    REPLY,
+}
+
+/** The encoded payload of [size] bytes on [side] exceeded the [limit] that side carries; no frame of it was sent. */
 class TransferTooLarge(
     val size: Long,
     val limit: Long,
+    val side: TransferSide,
 ) : TransferFailure("The payload of $size bytes exceeds the $limit byte transfer limit")
 
 /** The sender stopped part way, so the payload can never complete. */
@@ -314,7 +324,7 @@ internal fun transferFailure(
             if (size != null &&
                 limit != null
             ) {
-                TransferTooLarge(size, limit)
+                TransferTooLarge(size, limit, TransferSide.REPLY)
             } else {
                 TransferRejected("Too large frame lacks its size and limit")
             }

@@ -17,7 +17,10 @@ val LeaseFollowTest by testSuite {
     val vacancy = VirtualLeases.SHORT.vacancy
     val retry = VirtualLeases.SHORT.retry
     val markerTtl = VirtualLeases.MARKER_TTL
-    val held = LeaseEntry(LeaseState.Held("engine-a", KeyValueStore.Memory.START), "first")
+
+    /** The entry of the lease engine-a claimed as its [number]th. */
+    fun held(number: Int) =
+        LeaseEntry(LeaseState.Held("engine-a", KeyValueStore.Memory.START, "engine-a run", "engine-a claim $number"), "first")
 
     test("FOLLOW-1 a follow reports each live entry under a filter it opens, then that it caught up with that filter") {
         val leases = VirtualLeases(testScope).apply { createBucket() }
@@ -29,7 +32,7 @@ val LeaseFollowTest by testSuite {
         leases.store.settle()
 
         following.changes.filterIsInstance<LeaseChange.Put<String, String>>().map { it.key to it.entry } shouldContainExactly
-            listOf("p.1" to held, "p.2" to held)
+            listOf("p.1" to held(1), "p.2" to held(2))
         following.changes.last() shouldBe LeaseChange.Caught("p.*")
     }
 
@@ -86,7 +89,7 @@ val LeaseFollowTest by testSuite {
         leases.store.advance(retry)
 
         following.since(before).toSet() shouldBe
-            setOf(LeaseChange.Expired("p.1", held), LeaseChange.Expired("p.2", held), LeaseChange.Caught("p.*"))
+            setOf(LeaseChange.Expired("p.1", held(1)), LeaseChange.Expired("p.2", held(2)), LeaseChange.Caught("p.*"))
         following.changes.last() shouldBe LeaseChange.Caught("p.*")
     }
 

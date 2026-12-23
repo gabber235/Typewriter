@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.flow
 import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.seconds
@@ -69,6 +70,7 @@ class EventHarness(
 ) : AutoCloseable {
     val chains = ChainKit()
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
+    private val interleaved = InterleavedHolding(holding)
 
     /** The telemetry the runtime records dropped occurrences into. */
     val telemetry = TelemetryTestHarness.create()
@@ -90,7 +92,7 @@ class EventHarness(
                 storedShapes = parts.filterIsInstance<StoredShape<*>>(),
             ),
             chains.chains,
-            holding,
+            interleaved,
             telemetry.openTelemetry,
             chains.scope,
             DemandGrace(GRACE, time),
@@ -109,6 +111,11 @@ class EventHarness(
 
     /** The engine lets [protagonist]'s session go, as a quit removes it. */
     fun leave(protagonist: Protagonist) = holding.change { it - sessionOf(protagonist) }
+
+    /** Runs [change] once, right after the runtime's next read of the claims and before it goes on. */
+    fun afterNextClaimsRead(change: () -> Unit) {
+        interleaved.afterNextRead = change
+    }
 
     /** The protagonists whose sessions the runtime follows now, as its graph demands them. */
     val followed: Set<Protagonist> get() = holding.following.value
@@ -149,16 +156,17 @@ private val GRACE = 10.seconds
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
 
 /**
- * The sessions bucket of a harness engine without a broker. Each session it holds was claimed and its first write found
- * no entry; what the runtime follows is kept in [following], and the follow reports only what a test [report]s.
+ * The sessions bucket of a harness engine without a broker. Each session it holds was claimed, under an id of its own each
+ * time, and its first write found no entry; what the runtime follows is kept in [following], and the follow reports only what a test [report]s.
  */
 private class TestHolding(
     initial: Set<Session>,
 ) : Holding {
     override val engine: Engine = Engine(EngineId("harness"))
+    private val claimed = AtomicInteger()
 
     @Volatile
-    override var claims: Map<Session, SessionClaim> = initial.associateWith { FIRST_WRITE }
+    override var claims: Map<Session, SessionClaim> = initial.associateWith { firstWrite() }
         private set
     private val observers = CopyOnWriteArrayList<() -> Unit>()
     private val reports = Channel<PresenceChange>(Channel.UNLIMITED)
@@ -191,14 +199,12 @@ private class TestHolding(
 
     fun change(by: (Set<Session>) -> Set<Session>) {
         val before = claims
-        claims = by(before.keys).associateWith { before[it] ?: FIRST_WRITE }
+        claims = by(before.keys).associateWith { before[it] ?: firstWrite() }
         observers.forEach { it() }
     }
 
-    private companion object {
-        /** A claim whose first write landed and found no entry under its key. */
-        val FIRST_WRITE: SessionClaim = LeaseClaim(Instant.EPOCH, LeasePrevious.None, lives = 1)
-    }
+    /** A new claim whose first write landed and found no entry under its key. */
+    private fun firstWrite(): SessionClaim = LeaseClaim("claim ${claimed.incrementAndGet()}", Instant.EPOCH, LeasePrevious.None, lives = 1)
 }
 
 /** Published entries in memory. */

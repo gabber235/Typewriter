@@ -76,17 +76,17 @@ export function grantText(tokens: readonly GrantToken[]): string {
 
 /**
  * Binds the identifiers a role is admitted for; every other placeholder, free values included,
- * becomes a single token wildcard. A personal identifier in an event names its publisher, so a role subscribing to other
- * publishers' events receives every publisher in its tenant. Route path tokens always stay
+ * becomes a single token wildcard. A personal identifier that names the publisher is open for a role that
+ * receives from others, so it hears every publisher in its tenant. Route path tokens always stay
  * literal, so a grant never covers an undeclared route and never ends in `>`.
  */
 export function grantSubject(
   subject: SubjectTemplate,
   role: RoleDeclaration,
-  receivesOthersEvents: boolean,
+  receivesFromOthers: boolean,
 ): GrantToken[] {
   const bound = new Set<string>(role.tenant);
-  if (role.personal && !receivesOthersEvents) {
+  if (role.personal && !receivesFromOthers) {
     bound.add(role.personal);
   }
   return subject.tokens.map((token) =>
@@ -128,6 +128,19 @@ const roleOf = (party: Party, roles: RoleDeclarations): RoleDeclaration | undefi
   "role" in party ? roles.get(party.role) : undefined;
 
 /**
+ * Whether the personal identifier in a channel's subject names its publisher, not the receiving `role`. An
+ * event always names its publisher. A request names its caller when a caller has the same kind of identifier;
+ * otherwise, as from a component to one service, it names the server.
+ */
+function namesPublisher(channel: RouteChannel, role: RoleDeclaration, roles: RoleDeclarations): boolean {
+  return (
+    channel.kind === "event" ||
+    (channel.kind === "request" &&
+      channel.publishers.some((publisher) => roleOf(publisher, roles)?.personal === role.personal))
+  );
+}
+
+/**
  * Derives every broker permission of a route's channels, in channel and party order: publishers
  * publish, receivers subscribe, and receivers of a persistent channel get its consumer operations.
  * Components get no grants; their subscriptions belong to their deployment.
@@ -151,7 +164,7 @@ export function routeGrants(channels: readonly RouteChannel[], roles: RoleDeclar
       if (channel.delivery?.kind === "persistent") {
         grants.push(...persistentConsumerGrants(channel, role));
       } else {
-        const tokens = grantSubject(subject, role, channel.kind === "event");
+        const tokens = grantSubject(subject, role, namesPublisher(channel, role, roles));
         grants.push({ role: role.name, direction: "subscribe", tokens });
       }
     }

@@ -29,6 +29,9 @@ interface EngineContent {
     /** The values of this publication, which the engine graph reads entry values and formulas from; null for none. */
     val values: PublishedValues? get() = null
 
+    /** The id of this publication, or null for content that was never published. */
+    val publication: String? get() = null
+
     /** The published entries of [type]; with [about], only those about that event. */
     fun <E : Entry> entries(
         type: KClass<E>,

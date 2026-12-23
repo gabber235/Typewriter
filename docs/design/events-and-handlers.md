@@ -336,7 +336,7 @@ The gateway reports one outcome per intended destination. `Done` means a matchin
 
 Keep local verdict merging inside one decision. Across recipients return the individual outcomes, including partial success. An observation can lead to further events, but never changes the original verdict. See [routing](live-data.md#routing).
 
-Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session and only engines can deliver to engine inboxes. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
+Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from its player. A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
 @TypewriterType(id = CAPTURE_LOCATION_TYPE_ID)

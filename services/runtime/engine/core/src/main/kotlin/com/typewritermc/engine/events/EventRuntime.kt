@@ -1,6 +1,10 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.delivery.Delivery
+import com.typewritermc.engine.delivery.EngineDelivery
+import com.typewritermc.engine.delivery.EventTarget
+import com.typewritermc.engine.delivery.failed
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -9,14 +13,17 @@ import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.PublicationPin
 import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.engine.values.requireConfigurations
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
+import com.typewritermc.events.Delivered
 import com.typewritermc.events.Emitter
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
@@ -24,11 +31,14 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
 import com.typewritermc.events.RealmSettings
+import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.SendResult
+import com.typewritermc.events.SendTo
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
@@ -43,19 +53,24 @@ import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.identity.Session
 import com.typewritermc.stored.StoredReads
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.logging.Level
 import java.util.logging.Logger
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.typeOf
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
@@ -74,9 +89,12 @@ class EventParts(
  * they emit through [Emitter] is decided and handled in a chain of its own, and a start fired into an entry merges with
  * an equal start still parked.
  *
- * An occurrence about a subject this engine does not hold ([holding]), from a source or emitted, runs no handler here
- * and is dropped until cross engine delivery forwards it; [DroppedEvents] logs and counts each on the runtime's
- * telemetry. Occurrences without a subject, or about an engine, always run. A core session event runs where its lease
+ * An occurrence about a subject this engine does not hold ([holding]) runs no handler here. An emitted event runs once on
+ * every engine that holds its subject ([EngineDelivery]), on this one without waiting for the others. It is for the
+ * connections held when it was emitted: one that quit, moved or connected again before its chain starts drops it, and
+ * so does everything a running chain starts about its own subject after that. A source's
+ * occurrence, a start of an entry, and an event nobody holds the subject of are dropped, and [DroppedEvents] logs and
+ * counts each on the runtime's telemetry. Occurrences without a subject always run. A core session event runs where its lease
  * fact was seen whatever this engine holds, so a protagonist's leave runs on the engine it left, and what its chain
  * starts about the same subject runs there too.
  *
@@ -106,6 +124,7 @@ class EventRuntime(
     grace: DemandGrace,
     ticks: TickEnds? = null,
     private val stored: EngineStoredData? = null,
+    private val delivery: EngineDelivery? = null,
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks)
     private val dropped = DroppedEvents(openTelemetry)
@@ -141,6 +160,17 @@ class EventRuntime(
 
     init {
         stored?.attach(graph, ::change)
+        delivery?.attach(
+            graph,
+            object : EventTarget {
+                override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
+
+                override fun deliver(
+                    delivery: Delivery,
+                    guard: suspend () -> Delivered.Failed?,
+                ) = this@EventRuntime.deliver(delivery, guard)
+            },
+        )
     }
 
     // A claim reaches the graph on the thread that made it, so the source events of the same platform event decide with it.
@@ -280,39 +310,168 @@ class EventRuntime(
     }
 
     /**
-     * Queues [event] as a chain: it is decided on the chain's worker, then its follow ups and after handlers run there.
-     * An event about a subject this engine does not hold is dropped.
+     * Runs [event] on every engine that holds its subject: here as a chain, which decides it on the chain's worker and
+     * then runs its follow ups and after handlers there.
      */
-    fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = null)
+    fun emit(event: Event) = emit(event, Lineage.NONE)
+
+    private fun emit(
+        event: Event,
+        lineage: Lineage,
+    ) {
+        val subject = subjectOf(event)
+        val context = Context.EMPTY.with(event)
+        val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
+        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
+        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
+        val here = holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return dropped.disconnected(event, subject)
+        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject))
+        // A session has one holder, so once it is this engine there is no other to tell.
+        if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys)
+    }
 
     /**
      * Queues a session [event] as a chain on this engine whatever it holds: it runs where its lease fact was seen, so a
      * protagonist's leave runs on the engine that held it last, which no longer holds it.
      */
-    private fun startHere(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = subjectOf(event))
+    private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
 
     /**
-     * Queues [event] with the chain's [context] beside it, as [emit] does. A start fired into an entry merges into an
-     * equal start with an equal context still parked, except that [repeat], the count of earlier equal starts in the
-     * same fire, keeps each repeat a run of its own. An event about [here], the subject of a chain that runs here
-     * whatever this engine holds, runs here too, so what such a chain fires and emits for its subject follows it.
+     * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
+     * hold its subject. A start fired into an entry merges into an equal start with an equal context still parked,
+     * except that [repeat], the count of earlier equal starts in the same fire, keeps each repeat a run of its own.
+     * [lineage] is what the chain that starts it hands on.
      */
-    internal fun start(
+    private fun start(
         event: Event,
         context: Context,
         repeat: Int,
-        here: Identity?,
+        lineage: Lineage,
     ) {
         val subject = subjectOf(event)
-        if (subject != null && subject != here && !holding.holds(subject)) {
-            dropped.unheld(event, subject)
-            return
+        // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
+        if (subject == null || subject == lineage.here || subject == holding.engine) {
+            return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()))
         }
-        val key = if (event is TriggeredEvent<*>) Triple(event, context, repeat) else null
+        val within = lineage.claimsOf(subject)
+        val held = holding.select(subject, within) ?: return dropped.disconnected(event, subject)
+        val claims = within.ifEmpty { held }
+        if (claims.isEmpty()) return dropped.unheld(event, subject)
+        queue(event, context, repeat, lineage.about(subject, claims))
+    }
+
+    /**
+     * Sends [event], which runs here for the sessions in [ranFor], to the other holders of [subject], in the order of the
+     * calls, and records whoever did not take it.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun forward(
+        event: Event,
+        subject: Identity,
+        lineage: Lineage,
+        ranFor: Set<Session>,
+    ) {
+        val sent = delivery?.forward(event, subject, lineage, ranFor) ?: return
+        sent.invokeOnCompletion { failure ->
+            when (failure) {
+                null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere = ranFor.isNotEmpty())
+                is CancellationException -> Unit
+                else -> log.log(Level.WARNING, "${nameOf(event)} could not be sent on.", failure)
+            }
+        }
+    }
+
+    /**
+     * Parks [event] as a chain for the connections of [lineage]. When one of them is gone or was replaced by the time the
+     * chain starts, the event is dropped: a player who comes back never gets what waited for their old connection.
+     */
+    private fun queue(
+        event: Event,
+        context: Context,
+        repeat: Int,
+        lineage: Lineage,
+    ) {
+        val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication, lineage.claims) else null
+        val subject = subjectOf(event)
         chains.start(subject, nameOf(event), key) {
-            val published = content
-            after(event, null, context, decideOn(event, null, context, published), published, subject.takeIf { it == here })
+            if (subject != null && !holding.stillHolds(lineage.claims)) return@start dropped.disconnected(event, subject)
+            val handling = handling(event, lineage, context) ?: return@start dropped.replaced(event)
+            after(handling, decideOn(event, handling), lineage)
         }
+    }
+
+    /** What the rules run with now for [event], or null when the publication of [lineage] is not the applied one. */
+    private fun handling(
+        event: Event,
+        lineage: Lineage,
+        context: Context = Context.EMPTY.with(event),
+    ): Handling? {
+        val published = content
+        val pin = lineage.publication?.let(::PublicationPin)
+        if (pin?.holds(published) == false) return null
+        return Handling(event, lineage.origin, null, context, published, pin)
+    }
+
+    /**
+     * Queues [delivery] as a chain whatever this engine holds by then, and tells how it ended. The chain runs unless
+     * [guard] gives an outcome as it starts, and for a publication only while that one is applied.
+     */
+    private fun deliver(
+        delivery: Delivery,
+        guard: suspend () -> Delivered.Failed?,
+    ): Deferred<Delivered> {
+        val result = CompletableDeferred<Delivered>()
+        val event = delivery.event
+        val lineage =
+            Lineage(
+                origin = delivery.origin,
+                publication = delivery.publication,
+                everywhere = delivery.subject.takeIf { delivery.everywhere },
+                claims = delivery.claims,
+            )
+        chains.start(delivery.subject, nameOf(event)) {
+            try {
+                result.complete(guard() ?: run(event, lineage))
+            } finally {
+                // The chain failed or the engine stops: what ran before that is not known.
+                result.complete(Delivered.Unknown)
+            }
+        }
+        return result
+    }
+
+    private suspend fun run(
+        event: Event,
+        lineage: Lineage,
+    ): Delivered {
+        val handling = handling(event, lineage) ?: return PUBLICATION_CHANGED
+        val report = Report()
+        val decision = decideOn(event, handling, report)
+        after(handling, decision, lineage, report)
+        return report.of(decision.outcome, handling.pin?.replaced == true)
+    }
+
+    /** What the rules of one delivered occurrence did, for its sender. */
+    private class Report {
+        /** Whether a rule was started, so it may have had an effect. */
+        @Volatile
+        var began = false
+
+        /** Whether a rule threw, could not get its inputs, or gave no verdict in time. */
+        @Volatile
+        var failed = false
+
+        fun of(
+            outcome: Outcome<*>,
+            replaced: Boolean,
+        ): Delivered =
+            when {
+                outcome is Outcome.Denied -> Delivered.Denied(outcome.reason)
+                replaced -> if (began) PUBLICATION_REPLACED else PUBLICATION_CHANGED
+                failed -> Delivered.Failed(EventReason("rule_failed", "A rule failed on the event."))
+                began -> Delivered.Done
+                else -> Delivered.NotHandled
+            }
     }
 
     private fun <E : Event> sink(): Sink<E> =
@@ -327,40 +486,45 @@ class EventRuntime(
                     return
                 }
                 val subject = subjectOf(event)
-                if (subject != null && !holding.holds(subject)) {
+                val claims = subject?.let { holding.select(it) }.orEmpty()
+                if (subject != null && subject != holding.engine && claims.isEmpty()) {
                     dropped.unheld(event, subject)
                     return
                 }
-                val published = content
-                val context = Context.EMPTY.with(event)
-                val decision = decideOn(event, origin, context, published)
+                val lineage = Lineage(origin = origin, claims = claims)
+                val handling = checkNotNull(handling(event, lineage))
+                val decision = decideOn(event, handling)
                 apply(decision.outcome)
                 if (decision.followUps.isEmpty() && afters.none { it.accepts(decision.outcome.event) }) return
-                chains.start(subject, nameOf(event)) { after(event, origin, context, decision, published) }
+                chains.start(subject, nameOf(event)) { after(handling, decision, lineage) }
             }
         }
 
     private fun <E : Event> decideOn(
         event: E,
-        origin: Origin?,
-        context: Context,
-        published: EngineContent,
+        handling: Handling,
+        report: Report? = null,
     ): Decision<E> {
         val occurrence = window.occurrence()
         val ranked =
             verdicts.filter { it.accepts(event) }.flatMap { plan ->
                 @Suppress("UNCHECKED_CAST")
                 plan as VerdictHandler<Event>
-                runs(plan, Handling(event, origin, null, context, published)).map { run ->
+                runs(plan, handling).map { run ->
                     val verdict =
                         try {
-                            occurrence.decide(plan.onTimeout) {
-                                val values = run.resolve() ?: return@decide pass()
-                                plan.run(event, values)
+                            occurrence.decide(plan.onTimeout, expired = { report?.failed = true }) {
+                                // The verdict runs outside the chain's context, so the pin comes along here.
+                                withContext(handling.pin ?: EmptyCoroutineContext) {
+                                    val values = run.resolve() ?: return@withContext pass()
+                                    report?.began = true
+                                    plan.run(event, values)
+                                }
                             }
                         } catch (
                             @Suppress("TooGenericExceptionCaught") failure: Exception,
                         ) {
+                            report?.failed = true
                             log.log(Level.WARNING, "A verdict handler failed and counts as a pass.", failure)
                             pass()
                         }
@@ -370,22 +534,24 @@ class EventRuntime(
         return merge(event, ranked)
     }
 
-    private suspend fun <E : Event> after(
-        source: E,
-        origin: Origin?,
-        context: Context,
-        decision: Decision<E>,
-        published: EngineContent,
-        here: Identity? = null,
-    ) = withContext(ChainEmitter(published, here)) {
+    private suspend fun after(
+        handling: Handling,
+        decision: Decision<*>,
+        lineage: Lineage,
+        report: Report? = null,
+    ) = withContext(ChainEmitter(handling.published, lineage) + (handling.pin ?: EmptyCoroutineContext)) {
+        val source = handling.event
         decision.followUps.forEach { followUp ->
             try {
+                handling.pin?.check(content)
+                report?.began = true
                 followUp()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (
                 @Suppress("TooGenericExceptionCaught") failure: Exception,
             ) {
+                report?.failed = true
                 log.log(Level.WARNING, "A follow up of ${source::class.simpleName} failed.", failure)
             }
         }
@@ -395,15 +561,17 @@ class EventRuntime(
             .forEach { plan ->
                 @Suppress("UNCHECKED_CAST")
                 plan as AfterHandler<Event>
-                runs(plan, Handling(event, origin, decision.outcome, context, published)).forEach { run ->
+                runs(plan, handling.decided(event, decision.outcome)).forEach { run ->
                     try {
                         val values = run.resolve() ?: return@forEach
+                        report?.began = true
                         plan.run(event, values)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (
                         @Suppress("TooGenericExceptionCaught") failure: Exception,
                     ) {
+                        report?.failed = true
                         log.log(Level.WARNING, "An after handler on ${source::class.simpleName} failed.", failure)
                     }
                 }
@@ -412,12 +580,11 @@ class EventRuntime(
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
-     * the publication the chain started with. A chain that runs here whatever this engine holds keeps [here], its
-     * subject, so what it starts for that subject runs here too.
+     * the publication the chain started with. Everything it starts gets the chain's [lineage].
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
-        private val here: Identity?,
+        private val lineage: Lineage,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -428,7 +595,20 @@ class EventRuntime(
             return plan.resolve(mapOf("subject" to subject, StoredReads.slot.name to EngineStoredReads(graph)))?.single() as? HasChat
         }
 
-        override fun emit(event: Event) = start(event, Context.EMPTY.with(event), repeat = 0, here = here)
+        override fun emit(event: Event) = this@EventRuntime.emit(event, lineage)
+
+        override suspend fun send(
+            event: Event,
+            to: SendTo,
+        ): SendResult {
+            val delivery =
+                delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
+            // An event about nobody happens on this engine.
+            val subject = subjectOf(event) ?: graph.state.engine
+            return delivery
+                .send(event, subject, to, lineage.origin, lineage.publication, within = lineage.claimsOf(subject))
+                .await()
+        }
 
         /**
          * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
@@ -439,6 +619,8 @@ class EventRuntime(
             context: Context,
             subject: Identity,
         ) {
+            // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
+            val started = lineage.copy(origin = null)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             targets
                 .map {
@@ -450,7 +632,7 @@ class EventRuntime(
                 .forEach { linked ->
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, here)
+                    start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, started)
                 }
         }
     }
@@ -459,6 +641,7 @@ class EventRuntime(
         val values: List<Any?>,
         val priority: Int,
         val context: EventBindings.BindingContext,
+        val pin: PublicationPin?,
         val valid: suspend () -> Boolean,
     ) {
         suspend fun resolve(): List<Any?>? {
@@ -466,6 +649,7 @@ class EventRuntime(
                 graph.resolveInputs {
                     if (valid()) context.resolve(context.layout.scopeValues(values)) else null
                 } ?: return null
+            pin?.check(content)
             return values.toMutableList().also { resolved ->
                 context.layout.indices.zip(supplied).forEach { (index, value) ->
                     resolved[index] =
@@ -482,7 +666,17 @@ class EventRuntime(
         val outcome: Outcome<*>?,
         val context: Context,
         val published: EngineContent,
-    )
+        /** What the occurrence is held to when it is for one publication; else its rules read what is applied then. */
+        val pin: PublicationPin?,
+    ) {
+        /** This occurrence for the after handlers: [event] as the verdicts left it, and their [outcome]. */
+        fun decided(
+            event: Event,
+            outcome: Outcome<*>,
+        ) = Handling(event, origin, outcome, context, published, pin)
+    }
+
+    private val Handling.reader: ResourceReader get() = pin?.let(graph::pinned) ?: graph.reader
 
     /**
      * Every run of [plan] for [event]: one per subject (the event's own, or each queried identity for an event without
@@ -536,7 +730,7 @@ class EventRuntime(
                                         it.priority,
                                         subject,
                                         handling.context,
-                                        graph.reader,
+                                        handling.reader,
                                     )
                                 }
                             }
@@ -554,7 +748,7 @@ class EventRuntime(
                     }
                 }
         return combinations.map { values ->
-            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY, context) {
+            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY, context, handling.pin) {
                 plan.params.zip(values).all { (param, value) ->
                     applies(param, value, handling, subject)
                 }
@@ -570,7 +764,7 @@ class EventRuntime(
     ): Boolean =
         when {
             param is Param.Candidate && value is Candidate<*> -> {
-                val current = content.entry(value.resource)
+                val current = (if (handling.pin == null) content else handling.published).entry(value.resource)
                 current != null && param.entry.isInstance(current.entry) &&
                     param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription) &&
                     graph.await(AppliesTo(current.id, subject))
@@ -600,7 +794,7 @@ class EventRuntime(
                 // handler, never one against the publication it fired in.
                 (handling.event as? TriggeredEvent<*>)?.let { fired ->
                     handling.published.entry(fired.resource)?.let { now ->
-                        Triggered(fired.copy(entry = now.entry), handling.context, graph.reader)
+                        Triggered(fired.copy(entry = now.entry), handling.context, handling.reader)
                     }
                 }
             }
@@ -652,6 +846,10 @@ class EventRuntime(
     private companion object {
         /** The priority of a handler's verdict when no entry gave it: below every page. */
         const val EXTENSION_PRIORITY = Int.MIN_VALUE
+
+        val PUBLICATION_CHANGED = failed("publication_changed", "The engine does not run the requested publication.")
+        val PUBLICATION_REPLACED =
+            failed("publication_replaced", "Another publication replaced the event's while its rules ran. Some may have had an effect.")
 
         val log: Logger = Logger.getLogger(EventRuntime::class.java.name)
     }

@@ -59,14 +59,17 @@ class VirtualLeases(
         val buckets = store.connect()
         val recording = ContextRecordingBuckets(buckets, CoroutineName)
         val clock = store.clock(ahead)
+        var claims = 0
         val leases =
             Leases(
                 holder = id,
                 store = LeaseStore(MutableStateFlow(recording), BUCKET, TextLeaseCodec),
                 timings = timings,
+                activation = "$id run",
                 parent = store.scope,
                 clock = clock,
                 openTelemetry = telemetry.openTelemetry,
+                ids = { "$id claim ${++claims}" },
             )
         return LeaseHolder(id, leases, buckets, recording, clock, store.scope)
     }
@@ -175,20 +178,20 @@ private fun following(
     return Following(filters, recorded, job)
 }
 
-/** A lease entry as text, `held|holder|claimed|value` or `vacant|last holder|value`; anything else reads as no entry. */
+/** A lease entry as text, `held|holder|claimed|activation|claim|value` or `vacant|last holder|value`; anything else reads as no entry. */
 object TextLeaseCodec : LeaseCodec<String, String> {
     override fun encode(entry: LeaseEntry<String, String>): ByteArray =
         when (val state = entry.state) {
-            is LeaseState.Held -> "held|${state.holder}|${state.claimed}|${entry.value}"
+            is LeaseState.Held -> "held|${state.holder}|${state.claimed}|${state.activation}|${state.claim}|${entry.value}"
             is LeaseState.Vacant -> "vacant|${state.last}|${entry.value}"
         }.encodeToByteArray()
 
     override fun decode(bytes: ByteArray): LeaseEntry<String, String>? {
         val parts = bytes.decodeToString().split('|')
         return when {
-            parts.size == 4 && parts[0] == "held" -> {
+            parts.size == 6 && parts[0] == "held" -> {
                 val claimed = runCatching { Instant.parse(parts[2]) }.getOrNull() ?: return null
-                LeaseEntry(LeaseState.Held(parts[1], claimed), parts[3])
+                LeaseEntry(LeaseState.Held(parts[1], claimed, parts[3], parts[4]), parts[5])
             }
 
             parts.size == 3 && parts[0] == "vacant" -> {

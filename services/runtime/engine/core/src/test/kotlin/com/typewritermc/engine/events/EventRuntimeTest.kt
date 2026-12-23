@@ -34,6 +34,7 @@ import com.typewritermc.identity.Protagonist
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.CopyOnWriteArrayList
@@ -335,6 +336,52 @@ val EventRuntimeTest by testSuite {
                 .single { it.name == DroppedEvents.DROPPED }
                 .longSumData.points
                 .sumOf { it.value } shouldBe 1
+        }
+    }
+
+    test("what a source event's rules emit about its player does not reach the connection that replaced theirs") {
+        val pokes = plainSource(Poke::class)
+        val seen = CopyOnWriteArrayList<String>()
+        EventHarness(
+            pokes,
+            verdict(Poke::class) { _, _ -> pass { emit(Shove(alex)) } },
+            after(Poke::class) { _, _ -> emit(Shove(sam)) },
+            after(Shove::class) { shove, _ -> seen += shove.protagonist.principal.id },
+            held = setOf(alex, sam),
+        ).use { events ->
+            events.publish()
+            pokes.fire(Poke(alex))
+            events.leave(alex)
+            events.join(alex)
+            events.tick()
+            events.tick()
+            seen shouldContainExactly listOf("sam")
+
+            pokes.fire(Poke(alex))
+            events.tick()
+            events.tick()
+            seen shouldContainExactlyInAnyOrder listOf("sam", "sam", "alex")
+        }
+    }
+
+    test("a source event whose player reconnects while it is taken belongs to the connection it was taken for") {
+        val pokes = plainSource(Poke::class)
+        val seen = CopyOnWriteArrayList<String>()
+        EventHarness(
+            pokes,
+            after(Poke::class) { _, _ -> emit(Shove(alex)) },
+            after(Shove::class) { shove, _ -> seen += shove.protagonist.principal.id },
+        ).use { events ->
+            events.publish()
+            events.afterNextClaimsRead {
+                events.leave(alex)
+                events.join(alex)
+            }
+            pokes.fire(Poke(alex))
+            events.tick()
+            events.tick()
+
+            seen.shouldBeEmpty()
         }
     }
 

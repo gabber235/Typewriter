@@ -203,8 +203,8 @@ class CommunicatorRoutesBuilder internal constructor() {
         consumerGroup,
         contract.replyCheck(),
         contract.framing(consumerGroup),
-    ) { router, message, received ->
-        router.unary(contract, handler, message, received)
+    ) { router, received ->
+        router.unary(contract, handler, received.message, received.at)
     }
 
     /** Registers a unary route restricted to the concrete address rendered from [address]. */
@@ -222,17 +222,46 @@ class CommunicatorRoutesBuilder internal constructor() {
         consumerGroup,
         contract.replyCheck(),
         contract.framing(consumerGroup),
-    ) { router, message, received ->
-        router.unary(contract, handler, message, received)
+    ) { router, received ->
+        router.unary(contract, handler, received.message, received.at)
     }
+
+    /**
+     * Registers a unary route whose calls know their arrival order while [parallelism] workers handle them. [arrived]
+     * runs for each request as it arrives, one at a time and in order, so it must return at once. The handler gets what
+     * it returned, and the router closes that once the call is over, also when no handler ran for it.
+     */
+    fun <A : Any, Q : Any, R : Any, T : AutoCloseable> unaryInOrder(
+        contract: UnaryContract<A, Q, R>,
+        parallelism: Int,
+        arrived: (A) -> T,
+        handler: suspend (T, IncomingUnaryCall<A, Q, R>) -> R,
+    ) = add(
+        Route(
+            pattern = contract.request.address.subscriptionPattern,
+            parallelism = parallelism,
+            group = null,
+            replies = contract.replyCheck(),
+            framing = contract.framing(null),
+            arrived = { message ->
+                contract.request.address
+                    .match(message.address)
+                    ?.let(arrived)
+            },
+            process = { router, received ->
+                @Suppress("UNCHECKED_CAST")
+                router.unary(contract, { call -> handler(received.arrival as T, call) }, received.message, received.at)
+            },
+        ),
+    )
 
     /** Registers a fanout request route without a consumer group, allowing every matching listener to receive it. */
     fun <A : Any, Q : Any, R : Any> scatter(
         contract: ScatterContract<A, Q, R>,
         parallelism: Int? = null,
         handler: ScatterHandler<A, Q, R>,
-    ) = add(parallelism, contract.request.address.subscriptionPattern, null, contract.replyCheck()) { router, message, received ->
-        router.scatter(contract, handler, message, received)
+    ) = add(parallelism, contract.request.address.subscriptionPattern, null, contract.replyCheck()) { router, received ->
+        router.scatter(contract, handler, received.message, received.at)
     }
 
     /** Registers a scatter route subscribed at one concrete address. */
@@ -248,8 +277,8 @@ class CommunicatorRoutesBuilder internal constructor() {
             .subscriptionPattern,
         null,
         contract.replyCheck(),
-    ) { router, message, received ->
-        router.scatter(contract, handler, message, received)
+    ) { router, received ->
+        router.scatter(contract, handler, received.message, received.at)
     }
 
     /** Registers an event route using the contract's publication pattern. */
@@ -258,8 +287,8 @@ class CommunicatorRoutesBuilder internal constructor() {
         parallelism: Int? = null,
         consumerGroup: ConsumerGroup? = null,
         handler: EventHandler<A, E>,
-    ) = add(parallelism, contract.address.subscriptionPattern, consumerGroup, null) { router, message, _ ->
-        router.event(contract, handler, message)
+    ) = add(parallelism, contract.address.subscriptionPattern, consumerGroup, null) { router, received ->
+        router.event(contract, handler, received.message)
     }
 
     /** Registers an event route restricted to the concrete address rendered from [address]. */
@@ -269,8 +298,8 @@ class CommunicatorRoutesBuilder internal constructor() {
         parallelism: Int? = null,
         consumerGroup: ConsumerGroup? = null,
         handler: EventHandler<A, E>,
-    ) = add(parallelism, contract.address.subscribedAt(address).subscriptionPattern, consumerGroup, null) { router, message, _ ->
-        router.event(contract, handler, message)
+    ) = add(parallelism, contract.address.subscribedAt(address).subscriptionPattern, consumerGroup, null) { router, received ->
+        router.event(contract, handler, received.message)
     }
 
     /** Registers a watch request route; update publications are handled by the watch owner, not this route. */
@@ -284,8 +313,8 @@ class CommunicatorRoutesBuilder internal constructor() {
         contract.initial.request.address.subscriptionPattern,
         consumerGroup,
         contract.replyCheck(),
-    ) { router, message, received ->
-        router.watch(contract, handler, message, received)
+    ) { router, received ->
+        router.watch(contract, handler, received.message, received.at)
     }
 
     /** Registers a watch request route restricted to the concrete request address rendered from [address]. */
@@ -302,8 +331,8 @@ class CommunicatorRoutesBuilder internal constructor() {
             .subscriptionPattern,
         consumerGroup,
         contract.replyCheck(),
-    ) { router, message, received ->
-        router.watch(contract, handler, message, received)
+    ) { router, received ->
+        router.watch(contract, handler, received.message, received.at)
     }
 
     private fun add(
@@ -312,10 +341,12 @@ class CommunicatorRoutesBuilder internal constructor() {
         group: ConsumerGroup?,
         replies: ReplyCheck<*>?,
         framing: TransportLimits? = null,
-        process: suspend (CommunicatorRouter, InboundMessage, TimeMark) -> Unit,
-    ) {
-        if (parallelism != null) require(parallelism > 0) { "Route parallelism must be positive" }
-        routes += Route(pattern, parallelism, group, replies, framing, process)
+        process: suspend (CommunicatorRouter, Received) -> Unit,
+    ) = add(Route(pattern, parallelism, group, replies, framing, arrived = null, process))
+
+    private fun add(route: Route) {
+        if (route.parallelism != null) require(route.parallelism > 0) { "Route parallelism must be positive" }
+        routes += route
     }
 
     private fun <A : Any> UnaryContract<A, *, *>.replyCheck() = ReplyCheck(name, failureSlug, request.address, replyAddresses)
@@ -348,8 +379,10 @@ internal data class Route(
     val replies: ReplyCheck<*>?,
     /** Set for a route whose requests may arrive in frames; its runtime assembles them before dispatch. */
     val framing: TransportLimits?,
-    /** Handles one complete message, received at the mark that starts its reply time to live. */
-    val process: suspend (CommunicatorRouter, InboundMessage, TimeMark) -> Unit,
+    /** Set for a route whose handler needs the arrival order: called for each complete message before a worker gets it. */
+    val arrived: ((InboundMessage) -> AutoCloseable?)?,
+    /** Handles one complete message. */
+    val process: suspend (CommunicatorRouter, Received) -> Unit,
 )
 
 /**
@@ -369,10 +402,14 @@ internal class ReplyCheck<Address : Any>(
     }
 }
 
-/** A complete message queued for a route worker, with the mark of the moment it arrived. */
+/**
+ * A complete message queued for a route worker, with the mark of the moment it arrived, which starts its reply time to
+ * live, and what its route's [Route.arrived] gave for it.
+ */
 internal class Received(
     val message: InboundMessage,
     val at: TimeMark,
+    val arrival: AutoCloseable? = null,
 )
 
 /**
@@ -623,6 +660,7 @@ class CommunicatorRouter internal constructor(
             route.framing?.let { PayloadAssembler(it, it.requestMaxBytes, options.maxAssemblingBytes) }
         val channel =
             Channel<Received>(parallelism, onUndeliveredElement = {
+                it.arrival?.close()
                 permits.release()
                 routePermits.release()
             })
@@ -631,7 +669,7 @@ class CommunicatorRouter internal constructor(
                 scope.launch {
                     for (received in channel) {
                         try {
-                            route.process(this@CommunicatorRouter, received.message, received.at)
+                            route.process(this@CommunicatorRouter, received)
                         } catch (failure: Throwable) {
                             val exceptional = failure.findExceptional()
                             if (exceptional != null) {
@@ -639,6 +677,7 @@ class CommunicatorRouter internal constructor(
                                 throw exceptional
                             }
                         } finally {
+                            received.arrival?.close()
                             permits.release()
                             routePermits.release()
                         }
@@ -665,7 +704,7 @@ class CommunicatorRouter internal constructor(
                                 try {
                                     permits.acquire()
                                     try {
-                                        channel.send(Received(request, TimeSource.Monotonic.markNow()))
+                                        channel.send(Received(request, TimeSource.Monotonic.markNow(), route.arrived?.invoke(request)))
                                     } catch (failure: Throwable) {
                                         permits.release()
                                         throw failure

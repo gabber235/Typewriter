@@ -14,8 +14,11 @@ import kotlinx.coroutines.flow.StateFlow
  * the sessions its engine kind has online, known without the broker: from the claim until its release or its loss to a
  * newer claim of another engine. The reader half follows the sessions of the protagonists the engine graph demands,
  * whoever holds them. An occurrence about a subject this engine does not hold runs none of its handlers here, except a
- * core session event and what its chain starts; it is dropped until cross engine delivery forwards it to the engine that
- * does.
+ * core session event and what its chain starts. An emitted event is delivered to the engines that hold the subject; what
+ * a source observed is dropped.
+ *
+ * A live event is for the connections it was selected for, by their claim ids ([select]), and never for one that
+ * replaced them ([stillHolds]): a player who quit, moved or connected again is another connection.
  */
 interface Holding {
     /** The engine that holds them, which a book's condition is asked by. */
@@ -40,17 +43,38 @@ interface Holding {
     fun follow(protagonists: StateFlow<Set<Protagonist>>): Flow<PresenceChange>
 }
 
+/**
+ * Selects this engine's connections of [subject], a session or a protagonist with its sessions, each by its claim id. Null
+ * when one of [within], the connections the selecting chain runs for, is gone. Both are told from one reading of
+ * [Holding.claims], which change on other threads, so a connection that replaces one of [within] is never selected.
+ */
+internal fun Holding.select(
+    subject: Identity,
+    within: Map<Session, String> = emptyMap(),
+): Map<Session, String>? {
+    val now = claims
+    return if (now.have(within)) now.filterKeys { it.isOf(subject) }.mapValues { it.value.id } else null
+}
+
+/** Whether this engine still has exactly the holds in [selected], by claim id. */
+internal fun Holding.stillHolds(selected: Map<Session, String>): Boolean = selected.isEmpty() || claims.have(selected)
+
+private fun Map<Session, SessionClaim>.have(selected: Map<Session, String>): Boolean =
+    selected.all { (session, claim) -> this[session]?.id == claim }
+
+/** Whether this session is [subject] or a session of it. */
+internal fun Session.isOf(subject: Identity?): Boolean = this == subject || protagonist == subject
+
 /** The sessions this engine claims at this moment. */
 val Holding.held: Set<Session> get() = claims.keys
 
 /**
- * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or an engine, which
- * every engine runs for.
+ * Whether this engine holds [subject]: a session it claims, a protagonist with a session it claims, or itself.
  */
 fun Holding.holds(subject: Identity): Boolean =
     when (subject) {
         is Session -> subject in held
         is Protagonist -> held.any { it.protagonist == subject }
-        is Engine -> true
+        is Engine -> subject == engine
         else -> false
     }

@@ -2,6 +2,7 @@ package com.typewritermc.engine.session
 
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.FollowedSessions
+import com.typewritermc.engine.values.HeldClaims
 import com.typewritermc.engine.values.HeldSubjects
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.ThisEngine
@@ -72,16 +73,48 @@ data class HoldersOf(
 ) : Query<EngineState, Set<EngineId>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Set<EngineId> {
-        val engine = reads.read(ThisEngine).id
-        val followed =
+        if (subject is Engine) return setOf(subject.id)
+        val holds = reads.read(HoldsOf(subject))
+        val elsewhere = holds.elsewhere.values.mapTo(linkedSetOf()) { it.holder }
+        return if (holds.here.isEmpty()) elsewhere else elsewhere + reads.read(ThisEngine).id
+    }
+}
+
+/**
+ * The live holds on the sessions of one subject at one revision: [here] the id of this engine's claim on each session
+ * it holds, [elsewhere] the hold of every session another engine has.
+ */
+data class Holds(
+    val here: Map<Session, String>,
+    val elsewhere: Map<Session, LeaseState.Held<EngineId>>,
+)
+
+/**
+ * The [Holds] on [subject]: itself for a session, every session of it for a protagonist, none for any other subject. It
+ * has no answer until the protagonist's follow caught up ([NotLoaded]).
+ */
+data class HoldsOf(
+    val subject: Identity,
+) : Query<EngineState, Holds> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Holds {
+        val protagonist =
             when (subject) {
-                is Engine -> return setOf(subject.id)
-                is Session -> setOfNotNull(reads.read(FollowedSessions(subject.protagonist))[subject.id]?.holder)
-                is Protagonist -> reads.read(FollowedSessions(subject)).values.mapNotNullTo(linkedSetOf()) { it.holder }
-                else -> emptySet()
+                is Session -> subject.protagonist
+                is Protagonist -> subject
+                else -> return Holds(emptyMap(), emptyMap())
             }
+        val engine = reads.read(ThisEngine).id
+        val about = { session: Session -> session == subject || session.protagonist == subject }
         // This engine counts only while it claims the subject: a followed row naming it may be older than its release.
-        return (followed - engine) + setOfNotNull(engine.takeIf { subject in reads.read(HeldSubjects) })
+        val here = reads.read(HeldClaims).filterKeys(about)
+        val elsewhere = LinkedHashMap<Session, LeaseState.Held<EngineId>>()
+        reads.read(FollowedSessions(protagonist)).forEach { (id, entry) ->
+            val session = Session(protagonist, id)
+            val held = entry.state as? LeaseState.Held ?: return@forEach
+            if (about(session) && held.holder != engine && session !in here) elsewhere[session] = held
+        }
+        return Holds(here, elsewhere)
     }
 }
 

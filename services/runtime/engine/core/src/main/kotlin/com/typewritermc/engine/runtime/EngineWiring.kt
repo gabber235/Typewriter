@@ -4,6 +4,8 @@ import com.typewritermc.authoring.RealmAuthoring
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.authoring.AuthoringConnection
 import com.typewritermc.engine.authoring.RoutedAuthoring
+import com.typewritermc.engine.delivery.EngineActivation
+import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.events.Chains
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventParts
@@ -74,6 +76,9 @@ internal class EngineWiring(
     /** Stored persistence is acquired by activation, after the previous deployment quiesced. */
     val stored: EngineStoredData get() = application.koin.get()
 
+    /** The events between this engine and others; its inbox opens at activation, after the previous deployment quiesced. */
+    val delivery: EngineDelivery get() = application.koin.get()
+
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
 
@@ -93,6 +98,7 @@ private fun engineCoreModule(
     single<EngineContentDelivery> { MessagingEngineContentDelivery(context.host, context.identity.realmId, scope) }
     single { context.host }
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
+    single { EngineActivation.create() }
     single(createdAtStart = true) {
         SessionKeeper(
             engine = get(),
@@ -110,12 +116,26 @@ private fun engineCoreModule(
                             context.identity.realmId,
                         ),
                     timings = get<SessionTimings>().lease,
+                    activation = get<EngineActivation>().id,
                     parent = scope,
                     openTelemetry = context.host.openTelemetry,
                 ),
             online = get(),
         )
     } onClose { it?.close() } bind Holding::class
+    single(createdAtStart = true) {
+        EngineDelivery(
+            activation = get(),
+            holding = get(),
+            codec = codec,
+            messaging = context.host.messaging,
+            realm = context.identity.realmId,
+            service = context.identity.serviceId,
+            scope = scope,
+            work = context.host.work,
+            exposed = getAll(),
+        )
+    }
     single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
     single<RealmAuthoring> {
         val connections = context.host.messaging.map { it?.authoring() }
@@ -156,6 +176,7 @@ private fun engineCoreModule(
             grace = DemandGrace(10.seconds),
             ticks = getOrNull(),
             stored = get(),
+            delivery = get(),
         )
     } onClose { it?.close() }
 }

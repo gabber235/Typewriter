@@ -12,6 +12,7 @@ import com.typewritermc.services.libs.communicator.transfer.PayloadHeaders
 import com.typewritermc.services.libs.communicator.transfer.PayloadPlan
 import com.typewritermc.services.libs.communicator.transfer.TransferFailure
 import com.typewritermc.services.libs.communicator.transfer.TransferRejected
+import com.typewritermc.services.libs.communicator.transfer.TransferSide
 import com.typewritermc.services.libs.communicator.transfer.TransferTooLarge
 import com.typewritermc.services.libs.communicator.transfer.TransportLimits
 import com.typewritermc.services.libs.communicator.transfer.interruptedHeaders
@@ -106,8 +107,15 @@ class NatsMessageTransport(
 
             is PayloadPlan.TooLarge -> {
                 when (val published = publish(message.framed(Payload.Empty, plan.headers))) {
-                    is TransportResult.Failure -> published
-                    is TransportResult.Success -> TransportResult.Failure(TransportError.Failure(TransferTooLarge(plan.size, plan.limit)))
+                    is TransportResult.Failure -> {
+                        published
+                    }
+
+                    is TransportResult.Success -> {
+                        TransportResult.Failure(
+                            TransportError.Failure(TransferTooLarge(plan.size, plan.limit, TransferSide.REPLY)),
+                        )
+                    }
                 }
             }
 
@@ -150,7 +158,7 @@ class NatsMessageTransport(
             }
 
             is PayloadPlan.TooLarge -> {
-                TransportResult.Failure(TransportError.Failure(TransferTooLarge(plan.size, plan.limit)))
+                TransportResult.Failure(TransportError.Failure(TransferTooLarge(plan.size, plan.limit, TransferSide.REQUEST)))
             }
 
             is PayloadPlan.Framed -> {

@@ -23,6 +23,7 @@ import kotlin.reflect.KClass
 class CompiledContent(
     graph: CompiledResourceGraph,
     override val values: PublishedValues,
+    override val publication: String? = null,
 ) : EngineContent {
     private val published: List<PublishedEntry<*>> =
         graph.elements.mapNotNull { (key, element) ->

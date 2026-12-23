@@ -1,0 +1,149 @@
+// Events sent to an engine: one attempt per destination, each protected by the run of the engine it
+// was addressed to. A result says what is known about the attempt, never that an effect was undone.
+
+import { DataValue } from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import { PrincipalId } from "kernel/v1/principal_id.skir";
+import {
+  EngineId,
+  SessionId,
+} from "kernel/v1/session_id.skir";
+
+/// One connection of a protagonist, as events and their results name it.
+struct Session(84130001) {
+  /// Who the protagonist acts for.
+  protagonist: PrincipalId;
+  id: SessionId;
+}
+
+struct EventReason(84130002) {
+  code: string;
+  message: string;
+}
+
+/// How one destination handled an occurrence.
+enum EventOutcome(84130003) {
+  done;
+  denied: EventReason;
+  not_handled;
+  failed: EventReason;
+  /// The event may have run. Nothing repeats it.
+  uncertain;
+}
+
+/// A session as its holder claimed it when the destination was chosen.
+struct ClaimedSession(84130004) {
+  session: Session;
+  claim: string;
+}
+
+/// One occurrence for one destination. Every retry repeats it unchanged. The route it comes by tells
+/// who sent it: the broker proves the service on engine_event, and the realm's host on engine_action.
+struct EventDelivery(84130005) {
+  occurrence: string;
+  /// The activation that chose the destinations. Occurrence ids are unique within it. The sender's own
+  /// word, so an inbox keeps the occurrences of each service apart.
+  sender: string;
+  /// The session that caused the event. On engine_action it is the tab of the user who asked, checked by
+  /// the panel engine. On engine_event the sending engine names it: it is recorded and permits nothing.
+  origin: Session?;
+  event: DataValue;
+  /// Every engine the occurrence goes to, fixed when it was sent.
+  destinations: [EngineId];
+  /// The run of the destination this attempt is for.
+  activation: string;
+  /// The holds that made the engine a destination. Empty for an event about the engine itself.
+  claims: [ClaimedSession];
+  /// The publication the sender expects the engine to run.
+  publication: string?;
+  deadline: timestamp;
+}
+
+/// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they
+/// prove nothing about an earlier attempt.
+enum DeliveryRefusal(84130006) {
+  activation_changed;
+  /// The occurrence id was used before with other content.
+  reused;
+  expired;
+  saturated;
+}
+
+method DeliverEvent(
+  enum {
+    /// Asks which run of the engine listens, for a destination no session claim names.
+    describe;
+    deliver: struct {
+      delivery: EventDelivery;
+      /// How long the inbox may wait for the outcome before it answers running.
+      wait_milliseconds: int32;
+    };
+  }
+): enum {
+  activation: string;
+  /// The occurrence was admitted and its outcome is not known yet.
+  running;
+  finished: EventOutcome;
+  refused_error: DeliveryRefusal;
+  internal_error: InternalError;
+} = 941301;
+
+/// Which holders of the event's subject an action is for.
+enum EventTarget(84130007) {
+  /// The one holder. With several, the action is refused and names their sessions.
+  single;
+  every;
+  session: Session;
+}
+
+struct DestinationOutcome(84130008) {
+  engine: EngineId;
+  sessions: [Session];
+  outcome: EventOutcome;
+}
+
+/// Why no destination was tried.
+enum EmitRefusal(84130009) {
+  /// Another run of the panel engine listens. An earlier send to the old one may have had its effect.
+  gateway_changed;
+  /// The tab is no open session of the calling user.
+  unknown_tab;
+  /// The event is unreadable or no action a panel may send.
+  not_exposed;
+  /// The user may not do this to the event's subject now.
+  not_permitted;
+  ambiguous: [Session];
+  reused;
+  expired;
+  saturated;
+  failed: EventReason;
+}
+
+method EmitEvent(
+  enum {
+    /// Binds a tab to this run of the panel engine, before it sends its first action.
+    open;
+    emit: struct {
+      gateway: string;
+      occurrence: string;
+      tab: SessionId;
+      event: DataValue;
+      target: EventTarget;
+      publication: string?;
+      /// On the clock the gateway answered open with.
+      deadline: timestamp;
+    };
+  }
+): enum {
+  opened: struct {
+    gateway: string;
+    now: timestamp;
+  };
+  /// Sent and not finished. The same request again waits for the result.
+  running;
+  delivered: [DestinationOutcome];
+  /// Nobody holds the event's subject, so nothing ran.
+  not_handled;
+  refused_error: EmitRefusal;
+  internal_error: InternalError;
+} = 941302;

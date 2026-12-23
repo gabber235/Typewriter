@@ -67,11 +67,13 @@ class MemoryNatsBroker(
     val published: List<PublishedMessage> get() = synchronized(lock) { history.toList() }
 
     /** A connected transport of one client of this broker. */
-    suspend fun transport(limits: TransportLimits): NatsMessageTransport {
-        val prefix = "_INBOX.${UUID.randomUUID().toString().replace("-", "")}."
+    suspend fun transport(
+        limits: TransportLimits,
+        inbox: String = serviceInbox(),
+    ): NatsMessageTransport {
         val connection =
             NatsConnection(
-                { NatsConnectionConfiguration("nats://memory", inboxPrefix = prefix) },
+                { NatsConnectionConfiguration("nats://memory", inboxPrefix = inbox) },
                 { NatsAuthentication() },
                 { _, _ -> Client() },
             )
@@ -139,6 +141,9 @@ class MemoryNatsBroker(
         }
     }
 }
+
+/** The reply inbox prefix of a service that connects now, in the shape its credentials allow. */
+fun serviceInbox(): String = "_INBOX.${UUID.randomUUID().toString().replace("-", "")}."
 
 private fun List<String>.matches(subject: List<String>): Boolean {
     for ((index, token) in withIndex()) {

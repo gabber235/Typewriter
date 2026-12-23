@@ -38,7 +38,8 @@ val LeasesTest by testSuite {
         a.claim("k")
         leases.store.settle()
 
-        leases.entry("k") shouldBe LeaseEntry(LeaseState.Held("engine-a", KeyValueStore.Memory.START), "first")
+        leases.entry("k") shouldBe
+            LeaseEntry(LeaseState.Held("engine-a", KeyValueStore.Memory.START, "engine-a run", "engine-a claim 1"), "first")
     }
 
     test("LEASE-2 a held key outlives its time to live") {
@@ -387,7 +388,7 @@ val LeasesTest by testSuite {
         val claimed = a.leases.claims.value
         a.release("k")
 
-        claimed shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, landed = null, lives = 0))
+        claimed shouldBe mapOf("k" to LeaseClaim("engine-a claim 1", KeyValueStore.Memory.START, landed = null, lives = 0))
         a.leases.claims.value shouldBe emptyMap()
     }
 
@@ -406,8 +407,8 @@ val LeasesTest by testSuite {
 
         a.leases.claims.value shouldBe
             mapOf(
-                "left" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Kept("kept"), lives = 1),
-                "fresh" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.None, lives = 1),
+                "left" to LeaseClaim("engine-a claim 1", KeyValueStore.Memory.START, LeasePrevious.Kept("kept"), lives = 1),
+                "fresh" to LeaseClaim("engine-a claim 2", KeyValueStore.Memory.START, LeasePrevious.None, lives = 1),
             )
     }
 
@@ -439,7 +440,9 @@ val LeasesTest by testSuite {
             a.buckets.unreachable = false
             leases.store.advance(refresh)
 
-            a.leases.claims.value shouldBe mapOf("k" to LeaseClaim(KeyValueStore.Memory.START, LeasePrevious.Expired, lives))
+            a.leases.claims.value shouldBe
+                mapOf("k" to LeaseClaim("engine-a claim $lives", KeyValueStore.Memory.START, LeasePrevious.Expired, lives))
+            (leases.entry("k").shouldNotBeNull().state as LeaseState.Held).claim shouldBe "engine-a claim $lives"
         }
     }
 
@@ -500,5 +503,23 @@ val LeasesTest by testSuite {
         write.land()
         leases.store.advance(ttl * 3)
         leases.entry("k").shouldNotBeNull().holder shouldBe "engine-a"
+    }
+
+    test("LEASE-32 a key claimed again by its own holder keeps the holder's run and names a new claim, which refreshes keep") {
+        val leases = VirtualLeases(testScope).apply { createBucket() }
+        val a = leases.holder("engine-a")
+        a.claim("k")
+        leases.store.settle()
+        a.release("k")
+
+        a.claim("k")
+        leases.store.advance(ttl * 3)
+
+        val held = leases.entry("k").shouldNotBeNull().state as LeaseState.Held
+        held.activation shouldBe "engine-a run"
+        held.claim shouldBe "engine-a claim 2"
+        a.leases.claims.value
+            .getValue("k")
+            .id shouldBe "engine-a claim 2"
     }
 }

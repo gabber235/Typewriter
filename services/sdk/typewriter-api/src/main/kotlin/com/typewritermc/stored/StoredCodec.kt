@@ -3,6 +3,8 @@ package com.typewritermc.stored
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.of
+import com.typewritermc.events.Event
+import com.typewritermc.events.EventDefinition
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.IdentityDefinition
 import com.typewritermc.types.NativeBinding
@@ -32,6 +34,10 @@ class StoredCodec(
     fun encode(value: Stored): DataValue = encode(StoredDefinition.id, value)
 
     fun encode(value: Identity): DataValue = encode(IdentityDefinition.id, value)
+
+    fun encode(value: Event): DataValue = encode(EventDefinition.id, value)
+
+    fun event(value: DataValue): Event = decode(EventDefinition.id, value) as Event
 
     fun write(value: DataValue): Write = decode(WriteDefinition.id, value) as Write
 

@@ -72,7 +72,7 @@ sealed interface KeyValueStore : AutoCloseable {
     suspend fun connect(): ScriptedBuckets
 
     /** A message transport of one client of the broker around the store. */
-    suspend fun transport(): MessageTransport
+    suspend fun transport(inbox: String = serviceInbox()): MessageTransport
 
     /** Lets [time] pass for every holder and runs everything due by then. */
     suspend fun advance(time: Duration)
@@ -142,7 +142,7 @@ sealed interface KeyValueStore : AutoCloseable {
 
         override suspend fun connect(): ScriptedBuckets = ScriptedBuckets(buckets)
 
-        override suspend fun transport(): MessageTransport = broker.transport(brokerLimits)
+        override suspend fun transport(inbox: String): MessageTransport = broker.transport(brokerLimits, inbox)
 
         override suspend fun advance(time: Duration) {
             test.testScheduler.advanceTimeBy(time.inWholeMilliseconds)
@@ -211,7 +211,7 @@ sealed interface KeyValueStore : AutoCloseable {
 
         override suspend fun connect(): ScriptedBuckets = ScriptedBuckets(clients.buckets())
 
-        override suspend fun transport(): MessageTransport = clients.transport()
+        override suspend fun transport(inbox: String): MessageTransport = clients.transport(inbox)
 
         /** A new connection to the broker, which the test may break and reconnect. */
         suspend fun connection(): NatsConnection = clients.connection()

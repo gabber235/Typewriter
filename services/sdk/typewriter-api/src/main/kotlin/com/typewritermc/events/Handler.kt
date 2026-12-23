@@ -222,12 +222,25 @@ interface Emitter : CoroutineContext.Element {
     /** Queues [event]; it is decided after the current one finishes. */
     fun emit(event: Event)
 
+    /** Sends [event] to the holders of its subject that [to] names and waits for what they did. */
+    suspend fun send(
+        event: Event,
+        to: SendTo,
+    ): SendResult
+
     override val key: CoroutineContext.Key<*> get() = Key
 
     companion object Key : CoroutineContext.Key<Emitter>
 }
 
-/** Queues [event] from an after handler or a follow up; decided after the current event finishes. */
+/**
+ * Queues [event] from an after handler or a follow up; decided after the current event finishes, on every engine that
+ * holds its subject.
+ *
+ * The event is for the connections its subject has now. It is dropped when one of them quits, moves to another engine or
+ * connects again before the event runs, and so is an event about its own player that a rule emits after waiting through
+ * that. Store what must still arrive. Two rules that each emit an event make two events, also when those are equal.
+ */
 suspend fun emit(event: Event) {
     val emitter = checkNotNull(coroutineContext[Emitter]) { "Events are emitted from after handlers and follow ups only." }
     emitter.emit(event)

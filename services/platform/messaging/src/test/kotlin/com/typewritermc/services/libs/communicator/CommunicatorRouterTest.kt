@@ -372,6 +372,44 @@ val CommunicatorRouterTest by testSuite {
         }
     }
 
+    test("a route in arrival order gives each parallel call its place, also closing that of a call no handler ran for") {
+        runTest {
+            val events = mutableListOf<String>()
+            var arrivals = 0
+            val slow = CompletableDeferred<Unit>()
+            val routes =
+                communicatorRoutes {
+                    unaryInOrder(
+                        routerUnary,
+                        parallelism = 2,
+                        arrived = {
+                            val place = ++arrivals
+                            AutoCloseable { events += "closed $place" }
+                        },
+                    ) { _, call ->
+                        if (call.request == "slow") slow.await()
+                        events += call.request
+                        call.request
+                    }
+                }
+            routerFixture(routes, this).use { fixture ->
+                fixture.router.start()
+                fixture.fake.deliver(deliveryOf("router.a.get", "slow", replyTo = "reply.slow"))
+                fixture.fake.deliver(deliveryOf("router.a.get", "fast", replyTo = "reply.fast"))
+                runCurrent()
+                arrivals shouldBe 2
+                events shouldBe listOf("fast", "closed 2")
+                slow.complete(Unit)
+                runCurrent()
+                events shouldBe listOf("fast", "closed 2", "slow", "closed 1")
+                fixture.fake.deliver(deliveryOf("router.a.get", "no reply address"))
+                runCurrent()
+                events.last() shouldBe "closed 3"
+                fixture.router.stop()
+            }
+        }
+    }
+
     test("missing reply creates error consumer span and publishes nothing") {
         runTest {
             val fixture = routerFixture(communicatorRoutes { unary(routerUnary) { "ok" } }, this)
