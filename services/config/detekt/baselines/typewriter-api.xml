@@ -49,7 +49,7 @@
     <ID>CyclomaticComplexMethod:PortableRegexMatcher.kt:PortableRegexParser$private fun escapedClassAtom: ClassAtom</ID>
     <ID>CyclomaticComplexMethod:PortableRegexMatcher.kt:PortableRegexReplacement.Companion$fun parse: PortableRegexReplacement</ID>
     <ID>CyclomaticComplexMethod:PortableTextKernel.kt:PortableTextKernel$override fun parseDuration: Duration</ID>
-    <ID>CyclomaticComplexMethod:PortableValueKernel.kt:internal fun portableCompare: Int</ID>
+    <ID>CyclomaticComplexMethod:PortableValueKernel.kt:fun portableCompare: Int</ID>
     <ID>CyclomaticComplexMethod:PresentationBuildBinding.kt:fun CheckedType.presentationTemplate: CheckedPresentationTemplate</ID>
     <ID>CyclomaticComplexMethod:PresentationMaterialAssembly.kt:PresentationMaterialCollector$fun collect: PresentationMaterialCollection</ID>
     <ID>CyclomaticComplexMethod:PresentationMaterialAssembly.kt:private fun RepresentationTemplate.presentationKind: RepresentationKind</ID>
