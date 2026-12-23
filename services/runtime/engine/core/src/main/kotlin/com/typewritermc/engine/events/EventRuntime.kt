@@ -263,9 +263,11 @@ class EventRuntime(
             }
         }
 
+    private val answering: AutoCloseable
+
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
-        graph.answerOn(scope, rechecks::during)
+        answering = graph.answerOn(scope, rechecks::during)
         rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle))
     }
 
@@ -369,6 +371,7 @@ class EventRuntime(
         window.close()
         sampling.close()
         rechecks.close()
+        answering.close()
         liveEvents.close()
         following.close()
         reading.cancel()

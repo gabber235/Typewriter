@@ -28,14 +28,11 @@ import com.typewritermc.live.LiveKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -541,7 +538,7 @@ class EngineGraph(
         query: PendingRead<T>,
         beside: List<PendingRead<*>>,
     ): Answered<T> {
-        if (!answering) return readFully(query, newest())
+        if (!answers.started) return readFully(query, newest())
         return elsewhere { view ->
             // What the caller read before is brought up to date with it, so the two can be compared at one moment.
             beside.forEach { earlier -> runCatching { readFully(earlier, view) } }
@@ -553,37 +550,15 @@ class EngineGraph(
      * Runs [work] on the worker that answers readers, with the view to read at, and gives what the graph was right after.
      * The caller suspends, so the thread that owns the players waits no longer than it wants to.
      */
-    internal suspend fun <T> elsewhere(work: (ReadView) -> T): Pair<T, ReadView> {
-        val ask = Ask(work)
-        check(asks.trySend(ask).isSuccess) { "This engine reads no more." }
-        return ask.done.await()
-    }
+    internal suspend fun <T> elsewhere(work: (ReadView) -> T): Pair<T, ReadView> = answers.ask(work)
 
-    @Volatile
-    private var answering = false
-    private val asks = Channel<Ask<*>>(Channel.UNLIMITED)
+    private val answers = AnswerWorker(::newest, ::snapshot)
 
-    /**
-     * From now on readers never run a creator's formula themselves: one worker in [scope] does, inside [during]. What is
-     * asked while it is busy is one next batch at one view, so a formula slower than its readers runs once for all of them.
-     */
+    /** From now on readers never run a creator's formula themselves: one worker in [scope] does, inside [during]. */
     internal fun answerOn(
         scope: CoroutineScope,
         during: (() -> Unit) -> Unit,
-    ): Job {
-        answering = true
-        return scope.launch {
-            for (first in asks) {
-                val batch = generateSequence(first) { asks.tryReceive().getOrNull() }.toList()
-                during {
-                    val view = newest()
-                    batch.forEach { it.run(view) }
-                    val settled = snapshot()
-                    batch.forEach { it.finish(settled) }
-                }
-            }
-        }
-    }
+    ): AutoCloseable = answers.start(scope, during)
 
     /** Where readers read: the current revision, or that with the samples that wait. */
     private fun newest(): ReadView {

@@ -5,7 +5,6 @@ import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
-import kotlinx.coroutines.CompletableDeferred
 
 /** Gives current answers of the engine graph. */
 internal interface GraphReader {
@@ -42,22 +41,6 @@ internal class Answered<T>(
     val revision: Long,
 ) {
     fun at(view: ReadView) = Answered(answer, view, revision)
-}
-
-/** Work a reader leaves to the worker, which gives its result with the view it left behind. */
-internal class Ask<T>(
-    private val work: (ReadView) -> T,
-) {
-    val done = CompletableDeferred<Pair<T, ReadView>>()
-    private var result: Result<T>? = null
-
-    fun run(view: ReadView) {
-        result = runCatching { work(view) }
-    }
-
-    fun finish(settled: ReadView) {
-        checkNotNull(result).fold({ done.complete(it to settled) }, done::completeExceptionally)
-    }
 }
 
 /** A pure leaf evaluation. Missing data stays inside the reader, outside extension exception handlers. */

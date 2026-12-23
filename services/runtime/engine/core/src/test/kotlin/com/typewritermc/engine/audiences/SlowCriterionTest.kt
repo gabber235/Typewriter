@@ -38,24 +38,37 @@ import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.time.Duration.Companion.seconds
 
 /** Something about [protagonist] and the audience [node], so a handler can ask whether they are in it. */
-private data class Asked(
-    val protagonist: Protagonist,
-    val node: ResourceIdentity<AudienceEntry>,
-) : CancelableEvent
+private interface AboutAudience : CancelableEvent {
+    val protagonist: Protagonist
+    val node: ResourceIdentity<AudienceEntry>
+}
 
-private class AskedShape : EventShape<Asked> {
-    override val event = Asked::class
+private data class Asked(
+    override val protagonist: Protagonist,
+    override val node: ResourceIdentity<AudienceEntry>,
+) : AboutAudience
+
+/** As [Asked], for a handler no decision stands before. */
+private data class Wondered(
+    override val protagonist: Protagonist,
+    override val node: ResourceIdentity<AudienceEntry>,
+) : AboutAudience
+
+private class AboutAudienceShape<E : AboutAudience>(
+    override val event: KClass<E>,
+) : EventShape<E> {
     override val subjectType = Protagonist::class
     override val identityTypes =
         mapOf("protagonist" to Protagonist::class.ruleType(), "node" to typeOf<ResourceIdentity<AudienceEntry>>())
 
-    override fun subject(event: Asked) = event.protagonist
+    override fun subject(event: E) = event.protagonist
 
-    override fun identities(event: Asked) = mapOf("protagonist" to event.protagonist, "node" to event.node)
+    override fun identities(event: E) = mapOf("protagonist" to event.protagonist, "node" to event.node)
 }
 
 private val alex = protagonist("alex")
@@ -72,7 +85,14 @@ private class SlowAudience(
     private val writer = VigorWriter(alex to 20.0)
     val gate = Gate()
     val asks = plainSource(Asked::class)
-    val events = EventHarness(*audienceParts(beats, writer, StepsReached()), AskedShape(), asks, *parts)
+    val events =
+        EventHarness(
+            *audienceParts(beats, writer, StepsReached()),
+            AboutAudienceShape(Asked::class),
+            AboutAudienceShape(Wondered::class),
+            asks,
+            *parts,
+        )
 
     fun publish(criterion: String = "vigor < 15") {
         val reaction = if (watched) arrayOf(reaction(fireOnJoin = false)) else emptyArray()
@@ -229,6 +249,32 @@ val SlowCriterionTest by testSuite {
                 slow.events.settled()
                 soon { slow.asks.fire(Asked(alex, wounded)) }.shouldBeInstanceOf<Outcome.Allowed<*>>()
             }
+        }
+    }
+
+    test("decisions that keep timing out cost each tick no more than one, and hold up no handler that still waits") {
+        val answers = CopyOnWriteArrayList<Double?>()
+        SlowAudience(
+            verdict(Asked::class, inside, onTimeout = Timeout.Deny) { _, _ -> pass() },
+            after(Wondered::class, vigorOf, inside) { _, values -> answers += (values[0] as Vigor?)?.value },
+        ).use { slow ->
+            slow.holdAtNine()
+            slow.events.emit(Wondered(alex, wounded))
+            slow.tickAt(30.0)
+
+            repeat(5) {
+                soon {
+                    slow.events.owning {
+                        repeat(100) { slow.asks.fire(Asked(alex, wounded)).shouldBeInstanceOf<Outcome.Denied<*>>() }
+                    }
+                }
+                slow.tickAt(30.0)
+            }
+            answers shouldBe emptyList()
+
+            slow.release()
+            answers shouldContainExactly listOf(30.0)
+            soon { slow.events.owning { slow.asks.fire(Asked(alex, wounded)) } }.shouldBeInstanceOf<Outcome.Allowed<*>>()
         }
     }
 
