@@ -546,7 +546,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
         return resourceBinding(resource, record)
     }
 
-    fun health(): ViewReadHealth = ViewReadHealth(missing.toList(), failures.toList(), incomplete.toList())
+    open fun health(): ViewReadHealth = ViewReadHealth(missing.toList(), failures.toList(), incomplete.toList())
 
     /**
      * The commit guard expectations for every fact this reader read, witnessed by the view's original. Only a reader

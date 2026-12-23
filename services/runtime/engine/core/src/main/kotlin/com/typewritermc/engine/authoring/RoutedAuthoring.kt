@@ -4,6 +4,7 @@ import com.typewritermc.authoring.AuthoringUnavailable
 import com.typewritermc.authoring.EditBaseline
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.EditOutcome
+import com.typewritermc.authoring.EditReads
 import com.typewritermc.authoring.PendingEdit
 import com.typewritermc.authoring.RealmAuthoring
 import com.typewritermc.authoring.SavedState
@@ -13,6 +14,7 @@ import com.typewritermc.authoring.edit.AuthoringPlanRejected
 import com.typewritermc.authoring.edit.ClientCatalog
 import com.typewritermc.authoring.edit.ScopedBaseline
 import com.typewritermc.authoring.edit.ScopedEditContext
+import com.typewritermc.authoring.edit.ScopedReads
 import com.typewritermc.authoring.edit.digest
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -27,17 +29,14 @@ import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.types.NativeBindingRegistry
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,49 +72,67 @@ data class AuthoringTimings(
     val retry: Duration = 1.seconds,
 )
 
-/** Edits the saved authoring of [realmId] over messaging, as the service [serviceId]. */
+/**
+ * Edits the saved authoring of [realmId] over messaging, as the service [serviceId].
+ *
+ * Readers of the same resources share one request while it is on its way, and followers of the same resources share one
+ * observation. That shared work runs in [scope], and its last reader or follower ends it, so nothing is kept for
+ * resources nobody asks for.
+ */
 class RoutedAuthoring(
     private val connections: StateFlow<AuthoringConnection?>,
     private val realmId: String,
     private val serviceId: String,
     private val bindings: NativeBindingRegistry,
+    scope: CoroutineScope,
     private val timings: AuthoringTimings = AuthoringTimings(),
 ) : RealmAuthoring {
     /** The catalog of the generation the last read was made on. */
     @Volatile
     private var catalog: ClientCatalog? = null
 
-    override suspend fun read(resources: Set<ResourceId>): EditBaseline = snapshot(connections.filterNotNull().first(), resources).baseline
+    private val states = JoinedRequests<Pair<AuthoringConnection, Set<ResourceId>>, Snapshot>(scope)
+    private val catalogs = JoinedRequests<AuthoringConnection, ClientCatalog>(scope)
+    private val followed = SharedStates(scope, ::observe)
 
-    override fun follow(resources: Set<ResourceId>): Flow<SavedState> =
-        channelFlow {
-            var last: Snapshot? = null
-            connections.collectLatest { connection ->
-                if (connection == null) {
-                    last?.let { send(SavedState(it.baseline, fresh = false)) }
-                } else {
-                    while (currentCoroutineContext().isActive) {
-                        hinted(connection) { hints ->
-                            val next = refreshed(connection, resources, last)
-                            last = next ?: last
-                            last?.let { send(SavedState(it.baseline, fresh = next != null)) }
-                            // A hint that came while the state was read is still waiting here, so it reads again.
-                            pause(if (next == null) timings.retry else timings.refresh, hints)
-                        }
+    override suspend fun read(resources: Set<ResourceId>): EditBaseline {
+        val connection = connections.value ?: throw AuthoringUnavailable("The realm is not connected.")
+        return snapshot(connection, resources.toSet()).baseline
+    }
+
+    override fun follow(resources: Set<ResourceId>): Flow<SavedState> = followed.follow(resources.toSet())
+
+    private suspend fun observe(
+        resources: Set<ResourceId>,
+        emit: suspend (SavedState) -> Unit,
+    ) {
+        var last: Snapshot? = null
+        connections.collectLatest { connection ->
+            if (connection == null) {
+                last?.let { emit(SavedState(it.baseline, fresh = false)) }
+            } else {
+                while (currentCoroutineContext().isActive) {
+                    hinted(connection) { hints ->
+                        val next = refreshed(connection, resources, last)
+                        last = next ?: last
+                        last?.let { emit(SavedState(it.baseline, fresh = next != null)) }
+                        // A hint that came while the state was read is still waiting here, so it reads again.
+                        pause(if (next == null) timings.retry else timings.refresh, hints)
                     }
                 }
             }
-        }.distinctUntilChanged()
+        }
+    }
 
     override suspend fun <R> edit(
-        baseline: EditBaseline,
+        reads: EditReads,
         initiatedBy: PrincipalId?,
         participants: List<PrincipalId>,
         block: suspend context(EditContext) () -> R,
     ): EditOutcome<R> {
-        require(baseline is ScopedBaseline) { "An edit needs a baseline this authoring read." }
+        require(reads is ScopedReads) { "An edit needs the reads of a baseline this authoring gave." }
         val submission = SubmissionKey(UUID.randomUUID().toString())
-        val edit = ScopedEditContext(baseline, submission.value)
+        val edit = ScopedEditContext(reads, submission.value)
         val result: R
         val prepared: PreparedEdit
         try {
@@ -130,7 +147,7 @@ class RoutedAuthoring(
                 submission =
                     EditSubmission(
                         key = submission.value,
-                        window = baseline.window,
+                        window = reads.baseline.window,
                         initiatedBy = initiatedBy?.toSkir(),
                         participants = participants.map { it.toSkir() },
                         reply = AuthoringScope.ResourcesWrapper(emptyList()),
@@ -191,7 +208,10 @@ class RoutedAuthoring(
         private suspend fun send(): EditOutcome<R> {
             val connection = connections.value ?: return EditOutcome.Unknown(this)
             val scope = connection.service()
-            return when (val answer = connection.communicator.request(scope.authoringServiceEditCommit, scope, request)) {
+            val answer = connection.communicator.request(scope.authoringServiceEditCommit, scope, request)
+            // A read that started before this edit may answer without it, so nobody joins one after it.
+            states.outdate()
+            return when (answer) {
                 is CommunicationResult.Failure -> EditOutcome.Unknown(this)
                 is CommunicationResult.Success -> answer.value.outcome()
             }
@@ -242,11 +262,18 @@ class RoutedAuthoring(
         val address = connection.realm()
         val router =
             connection.communicator.createRouter(
-                communicatorRoutes { event(address.authoringChanged) { hints.trySend(Unit) } },
+                communicatorRoutes {
+                    event(address.authoringChanged) {
+                        states.outdate()
+                        hints.trySend(Unit)
+                    }
+                },
                 this,
             )
         try {
             val subscribed = router.start() is RouterResult.Success
+            // A read that started before the subscription can miss a change that no hint will name.
+            states.outdate()
             do block(hints) while (subscribed)
         } finally {
             withContext(NonCancellable) { router.stop() }
@@ -269,8 +296,13 @@ class RoutedAuthoring(
         return if (next.observation == last?.observation) last else next
     }
 
-    /** Reads the scope with the catalog it was saved under. The realm names its generation when it moved on. */
     private suspend fun snapshot(
+        connection: AuthoringConnection,
+        resources: Set<ResourceId>,
+    ): Snapshot = states.join(connection to resources) { query(connection, resources) }
+
+    /** Reads the scope with the catalog it was saved under. The realm names its generation when it moved on. */
+    private suspend fun query(
         connection: AuthoringConnection,
         resources: Set<ResourceId>,
     ): Snapshot {
@@ -278,7 +310,7 @@ class RoutedAuthoring(
         repeat(STATE_QUERIES) {
             when (val answer = state(connection, known.generation, resources)) {
                 is QueryAuthoringStateResponse.StateWrapper -> return Snapshot(answer.value, known)
-                is QueryAuthoringStateResponse.CatalogChangedErrorWrapper -> known = fetchCatalog(connection)
+                is QueryAuthoringStateResponse.CatalogChangedErrorWrapper -> known = catalogOf(answer.value.actualGeneration, connection)
                 else -> throw AuthoringUnavailable("The realm could not read its saved authoring.")
             }
         }
@@ -295,7 +327,16 @@ class RoutedAuthoring(
         return connection.communicator.request(address.authoringStateQuery, address, request).answered()
     }
 
-    private suspend fun fetchCatalog(connection: AuthoringConnection): ClientCatalog {
+    /** The catalog of [generation] when another read already fetched it, and otherwise the one the realm has now. */
+    private suspend fun catalogOf(
+        generation: CatalogGeneration,
+        connection: AuthoringConnection,
+    ): ClientCatalog = catalog?.takeIf { it.generation == generation } ?: fetchCatalog(connection)
+
+    private suspend fun fetchCatalog(connection: AuthoringConnection): ClientCatalog =
+        catalogs.join(connection) { requestCatalog(connection) }
+
+    private suspend fun requestCatalog(connection: AuthoringConnection): ClientCatalog {
         val address = connection.realm()
         val request = CatalogFetchRequest(expectedGeneration = null)
         return when (val answer = connection.communicator.request(address.editorCatalogFetch, address, request).answered()) {

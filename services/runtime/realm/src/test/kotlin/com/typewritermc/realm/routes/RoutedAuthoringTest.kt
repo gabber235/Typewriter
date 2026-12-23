@@ -1,9 +1,11 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.authoring.AuthoringUnavailable
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.EditBaseline
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.EditOutcome
+import com.typewritermc.authoring.EditReads
 import com.typewritermc.authoring.SavedState
 import com.typewritermc.authoring.SubmissionFate
 import com.typewritermc.authoring.draft
@@ -51,6 +53,11 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +65,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import skirout.editor.v1.authoring.AuthoringChanged
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
@@ -87,7 +95,11 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
                 books.book("tutorial") {
                     title("Tutorial")
                     handle to pages.fixtureTimelinePage("first") { handle }
-                }
+                } to
+                    books.book("copy") {
+                        title("Copy")
+                        handle
+                    }
             }
         }
 
@@ -98,7 +110,8 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
         test: suspend EngineAuthoring.(book: ResourceId, page: ResourceId) -> Unit,
     ) = test(name) {
         onBroker(broker().url) {
-            withSetup(tutorial, RealmStorage.Surreal, routeFixtureCatalog) { (book, page) ->
+            withSetup(tutorial, RealmStorage.Surreal, routeFixtureCatalog) { (tutorial, copy) ->
+                val (book, page) = tutorial
                 val realm = this
                 val organization = "organization_${UUID.randomUUID().toString().replace("-", "")}"
                 val address = RealmRouteScope(organization, "realm")
@@ -124,14 +137,15 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
                     try {
                         val wire = UnreliableTransport(transport("_INBOX.engine_one."))
                         val bindings = catalogs.captureCurrent().use { it.nativeBindings }
-                        val connections = MutableStateFlow(AuthoringConnection(organization, client(wire)))
-                        val authoring = RoutedAuthoring(connections, "realm", "engine_one", bindings, timings)
+                        val connections = MutableStateFlow<AuthoringConnection?>(AuthoringConnection(organization, client(wire)))
+                        val authoring =
+                            RoutedAuthoring(connections, "realm", "engine_one", bindings, scope = this@onBroker, timings = timings)
                         val hint =
                             suspend {
                                 server.publish(address.authoringChanged, address, AuthoringChanged.partial(generation = generation))
                                 Unit
                             }
-                        EngineAuthoring(realm, authoring, wire, hint).test(book.resource, page.resource)
+                        EngineAuthoring(realm, authoring, wire, connections, copy.resource, hint).test(book.resource, page.resource)
                     } finally {
                         router.stop()
                     }
@@ -165,6 +179,60 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
         refused.conflicts.toString() shouldContain "Concurrent"
         realm.history() shouldBe before
         titleNow(book) shouldBe "Concurrent"
+    }
+
+    engineTest("a value read when a gesture started refuses its edit once someone changed it, wherever the edit writes") { book, _ ->
+        val gesture = authoring.read(setOf(book, copy)).reads()
+        val grabbed = gesture.titleOf(book)
+        rename(book, "Concurrent")
+        val before = realm.history()
+
+        val refused = authoring.edit(gesture) { BookDraftType.draft(copy).value().setTitle(grabbed) }
+
+        refused.shouldBeInstanceOf<EditOutcome.Refused>().conflicts.toString() shouldContain "Concurrent"
+        realm.history() shouldBe before
+        titleNow(copy) shouldBe "Copy"
+    }
+
+    engineTest("a gesture is saved over a change of what it never read, also one another gesture on its baseline read") { book, _ ->
+        val shared = authoring.read(setOf(book, copy))
+        val looking = shared.reads()
+        val writing = shared.reads()
+        looking.titleOf(book) shouldBe "Tutorial"
+        writing.titleOf(copy) shouldBe "Copy"
+        rename(book, "Concurrent")
+
+        authoring.edit(writing) { BookDraftType.draft(copy).value().setTitle("Written") }.shouldBeInstanceOf<EditOutcome.Committed<Unit>>()
+        authoring.edit(looking) { BookDraftType.draft(copy).value().setTitle("Late") }.shouldBeInstanceOf<EditOutcome.Refused>()
+
+        titleNow(copy) shouldBe "Written"
+    }
+
+    engineTest("an extension's tool reads and edits saved books through the engine that stages it") { book, _ ->
+        val player = PrincipalId(PrincipalId.MINECRAFT, "steve")
+        withStagedTool(checkNotNull(connections.value), "engine_one") { tool ->
+            val copied = tool.copyTitle(book, copy, player)
+
+            val commit = realm.history().first()
+            copied shouldBe EditOutcome.Committed("Tutorial", commit.id.value)
+            titleNow(copy) shouldBe "Tutorial"
+            commit.actor.principal shouldBe SkirPrincipalId(kind = PrincipalId.SERVICE, id = "engine_one")
+            commit.actor.initiatedBy shouldBe SkirPrincipalId(kind = PrincipalId.MINECRAFT, id = "steve")
+
+            tool.copyTitle(copy, book, player) { rename(copy, "Concurrent") }.shouldBeInstanceOf<EditOutcome.Refused>()
+            titleNow(book) shouldBe "Tutorial"
+        }
+    }
+
+    engineTest("a draft bound when a gesture started is written by its edit, and by no other") { book, _ ->
+        val shared = authoring.read(setOf(book))
+        val gesture = shared.reads()
+        val draft = context(gesture) { BookDraftType.draft(book).value() }
+
+        shouldThrow<IllegalArgumentException> { authoring.edit(shared.reads()) { draft.setTitle("Other") } }
+        authoring.edit(gesture) { draft.setTitle("Held") }.shouldBeInstanceOf<EditOutcome.Committed<Unit>>()
+
+        titleNow(book) shouldBe "Held"
     }
 
     engineTest("an edit whose reply is lost is found by its key and answers the commit it made") { book, _ ->
@@ -229,7 +297,7 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
         val before = realm.history().size
         val baseline = authoring.read(setOf(book, page))
 
-        val outcome = authoring.edit(baseline) { contextOf<EditContext>().delete(page.toResourceId()) }
+        val outcome = authoring.edit(baseline.reads()) { contextOf<EditContext>().delete(page.toResourceId()) }
 
         outcome.shouldBeInstanceOf<EditOutcome.Committed<Unit>>()
         realm.history().size shouldBe before + 1
@@ -249,7 +317,7 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
         val before = realm.history()
         val baseline = authoring.read(setOf(page))
 
-        val outcome = authoring.edit(baseline) { contextOf<EditContext>().delete(page.toResourceId()) }
+        val outcome = authoring.edit(baseline.reads()) { contextOf<EditContext>().delete(page.toResourceId()) }
 
         outcome.shouldBeInstanceOf<EditOutcome.Refused>().problems.shouldNotBeEmpty()
         realm.history() shouldBe before
@@ -288,7 +356,7 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
 
     engineTest(
         "a followed state stops counting as fresh when the Realm does not answer, and is fresh again once it does",
-        AuthoringTimings(refresh = 50.milliseconds, retry = 50.milliseconds),
+        AuthoringTimings(refresh = 50.milliseconds, retry = 1.seconds),
     ) { book, _ ->
         val seen = Channel<SavedState>(Channel.UNLIMITED)
         coroutineScope {
@@ -304,6 +372,101 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
             following.cancel()
         }
     }
+
+    engineTest("a read without a connection fails at once instead of waiting for one") { book, _ ->
+        connections.value = null
+
+        withTimeout(5.seconds) { shouldThrow<AuthoringUnavailable> { authoring.read(setOf(book)) } }
+    }
+
+    engineTest("readers of the same resources at the same time share one request, and one that leaves does not end it") { book, _ ->
+        authoring.read(setOf(book))
+        val before = wire.sent(STATE)
+        val answer = CompletableDeferred<Unit>()
+        wire.afterReply(STATE) { answer.await() }
+
+        coroutineScope {
+            val leaving = launch(start = CoroutineStart.UNDISPATCHED) { authoring.read(setOf(book)) }
+            val staying = List(2) { async(start = CoroutineStart.UNDISPATCHED) { authoring.read(setOf(book)) } }
+            leaving.cancelAndJoin()
+            answer.complete(Unit)
+            withTimeout(10.seconds) { staying.awaitAll().distinct() }.size shouldBe 1
+        }
+
+        wire.sent(STATE) shouldBe before + 1
+        authoring.read(setOf(book))
+        wire.sent(STATE) shouldBe before + 2
+    }
+
+    engineTest("a read made after an edit never joins one that started before it") { book, _ ->
+        authoring.read(setOf(book))
+        val answer = CompletableDeferred<Unit>()
+        val grabbed = authoring.read(setOf(book))
+        wire.afterReply(STATE) { answer.await() }
+
+        coroutineScope {
+            val earlier = async(start = CoroutineStart.UNDISPATCHED) { authoring.read(setOf(book)) }
+            withTimeout(10.seconds) { while (wire.sent(STATE) < 3) yield() }
+            retitle(grabbed, book, "Captured").shouldBeInstanceOf<EditOutcome.Committed<String>>()
+            SavedState(authoring.read(setOf(book)), fresh = true).titleOf(book) shouldBe "Captured"
+            answer.complete(Unit)
+            earlier.await()
+        }
+    }
+
+    engineTest("followers of the same resources read once per change, and only the last one to leave ends it") { book, _ ->
+        val states = List(2) { Channel<SavedState>(Channel.UNLIMITED) }
+        coroutineScope {
+            val following = states.map { seen -> launch { authoring.follow(setOf(book)).collect(seen::send) } }
+            withTimeout(10.seconds) {
+                states.forEach { it.receive().titleOf(book) shouldBe "Tutorial" }
+                wire.sent(STATE) shouldBe 1
+
+                rename(book, "Second")
+                hint()
+                states.map { it.receive() }.map { it.titleOf(book) to it.fresh }.distinct() shouldBe listOf("Second" to true)
+                wire.sent(STATE) shouldBe 2
+
+                following.first().cancelAndJoin()
+                rename(book, "Third")
+                hint()
+                states.last().receive().titleOf(book) shouldBe "Third"
+                wire.sent(STATE) shouldBe 3
+
+                following.last().cancelAndJoin()
+                rename(book, "Fourth")
+                hint()
+                authoring.follow(setOf(book)).first().titleOf(book) shouldBe "Fourth"
+                wire.sent(STATE) shouldBe 4
+            }
+        }
+    }
+
+    engineTest("a change of the set a caller passed does not change what it follows") { book, page ->
+        val wanted = mutableSetOf(book)
+        val followed = authoring.follow(wanted)
+        wanted += page
+        wanted -= book
+
+        withTimeout(10.seconds) { followed.first() }.titleOf(book) shouldBe "Tutorial"
+    }
+
+    engineTest("every follower hears that the connection is gone, and is fresh again on the next one") { book, _ ->
+        val connection = connections.value
+        val states = List(2) { Channel<SavedState>(Channel.UNLIMITED) }
+        coroutineScope {
+            val following = states.map { seen -> launch { authoring.follow(setOf(book)).collect(seen::send) } }
+            withTimeout(10.seconds) {
+                states.forEach { it.receive().fresh shouldBe true }
+                connections.value = null
+                states.forEach { it.receive().fresh shouldBe false }
+                rename(book, "Later")
+                connections.value = connection
+                states.map { it.receive() }.map { it.titleOf(book) to it.fresh }.distinct() shouldBe listOf("Later" to true)
+            }
+            following.forEach { it.cancelAndJoin() }
+        }
+    }
 }
 
 /** An engine's client of [realm], over a [wire] that can lose messages. */
@@ -311,6 +474,9 @@ private class EngineAuthoring(
     val realm: RealmFixture,
     val authoring: RoutedAuthoring,
     val wire: UnreliableTransport,
+    val connections: MutableStateFlow<AuthoringConnection?>,
+    /** A second book. */
+    val copy: ResourceId,
     val hint: suspend () -> Unit,
 ) {
     /** How often a gesture ran. */
@@ -335,7 +501,7 @@ private class EngineAuthoring(
         title: String,
         by: PrincipalId? = null,
     ): EditOutcome<String> =
-        authoring.edit(baseline, initiatedBy = by) {
+        authoring.edit(baseline.reads(), initiatedBy = by) {
             prepared++
             val draft = BookDraftType.draft(book).value()
             draft.title.value().also { draft.setTitle(title) }
@@ -349,8 +515,10 @@ private class EngineAuthoring(
     ): SavedState = withTimeout(10.seconds) { authoring.follow(setOf(book)).onEach { each(it) }.first { it.titleOf(book) == title } }
 }
 
-private fun SavedState.titleOf(book: ResourceId): String =
-    context(baseline.reads()) {
+private fun SavedState.titleOf(book: ResourceId): String = baseline.reads().titleOf(book)
+
+private fun EditReads.titleOf(book: ResourceId): String =
+    context(this) {
         BookDraftType
             .draft(book)
             .value()

@@ -130,6 +130,7 @@ private fun engineCoreModule(
             realmId = context.identity.realmId,
             serviceId = context.identity.serviceId,
             bindings = bindings,
+            scope = scope,
         )
     }
     // Chains park until the engine kind's tick ends; an engine kind without ticks brings no TickEnds and starts them at once.

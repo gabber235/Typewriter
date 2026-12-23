@@ -1,7 +1,7 @@
 package com.typewritermc.authoring.edit
 
-import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.EditBaseline
+import com.typewritermc.authoring.EditReads
 import com.typewritermc.authoring.ReadContext
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.graph.GraphWork
@@ -100,7 +100,7 @@ class ScopedBaseline private constructor(
     /** The scope of this state, whether or not a resource of it exists. */
     internal fun covers(resource: ResourceId): Boolean = resource in resources || resource in absent || saved?.covers(resource) == true
 
-    override fun reads(): AuthoredReads = ScopedReads(this)
+    override fun reads(): EditReads = ScopedReads(this)
 
     /** The catalog of [view], telling [observe] each declaration it reads. */
     internal fun catalogOf(
@@ -210,11 +210,29 @@ private fun LinkProjection.ends(): List<ValueLocation> {
     return listOfNotNull(at(first, firstLocation), at(second, secondLocation))
 }
 
-/** Reads a scoped baseline, or what an edit on it staged so far. */
-class ScopedReads(
-    original: ScopedBaseline,
-    reading: () -> ScopedBaseline = { original },
-) : AuthoredViewReads<ScopedBaseline>(original, ScopeObserver(reading), reading = reading) {
+/** The reads of one gesture on [baseline], and of the edit it ends in, which also sees what it staged so far. */
+class ScopedReads private constructor(
+    override val baseline: ScopedBaseline,
+    readContext: ReadContext,
+    /** What the gesture read before this edit of it, or null when this is the gesture. */
+    private val gesture: ScopedReads?,
+    private val observer: ScopeObserver,
+    reading: () -> ScopedBaseline,
+) : AuthoredViewReads<ScopedBaseline>(baseline, observer, readContext = readContext, reading = reading),
+    EditReads {
+    constructor(baseline: ScopedBaseline) :
+        this(baseline, ReadContext(baseline.readContext.catalog), gesture = null, ScopeObserver { baseline }, reading = { baseline })
+
+    /** Reads what an edit staged, adding to what [gesture] read, so the edit relies on both. */
+    internal constructor(gesture: ScopedReads, staged: () -> ScopedBaseline) :
+        this(gesture.baseline, gesture.readContext, gesture, ScopeObserver(gesture.observer.kept, staged), staged)
+
+    override fun health(): ViewReadHealth {
+        val own = super.health()
+        val before = gesture?.health() ?: return own
+        return ViewReadHealth(before.missing + own.missing, before.failures + own.failures, before.incomplete + own.incomplete)
+    }
+
     private var built: Pair<ScopedBaseline, PlanningCatalog>? = null
 
     private val viewCatalog: PlanningCatalog
@@ -242,14 +260,17 @@ class ScopedReads(
 
 /** Refuses a read outside the scope: its answer would be a guess, and the edit would guard that guess as a fact. */
 private class ScopeObserver(
+    val kept: KeptReads = KeptReads(),
     private val view: () -> ScopedBaseline,
-) : KeptReads() {
+) : ReadObserver {
+    override val inputs: Set<InputIdentity> get() = kept.inputs
+
     override fun observe(identity: InputIdentity) {
         require(identity !is InputIdentity.Selection) { "Only the realm can search every resource. Read the ones this edit needs." }
         identity.readResource()?.let { resource ->
             require(view().covers(resource)) { "The baseline of this edit does not hold resource ${resource.value}. Read it too." }
         }
-        super.observe(identity)
+        kept.observe(identity)
     }
 }
 
@@ -266,12 +287,17 @@ private fun InputIdentity.readResource(): ResourceId? =
         is InputIdentity.Selection, is InputIdentity.Catalog -> null
     }
 
-/** An edit a client makes on the part of the saved state it read. */
+/** The edit a gesture ends in, on the part of the saved state it read. It relies on everything the gesture read. */
 class ScopedEditContext private constructor(
-    baseline: ScopedBaseline,
+    gesture: ScopedReads,
     invocationId: String,
     session: AuthoringPlanningSession<ScopedBaseline>,
-) : WorkingEditContext<ScopedBaseline, ScopedReads>(baseline, invocationId, session, ScopedReads(baseline) { session.view }) {
-    constructor(baseline: ScopedBaseline, invocationId: String) :
-        this(baseline, invocationId, AuthoringPlanningSession(baseline, invocationId, baseline::preview))
+) : WorkingEditContext<ScopedBaseline, ScopedReads>(
+        gesture.baseline,
+        invocationId,
+        session,
+        ScopedReads(gesture) { session.view },
+    ) {
+    constructor(gesture: ScopedReads, invocationId: String) :
+        this(gesture, invocationId, AuthoringPlanningSession(gesture.baseline, invocationId, gesture.baseline::preview))
 }

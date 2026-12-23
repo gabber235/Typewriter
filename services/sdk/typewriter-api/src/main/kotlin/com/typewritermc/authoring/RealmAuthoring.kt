@@ -17,21 +17,23 @@ import skirout.kernel.v1.resource_id.ResourceId
 interface RealmAuthoring {
     /**
      * Keeps the saved [resources] current while the flow is collected. A state that could not be refreshed in time is
-     * sent again as not [fresh][SavedState.fresh], and a fresh one follows once the Realm answers.
+     * sent again as not [fresh][SavedState.fresh], and a fresh one follows once the Realm answers. Only the newest state
+     * counts: a slow collector skips the ones in between. Followers of the same resources share the work.
      */
     fun follow(resources: Set<ResourceId>): Flow<SavedState>
 
-    /** The saved [resources] now. Fails with [AuthoringUnavailable] when the Realm does not answer. */
+    /** The saved [resources] now. Fails with [AuthoringUnavailable] when the Realm is not connected or does not answer. */
     suspend fun read(resources: Set<ResourceId>): EditBaseline
 
     /**
-     * Runs [block] once on [baseline] and saves everything it wrote as one commit, or nothing. Read what a gesture starts
-     * from out of the same [baseline], so an edit saved since then refuses it instead of being overwritten.
+     * Runs [block] once on the baseline of [reads] and saves everything it wrote as one commit, or nothing. Everything
+     * [reads] read counts as what the edit relies on, whenever that was: read what a gesture starts from through them, and
+     * an edit someone saved since then refuses this one instead of being overwritten.
      *
      * [initiatedBy] is the person whose act this carries out, and [participants] everyone else who contributed.
      */
     suspend fun <R> edit(
-        baseline: EditBaseline,
+        reads: EditReads,
         initiatedBy: PrincipalId? = null,
         participants: List<PrincipalId> = emptyList(),
         block: suspend context(EditContext) () -> R,
@@ -43,8 +45,16 @@ interface EditBaseline {
     /** The resources that were asked for and that no saved resource has. */
     val absent: Set<ResourceId>
 
-    /** Reads the saved values. A draft bound by these reads can be edited in an edit on this baseline. */
-    fun reads(): AuthoredReads
+    /**
+     * Starts the reads of one gesture. Only the edit made with them relies on what they read, and only that edit can write
+     * the drafts they bound, so gestures on one shared baseline never refuse each other for what the other looked at.
+     */
+    fun reads(): EditReads
+}
+
+/** What one gesture read of [baseline], from the moment it started. Like every reader, it is used by one caller at a time. */
+interface EditReads : AuthoredReads {
+    val baseline: EditBaseline
 }
 
 /** A followed [baseline]. It is [fresh] while the Realm confirmed it recently. */
