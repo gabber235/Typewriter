@@ -1,6 +1,10 @@
 //! Fixtures for unit testing the sentinel endpoint.
 
 /// A subscriber that records every field of every span and event, to check what tracing exposes.
+///
+/// Every test that reaches a traced function installs one, even when it reads no fields. Tracing
+/// caches for the whole process whether a span has a listener, so a test thread without one can
+/// switch the span off for the test that records it.
 #[derive(Clone, Default)]
 pub(crate) struct CapturedTracing {
     pub(crate) fields: std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>,
