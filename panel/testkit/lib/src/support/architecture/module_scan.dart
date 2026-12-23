@@ -160,18 +160,54 @@ final class ModuleScan {
       .map((violation) => violation.symbol);
 }
 
-/// Resolves every library [collection] analyzes below the lib/ folder at
-/// [root] and collects the references that cross modules.
-Future<ModuleScan> scanModules(
-  AnalysisContextCollection collection,
-  String root,
-) async {
-  final scan = ModuleScan();
-  for (final context in collection.contexts) {
-    final session = context.currentSession;
-    for (final path in context.contextRoot.analyzedFiles().where(
-      (path) => path.endsWith(".dart"),
-    )) {
+/// Scans the panel's libraries, and fixtures that stand in for panel libraries,
+/// for the references that cross modules. Both scans share one analysis, so
+/// what they both depend on is only analyzed once.
+final class ModuleScanner {
+  /// Analyzes the lib/ folder with [fixtures], keyed by their library path
+  /// below lib/, laid over it without writing them to disk. A fixture may not
+  /// take the path of a real library, which would then escape [scanPanel].
+  factory ModuleScanner({required Map<String, String> fixtures}) {
+    final root = Directory("lib").absolute.path;
+    final provider = OverlayResourceProvider(PhysicalResourceProvider.INSTANCE);
+    for (final MapEntry(key: path, value: source) in fixtures.entries) {
+      if (File("$root/$path").existsSync()) {
+        throw ArgumentError("The fixture $path would hide a panel library");
+      }
+      provider.setOverlay("$root/$path", content: source, modificationStamp: 0);
+    }
+    return ModuleScanner._(
+      root,
+      {for (final path in fixtures.keys) "$root/$path"},
+      AnalysisContextCollection(
+        includedPaths: [root],
+        resourceProvider: provider,
+        sdkPath: dartSdkPath(),
+      ),
+    );
+  }
+
+  ModuleScanner._(this._root, this._fixtures, this._collection);
+
+  final String _root;
+  final Set<String> _fixtures;
+  final AnalysisContextCollection _collection;
+
+  /// Resolves every real library of the panel.
+  Future<ModuleScan> scanPanel() => _scan([
+    for (final context in _collection.contexts)
+      for (final path in context.contextRoot.analyzedFiles())
+        if (path.endsWith(".dart") && !_fixtures.contains(path)) path,
+  ]);
+
+  /// Resolves only the fixtures. Throws a [StateError] for a fixture the
+  /// analysis options exclude, which would otherwise pass unseen.
+  Future<ModuleScan> scanFixtures() => _scan(_fixtures);
+
+  Future<ModuleScan> _scan(Iterable<String> paths) async {
+    final scan = ModuleScan();
+    for (final path in paths) {
+      final session = _collection.contextFor(path).currentSession;
       // Each library is resolved once together with its parts.
       final file = session.getFile(path);
       if (file is FileResult && file.isPart) continue;
@@ -182,7 +218,7 @@ Future<ModuleScan> scanModules(
       }
       for (final unit in library.units) {
         if (isGeneratedOrBarrel(unit.path, source: unit.content)) continue;
-        final from = moduleOf(unit.path.substring(root.length + 1));
+        final from = moduleOf(unit.path.substring(_root.length + 1));
         // A file that does not resolve has null elements and would pass silently.
         scan.unresolved.addAll(
           unit.diagnostics
@@ -201,26 +237,8 @@ Future<ModuleScan> scanModules(
         );
       }
     }
+    return scan;
   }
-  return scan;
-}
-
-/// Resolves [sources], keyed by their library path below lib/, as if they
-/// were panel libraries, without writing them to disk.
-Future<ModuleScan> scanModuleFixtures(Map<String, String> sources) {
-  final root = Directory("lib").absolute.path;
-  final provider = OverlayResourceProvider(PhysicalResourceProvider.INSTANCE);
-  for (final MapEntry(key: path, value: source) in sources.entries) {
-    provider.setOverlay("$root/$path", content: source, modificationStamp: 0);
-  }
-  return scanModules(
-    AnalysisContextCollection(
-      includedPaths: [for (final path in sources.keys) "$root/$path"],
-      resourceProvider: provider,
-      sdkPath: dartSdkPath(),
-    ),
-    root,
-  );
 }
 
 /// The Dart SDK of the Flutter toolchain running the test. Under `flutter test`
