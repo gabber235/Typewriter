@@ -203,6 +203,7 @@ mod tests {
 
     #[test]
     fn extracts_jwt_and_seed_from_creds() {
+        let _recorder = tracing::subscriber::set_default(CapturedTracing::default());
         let creds = "-----BEGIN NATS USER JWT-----\nabc.def.ghi\n------END NATS USER JWT------\n-----BEGIN USER NKEY SEED-----\nSU123\n------END USER NKEY SEED------";
 
         assert_eq!(
@@ -225,6 +226,7 @@ mod tests {
 
     #[test]
     fn missing_marker_returns_none() {
+        let _recorder = tracing::subscriber::set_default(CapturedTracing::default());
         assert_eq!(extract_from_creds("", "begin", "end"), None);
     }
 
