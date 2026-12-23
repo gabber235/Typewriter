@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
+import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.constantParts
@@ -65,7 +66,6 @@ internal data class ContentFindings(
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
-            addAll(reads.read(VariableEventFindings(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->
@@ -91,9 +91,9 @@ internal data class ContentFindings(
 }
 
 /**
- * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], and what is
- * wrong with its requirements. The graph keeps a result and its reads for every resource, so each kind is asked here,
- * once it applies, and costs every other resource no result of its own.
+ * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
+ * with its requirements, and what is wrong with how it follows a variable. The graph keeps a result and its reads for
+ * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
     override val resource: ResourceId,
@@ -101,10 +101,14 @@ internal data class EntryFindings(
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        val type = tracked().configuredType(resource) ?: return emptyList()
+        val authored = tracked()
+        val type = authored.configuredType(resource) ?: return emptyList()
         return buildList {
             noEngineRuns(type)?.let(::add)
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
+            if (authored.typeCatalog.isNominalSubtype(type, VariableSubscriberDefinition.id)) {
+                addAll(reads.read(VariableEventFindings(resource)))
+            }
         }
     }
 

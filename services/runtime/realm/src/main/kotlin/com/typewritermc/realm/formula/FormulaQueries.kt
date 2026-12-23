@@ -291,7 +291,6 @@ internal data class HoldsContent(
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||
-            reads.read(VariableEventFindings(resource)).isNotEmpty() ||
             reads.read(EntryFindings(resource)).isNotEmpty() ||
             reads.read(ConfigurationFindings(resource)).isNotEmpty()
 }

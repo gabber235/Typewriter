@@ -1,7 +1,6 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.events.VariableLinks
-import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.check.writes
 import com.typewritermc.formula.graph.GraphKey
@@ -27,9 +26,10 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What is wrong with how [resource] follows a variable: one kept for something no player stands for, one everyone shares
- * while the event needs a player, a condition that reads what only an engine has, and changes that lead back to the
- * variable, which would never come to rest.
+ * What is wrong with how the entry [resource] follows a variable: one kept for something no player stands for, one
+ * everyone shares while the event needs a player, a condition that reads what only an engine has, and changes that lead
+ * back to the variable, which would never come to rest. Read through [EntryFindings], which asks only an entry that can
+ * follow a variable.
  */
 internal data class VariableEventFindings(
     override val resource: ResourceId,
@@ -37,8 +37,6 @@ internal data class VariableEventFindings(
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        val record = valuesOf(reads).record(resource) ?: return emptyList()
-        if (!valuesOf(reads).catalog.isNominalSubtype(record.configuration.definition, VariableSubscriberDefinition.id)) return emptyList()
         val variable = linksAtEnd(resource, VariableLinks.id, TraversalDirection.FORWARD).singleOrNull()?.second ?: return emptyList()
         val keptPer = keyOf(variable) ?: return emptyList()
         return buildList {
