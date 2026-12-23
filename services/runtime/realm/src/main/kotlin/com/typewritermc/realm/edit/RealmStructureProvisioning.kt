@@ -11,13 +11,13 @@ import com.typewritermc.authoring.RealmSection
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.RealmSections
 import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.record
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.library.LibraryDefinition
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.formula.declaresRealmRoot
 import com.typewritermc.realm.formula.sectionTypes

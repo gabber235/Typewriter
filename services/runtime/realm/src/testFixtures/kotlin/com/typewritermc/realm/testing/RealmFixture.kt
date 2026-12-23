@@ -3,6 +3,9 @@ package com.typewritermc.realm.testing
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
+import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.identity.PrincipalId
@@ -18,8 +21,6 @@ import com.typewritermc.realm.authoring.RealmGraphTelemetry
 import com.typewritermc.realm.authoring.RealmServices
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
-import com.typewritermc.realm.edit.AuthoringMutationPlan
-import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.AuthoringStorage
 import com.typewritermc.realm.edit.COMMITS_KEPT
 import com.typewritermc.realm.edit.EditAttempt
@@ -30,7 +31,6 @@ import com.typewritermc.realm.edit.RealmStructureProvisioning
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.realm.edit.propose
-import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.realm.operation.RuntimeOperationPreparation
 import com.typewritermc.realm.storage.MigrationResources

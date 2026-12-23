@@ -1,5 +1,7 @@
 package com.typewritermc.realm.checking
 
+import com.typewritermc.authoring.edit.ViewReadHealth
+import com.typewritermc.authoring.edit.ViewReadLimits
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.Fold
@@ -10,8 +12,6 @@ import com.typewritermc.realm.authoring.RealmEnvironment
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.RealmServices
-import com.typewritermc.realm.authoring.ViewReadHealth
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.evidence
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.generation

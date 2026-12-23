@@ -1,20 +1,24 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.Misfit
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.AuthoringMutationPlanner
+import com.typewritermc.authoring.edit.LinkJudgement
+import com.typewritermc.authoring.edit.Replay
+import com.typewritermc.authoring.edit.WrittenRows
+import com.typewritermc.authoring.edit.isWithin
+import com.typewritermc.authoring.edit.projectionKey
+import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.values.changedValueRows
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.GraphOperation
-import com.typewritermc.realm.authoring.LinkJudgement
 import com.typewritermc.realm.authoring.LinkJudgements
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.derived
-import com.typewritermc.realm.authoring.projectionKey
-import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.realm.formula.MisfitsOf
-import com.typewritermc.realm.formula.isWithin
 import com.typewritermc.services.libs.utils.closeAll
 import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.misfiledDeclarations
@@ -66,7 +70,7 @@ internal fun AuthoringView.propose(
     repairs: List<EditIntent> = emptyList(),
 ): Proposal =
     answers.counting(operation) { work ->
-        judged(AuthoringMutationPlanner(this, work).replay(reversed, repairs), work, refusesBreaks = true)
+        judged(AuthoringMutationPlanner(this, work).replay(reversed.resources, reversed.removed, repairs), work, refusesBreaks = true)
     }
 
 private fun AuthoringView.judged(
@@ -97,25 +101,6 @@ private fun AuthoringView.judged(
     ) {
         listOf(proposed.catalog).closeAll(failure)
         throw failure
-    }
-}
-
-/**
- * The rows of [RecordValues][com.typewritermc.formula.values.RecordValues] a save wrote: each that differs between a
- * record's state before and the one the save gives it. A location is written when it lies at or under one of them. The
- * one definition of what a save wrote, for what refuses it and for what guards it.
- */
-internal class WrittenRows private constructor(
-    private val rows: Map<ResourceId, List<ValueLocation>>,
-) {
-    operator fun contains(location: ValueLocation): Boolean = rows[location.resource].orEmpty().any { location.isWithin(it) }
-
-    companion object {
-        /** The rows [changed] wrote over the records [before] gives. */
-        fun of(
-            before: (ResourceId) -> AuthoringRecord?,
-            changed: Map<ResourceId, AuthoringRecord>,
-        ): WrittenRows = WrittenRows(changed.mapValues { (id, record) -> changedValueRows(id, before(id), record) })
     }
 }
 

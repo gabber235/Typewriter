@@ -6,6 +6,8 @@ import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.boundPath
+import com.typewritermc.authoring.edit.SelectionPredicateEvaluator
+import com.typewritermc.authoring.edit.ViewReadLimits
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.RealmCheckProvider
 import com.typewritermc.checking.RealmChecks
@@ -22,12 +24,10 @@ import com.typewritermc.realm.authoring.INT_USE
 import com.typewritermc.realm.authoring.LIST_USE
 import com.typewritermc.realm.authoring.PinnedReads
 import com.typewritermc.realm.authoring.RealmServices
-import com.typewritermc.realm.authoring.SelectionPredicateEvaluator
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.TEXT_USE
 import com.typewritermc.realm.authoring.TestDraftType
-import com.typewritermc.realm.authoring.ViewReadLimits
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.publication.AuthoringAcceptance

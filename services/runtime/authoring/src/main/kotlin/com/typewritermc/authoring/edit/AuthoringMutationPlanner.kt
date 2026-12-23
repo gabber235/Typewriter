@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.id
 import com.typewritermc.authoring.item
@@ -6,10 +6,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.formula.graph.GraphWork
-import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.judgementsAt
-import com.typewritermc.realm.authoring.valueAt
-import com.typewritermc.realm.formula.withRealmReferences
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.misfiledDeclarations
 import com.typewritermc.types.catalog.withoutUnreachableTypes
@@ -39,7 +35,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** What replaying an edit on a saved view gives: the records it changed and the resources it removed, or why it cannot apply. */
-internal sealed interface Replay {
+sealed interface Replay {
     data class Refused(
         val problems: List<ValueProblem>,
     ) : Replay
@@ -58,7 +54,7 @@ internal sealed interface Replay {
  * it. A saved record is already normalized, and replay rewrites any record whose reference target it removed, so an
  * untouched record is skipped.
  */
-internal fun normalize(
+fun normalize(
     resources: MutableMap<ResourceId, AuthoringRecord>,
     saved: Map<ResourceId, AuthoringRecord>,
 ) {
@@ -74,15 +70,15 @@ internal fun normalize(
  *
  * Relation values remain canonical: writes synchronize inverse occurrences. Consecutive deletions form one deletion
  * request so cascade, restrict, and clear policies see the complete selection, which reads only the links at the
- * resources it deletes. Whether the result fits the catalog is judged on a graph fork of it ([propose]), never here.
+ * resources it deletes. Whether the result fits the catalog is judged on a graph fork of it (the realm's save judgement), never here.
  * Broken structure (more or fewer owners than one, link counts past an endpoint's cardinality, cycles, a missing or
  * second realm root or section) is never refused: it is a content finding that blocks publish, so fixing structure may
  * pass through a state more broken than the one it started from. Expectation comparison and persistence belong to
- * [RealmAuthoringOwner], outside this planner. Replay reads the realm's graph only where a deletion decides what it
+ * the realm's admission, outside this planner. Replay reads the realm's graph only where a deletion decides what it
  * cascades through or is restricted by, which it reads from the graph's link judgement of the staged state.
  */
-internal class AuthoringMutationPlanner(
-    private val saved: AuthoringView,
+class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
+    private val saved: V,
     private val work: GraphWork,
 ) {
     /** The saved state's catalog: the code catalog plus what the saved resources declare. */
@@ -113,22 +109,23 @@ internal class AuthoringMutationPlanner(
     }
 
     /**
-     * Puts the records of [reversed] back as they are, then replays [repairs] on them. Relation counterparts are not
+     * Puts the [restored] records back as they are and takes the [gone] ones away, then replays [repairs] on them. Relation counterparts are not
      * synchronized: the commit that is taken back wrote both sides, so both sides go back.
      */
     fun replay(
-        reversed: Reversal.Reversed,
+        restored: Map<ResourceId, AuthoringRecord>,
+        gone: Set<ResourceId>,
         repairs: List<EditIntent> = emptyList(),
     ): Replay {
         val staged = StagedRecords(saved)
-        staged.records.putAll(reversed.resources)
-        reversed.removed.forEach(staged.records::remove)
-        return settle(staged, reversed.removed.toMutableSet(), repairs)
+        staged.records.putAll(restored)
+        gone.forEach(staged.records::remove)
+        return settle(staged, gone.toMutableSet(), repairs)
     }
 
     /** Finishes what is [staged] with what the realm owns in it. */
     private fun settle(
-        staged: StagedRecords,
+        staged: StagedRecords<V>,
         removed: MutableSet<ResourceId>,
         repairs: List<EditIntent>,
     ): Replay {
@@ -149,7 +146,7 @@ internal class AuthoringMutationPlanner(
      * it left, whose catalog holds what they declared and whose graph advances with them.
      */
     fun replayStaged(
-        staged: StagedRecords,
+        staged: StagedRecords<V>,
         removed: MutableSet<ResourceId>,
         edit: PreparedEdit,
     ): List<ValueProblem> {
@@ -255,7 +252,7 @@ internal class AuthoringMutationPlanner(
     }
 
     private fun delete(
-        staged: StagedRecords,
+        staged: StagedRecords<V>,
         removed: MutableSet<ResourceId>,
         requested: Set<ResourceId>,
         relations: RelationValueSynchronizer,
@@ -272,7 +269,7 @@ internal class AuthoringMutationPlanner(
         // cascades nor needs clearing, and it is no reason to refuse.
         val (deleting, reached) =
             staged.view.let { view ->
-                view.answers.reading(view, work) { reads ->
+                view.links(work) { links ->
                     val endpoints =
                         view.catalog.relations
                             .flatMap { listOf(it.first.id, it.second.id) }
@@ -283,7 +280,7 @@ internal class AuthoringMutationPlanner(
                     while (pending.isNotEmpty()) {
                         val current = pending.removeFirst()
                         if (!deleting.add(current)) continue
-                        with(reads) { judgementsAt(current, endpoints) }.projections(current).forEach { link ->
+                        links.at(current, endpoints).forEach { link ->
                             reached += link
                             val contract = byRelation.getValue(link.contract)
                             val endpoint = if (link.first == current) contract.first else contract.second

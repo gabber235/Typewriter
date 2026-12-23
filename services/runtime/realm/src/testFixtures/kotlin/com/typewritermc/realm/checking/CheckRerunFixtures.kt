@@ -7,6 +7,7 @@ import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.RelationSelection
 import com.typewritermc.authoring.boundPath
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
@@ -29,7 +30,6 @@ import com.typewritermc.realm.authoring.evidence
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.authoring.savedState
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.edit.MemoryAuthoringStorage
 import com.typewritermc.realm.formula.FitOf

@@ -1,10 +1,10 @@
 package com.typewritermc.realm.testing
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
-import com.typewritermc.realm.edit.AuthoringPlanRejected
 import com.typewritermc.realm.edit.WorkingViewEditContext
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.testkit.setup.EditRefused

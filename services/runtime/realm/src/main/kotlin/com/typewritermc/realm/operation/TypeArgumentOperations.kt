@@ -2,6 +2,10 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.Opened
 import com.typewritermc.authoring.Position
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.factKey
+import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.open
@@ -13,12 +17,8 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.authoring.GraphOperation
-import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.authoring.conflicts
 import com.typewritermc.realm.edit.Proposal
-import com.typewritermc.realm.edit.factKey
 import com.typewritermc.realm.edit.propose
-import com.typewritermc.realm.edit.requiredExpectations
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Fit
 import com.typewritermc.types.catalog.Resolution

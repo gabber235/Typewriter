@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.of
 import skirout.editor.v1.authoring.AuthoringCommit
 import skirout.editor.v1.authoring.AuthoringCommitId

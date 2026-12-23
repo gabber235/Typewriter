@@ -1,5 +1,9 @@
 package com.typewritermc.realm.authoring
 
+import com.typewritermc.authoring.edit.CounterpartBinding
+import com.typewritermc.authoring.edit.DeclaredLinkEvidence
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity

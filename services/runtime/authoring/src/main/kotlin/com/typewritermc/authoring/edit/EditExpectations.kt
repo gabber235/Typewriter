@@ -1,10 +1,9 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
 import com.typewritermc.authoring.of
-import com.typewritermc.realm.authoring.AuthoringFacts
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unknownVariant
@@ -19,7 +18,7 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Derives mandatory guards independently of client supplied expectations. */
-internal fun AuthoringFacts.requiredExpectations(
+fun AuthoringFacts.requiredExpectations(
     edit: PreparedEdit,
     plan: AuthoringMutationPlan? = null,
 ): List<EditExpectation> {
@@ -171,7 +170,7 @@ internal fun AuthoringFacts.requiredExpectations(
  * What fact this expectation guards, regardless of the value it expects: two expectations with equal keys guard the
  * same fact. As a key, a set of expectations is checked against another in one pass instead of pair by pair.
  */
-internal fun EditExpectation.factKey(): Any =
+fun EditExpectation.factKey(): Any =
     when (this) {
         is EditExpectation.ValueWrapper -> {
             listOf("value", value.at)

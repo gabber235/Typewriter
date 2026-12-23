@@ -5,6 +5,7 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.boundPath
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root

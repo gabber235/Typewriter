@@ -2,6 +2,8 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
 import com.typewritermc.realm.authoring.AuthoringSeed

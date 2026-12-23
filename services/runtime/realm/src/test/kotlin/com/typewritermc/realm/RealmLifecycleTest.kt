@@ -3,6 +3,7 @@ package com.typewritermc.realm
 import build.skir.Serializer
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.RealmRootDefinition
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.authoring.of
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.CatalogAssemblyContext
@@ -35,7 +36,6 @@ import com.typewritermc.realm.catalog.RealmCatalogIncarnation
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.installTestCatalog
 import com.typewritermc.realm.catalog.testCatalogIncarnation
-import com.typewritermc.realm.edit.AuthoringMutationPlan
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.operation.PreparationEvaluator
 import com.typewritermc.realm.publication.StagedEngineImplementationSource

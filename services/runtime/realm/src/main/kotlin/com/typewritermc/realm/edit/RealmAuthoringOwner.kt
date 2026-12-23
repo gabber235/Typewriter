@@ -1,6 +1,11 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.expectations
+import com.typewritermc.authoring.edit.factKey
+import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
 import com.typewritermc.failures.findExceptional
@@ -11,7 +16,6 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.GraphOperation
-import com.typewritermc.realm.authoring.conflicts
 import com.typewritermc.realm.authoring.counting
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.catalog.AuthoringCatalogLease

@@ -1,4 +1,4 @@
-package com.typewritermc.realm.authoring
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.links
@@ -32,7 +32,7 @@ import skirout.kernel.v1.resource_id.ResourceId
  * The saved values of one view, as edit expectations compare them. Facts never say what a name means or whether a
  * resource sits on a cycle; [GraphAnswers] do.
  */
-internal interface AuthoringFacts {
+interface AuthoringFacts {
     fun value(at: ValueLocation): DataValue?
 
     fun resource(id: ResourceId): AuthoringRecord?
@@ -59,35 +59,8 @@ internal interface AuthoringFacts {
     ): Set<LinkProjection>
 }
 
-/**
- * What names mean in [view] and which resources sit on a cycle, as the realm's graph answers them. Built only with the
- * [GraphWork] the answers count on, so an answer whose graph work goes uncounted does not compile.
- */
-internal class GraphAnswers(
-    private val view: AuthoringView,
-    private val work: GraphWork,
-) {
-    /** What [name] means where the formula at [at] looks it up. */
-    fun meaning(
-        at: ValueLocation,
-        name: String,
-    ): List<ResourceId> = view.answers.nameAt(view, at, name, work)
-
-    /** Whether [resource] sits on a cycle of [relation]'s links. */
-    fun onCycle(
-        resource: ResourceId,
-        relation: RelationId,
-    ): Boolean = view.answers.onCycle(view, resource, relation, work)
-
-    /** Why no engine runs entries of [type] in this view, or nothing when one does or nothing is known. */
-    fun coverage(type: TypeDefinitionId): List<String> = view.coverage.unrun[EntryTypeId(type.canonicalText)].orEmpty()
-
-    /** Where the value naming [resource] gives sits, as its hooks export it, or null when naming it gives a reference. */
-    fun export(resource: ResourceId): CompiledExport? = view.answers.exportOf(view, resource, work)
-}
-
 /** Facts of one view. Links are read per node from [linksAt], so reading one node's links judges only that node. */
-internal class CapturedAuthoringFacts(
+class CapturedAuthoringFacts(
     private val resources: Map<ResourceId, AuthoringRecord>,
     // A fact may itself be requested by a derived type query. Only static declarations are safe here.
     private val codeCatalog: CheckedCatalog? = null,
@@ -114,7 +87,7 @@ internal class CapturedAuthoringFacts(
 }
 
 /** The commit guard expectations a read of [identity] stands for in this view. */
-internal fun AuthoringView.expectations(identity: InputIdentity): List<EditExpectation> =
+fun AuthoringBaseline<*>.expectations(identity: InputIdentity): List<EditExpectation> =
     when (identity) {
         is InputIdentity.Value, is InputIdentity.Membership, is InputIdentity.Order -> {
             val at = identity.locationOf()
@@ -166,7 +139,7 @@ private fun InputIdentity.locationOf(): ValueLocation =
         else -> error("$this has no value location.")
     }
 
-internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
+fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
     when (expected) {
         is EditExpectation.ValueWrapper -> {
             EditExpectation.ValueWrapper(expected.value.copy(expected = value(expected.value.at)))
@@ -206,25 +179,7 @@ internal fun AuthoringFacts.actual(expected: EditExpectation): EditExpectation =
         }
     }
 
-/**
- * Whether everything a check read still holds here: each fact as these facts have it, and what each name means, which
- * resources sit on a cycle and which entry types no engine runs as [answers] say.
- */
-internal fun AuthoringFacts.holds(
-    evidence: List<CheckEvidence>,
-    answers: GraphAnswers,
-): Boolean =
-    evidence.all { entry ->
-        when (entry) {
-            is CheckEvidence.FactWrapper -> actual(entry.value) == entry.value
-            is CheckEvidence.ScopeWrapper -> answers.meaning(entry.value.at, entry.value.name) == entry.value.expected
-            is CheckEvidence.CycleWrapper -> answers.onCycle(entry.value.resource, entry.value.relation) == entry.value.expected
-            is CheckEvidence.CoverageWrapper -> answers.coverage(entry.value.entryType) == entry.value.unrun
-            else -> unknownVariant(entry)
-        }
-    }
-
-internal fun AuthoringFacts.conflicts(expectations: List<EditExpectation>): List<ExpectationConflict> =
+fun AuthoringFacts.conflicts(expectations: List<EditExpectation>): List<ExpectationConflict> =
     expectations.mapNotNull { expected ->
         val actual = actual(expected)
         if (actual == expected) null else ExpectationConflict(expected = expected, actual = actual)

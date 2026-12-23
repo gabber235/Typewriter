@@ -84,6 +84,7 @@ class EngineDeployment(
                     context,
                     deploymentScope,
                     StoredCodec(assembly.checked, assembly.bindings),
+                    assembly.bindings,
                     kind,
                     deployment.providers.engineParts,
                 ).also {

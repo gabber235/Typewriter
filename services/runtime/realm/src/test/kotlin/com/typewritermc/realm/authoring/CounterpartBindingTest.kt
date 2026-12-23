@@ -1,5 +1,6 @@
 package com.typewritermc.realm.authoring
 
+import com.typewritermc.authoring.edit.CounterpartBinding
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.realm.edit.NESTED_FIRST

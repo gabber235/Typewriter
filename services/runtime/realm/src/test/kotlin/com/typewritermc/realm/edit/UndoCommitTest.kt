@@ -1,6 +1,8 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.conflicts
+import com.typewritermc.authoring.edit.itemsOrNull
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.identity.PrincipalId

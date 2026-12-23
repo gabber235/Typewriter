@@ -5,6 +5,8 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.ResourceDisplayCatalog
 import com.typewritermc.authoring.append
+import com.typewritermc.authoring.edit.RESOURCE_SELECTION_INPUT
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root

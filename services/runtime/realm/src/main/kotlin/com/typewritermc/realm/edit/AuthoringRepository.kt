@@ -1,6 +1,7 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.services.libs.utils.sha256Hex
 import okio.ByteString
@@ -88,21 +89,6 @@ class EditAttempt private constructor(
             )
     }
 }
-
-data class AuthoringMutationPlan(
-    val resources: Map<ResourceId, AuthoringRecord>,
-    val removedResources: Set<ResourceId>,
-    val relations: RelationProjectionDelta,
-    /** The links each deletion read to decide what it cascades to or is restricted by; the edit relies on them. */
-    val deletionReads: Set<LinksRead>,
-)
-
-/** A read of the links of [relation] at [resource] in [direction]. */
-data class LinksRead(
-    val resource: ResourceId,
-    val relation: RelationId,
-    val direction: TraversalDirection,
-)
 
 /**
  * Where the realm's log of commits stands. Every commit after [retired] up to [position] has its receipt and history;

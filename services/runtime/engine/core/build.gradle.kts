@@ -17,6 +17,8 @@ dependencies {
     api(project(":protocol-transport"))
     // The engine graph: entry values, formulas and demand over the shared value queries.
     api(project(":formula"))
+    // Edits on saved authoring, planned and guarded as the Realm plans its own.
+    implementation(project(":authoring"))
     implementation(libs.kotlin.serialize.json)
     testFixturesApi(project(":loader-api"))
     testFixturesApi(testFixtures(project(":loader-api")))

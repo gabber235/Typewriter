@@ -3,6 +3,7 @@ package com.typewritermc.realm.checking
 import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.DraftBinding
+import com.typewritermc.authoring.edit.SelectionPredicateEvaluator
 import com.typewritermc.expression.DefaultExpressionEvaluator
 import com.typewritermc.expression.ExpressionBindings
 import com.typewritermc.expression.ExpressionValueReader
@@ -10,7 +11,6 @@ import com.typewritermc.expression.operations.CatalogPortableTypes
 import com.typewritermc.expression.operations.EvaluatorFailure
 import com.typewritermc.expression.operations.HostFailure
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
-import com.typewritermc.realm.authoring.SelectionPredicateEvaluator
 import com.typewritermc.types.unwrapNamed
 import skirout.editor.v1.expression.EvaluationBudget
 import skirout.editor.v1.expression.EvaluationDiagnostic

@@ -1,10 +1,10 @@
 package com.typewritermc.realm.testing
 
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.with
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.types.items
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse

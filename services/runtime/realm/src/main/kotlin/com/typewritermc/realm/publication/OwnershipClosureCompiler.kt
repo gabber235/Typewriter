@@ -2,6 +2,8 @@ package com.typewritermc.realm.publication
 
 import com.typewritermc.authoring.CompilationUnitDefinition
 import com.typewritermc.authoring.descendants
+import com.typewritermc.authoring.edit.projectionKey
+import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.text
@@ -15,8 +17,6 @@ import com.typewritermc.engine.semanticDigest
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.judgedLinksAt
 import com.typewritermc.realm.authoring.linksAtEnd
-import com.typewritermc.realm.authoring.projectionKey
-import com.typewritermc.realm.authoring.sortedByKeyOnce
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog

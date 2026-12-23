@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.Opened
 import com.typewritermc.authoring.chosenUse
@@ -13,13 +13,6 @@ import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.text
 import com.typewritermc.authoring.typedAt
-import com.typewritermc.realm.authoring.AuthoringView
-import com.typewritermc.realm.authoring.CounterpartBinding
-import com.typewritermc.realm.authoring.GraphOperation
-import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.authoring.derived
-import com.typewritermc.realm.authoring.valueAt
-import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.withoutUnreachableTypes
@@ -63,7 +56,7 @@ import java.util.Collections
  * The planner rejected a staged write or a finished edit. [problems] name every broken rule, such as
  * `resource_already_exists` or a value that does not fit its schema, at the location it applies to.
  */
-internal class AuthoringPlanRejected(
+class AuthoringPlanRejected(
     val problems: List<ValueProblem>,
 ) : IllegalArgumentException(problems.joinToString { "${it.location.resource.value} ${it.location.path.text}: ${it.code}" })
 
@@ -74,21 +67,19 @@ internal class AuthoringPlanRejected(
  * callbacks. The emitted edit therefore replays without allocation history. [finish] validates the complete
  * graph and checks that replay reproduces staged resources; the enclosing edit context adds baseline evidence.
  */
-internal class AuthoringPlanningSession(
-    val baseline: AuthoringView,
+class AuthoringPlanningSession<V : AuthoringBaseline<V>>(
+    val baseline: V,
     private val invocationId: String,
+    /** What the finished edit would save, judged as far as [baseline] can. */
+    private val preview: (PreparedEdit) -> Preview,
 ) {
     private val staged = StagedRecords(baseline)
 
     /** The staged view of what this preparation wrote so far: what its reads read, each from the one before. */
-    val view: AuthoringView get() = staged.view
+    val view: V get() = staged.view
 
     /** The catalog over what is staged now, with its bindings: an earlier write's declarations are visible to the next one. */
-    val stagedCatalog: AuthoringCatalogLease get() = view.catalog
-
-    /** The catalog over what is staged now with [upserts] written over it, for a record whose values need its own declarations. */
-    fun catalogWith(upserts: Map<ResourceId, AuthoringRecord>): AuthoringCatalogLease =
-        if (upserts.isEmpty()) stagedCatalog else view.let { it.derived(upserts, emptySet(), it.catalog) }.catalog
+    val stagedCatalog: PlanningCatalog get() = view.catalog
 
     private val removed = linkedSetOf<ResourceId>()
     val resources: Map<ResourceId, AuthoringRecord> = Collections.unmodifiableMap(staged.records)
@@ -202,9 +193,9 @@ internal class AuthoringPlanningSession(
         if (emptied.isNotEmpty()) deleteAll(emptied.toList())
         val edit = PreparedEdit(catalog = baseline.catalog.generation, expectations = emptyList(), intents = intents)
         val plan =
-            when (val proposed = baseline.propose(edit, GraphOperation.PREVIEW_JUDGE)) {
-                is Proposal.Refused -> throw AuthoringPlanRejected(proposed.problems)
-                is Proposal.Accepted -> proposed.view.catalog.use { proposed.plan }
+            when (val judged = preview(edit)) {
+                is Preview.Refused -> throw AuthoringPlanRejected(judged.problems)
+                is Preview.Accepted -> judged.plan
             }
         // Commit normalizes formula references and drops declarations nothing reaches any more, so the staged graph is
         // compared after the same rules.
@@ -232,7 +223,7 @@ internal class AuthoringPlanningSession(
 
     /** Replays [edit] on what is staged, counting the graph reads a deletion makes as preparation work. */
     private fun replayStaged(edit: PreparedEdit): List<ValueProblem> =
-        baseline.answers.counting(GraphOperation.PREPARATION) { work ->
+        baseline.preparing { work ->
             AuthoringMutationPlanner(baseline, work).replayStaged(staged, removed, edit)
         }
 

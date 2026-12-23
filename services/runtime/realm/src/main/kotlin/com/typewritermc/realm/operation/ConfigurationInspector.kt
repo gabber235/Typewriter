@@ -2,6 +2,8 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.descendants
+import com.typewritermc.authoring.edit.ManagedKey
+import com.typewritermc.authoring.edit.managedKey
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.configurations.ConfigurationSetDefinition
@@ -15,8 +17,6 @@ import com.typewritermc.library.PageDefinition
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.Singletons
-import com.typewritermc.realm.edit.ManagedKey
-import com.typewritermc.realm.edit.managedKey
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType

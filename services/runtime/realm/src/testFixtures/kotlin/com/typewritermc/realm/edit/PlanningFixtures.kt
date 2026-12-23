@@ -1,12 +1,13 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.edit.ResourceValueMapper
+import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.GraphOperation
 import com.typewritermc.realm.authoring.GraphWorkRecorder
-import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.testing.viewStore
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -235,7 +236,7 @@ internal fun prepareDeleteThenCreate(
     view: AuthoringView,
     parent: ResourceId,
 ): Map<ResourceId, AuthoringRecord> {
-    val session = AuthoringPlanningSession(view, invocationId = "stream")
+    val session = planningSession(view, invocationId = "stream")
     session.deleteAll(listOf(parent))
     session.append(EditIntent.createCreateResource(id = ResourceId(value = "fresh"), record = node()))
     session.finish()
@@ -265,7 +266,7 @@ internal fun stagingWork(
     val catalog = nodeCatalog(parentRelation(RelationDeletePolicy.CASCADE, OWNERSHIP_FAMILY))
     viewStore(catalog.lease(), seed, recorder = recorder).use { views ->
         views.capture().use { lease ->
-            val session = AuthoringPlanningSession(lease.root, invocationId = "staging")
+            val session = planningSession(lease.root, invocationId = "staging")
             owned.forEachIndexed { index, child ->
                 session.deleteAll(listOf(child))
                 if (commitBetween) {

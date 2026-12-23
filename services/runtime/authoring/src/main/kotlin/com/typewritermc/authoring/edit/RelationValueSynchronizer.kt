@@ -1,4 +1,4 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.authoredTypeAt
 import com.typewritermc.authoring.chosenUse
@@ -8,9 +8,6 @@ import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
 import com.typewritermc.authoring.typedAt
-import com.typewritermc.realm.authoring.CounterpartBinding
-import com.typewritermc.realm.authoring.ResourceValueMapper
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -47,7 +44,7 @@ import skirout.kernel.v1.resource_id.ResourceId
  * Keeps relation values canonical while intents replay: connecting, disconnecting or rewriting a link also writes
  * or clears its inverse occurrence, and deleting a resource clears the counterparts that reference it.
  */
-internal class RelationValueSynchronizer(
+class RelationValueSynchronizer(
     private val catalog: CheckedCatalog,
     private val contracts: List<RelationContract>,
 ) {
@@ -471,7 +468,7 @@ internal class RelationValueSynchronizer(
  * Seeds the ids of the relation items one intent creates: the edit's [batch] identity and the intent's [ordinal] in
  * it, so replaying the same edit creates the same items.
  */
-internal data class ItemSeed(
+data class ItemSeed(
     val batch: String,
     val ordinal: Int,
 ) {

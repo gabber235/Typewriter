@@ -4,12 +4,12 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphLayoutDefinition
+import com.typewritermc.authoring.edit.CounterpartBinding
+import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
-import com.typewritermc.realm.authoring.CounterpartBinding
-import com.typewritermc.realm.authoring.ResourceValueMapper
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.linkOrNull
 import com.typewritermc.realm.testing.linkValue

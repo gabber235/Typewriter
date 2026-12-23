@@ -1,10 +1,10 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.library.Book
-import com.typewritermc.realm.authoring.valueAt
 import com.typewritermc.realm.publication.compilationDiagnostic
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.setup.SetupHandle

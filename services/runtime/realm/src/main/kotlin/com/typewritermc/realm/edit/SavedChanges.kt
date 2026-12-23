@@ -2,6 +2,10 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.ValueReplacement
+import com.typewritermc.authoring.edit.insertionIndex
+import com.typewritermc.authoring.edit.itemsOrNull
+import com.typewritermc.authoring.edit.valueAt
+import com.typewritermc.authoring.edit.withItems
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.locate

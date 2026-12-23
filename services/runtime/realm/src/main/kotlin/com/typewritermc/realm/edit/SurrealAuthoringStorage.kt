@@ -3,6 +3,7 @@ package com.typewritermc.realm.edit
 import com.surrealdb.RecordId
 import com.surrealdb.Surreal
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.realm.storage.encodeSkir
 import com.typewritermc.realm.storage.inTransaction
 import com.typewritermc.realm.storage.surrealRecordId

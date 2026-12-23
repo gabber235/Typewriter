@@ -1,6 +1,5 @@
-package com.typewritermc.realm.edit
+package com.typewritermc.authoring.edit
 
-import com.typewritermc.realm.authoring.AuthoringView
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.Collections
@@ -8,11 +7,11 @@ import java.util.function.BiFunction
 
 /**
  * One operation's staged state: [records], which the planner writes in place, and [view], the staged view of them. Each
- * read of [view] after a write makes the next staged view from the records written since ([AuthoringView.next]), so
+ * read of [view] after a write makes the next staged view from the records written since ([AuthoringBaseline.next]), so
  * views staged in a row share one graph that advances by what the writes changed.
  */
-internal class StagedRecords(
-    start: AuthoringView,
+class StagedRecords<V : AuthoringBaseline<V>>(
+    start: V,
 ) {
     private val inner = start.resources.toMutableMap()
     private val written = linkedSetOf<ResourceId>()
@@ -22,7 +21,7 @@ internal class StagedRecords(
     val records: MutableMap<ResourceId, AuthoringRecord> = WrittenRecords(inner, written)
 
     /** The staged view of [records]. */
-    val view: AuthoringView
+    val view: V
         get() {
             if (written.isNotEmpty()) {
                 val upserts = written.mapNotNull { id -> inner[id]?.takeIf { it !== latest.resources[id] }?.let { id to it } }.toMap()
@@ -34,7 +33,7 @@ internal class StagedRecords(
         }
 
     /** Puts [records] and [view] back to [earlier], a view this staged state had. */
-    fun reset(earlier: AuthoringView) {
+    fun reset(earlier: V) {
         inner.clear()
         inner.putAll(earlier.resources)
         written.clear()

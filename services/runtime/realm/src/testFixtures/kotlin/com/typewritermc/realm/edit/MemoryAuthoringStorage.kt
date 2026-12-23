@@ -1,6 +1,7 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.realm.authoring.AuthoringSeed
 import skirout.editor.v1.authoring.AuthoringCommit
 import skirout.kernel.v1.principal_id.PrincipalId

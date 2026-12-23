@@ -407,7 +407,7 @@ routes:
 
   - name: editor_catalog_fetch
     scope: realm
-    callers: [{ role: organization_member }]
+    callers: [{ role: organization_member }, { role: realm_participant }]
     server: { role: realm_coordinator }
     flow:
       kind: unary

@@ -1,4 +1,4 @@
-package com.typewritermc.realm.authoring
+package com.typewritermc.authoring.edit
 
 import com.typewritermc.authoring.DraftBinding
 import com.typewritermc.authoring.LocatedPortableValue
@@ -20,7 +20,7 @@ import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
-internal fun expectedType(
+fun expectedType(
     subject: DraftBinding,
     path: RelativeFieldPattern,
     catalog: CheckedCatalog,
@@ -104,5 +104,5 @@ private fun TypeCursor.resolve(catalog: CheckedCatalog): CheckedType? =
         is TypeCursor.Partial -> null
     }
 
-internal fun AuthoringRecord.valueAt(path: ValuePath): DataValue? =
+fun AuthoringRecord.valueAt(path: ValuePath): DataValue? =
     (DataValue.RecordWrapper(payload).locate(path) as? LocatedPortableValue.Value)?.value

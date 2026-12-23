@@ -5,6 +5,9 @@ package com.typewritermc.realm.operation
 import com.typewritermc.authoring.CheckedWriteResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.append
+import com.typewritermc.authoring.edit.AuthoringPlanRejected
+import com.typewritermc.authoring.edit.ManagedKey
+import com.typewritermc.authoring.edit.managedKey
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.checking.InputIdentity
@@ -25,10 +28,7 @@ import com.typewritermc.operations.OperationIdentities
 import com.typewritermc.realm.authoring.Fact
 import com.typewritermc.realm.authoring.RelationReads
 import com.typewritermc.realm.authoring.Singletons
-import com.typewritermc.realm.edit.AuthoringPlanRejected
-import com.typewritermc.realm.edit.ManagedKey
 import com.typewritermc.realm.edit.WorkingViewEditContext
-import com.typewritermc.realm.edit.managedKey
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.Resolution

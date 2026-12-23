@@ -2,14 +2,15 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Misfit
 import com.typewritermc.authoring.MisfitCause
+import com.typewritermc.authoring.edit.fitInOrder
+import com.typewritermc.authoring.edit.isWithin
+import com.typewritermc.authoring.edit.problemsInOrder
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.FaultyLinksOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
-import com.typewritermc.realm.authoring.fitInOrder
-import com.typewritermc.realm.authoring.problemsInOrder
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.Unavailability
@@ -90,11 +91,6 @@ private fun linkProblemMessage(code: String): String =
         "opposite_occurrence_mismatch" -> "The other end of this link does not point back at it."
         else -> "This link is broken ($code)."
     }
-
-/** Whether this location is [other] or sits under it. */
-internal fun ValueLocation.isWithin(other: ValueLocation): Boolean =
-    resource == other.resource && path.segments.size >= other.path.segments.size &&
-        path.segments.subList(0, other.path.segments.size) == other.path.segments
 
 /** The finding a creator sees at the misfit; a use of an unavailable type says why that type is unavailable. */
 private fun Misfit.toFinding(related: List<ValueLocation>): ContentFinding {

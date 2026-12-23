@@ -1,5 +1,6 @@
 package com.typewritermc.realm.authoring
 
+import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of

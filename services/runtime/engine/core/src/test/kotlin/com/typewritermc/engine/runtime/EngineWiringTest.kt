@@ -25,7 +25,8 @@ import org.koin.dsl.onClose
 
 /** The Koin of one engine deployment: engine-core's session keeping, wired with the parts its engine kind brings. */
 val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    val codec = FormulaPublication(saidEntry("start")).content().values.run { StoredCodec(catalog, bindings) }
+    val published = FormulaPublication(saidEntry("start")).content().values
+    val codec = StoredCodec(published.catalog, published.bindings)
 
     test("an engine deployment keeps the sessions its engine kind has as the engine the loader assigned it") {
         SessionHarness(KeyValueStore.Broker.start(), SessionHarness.BROKER).use { sessions ->
@@ -36,6 +37,7 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                     wiredDeploymentContext(sessions.store.connect()),
                     sessions.store.scope,
                     codec,
+                    published.bindings,
                     module {
                         single<SessionTimings> { sessions.timings }
                         single<OnlineSessions> { online }
@@ -65,7 +67,7 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 }
             }
         try {
-            val failure = shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, kind) }
+            val failure = shouldThrow<Exception> { EngineWiring(wiredDeploymentContext(), scope, codec, published.bindings, kind) }
             generateSequence<Throwable>(failure) { it.cause }.last().message shouldBe "missing deployment settings"
             closed shouldBe true
         } finally {
@@ -82,6 +84,7 @@ val EngineWiringTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         wiredDeploymentContext(),
                         scope,
                         codec,
+                        published.bindings,
                         module { single<OnlineSessions> { OnlineSet() } },
                     )
                 }
