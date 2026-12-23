@@ -949,6 +949,7 @@ internal val ALLOWED: Map<String, Set<String>> =
         "session" to setOf("storage"),
         "authoring" to setOf("catalog"),
         "search" to setOf("authoring", "catalog", "storage"),
+        "collection" to setOf("authoring"),
         "formula" to setOf("authoring", "catalog"),
         "checking" to setOf("formula", "authoring", "catalog"),
         "edit" to setOf("formula", "authoring", "catalog", "search", "storage"),
