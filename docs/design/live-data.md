@@ -126,6 +126,7 @@ health.orNull                 // null when there is no value
 ```
 
 - **Shape:** one `value` field gives that value, several fields give a record (`location.x`), keys only gives `Boolean` (does the value exist).
+- **Everyone:** `health.all` is a list of the records, so each says whose it is: `health.all.any { it.protagonist != protagonist && it.value < 5 }`. It needs nobody in scope. While one value is still loading, the list has no answer. Every value in it is demanded. A `Mirror` has no `.all` yet: it is no type of the catalog, so a formula has no name for its records.
 - **Name:** a `Mirror<K, V>` reader is named after `V`, so `Mirror<Protagonist, Position>` gives `protagonist.position` and `Mirror<Npc, Position>` gives `npc.position`.
 - **Read only:** there is no `Settable`, since a mirror has one writer.
 - **Engine only:** a reader also takes `engine` from scope, so a formula on the realm, such as a `ReactionScope` field, gets a normal resolution error.

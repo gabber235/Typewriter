@@ -1,13 +1,16 @@
 package com.typewritermc.live.codegen
 
+import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
+import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
+import com.google.devtools.ksp.symbol.Variance
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FunSpec
@@ -172,31 +175,43 @@ internal class LiveProcessor(
                 1 -> record.fields.single().type
                 else -> record.type.type
             }
-        val slots = (record.keys.map { it.type } + result).map { resolver.createKSTypeReferenceFromKSType(it) }
+        val read = record.keys.map { it.type } + result
+        // Only a record of the catalog can be an item of a list a formula reads.
+        val every = if (record.type.generic) null else resolver.listTypeOf(record.type.type)
+        val slots = (read + listOfNotNull(every)).map { resolver.createKSTypeReferenceFromKSType(it) }
         val typeOwner = TypeDefinitionId.qualified("formula", "${record.packageName}.${record.type.baseName}.live")
         val conversion =
             KspTypeGraphConverter().convertSignature(record.type.declaration, typeOwner, slots) { problems ->
                 problems.forEach { logger.error(it.toString(), record.origin) }
             } ?: return
         val signature = record.signature(conversion)
-        val referenced =
-            (signature.context.map { it.type } + signature.parameters.map { it.type } + signature.result)
-                .flatMapTo(linkedSetOf()) { it.referencedDefinitions() }
+        val all = every?.let { FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = conversion.positions.last()) }
+        val referenced = conversion.positions.flatMapTo(linkedSetOf()) { it.referencedDefinitions() }
         val references = owners.references(conversion.declarations, referenced, record.type.declaration) ?: return
         val reader = ClassName(record.packageName, record.type.baseName + "GeneratedLiveReader")
         val function =
-            context(references) {
-                CodeBlock.of("%M(%S, signature) { arguments ->\n⇥%L\n⇤}", TypewriterApi.liveReader, record.type.readerName, record.read())
-            }
+            CodeBlock
+                .builder()
+                .add("%M(%S, signature", TypewriterApi.liveReader, record.type.readerName)
+                .apply {
+                    if (all != null) {
+                        add(", %M(%S, all) { fromKotlin(", TypewriterApi.liveReader, record.type.readerName)
+                        add("liveAll<%T>(%S), all.result) }", record.name, record.id)
+                    }
+                }.add(") { arguments ->\n⇥%L\n⇤}", record.read())
+                .build()
+        val signatures = listOfNotNull("signature" to signature, all?.let { "all" to it })
         val body =
             TypeSpec
                 .classBuilder(reader)
                 .addSuperinterface(TypewriterApi.GeneratedFormulaProvider)
-                .addProperty(
-                    PropertySpec
-                        .builder("signature", FunctionTypeTemplate::class, KModifier.PRIVATE)
-                        .initializer(context(references) { signature.code() })
-                        .build(),
+                .addProperties(
+                    signatures.map { (name, template) ->
+                        PropertySpec
+                            .builder(name, FunctionTypeTemplate::class, KModifier.PRIVATE)
+                            .initializer(context(references) { template.code() })
+                            .build()
+                    },
                 ).addProperty(
                     PropertySpec
                         .builder("functions", LIST.parameterizedBy(TypewriterApi.FormulaFunction), KModifier.OVERRIDE)
@@ -210,6 +225,11 @@ internal class LiveProcessor(
             record.origin,
         )
     }
+}
+
+private fun Resolver.listTypeOf(item: KSType): KSType {
+    val list = checkNotNull(getClassDeclarationByName("kotlin.collections.List"))
+    return list.asType(listOf(getTypeArgument(createKSTypeReferenceFromKSType(item), Variance.INVARIANT)))
 }
 
 /** One live type, where its generated parts go, and the declaration they are generated for. */
@@ -252,7 +272,7 @@ private class LiveRecord(
     fun signature(conversion: KspSignatureConversion): FunctionTypeTemplate {
         fun slots(from: List<LiveField>) =
             from.map { FunctionParameterTemplate(name = it.name, type = conversion.positions[keys.indexOf(it)]) }
-        return FunctionTypeTemplate(context = slots(filled), parameters = slots(passed), result = conversion.positions.last())
+        return FunctionTypeTemplate(context = slots(filled), parameters = slots(passed), result = conversion.positions[keys.size])
     }
 
     /** The reader's body: build the key from the call's arguments, read it, and give the value the result asks for. */

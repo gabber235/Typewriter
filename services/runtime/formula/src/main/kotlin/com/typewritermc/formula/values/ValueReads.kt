@@ -35,6 +35,8 @@ interface ValueReads {
 
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
     fun writable(resource: ResourceId): Boolean = false
 
     fun storedValue(

@@ -2,6 +2,7 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.live.LiveAll
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.session.FollowedRows
@@ -183,6 +184,8 @@ private class EngineValueReads(
     override val hasLiveValues: Boolean get() = true
 
     override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = reads.read(LiveValue(key))
+
+    override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(declaration))
 
     override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
 

@@ -31,7 +31,6 @@ import com.typewritermc.stored.Because
 import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.transition
 import kotlin.reflect.KClass
-import kotlin.reflect.KType
 
 /**
  * Tells handlers on `Added`, `Changed` and `Removed` of live values what changed, at most once per tick and value.
@@ -161,19 +160,14 @@ private data class WatchedOf(
 
     /** The values of [subject] this handler could run for: every combination of its other keys. */
     context(reads: QueryReads<EngineState>)
-    private fun LivePlan.keys(subject: Identity): List<LiveKey<Live>> {
-        var combinations = listOf(emptyMap<String, Any>())
-        shape.inputs.forEach { input ->
-            val candidates =
-                when {
-                    input == owner -> listOf(subject)
-                    input.type.classifier == BoundPath::class -> formulas(subject)
-                    else -> others(input, subject)
-                }
-            combinations = combinations.flatMap { earlier -> candidates.map { earlier + (input.name to it) } }
+    private fun LivePlan.keys(subject: Identity): List<LiveKey<Live>> =
+        shape.keysOf { input ->
+            when {
+                input == owner -> listOf(subject)
+                input.type.classifier == BoundPath::class -> formulas(subject)
+                else -> others(input, subject)
+            }
         }
-        return combinations.map { LiveKey(shape.declaration, it) }
-    }
 
     /** The formulas about [subject] of the entries this handler takes, each at its place in its entry. */
     context(reads: QueryReads<EngineState>)
@@ -188,11 +182,11 @@ private data class WatchedOf(
     private fun LivePlan.others(
         input: RuleInput,
         subject: Identity,
-    ): List<Identity> {
-        val entry = input.type.entryClass ?: return (reads.read(HeldSubjects) + reads.read(ThisEngine)).filter { input.accepts(it) }
-        val candidate = plan.params.firstOrNull { it is Param.Candidate && shape.entryKey(it) == input.name } as Param.Candidate?
-        return entriesFor(candidate?.entry ?: entry, subject)
-    }
+    ): List<Identity> =
+        input.candidates { entry ->
+            val candidate = plan.params.firstOrNull { it is Param.Candidate && shape.entryKey(it) == input.name } as Param.Candidate?
+            entriesFor(candidate?.entry ?: entry, subject)
+        }
 
     context(reads: QueryReads<EngineState>)
     private fun entriesFor(
@@ -237,17 +231,3 @@ internal fun LiveShape<*>.entryKey(candidate: Param.Candidate): String? =
                 ?.java
                 ?.isAssignableFrom(candidate.entry.java) == true
         }?.name
-
-/** The entry class of a `ResourceIdentity<E>` key, or null for any other key. */
-@Suppress("UNCHECKED_CAST")
-private val KType.entryClass: KClass<out Entry>?
-    get() {
-        if (classifier != ResourceIdentity::class) return null
-        return (arguments.single().type?.classifier as? KClass<*>)?.takeIf {
-            Entry::class.java.isAssignableFrom(
-                it.java,
-            )
-        } as KClass<out Entry>?
-    }
-
-private fun RuleInput.accepts(identity: Identity): Boolean = (type.classifier as KClass<*>).isInstance(identity)

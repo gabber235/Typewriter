@@ -226,7 +226,9 @@ internal class Checker(
         expression: Member,
         expected: TypeUse?,
         scope: Scope,
-    ): CheckedExpression = member(synthOnce(expression.target, scope), expression.name, expression.safe, expected, scope, expression.span)
+    ): CheckedExpression =
+        everyValue(expression, expected, scope)
+            ?: member(synthOnce(expression.target, scope), expression.name, expression.safe, expected, scope, expression.span)
 
     private fun inferValue(
         expression: Expression,

@@ -91,6 +91,9 @@ interface EvaluationEnvironment : EvaluationValues {
     /** What this engine knows of the live value of [key]. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 
+    /** Every value of the live type [declaration] there is. */
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
     /** The native binding of an applied type. */
     fun binding(type: TypeUse): NativeBinding<*>
 

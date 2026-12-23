@@ -409,7 +409,7 @@ private fun Checker.readsLive(
     function: FormulaFunction,
     span: TextSpan,
 ) {
-    if (!function.live) return
+    if (function.live == null) return
     trace.live = true
     if (writable !=
         null

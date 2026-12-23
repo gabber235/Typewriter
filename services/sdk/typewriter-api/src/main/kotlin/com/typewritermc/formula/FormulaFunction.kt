@@ -26,15 +26,15 @@ class FormulaFunction(
     val typeParameters: List<TypeParameter>,
     val signature: FunctionTypeTemplate,
     val defaulted: Set<String>,
-    /** Whether the function reads a live value, so its answer changes on its own and only a running engine has one. */
-    val live: Boolean = false,
+    /** Set when the function reads a live value, so its answer changes on its own and only a running engine has one. */
+    val live: LiveRead? = null,
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
     val orNull: FormulaFunction? by lazy {
-        if (!live) return@lazy null
+        if (live == null) return@lazy null
         val result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable()
-        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, live = true) { arguments ->
+        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, LiveRead()) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {
@@ -45,6 +45,11 @@ class FormulaFunction(
 
     override fun toString(): String = "FormulaFunction($name)"
 }
+
+/** How a function reads a live value. [all] reads the values of everyone at once: what `.all` after its name calls. */
+class LiveRead(
+    val all: FormulaFunction? = null,
+)
 
 /** Passed for a parameter a call left out, so the generated call uses the Kotlin default. */
 data object NotProvided
@@ -76,6 +81,9 @@ interface FormulaCall : EvaluationValues {
 
     /** What this engine knows of the live value of [key]. A host without live values fails the call. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
+
+    /** Every value of the live type [declaration] there is, each with its keys. A host without live values fails the call. */
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
     /** How many steps the evaluation making this call has left; a call outside an evaluation has no bound. */
     val remainingSteps: Int get() = Int.MAX_VALUE

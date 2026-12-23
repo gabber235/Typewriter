@@ -14,10 +14,12 @@ import com.typewritermc.stored.Added
 import com.typewritermc.stored.Because
 import com.typewritermc.stored.Key
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.TypewriterType
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
+import skirout.editor.v1.type_catalog.TypeTemplate
 import kotlin.reflect.typeOf
 
 @TypewriterType(id = "a0000000000000000000000000000887")
@@ -83,7 +85,11 @@ fun main(args: Array<String>) {
     check(AddedStamina_restedHandler().subscription == HandlerSubscription.Object(StoredSubscription(id)))
 
     val reader = StaminaGeneratedLiveReader().functions.single()
-    check(reader.name == "stamina" && reader.live)
+    check(reader.name == "stamina")
     check(reader.signature.context.single().name == "runner" && reader.signature.parameters.isEmpty())
+    val all = checkNotNull(reader.live?.all) { "a creator reads the stamina of everyone as `stamina.all`" }
+    check(all.live != null && all.signature.context.isEmpty() && all.signature.parameters.isEmpty())
+    val stamina = TypeTemplate.createNamed(definition = StaminaDefinition.id, arguments = emptyList())
+    check(all.signature.result == TypeTemplate.createNamed(definition = StandardTypes.list, arguments = listOf(stamina)))
     check(Added(StoredSubscription(id), runner, Stamina(runner, 1.0), Because.Tracking).value.left == 1.0)
 }

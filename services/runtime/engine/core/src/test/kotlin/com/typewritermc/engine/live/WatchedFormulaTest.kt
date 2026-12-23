@@ -27,7 +27,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 
 /** An entry that starts [next] when [source] becomes true. */
-private fun onceTrue(
+internal fun onceTrue(
     id: String,
     source: String,
     next: String,

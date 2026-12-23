@@ -1,5 +1,6 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.events.Serves
 import com.typewritermc.engine.events.subjectsFor
@@ -12,6 +13,7 @@ import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleLinkException
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.InputKey
@@ -20,12 +22,16 @@ import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
+import com.typewritermc.live.LiveShape
+import com.typewritermc.live.orNull
 import com.typewritermc.stored.Because
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 
 /** A live type engine core works out from the graph instead of from an event, such as audience membership. */
 interface ComputedLive<T : Live> : EnginePart {
@@ -48,10 +54,12 @@ class LiveProducers internal constructor(
     internal val written: List<Producer>,
     computed: List<ComputedLive<*>>,
     workedOut: List<WorkedOut> = emptyList(),
+    shapes: List<LiveShape<*>> = emptyList(),
 ) {
     private val writers = written.groupBy { it.writer.declaration }
     private val computed = computed.associateBy { it.declaration }
     private val workedOut = workedOut.associateBy { it.declaration }
+    private val shapes = shapes.associateBy { it.declaration }
 
     init {
         // Writers of one type take turns by when their events happen. A worked out value holds always, so nothing can decide between two.
@@ -62,6 +70,8 @@ class LiveProducers internal constructor(
             }
         }
     }
+
+    internal fun shape(declaration: String): LiveShape<*>? = shapes[declaration]
 
     internal fun writers(declaration: String): List<Producer> = writers[declaration].orEmpty()
 
@@ -105,6 +115,54 @@ data class LiveValue<T : Live>(
     /** A value that depends on itself has none. */
     override fun onCycle(members: Set<GraphKey<*>>): LiveAnswer<T> = LiveAnswer.Absent(Because.Value)
 }
+
+/**
+ * Every value of the live type [declaration] on this engine: one read per key its keys can have here. So each is
+ * demanded, and while one is still loading there is no answer.
+ */
+internal data class LiveAll<T : Live>(
+    val declaration: String,
+) : Query<EngineState, List<T>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): List<T> {
+        val shape = reads.read(Producers).shape(declaration) ?: return emptyList()
+        return shape
+            .keysOf { input -> input.candidates { reads.read(EntriesOf(it, null)).map { entry -> entry.id } } }
+            .mapNotNull { key ->
+                @Suppress("UNCHECKED_CAST")
+                reads.read(LiveValue(key as LiveKey<T>)).orNull()
+            }
+    }
+
+    /** A value worked out from every value of its own type has none, so there are none to read. */
+    override fun onCycle(members: Set<GraphKey<*>>): List<T> = emptyList()
+}
+
+/** Every key of this type whose parts are among what [candidates] gives for each. */
+internal inline fun LiveShape<*>.keysOf(candidates: (RuleInput) -> List<Any>): List<LiveKey<Live>> {
+    var combinations = listOf(emptyMap<String, Any>())
+    inputs.forEach { input ->
+        val parts = candidates(input)
+        combinations = combinations.flatMap { earlier -> parts.map { earlier + (input.name to it) } }
+    }
+    return combinations.map { LiveKey(declaration, it) }
+}
+
+/** What can be this key on this engine now: [entries] of the type it names, or else whoever is here and the engine. */
+context(reads: QueryReads<EngineState>)
+internal inline fun RuleInput.candidates(entries: (KClass<out Entry>) -> List<Identity>): List<Identity> =
+    type.entryClass?.let(entries) ?: (reads.read(HeldSubjects) + reads.read(ThisEngine)).filter { accepts(it) }
+
+/** The entry class of a `ResourceIdentity<E>` key, or null for any other key. */
+@Suppress("UNCHECKED_CAST")
+internal val KType.entryClass: KClass<out Entry>?
+    get() {
+        if (classifier != ResourceIdentity::class) return null
+        val named = arguments.single().type?.classifier as? KClass<*>
+        return named?.takeIf { Entry::class.java.isAssignableFrom(it.java) } as KClass<out Entry>?
+    }
+
+internal fun RuleInput.accepts(identity: Identity): Boolean = (type.classifier as KClass<*>).isInstance(identity)
 
 /** The deployment's producers. They never change, so no revision names this key. */
 internal data object Producers : InputKey<EngineState, LiveProducers> {

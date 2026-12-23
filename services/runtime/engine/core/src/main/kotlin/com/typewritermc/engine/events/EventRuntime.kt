@@ -180,6 +180,7 @@ class EventRuntime(
             liveProducers(),
             parts.values.computed,
             parts.values.derived.map { LiveDerive(it, parts.values.live) } + WatchedFormulas.of(parts.values.live),
+            parts.values.live,
         )
 
     /**

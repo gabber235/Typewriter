@@ -97,6 +97,8 @@ class SourceEvaluationEnvironment private constructor(
 
     override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = values.live(key)
 
+    override fun <T : Live> liveAll(declaration: String): List<T> = values.liveAll(declaration)
+
     override fun ensureCurrent() = reads.ensureCurrent()
 
     private fun dependency(at: ValueLocation) = FailedEvaluation(FormulaFailure.Dependency(at.resource))

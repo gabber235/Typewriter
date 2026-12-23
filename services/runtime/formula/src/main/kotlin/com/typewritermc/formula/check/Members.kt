@@ -2,6 +2,7 @@ package com.typewritermc.formula.check
 
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.Resolution
@@ -134,6 +135,9 @@ fun readType(type: TypeUse): TypeUse =
 /** What a creator writes after a live value that may not exist. */
 private const val OR_NULL = "orNull"
 
+/** What a creator writes after the name of a live value for the values of everyone. */
+private const val ALL = "all"
+
 private val COLLECTIONS = setOf(StandardTypes.list, StandardTypes.set, StandardTypes.map)
 
 /** The case of [expected]'s closed record named [name]. */
@@ -149,6 +153,21 @@ internal fun Checker.caseNamed(
 
 /** The cases of a closed record, or null for any other type. */
 internal fun Checker.closedCasesOf(type: TypeUse): List<TypeUse>? = schema(type)?.representation?.closedCases()?.map { it.use }
+
+/**
+ * `health.all`, or null when [member] is anything else. The name alone is a read of one value, for which scope may hold
+ * nobody, so this comes before the target is read.
+ */
+internal fun Checker.everyValue(
+    member: Member,
+    expected: TypeUse?,
+    scope: Scope,
+): CheckedExpression? {
+    val target = member.target as? Name ?: return null
+    if (member.name.text != ALL || environment.functions(target.text).none { it.live?.all != null }) return null
+    val named = lookup(target, null, scope) as? Named.Functions ?: return null
+    return callFunctions(named.functions.mapNotNull { it.live?.all }, null, CallSite(emptyList(), expected, member.span, scope))
+}
 
 /** `target.name` as a value: a field, or a provider function called with the target as its first context slot. */
 internal fun Checker.member(

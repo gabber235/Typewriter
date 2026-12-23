@@ -6,6 +6,7 @@ import com.typewritermc.formula.CoreFormulas
 import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.LiveRead
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.TextSpanDefinition
 import com.typewritermc.formula.VarComputedDefinition
@@ -316,6 +317,13 @@ private val boundedProviders: List<FormulaFunction> =
         ) { error("The checker test world does not run providers.") }
     }
 
+/** A live number of a player, which `pulse.all` reads for everyone. */
+private val pulse: FormulaFunction =
+    provider("pulse", receiver = player, result = int).let { one ->
+        val all = provider("pulse", result = listType(int))
+        FormulaFunction("pulse", emptyList(), one.signature, emptySet(), LiveRead(all), invoke = one.invoke)
+    }
+
 private val testFunctions: Map<String, List<FormulaFunction>> =
     (
         CollectionFormulasGeneratedFormulaProvider().functions +
@@ -329,6 +337,7 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
                 provider("tie", receiver = namedId.use(), result = int),
                 provider("tie", receiver = entityId.use(), result = int),
                 provider("needsPlayer", receiver = player, result = int),
+                pulse,
             ) +
             boundedProviders
     ).groupBy(FormulaFunction::name)

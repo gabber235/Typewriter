@@ -524,6 +524,8 @@ private class Interpreter(
 
         override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = keeping { environment.live(key) }
 
+        override fun <T : Live> liveAll(declaration: String): List<T> = keeping { environment.liveAll(declaration) }
+
         /** Runs [read] for the provider and keeps what no provider may answer for: an inner failure, control flow, or no answer yet. */
         private inline fun <T> keeping(read: () -> T): T =
             runCatching(read)
