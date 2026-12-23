@@ -1,6 +1,7 @@
 package com.typewritermc.realm.routes
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.authoring.requireValid
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -27,7 +28,6 @@ import com.typewritermc.realm.operation.requireValid
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.types.catalog.of
 import com.typewritermc.types.requireValid
-import okio.ByteString
 import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
@@ -98,7 +98,7 @@ internal class AuthoringRoutes(
             }
         val attempt =
             try {
-                attempt(caller, request.submission, CommitPreparedEditRequest.serializer.toBytes(request))
+                attempt(caller, request.submission, request.digest())
             } catch (invalid: IllegalArgumentException) {
                 return CommitPreparedEditResponse.InvalidErrorWrapper(invalidSubmission(invalid))
             }
@@ -111,7 +111,7 @@ internal class AuthoringRoutes(
     ): UndoAuthoringCommitResponse {
         val attempt =
             try {
-                attempt(caller, request.submission, UndoAuthoringCommitRequest.serializer.toBytes(request))
+                attempt(caller, request.submission, request.digest())
             } catch (invalid: IllegalArgumentException) {
                 return UndoAuthoringCommitResponse.InvalidErrorWrapper(invalidSubmission(invalid))
             }
@@ -128,16 +128,16 @@ internal class AuthoringRoutes(
             } catch (invalid: IllegalArgumentException) {
                 return QueryAuthoringSubmissionResponse.InvalidErrorWrapper(invalidSubmission(invalid))
             }
-        return repository.submission(caller, key, request.window)
+        return repository.submission(caller, key, request.window, request.request)
     }
 
     private fun attempt(
         caller: SkirPrincipalId,
         submission: EditSubmission,
-        bytes: ByteString,
+        request: String,
     ): EditAttempt {
         submission.reply.requireKnown()
-        return EditAttempt.of(caller, submission, bytes)
+        return EditAttempt.of(caller, submission, request)
     }
 
     private fun invalidSubmission(invalid: IllegalArgumentException) =

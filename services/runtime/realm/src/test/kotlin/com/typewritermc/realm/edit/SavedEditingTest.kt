@@ -3,28 +3,38 @@ package com.typewritermc.realm.edit
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.edit.itemsOrNull
 import com.typewritermc.identity.PrincipalId
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
+import com.typewritermc.protocol.transport.generated.authoringServiceEditCommit
+import com.typewritermc.protocol.transport.generated.authoringServiceEditUndo
 import com.typewritermc.realm.authoring.AuthoringSeed
 import com.typewritermc.realm.authoring.TEST_DEFINITIONS
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.authoring.renameEdit
+import com.typewritermc.realm.routes.authoringRoutes
 import com.typewritermc.realm.testing.AUTHOR
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.conflictingFacts
 import com.typewritermc.realm.testing.receipt
 import com.typewritermc.realm.testing.shouldBeCommitted
+import com.typewritermc.realm.testing.shouldBeInvalid
 import com.typewritermc.realm.testing.submissionOf
 import com.typewritermc.realm.testing.text
+import com.typewritermc.realm.testing.undoReceipt
 import com.typewritermc.realm.testing.value
 import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring.EditSubmission
 import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
+import skirout.editor.v1.authoring.UndoAuthoringCommitRequest
+import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -87,15 +97,28 @@ val SavedEditingTest by testSuite {
         ) {
             RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
                 val save = renameEdit(realm.generation, quest, initial)
-                realm.commit(save, attempt).shouldBeCommitted()
-                realm.commit(renameEdit(realm.generation, quest, initial, expected = "Story", next = "Quest")).shouldBeCommitted()
-                realm.saveCounts(COMMITS_KEPT)
+                val first = submissionOf(attempt, realm.owner.window)
+                realm.commit(save, first).shouldBeCommitted()
+                val back = renameEdit(realm.generation, quest, initial, expected = "Story", next = "Quest")
+                val second = submissionOf(SubmissionKey("oldest-kept"), realm.owner.window)
+                val oldest = realm.commit(back, second).receipt().commit
+                realm.saveCounts(COMMITS_KEPT - 2)
+                val last = realm.prepare(listOf(EditIntent.createSetValue(at = title, value = DataValue.StringValueWrapper("Quest"))))
+                val third = submissionOf(SubmissionKey("newest"), realm.owner.window)
+                val newest = realm.commit(last, third).receipt().commit
                 if (restarts) realm.restart()
                 val saved = realm.resources
 
-                realm.commit(save, attempt) shouldBe CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
+                realm.history().map { it.id }.let { kept ->
+                    kept.size shouldBe COMMITS_KEPT
+                    listOf(kept.first(), kept.last()) shouldBe listOf(newest, oldest)
+                }
+                realm.commit(back, second).receipt().commit shouldBe oldest
+                realm.commit(last, third).receipt().commit shouldBe newest
+                realm.commit(save, first) shouldBe CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
 
                 realm.resources shouldBe saved
+                realm.history().size shouldBe COMMITS_KEPT
             }
         }
     }
@@ -120,21 +143,41 @@ val SavedEditingTest by testSuite {
             val save = renameEdit(realm.generation, quest, initial)
             val before = realm.history()
 
-            realm.owner.submission(AUTHOR, attempt, window) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
+            realm.lookup(save, submissionOf(attempt, window)) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
 
             realm.resources.getValue(quest) shouldBe initial
             realm.history() shouldBe before
             realm.owner.window shouldBe window
 
             val made = realm.commit(save, submissionOf(attempt, window)).receipt().commit
-            val found = realm.owner.submission(AUTHOR, attempt, window)
+            val found = realm.lookup(save, submissionOf(attempt, window))
             found.shouldBeInstanceOf<QueryAuthoringSubmissionResponse.CommittedWrapper>().value.id shouldBe made
-            realm.owner.submission(engine, attempt, window) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
+            realm.lookup(save, submissionOf(attempt, window), engine) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
 
             realm.saveCounts(COMMITS_KEPT + 1)
             val later = realm.history()
-            realm.owner.submission(AUTHOR, attempt, window) shouldBe QueryAuthoringSubmissionResponse.UNKNOWN_SUBMISSION_ERROR
+            realm.lookup(save, submissionOf(attempt, window)) shouldBe QueryAuthoringSubmissionResponse.UNKNOWN_SUBMISSION_ERROR
             realm.history() shouldBe later
+        }
+    }
+
+    test("asking after a save whose receipt is gone never answers with a later save under the same key") {
+        RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+            val old = submissionOf(attempt, realm.owner.window)
+            val save = renameEdit(realm.generation, quest, initial)
+            realm.commit(save, old).shouldBeCommitted()
+            realm.saveCounts(COMMITS_KEPT)
+            val reused = submissionOf(attempt, realm.owner.window)
+            val later = renameEdit(realm.generation, quest, initial, expected = "Story", next = "Later")
+            val made = realm.commit(later, reused).receipt().commit
+
+            realm.lookup(save, old) shouldBe QueryAuthoringSubmissionResponse.UNKNOWN_SUBMISSION_ERROR
+            realm.lookup(save, reused) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
+            realm
+                .lookup(later, reused)
+                .shouldBeInstanceOf<QueryAuthoringSubmissionResponse.CommittedWrapper>()
+                .value.id shouldBe made
+            realm.commit(later, reused).receipt().commit shouldBe made
         }
     }
 
@@ -143,7 +186,9 @@ val SavedEditingTest by testSuite {
         RealmFixture.of(catalog, storage = storage).use { realm ->
             storage.failBeforeWrite = true
 
-            realm.owner.submission(AUTHOR, attempt, realm.owner.window) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
+            val save = renameEdit(realm.generation, quest, initial)
+
+            realm.lookup(save, submissionOf(attempt, realm.owner.window)) shouldBe QueryAuthoringSubmissionResponse.NOT_COMMITTED
         }
     }
 
@@ -196,6 +241,22 @@ val SavedEditingTest by testSuite {
         }
     }
 
+    test("each commit is announced once when it is saved, and a resend, a refusal and a repeated undo announce nothing") {
+        RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+            val before = realm.announced.size
+            val save = renameEdit(realm.generation, quest, initial, next = "Story")
+            val submission = submissionOf(attempt, realm.owner.window)
+            val made = realm.commit(save, submission).receipt().commit
+            realm.commit(save, submission).receipt().commit shouldBe made
+            realm.commit(save).conflictingFacts()
+            val undone = realm.undo(made).undoReceipt().commit
+            realm.undo(made).shouldBeInstanceOf<UndoAuthoringCommitResponse.AlreadyUndoneErrorWrapper>()
+
+            realm.announced.drop(before) shouldBe realm.history().take(2).reversed()
+            realm.announced.takeLast(2).map { it.id } shouldBe listOf(made, undone)
+        }
+    }
+
     test("an engine saves for the player who asked, and a user cannot name anyone else") {
         RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
             val player = SkirPrincipalId(kind = PrincipalId.MINECRAFT, id = "player")
@@ -210,6 +271,38 @@ val SavedEditingTest by testSuite {
             actor.principal shouldBe engine
             actor.initiatedBy shouldBe player
             actor.participants shouldBe listOf(player)
+        }
+    }
+
+    for ((what, spoil) in listOf<Pair<String, (EditSubmission, SkirPrincipalId) -> EditSubmission>>(
+        "initiator" to { submission, who -> submission.copy(initiatedBy = who) },
+        "participant" to { submission, who -> submission.copy(participants = submission.participants + who) },
+    )) {
+        test("an edit or an undo whose $what has a blank kind or id is invalid and leaves no history") {
+            RealmFixture.surreal(catalog, mapOf(quest to initial)).use { realm ->
+                realm.authoringRoutes().use { wire ->
+                    val player = SkirPrincipalId(kind = "a_kind_from_later", id = "player")
+                    val good = submissionOf(attempt, realm.owner.window).copy(initiatedBy = player, participants = listOf(player))
+                    val save = CommitPreparedEditRequest(edit = renameEdit(realm.generation, quest, initial), submission = good)
+                    val made = wire.callAsService("engine_one", RealmServiceRouteScope::authoringServiceEditCommit, save).receipt().commit
+                    val history = realm.history()
+
+                    for (blank in listOf(player.copy(kind = ""), player.copy(id = " "))) {
+                        val bad = spoil(good.copy(key = "spoiled", window = realm.owner.window), blank)
+                        wire
+                            .callAsService("engine_one", RealmServiceRouteScope::authoringServiceEditCommit, save.copy(submission = bad))
+                            .shouldBeInvalid("invalid_submission")
+                        wire
+                            .callAsService(
+                                "engine_one",
+                                RealmServiceRouteScope::authoringServiceEditUndo,
+                                UndoAuthoringCommitRequest(commit = made, submission = bad),
+                            ).shouldBeInstanceOf<UndoAuthoringCommitResponse.InvalidErrorWrapper>()
+                    }
+
+                    realm.history() shouldBe history
+                }
+            }
         }
     }
 

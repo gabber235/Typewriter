@@ -295,7 +295,8 @@ struct SavedChange(84020040) {
   change: SavedChangeKind = 1;
 }
 
-/// One commit of the authoring log. An undo is a commit of its own that names the one it reverses.
+/// One commit of the authoring log. An undo is a commit of its own that names the one it reverses. A save that left
+/// every value as it was is a commit without changes, so its submission has a receipt like any other.
 struct AuthoringCommit(84020041) {
   id: AuthoringCommitId = 0;
   position: int64 = 1;
@@ -312,8 +313,6 @@ enum UndoObstacle(84020042) {
   differs = 2;
   /// Something saved since relies on what the undo would take away.
   relied_on = 3;
-  /// The commit is already undone.
-  undone_by: AuthoringCommitId = 4;
 }
 
 struct UndoConflict(84020043) {
@@ -321,19 +320,31 @@ struct UndoConflict(84020043) {
   obstacle: UndoObstacle = 1;
 }
 
-/// Hints that clients should query saved authoring state or findings. This is not an edit log or revision counter.
-struct AuthoringChanged(84020044) {
-  generation: CatalogGeneration = 0;
+/// A commit an [AuthoringChanged] tells about: who made it and what it wrote.
+struct ChangedCommit(84020044) {
+  commit: AuthoringCommitId = 0;
+  actor: AuthoringActor = 1;
+  resources: [ResourceId] = 2;
 }
 
-enum LinkRepairIntent(84020045) {
+/// Hints that clients should query saved authoring state or findings. This is not an edit log or revision counter: a
+/// hint can be lost, merged or repeated, and findings can change on resources it does not name.
+struct AuthoringChanged(84020045) {
+  generation: CatalogGeneration = 0;
+  /// The commits since the last hint that fit, oldest first.
+  commits: [ChangedCommit] = 1;
+  /// Whether commits or resources were left out.
+  more: bool = 2;
+}
+
+enum LinkRepairIntent(84020046) {
   clear: LinkOccurrenceId = 1;
   remove: LinkOccurrenceId = 2;
 }
 
 /// Proposes a fixed definition type configuration change together with all value and link repairs.
 /// Preparation rechecks expectations and regenerates repairs before yielding a committable edit.
-struct TypeArgumentChangePreview(84020046) {
+struct TypeArgumentChangePreview(84020047) {
   resource: ResourceId = 0;
   next: TypeSelection = 1;
   edit: PreparedEdit = 2;
@@ -341,14 +352,14 @@ struct TypeArgumentChangePreview(84020046) {
   cleared_locations: [ValueLocation] = 4;
 }
 
-struct ArgumentLocation(84020047) {
+struct ArgumentLocation(84020048) {
   index: int32 = 0;
 }
 
 /// Identifies one saved authoring observation without ordering resource changes.
 /// A local operation overlay echoes this identity while carrying separate proposed values; a
 /// changed saved view requires refreshing the baseline.
-struct AuthoringObservationId(84020048) {
+struct AuthoringObservationId(84020049) {
   value: string = 0;
 }
 
@@ -407,6 +418,8 @@ method UndoAuthoringCommit(
   forbidden_error = 6;
   unknown_submission_error = 7;
   internal_error: InternalError = 8;
+  /// Names the commit that undid it. Undo that one to do the change again.
+  already_undone_error: AuthoringCommitId = 9;
 } = 940203;
 
 /// Tells what became of a submission of this caller. It only reads: it admits nothing, so a lost reply can
@@ -416,6 +429,9 @@ method QueryAuthoringSubmission(
   struct {
     key: string = 0;
     window: AdmissionWindow = 1;
+    /// The lowercase hex SHA-256 of the binary form of the whole request the submission was sent in. A key used again
+    /// for another request never answers for this one.
+    request: string = 2;
   }
 ): enum {
   committed: AuthoringCommit = 1;

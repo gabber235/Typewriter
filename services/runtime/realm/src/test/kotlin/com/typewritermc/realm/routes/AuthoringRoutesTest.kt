@@ -3,6 +3,7 @@
 package com.typewritermc.realm.routes
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.requireValid
 import com.typewritermc.identity.PrincipalId
@@ -179,7 +180,12 @@ val AuthoringRoutesTest by testSuite {
                     val request = rename(book, "Renamed").submitted()
                     val commit =
                         wire.callAsService("engine_one", RealmServiceRouteScope::authoringServiceEditCommit, request).receipt().commit
-                    val lookup = QueryAuthoringSubmissionRequest(key = request.submission.key, window = request.submission.window)
+                    val lookup =
+                        QueryAuthoringSubmissionRequest(
+                            key = request.submission.key,
+                            window = request.submission.window,
+                            request = request.digest(),
+                        )
 
                     wire
                         .callAsService("engine_one", RealmServiceRouteScope::authoringServiceSubmissionQuery, lookup)

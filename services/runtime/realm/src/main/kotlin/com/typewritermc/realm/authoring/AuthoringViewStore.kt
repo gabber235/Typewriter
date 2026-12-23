@@ -112,6 +112,21 @@ class AuthoringView internal constructor(
     internal fun linkProjections(work: GraphWork): List<LinkProjection> =
         answers.reading(this, work) { reads -> reads.read(JudgedLinks).total.values }.distinct().sortedByKeyOnce(::projectionKey)
 
+    /**
+     * Every judged link with one of [resources] at either end, each once in projection order, counting the graph work on
+     * [work]. It reads the links at those resources and no other.
+     */
+    internal fun linkProjections(
+        resources: Set<ResourceId>,
+        work: GraphWork,
+    ): List<LinkProjection> {
+        if (resources.isEmpty()) return emptyList()
+        return answers
+            .reading(this, work) { reads -> with(reads) { resources.flatMap { judgedLinksAt(it) } } }
+            .distinct()
+            .sortedByKeyOnce(::projectionKey)
+    }
+
     /** What names mean in this view and which resources sit on a cycle, counting the graph work of each answer on [work]. */
     internal fun answering(work: GraphWork): GraphAnswers = GraphAnswers(this, work)
 

@@ -105,12 +105,14 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
             delete(staged, removed, emptied, RelationValueSynchronizer(staged.view.catalog.checked, contracts), problems)
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
+        normalize(staged.records, saved.resources)
         return settle(staged, removed, repairs)
     }
 
     /**
-     * Puts the [restored] records back as they are and takes the [gone] ones away, then replays [repairs] on them. Relation counterparts are not
-     * synchronized: the commit that is taken back wrote both sides, so both sides go back.
+     * Puts the [restored] records back as they are and takes the [gone] ones away, then replays [repairs] on them.
+     * Relation counterparts are not synchronized: the commit that is taken back wrote both sides, so both sides go back.
+     * Formula references are not normalized either: the realm saved them itself, and they name what the formula read then.
      */
     fun replay(
         restored: Map<ResourceId, AuthoringRecord>,
@@ -131,7 +133,6 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
     ): Replay {
         val latestResources = saved.resources
         val resources = staged.records
-        normalize(resources, latestResources)
         if (repairs.isNotEmpty()) {
             val edit = PreparedEdit(catalog = saved.catalog.generation, expectations = emptyList(), intents = repairs)
             val problems = replayStaged(staged, removed, edit)

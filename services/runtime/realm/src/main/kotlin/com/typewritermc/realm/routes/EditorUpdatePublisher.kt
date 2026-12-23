@@ -18,15 +18,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import skirout.editor.v1.authoring.AuthoringChanged
+import skirout.editor.v1.authoring.AuthoringCommit
 import skirout.editor.v1.type_catalog.CatalogGeneration
 
 /**
  * Publishes editor updates for the current messaging connection: authoring change hints after commits and
  * finding changes, and each publication view of [publication]. Finding changes also invalidate publication.
  *
- * Refresh hints may be coalesced or lost. Clients recover by querying current state. Failed deliveries are
- * reported through telemetry and are not retried until the next signal.
+ * Refresh hints may be coalesced or lost, and each names only a bounded part of what was saved. Clients recover by
+ * querying current state. Failed deliveries are reported through telemetry and are not retried until the next signal.
  */
 internal class EditorUpdatePublisher(
     private val views: AuthoringViewStore,
@@ -37,6 +37,7 @@ internal class EditorUpdatePublisher(
 ) {
     private val connection = MutableStateFlow<Connection?>(null)
     private val wakeups = Channel<Unit>(Channel.CONFLATED)
+    private val pending = PendingHint()
     private val publicationTask =
         scope.launch {
             connection.collectLatest { current ->
@@ -56,13 +57,15 @@ internal class EditorUpdatePublisher(
                 if (current == null) return@collectLatest
                 for (ignored in wakeups) {
                     report("realm.editor.authoring_changed.publish", AUTHORING_CHANGED_FAILURE) {
-                        val generation = views.capture().use { it.root.catalog.generation.value }
-                        current.communicator
-                            .publish(
-                                current.address.authoringChanged,
-                                current.address,
-                                AuthoringChanged(generation = CatalogGeneration(value = generation)),
-                            ).requirePublished()
+                        val generation = views.capture().use { CatalogGeneration(value = it.root.catalog.generation.value) }
+                        val hint = pending.take(generation)
+                        var sent = false
+                        try {
+                            current.communicator.publish(current.address.authoringChanged, current.address, hint).requirePublished()
+                            sent = true
+                        } finally {
+                            if (!sent) pending.lost()
+                        }
                     }
                 }
             }
@@ -71,7 +74,7 @@ internal class EditorUpdatePublisher(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             findingChanges.collect {
                 publication.invalidate()
-                committed()
+                hint()
             }
         }
 
@@ -80,7 +83,7 @@ internal class EditorUpdatePublisher(
         communicator: Communicator,
     ) {
         connection.value = Connection(communicator, address)
-        committed()
+        hint()
     }
 
     fun unconfigure() {
@@ -95,7 +98,13 @@ internal class EditorUpdatePublisher(
         publicationTask.cancelAndJoin()
     }
 
-    fun committed() {
+    /** Tells editors about [commit] with the next hint. */
+    fun committed(commit: AuthoringCommit) {
+        pending.add(commit)
+        hint()
+    }
+
+    private fun hint() {
         wakeups.trySend(Unit)
     }
 

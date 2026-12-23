@@ -5,6 +5,7 @@ import com.typewritermc.authoring.EditContext
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.authoring.edit.AuthoringPlanRejected
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
@@ -54,6 +55,7 @@ import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.EditSubmission
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring.UndoAuthoringCommitRequest
 import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
@@ -96,7 +98,7 @@ internal fun editAttempt(
     EditAttempt.of(
         caller,
         submission,
-        CommitPreparedEditRequest.serializer.toBytes(CommitPreparedEditRequest(edit = edit, submission = submission)),
+        CommitPreparedEditRequest(edit = edit, submission = submission).digest(),
     )
 
 /** A submission named [key] on [window] that asks for the whole state back, as an editor sends one. */
@@ -198,6 +200,9 @@ class RealmFixture private constructor(
     internal lateinit var owner: RealmAuthoringOwner
         private set
 
+    /** The commits this realm told others about, oldest first, those of its setup and provisioning included. */
+    internal val announced = mutableListOf<AuthoringCommit>()
+
     /** The check findings committed replies carry, as the Realm reads them from its check runtime; none by default. */
     internal var findings: () -> List<FindingSet> = { emptyList() }
 
@@ -283,7 +288,9 @@ class RealmFixture private constructor(
         views = InMemoryAuthoringViewStore(active.lease, storage.readCoherent(), services, runs ?: graphWork, graphLimits)
         val binding = views.commitRepairs()
         owner =
-            RealmAuthoringOwner(storage, views, findings = { findings() }, telemetry.telemetry) { saved, candidate, changed, work ->
+            RealmAuthoringOwner(storage, views, findings = {
+                findings()
+            }, telemetry.telemetry, committed = announced::add) { saved, candidate, changed, work ->
                 val fault = repairFault.getAndSet(null)
                 if (fault?.afterBinding == false) throw fault.failure
                 val started = System.nanoTime()
@@ -332,6 +339,19 @@ class RealmFixture private constructor(
         caller: SkirPrincipalId = AUTHOR,
     ): CommitPreparedEditResponse = owner.commit(edit, editAttempt(edit, submission, caller))
 
+    /** What became of saving [edit] as [submission], asked as the lookup route does. */
+    internal suspend fun lookup(
+        edit: PreparedEdit,
+        submission: EditSubmission,
+        caller: SkirPrincipalId = AUTHOR,
+    ): QueryAuthoringSubmissionResponse =
+        owner.submission(
+            caller,
+            SubmissionKey(submission.key),
+            submission.window,
+            CommitPreparedEditRequest(edit = edit, submission = submission).digest(),
+        )
+
     /** Takes [commit] back as [caller], as the undo route does. */
     internal suspend fun undo(
         commit: AuthoringCommitId,
@@ -339,7 +359,7 @@ class RealmFixture private constructor(
         caller: SkirPrincipalId = AUTHOR,
     ): UndoAuthoringCommitResponse {
         val request = UndoAuthoringCommitRequest(commit = commit, submission = submission)
-        return owner.undo(commit, EditAttempt.of(caller, submission, UndoAuthoringCommitRequest.serializer.toBytes(request)))
+        return owner.undo(commit, EditAttempt.of(caller, submission, request.digest()))
     }
 
     /** Every remembered commit, newest first. */

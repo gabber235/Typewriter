@@ -11,6 +11,7 @@ import com.typewritermc.authoring.RealmSection
 import com.typewritermc.authoring.RealmSectionDefinition
 import com.typewritermc.authoring.RealmSections
 import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.record
@@ -74,7 +75,7 @@ internal class RealmStructureProvisioning(
                 participants = emptyList(),
                 reply = AuthoringScope.ResourcesWrapper(emptyList()),
             )
-        val request = CommitPreparedEditRequest.serializer.toBytes(CommitPreparedEditRequest(edit = edit, submission = submission))
+        val request = CommitPreparedEditRequest(edit = edit, submission = submission).digest()
         val result =
             authoring.commit(edit, EditAttempt.of(SkirPrincipalId(kind = PrincipalId.REALM, id = realmId), submission, request))
         check(result is CommitPreparedEditResponse.CommittedWrapper) { "The realm root and sections could not be created: $result" }

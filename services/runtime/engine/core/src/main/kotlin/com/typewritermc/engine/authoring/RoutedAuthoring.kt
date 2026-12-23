@@ -13,6 +13,7 @@ import com.typewritermc.authoring.edit.AuthoringPlanRejected
 import com.typewritermc.authoring.edit.ClientCatalog
 import com.typewritermc.authoring.edit.ScopedBaseline
 import com.typewritermc.authoring.edit.ScopedEditContext
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
@@ -158,7 +159,12 @@ class RoutedAuthoring(
 
         override suspend fun find(): SubmissionFate {
             val connection = connections.value ?: return SubmissionFate.Unknown
-            val query = QueryAuthoringSubmissionRequest(key = request.submission.key, window = request.submission.window)
+            val query =
+                QueryAuthoringSubmissionRequest(
+                    key = request.submission.key,
+                    window = request.submission.window,
+                    request = request.digest(),
+                )
             val scope = connection.service()
             return when (val answer = connection.communicator.request(scope.authoringServiceSubmissionQuery, scope, query)) {
                 is CommunicationResult.Failure -> {

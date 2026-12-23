@@ -1,7 +1,6 @@
 package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
-import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.edit.itemsOrNull
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
@@ -13,17 +12,18 @@ import com.typewritermc.realm.authoring.record
 import com.typewritermc.realm.testing.AUTHOR
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.conflicts
+import com.typewritermc.realm.testing.made
 import com.typewritermc.realm.testing.receipt
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.submissionOf
 import com.typewritermc.realm.testing.text
+import com.typewritermc.realm.testing.undoReceipt
 import com.typewritermc.realm.testing.value
 import com.typewritermc.types.integer
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.AuthoringCommitId
-import skirout.editor.v1.authoring.AuthoringReceipt
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
 import skirout.editor.v1.authoring.UndoConflict
@@ -45,8 +45,6 @@ val UndoCommitTest by testSuite {
     fun rename(name: String) = EditIntent.createSetValue(at = title, value = DataValue.StringValueWrapper(name))
 
     fun number(value: Int) = DataValue.integer(value.toBigInteger())
-
-    suspend fun RealmFixture.made(vararg intents: EditIntent): AuthoringCommitId = commit(*intents).receipt().commit
 
     test("an undo puts the old value back as a new commit that names the one it undoes") {
         RealmFixture.of(catalog, seed).use { realm ->
@@ -112,7 +110,22 @@ val UndoCommitTest by testSuite {
             val renamed = realm.made(rename("Story"))
             val undone = realm.undo(renamed).undoReceipt().commit
 
-            realm.undo(renamed).conflicts() shouldBe listOf(UndoConflict(at = title, obstacle = UndoObstacle.UndoneByWrapper(undone)))
+            realm.undo(renamed) shouldBe UndoAuthoringCommitResponse.AlreadyUndoneErrorWrapper(undone)
+        }
+    }
+
+    test("a save that changed nothing is undone at most once, and only a resend answers again") {
+        RealmFixture.of(catalog, seed).use { realm ->
+            val same = realm.made(rename("Quest"))
+            realm.history().first().changes shouldBe emptyList()
+            val first = submissionOf(SubmissionKey("first"), realm.owner.window)
+            val undone = realm.undo(same, first).undoReceipt().commit
+            val history = realm.history()
+
+            realm.undo(same) shouldBe UndoAuthoringCommitResponse.AlreadyUndoneErrorWrapper(undone)
+
+            realm.history() shouldBe history
+            realm.undo(same, first).undoReceipt().commit shouldBe undone
         }
     }
 
@@ -235,11 +248,5 @@ val UndoCommitTest by testSuite {
         }
     }
 }
-
-private fun UndoAuthoringCommitResponse.undoReceipt(): AuthoringReceipt =
-    shouldBeInstanceOf<UndoAuthoringCommitResponse.CommittedWrapper>().value
-
-private fun UndoAuthoringCommitResponse.conflicts(): List<UndoConflict> =
-    shouldBeInstanceOf<UndoAuthoringCommitResponse.UndoConflictErrorWrapper>().value
 
 private fun ValueLocation.itemAt(id: String): ValueLocation = item(ItemId(value = id))

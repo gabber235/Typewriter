@@ -6,12 +6,15 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import skirout.editor.v1.authoring.AuthoringCommitId
 import skirout.editor.v1.authoring.AuthoringDiagnostic
 import skirout.editor.v1.authoring.AuthoringReceipt
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
+import skirout.editor.v1.authoring.UndoConflict
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.diagnostic.ValueProblem
 
@@ -93,3 +96,13 @@ fun CommitPreparedEditResponse.shouldBeInvalid(vararg codes: String): List<Autho
     diagnostics.map { it.code } shouldContainAll codes.toList()
     return diagnostics
 }
+
+/** Commits [intents] as one edit that must commit and answers the commit it made. */
+suspend fun RealmFixture.made(vararg intents: EditIntent): AuthoringCommitId = commit(*intents).receipt().commit
+
+/** The receipt of an undo that must commit. */
+fun UndoAuthoringCommitResponse.undoReceipt(): AuthoringReceipt = shouldBeInstanceOf<UndoAuthoringCommitResponse.CommittedWrapper>().value
+
+/** What stands in the way of an undo that must be refused for it. */
+fun UndoAuthoringCommitResponse.conflicts(): List<UndoConflict> =
+    shouldBeInstanceOf<UndoAuthoringCommitResponse.UndoConflictErrorWrapper>().value

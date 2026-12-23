@@ -128,7 +128,7 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
                         val authoring = RoutedAuthoring(connections, "realm", "engine_one", bindings, timings)
                         val hint =
                             suspend {
-                                server.publish(address.authoringChanged, address, AuthoringChanged(generation = generation))
+                                server.publish(address.authoringChanged, address, AuthoringChanged.partial(generation = generation))
                                 Unit
                             }
                         EngineAuthoring(realm, authoring, wire, hint).test(book.resource, page.resource)

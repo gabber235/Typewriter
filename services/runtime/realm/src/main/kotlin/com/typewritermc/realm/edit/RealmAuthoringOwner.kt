@@ -52,6 +52,7 @@ import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -68,13 +69,15 @@ import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
  * A committed edit updates saved authoring only; checking and publication have separate owners.
  *
  * Every commit is remembered with what it changed, for [COMMITS_KEPT] commits. An undo is a commit that takes those
- * changes back, admitted under the same lock.
+ * changes back, admitted under the same lock. [committed] hears each commit once, after it is saved and installed; a resend
+ * that answers with an earlier commit is none. It runs under that lock, so it must return at once.
  */
 internal class RealmAuthoringOwner(
     private val storage: AuthoringStorage,
     private val views: AuthoringViewStore,
     private val findings: () -> List<FindingSet>,
     private val telemetry: ServiceTelemetry,
+    private val committed: (AuthoringCommit) -> Unit = {},
     private val repairs: CommitRepairs = views.commitRepairs(),
 ) : AuthoringRepository {
     private val admission = Mutex()
@@ -145,9 +148,11 @@ internal class RealmAuthoringOwner(
         caller: SkirPrincipalId,
         key: SubmissionKey,
         window: AdmissionWindow,
+        request: String,
     ): QueryAuthoringSubmissionResponse =
         admission.withLock {
-            val receipt = storage.receipt(caller, key)
+            // A key the caller used again for another request says nothing about this one.
+            val receipt = storage.receipt(caller, key)?.takeIf { it.request == request }
             when {
                 receipt != null -> QueryAuthoringSubmissionResponse.CommittedWrapper(receipt.commit)
                 log().proves(window) -> QueryAuthoringSubmissionResponse.NOT_COMMITTED
@@ -247,14 +252,14 @@ internal class RealmAuthoringOwner(
                 ),
             )
         }
-        return Admission.Accepted(plan, candidate, undoes = null) { repairs ->
+        return Admission.Accepted(plan, candidate, undoes = null, edited = plan.resources.keys) { repairs ->
             current.propose(edit, GraphOperation.COMMIT_JUDGE, repairs)
         }
     }
 
     /**
      * Checks that taking [commit] back leaves everything else as it is saved in [current]: nobody wrote what it wrote
-     * since, not even back to the same value, the saved values are the ones it left, and no link elsewhere would break.
+     * since, not even back to the same value, the saved values are the ones it left, and nothing elsewhere would break.
      */
     private fun admitUndo(
         current: AuthoringView,
@@ -272,7 +277,9 @@ internal class RealmAuthoringOwner(
         }
 
         fun refused(conflicts: List<UndoConflict>) = Admission.Refused(UndoAuthoringCommitResponse.UndoConflictErrorWrapper(conflicts))
-        val obstacles = undone.obstacles(remembered.takeWhile { it.position > undone.position })
+        val later = remembered.takeWhile { it.position > undone.position }
+        undone.undoneBy(later)?.let { return Admission.Refused(UndoAuthoringCommitResponse.AlreadyUndoneErrorWrapper(it)) }
+        val obstacles = undone.obstacles(later)
         if (obstacles.isNotEmpty()) return refused(obstacles)
         val reversed =
             when (val reversal = reverse(undone.changes, current.resources)) {
@@ -289,7 +296,7 @@ internal class RealmAuthoringOwner(
             }
 
             is Proposal.Accepted -> {
-                Admission.Accepted(proposed.plan, proposed.view, undoes = commit) { repairs ->
+                Admission.Accepted(proposed.plan, proposed.view, undoes = commit, edited = emptySet()) { repairs ->
                     current.propose(reversed, GraphOperation.COMMIT_JUDGE, repairs)
                 }
             }
@@ -334,7 +341,7 @@ internal class RealmAuthoringOwner(
             runCatching { next.catalog.close() }.exceptionOrNull()?.let(failure::addSuppressed)
             throw failure
         }
-        return commit.id to views.retain(next.readContext)
+        return views.retain(next.readContext).also { committed(commit) }.let { commit.id to it }
     }
 
     /**
@@ -360,7 +367,7 @@ internal class RealmAuthoringOwner(
                             1.seconds,
                             { "Binding names for commit ${submission.value}, editing ${changed.joinToString { it.value }}" },
                         ) {
-                            repairs.intents(current, candidate, plan.resources.keys, work)
+                            repairs.intents(current, candidate, accepted.edited, work)
                         }
                     }
                 when (val repaired = if (intents.isEmpty()) null else accepted.with(intents)) {
@@ -406,11 +413,15 @@ internal class RealmAuthoringOwner(
             val response: Response,
         ) : Admission<Response>
 
-        /** The accepted [plan] and the [view] it makes, whose catalog the owner closes; [with] plans it with repairs. */
+        /**
+         * The accepted [plan] and the [view] it makes, whose catalog the owner closes; [with] plans it with repairs. The
+         * formulas of [edited] bind their names; an undo edits none, since what it puts back is bound already.
+         */
         class Accepted(
             val plan: AuthoringMutationPlan,
             val view: AuthoringView,
             val undoes: AuthoringCommitId?,
+            val edited: Set<ResourceId>,
             val with: (List<EditIntent>) -> Proposal,
         ) : Admission<Nothing>
     }

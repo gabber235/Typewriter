@@ -34,7 +34,7 @@ internal fun AuthoringView.savedState(
 
         is AuthoringScope.ResourcesWrapper -> {
             val wanted = scope.value.toSet()
-            state(wanted, linkProjections(work).filter { it.first in wanted || it.second in wanted }, emptyList(), window)
+            state(wanted, linkProjections(wanted, work), emptyList(), window)
         }
 
         else -> {

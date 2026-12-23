@@ -3,8 +3,6 @@ package com.typewritermc.realm.edit
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.realm.authoring.AuthoringSeed
-import com.typewritermc.services.libs.utils.sha256Hex
-import okio.ByteString
 import skirout.editor.v1.authoring.AdmissionWindow
 import skirout.editor.v1.authoring.AuthoringActor
 import skirout.editor.v1.authoring.AuthoringCommit
@@ -43,11 +41,15 @@ interface AuthoringRepository {
         attempt: EditAttempt,
     ): UndoAuthoringCommitResponse
 
-    /** What became of the submission [caller] named [key] on [window]. It only reads and can never admit anything. */
+    /**
+     * What became of the submission [caller] named [key] on [window], sent in the request with the digest [request]. It
+     * only reads and can never admit anything.
+     */
     suspend fun submission(
         caller: PrincipalId,
         key: SubmissionKey,
         window: AdmissionWindow,
+        request: String,
     ): QueryAuthoringSubmissionResponse
 
     /** At most [limit] commits, newest first, from those before the position [before] when there is one. */
@@ -67,15 +69,19 @@ class EditAttempt private constructor(
 ) {
     companion object {
         /**
-         * The attempt [caller] sent as [submission] in the request [bytes]. Only the transport may name the caller.
-         * Throws [IllegalArgumentException] for a key no client may send.
+         * The attempt [caller] sent as [submission] in the request with the digest [request]. Only the transport may name
+         * the caller. Throws [IllegalArgumentException] for a key no client may send, and for a person the submission
+         * names without a kind or an id. Kinds are open, so any other one is kept as it was sent.
          */
         fun of(
             caller: PrincipalId,
             submission: EditSubmission,
-            bytes: ByteString,
-        ): EditAttempt =
-            EditAttempt(
+            request: String,
+        ): EditAttempt {
+            (listOfNotNull(submission.initiatedBy) + submission.participants).forEach { person ->
+                require(person.kind.isNotBlank() && person.id.isNotBlank()) { "Everyone a submission names needs a kind and an id." }
+            }
+            return EditAttempt(
                 actor =
                     AuthoringActor(
                         principal = caller,
@@ -85,8 +91,9 @@ class EditAttempt private constructor(
                 key = SubmissionKey(submission.key),
                 window = submission.window,
                 reply = submission.reply,
-                request = bytes.toByteArray().sha256Hex(),
+                request = request,
             )
+        }
     }
 }
 
