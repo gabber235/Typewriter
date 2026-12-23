@@ -9,7 +9,10 @@ import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
+import com.typewritermc.protocol.transport.generated.EngineActionAddress
 import com.typewritermc.protocol.transport.generated.EngineEventAddress
+import com.typewritermc.protocol.transport.generated.engineAction
 import com.typewritermc.protocol.transport.generated.engineEvent
 import com.typewritermc.services.libs.communicator.result.CommunicationError
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
@@ -34,6 +37,17 @@ import skirout.editor.v1.event.Session as WireSession
 import skirout.kernel.v1.principal_id.PrincipalId as WirePrincipalId
 import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
+/** Who sent a request to an inbox. The broker proves it: it lets nobody else publish on the subject the request came by. */
+internal sealed interface Sender {
+    /** An engine on the service [id], which sends what its rules do. */
+    data class Service(
+        val id: String,
+    ) : Sender
+
+    /** The host of the realm, whose panel engine sends what a user asked for. */
+    data object RealmHost : Sender
+}
+
 /** What one exchange with an engine's inbox proved. */
 internal sealed interface Exchange {
     data class Answer(
@@ -52,20 +66,31 @@ internal sealed interface Exchange {
     ) : Exchange
 }
 
-/** Reaches the inboxes of the engines of [realm] through the messaging session the host lends now. */
+/** Reaches the inboxes of the engines of [realm], as [service], through the messaging session the host lends now. */
 internal class EventWire(
     private val messaging: StateFlow<HostedMessagingSession?>,
     private val realm: String,
+    private val service: String,
 ) {
+    /** Sends [request] to [engine]. The broker lets only the host of the realm send an [action]. */
     suspend fun exchange(
         engine: EngineId,
+        action: Boolean,
         request: DeliverEventRequest,
         timeout: Duration,
     ): Exchange {
         val session = messaging.value ?: return Exchange.NotReceived
-        val scope = RealmRouteScope(session.organizationId, realm)
-        val address = EngineEventAddress(scope, engine.value)
-        return when (val result = session.communicator.request(scope.engineEvent(engine.value), address, request, timeout = timeout)) {
+        val result =
+            if (action) {
+                val scope = RealmRouteScope(session.organizationId, realm)
+                val address = EngineActionAddress(scope, engine.value)
+                session.communicator.request(scope.engineAction(engine.value), address, request, timeout = timeout)
+            } else {
+                val scope = RealmServiceRouteScope(session.organizationId, realm, service)
+                val address = EngineEventAddress(scope, engine.value)
+                session.communicator.request(scope.engineEvent(engine.value), address, request, timeout = timeout)
+            }
+        return when (result) {
             is CommunicationResult.Success -> {
                 Exchange.Answer(result.value)
             }
@@ -79,19 +104,20 @@ internal class EventWire(
     /** Answers requests to [engine] with [handle] through every messaging session, until cancelled. */
     suspend fun serve(
         engine: EngineId,
-        handle: suspend (DeliverEventRequest) -> DeliverEventResponse,
+        handle: suspend (Sender, DeliverEventRequest) -> DeliverEventResponse,
     ): Nothing =
-        messaging.serveEach(INBOX_PARALLELISM) { session ->
+        messaging.serveEach(2 * INBOX_PARALLELISM) { session ->
             val scope = RealmRouteScope(session.organizationId, realm)
             communicatorRoutes {
-                unaryAt(scope.engineEvent(engine.value), EngineEventAddress(scope, engine.value), INBOX_PARALLELISM) { call ->
-                    handle(call.request)
+                unary(scope.engineEvent(engine.value), INBOX_PARALLELISM) { call ->
+                    handle(Sender.Service(call.address.scope.serviceId), call.request)
                 }
+                unary(scope.engineAction(engine.value), INBOX_PARALLELISM) { call -> handle(Sender.RealmHost, call.request) }
             }
         }
 
     private companion object {
-        /** Most calls only wait for an outcome, so many run beside each other. */
+        /** Most calls only wait for an outcome, so many run beside each other. Events and actions each have this many. */
         const val INBOX_PARALLELISM = 256
     }
 }

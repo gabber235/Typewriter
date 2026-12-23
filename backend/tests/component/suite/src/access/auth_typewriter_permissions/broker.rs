@@ -19,6 +19,12 @@ use wasmcloud_utils::{
 const OWN_REALM: &str = "service.to.quests.organization.acme.realm.editor.catalog.fetch";
 /// The same route in another organization.
 const FOREIGN_REALM: &str = "service.to.quests.organization.globex.realm.editor.catalog.fetch";
+/// Where the engine `engine_two` in Acme's realm `quests` takes events, its id encoded as the transport does.
+const ENGINE_EVENTS: &str =
+    "service.to.quests.organization.acme.realm.engine.vZW5naW5lX3R3bw.event.service";
+/// Where the same engine takes the actions its realm's host sends.
+const ENGINE_ACTIONS: &str =
+    "service.from.quests.organization.acme.realm.engine.vZW5naW5lX3R3bw.action";
 
 #[component_test(AuthTypewriterPermissions)]
 async fn panel_grants_are_enforced_by_the_broker(
@@ -198,6 +204,67 @@ async fn a_service_cannot_reply_after_its_reply_permission_expires(
 
         assert!(host.publish_was_refused().await);
         assert!(next_within(&mut replies, SILENCE).await.is_none());
+        Ok(())
+    })
+    .await
+}
+
+#[component_test(AuthTypewriterPermissions)]
+async fn an_engine_hears_each_service_under_its_own_name_and_actions_from_its_realm_host_only(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    seed_organization(context, &acme(), ada(), &[]).await?;
+    let panel_grants = member_grants(context, ada(), &acme()).await?;
+    let holder_grants = service_grants(context, "engine_two", Realm::Attached("quests")).await?;
+    let sender_grants = service_grants(context, "engine_one", Realm::Attached("quests")).await?;
+    let host_grants = service_grants(context, "realm_host", Realm::Owned("quests")).await?;
+    let foreign_grants =
+        service_grants(context, "engine_three", Realm::Attached("foreign_realm")).await?;
+    let foreign_host_grants =
+        service_grants(context, "foreign_host", Realm::Owned("foreign_realm")).await?;
+    let event_of = |service: &str| format!("{ENGINE_EVENTS}.{service}");
+    let action = ENGINE_ACTIONS.to_owned();
+
+    on_broker(async |account| {
+        let holder = Connection::granted(account, holder_grants).await?;
+        let mut events = holder.subscribe(&event_of("*")).await?;
+        let mut actions = holder.subscribe(&action).await?;
+        let mut sender = Connection::granted(account, sender_grants).await?;
+        let mut host = Connection::granted(account, host_grants).await?;
+        let mut foreign = Connection::granted(account, foreign_grants).await?;
+        let mut foreign_host = Connection::granted(account, foreign_host_grants).await?;
+        let mut panel = Connection::granted(account, panel_grants).await?;
+
+        for (connection, service) in [(&sender, "engine_one"), (&host, "realm_host")] {
+            connection
+                .publish(&event_of(service), None, service)
+                .await?;
+            let heard = receive(&mut events).await?;
+            assert_eq!(heard.subject.as_str(), event_of(service));
+            assert_eq!(heard.payload, service);
+        }
+        host.publish(&action, None, "action").await?;
+        assert_eq!(receive(&mut actions).await?.payload, "action");
+
+        for (connection, subjects) in [
+            // Another service's name, and an action a user would have asked for.
+            (&mut sender, vec![event_of("realm_host"), action.clone()]),
+            (&mut host, vec![event_of("engine_one")]),
+            // Its own name and role, in a realm it has no part in.
+            (&mut foreign, vec![event_of("engine_three")]),
+            (&mut foreign_host, vec![action.clone()]),
+            (&mut panel, vec![event_of(ada().token()), action.clone()]),
+        ] {
+            for subject in subjects {
+                connection.publish(&subject, None, "forged").await?;
+                assert!(
+                    connection.publish_was_refused().await,
+                    "{subject} was not refused"
+                );
+            }
+        }
+        assert!(next_within(&mut events, SILENCE).await.is_none());
+        assert!(next_within(&mut actions, SILENCE).await.is_none());
         Ok(())
     })
     .await

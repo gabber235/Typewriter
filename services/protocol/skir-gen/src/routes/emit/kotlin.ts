@@ -179,6 +179,9 @@ const KOTLIN_SCOPES: Partial<Record<ScopeKind, { scope: string; template: string
  */
 const REALM_SERVER_SCOPE = "RealmRouteScope";
 
+/** The identities of {@link REALM_SERVER_SCOPE} a server's subscription is bound to. */
+const REALM_SERVER_BOUND = `"organization" to organizationId, "realm" to realmId`;
+
 /**
  * How the contracts of one route are addressed. A route whose subjects carry free values gets its own address
  * class, the scope and one string per free value, and its contracts become functions of the free values; every
@@ -195,12 +198,28 @@ interface Addressing {
   accessor(name: string): string;
   /** The address the accessor's contract is bound to, inside the accessor. */
   readonly bound: string;
+  /** The contract accessor head on the scope a server registers a caller bound route on. */
+  serverAccessor(name: string): string;
+  /** The identities and free values bound by the receiving service. */
+  readonly serverBound: string;
   /** The expression reaching the scope from an address, for reply inbox bindings. */
   readonly scopeOf: string;
 }
 
 function addressing(route: ResolvedRoute, scope: string, reader: string): Addressing {
   const free = [...new Set(route.channels.flatMap((channel) => channel.address.freeValues()))];
+  // The realm hears every actor request, including every tab's search. A service inbox selects its destination.
+  const destination = route.scope === "realm_service" ? free : [];
+  const parameters = (names: string[]) => names.map((name) => `${lowerCamel(name)}: String`).join(", ");
+  const server = {
+    serverAccessor: (name: string) => destination.length === 0
+      ? `val ${REALM_SERVER_SCOPE}.${name} get()`
+      : `fun ${REALM_SERVER_SCOPE}.${name}(${parameters(destination)})`,
+    serverBound: [
+      REALM_SERVER_BOUND,
+      ...destination.map((name) => `${kotlinString(name)} to encodeSubjectToken(${lowerCamel(name)})`),
+    ].join(", "),
+  };
   if (free.length === 0) {
     return {
       type: scope,
@@ -208,6 +227,7 @@ function addressing(route: ResolvedRoute, scope: string, reader: string): Addres
       template: (subject) => `${kotlinString(subject)}.${reader}()`,
       accessor: (name) => `val ${scope}.${name} get()`,
       bound: "this",
+      ...server,
       scopeOf: "scope",
     };
   }
@@ -230,8 +250,9 @@ data class ${type}(val scope: ${scope}, ${fields.join(", ")})`,
     render = { addressValuesOf(${values.join(", ")}) },
     parse = { ${type}(${parsed.join(", ")}) },
 )`,
-    accessor: (name) => `fun ${scope}.${name}(${fields.map((field) => field.replace("val ", "")).join(", ")})`,
+    accessor: (name) => `fun ${scope}.${name}(${parameters(free)})`,
     bound: `${type}(this, ${free.map((name) => lowerCamel(name)).join(", ")})`,
+    ...server,
     scopeOf: "scope.scope",
   };
 }
@@ -278,7 +299,7 @@ function routeFile(
       return [
         callers,
         `/** The ${route.name} contract its server registers: every caller's requests in this realm. */
-val ${REALM_SERVER_SCOPE}.${name} get() = ${build(`${requestAddress}.subscribedWhere("organization" to organizationId, "realm" to realmId)`)}`,
+${address.serverAccessor(name)} = ${build(`${requestAddress}.subscribedWhere(${address.serverBound})`)}`,
       ];
     };
     const contract = CONTRACT_BUILDERS[flow.kind];

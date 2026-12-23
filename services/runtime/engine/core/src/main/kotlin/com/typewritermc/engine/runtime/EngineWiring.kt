@@ -124,7 +124,17 @@ private fun engineCoreModule(
         )
     } onClose { it?.close() } bind Holding::class
     single(createdAtStart = true) {
-        EngineDelivery(get(), get(), codec, context.host.messaging, context.identity.realmId, scope, context.host.work, getAll())
+        EngineDelivery(
+            activation = get(),
+            holding = get(),
+            codec = codec,
+            messaging = context.host.messaging,
+            realm = context.identity.realmId,
+            service = context.identity.serviceId,
+            scope = scope,
+            work = context.host.work,
+            exposed = getAll(),
+        )
     }
     single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
     single<RealmAuthoring> {

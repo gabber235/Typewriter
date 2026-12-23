@@ -32,6 +32,7 @@ import com.typewritermc.identity.Session
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
+import com.typewritermc.protocol.transport.generated.serviceReplyInboxPrefix
 import com.typewritermc.services.libs.communicator.transport.MessageTransport
 import com.typewritermc.stored.StoredCodec
 import io.opentelemetry.api.OpenTelemetry
@@ -156,7 +157,7 @@ class DeliveryEngine private constructor(
 
         val CODEC: StoredCodec by lazy { FormulaPublication(saidEntry("start")).content().values.run { StoredCodec(catalog, bindings) } }
 
-        /** Starts engine [id] with the sessions in [online] and [parts] beside its own rule, its messages going through [wrap]. */
+        /** Starts engine [id], on a service of the same name, with the sessions in [online] and [parts] beside its own rule, its messages going through [wrap]. */
         suspend fun start(
             sessions: SessionHarness,
             id: String,
@@ -168,7 +169,11 @@ class DeliveryEngine private constructor(
         ): DeliveryEngine {
             val engine = sessions.engine(id, online)
             val messaging =
-                MutableStateFlow(sessions.messaging().let { it.copy(communicator = it.communicator.over(wrap)) }).asStateFlow()
+                MutableStateFlow(
+                    sessions.messaging("${serviceReplyInboxPrefix(id)}.").let {
+                        it.copy(communicator = it.communicator.over(wrap))
+                    },
+                ).asStateFlow()
             val work = InFlightWork()
             val delivery =
                 EngineDelivery(
@@ -177,6 +182,7 @@ class DeliveryEngine private constructor(
                     CODEC,
                     messaging,
                     sessions.realm,
+                    service = id,
                     sessions.store.scope,
                     work.of(WorkRuntime("engine")),
                     parts.filterIsInstance<ExposedEvent<*>>(),

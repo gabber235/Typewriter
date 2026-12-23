@@ -37,12 +37,15 @@ struct ClaimedSession(84130004) {
   claim: string;
 }
 
-/// One occurrence for one destination. Every retry repeats it unchanged.
+/// One occurrence for one destination. Every retry repeats it unchanged. The route it comes by tells
+/// who sent it: the broker proves the service on engine_event, and the realm's host on engine_action.
 struct EventDelivery(84130005) {
   occurrence: string;
-  /// The activation that chose the destinations. Occurrence ids are unique within it.
+  /// The activation that chose the destinations. Occurrence ids are unique within it. The sender's own
+  /// word, so an inbox keeps the occurrences of each service apart.
   sender: string;
-  /// The verified session that caused the event.
+  /// The session that caused the event. On engine_action it is the tab of the user who asked, checked by
+  /// the panel engine. On engine_event the sending engine names it: it is recorded and permits nothing.
   origin: Session?;
   event: DataValue;
   /// Every engine the occurrence goes to, fixed when it was sent.
@@ -54,9 +57,6 @@ struct EventDelivery(84130005) {
   /// The publication the sender expects the engine to run.
   publication: string?;
   deadline: timestamp;
-  /// A user asked for the event through an exposed action. The engine that runs it asks for permission
-  /// again. The flag and the origin only narrow what runs; neither proves who sent the delivery.
-  action: bool;
 }
 
 /// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they

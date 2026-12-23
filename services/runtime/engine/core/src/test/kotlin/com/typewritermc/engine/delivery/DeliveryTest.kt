@@ -38,6 +38,7 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.protocol.transport.generated.serviceReplyInboxPrefix
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import com.typewritermc.services.libs.communicator.transfer.TransferSide
 import com.typewritermc.services.libs.communicator.transfer.TransferTooLarge
@@ -54,6 +55,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
@@ -533,11 +535,12 @@ val DeliveryTest by testSuite {
         val holder = DeliveryEngine.start(sessions, "engine-a")
         sessions.store.settle()
         val delivery = delivery(holder, sessions.player().toWire().copy(id = WireSessionId(value = " ")))
-        val wire = EventWire(holder.messaging, sessions.realm)
+        val wire = EventWire(holder.messaging, sessions.realm, "engine-a")
 
         val answers =
             List(2) {
-                wire.exchange(holder.engine.id, DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = 0), 1.seconds)
+                val request = DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = 0)
+                wire.exchange(holder.engine.id, action = false, request, 1.seconds)
             }
 
         val invalid = failed("invalid_delivery", "The engine cannot read who the event is for.")
@@ -618,13 +621,10 @@ val DeliveryTest by testSuite {
                 event = DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello")),
                 claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
                 origin = session.toWire(),
-                action = true,
             )
-        val wire = EventWire(holder.messaging, sessions.realm)
-        val send =
-            suspend {
-                wire.exchange(holder.engine.id, DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = 500), 1.seconds)
-            }
+        val wire = EventWire(holder.messaging, sessions.realm, "realm-host")
+        val request = DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = 500)
+        val send = suspend { wire.exchange(holder.engine.id, action = true, request, 1.seconds) }
         val done = Exchange.Answer(DeliverEventResponse.FinishedWrapper(Delivered.Done.toWire()))
 
         send() shouldBe done
@@ -886,6 +886,33 @@ val DeliveryTest by testSuite {
 
         second.heard shouldBe emptyList()
     }
+
+    test("DELIVER-40 a service that names the run and occurrence of another one gets neither its result nor in its way") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val holder = DeliveryEngine.start(sessions, "engine-a")
+        sessions.joined(holder.engine, session)
+        val claim =
+            holder.engine.keeper.claims
+                .getValue(session)
+                .id
+        val said = { message: String ->
+            delivery(holder, session.toWire()).copy(
+                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, message)),
+                claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
+            )
+        }
+        val send: suspend (String, String) -> Exchange = { service, message ->
+            val messaging = MutableStateFlow(sessions.messaging("${serviceReplyInboxPrefix(service)}."))
+            val request = DeliverEventRequest.createDeliver(delivery = said(message), waitMilliseconds = 500)
+            EventWire(messaging, sessions.realm, service).exchange(holder.engine.id, action = false, request, 1.seconds)
+        }
+
+        val answers = listOf(send("engine-b", "hello"), send("engine-b", "hello"), send("engine-c", "hello"), send("engine-d", "other"))
+
+        answers shouldBe List(4) { Exchange.Answer(DeliverEventResponse.FinishedWrapper(Delivered.Done.toWire())) }
+        holder.heard shouldBe listOf("hello", "hello", "other")
+    }
 }
 
 /** Sends a line [message] to exactly [session], as its own user asks for it when it is an [action]. */
@@ -964,5 +991,4 @@ private fun delivery(
         claims = listOf(ClaimedSession(session = session, claim = "claim")),
         publication = null,
         deadline = KeyValueStore.Memory.START.plusSeconds(20),
-        action = false,
     )

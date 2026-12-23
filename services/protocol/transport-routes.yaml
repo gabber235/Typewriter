@@ -77,15 +77,27 @@ routes:
       address: engine.{engine}.changed
       delivery: { kind: transient }
 
+  # What the rules of an engine send another one. The broker binds the sender's service.
   - name: engine_event
-    scope: realm
+    scope: realm_service
     callers: [{ role: realm_participant }]
     server: { role: realm_participant }
     flow:
       kind: unary
       method: "editor/v1/event.skir:DeliverEvent"
       operation: engine.event
-      request: engine.{engine}.event
+      request: engine.{engine}.event.service.{service}
+
+  # What a panel user asked for. Only the realm's host may send it, since its panel engine checked the user.
+  - name: engine_action
+    scope: realm
+    callers: [{ role: realm_coordinator }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/event.skir:DeliverEvent"
+      operation: engine.action
+      request: engine.{engine}.action
 
   # The realm's panel engine serves this and checks the tab against the user the broker bound.
   - name: event_emit

@@ -42,13 +42,14 @@ class EngineDelivery(
     private val codec: StoredCodec,
     private val messaging: StateFlow<HostedMessagingSession?>,
     realm: String,
+    service: String,
     private val scope: CoroutineScope,
     private val work: WorkSource,
     exposed: List<ExposedEvent<*>>,
     private val timings: DeliveryTimings = DeliveryTimings(),
     private val clock: Clock = Clock.systemUTC(),
 ) : RuntimeRegistrar {
-    private val wire = EventWire(messaging, realm)
+    private val wire = EventWire(messaging, realm, service)
     private val actions = ExposedActions(exposed)
 
     /** Set while the deployment is no longer the active one: nothing new is tried then. */
@@ -69,7 +70,8 @@ class EngineDelivery(
 
     /**
      * Sends [event] about [subject], in the order of the calls per subject. Its id and [deadline] stay for all retries.
-     * An [action] is one a user asked for: each engine that runs it asks for permission first. An event of a rule that runs
+     * An [action] is one a user asked for: each engine that runs it asks for permission first, and other engines take it
+     * only from the panel engine, on the host of the realm. An event of a rule that runs
      * [within] some connections of the subject, by claim id, is refused once one of them is gone.
      */
     @Suppress("LongParameterList") // Each is one independent fact about the one event.

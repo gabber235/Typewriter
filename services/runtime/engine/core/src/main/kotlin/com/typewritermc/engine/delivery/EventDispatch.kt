@@ -325,7 +325,6 @@ internal class EventDispatch(
                     claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim.id) },
                     publication = sending.publication,
                     deadline = sending.deadline,
-                    action = sending.action,
                 )
             return attempt(delivery)
         }
@@ -335,7 +334,7 @@ internal class EventDispatch(
             while (left().isPositive() && (admitted || !stopping.value)) {
                 tried = true
                 val request = DeliverEventRequest.createDeliver(delivery = delivery, waitMilliseconds = wait.inWholeMilliseconds.toInt())
-                when (val exchange = wire.exchange(to.engine, request, wait + timings.request)) {
+                when (val exchange = wire.exchange(to.engine, sending.action, request, wait + timings.request)) {
                     Exchange.NotReceived -> {
                         backOff()
                     }
@@ -394,7 +393,7 @@ internal class EventDispatch(
         private suspend fun describe(): String? {
             while (left().isPositive() && !stopping.value) {
                 tried = true
-                val exchange = wire.exchange(to.engine, DeliverEventRequest.DESCRIBE, timings.request)
+                val exchange = wire.exchange(to.engine, sending.action, DeliverEventRequest.DESCRIBE, timings.request)
                 ((exchange as? Exchange.Answer)?.response as? DeliverEventResponse.ActivationWrapper)?.let { return it.value }
                 backOff()
             }

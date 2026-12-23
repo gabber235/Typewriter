@@ -469,11 +469,14 @@ Use `services/protocol/transport-routes.yaml`, generated grants and encoded free
 
 | Route | Scope | Purpose |
 | --- | --- | --- |
-| `engine.{engine}.event` | Realm participants only | Typed engine inbox for requests and delivered observations |
+| `engine.{engine}.event.service.{service}` | Realm service | What the rules of another engine send. The broker binds the sender's service |
+| `engine.{engine}.action` | Sent by the realm's host only | What a panel user asked for. The panel engine checked the user and the tab |
 | `event.emit.user.{user}` | Realm actor | User bound client action, session checked by the panel engine |
 | `session.user.{user}.{session}` | User restricted receive, trusted panel engine publishes | View instructions and watch batches with registration id and sequence |
 | Watch, cancel and view registration | Realm actor | Authorized projection and subscription management |
 | `engine.{engine}.changed` | Realm | Existing stored batches and heartbeats |
+
+An engine asks for permission exactly for what arrives as an action. An event names its origin on the word of the sending engine: it is recorded and permits nothing. An inbox keeps the occurrences of each service apart, so no service can join or block an event of another. An engine is trusted with the events its own rules send.
 
 A reply goes back to the caller. A view instruction follows the registered tab and waits for its acknowledgement when a result matters. A broker user grant alone cannot distinguish two tabs of the same user. The panel engine and the view check the intended registration. Never use a reply address as proof of identity. See [two way editing](panel-engine-communication.md#two-way-editing).
 

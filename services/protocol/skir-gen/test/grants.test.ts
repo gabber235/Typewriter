@@ -11,8 +11,8 @@ const manifest = (routes: string, components: readonly string[]) =>
 
 const { roles } = manifest("", []);
 const role = (name: string) => roles.get(name)!;
-const granted = (subject: string, name: string, receivesOthersEvents = false) =>
-  grantText(grantSubject(SubjectTemplate.parse(subject), role(name), receivesOthersEvents));
+const granted = (subject: string, name: string, receivesFromOthers = false) =>
+  grantText(grantSubject(SubjectTemplate.parse(subject), role(name), receivesFromOthers));
 
 /** Every grant of each route of an inline manifest, as `role direction subject`. */
 function grants(routes: string, components: readonly string[] = []): string[] {
@@ -292,6 +292,61 @@ describe("grant rule", () => {
     );
   });
 
+  test("a server hears every caller of its tenant, also when it calls the same route under its own name", () => {
+    const route = (caller: string, server: string) => `  - name: service_call
+    scope: realm_service
+    callers: [{ role: ${caller} }]
+    server: { role: ${server} }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:CommitPreparedEdit"
+      operation: call
+      request: call.service.{service}
+`;
+    // A coordinator that calls under its own name needs a personal identifier, which it does not have yet.
+    const coordinator = "realm_coordinator: { side: service, tenant: [organization, realm]";
+    const source = (caller: string, server: string) =>
+      manifestSource(route(caller, server), []).replace(`${coordinator} }`, `${coordinator}, personal: service }`);
+    const granted = (caller: string, server: string) => {
+      const parsed = parseManifest(source(caller, server), "routes.yaml");
+      return routeGrants(routeChannels(parsed.routes[0]!, parsed.roles), parsed.roles).map(
+        (grant) => `${grant.role} ${grant.direction} ${grantText(grant.tokens)}`,
+      );
+    };
+    const tenant = "{realm}.organization.{organization}.realm.call.service";
+
+    expect(granted("realm_participant", "realm_participant")).toEqual([
+      `realm_participant publish service.to.${tenant}.{service}`,
+      `realm_participant subscribe service.to.${tenant}.*`,
+    ]);
+    expect(granted("realm_participant", "realm_coordinator")).toEqual([
+      `realm_participant publish service.to.${tenant}.{service}`,
+      `realm_coordinator subscribe service.to.${tenant}.*`,
+    ]);
+    expect(granted("realm_coordinator", "realm_participant")).toEqual([
+      `realm_coordinator publish service.from.${tenant}.{service}`,
+      `realm_participant subscribe service.from.${tenant}.*`,
+    ]);
+  });
+
+  test("a service hears only its own requests when the caller names the service it calls", () => {
+    expect(
+      grants(
+        `  - name: service_ask
+    scope: service
+    callers: [{ component: service-registration }]
+    server: { role: registered_service }
+    flow:
+      kind: unary
+      method: "service/v1/status.skir:QueryServiceBinding"
+      operation: service.ask
+      request: service.{service}.ask
+`,
+        ["service-registration"],
+      ),
+    ).toEqual(["registered_service subscribe cloud.from.service.{service}.ask"]);
+  });
+
   test("a persistent watch for a role without a personal identifier is refused", () => {
     expect(() =>
       grants(
@@ -336,18 +391,20 @@ test("stored commits and follows go to the coordinator and only the coordinator 
   );
 });
 
-test("only realm participants reach an engine inbox, and a member emits as nobody but itself", () => {
+test("a service sends events as nobody but itself, only the realm's host sends actions, and a member emits as nobody but itself", () => {
   const parsed = parseManifest(readFileSync(MANIFEST_PATH, "utf8"), MANIFEST_PATH);
   const permissions = parsed.routes
-    .filter((route) => ["engine_event", "event_emit"].includes(route.name))
+    .filter((route) => ["engine_event", "engine_action", "event_emit"].includes(route.name))
     .flatMap((route) =>
       routeGrants(routeChannels(route, parsed.roles), parsed.roles).map(
         (grant) => `${grant.role} ${grant.direction} ${grantText(grant.tokens)}`,
       ),
     );
   expect(permissions).toEqual([
-    "realm_participant publish service.to.{realm}.organization.{organization}.realm.engine.*.event",
-    "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.engine.*.event",
+    "realm_participant publish service.to.{realm}.organization.{organization}.realm.engine.*.event.service.{service}",
+    "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.engine.*.event.service.*",
+    "realm_coordinator publish service.from.{realm}.organization.{organization}.realm.engine.*.action",
+    "realm_participant subscribe service.from.{realm}.organization.{organization}.realm.engine.*.action",
     "organization_member publish service.to.*.organization.{organization}.realm.event.emit.user.{user}",
     "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.event.emit.user.*",
   ]);

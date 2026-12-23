@@ -23,9 +23,21 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
+ * One event of one [run] of an engine. The broker proved the [sender]; the rest is its own word and only tells its events
+ * apart, so nobody can join or block an event of another service.
+ */
+internal data class OccurrenceId(
+    val sender: Sender,
+    val run: String,
+    val occurrence: String,
+)
+
+/**
  * The events other engines send this run of the engine. A delivery is admitted once: it must name this [activation], and
  * a delivery that arrives again joins the first. Only then is a new one checked against what the engine holds now, so a
  * retry after the player moved away still finds its result. A delivery that fails a check has that as its outcome.
+ *
+ * What the realm's host sends is what a user asked for, so running it needs permission.
  */
 internal class EventInbox(
     private val activation: EngineActivation,
@@ -33,25 +45,29 @@ internal class EventInbox(
     private val codec: StoredCodec,
     private val target: EventTarget,
     private val admission: Admission,
-    /** By the sender's run and its id for the occurrence. */
-    private val occurrences: Occurrences<Pair<String, String>, Delivered>,
+    private val occurrences: Occurrences<OccurrenceId, Delivered>,
 ) {
-    suspend fun handle(request: DeliverEventRequest): DeliverEventResponse =
+    suspend fun handle(
+        sender: Sender,
+        request: DeliverEventRequest,
+    ): DeliverEventResponse =
         when (request) {
             DeliverEventRequest.DESCRIBE -> DeliverEventResponse.ActivationWrapper(activation.id)
-            is DeliverEventRequest.DeliverWrapper -> deliver(request.value.delivery, request.value.waitMilliseconds.milliseconds)
+            is DeliverEventRequest.DeliverWrapper -> deliver(sender, request.value.delivery, request.value.waitMilliseconds.milliseconds)
             else -> error("Unknown request to an event inbox")
         }
 
     private suspend fun deliver(
+        sender: Sender,
         delivery: EventDelivery,
         wait: Duration,
     ): DeliverEventResponse {
         if (delivery.activation != activation.id) return refused(DeliveryRefusal.ACTIVATION_CHANGED)
         val fingerprint = fingerprintOf(EventDelivery.serializer.toBytes(delivery).toByteArray())
+        val id = OccurrenceId(sender, delivery.sender, delivery.occurrence)
         val result =
-            when (val joined = occurrences.join(delivery.sender to delivery.occurrence, fingerprint, delivery.deadline)) {
-                is Joined.First -> joined.occurrence.also { admit(delivery, it) }.result
+            when (val joined = occurrences.join(id, fingerprint, delivery.deadline)) {
+                is Joined.First -> joined.occurrence.also { admit(sender, delivery, it) }.result
                 is Joined.Again -> joined.occurrence.also { it.admitted.await() }.result
                 Joined.Reused -> return refused(DeliveryRefusal.REUSED)
                 Joined.Expired -> return refused(DeliveryRefusal.EXPIRED)
@@ -68,12 +84,13 @@ internal class EventInbox(
     /** Gives [occurrence] its place and its result, whatever happens here: nobody else ever would. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun admit(
+        sender: Sender,
         delivery: EventDelivery,
         occurrence: Occurrence<Delivered>,
     ) {
         var running: Deferred<Delivered>? = null
         try {
-            running = receive(delivery)
+            running = receive(sender, delivery)
         } finally {
             // A failure in there may have come after the chain was queued.
             if (running == null) occurrence.result.complete(Delivered.Unknown)
@@ -84,7 +101,10 @@ internal class EventInbox(
         }
     }
 
-    private fun receive(delivery: EventDelivery): Deferred<Delivered> {
+    private fun receive(
+        sender: Sender,
+        delivery: EventDelivery,
+    ): Deferred<Delivered> {
         val event = delivery.read("the event") { codec.event(this.event) } ?: return refusal(UNREADABLE)
         val claims =
             delivery.read("who the event is for") { claims.associate { it.session.toSession() to it.claim } }
@@ -104,7 +124,7 @@ internal class EventInbox(
                 claims = claims,
                 publication = delivery.publication,
                 deadline = delivery.deadline,
-                action = delivery.action,
+                action = sender == Sender.RealmHost,
                 everywhere = delivery.destinations.size > 1,
             ),
         )

@@ -56,6 +56,7 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
             val clock = sessions.store.clock()
             val inbox = inboxOf(engine, target, clock)
             val event = Announced(self, "hello")
+            val sender = Sender.Service("engine-b")
             val request =
                 DeliverEventRequest.createDeliver(
                     delivery =
@@ -69,15 +70,14 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                             claims = emptyList(),
                             publication = null,
                             deadline = clock.instant().plusSeconds(20),
-                            action = false,
                         ),
                     waitMilliseconds = 0,
                 )
 
             coroutineScope {
-                val first = async(Dispatchers.IO) { inbox.handle(request) }
+                val first = async(Dispatchers.IO) { inbox.handle(sender, request) }
                 checking.await()
-                val again = async(Dispatchers.IO) { inbox.handle(request) }
+                val again = async(Dispatchers.IO) { inbox.handle(sender, request) }
                 // Long enough for an answer that does not wait for the admission.
                 delay(200.milliseconds)
                 val early = again.isCompleted

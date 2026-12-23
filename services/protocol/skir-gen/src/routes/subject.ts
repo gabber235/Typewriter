@@ -6,7 +6,7 @@ export type Parameter = (typeof PARAMETERS)[number];
 
 /**
  * A literal, an identity capture, or a free value: a declared value no role binds, which the caller
- * supplies and every grant leaves open (an engine id in `engine.{engine}.event`).
+ * supplies and every grant leaves open (an engine id in `engine.{engine}.action`).
  */
 export type SubjectToken =
   | { readonly kind: "literal"; readonly value: string }
