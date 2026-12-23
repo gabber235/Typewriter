@@ -2,6 +2,7 @@ package com.typewritermc.testing.routes
 
 import com.typewritermc.events.Rule
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.stored.Added
 import com.typewritermc.stored.Due
 import com.typewritermc.stored.Elapsed
 import com.typewritermc.stored.GuardedTransaction
@@ -9,6 +10,7 @@ import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Key
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.Transaction
+import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteContext
 import com.typewritermc.types.TypewriterType
 import kotlin.time.Duration
@@ -62,3 +64,38 @@ fun finishJob(job: FixtureJob) {
 
 @Rule
 suspend fun Elapsed<FixtureJob>.finish(): GuardedWrite = FinishJob(due)
+
+@TypewriterType(id = "a0000000000000000000000000000950")
+data class FixtureWallet(
+    @Key val player: Protagonist,
+    val coins: Int,
+) : Stored
+
+/** A wage that can only be paid into a [FixtureWallet]. A wage of nothing is over without a payment. */
+@TypewriterType(id = "a0000000000000000000000000000951")
+data class FixtureWage(
+    @Key val player: Protagonist,
+    val coins: Int,
+    override val at: Instant,
+) : Due
+
+@Transaction
+context(tx: WriteContext)
+fun promiseWage(wage: FixtureWage) = tx.set(fixtureWage(wage.player), wage)
+
+@Transaction
+context(tx: WriteContext)
+fun fillWallet(
+    player: Protagonist,
+    coins: Int,
+) {
+    val wallet = fixtureWallet(player)
+    tx.set(wallet, FixtureWallet(player, (tx.read(wallet)?.coins ?: 0) + coins))
+}
+
+/** Signing on gives one coin to whoever has a wallet by then. */
+@Rule
+suspend fun Added<FixtureWage>.signOn(wallet: FixtureWallet): Write = FillWallet(wallet.player, 1)
+
+@Rule
+suspend fun Elapsed<FixtureWage>.payInto(wallet: FixtureWallet): Write? = if (due.coins == 0) null else FillWallet(wallet.player, due.coins)

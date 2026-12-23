@@ -17,7 +17,9 @@ interface Due : Stored {
 
 /**
  * The time of [due] has passed. Its handler runs on the realm, so it returns a transaction. The realm commits that
- * transaction and the removal of [due] together.
+ * transaction and the removal of [due] together. A handler that returns null only removes [due]. When a required
+ * parameter has no value, the realm keeps [due] and a refusal that names the parameter, and does not try again until
+ * [due] is stored with another time, or cleared and stored again.
  */
 @TypewriterType(id = "f0700a76e77d403e89e986445f22dd01")
 data class Elapsed<D : Due>(

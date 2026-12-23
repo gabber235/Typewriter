@@ -141,7 +141,10 @@ internal class RealmStoredHandlers(
         run(plan, event, row, view, WriteRun(work.key, clock.instant()))
     }
 
-    /** Ends the value whose time passed, together with what its handler writes. The handler may store it again for later. */
+    /**
+     * Ends the value whose time passed, together with what its handler writes. The handler may store it again for later.
+     * Unlike an ordinary event, an end cannot skip a handler that misses an input, because the value would be lost.
+     */
     private suspend fun elapse(
         work: StoredWork,
         deadline: StoredDeadline,
@@ -150,7 +153,11 @@ internal class RealmStoredHandlers(
         val due = record(view.get(deadline.address)) as Due? ?: return
         val run = WriteRun(work.key, maxOf(clock.instant(), deadline.at))
         val declaration = StoredDeclaration.serializer.fromJsonCode(deadline.address.declaration) as StoredDeclaration.DeclaredWrapper
-        elapsed[declaration.value]?.let { run(it, Elapsed(it.subscription, due), due, view, run) }
+        elapsed[declaration.value]?.let { plan ->
+            run(plan, Elapsed(plan.subscription, due), due, view, run) { input ->
+                view.require(false, "Required input ${input.name}: ${input.type} is missing")
+            }
+        }
         val next = view.armed(deadline.address)
         if (next == null) {
             view.set(deadline.address, null)
@@ -168,13 +175,14 @@ internal class RealmStoredHandlers(
         row: Stored,
         view: StoredView,
         run: WriteRun,
+        missing: (RuleInput) -> Unit = {},
     ) {
         val reads =
             object : StoredReads {
                 override suspend fun read(place: Place) = record(view.get(codec.wire(place).address()))
             }
         val values = plan.keys(row) + mapOf(StoredReads.slot.name to reads, "row" to row)
-        val inputs = plan.inputs.resolveStored(values, view, providerStates) ?: return
+        val inputs = plan.inputs.resolveStored(values, view, providerStates, missing) ?: return
         val write = plan.handler.write(event, inputs) ?: return
         // The work keeps its key through every retry and restart, and each key of an event has work of its own.
         execute(view, write, run)

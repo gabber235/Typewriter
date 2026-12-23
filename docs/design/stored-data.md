@@ -369,6 +369,7 @@ The realm is the clock. It keeps an index on `at` and looks once a second for th
 - **Changing other fields** and keeping `at` keeps the deadline. The handler sees the row as it is when it runs.
 - **Storing it again** from its own handler is allowed for a later time. A time that has passed is refused, so a handler cannot repeat itself without end.
 - **A refused handler** leaves the row and keeps the reason. Nothing tries it again until the row gets another `at`, or is cleared and stored again.
+- **A missing input refuses.** When a required parameter of the handler has no value, such as the wallet a job pays into, the row stays and the reason names that parameter. The input arriving later does not bring the end back. Returning null is the way to end the row without a write.
 
 KSP rejects an `Elapsed` handler that does not return a transaction, and a maintained rule that returns a `Due`, because the realm would put it back when it ends.
 

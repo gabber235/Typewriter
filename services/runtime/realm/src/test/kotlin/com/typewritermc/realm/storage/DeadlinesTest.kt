@@ -13,14 +13,20 @@ import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.testing.routes.FillWallet
 import com.typewritermc.testing.routes.FixtureEarnings
 import com.typewritermc.testing.routes.FixtureJob
+import com.typewritermc.testing.routes.FixtureWage
+import com.typewritermc.testing.routes.FixtureWallet
 import com.typewritermc.testing.routes.Glow
+import com.typewritermc.testing.routes.PromiseWage
 import com.typewritermc.testing.routes.StartJob
 import com.typewritermc.testing.routes.StopJob
 import com.typewritermc.testing.routes.fixtureEarnings
 import com.typewritermc.testing.routes.fixtureGlow
 import com.typewritermc.testing.routes.fixtureJob
+import com.typewritermc.testing.routes.fixtureWage
+import com.typewritermc.testing.routes.fixtureWallet
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -84,6 +90,8 @@ private class Workshop(
     fun earned(player: Protagonist = WORKER): Int = (held(fixtureEarnings(player)) as FixtureEarnings?)?.total ?: 0
 
     fun job(player: Protagonist = WORKER) = held(fixtureJob(player)) as FixtureJob?
+
+    fun coins(): Int? = (held(fixtureWallet(WORKER)) as FixtureWallet?)?.coins
 
     override fun close() = runtime.close()
 }
@@ -241,6 +249,47 @@ val DeadlinesTest by testSuite {
             store.refusals(10).shouldBeEmpty()
             after(1.minutes)
             earned() shouldBe 4
+        }
+    }
+
+    test("an end whose handler misses a required input keeps the value and names the input, and waits for another end") {
+        workshop {
+            val wage = FixtureWage(WORKER, coins = 5, at = inside(1.minutes))
+            commit(PromiseWage(wage))
+            drain()
+            // The same missing input only skips the handler of an ordinary event.
+            store.refusals(10).shouldBeEmpty()
+
+            after(1.minutes)
+            held(fixtureWage(WORKER)) shouldBe wage
+            coins() shouldBe null
+            store.refusals(10).map { it.reason } shouldBe
+                listOf("Required input wallet: com.typewritermc.testing.routes.FixtureWallet is missing")
+
+            // The input arriving late does not bring back an end that has passed.
+            commit(FillWallet(WORKER, 1))
+            restart()
+            after(1.minutes)
+            held(fixtureWage(WORKER)) shouldBe wage
+            coins() shouldBe 1
+            store.refusals(10).size shouldBe 1
+
+            commit(PromiseWage(wage.copy(at = inside(1.minutes))))
+            store.refusals(10).shouldBeEmpty()
+            after(1.minutes)
+            held(fixtureWage(WORKER)) shouldBe null
+            coins() shouldBe 6
+        }
+    }
+
+    test("an end whose handler decides to write nothing is over") {
+        workshop {
+            commit(FillWallet(WORKER, 1))
+            commit(PromiseWage(FixtureWage(WORKER, coins = 0, at = inside(1.minutes))))
+            after(1.minutes)
+            held(fixtureWage(WORKER)) shouldBe null
+            coins() shouldBe 2
+            store.refusals(10).shouldBeEmpty()
         }
     }
 

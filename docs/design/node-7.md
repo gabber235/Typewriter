@@ -232,7 +232,8 @@ restart nor an unrelated edit fires it again. Remove it when the projection goes
 null. A fresh handler attempt sees now at least as late as the fired instant.
 For Kotlin one-shots consume the same keyed Due row on successful settlement,
 never a later replacement. Without an Elapsed rule, remove the row at its instant. A terminal refusal marks the arm failed without deleting
-the original input. Fence stale work by retiring its token with no write and no
+the original input. A required input of the Elapsed rule that is absent is such a refusal, and its
+reason names the input. Fence stale work by retiring its token with no write and no
 failure notice. Use a single settlement rule per deadline declaration,
 with ordinary stored events for further consequences.
 
