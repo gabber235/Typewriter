@@ -35,22 +35,30 @@ interface ComputedLive<T : Live> : EnginePart {
     fun query(key: LiveKey<T>): Query<EngineState, LiveAnswer<T>>
 }
 
+/** What works out a live type the engine makes this for itself, such as one a rule derives. */
+internal interface WorkedOut {
+    val name: String
+    val declaration: String
+
+    fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>>
+}
+
 /** What gives each live type its values on this engine, fixed for one deployment. */
 class LiveProducers internal constructor(
     internal val written: List<Producer>,
     computed: List<ComputedLive<*>>,
-    derived: List<LiveDerive> = emptyList(),
+    workedOut: List<WorkedOut> = emptyList(),
 ) {
     private val writers = written.groupBy { it.writer.declaration }
     private val computed = computed.associateBy { it.declaration }
-    private val derived = derived.associateBy { it.declaration }
+    private val workedOut = workedOut.associateBy { it.declaration }
 
     init {
-        // Writers of one type take turns by when their events happen. A derived value holds always, so nothing can decide between two.
-        val sources = computed.map { it.declaration } + derived.map { it.declaration } + writers.keys
-        derived.forEach { derive ->
-            if (sources.count { it == derive.declaration } > 1) {
-                throw RuleLinkException("${derive.name} works out a live type that more than one rule gives: only writers can share one.")
+        // Writers of one type take turns by when their events happen. A worked out value holds always, so nothing can decide between two.
+        val sources = computed.map { it.declaration } + workedOut.map { it.declaration } + writers.keys
+        workedOut.forEach { work ->
+            if (sources.count { it == work.declaration } > 1) {
+                throw RuleLinkException("${work.name} works out a live type that more than one rule gives: only writers can share one.")
             }
         }
     }
@@ -60,7 +68,7 @@ class LiveProducers internal constructor(
     @Suppress("UNCHECKED_CAST")
     internal fun <T : Live> query(key: LiveKey<T>): Query<EngineState, LiveAnswer<T>>? =
         (computed[key.declaration] as ComputedLive<T>?)?.query(key)
-            ?: derived[key.declaration]?.query(key as LiveKey<Live>) as Query<EngineState, LiveAnswer<T>>?
+            ?: workedOut[key.declaration]?.query(key as LiveKey<Live>) as Query<EngineState, LiveAnswer<T>>?
 
     internal companion object {
         val NONE = LiveProducers(emptyList(), emptyList())

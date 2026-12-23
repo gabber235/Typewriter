@@ -43,12 +43,19 @@ import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.imprint.HandledEntriesMetadata
 import com.typewritermc.imprint.HandledEntriesMetadataCodec
 import com.typewritermc.imprint.IMPRINT_HANDLED_ENTRIES_PATH
-import com.typewritermc.live.codegen.liveKeys
+import com.typewritermc.live.codegen.LiveProcessor
+import com.typewritermc.live.codegen.LiveType
+import com.typewritermc.live.codegen.OPEN_LIVE_TYPE
+import com.typewritermc.live.codegen.expanded
+import com.typewritermc.live.codegen.liveType
+import com.typewritermc.live.codegen.returnedLive
+import com.typewritermc.live.codegen.typeId
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.canonicalText
+import com.typewritermc.types.codegen.SdkNames
+import com.typewritermc.types.codegen.isResolvedTypeGraph
 import com.typewritermc.types.ksp.typeDefinitionIdentity
 import kotlin.reflect.KClass
-import kotlin.uuid.Uuid
 import com.typewritermc.codegen.TypewriterApi as Api
 
 /**
@@ -70,11 +77,12 @@ import com.typewritermc.codegen.TypewriterApi as Api
 internal class HandlerPlanProcessor(
     private val output: GeneratedOutput,
     private val engineParts: EnginePartProviderProcessor,
+    private val live: LiveProcessor,
     private val logger: KSPLogger,
     private val apiFeatures: ApiFeatures,
 ) {
     private val seen = mutableSetOf<String>()
-    private val maintained = MaintainedRuleProcessor(output, engineParts, logger)
+    private val maintained = MaintainedRuleProcessor(output, engineParts, live, logger)
 
     /** Each plan name with the handler it was generated for, so two handlers never share one plan. */
     private val plans = mutableMapOf<String, String>()
@@ -88,7 +96,10 @@ internal class HandlerPlanProcessor(
             .getSymbolsWithAnnotation(Api.Rule.canonicalName)
             .filterIsInstance<KSFunctionDeclaration>()
             .forEach { function ->
-                if (!function.validate(apiFeatures = apiFeatures)) {
+                // The reader of a generic live value names the types its value holds, which another round may still generate.
+                val given = function.takeIf { it.validate(apiFeatures = apiFeatures) }?.returnedLive()
+                val open = given?.generic == true && given.id != null && !given.type.isResolvedTypeGraph()
+                if (open || !function.validate(apiFeatures = apiFeatures)) {
                     deferred += function
                     return@forEach
                 }
@@ -105,10 +116,11 @@ internal class HandlerPlanProcessor(
             return
         }
         // The declaration without a usable id already has its own error.
-        if (function.returnedLive()?.let { it.typeId() == null } == true) return
+        if (function.returnedLive()?.let { it.id == null && !it.generic } == true) return
         val site = site(function) ?: return
         val receiver = site.receiver
         val declared = params(function, site) ?: return
+        live.rule(function)
         val triggered = receiver.triggeredEntry()
         val params =
             listOfNotNull(
@@ -188,6 +200,7 @@ internal class HandlerPlanProcessor(
     ): String? =
         when {
             function.returnedLive() == null -> null
+            function.returnedLive()?.refusal != null -> function.returnedLive()?.refusal
             Modifier.SUSPEND in function.modifiers -> "A live writer runs on the thread that owns the players, so it cannot suspend."
             receiver.triggeredEntry() != null || (subscription as? Subscription.Stored)?.live == true -> LIVE_WRITER_EVENT
             else -> function.unnamedKey(receiver)
@@ -207,7 +220,7 @@ internal class HandlerPlanProcessor(
                 .map { it.simpleName.asString() to it.type.resolve() }
                 .toList()
         val asked = (contextParameters.map { it.type.resolve() } + parameters.map { it.type.resolve() })
-        val keys = written.liveKeys().map { checkNotNull(it.name).asString() to it.type.resolve() }
+        val keys = written.keys.map { it.name to it.type }
         val unnamed =
             keys.firstOrNull { (name, type) ->
                 val alike = keys.count { it.second.sameKind(type) }
@@ -223,7 +236,7 @@ internal class HandlerPlanProcessor(
                 !single && name !in raised && type.declaration.qualifiedName?.asString() != Api.Engine.canonicalName
             } ?: return null
         return "A live writer that can return null must be told every key: " +
-            "${written.simpleName.asString()}.${unnamed.first} is not in its event or parameters."
+            "${written.name}.${unnamed.first} is not in its event or parameters."
     }
 
     private fun KSType.sameKind(other: KSType): Boolean =
@@ -246,6 +259,10 @@ internal class HandlerPlanProcessor(
 
             receiver.triggeredEntry() != null && !receiver.triggeredArgumentsOpen() -> {
                 "A Triggered step's entry type arguments must be `*` or type parameters of the handler."
+            }
+
+            subscription?.watched != null && function.candidates() != 1 -> {
+                "A handler on a watched formula takes one Candidate, whose formula it watches."
             }
 
             else -> {
@@ -282,9 +299,10 @@ internal class HandlerPlanProcessor(
      */
     private fun KSType.planPrefix(): String {
         val own = boundClass()?.simpleName?.asString().orEmpty()
-        if (declaration !is KSClassDeclaration) return own
+        val meant = expanded()
+        if (meant.declaration !is KSClassDeclaration) return own
         return own +
-            arguments.joinToString("") { argument ->
+            meant.arguments.joinToString("") { argument ->
                 argument.type
                     ?.resolve()
                     ?.planPrefix()
@@ -352,10 +370,6 @@ internal class HandlerPlanProcessor(
         val result = returnType?.resolve()?.declaration as? KSClassDeclaration ?: return false
         return result.qualifiedName?.asString() == storedCall.canonicalName || result.implements(storedCall)
     }
-
-    /** The live type [this] writes, or null when it returns something else. */
-    private fun KSFunctionDeclaration.returnedLive(): KSClassDeclaration? =
-        (returnType?.resolve()?.declaration as? KSClassDeclaration)?.takeIf { it.implements(Api.Live) }
 
     /** The plan [function]'s return type makes it; null, reported, when it returns anything else. */
     private fun kind(function: KSFunctionDeclaration): ClassName? {
@@ -536,7 +550,7 @@ internal class HandlerPlanProcessor(
                     addProperty(
                         PropertySpec
                             .builder("declaration", String::class, KModifier.OVERRIDE)
-                            .initializer("%S", it.typeId())
+                            .initializer("%S", it.id)
                             .build(),
                     )
                 }
@@ -624,9 +638,15 @@ internal class HandlerPlanProcessor(
                 }
             }
         val ofSubscription = (site.subscription as? Subscription.Entries)?.declaration?.qualifiedName == entryClass.qualifiedName
+        val watches =
+            when (val watch = watchOf(entryClass, site.subscription?.watched)) {
+                null -> CodeBlock.of("")
+                is ParamPlan.Rejected -> return watch
+                is ParamPlan.Planned -> CodeBlock.of(", watches = %L", watch.code)
+            }
         return ParamPlan.Planned(
             CodeBlock.of(
-                "%T.Candidate(%M<%T>(), ofEvent = %L, ofSubscription = %L, optional = %L, name = %S)",
+                "%T.Candidate(%M<%T>(), ofEvent = %L, ofSubscription = %L, optional = %L, name = %S%L)",
                 Api.Param,
                 MemberName("kotlin.reflect", "typeOf"),
                 checkNotNull(entry).bounded(),
@@ -634,9 +654,59 @@ internal class HandlerPlanProcessor(
                 ofSubscription,
                 optional,
                 name,
+                watches,
             ),
         )
     }
+
+    /**
+     * The field of [entry] a handler on the [watched] formula is about: its one formula of that type. A formula that
+     * reads the event it is asked for has nothing to read while nobody asks, so it cannot be watched.
+     */
+    private fun watchOf(
+        entry: KSClassDeclaration,
+        watched: LiveType?,
+    ): ParamPlan? {
+        val value =
+            watched
+                ?.type
+                ?.arguments
+                ?.single()
+                ?.type
+                ?.resolve()
+                ?.expanded() ?: return null
+        val formulas =
+            entry
+                .getAllProperties()
+                .filter { property ->
+                    val type = property.type.resolve().expanded()
+                    type.declaration.qualifiedName?.asString() == Api.Var.canonicalName &&
+                        type.arguments
+                            .first()
+                            .type
+                            ?.resolve()
+                            ?.expanded() == value &&
+                        !type.isOpen()
+                }.map { it.simpleName.asString() }
+                .toList()
+        val owner = entry.simpleName.asString()
+        val kind = value.declaration.simpleName.asString()
+        return when (formulas.size) {
+            0 -> ParamPlan.Rejected("$owner has no $kind formula to watch.")
+            1 -> ParamPlan.Planned(CodeBlock.of("%T.%N", SdkNames.of(entry).fields, formulas.single()))
+            else -> ParamPlan.Rejected("$owner has more than one $kind formula to watch: ${formulas.joinToString()}.")
+        }
+    }
+
+    private fun KSType.isOpen(): Boolean = declaration is KSTypeParameter || arguments.any { it.type?.resolve()?.isOpen() == true }
+
+    private fun KSFunctionDeclaration.candidates(): Int =
+        parameters.count {
+            it.type
+                .resolve()
+                .declaration.qualifiedName
+                ?.asString() == Api.Candidate.canonicalName
+        }
 
     /** Whether [type] is this handler's event: its type parameter for a generic handler, its receiver otherwise. */
     private fun HandlerSite.isEvent(type: KSType): Boolean =
@@ -682,6 +752,14 @@ internal class HandlerPlanProcessor(
             }
         }
 
+    /** Why no handler can take this live value, or null when one can. */
+    private fun LiveType.unreadable(): String? =
+        when {
+            watched -> "What a watched formula gives is told by its Added, Changed and Removed."
+            generic && id == null -> OPEN_LIVE_TYPE
+            else -> null
+        }
+
     /** The `Param` of [parameter], or why it cannot be one. The order of the checks is the classification order. */
     private fun classify(
         type: KSType,
@@ -690,10 +768,11 @@ internal class HandlerPlanProcessor(
         identities: MutableMap<ClassName, String>,
     ): ParamPlan {
         val optional = type.isMarkedNullable
-        val declaration = type.declaration
+        val declaration = type.expanded().declaration
         val name = declaration.qualifiedName?.asString()
         val classDeclaration = declaration as? KSClassDeclaration
-        (site.refuses(name) ?: site.refusesToSample(classDeclaration))?.let { return ParamPlan.Rejected(it) }
+        val refusal = site.refuses(name) ?: site.refusesToSample(classDeclaration) ?: type.liveType()?.unreadable()
+        if (refusal != null) return ParamPlan.Rejected(refusal)
         return when {
             name == Api.Candidate.canonicalName -> {
                 candidateParam(type, site, optional, role)
@@ -814,10 +893,10 @@ internal class HandlerPlanProcessor(
                 .singleOrNull()
                 ?.type
                 ?.resolve()
-                ?.declaration as? KSClassDeclaration ?: return null
-        val live = row.implements(Api.Live)
-        if (!live && !row.implements(Api.Stored)) return null
-        val id = row.typeId() ?: return null
+                ?.expanded() ?: return null
+        val live = row.liveType()
+        val stores = (row.declaration as? KSClassDeclaration)?.takeIf { it.implements(Api.Stored) }
+        val id = (if (live != null) live.id else stores?.typeId()) ?: return null
         val subscription = resolver.getClassDeclarationByName(resolver.getKSNameFromString("$stored.StoredSubscription")) ?: return null
         return Subscription.Stored(
             subscription,
@@ -831,6 +910,9 @@ internal class HandlerPlanProcessor(
         /** The subscription's own class. */
         val declaration: KSClassDeclaration
 
+        /** The watched formula this is the lifecycle of, or null for any other subscription. */
+        val watched: LiveType? get() = (this as? Stored)?.liveType?.takeIf { it.watched }
+
         /** The `HandlerSubscription` the plan carries. */
         fun plan(): CodeBlock
 
@@ -842,8 +924,10 @@ internal class HandlerPlanProcessor(
         data class Stored(
             override val declaration: KSClassDeclaration,
             val typeId: String,
-            val live: Boolean,
+            val liveType: LiveType?,
         ) : Subscription {
+            val live: Boolean get() = liveType != null
+
             override fun plan(): CodeBlock = CodeBlock.of("%T.Object(%T(%S))", Api.HandlerSubscription, declaration.toClassName(), typeId)
         }
 
@@ -880,12 +964,6 @@ internal class HandlerPlanProcessor(
     }
 }
 
-/** The declared id of a catalog type in its canonical form, or null when it declares none or no UUID. */
-private fun KSClassDeclaration.typeId(): String? =
-    (rawAnnotation(TypewriterType::class)?.argument("id") as? String)
-        ?.let(Uuid::parseOrNull)
-        ?.toHexString()
-
 /** Whether this class is an event: `Event` itself or any of its subtypes. */
 internal fun KSClassDeclaration.isEvent(): Boolean = qualifiedName?.asString() == Api.Event.canonicalName || implements(Api.Event)
 
@@ -919,7 +997,9 @@ internal fun KSClassDeclaration.starred(): TypeName {
 }
 
 /** This type with each type parameter replaced by its bound, so a generic handler can be called from a plain class. */
-internal fun KSType.bounded(): TypeName {
+internal fun KSType.bounded(): TypeName = expanded().withBounds()
+
+private fun KSType.withBounds(): TypeName {
     val name: TypeName =
         when (val declaration = declaration) {
             is KSTypeParameter -> {

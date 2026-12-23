@@ -1,6 +1,7 @@
 package com.typewritermc.events
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.TypedPath
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
@@ -64,7 +65,8 @@ sealed interface Param {
      * One run per published entry of [entry] that applies to the subject. With [ofEvent], the entry's type argument is
      * the event, so `Candidate<CancelableEventEntry<E>>` only finds entries about the occurring event. With [ofSubscription],
      * the entry is the subscribed event's subscription type, so `Candidate<IntervalEventEntry>` on
-     * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for.
+     * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for. On a
+     * watched formula, [watches] is the field of the entry it is about.
      */
     data class Candidate(
         val entryType: KType,
@@ -72,6 +74,7 @@ sealed interface Param {
         val ofSubscription: Boolean = false,
         override val optional: Boolean = false,
         val name: String? = null,
+        val watches: TypedPath<*, *>? = null,
     ) : Param {
         val entry: KClass<out Entry> get() = entryType.entryClass()
     }

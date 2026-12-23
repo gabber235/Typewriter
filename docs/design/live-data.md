@@ -32,13 +32,13 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 When the value type alone says what a mirror means, the mirror needs no record of its own (decided 2026-11-05). Core has one generic `Live` type, and an alias gives it a short name without adding a type. So `Position` is one type, whether stored in content or read live.
 
 ```kotlin
-data class Mirror<K, V>(@Key val key: K, val value: V) : Live
+data class Mirror<K : Identity, V : Any>(@Key val key: K, val value: V) : Live
 
 typealias PlayerPosition = Mirror<Protagonist, Position>
 typealias NpcPosition = Mirror<Npc, Position>
 ```
 
-A bare value keeps its own record, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
+Each combination of type arguments is a live type of its own. A bare value keeps its own record, and KSP refuses a mirror of one, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
 
 ### Writers
 
@@ -258,13 +258,15 @@ A watched formula is a mirror (decided 2026-11-04), so it needs no event of its 
 
 ```kotlin
 data class Watched<T>(
-    @Key val at: BoundPath<Var<T, *>>,
+    @Key val at: BoundPath<out Var<T, *>>,
     @Key val subject: Identity,
     val value: T,
 ) : Live
 
 @Rule // a real change, so old is never null
-fun Changed<Watched<Boolean>>.start(trigger: Candidate<FormulaEventEntry>) { ... }
+suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>) {
+    if (new.value) entry.fire()
+}
 ```
 
 - A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A reaction when a variable crosses a line is an event entry on `Changed<Variable>` or `Changed<Watched<T>>`, not a variable reaction.
@@ -278,7 +280,9 @@ fun Changed<Watched<Boolean>>.start(trigger: Candidate<FormulaEventEntry>) { ...
 
 - A trigger handles `Changed` only, so a formula that is already true at join does not fire; handling `Added` too is an "also at join" option. A crossing while offline is missed; when it must arrive, use owed state ([stored-data.md](stored-data.md#offline-changes)).
 - Like every mirror, at most one `Changed` fires per tick, so a flip and back inside one tick fires nothing. Legacy `FactChangeEventEntry` watched every change.
-- For the plan: how a handler narrows to one entry's field through `Candidate`. Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
+- The handler takes one `Candidate`, and watches the one field of that entry that is a formula of type `T`. KSP refuses an entry with none or with several. A formula that reads its event has nothing to read while nobody asks, so it is never watched. Two paths to the same place that expect the same type are one key.
+- A formula that reads `protagonist` is watched for each protagonist here, any other once for the engine.
+- Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
 PlaceholderAPI is a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it.
 

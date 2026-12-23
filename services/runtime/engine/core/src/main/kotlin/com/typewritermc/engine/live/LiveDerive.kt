@@ -33,7 +33,7 @@ import kotlin.reflect.KType
 internal class LiveDerive(
     private val rule: MaintainedRule<*, *>,
     shapes: List<LiveShape<*>>,
-) {
+) : WorkedOut {
     private val shapes = shapes.associateBy { it.type }
 
     @Suppress("UNCHECKED_CAST")
@@ -45,10 +45,10 @@ internal class LiveDerive(
                 ?: keyFor(input)
         }
 
-    val name: String get() = "The live rule ${rule.id}"
-    val declaration: String get() = shape.declaration
+    override val name: String get() = "The live rule ${rule.id}"
+    override val declaration: String get() = shape.declaration
 
-    fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>> = Derived(this, key)
+    override fun query(key: LiveKey<Live>): Query<EngineState, LiveAnswer<Live>> = Derived(this, key)
 
     context(reads: QueryReads<EngineState>)
     private fun derive(key: LiveKey<Live>): LiveAnswer<Live> {

@@ -26,13 +26,16 @@ interface Live
 /** One live value: its type's [declaration] and every key by name. KSP generates a function per type that builds it. */
 data class LiveKey<T : Live>(
     val declaration: String,
-    val identities: Map<String, Identity>,
+    val keys: Map<String, Any>,
 ) {
+    /** The keys that can come and go. A place in content is a key too, but no identity. */
+    val identities: Map<String, Identity> = keys.entries.mapNotNull { (name, key) -> (key as? Identity)?.let { name to it } }.toMap()
+
     init {
         require(identities.isNotEmpty()) { "A live value needs a key" }
     }
 
-    /** Who the value belongs to: the first key its type declares. */
+    /** Who the value belongs to: the first identity its type declares. */
     val owner: Identity get() = identities.values.first()
 }
 

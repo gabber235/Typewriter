@@ -16,6 +16,7 @@ import com.typewritermc.engine.live.LiveSubject
 import com.typewritermc.engine.live.LiveWriters
 import com.typewritermc.engine.live.Producer
 import com.typewritermc.engine.live.Rechecks
+import com.typewritermc.engine.live.WatchedFormulas
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -109,10 +110,13 @@ class EventParts(
 /** The stored and live types an engine knows, the live ones it works out itself, and the rules that derive one from others. */
 class ValueParts(
     val stored: List<StoredShape<*>> = emptyList(),
-    val live: List<LiveShape<*>> = emptyList(),
+    live: List<LiveShape<*>> = emptyList(),
     val computed: List<ComputedLive<*>> = emptyList(),
     val derived: List<MaintainedRule<*, *>> = emptyList(),
-)
+) {
+    /** Every source part that names a generic live type brings its shape, and they are all the same. */
+    val live: List<LiveShape<*>> = live.distinctBy { it.declaration }
+}
 
 /**
  * Runs handlers for every occurrence on one engine. A source's occurrence is decided inline: each verdict handler runs
@@ -172,7 +176,11 @@ class EventRuntime(
     /** Every source this engine has, for handlers and live writers alike. */
     private val sources = parts.sources + stored?.sources(scope, parts.values.stored).orEmpty()
     private val producers =
-        LiveProducers(liveProducers(), parts.values.computed, parts.values.derived.map { LiveDerive(it, parts.values.live) })
+        LiveProducers(
+            liveProducers(),
+            parts.values.computed,
+            parts.values.derived.map { LiveDerive(it, parts.values.live) } + WatchedFormulas.of(parts.values.live),
+        )
 
     /**
      * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no

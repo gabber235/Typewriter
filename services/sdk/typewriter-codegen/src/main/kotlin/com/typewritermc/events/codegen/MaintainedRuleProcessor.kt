@@ -2,6 +2,7 @@ package com.typewritermc.events.codegen
 
 import com.google.devtools.ksp.isPrivate
 import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeParameter
@@ -24,6 +25,8 @@ import com.typewritermc.codegen.GeneratedOutput
 import com.typewritermc.codegen.TypewriterApi
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.kotlinCode
+import com.typewritermc.live.codegen.LiveProcessor
+import com.typewritermc.live.codegen.expanded
 import com.typewritermc.live.codegen.liveRuleRejection
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.codegen.SdkNames
@@ -43,6 +46,7 @@ private val typeOf = MemberName("kotlin.reflect", "typeOf")
 internal class MaintainedRuleProcessor(
     private val output: GeneratedOutput,
     private val engineParts: EnginePartProviderProcessor,
+    private val live: LiveProcessor,
     private val logger: KSPLogger,
 ) {
     private val names = mutableSetOf<String>()
@@ -51,9 +55,11 @@ internal class MaintainedRuleProcessor(
         receiver.declaration.qualifiedName?.asString() in setOf("com.typewritermc.events.Values", stored.canonicalName) ||
             receiver.boundClass()?.let { it.implements(stored) || it.implements(TypewriterApi.Live) } == true
 
+    context(resolver: Resolver)
     fun generate(function: KSFunctionDeclaration) {
         if (!validSignature(function)) return
-        val receiver = checkNotNull(function.extensionReceiver).resolve()
+        live.rule(function)
+        val receiver = checkNotNull(function.extensionReceiver).resolve().expanded()
         val result = checkNotNull(function.returnType).resolve()
         val parameters =
             function.contextParameters.map { it.name?.asString() to it.type.resolve() } +

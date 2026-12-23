@@ -1,5 +1,7 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.authoring.BoundPath
+import com.typewritermc.authoring.bind
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.AppliesTo
 import com.typewritermc.engine.events.EntriesOf
@@ -54,7 +56,7 @@ internal class LiveEvents(
     private val query = WatchedValues(watched, bindings, eventShapes)
     private val observing = if (watched.isEmpty()) null else graph.observe(query)
 
-    private var answers: Map<Identity, Map<LiveKey<*>, Watched>> = emptyMap()
+    private var answers: Map<Identity, Map<LiveKey<*>, Followed>> = emptyMap()
 
     /** The last answer told of each value, and when everyone it names had come. */
     private val seen = HashMap<LiveKey<*>, Told>()
@@ -78,7 +80,7 @@ internal class LiveEvents(
     /** Someone who left and came back is followed anew, also when the new value equals the old one or is not known yet. */
     private fun follow(
         key: LiveKey<*>,
-        watched: Watched,
+        watched: Followed,
     ) {
         if (seen[key]?.arrivals.let { it != null && it != watched.arrivals }) {
             move(key, Told(LiveAnswer.Absent(Because.Tracking), watched.arrivals))
@@ -105,7 +107,7 @@ internal class LiveEvents(
 }
 
 /** What a watched value is now, and when everyone it names came. */
-private data class Watched(
+private data class Followed(
     val answer: RuleAnswer<LiveAnswer<Live>>,
     val arrivals: List<Long?>,
 )
@@ -119,7 +121,10 @@ private class Told(
 internal data class LivePlan(
     val plan: HandlerPlan<*>,
     val shape: LiveShape<*>,
-)
+) {
+    /** The key that says whose value it is: the first that can come and go. */
+    val owner: RuleInput = shape.inputs.first { Identity::class.java.isAssignableFrom((it.type.classifier as KClass<*>).java) }
+}
 
 /** The declaration a handler on a value's lifecycle subscribes to, or null for any other handler. */
 private val HandlerPlan<*>.liveSubscription: String?
@@ -130,9 +135,9 @@ private data class WatchedValues(
     val plans: List<LivePlan>,
     val bindings: EventBindings,
     val shapes: EventShapes,
-) : Query<EngineState, Map<Identity, Map<LiveKey<*>, Watched>>> {
+) : Query<EngineState, Map<Identity, Map<LiveKey<*>, Followed>>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<Identity, Map<LiveKey<*>, Watched>> =
+    override fun compute(): Map<Identity, Map<LiveKey<*>, Followed>> =
         (reads.read(HeldSubjects) + reads.read(ThisEngine)).associateWith { reads.read(WatchedOf(it, plans, bindings, shapes)) }
 }
 
@@ -141,30 +146,42 @@ private data class WatchedOf(
     val plans: List<LivePlan>,
     val bindings: EventBindings,
     val shapes: EventShapes,
-) : Query<EngineState, Map<LiveKey<*>, Watched>> {
+) : Query<EngineState, Map<LiveKey<*>, Followed>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): Map<LiveKey<*>, Watched> =
+    override fun compute(): Map<LiveKey<*>, Followed> =
         plans
             .filter {
-                it.shape.inputs
-                    .first()
-                    .accepts(subject)
+                it.owner.accepts(subject)
             }.filter { (plan) ->
                 plan.couldRun(plan.event, subject, shapes[plan.event], bindings, plan.liveSubscription?.let(::StoredSubscription))
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }
             .associateWith { key ->
-                Watched(answerOf { reads.read(LiveValue(key)) }, key.identities.values.map { reads.read(Arrival(it)) })
+                Followed(answerOf { reads.read(LiveValue(key)) }, key.identities.values.map { reads.read(Arrival(it)) })
             }
 
     /** The values of [subject] this handler could run for: every combination of its other keys. */
     context(reads: QueryReads<EngineState>)
     private fun LivePlan.keys(subject: Identity): List<LiveKey<Live>> {
-        var combinations = listOf(emptyMap<String, Identity>())
-        shape.inputs.forEachIndexed { index, input ->
-            val candidates = if (index == 0) listOf(subject) else others(input, subject)
+        var combinations = listOf(emptyMap<String, Any>())
+        shape.inputs.forEach { input ->
+            val candidates =
+                when {
+                    input == owner -> listOf(subject)
+                    input.type.classifier == BoundPath::class -> formulas(subject)
+                    else -> others(input, subject)
+                }
             combinations = combinations.flatMap { earlier -> candidates.map { earlier + (input.name to it) } }
         }
         return combinations.map { LiveKey(shape.declaration, it) }
+    }
+
+    /** The formulas about [subject] of the entries this handler takes, each at its place in its entry. */
+    context(reads: QueryReads<EngineState>)
+    private fun LivePlan.formulas(subject: Identity): List<BoundPath<*>> {
+        val candidate = plan.params.filterIsInstance<Param.Candidate>().single { it.watches != null }
+        return entriesFor(candidate.entry, subject)
+            .map { checkNotNull(candidate.watches).bind(it.resource) }
+            .filter { it.watchedFor(subject) }
     }
 
     context(reads: QueryReads<EngineState>)
@@ -174,11 +191,18 @@ private data class WatchedOf(
     ): List<Identity> {
         val entry = input.type.entryClass ?: return (reads.read(HeldSubjects) + reads.read(ThisEngine)).filter { input.accepts(it) }
         val candidate = plan.params.firstOrNull { it is Param.Candidate && shape.entryKey(it) == input.name } as Param.Candidate?
-        return reads
-            .read(EntriesOf(candidate?.entry ?: entry, null))
+        return entriesFor(candidate?.entry ?: entry, subject)
+    }
+
+    context(reads: QueryReads<EngineState>)
+    private fun entriesFor(
+        entry: KClass<out Entry>,
+        subject: Identity,
+    ): List<ResourceIdentity<*>> =
+        reads
+            .read(EntriesOf(entry, null))
             .map { it.id }
             .filter { id -> (answerOf { reads.read(AppliesTo(id, subject)) } as? RuleAnswer.Ready)?.value != false }
-    }
 }
 
 /** The live value a lifecycle event is about, with the shape that names its keys. */
@@ -191,6 +215,7 @@ internal class LiveSubject private constructor(
         id: ResourceIdentity<*>,
         param: Param.Candidate,
     ): Boolean {
+        param.watches?.let { return it.bind(id.resource) in key.keys.values }
         val name = shape.entryKey(param) ?: return true
         return key.identities[name] == id
     }

@@ -13,7 +13,7 @@ import com.typewritermc.engine.values.FormulaReadException
 import com.typewritermc.engine.values.MayBeSlow
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.answerOf
-import com.typewritermc.engine.values.bindingOf
+import com.typewritermc.engine.values.askedOf
 import com.typewritermc.engine.values.valueAt
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
@@ -32,7 +32,6 @@ import com.typewritermc.stored.Key
 import com.typewritermc.stored.Removed
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.toSkir
-import com.typewritermc.types.toValueAny
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -86,11 +85,8 @@ private data class Membership(
     private fun unmet(): Because? {
         val at = ValueLocation.of(node.resource.toSkir()).append(FormulaAudienceEntryFields.criterion.path)
         return try {
-            val holds =
-                valueAt(at, reads, "the audience ${node.resource.value}") { parameter, environment ->
-                    if (parameter.name != PROTAGONIST) throw FormulaReadException("An audience does not have ${parameter.name}.")
-                    bindingOf(parameter.type).toValueAny(protagonist, environment)
-                } as Boolean?
+            val owner = "the audience ${node.resource.value}"
+            val holds = valueAt(at, reads, owner, contextOf = askedOf(protagonist, owner)) as Boolean?
             Because.Value.takeUnless { holds == true }
         } catch (failure: FormulaReadException) {
             val missing = failure.reason as? FormulaFailure.NoValue
@@ -100,7 +96,6 @@ private data class Membership(
     }
 
     private companion object {
-        const val PROTAGONIST = "protagonist"
         val log: Logger = Logger.getLogger(AudienceMembership::class.java.name)
     }
 }

@@ -191,7 +191,7 @@ private class TypewriterTypeProcessor(
     private val engineParts = EnginePartProviderProcessor(output, logger)
     private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
     private val live = LiveProcessor(output, owners, logger, engineParts)
-    private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger, apiFeatures)
+    private val handlerPlans = HandlerPlanProcessor(output, engineParts, live, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true
     private var optionsValidated = false
@@ -1121,7 +1121,7 @@ private fun KSClassDeclaration.isTypeGraphReady(visited: MutableSet<KSClassDecla
 }
 
 /** Star projections count as resolved, so the converter reports them at their declaration instead of deferring forever. */
-private fun KSType.isResolvedTypeGraph(visited: MutableSet<KSClassDeclaration>): Boolean =
+internal fun KSType.isResolvedTypeGraph(visited: MutableSet<KSClassDeclaration> = mutableSetOf()): Boolean =
     !isError &&
         (declaration as? KSClassDeclaration)?.let { source ->
             source.origin.name != "KOTLIN" || source.isTypeGraphReady(visited)

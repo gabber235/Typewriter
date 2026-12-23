@@ -4,7 +4,6 @@ import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
-import com.typewritermc.identity.Identity
 import kotlin.reflect.typeOf
 
 /** One run's view of live values. An absent value resolves to null, so a handler that requires it is skipped. */
@@ -35,7 +34,7 @@ private fun <T : Live> liveRuleProvider(shape: LiveShape<T>): RuleProvider =
         override val result = shape.type
 
         private fun key(values: List<Any?>): LiveKey<T> =
-            LiveKey(shape.declaration, shape.inputs.zip(values.drop(1)).associate { (input, value) -> input.name to value as Identity })
+            LiveKey(shape.declaration, shape.inputs.zip(values.drop(1)).associate { (input, value) -> input.name to checkNotNull(value) })
 
         override fun peek(values: List<Any?>): RuleAnswer<Any?> = (values.first() as LiveReads).peek(key(values))
 
