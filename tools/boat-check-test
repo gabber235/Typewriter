@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Exercise the handoff entirely on disk with two disposable Git checkouts.
+set -eu
+helper=$(cd "$(dirname "$0")" && pwd)/boat-check
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME=$tmp PATH="$tmp:$PATH" BOAT_ID=test
+cd "$tmp"
+git init -q -b features/v1 source
+cd source
+echo original > old
+echo staged > tracked
+git add .
+git -c user.email=test@example.org -c user.name=test commit -qm base
+git clone -q . "$tmp/Typewriter"
+git branch origin/features/v1
+cat > "$tmp/boat" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case $1 in
+  files) [[ $5 =~ ^/home/user/typewriter-[a-zA-Z0-9-]+[.]patch$ ]] || exit 2; cp "$4" "$HOME/${5##*/}" ;;
+  exec) cd "$HOME"; bash -c "${!#}" ;;
+  *) exit 2 ;;
+esac
+STUB
+cat > "$tmp/devenv" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+test "$*" = "shell -- cargo xtask check quality services"
+test "$XTASK_BASE" = "$(git rev-parse HEAD)"
+test ! -e old
+test "$(cat tracked)" = unstaged
+cmp new "$HOME/source/new"
+touch "$HOME/ran"
+exit 19
+STUB
+# Minimal Linux hosts can lack uuidgen.
+printf '#!/bin/sh\nexit 127\n' > "$tmp/uuidgen"
+chmod +x "$tmp/uuidgen" "$tmp/boat" "$tmp/devenv"
+git rm -q old
+echo unstaged > tracked
+printf '\0binary' > new
+before=$(git write-tree)
+expect() {
+  expected=$1
+  shift
+  result=0
+  "$helper" "$@" || result=$?
+  test "$result" = "$expected"
+}
+expect 1 services
+test ! -e "$tmp/ran"
+expect 19 --include-untracked services
+test -e "$tmp/ran"
+test "$(git write-tree)" = "$before"
+test -z "$(git -C "$tmp/Typewriter" status --porcelain)"
+mkdir "$tmp/Typewriter/.git/boat-check"
+expect 75 --include-untracked services
+rmdir "$tmp/Typewriter/.git/boat-check"
+echo unrelated > "$tmp/Typewriter/tracked"
+expect 1 --include-untracked services
+test "$(cat "$tmp/Typewriter/tracked")" = unrelated

@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Run from the repository root. See tools/boat.md.
+set -eu
+: "${BOAT_ID:?Set BOAT_ID to a dedicated Typewriter sandbox id}"
+prefix=$(git rev-parse --show-prefix)
+test -z "$prefix" || { echo "Run from the repo root" >&2; exit 1; }
+include=false
+if [[ ${1:-} == --include-untracked ]]; then include=true; shift; fi
+areas=quality
+for area in "$@"; do
+  [[ $area =~ ^[a-z][a-z0-9-]*$ ]] || { echo "Expected a check area" >&2; exit 1; }
+  if [[ $area != quality ]]; then areas="$areas $area"; fi
+done
+base=$(git merge-base HEAD "${XTASK_BASE:-origin/features/v1}")
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/typewriter-XXXXXXXXXXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# Snapshot the working tree without staging anything in the developer's index.
+cp "$(git rev-parse --git-path index)" "$tmp/index"
+export GIT_INDEX_FILE="$tmp/index"
+if "$include"; then
+  git add -A
+else
+  git add -u
+fi
+git ls-files --others --exclude-standard > "$tmp/untracked"
+if [[ -s $tmp/untracked ]]; then
+  echo "Review new files before using --include-untracked" >&2
+  cat "$tmp/untracked" >&2
+  exit 1
+fi
+tree=$(git write-tree)
+unset GIT_INDEX_FILE
+git diff --binary --no-ext-diff --no-textconv "$base" "$tree" > "$tmp/change"
+echo "Checking $tree against $base on $BOAT_ID"
+patch="${tmp##*/}.patch"
+boat files put "$BOAT_ID" "$tmp/change" "/home/user/$patch"
+# Only generated ids, Git hashes and validated area names enter the remote shell.
+boat exec --timeout 0 "$BOAT_ID" "set -- $patch $base $tree $areas
+$(cat <<'REMOTE'
+set -eu
+patch="$HOME/$1"
+base=$2
+tree=$3
+shift 3
+trap 'rm -f "$patch"' EXIT
+cd "$HOME/Typewriter"
+mkdir .git/boat-check || { echo 'Boat checkout busy' >&2; exit 75; }
+applied=false
+cleanup() {
+  rmdir .git/boat-check
+  rm -f "$patch"
+}
+finish() {
+  if "$applied"; then
+    git apply --index -R "$patch" || { echo "Inspect checkout and $patch before unlocking" >&2; exit 1; }
+  fi
+  cleanup
+}
+trap finish EXIT
+changes=$(git status --porcelain --untracked-files=normal)
+test -z "$changes" || { echo 'Boat checkout has changes' >&2; exit 1; }
+git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --depth=1 origin "$base"
+git switch --detach --no-overwrite-ignore "$base"
+if test -s "$patch"; then
+  git apply --index "$patch"
+  applied=true
+fi
+test "$(git write-tree)" = "$tree" || { echo 'Tree mismatch' >&2; exit 1; }
+export XTASK_BASE="$base"
+devenv shell -- cargo xtask check "$@"
+REMOTE
+)"
