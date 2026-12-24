@@ -309,6 +309,7 @@ macro_rules! heartbeat_only {
             service_binding_query: async |_, _| unreachable!(),
             registration_lease_ensure: async |_, _| unreachable!(),
             service_messaging_scope: async |_, _| unreachable!(),
+            member_name_query: async |_, _| unreachable!(),
             service_bind: async |_, _| unreachable!(),
             organization_services_watch: async |_, _| unreachable!(),
             organization_service_update: async |_, _| unreachable!(),

@@ -9,12 +9,12 @@ use typewriter_component_test::{
     },
 };
 use wasmcloud_utils::skir::base::service::v1::topology::{
-    ChildRuntimeStatus, ConfigureServiceHostResponse, EngineTarget,
-    GetServiceMessagingScopeRequest, GetServiceMessagingScopeResponse, HostExecutionConfiguration,
-    HostRuntimeStatus, OrganizationTopologyChanged, RegisterServiceHostRequest,
-    RegisterServiceHostResponse, ReportHostExecutionResponse, SupportedEngine,
-    WatchHostExecutionRequest, WatchHostExecutionResponse, WatchOrganizationTopologyRequest,
-    WatchOrganizationTopologyResponse,
+    ChildRuntimeStatus, ConfigureServiceHostResponse, EngineTarget, GetMemberNameRequest,
+    GetMemberNameResponse, GetServiceMessagingScopeRequest, GetServiceMessagingScopeResponse,
+    HostExecutionConfiguration, HostRuntimeStatus, OrganizationTopologyChanged,
+    RegisterServiceHostRequest, RegisterServiceHostResponse, ReportHostExecutionResponse,
+    SupportedEngine, WatchHostExecutionRequest, WatchHostExecutionResponse,
+    WatchOrganizationTopologyRequest, WatchOrganizationTopologyResponse,
 };
 
 use super::ServiceRegistration;
@@ -110,6 +110,69 @@ async fn messaging_scope_reports_owned_and_attached_realm(
     assert_eq!(attached.organization_id, "acme");
     assert_eq!(attached.owned_realm, None);
     assert_eq!(attached.attached_realm.as_ref(), Some(&realm));
+    Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn a_service_learns_the_names_of_its_own_organizations_members_only(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    seed_organization_services(context, &acme(), ada(), &["lobby"]).await?;
+    seed_organization_services(context, &globex(), grace(), &["elsewhere"]).await?;
+    Seed::new().service("unbound").apply(context).await?;
+    let mut wrong_table = ada().id();
+    wrong_table.table = "service".to_owned();
+    let reply: GetMemberNameResponse = context
+        .request(
+            from_service("lobby", "member.name"),
+            &GetMemberNameRequest {
+                user_id: wrong_table,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert!(matches!(
+        reply,
+        GetMemberNameResponse::InvalidRecordIdError(_)
+    ));
+
+    let mut names = Vec::new();
+
+    for (service, user) in [
+        ("lobby", ada()),
+        ("elsewhere", grace()),
+        ("lobby", grace()),
+        ("elsewhere", ada()),
+        ("unbound", ada()),
+        ("missing", ada()),
+    ] {
+        let reply: GetMemberNameResponse = context
+            .request(
+                from_service(service, "member.name"),
+                &GetMemberNameRequest {
+                    user_id: user.id(),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        names.push(match reply {
+            GetMemberNameResponse::Found(found) => Some(found.name.clone()),
+            GetMemberNameResponse::NotFoundError(_) => None,
+            other => anyhow::bail!("expected a name or none for {service}, received {other:?}"),
+        });
+    }
+
+    assert_eq!(
+        names,
+        [
+            Some(ada().username.clone()),
+            Some(grace().username.clone()),
+            None,
+            None,
+            None,
+            None
+        ]
+    );
     Ok(())
 }
 

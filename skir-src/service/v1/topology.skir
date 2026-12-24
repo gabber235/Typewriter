@@ -255,6 +255,22 @@ method GetServiceMessagingScope(
   internal_error: InternalError;
 } = 931005;
 
+// Tells a service what to call a member of the organization it belongs to, by the name of their verified login. It
+// names nobody of another organization, and gives nothing else of the profile.
+method GetMemberName(
+  struct {
+    user_id: RecordId;
+  }
+): enum {
+  found: struct {
+    name: string;
+  };
+  /// Not a member of the service's organization, or a member without a name.
+  not_found_error: struct {};
+  invalid_record_id_error: InvalidRecordIdError;
+  internal_error: InternalError;
+} = 931006;
+
 // Registers a service host and advertises the engine artifacts and Realm capability it supports.
 method RegisterServiceHost(
   struct {
@@ -265,4 +281,4 @@ method RegisterServiceHost(
 ): enum {
   success: ServiceHost;
   internal_error: InternalError;
-} = 931006;
+} = 931007;

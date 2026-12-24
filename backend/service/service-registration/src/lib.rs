@@ -19,6 +19,7 @@ mod configure_topology;
 mod heartbeat;
 mod host_configuration_input;
 mod host_execution;
+mod member_name;
 mod messaging_scope;
 mod publication;
 mod register_host;
@@ -47,6 +48,7 @@ impl Guest for Component {
                 service_binding_query: status::handle_binding,
                 registration_lease_ensure: status::handle_lease,
                 service_messaging_scope: messaging_scope::handle,
+                member_name_query: member_name::handle,
                 service_bind: bind::handle_bind,
                 organization_services_watch: watch::handle_watch,
                 organization_service_update: update::handle_update,

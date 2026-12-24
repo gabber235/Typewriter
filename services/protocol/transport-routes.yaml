@@ -325,6 +325,18 @@ routes:
       operation: registrar.messaging.scope
       request: service.{service}.messaging.scope
 
+  # What an engine calls the panel user who asks a player for something. The component finds the organization from the
+  # service the broker bound, so a service learns no name outside its own.
+  - name: member_name_query
+    scope: service
+    callers: [{ role: registered_service }]
+    server: { component: service-registration }
+    flow:
+      kind: unary
+      method: "service/v1/topology.skir:GetMemberName"
+      operation: registrar.member.name
+      request: service.{service}.member.name
+
   - name: service_bind
     scope: organization_actor
     callers: [{ role: organization_member }]
