@@ -34,6 +34,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
+import java.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -46,10 +47,10 @@ private val WORKER = Protagonist(PrincipalId("minecraft", "worker"))
 private class Workshop(
     private val lease: RealmCatalogLease,
     val store: StoredRepository,
-) : AutoCloseable {
     /** Passes only when the test adds to it. */
-    val time = TestTimeSource()
-    val clock = time.storedClock()
+    val time: TestTimeSource,
+    val clock: Clock,
+) : AutoCloseable {
     private val codec = StoredCodec(lease.checked, lease.nativeBindings)
     private var runtime = start()
     private var writes = 0L
@@ -102,8 +103,10 @@ private suspend fun workshop(body: suspend Workshop.() -> Unit) {
     val active = routeFixtureCatalog.activate("deadlines")
     active.owner.use {
         active.lease.use { lease ->
-            storedDatabase { store ->
-                Workshop(lease as RealmCatalogLease, store).use {
+            val time = TestTimeSource()
+            val clock = time.storedClock()
+            storedDatabase(clock = clock) { store ->
+                Workshop(lease as RealmCatalogLease, store, time, clock).use {
                     it.drain()
                     it.body()
                 }
