@@ -48,6 +48,8 @@ import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.content
 import com.typewritermc.types.catalog.contentField
+import com.typewritermc.types.member
+import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.CatalogGeneration
@@ -57,6 +59,7 @@ import skirout.editor.v1.type_catalog.FieldDefault
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
@@ -85,6 +88,73 @@ val bountyUse: TypeUse = TypeDefinitionId.contentField(contentOwner, "bounty").u
 
 /** An alias of `Box<Reward>`: the type the field `chest` of the declaring resource holds. */
 val rewardBoxUse: TypeUse = TypeDefinitionId.contentField(contentOwner, "chest").use()
+
+private val parcelId: TypeDefinitionId = TypeDefinitionId.content(contentOwner, "parcel")
+
+/** A content record `Parcel(prize: Prize, stage: Stage, route: Route)`, whose fields are content types too. */
+val parcelUse: TypeUse = parcelId.use()
+
+private val stageId: TypeDefinitionId = TypeDefinitionId.content(contentOwner, "stage")
+
+/** The content enum `Stage { Packed, Sent }`. */
+val stageUse: TypeUse = stageId.use()
+
+private val routeId: TypeDefinitionId = TypeDefinitionId.content(contentOwner, "route")
+
+/** The content union `Route { Pickup, Post(days: Int) }`, of which one case holds a field. */
+val routeUse: TypeUse = routeId.use()
+
+private fun content(
+    id: TypeDefinitionId,
+    vararg fields: Pair<String, TypeUse>,
+    parent: TypeDefinitionId? = null,
+): TypeDefinition =
+    TypeDefinition.partial(
+        id = id,
+        representation =
+            RepresentationTemplate.createRecord(
+                fields =
+                    fields.map { (name, type) ->
+                        FieldDeclaration.partial(owner = FieldOwner(definition = id, name = name), type = type.toTemplate())
+                    },
+                form = RecordForm.CONCRETE,
+            ),
+        parents = listOfNotNull(parent?.namedTemplate()),
+    )
+
+private fun unitCase(
+    union: TypeDefinitionId,
+    name: String,
+): TypeDefinition =
+    TypeDefinition.partial(
+        id = union.member(name),
+        representation = RepresentationTemplate.createScalar(kind = ScalarKind.UNIT),
+        parents = listOf(union.namedTemplate()),
+    )
+
+private fun union(
+    id: TypeDefinitionId,
+    vararg cases: String,
+): TypeDefinition =
+    TypeDefinition.partial(
+        id = id,
+        representation =
+            RepresentationTemplate.createRecord(
+                fields = emptyList(),
+                form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate() }),
+            ),
+    )
+
+private val parcelDeclarations: List<TypeDefinition> =
+    listOf(
+        content(parcelId, "prize" to prizeUse, "stage" to stageUse, "route" to routeUse),
+        union(stageId, "Packed", "Sent"),
+        unitCase(stageId, "Packed"),
+        unitCase(stageId, "Sent"),
+        union(routeId, "Pickup", "Post"),
+        unitCase(routeId, "Pickup"),
+        content(routeId.member("Post"), "days" to int, parent = routeId),
+    )
 
 private val tallyId: TypeDefinitionId = TypeDefinitionId.content(contentOwner, "tally")
 
@@ -184,7 +254,7 @@ private val codeCatalog: DefaultCheckedCatalog =
             ) + SeasonDefinition.cases + DayOfWeekDefinition.cases,
     )
 
-/** The code catalog plus Prize, its alias, an alias of that alias, aliases of code types, and Tally. */
+/** The code catalog plus Prize, its alias, an alias of that alias, aliases of code types, Tally, and Parcel with its unions. */
 val evaluationCatalog: CheckedCatalog =
     codeCatalog.withContent(
         object : ContentTypes {
@@ -192,7 +262,7 @@ val evaluationCatalog: CheckedCatalog =
                 if (owner ==
                     contentOwner
                 ) {
-                    listOf(prizeDeclaration, tallyDeclaration)
+                    listOf(prizeDeclaration, tallyDeclaration) + parcelDeclarations
                 } else {
                     emptyList()
                 }

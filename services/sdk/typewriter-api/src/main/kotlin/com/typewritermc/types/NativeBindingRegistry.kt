@@ -304,7 +304,7 @@ class FactoryNativeBindingRegistry(
             return if (representation is ResolvedRepresentation.RecordWrapper && !representation.isInstantiable() && !classlessEnum) {
                 PolymorphicNativeBinding(actual, use, catalog, this)
             } else {
-                PortableNativeBinding(actual, use)
+                PortableNativeBinding(actual, use, this)
             }
         }
         require(candidates.size == 1) { "Expected one native binding factory for ${use.definition}, found ${candidates.size}." }
@@ -361,7 +361,7 @@ class FactoryNativeBindingRegistry(
             NativeBindingResolver { binding(resolve(it)) },
         )
 
-    private fun resolve(use: TypeUse): CheckedType =
+    internal fun resolve(use: TypeUse): CheckedType =
         when (val result = catalog.resolve(use)) {
             is Resolution.Ready -> result.value
             is Resolution.Invalid -> throw NativeBindingException("unresolved_native_argument", result.diagnostics.joinToString())
@@ -507,11 +507,13 @@ private val FRAMEWORK_NATIVE_BINDING = NativeBindingId(value = "typewriter.frame
 
 /**
  * A type with no Kotlin class, such as a content type. Stored data decodes to a [PortableValue]; an evaluation value
- * stays its forced RecordValue or NamedValue in a Kotlin slot, and comes back as it went.
+ * stays its forced RecordValue or NamedValue in a Kotlin slot, and comes back as it went. Either form is stored and
+ * evaluated alike, so what a formula built can be kept, and what was kept can be read by a formula.
  */
 private class PortableNativeBinding(
     override val checked: CheckedType,
     private val application: NamedTypeUse,
+    private val registry: FactoryNativeBindingRegistry,
 ) : NativeBinding<Any>,
     GeneratedCheckedNativeBinding {
     override val actualType: TypeUse = application.use
@@ -521,17 +523,56 @@ private class PortableNativeBinding(
 
     /** Encodes [value] as its own actual type, which is this binding's type or, for a closed union, one of its cases. */
     override fun encode(value: Any): DataValue {
-        if (value !is PortableValue) {
-            throw NativeBindingException(
+        val type =
+            value.classlessType() ?: throw NativeBindingException(
                 "wrong_portable_value",
-                "Only a portable value encodes through a portable binding.",
+                "Only a value without a Kotlin class encodes through a portable binding.",
             )
-        }
-        val actual = value.actualType.named
-        if (value.actualType != actualType && (actual == null || !checked.isNominalSubtype(actual.definition, application.definition))) {
+        val actual = type.named
+        if (type != actualType && (actual == null || !checked.isNominalSubtype(actual.definition, application.definition))) {
             throw NativeBindingException("wrong_portable_actual_type", "The portable value type does not match its native binding.")
         }
-        return DataValue.named(actual ?: application, value.payload)
+        val payload =
+            when (value) {
+                is RecordValue -> {
+                    DataValue.record(
+                        fields(type) { name, field -> field.encodeAny(field.fromValueAny(value.fields[name], Evaluated)) },
+                    )
+                }
+
+                is NamedValue -> {
+                    DataValue.UNIT
+                }
+
+                else -> {
+                    (value as PortableValue).payload
+                }
+            }
+        return DataValue.named(actual ?: application, payload)
+    }
+
+    /** Each field of [type] by its name, as [convert] gives it through the field's own binding. */
+    private fun <R> fields(
+        type: TypeUse,
+        convert: (String, NativeBinding<*>) -> R,
+    ): Map<String, R> =
+        registry
+            .resolve(type)
+            .schema.fields
+            .associate { field -> field.key to convert(field.key, registry.bind(registry.resolve(field.type))) }
+
+    private fun evaluated(
+        stored: PortableValue,
+        values: EvaluationValues,
+    ): Any {
+        val record = stored.payload as? DataValue.RecordWrapper ?: return NamedValue(stored.actualType, Unit)
+        return RecordValue(
+            stored.actualType,
+            fields(stored.actualType) { name, field ->
+                val held = record.field(name) ?: throw NativeBindingException("missing_native_field", "Missing native field $name.")
+                field.toValueAny(field.decodeAny(complete(field, held)), values)
+            },
+        )
     }
 
     /** Decodes the stored value as the type it was written with, so a union value keeps its case. */
@@ -556,8 +597,27 @@ private class PortableNativeBinding(
     ): Any? =
         when (value) {
             is RecordValue, is NamedValue -> value
+            is PortableValue -> evaluated(value, values)
             else -> values.fail("A provider returned ${value::class.simpleName} where a ${actualType.canonicalText} was expected.")
         }
+}
+
+/** The type a value without a Kotlin class carries itself, or null for an instance of one. */
+private fun Any.classlessType(): TypeUse? =
+    when (this) {
+        is RecordValue -> type
+        is NamedValue -> type
+        is PortableValue -> actualType
+        else -> null
+    }
+
+/** The values inside one that is evaluated already. */
+private object Evaluated : EvaluationValues {
+    override fun resolve(value: Any?): Any? = value
+
+    override fun force(value: Any?): Any? = value
+
+    override fun fail(message: String): Nothing = throw NativeBindingException("wrong_native_value", message)
 }
 
 private class PolymorphicNativeBinding(
@@ -596,13 +656,14 @@ private class PolymorphicNativeBinding(
         return registry.bind(concrete).fromValueAny(value, values) as Any
     }
 
-    /** Binds by the instance's class, as encode does. */
+    /** Binds as encode does: by the instance's class, or by the type a value without one carries. */
     override fun toValue(
         value: Any,
         values: EvaluationValues,
     ): Any? = concreteBinding(value).toValueAny(value, values)
 
     private fun concreteBinding(value: Any): NativeBinding<*> {
+        value.classlessType()?.let { return registry.bind(registry.resolve(it)) }
         val candidates =
             catalog
                 .concreteForms(checked)
