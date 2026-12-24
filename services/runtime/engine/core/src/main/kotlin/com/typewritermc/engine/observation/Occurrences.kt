@@ -244,7 +244,7 @@ internal class Occurrences(
                 "The event is not what it was sent as."
             }
             val claims = occurrence.claims.toSessions()
-            patience.await(HeldBy(source.activation, wanted.subject, claims)) ?: return missed()
+            patience.await(HeldBy(source, wanted.subject, claims)) ?: return missed()
             val origin =
                 occurrence.origin?.toSession()?.takeIf {
                     it in claims ||
@@ -301,18 +301,15 @@ private data class KnownRun(
     }
 }
 
-/** Has an answer once the run [activation] holds [subject] by exactly [claims]. */
+/** Wait for the same ownership proof used for live answers. */
 private data class HeldBy(
-    val activation: String,
+    val source: RowWriter,
     val subject: Identity,
     val claims: Map<Session, String>,
 ) : Query<EngineState, Unit> {
     context(reads: QueryReads<EngineState>)
     override fun compute() {
-        val holds = reads.read(HoldsOf(subject)).elsewhere
-        val current =
-            claims.isNotEmpty() &&
-                claims.all { (session, claim) -> holds[session]?.let { it.activation == activation && it.claim == claim } == true }
-        if (!current) throw NotLoaded("That the source holds $subject")
+        val current = reads.read(RemoteHolds(setOf(subject)))[source]
+        if (!claims.areCurrent(current)) throw NotLoaded("That the source holds $subject")
     }
 }

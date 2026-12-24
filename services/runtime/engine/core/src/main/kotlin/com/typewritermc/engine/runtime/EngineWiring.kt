@@ -12,7 +12,6 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.ValueParts
-import com.typewritermc.engine.observation.ContentReport
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.Observations
 import com.typewritermc.engine.session.SessionKeeper
@@ -45,6 +44,7 @@ import org.koin.dsl.binds
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import skirout.editor.v1.watch.ContentReport
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -211,10 +211,10 @@ private fun EngineContentDelivery.reports(scope: CoroutineScope): StateFlow<Cont
 
 private fun EngineContentDeliveryHealth.report(): ContentReport =
     when (this) {
-        EngineContentDeliveryHealth.Idle -> ContentReport.Idle
-        EngineContentDeliveryHealth.Watching -> ContentReport.Waiting
-        is EngineContentDeliveryHealth.Active -> ContentReport.Active(publication.value)
-        is EngineContentDeliveryHealth.Failed -> ContentReport.Failed(message)
+        EngineContentDeliveryHealth.Idle -> ContentReport.IDLE
+        EngineContentDeliveryHealth.Watching -> ContentReport.WAITING
+        is EngineContentDeliveryHealth.Active -> ContentReport.ActiveWrapper(publication)
+        is EngineContentDeliveryHealth.Failed -> ContentReport.FailedWrapper(message)
     }
 
 private fun HostedMessagingSession.authoring() = AuthoringConnection(organizationId, communicator)

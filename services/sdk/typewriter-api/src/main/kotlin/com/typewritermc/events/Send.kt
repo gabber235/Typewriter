@@ -102,7 +102,8 @@ interface ExposedEvent<E : Event> : EnginePart {
 }
 
 /**
- * An event other engines may observe as it happens. An engine whose rules want it, and that has no source of its own,
+ * An event from a plain source that other engines may observe as it happens. A subject cannot name an additional
+ * subscription, so only sources with a Unit subscription can serve a watch. An engine with rules and no source
  * asks the engine that has one and holds the event's subject. That source then opens for them too, and each allowed
  * occurrence runs their after handlers. It never gives them a say in the outcome. An event without this part never
  * leaves the engine its source is on. What a rule emits or sends itself needs none.

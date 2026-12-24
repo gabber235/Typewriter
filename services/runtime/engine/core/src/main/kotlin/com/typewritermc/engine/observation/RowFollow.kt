@@ -5,7 +5,6 @@ import com.typewritermc.services.libs.communicator.kv.LeaseChange
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import skirout.editor.v1.watch.ObservationRow
-import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 /**
@@ -19,25 +18,33 @@ internal class RowFollow(
     private val own: String,
     private val canAnswer: (Wanted) -> Boolean,
 ) {
-    private val topics = ConcurrentHashMap<String, Wanted>()
+    // The filter writer may request a new follow before the reader processes the old close.
+    @Volatile
+    private var requested: Map<String, Wanted> = emptyMap()
+    private val topics = HashMap<String, Wanted>()
     private val loading = HashMap<Wanted, LinkedHashMap<String, RemoteAnswer>>()
     private val engines = LinkedHashMap<String, RemoteEngine>()
 
     /** Tells which want each of the [wanted] topics is, before the follow of any of them opens. */
     fun name(wanted: Map<String, Wanted>) {
-        topics += wanted
+        requested = wanted
     }
 
     /** What [change] does to the state, or null when nothing. */
     fun apply(change: LeaseChange<EngineId, RowBody>): ((RemoteState) -> RemoteState)? =
         when (change) {
             is LeaseChange.Opened -> {
-                topicOf(change.filter)?.let { loading[it] = LinkedHashMap() }
+                tokenOfFilter(change.filter)?.let { token ->
+                    requested[token]?.let { wanted ->
+                        topics[token] = wanted
+                        loading[wanted] = LinkedHashMap()
+                    }
+                }
                 null
             }
 
             is LeaseChange.Closed -> {
-                topicOf(change.filter)?.let { wanted ->
+                tokenOfFilter(change.filter)?.let(topics::remove)?.let { wanted ->
                     loading -= wanted
                     ({ state: RemoteState -> state.copy(mirrors = state.mirrors - wanted) })
                 }
@@ -61,7 +68,7 @@ internal class RowFollow(
             val known = engines.toMap()
             return { it.copy(engines = known) }
         }
-        val wanted = topicOf(filter) ?: return null
+        val wanted = tokenOfFilter(filter)?.let(topics::get) ?: return null
         val rows = loading.remove(wanted) ?: return null
         return { it.copy(mirrors = it.mirrors + (wanted to Mirrors.Rows(rows))) }
     }
@@ -75,7 +82,7 @@ internal class RowFollow(
         val writer = RowWriter(held.holder, held.activation, key.service)
         return when (val row = entry.value.row) {
             is ObservationRow.ProducerWrapper if key.kind == RowKind.PRODUCER -> {
-                val engine = RemoteEngine(writer, row.value.values.toSet(), row.value.events.toSet(), row.value.content.toReport())
+                val engine = RemoteEngine(writer, row.value.values.toSet(), row.value.events.toSet(), row.value.content)
                 engines[key.text] = engine
                 ({ state -> state.engines?.let { state.copy(engines = it + (key.text to engine)) } ?: state })
             }
@@ -140,7 +147,7 @@ internal class RowFollow(
         }
     }
 
-    private fun topicOf(filter: String): Wanted? = filter.split('.').takeIf { it.first() == RowKind.MIRROR.token }?.let { topics[it[1]] }
+    private fun tokenOfFilter(filter: String): String? = RowKey.parse(filter)?.takeIf { it.kind == RowKind.MIRROR }?.topic
 
     private companion object {
         val log: Logger = Logger.getLogger(RowFollow::class.java.name)

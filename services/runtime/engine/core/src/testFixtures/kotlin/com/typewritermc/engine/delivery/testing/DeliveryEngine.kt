@@ -16,7 +16,6 @@ import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.testShapes
 import com.typewritermc.engine.live.ComputedLive
-import com.typewritermc.engine.observation.ContentReport
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.ObservationTimings
 import com.typewritermc.engine.session.testing.HarnessEngine
@@ -55,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import skirout.editor.v1.watch.ContentReport
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
@@ -97,7 +97,7 @@ class DeliveryEngine private constructor(
     private var serving: Job? = null
 
     /** How far this engine is with its publication, as it tells the others. */
-    val content = MutableStateFlow<ContentReport>(ContentReport.Idle)
+    val content = MutableStateFlow<ContentReport>(ContentReport.IDLE)
 
     val observation =
         EngineObservation(

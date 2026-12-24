@@ -25,8 +25,13 @@ import com.typewritermc.engine.live.vigorFormulas
 import com.typewritermc.engine.live.vigorKey
 import com.typewritermc.engine.session.testing.HarnessEngine
 import com.typewritermc.engine.session.testing.SessionHarness
+import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.events.EventKey
+import com.typewritermc.events.EventShape
+import com.typewritermc.events.Source
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -40,6 +45,7 @@ import com.typewritermc.protocol.transport.generated.engineObserve
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueRead
 import com.typewritermc.services.libs.communicator.kv.KeyValueWrite
+import com.typewritermc.services.libs.communicator.kv.LeaseChange
 import com.typewritermc.services.libs.communicator.kv.LeaseEntry
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
@@ -55,6 +61,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.watch.ContentReport
 import skirout.editor.v1.watch.InterestRow
 import skirout.editor.v1.watch.ObservationRow
 import skirout.editor.v1.watch.ObserveOccurrencesRequest
@@ -566,24 +574,156 @@ val RemoteObservationTest by testSuite {
         sessions.mirrorsBy(producer) shouldBe 1
     }
 
+    test("OBSERVE-19 an engine can be observed without pretending it holds a player session") {
+        val sessions = testScope.sessions()
+        val notices = plainSource(Announced::class)
+        val producer = DeliveryEngine.start(sessions, "engine-a", parts = listOf(notices, shared(Announced::class)), hears = emptySet())
+        val reader = DeliveryEngine.start(sessions, "engine-b", hears = emptySet())
+        val subject = Engine(producer.engine.id)
+        reader.observation.watchElsewhere(Announced::class, subject).use { watch ->
+            sessions.passes()
+            watch.state.value shouldBe Observation.Present(Unit)
+            val heard = mutableListOf<Observed<Announced>>()
+            sessions.store.scope.launch(start = CoroutineStart.UNDISPATCHED) { watch.occurrences.collect { heard += it } }
+            notices.fire(Announced(subject, "ready"))
+            sessions.passes()
+            heard.map { it.event.message } shouldBe listOf("ready")
+        }
+    }
+
+    test("OBSERVE-20 an old list row cannot restore a player after their session ended") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val producer = Vigors(sessions, "engine-a", VigorWriter(session.protagonist to 1.0))
+        val reader = sessions.reader("engine-b")
+        val run = producer.engine.engine
+        sessions.joined(run, session)
+        val query = LiveQuery<Vigor>(VigorShape().declaration)
+        reader.observation.watch(query).use { watch ->
+            sessions.passes()
+            producer.beats.beat()
+            sessions.passes()
+            val old =
+                watch.state.value
+                    .present()
+                    .single()
+            val claims = run.keeper.claims.mapValues { it.value.id }
+            run.online.quit(session)
+            sessions.passes()
+            watch.state.value.present() shouldBe emptyList()
+
+            sessions.forge(DeliveryEngine.serviceOf(run.id.value), run, old.value, claims, Wanted.Every(query))
+            sessions.passes()
+
+            watch.state.value.present() shouldBe emptyList()
+        }
+    }
+
+    test("OBSERVE-21 a subject alone cannot open a source that needs a subscription") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val chat = TestSource(Said::class, String::class)
+        val producer = DeliveryEngine.start(sessions, "engine-a", parts = listOf(chat, shared(Said::class)), hears = emptySet())
+        val reader = sessions.reader("engine-b")
+        sessions.joined(producer.engine, session)
+        reader.observation.watchElsewhere(Said::class, session.protagonist).use { watch ->
+            sessions.passes()
+            watch.state.value shouldBe Observation.Unavailable(Observation.Reason.NO_PRODUCER)
+            chat.open shouldBe false
+        }
+    }
+
+    test("OBSERVE-22 remote demand uses the global key of a source that observes once for all players") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val chat = plainSource(Said::class)
+        val global =
+            object : Source<Said, Unit> by chat {
+                override fun subjects(
+                    subscription: Unit,
+                    held: Set<Identity>,
+                    shape: EventShape<Said>?,
+                ): Set<Identity?> = setOf(null)
+            }
+        val producer = DeliveryEngine.start(sessions, "engine-a", parts = listOf(global, shared(Said::class)), hears = emptySet())
+        val reader = sessions.reader("engine-b")
+        sessions.joined(producer.engine, session)
+        reader.observation.watchElsewhere(Said::class, session.protagonist).use { watch ->
+            sessions.passes()
+            watch.state.value shouldBe Observation.Present(Unit)
+            chat.keys shouldBe setOf(EventKey(null, Unit))
+        }
+    }
+
+    test("OBSERVE-23 a released topic is forgotten and a new follow of the same key survives a delayed close") {
+        val follow = RowFollow(ObservationCodec(vigorCodec), "here") { true }
+        val wanted = Wanted.One(vigorKey(testScope.sessions().player().protagonist))
+        val filter = RowKey.mirrorsOf("topic")
+        val topics = mapOf("topic" to wanted)
+        follow.name(topics)
+        follow.apply(LeaseChange.Opened(filter))
+        follow.name(emptyMap())
+        follow.name(topics)
+        (follow.apply(LeaseChange.Closed(filter)) != null) shouldBe true
+        follow.apply(LeaseChange.Opened(filter))
+        (follow.apply(LeaseChange.Caught(filter)) != null) shouldBe true
+        follow.name(emptyMap())
+        (follow.apply(LeaseChange.Closed(filter)) != null) shouldBe true
+        follow.apply(LeaseChange.Closed(filter)) shouldBe null
+    }
+
+    test("OBSERVE-24 a current holder cannot answer a bound watch with another player's value") {
+        val sessions = testScope.sessions()
+        val target = sessions.player()
+        val other = sessions.player()
+        val producer = Vigors(sessions, "engine-a", VigorWriter(target.protagonist to 1.0))
+        val reader = sessions.reader("engine-b")
+        val run = producer.engine.engine
+        sessions.joined(run, target)
+        sessions.joined(run, other)
+        val key = vigorKey(target.protagonist)
+        val query = LiveQuery<Vigor>(key.declaration, key.identities)
+        val one = reader.observation.watch(key)
+        val bound = reader.observation.watch(query)
+        sessions.passes()
+        producer.beats.beat()
+        sessions.passes()
+        val service = DeliveryEngine.serviceOf(run.id.value)
+        val claims = run.keeper.claims.mapValues { it.value.id }
+        val wrong = Vigor(other.protagonist, 99.0)
+        sessions.forge(service, run, wrong, claims.filterKeys { it == other }, Wanted.Every(query))
+        sessions.forge(service, run, wrong, claims.filterKeys { it == target }, Wanted.One(key))
+        sessions.passes()
+
+        val single = (one.state.value as? Observation.Present)?.value?.value
+        val listed =
+            bound.state.value
+                .present()
+                .map { it.value }
+        listOf(single == wrong, wrong in listed) shouldBe listOf(false, false)
+        listed shouldBe listOf(Vigor(target.protagonist, 1.0))
+        one.close()
+        bound.close()
+    }
+
     test("OBSERVE-10 each engine shows how far every other one is with the publication") {
         val sessions = testScope.sessions()
         val first = sessions.reader("engine-a")
         val second = sessions.reader("engine-b")
-        first.content.value = ContentReport.Active("publication-7")
-        second.content.value = ContentReport.Failed("A page is missing")
+        first.content.value = ContentReport.ActiveWrapper(PublicationId(value = "publication-7"))
+        second.content.value = ContentReport.FailedWrapper("A page is missing")
         sessions.passes()
 
         val expected =
             mapOf(
-                EngineId("engine-a") to ContentReport.Active("publication-7"),
-                EngineId("engine-b") to ContentReport.Failed("A page is missing"),
+                EngineId("engine-a") to ContentReport.ActiveWrapper(PublicationId(value = "publication-7")),
+                EngineId("engine-b") to ContentReport.FailedWrapper("A page is missing"),
             )
         first.observation.engines.value shouldBe expected
         second.observation.engines.value shouldBe expected
         val buckets = sessions.messaging().buckets
         publicationReports(buckets, sessions.realm, DeliveryEngine.serviceOf("engine-a")) shouldBe
-            listOf(ContentReport.Active("publication-7"))
+            listOf(ContentReport.ActiveWrapper(PublicationId(value = "publication-7")))
         publicationReports(buckets, sessions.realm, "service-of-nobody") shouldBe emptyList()
     }
 }
@@ -632,6 +772,13 @@ private suspend fun SessionHarness.want(
     val row = ObservationRow.InterestWrapper(InterestRow(watched = watched, watches = emptyList()))
     val key = RowKey(RowKind.INTEREST, name, RowKey.NONE, DeliveryEngine.serviceOf(engine.id.value), tokenOf(engine.activation)).text
     val value = RowLeaseCodec.encode(LeaseEntry(LeaseState.Held(engine.id, now, engine.activation, name), RowBody(row)))
+    putRow(key, value)
+}
+
+private suspend fun SessionHarness.putRow(
+    key: String,
+    value: ByteArray,
+) {
     val bucket = (messaging().buckets.open(ObservationsBucket.name(realm)) as KeyValueOpen.Opened).bucket
     val ttl = DeliveryEngine.OBSERVATION.rows.ttl
     val written =
@@ -660,16 +807,16 @@ private suspend fun SessionHarness.forge(
     engine: HarnessEngine,
     value: Vigor,
     claims: Map<Session, String>,
+    wanted: Wanted = Wanted.One(vigorKey(value.protagonist)),
 ) {
     val codec = ObservationCodec(vigorCodec)
-    val topic = codec.topic(checkNotNull(codec.watched(Wanted.One(vigorKey(value.protagonist)))))
+    val topic = codec.topic(checkNotNull(codec.watched(wanted)))
     val now = store.clock().instant()
+    val item = if (wanted is Wanted.Every) codec.item(vigorKey(value.protagonist)) else RowKey.NONE
     val row = codec.mirror(OwnAnswer(claims, now, Told.Present(value, now)))
-    store.write(
-        RowKey(RowKind.MIRROR, topic, RowKey.NONE, service, tokenOf(engine.activation)).text,
+    putRow(
+        RowKey(RowKind.MIRROR, topic, item, service, tokenOf(engine.activation)).text,
         RowLeaseCodec.encode(LeaseEntry(LeaseState.Held(engine.id, now, engine.activation, "forged"), RowBody(row))),
-        DeliveryEngine.OBSERVATION.rows.ttl,
-        ObservationsBucket.name(realm),
     )
 }
 

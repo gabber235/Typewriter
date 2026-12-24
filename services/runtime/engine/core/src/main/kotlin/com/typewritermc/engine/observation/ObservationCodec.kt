@@ -19,7 +19,7 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.type_catalog.DataValue
-import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.watch.ContentReport
 import skirout.editor.v1.watch.InterestRow
 import skirout.editor.v1.watch.MirrorRow
 import skirout.editor.v1.watch.MirroredAnswer
@@ -33,7 +33,6 @@ import skirout.editor.v1.watch.WatchedKey
 import skirout.editor.v1.watch.WatchedValue
 import java.io.IOException
 import java.util.logging.Logger
-import skirout.editor.v1.watch.ContentReport as WireReport
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
 /** The kinds of rows in the observations bucket, the first token of each key. */
@@ -223,8 +222,7 @@ internal class ObservationCodec(
         produces: Set<String>,
         shares: Set<String>,
         content: ContentReport,
-    ): ObservationRow =
-        ObservationRow.ProducerWrapper(ProducerRow(values = produces.sorted(), events = shares.sorted(), content = content.toWire()))
+    ): ObservationRow = ObservationRow.ProducerWrapper(ProducerRow(values = produces.sorted(), events = shares.sorted(), content = content))
 
     fun mirror(answer: OwnAnswer): ObservationRow {
         val told =
@@ -330,19 +328,3 @@ internal fun Map<Session, String>.toWire(): List<ClaimedSession> =
     map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim) }.sortedBy { it.claim }
 
 internal fun List<ClaimedSession>.toSessions(): Map<Session, String> = associate { it.session.toSession() to it.claim }
-
-private fun ContentReport.toWire(): WireReport =
-    when (this) {
-        ContentReport.Idle -> WireReport.IDLE
-        ContentReport.Waiting -> WireReport.WAITING
-        is ContentReport.Active -> WireReport.ActiveWrapper(PublicationId(value = publication))
-        is ContentReport.Failed -> WireReport.FailedWrapper(message)
-    }
-
-internal fun WireReport.toReport(): ContentReport =
-    when (this) {
-        WireReport.WAITING -> ContentReport.Waiting
-        is WireReport.ActiveWrapper -> ContentReport.Active(value.value)
-        is WireReport.FailedWrapper -> ContentReport.Failed(value)
-        else -> ContentReport.Idle
-    }

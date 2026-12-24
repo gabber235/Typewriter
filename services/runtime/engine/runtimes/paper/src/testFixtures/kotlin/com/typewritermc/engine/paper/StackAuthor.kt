@@ -1,7 +1,6 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.discovery.GeneratedProviderArtifact
-import com.typewritermc.engine.observation.ContentReport
 import com.typewritermc.engine.observation.publicationReports
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.identity.PrincipalId
@@ -42,6 +41,7 @@ import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.watch.ContentReport
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.exists
@@ -201,7 +201,7 @@ internal class StackAuthor private constructor(
         while (started.elapsedNow() < PUBLISH_LIMIT) {
             val selected = selected(started) ?: return
             reports = publicationReports(stored.buckets, scope.realmId, gameEngine.readText())
-            if (ContentReport.Active(selected.value) in reports.orEmpty()) return
+            if (ContentReport.ActiveWrapper(selected) in reports.orEmpty()) return
             delay(POLL)
         }
         error("after $PUBLISH_LIMIT the game Paper's engine does not run the selected publication; it reports $reports")

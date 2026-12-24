@@ -1,6 +1,7 @@
 package com.typewritermc.engine.observation
 
 import com.typewritermc.engine.events.EntriesOf
+import com.typewritermc.engine.events.ServedKeys
 import com.typewritermc.engine.live.LiveHere
 import com.typewritermc.engine.live.Producers
 import com.typewritermc.engine.live.candidates
@@ -15,6 +16,7 @@ import com.typewritermc.engine.values.ThisEngine
 import com.typewritermc.engine.values.answerOf
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.graph.GraphKey
+import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Engine
@@ -55,20 +57,26 @@ internal data class ElsewhereOf(
     context(reads: QueryReads<EngineState>)
     override fun compute(): Elsewhere {
         if (!reads.read(Reaches)) return Elsewhere.Nobody
-        val holders = holdersOf(wanted.subjects)
+        val holders = reads.read(RemoteHolds(wanted.subjects))
         if (holders.isEmpty()) return Elsewhere.Nobody
         val rows =
             when (val mirrors = reads.read(MirrorsOf(wanted))) {
                 Mirrors.Unportable -> return Elsewhere.Unportable
                 is Mirrors.Rows -> mirrors.rows.values
             }
-        val engines = reads.read(RemoteEngines)
         val answers =
-            holders.map { (activation, claims) ->
-                rows.firstOrNull { it.writer.activation == activation && it.writer.isKnownIn(engines) && it.isUnder(claims) }
+            holders.map { (writer, claims) ->
+                rows.firstOrNull { it.writer == writer && it.claims.areCurrent(claims) }
                     ?: throw NotLoaded("What the holder of ${wanted.subjects} says")
             }
+        if (wanted is Wanted.One && !answers.about(wanted.key)) return Elsewhere.Unportable
         return agreed(answers)
+    }
+
+    context(reads: QueryReads<EngineState>)
+    private fun List<RemoteAnswer>.about(key: LiveKey<*>): Boolean {
+        val shape = reads.read(Producers).shape(key.declaration)
+        return all { it.told !is Told.Present || shape?.keyOf(it.told.value) == key }
     }
 
     /** What the holders say together: one that has no producer leaves it to the others. */
@@ -83,38 +91,46 @@ internal data class ElsewhereOf(
     }
 
     override fun onCycle(members: Set<GraphKey<*>>): Elsewhere = Elsewhere.Nobody
+}
 
-    /** The runs elsewhere that hold all of [subjects], each with its current holds on them. */
+/** A valid writer and a current claim do not prove the payload belongs to the requested key. */
+@Suppress("UNCHECKED_CAST")
+private fun LiveShape<*>.keyOf(value: Live): LiveKey<Live>? =
+    if (type.classifier == value::class) (this as LiveShape<Live>).key(value) else null
+
+/** An engine owns itself for its run. A player or session also needs a current claim from that run. */
+internal data class RemoteHolds(
+    val subjects: Set<Identity>,
+) : Query<EngineState, Map<RowWriter, Map<Session, String>>> {
     context(reads: QueryReads<EngineState>)
-    private fun holdersOf(subjects: Set<Identity>): Map<String, Map<Session, String>> {
-        val here = reads.read(ThisEngine)
+    override fun compute(): Map<RowWriter, Map<Session, String>> {
+        if (subjects.isEmpty()) return emptyMap()
+        val engines = reads.read(RemoteEngines)
         val perSubject =
             subjects.map { subject ->
-                when (subject) {
-                    is Engine -> {
-                        if (subject == here) return emptyMap()
-                        reads
-                            .read(RemoteEngines)
-                            .values
-                            .filter { it.writer.engine == subject.id }
-                            .associate { it.writer.activation to emptyMap() }
-                    }
-
-                    else -> {
-                        val holds = reads.read(HoldsOf(subject)).elsewhere.entries
-                        holds.groupBy { it.value.activation }.mapValues { (_, held) -> held.associate { it.key to it.value.claim } }
-                    }
+                if (subject is Engine) {
+                    engines.values
+                        .map { it.writer }
+                        .filter { it.engine == subject.id }
+                        .associateWith { emptyMap<Session, String>() }
+                } else {
+                    val holds = reads.read(HoldsOf(subject)).elsewhere
+                    holds.entries
+                        .mapNotNull { (session, hold) ->
+                            val writer = engines[hold.activation]?.writer?.takeIf { it.engine == hold.holder }
+                            writer?.let { it to (session to hold.claim) }
+                        }.groupBy({ it.first }, { it.second })
+                        .mapValues { it.value.toMap() }
                 }
             }
-        if (perSubject.isEmpty()) return emptyMap()
         val everywhere = perSubject.map { it.keys }.reduce { some, others -> some intersect others }
         return everywhere.associateWith { run -> perSubject.fold(emptyMap()) { all, holds -> all + holds.getValue(run) } }
     }
 }
 
-/** Whether this answer was made under some of the [current] holds and under no other. */
-private fun RemoteAnswer.isUnder(current: Map<Session, String>): Boolean =
-    if (current.isEmpty()) claims.isEmpty() else claims.isNotEmpty() && claims.all { (session, claim) -> current[session] == claim }
+/** A writer can have gained more sessions, but must still hold all those it named. */
+internal fun Map<Session, String>.areCurrent(current: Map<Session, String>?): Boolean =
+    current != null && isEmpty() == current.isEmpty() && all { (session, claim) -> current[session] == claim }
 
 private val Wanted.subjects: Set<Identity>
     get() =
@@ -261,10 +277,10 @@ data class LiveAll<T : Live>(
         val newest = LinkedHashMap<LiveKey<*>, Dated<T>>()
         found.present.forEach { (key, answer) -> newest[key] = Dated(answer.mirroredBy(here), answer.connected) }
         if (shape.aboutSomebody) {
-            remote().forEach { row ->
+            remote(shape).forEach { (key, row) ->
                 val present = row.told as Told.Present
                 val mirrored = Mirrored(present.value as T, row.writer.engine, present.since)
-                newest.merge(shape.key(present.value), Dated(mirrored, row.connected), ::later)
+                newest.merge(key, Dated(mirrored, row.connected), ::later)
             }
         }
         return newest.entries.sortedWith(compareBy({ it.value.mirrored.since }, { it.key.toString() })).map { it.value.mirrored }
@@ -274,7 +290,7 @@ data class LiveAll<T : Live>(
     override fun onCycle(members: Set<GraphKey<*>>): List<Mirrored<T>> = emptyList()
 
     context(reads: QueryReads<EngineState>)
-    private fun remote(): List<RemoteAnswer> {
+    private fun remote(shape: LiveShape<Live>): List<Pair<LiveKey<Live>, RemoteAnswer>> {
         if (!reads.read(Reaches)) return emptyList()
         val engines = reads.read(RemoteEngines)
         val producing = engines.values.filter { query.declaration in it.values }.map { it.writer }
@@ -286,7 +302,27 @@ data class LiveAll<T : Live>(
             }
         val complete = rows.filter { it.told == Told.Complete }.map { it.writer }
         if (!complete.containsAll(producing)) throw NotLoaded("Every value of $query elsewhere")
-        return rows.filter { it.told is Told.Present }
+        // Demand every needed session follow in one pass, even while the first is still loading.
+        var pending = false
+        val accepted =
+            rows.mapNotNull { row ->
+                val value = (row.told as? Told.Present)?.value ?: return@mapNotNull null
+                val key = shape.keyOf(value) ?: return@mapNotNull null
+                if (!key.identities.entries.containsAll(query.bound.entries)) return@mapNotNull null
+                val holds = RemoteHolds(Wanted.One(key).subjects)
+                when (val current = answerOf { reads.read(holds) }) {
+                    RuleAnswer.Pending -> {
+                        pending = true
+                        null
+                    }
+
+                    is RuleAnswer.Ready -> {
+                        (key to row).takeIf { row.claims.areCurrent(current.value[row.writer]) }
+                    }
+                }
+            }
+        if (pending) throw NotLoaded("The holders of $query")
+        return accepted
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -342,13 +378,17 @@ private data class AnswerTo(
                 if (wanted.subject !in reads.read(HeldSubjects) + reads.read(ThisEngine)) return null
                 val hold = reads.read(OwnHold(setOf(wanted.subject)))
                 val watches = reads.read(RemoteInterests)[wanted].orEmpty().flatMapTo(linkedSetOf()) { it.watches }
-                val told = if (wanted.event in reads.read(SharedHere)) Told.Following(watches) else Told.Unproduced
+                val serves =
+                    reads.read(SharedHere)[wanted.event].orEmpty().any { source ->
+                        reads.read(source).any { it.subject == null || it.subject == wanted.subject }
+                    }
+                val told = if (serves) Told.Following(watches) else Told.Unproduced
                 OwnAnswers.Answer(whole = OwnAnswer(hold.claims, hold.connected, told))
             }
         }
 }
 
 /** The shared events this engine has a source of. */
-internal data object SharedHere : com.typewritermc.formula.graph.InputKey<EngineState, Set<String>> {
-    override fun read(environment: EngineState): Set<String> = environment.remote?.shared.orEmpty()
+internal data object SharedHere : InputKey<EngineState, Map<String, List<ServedKeys>>> {
+    override fun read(environment: EngineState): Map<String, List<ServedKeys>> = environment.remote?.shared.orEmpty()
 }

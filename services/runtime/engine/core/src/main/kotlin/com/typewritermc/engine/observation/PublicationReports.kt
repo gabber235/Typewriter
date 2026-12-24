@@ -7,6 +7,7 @@ import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
 import com.typewritermc.services.libs.communicator.kv.KeyValueWatch
 import com.typewritermc.services.libs.communicator.kv.LeaseState
 import kotlinx.coroutines.flow.takeWhile
+import skirout.editor.v1.watch.ContentReport
 import skirout.editor.v1.watch.ObservationRow
 
 /**
@@ -29,7 +30,7 @@ suspend fun publicationReports(
             if (change !is KeyValueChange.Put) return@collect
             val entry = RowLeaseCodec.decode(change.entry.value)?.takeIf { it.state is LeaseState.Held }
             val row = entry?.value?.row as? ObservationRow.ProducerWrapper
-            if (row == null) reports -= change.entry.key else reports[change.entry.key] = row.value.content.toReport()
+            if (row == null) reports -= change.entry.key else reports[change.entry.key] = row.value.content
         }
     return reports.values.toList().takeIf { caught }
 }

@@ -1,5 +1,6 @@
 package com.typewritermc.engine.observation
 
+import com.typewritermc.engine.events.ServedKeys
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.ThisEngine
@@ -10,6 +11,7 @@ import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
+import skirout.editor.v1.watch.ContentReport
 import java.time.Instant
 
 /** The run of an engine that wrote a row, under the service the broker let write it. */
@@ -18,21 +20,6 @@ internal data class RowWriter(
     val activation: String,
     val service: String,
 )
-
-/** How far an engine is with the publication its realm selected. */
-sealed interface ContentReport {
-    data object Idle : ContentReport
-
-    data object Waiting : ContentReport
-
-    data class Active(
-        val publication: String,
-    ) : ContentReport
-
-    data class Failed(
-        val message: String,
-    ) : ContentReport
-}
 
 /** What one run of an engine says it can answer. */
 internal data class RemoteEngine(
@@ -94,7 +81,7 @@ data class RemoteState internal constructor(
     /** When this run started, which is since when a value of the engine itself holds. */
     internal val started: Instant,
     /** The events this engine lets others observe. */
-    internal val shared: Set<String>,
+    internal val shared: Map<String, List<ServedKeys>>,
     /** Whether this engine hears of changes. What it knew when it stopped hearing is no answer. */
     internal val reachable: Boolean = true,
     internal val engines: Map<String, RemoteEngine>? = null,

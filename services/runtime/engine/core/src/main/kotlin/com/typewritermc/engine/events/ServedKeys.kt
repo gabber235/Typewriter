@@ -116,7 +116,12 @@ internal data class ServedKeys(
     private fun observedElsewhere(held: Set<Identity>): List<EventKey<Any>> {
         val event = source.event.wantedName
         if (source.subscription != Unit::class || event !in reads.read(SharedHere)) return emptyList()
-        return (reads.read(ObservedSubjects(event)) intersect held).map { EventKey(it, Unit) }
+        val observed = reads.read(ObservedSubjects(event)) intersect held
+        if (observed.isEmpty()) return emptyList()
+        return source
+            .subjectsFor(Unit, held, shape)
+            .filter { it == null || it in observed }
+            .map { EventKey(it, Unit) }
     }
 }
 

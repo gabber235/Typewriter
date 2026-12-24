@@ -4,6 +4,7 @@ import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.ServedKeys
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.GraphReader
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import skirout.editor.v1.watch.ContentReport
 import skirout.editor.v1.watch.ObservationRow
 import skirout.editor.v1.watch.Watched
 import java.time.Clock
@@ -110,10 +112,18 @@ class EngineObservation(
     private val run = tokenOf(activation.id)
     private val engine: EngineId get() = holding.engine.id
     private val wanting = shared.mapTo(linkedSetOf()) { it.event }
-    private val sharing = wanting.filter { event -> sources.any { it.event == event } }.mapTo(linkedSetOf()) { it.wantedName }
+    private val sharing =
+        sources.filter { it.event in wanting && it.subscription == Unit::class }.mapTo(linkedSetOf()) { it.event.wantedName }
 
     /** What the graph starts with. */
-    internal val initial = RemoteState(started = clock.instant(), shared = sharing)
+    internal fun initial(keys: List<ServedKeys>): RemoteState =
+        RemoteState(
+            started = clock.instant(),
+            shared =
+                keys
+                    .filter { it.source.subscription == Unit::class && it.source.event.wantedName in sharing }
+                    .groupBy { it.source.event.wantedName },
+        )
 
     private val store =
         observationStore(

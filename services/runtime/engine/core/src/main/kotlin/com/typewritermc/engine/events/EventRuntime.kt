@@ -190,6 +190,12 @@ class EventRuntime(
             parts.values.live,
         )
 
+    /** Each source's keys, observed so the keys it reads stay demanded. */
+    private val keys =
+        sources.map { source ->
+            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
+        }
+
     /**
      * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no
      * claims: the first hold brings them, so each session arrives once.
@@ -201,7 +207,7 @@ class EventRuntime(
             grace,
             DemandListener(::demandChanged),
             producers,
-            observation?.initial,
+            observation?.initial(keys),
         )
     private val writers = LiveWriters(graph, producers) { EventAbout(subjectOf(it), identitiesOf(it)) }
     private val rechecks = Rechecks(graph)
@@ -209,11 +215,6 @@ class EventRuntime(
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, ::wants, fire = ::startHere)
 
-    /** Each source's keys, observed so the keys it reads stay demanded. */
-    private val keys =
-        sources.map { source ->
-            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
-        }
     private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::tellNow)
 
     /** What the rules here want of the sources of other engines. */
