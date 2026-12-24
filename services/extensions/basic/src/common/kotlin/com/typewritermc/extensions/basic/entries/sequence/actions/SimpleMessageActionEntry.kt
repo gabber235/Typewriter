@@ -12,17 +12,16 @@ import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.configuration
-import com.typewritermc.expression.field
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
-import com.typewritermc.expression.shortcuts.isNotNull
-import com.typewritermc.expression.withField
 import com.typewritermc.extensions.basic.events.ShowMessageAction
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
-import com.typewritermc.presentation.capture
+import com.typewritermc.presentation.PresentationInsets
+import com.typewritermc.presentation.Spacing
 import com.typewritermc.presentation.emit
+import com.typewritermc.presentation.plainValue
 import com.typewritermc.presentation.resourceHeading
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Color
@@ -63,25 +62,17 @@ object SimpleMessageActionEntryInspector : Authoring {
                 title = expressions.name.orElse(literal("Unnamed action")),
                 color = literal(SimpleMessageActionEntryDefinition.display.color),
             )
-            // A computed message has no text yet to show or to write a name in.
-            showIf({ message.field<String?>("value").isNotNull().orElse(literal(false)) }) {
-                button(
-                    label = literal("Use player name"),
-                    action =
-                        message.input.capture(
-                            expressions.message.withField("value", context.read(EditorContext.targetName)),
-                        ),
-                )
-                button(
-                    label = literal("Show to player"),
-                    action =
-                        emit(
-                            ShowMessageAction(
-                                player = context.read(EditorContext.targetProtagonist),
-                                text = expressions.message.field("value"),
-                            ),
-                        ),
-                )
+            val text = message.input.plainValue()
+            showIf({ text.isPlain }) {
+                val capture = text.capture(context.read(EditorContext.targetName))
+                val show = emit(ShowMessageAction(player = context.read(EditorContext.targetProtagonist), text = text.value))
+                val gap = Spacing(8.0)
+                padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
+                    wrap(spacing = gap, runSpacing = gap) {
+                        button(label = literal("Use player name"), action = capture)
+                        button(label = literal("Show to player"), action = show)
+                    }
+                }
             }
             remainingFields()
         }

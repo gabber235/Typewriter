@@ -5,6 +5,14 @@ import com.typewritermc.dsl.TypewriterDsl
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.MayBeMissing
+import com.typewritermc.expression.call
+import com.typewritermc.expression.field
+import com.typewritermc.expression.literal
+import com.typewritermc.expression.operations.PortableOperationCatalog
+import com.typewritermc.expression.orElse
+import com.typewritermc.expression.shortcuts.isNotNull
+import com.typewritermc.formula.Var
+import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.StandardTypes
@@ -139,15 +147,41 @@ fun <V> EditablePresentationInput<V, *>.set(value: Expr<V, Handled>): Presentati
  * Replaces the value of this input with [value], read once at the click, as an edit of the value saved at that moment.
  * The interaction is unavailable while [value] is missing, such as the name of a player nobody chose yet.
  */
-fun <V> PresentationInput<V, *>.capture(value: Expr<V, MayBeMissing>): PresentationAction =
+fun <V> PresentationInput<V, *>.capture(value: Expr<V, MayBeMissing>): PresentationAction = capture(binding, value, null)
+
+private fun capture(
+    target: BindingRef,
+    value: Expr<*, MayBeMissing>,
+    expected: TypeTemplate?,
+): PresentationAction =
     PresentationAction { state ->
         EditorAction.LocalWrapper(
             LocalEditorAction.createSetValue(
-                target = binding,
-                value = state.lower(value, state.typeOf(binding), mayBeMissing = true),
+                target = target,
+                value = state.lower(value, expected ?: state.typeOf(target), mayBeMissing = true),
             ),
         )
     }
+
+/** The plain case of a variable. Use [isPlain] to show actions only while the author is editing that case. */
+class PlainValue<V> internal constructor(
+    private val target: BindingRef,
+    private val type: TypeTemplate,
+    plain: Expr<Var.Value<V, *>?, MayBeMissing>,
+) {
+    val isPlain = plain.isNotNull().orElse(literal(false))
+    val value: Expr<V, MayBeMissing> = plain.field("value")
+
+    /** Edits only the plain field. It cannot replace a formula with a literal. */
+    fun capture(value: Expr<V, MayBeMissing>): PresentationAction = capture(target.field("value"), value, type)
+}
+
+/** Read the field on Var.Value, since a computed variable has only a formula. */
+fun <V, C> PresentationInput<Var<V, C>, *>.plainValue(): PlainValue<V> {
+    val arguments = requireNotNull(expected as? TypeTemplate.NamedWrapper).value.arguments
+    val plain = VarValueDefinition.id.template(arguments)
+    return PlainValue(binding, arguments.first(), call(PortableOperationCatalog.VALUE_CAST, read(), typeArguments = listOf(plain)))
+}
 
 /** Inserts [value] after the item [item] of this list, or first when [item] is null. */
 fun <Item> EditablePresentationInput<List<Item>, *>.insertAfter(
