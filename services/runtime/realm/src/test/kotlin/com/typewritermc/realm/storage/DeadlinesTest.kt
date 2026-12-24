@@ -1,6 +1,5 @@
 package com.typewritermc.realm.storage
 
-import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -35,10 +34,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
+import java.time.Clock
+import java.time.InstantSource
+import java.time.ZoneOffset
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TestTimeSource
+import kotlin.time.asClock
+import kotlin.time.toJavaInstant
 
 private val WORKER = Protagonist(PrincipalId("minecraft", "worker"))
 
@@ -47,7 +52,10 @@ private class Workshop(
     private val lease: RealmCatalogLease,
     val store: StoredRepository,
 ) : AutoCloseable {
-    val clock = TestClock()
+    /** Passes only when the test adds to it. */
+    val time = TestTimeSource()
+    private val moments = time.asClock(Instant.parse("2026-12-24T18:00:00Z"))
+    val clock: Clock = InstantSource { moments.now().toJavaInstant() }.withZone(ZoneOffset.UTC)
     private val codec = StoredCodec(lease.checked, lease.nativeBindings)
     private var runtime = start()
     private var writes = 0L
@@ -74,7 +82,7 @@ private class Workshop(
     suspend fun drain(runtime: StoredRuleRuntime = this.runtime) = withTimeout(30_000) { while (runtime.step()) Unit }
 
     suspend fun after(passed: Duration) {
-        clock += passed
+        time += passed
         drain()
     }
 
@@ -117,7 +125,7 @@ val DeadlinesTest by testSuite {
             after(9.minutes)
             earned() shouldBe 0
 
-            clock += 1.minutes
+            time += 1.minutes
             restart()
             drain()
             earned() shouldBe 5
@@ -132,7 +140,7 @@ val DeadlinesTest by testSuite {
     test("a realm that stopped between a job's end and its pay still pays it once") {
         workshop {
             commit(StartJob(FixtureJob(WORKER, pay = 5, at = inside(1.minutes))))
-            clock += 1.minutes
+            time += 1.minutes
             admitted().size shouldBe 1
 
             restart()
@@ -173,7 +181,7 @@ val DeadlinesTest by testSuite {
 
             suspend fun overtaken(vararg writes: Write) {
                 commit(StartJob(FixtureJob(WORKER, pay = 5, at = end)))
-                clock += 1.minutes
+                time += 1.minutes
                 val work = admitted().single()
                 val late = store.view("publication", work.owners)
                 late.set(checkNotNull(work.deadline).address, null)
@@ -212,7 +220,7 @@ val DeadlinesTest by testSuite {
             earned() shouldBe 0
 
             commit(StartJob(FixtureJob(WORKER, pay = 5, at = inside(1.minutes))))
-            clock += 1.minutes
+            time += 1.minutes
             admitted().size shouldBe 1
             store.purge(ownerOf(WORKER), forget = false) shouldBe true
             store.work(10).filter { it.deadline != null }.shouldBeEmpty()
@@ -314,7 +322,7 @@ val DeadlinesTest by testSuite {
         val players = List(300) { Protagonist(PrincipalId("minecraft", "worker$it")) }
         workshop {
             players.forEach { commit(StartJob(FixtureJob(it, pay = 1, at = inside(1.minutes)))) }
-            clock += 1.minutes
+            time += 1.minutes
             start().use { second ->
                 coroutineScope {
                     launch(Dispatchers.IO) { drain() }
