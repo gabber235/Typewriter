@@ -62,7 +62,6 @@ internal data class ContentFindings(
             addAll(reads.read(StructureOf(resource)))
             addAll(reads.read(ConfigurationFindings(resource)))
             addAll(reads.read(FitOf(resource)))
-            addAll(reads.read(RefusedValuesOf(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
             reads.read(FormulasOf(resource)).forEach { site ->

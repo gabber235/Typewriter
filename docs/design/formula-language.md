@@ -704,7 +704,7 @@ Snapshots are computed by `scopeAt` and `check` over the unapplied text. All tex
 
 ### Formula checks
 
-A stored value also passes the checks of its own Kotlin type while it is written (`RefusedValuesOf`): a `TimeRange` that ends before it starts, or a day that does not exist, is one `value_refused` finding at that value, in the words the type throws, and blocks publication. A value that holds a formula is checked when the formula runs.
+A stored value also passes the checks of its own Kotlin type while it is written (`refusedValues`): a `TimeRange` that ends before it starts, or a day that does not exist, is one `value_refused` finding at that value, in the words the type throws, and blocks publication. A value that holds a formula is checked when the formula runs.
 
 Formula findings go through the existing `RealmCheckProvider` and are computed through the query graph. Errors block publication: type errors (unhandled union kinds, non exhaustive `when`), formulas that need engine or stored data in realm run fields, keys not fillable from scope, and `dynamic()` cycles. The full checks list is in [live-data.md](live-data.md).
 

@@ -11,9 +11,7 @@ import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.eval.EvaluationEnvironment
 import com.typewritermc.formula.values.FormulaValueVisitor
-import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
-import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.VALUE_REFUSED
 import com.typewritermc.realm.authoring.tracked
@@ -33,20 +31,15 @@ import skirout.kernel.v1.resource_id.ResourceId
  * starts: one finding with the type's own words, at the innermost refused value. A value that holds a formula or
  * something not filled in yet has no Kotlin value to ask, and neither does the resource itself.
  */
-internal data class RefusedValuesOf(
-    override val resource: ResourceId,
-) : ResourceKey(),
-    RealmQuery<List<ContentFinding>> {
-    context(reads: RealmReads)
-    override fun compute(): List<ContentFinding> {
-        val authored = tracked()
-        val record = authored.record(resource) ?: return emptyList()
-        val catalog = authored.viewCatalog.checked
-        val type = catalog.completeTypeOf(resource, record.configuration) ?: return emptyList()
-        val visitor = RefusalVisitor(SourceEvaluationEnvironment(reads))
-        ValueWalk(catalog, visitor).walkPayload(DataValue.RecordWrapper(record.payload), type, ValueLocation.of(resource))
-        return visitor.refused
-    }
+context(reads: RealmReads)
+internal fun refusedValues(resource: ResourceId): List<ContentFinding> {
+    val authored = tracked()
+    val record = authored.record(resource) ?: return emptyList()
+    val catalog = authored.viewCatalog.checked
+    val type = catalog.completeTypeOf(resource, record.configuration) ?: return emptyList()
+    val visitor = RefusalVisitor(SourceEvaluationEnvironment(reads))
+    ValueWalk(catalog, visitor).walkPayload(DataValue.RecordWrapper(record.payload), type, ValueLocation.of(resource))
+    return visitor.refused
 }
 
 /** Stands for a value with no Kotlin value to ask: unfinished, misfitting, computed or refused itself. */

@@ -42,7 +42,10 @@ internal data class MisfitsOf(
     }
 }
 
-/** The one reporter of fit, for every record, code or content: one finding per misfit worth showing. Each blocks publish. */
+/**
+ * The one reporter of fit, for every record, code or content: one finding per misfit worth showing and one per value its
+ * Kotlin type refuses. Each blocks publish. The graph keeps a result for every resource, so the two share one.
+ */
 internal data class FitOf(
     override val resource: ResourceId,
 ) : ResourceKey(),
@@ -56,10 +59,12 @@ internal data class FitOf(
         val causes = uses.groupBy { it.unavailableType }.values.map { group -> group.minBy { it.problem.location.path.segments.size } }
         val consequences = all.filter { misfit -> misfit !in uses && uses.any { misfit.problem.location.isWithin(it.problem.location) } }
         val shown = causes + (all - uses.toSet() - consequences.toSet())
-        return shown.distinct().map { misfit ->
-            val related = uses.filter { misfit in causes && it.unavailableType == misfit.unavailableType && it != misfit }
-            misfit.toFinding(related.map { it.problem.location })
-        }
+        val misfits =
+            shown.distinct().map { misfit ->
+                val related = uses.filter { misfit in causes && it.unavailableType == misfit.unavailableType && it != misfit }
+                misfit.toFinding(related.map { it.problem.location })
+            }
+        return misfits + refusedValues(resource)
     }
 }
 

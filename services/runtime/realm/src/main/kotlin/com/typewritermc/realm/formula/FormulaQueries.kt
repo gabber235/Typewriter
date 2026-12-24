@@ -290,7 +290,6 @@ internal data class HoldsContent(
     override fun compute(): Boolean =
         reads.read(FormulasOf(resource)).isNotEmpty() ||
             reads.read(FitOf(resource)).isNotEmpty() ||
-            reads.read(RefusedValuesOf(resource)).isNotEmpty() ||
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||

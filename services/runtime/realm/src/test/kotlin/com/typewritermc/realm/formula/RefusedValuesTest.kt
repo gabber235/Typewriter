@@ -27,7 +27,7 @@ import skirout.editor.v1.type_catalog.DataValue
 
 /** A value its own Kotlin type refuses is found where a creator typed it, before anything reads it. */
 val RefusedValuesTest by testSuite {
-    test("a stored zone nobody knows and a day that does not exist each have one finding, at that value") {
+    test("a stored zone nobody knows and a day that does not exist each have one finding at that value, until it is corrected") {
         val page =
             setup("refused-values") {
                 formulaPage {
@@ -54,6 +54,11 @@ val RefusedValuesTest by testSuite {
                 listOf("value_refused" to "There is no day 29 of month 2 in the year 2026.")
             publicationBlockers().filter { it.primary?.resource == demo.named("zone") }.map { it.message } shouldBe
                 listOf("There is no time zone Europe/Atlantis.")
+
+            commit(EditIntent.createSetValue(at = deadline.field("day"), value = encoder.encode(intUse, 28))).shouldBeCommitted()
+            settle()
+            errorsOn(demo.named("deadline")).shouldBeEmpty()
+            errorsOn(demo.named("zone")).map { it.code } shouldBe listOf("value_refused")
         }
     }
 
