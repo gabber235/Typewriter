@@ -1,15 +1,22 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.engine.audiences.FormulaAudienceEntryDefinition
+import com.typewritermc.engine.audiences.criterion
+import com.typewritermc.engine.audiences.formulaAudienceEntry
+import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.VariableSubscriberFields
@@ -18,20 +25,24 @@ import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.title
 import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.storage.StoredCommit
+import com.typewritermc.realm.storage.StoredDeadline
 import com.typewritermc.realm.storage.StoredRuleRuntime
 import com.typewritermc.realm.storage.StoredSubmission
+import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.execute
 import com.typewritermc.realm.storage.ownerKey
 import com.typewritermc.realm.storage.storedClock
 import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.refTo
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
@@ -41,12 +52,14 @@ import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.functionUse
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.emptyFlow
@@ -60,9 +73,11 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
+import kotlin.time.toJavaDuration
 
 private val CUSTOMER = Protagonist(PrincipalId("minecraft", "customer"))
 
@@ -107,6 +122,14 @@ private class Counter(
         fixture.stored.commit(StoredSubmission("engine", writes), view.result()) shouldBe StoredCommit.Decided(Committed)
     }
 
+    /** What waits for the moment in the customer's `ready`. */
+    suspend fun jobs(): List<StoredDeadline> {
+        val values = fixture.execution.load(checkNotNull(fixture.stored.publication()), lease)
+        val variable = ResourceIdentity<Variable<Protagonist, Any>>(named.getValue("ready").toResourceId())
+        val place = variableValue(variable, CUSTOMER).place
+        return fixture.stored.deadlines(listOf(StoredCodec(values.catalog, values.bindings).wire(place).address()))
+    }
+
     suspend fun review(): PublicationStatus {
         fixture.publisher.refresh()
         return fixture.publisher.views.value.status
@@ -128,14 +151,18 @@ private class Counter(
 }
 
 /**
- * What the event `finished` waits for: the moment in `ready`, a minute later, the moment in `delivered`, or what the
- * definition `patient` makes of the moment in `ready` with the [grace] another definition says.
+ * What the event `finished` waits for: the moment in `ready`, a minute later, the moment in `delivered`, what the
+ * definition `patient` makes of the moment in `ready` with the [grace] another definition says, or that moment itself once
+ * the audience the definition `stall` points at is called `open`.
  */
 private enum class Waits(
     val variable: String?,
     val deadline: String = "value",
     val grace: Duration = 1.minutes,
     val unrelated: Int = 0,
+    val stall: String = "shut",
+    val welcome: Boolean = true,
+    val beside: String = "others",
 ) {
     NOT(null),
     READY("ready"),
@@ -144,7 +171,16 @@ private enum class Waits(
     LENIENT("ready", "patient(value)"),
     MORE_LENIENT("ready", "patient(value)", grace = 2.minutes),
     UNRELATED("ready", "patient(value)", grace = 2.minutes, unrelated = 1),
+    SHUT("ready", ONCE_OPEN),
+    UNWELCOME("ready", ONCE_OPEN, welcome = false),
+    BESIDE("ready", ONCE_OPEN, welcome = false, beside = "neighbours"),
+    OPEN("ready", ONCE_OPEN, stall = "open", welcome = false),
+    KEPT_SHUT("ready", ONCE_KEPT_OPEN),
+    KEPT_OPEN("ready", ONCE_KEPT_OPEN, stall = "open"),
 }
+
+private const val ONCE_OPEN = "if (stall.name == \"open\") value else value + 1.hours"
+private const val ONCE_KEPT_OPEN = "let kept = stall\nif (kept.name == \"open\") value else value + 1.hours"
 
 private fun smithy(
     name: String,
@@ -156,12 +192,27 @@ private fun smithy(
             title("Smithy")
             val moment = ScalarKind.TIMESTAMP.use
             val variables = linkedMapOf<String, SetupHandle<StoredVariable>>()
+            lateinit var guests: ResourceId
+            pages.manifestPage("audiences") {
+                elements.formulaAudienceEntry("others") {
+                    this.name(waits.beside)
+                    criterion(Var.Value(true))
+                }
+                guests =
+                    elements
+                        .formulaAudienceEntry("guests") {
+                            this.name(waits.stall)
+                            criterion(Var.Value(waits.welcome))
+                        }.id
+                        .toSkir()
+            }
             pages.staticPage("stock") {
                 with(FormulaPageBuilder(elements)) {
                     definition("grace", ScalarKind.DURATION.use, waits.grace)
                     val moment = ScalarKind.TIMESTAMP.use
                     formula("patient", functionUse(parameters = listOf("moment" to moment), result = moment), "moment + grace")
                     definition("price", intUse, waits.unrelated)
+                    bound("stall", refTo(FormulaAudienceEntryDefinition.id.use()), "guests", mapOf("guests" to guests))
                 }
                 for (key in listOf("visits", "count")) {
                     variables[key] =
@@ -176,6 +227,7 @@ private fun smithy(
                             this.name(key)
                             default(Var.Value(Instant.fromEpochSeconds(0)))
                         }
+                    named[key] = variables.getValue(key).id.toSkir()
                 }
             }
             pages.sequencePage("events") {
@@ -285,6 +337,37 @@ val DeadlineReviewTest by testSuite {
             release()
             save(Waits.UNRELATED)
             notices().shouldBeEmpty()
+        }
+    }
+
+    test("a release says the same when a field behind a reference moves the deadline, and an edit beside it keeps the job") {
+        counter("deadline-referenced") {
+            save(Waits.SHUT)
+            release()
+            arrive()
+            val job = jobs().single()
+
+            // Another field of what it points at, and the same field of something else.
+            for (unrelated in listOf(Waits.UNWELCOME, Waits.BESIDE)) {
+                save(unrelated)
+                notices().shouldBeEmpty()
+                release()
+                jobs() shouldBe listOf(job)
+            }
+
+            save(Waits.OPEN)
+            notices() shouldBe
+                listOf("`finished` will look at 1 stored value of `ready`, and runs at once where its deadline has already passed.")
+            release()
+            val moved = jobs().single()
+            moved.at shouldBe job.at - 1.hours.toJavaDuration()
+            moved.arm shouldNotBe job.arm
+
+            save(Waits.KEPT_SHUT)
+            release()
+            notices().shouldBeEmpty()
+            save(Waits.KEPT_OPEN)
+            notices().size shouldBe 1
         }
     }
 

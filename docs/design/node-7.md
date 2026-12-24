@@ -369,4 +369,5 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 - **Deadline cost at scale (7g, 7h).** `realm-scale` measures editing and searching large books. It has no
   stored values and no deadlines, so idle wakeups, backlog drain and delayed submissions are not measured.
 - **A cycle through an engine (7h).** The links of a Deadline Event can start an entry whose changes arm the same
-  deadline again. That write arrives as a new submission, which does not carry the deadlines behind it.
+  deadline again. That write arrives as a new submission, which does not carry the deadlines behind it, so the
+  realm accepts it. With `now` it goes round about once a second while a player is there to start the links.

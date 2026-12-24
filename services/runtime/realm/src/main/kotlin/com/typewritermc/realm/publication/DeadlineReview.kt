@@ -36,8 +36,8 @@ internal class DeadlineAssessment(
 /**
  * Reviews what a release does to the events that wait for a moment a variable says. An event that is still waited for
  * cannot go or move to another variable, because its jobs would never finish. One that is new or says another moment, also
- * through a definition, looks at values that are already stored, and can run for them at once, so the creator is told how
- * many there are.
+ * through a definition or a reference, looks at values that are already stored, and can run for them at once, so the
+ * creator is told how many there are.
  */
 internal class DeadlineReview(
     private val stored: StoredRepository,
@@ -141,7 +141,7 @@ internal class DeadlineReview(
         /** Whether this event says the same moment for every value as in [released], because all that says it is the same. */
         private fun DeadlineSubscription.stays(released: Map<ResourceId, DataValue.RecordWrapper>): Boolean =
             released[entry]?.variable() == variable &&
-                view.read { reads -> with(reads) { contentOfDeadline(entry) } }.all { place ->
+                view.read { reads -> with(reads) { contentOfDeadline(entry, view.resources) } }.all { place ->
                     val next = (resources[place.resource] as? ResourceReadiness.Ready)?.value?.value
                     // A release names every type in full.
                     next?.mapTypeUses(view.catalog.checked::expand)?.valueAt(place.path) == released[place.resource]?.valueAt(place.path)

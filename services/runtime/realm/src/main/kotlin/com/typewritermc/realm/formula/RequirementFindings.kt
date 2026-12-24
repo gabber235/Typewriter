@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.authoring.edit.matches
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
@@ -10,9 +11,11 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionReference
+import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.execution.Requirements
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulasOf
@@ -21,6 +24,7 @@ import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.items
@@ -29,6 +33,7 @@ import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.ResourceMatch
@@ -105,10 +110,39 @@ context(reads: RealmReads)
 internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> =
     FormulaSources(reads).also { sources -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(sources::collect) }.beyond
 
-/** The places in the content that [formula] reads, also through a definition. */
+/**
+ * The places in the content that the formula at [at] reads, also through a definition, and through a reference to one of
+ * [resources].
+ */
 context(reads: RealmReads)
-internal fun contentReadBy(formula: CheckedFormula?): Set<ValueLocation> =
-    FormulaSources(reads).also { sources -> formula?.tree?.let(sources::collect) }.content
+internal fun contentReadBy(
+    at: ValueLocation,
+    resources: Map<ResourceId, AuthoringRecord>,
+): Set<ValueLocation> {
+    val sources = FormulaSources(reads)
+    reads.read(CheckFormula(at))?.tree?.let(sources::collect)
+    return sources.content + sources.referenced.flatMap { it.places(at, resources) }
+}
+
+/**
+ * The field this reads through a reference: of the resource the reference points at, or of every one it could point at
+ * when that depends on what the formula is given.
+ */
+context(reads: RealmReads)
+private fun FieldRead.places(
+    at: ValueLocation,
+    resources: Map<ResourceId, AuthoringRecord>,
+): List<ValueLocation> {
+    val given = if (target.readsLocals()) null else with(SourceEvaluationEnvironment(reads)) { target.evaluate(emptyMap(), at) }
+    if (given is Evaluation.Value) {
+        return listOfNotNull((given.value as? Ref<*, *>)?.let { ValueLocation.of(it.target.toSkir()).field(field) })
+    }
+    val catalog = valuesOf(reads).catalog
+    val accepted = catalog.linkTarget(target.type) ?: return emptyList()
+    return resources.filterValues { it.matches(accepted, catalog) }.keys.map { ValueLocation.of(it).field(field) }
+}
+
+private fun CheckedExpression.readsLocals(): Boolean = this is LocalRead || parts.any { it.readsLocals() }
 
 /** What a reference of [type] may point at, or null when [type] is no reference. */
 private fun CheckedCatalog.linkTarget(type: TypeUse): ResourceMatch? =
@@ -123,6 +157,9 @@ private class FormulaSources(
     /** What can change while no content does. */
     val beyond = linkedSetOf<String>()
     val content = linkedSetOf<ValueLocation>()
+
+    /** The fields read through a reference, of a resource that is not named where it is read. */
+    val referenced = linkedSetOf<FieldRead>()
     private val values = valuesOf(reads)
 
     fun collect(expression: CheckedExpression) = collect(expression, partly = false)
@@ -167,6 +204,7 @@ private class FormulaSources(
         partly: Boolean,
     ) {
         named(read.target)?.let { return formulasAt(ValueLocation.of(it).field(read.field)) }
+        if (values.catalog.linkTarget(read.target.type) != null) referenced += read
         if (!behindReference(read.target)) return
         val declared = declaredField(read.target.type.unwrapNullable(), read.field) ?: return
         if (readType(declared) != declared || (!partly && holdsVar(declared))) beyond += "`${read.field}` through a reference"

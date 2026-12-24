@@ -322,7 +322,7 @@ triggers   Finished
 - **The book** decides for the player when it runs. A closed book refuses instead of skipping, because the moment does not come back.
 - **Links** start as they do for a [variable event](#reacting-to-a-variable).
 
-**Publishing** an event, another deadline for it, or another definition that deadline reads, looks at every stored value of its variable once. A job whose moment stays the same is kept, and one that already ran does not run again. The review says how many values that is, because those whose moment has passed run at once. An event cannot be deleted or given another variable while it still has jobs to run. Finish or cancel them first.
+**Publishing** an event, another deadline for it, or something else in the content that deadline reads, also through a definition or a reference, looks at every stored value of its variable once. A job whose moment stays the same is kept, and one that already ran does not run again. The review says how many values that is, because those whose moment has passed run at once. An event cannot be deleted or given another variable while it still has jobs to run. Finish or cancel them first.
 
 A creator is told while writing when a deadline reads more than `value`, also through a definition, and when the variable is kept for something the event cannot run for.
 
