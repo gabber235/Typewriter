@@ -3,10 +3,13 @@ package com.typewritermc.engine.audiences
 import com.typewritermc.engine.events.AppliesTo
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.live.LiveValue
+import com.typewritermc.engine.observation.LiveAll
+import com.typewritermc.engine.observation.LiveQuery
 import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.ConnectedSince
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.NotLoaded
+import com.typewritermc.engine.values.ThisEngine
 import com.typewritermc.engine.values.bindingOf
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaCall
@@ -27,6 +30,7 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.toValueAny
 import skirout.editor.v1.type_catalog.TypeUse
+import java.time.Instant
 import kotlin.time.toKotlinInstant
 
 /** Who is in the audience entry [node], the longest there first. Every published audience has a value, also an empty one. */
@@ -34,6 +38,16 @@ import kotlin.time.toKotlinInstant
 data class Members(
     @Key val node: ResourceIdentity<AudienceEntry>,
     val value: List<AudienceMember>,
+) : Live
+
+/**
+ * That [protagonist] can take a place in the audience entry [node], as [AudienceContext.considered] says. The engine they
+ * are on tells it, since only that one knows what their book and its audiences say of them.
+ */
+@TypewriterType(id = "01b2c4a1-6e10-7c35-9a41-5d0f4be27a08")
+data class MayEnter(
+    @Key val protagonist: Protagonist,
+    @Key val node: ResourceIdentity<AudienceEntry>,
 ) : Live
 
 @TypewriterFormulaProvider
@@ -63,20 +77,70 @@ private data class Roster(
     }
 }
 
-/** Who can take a place in [node], as [AudienceContext.considered] says. */
+/** Who can take a place in an audience, and since when that counts. */
+class AudiencePlaces : ComputedLive<MayEnter> {
+    override val declaration: String = MayEnterLiveShape().declaration
+
+    override fun query(key: LiveKey<MayEnter>): Query<EngineState, LiveAnswer<MayEnter>> = PlaceAnswer(placeOf(key))
+
+    override fun since(key: LiveKey<MayEnter>): Query<EngineState, Instant> = PlaceSince(placeOf(key))
+
+    @Suppress("UNCHECKED_CAST")
+    private fun placeOf(key: LiveKey<MayEnter>) =
+        Place(
+            key.identities.getValue("protagonist") as Protagonist,
+            key.identities.getValue("node") as ResourceIdentity<AudienceEntry>,
+        )
+}
+
+private data class PlaceAnswer(
+    val place: Place,
+) : Query<EngineState, LiveAnswer<MayEnter>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): LiveAnswer<MayEnter> =
+        if (reads.read(place) == null) LiveAnswer.Absent(Because.Value) else LiveAnswer.Present(MayEnter(place.protagonist, place.node))
+}
+
+private data class PlaceSince(
+    val place: Place,
+) : Query<EngineState, Instant> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Instant = reads.read(place) ?: throw NotLoaded("Since when ${place.protagonist.principal} can take a place")
+}
+
+/**
+ * Since when [protagonist] here counts for a place in [node]: at a root since their session began, below it since they
+ * entered the first of its parents they are in. Null when they can take none, as a panel user never can.
+ */
+private data class Place(
+    val protagonist: Protagonist,
+    val node: ResourceIdentity<AudienceEntry>,
+) : Query<EngineState, Instant?> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Instant? {
+        if (!protagonist.plays || !reads.read(AppliesTo(node, protagonist))) return null
+        val parents = reads.read(AudienceParents)[node] ?: return sessionBegan()
+        return parents
+            .filter { reads.read(LiveValue(InAudienceKey(protagonist, it))) is LiveAnswer.Present }
+            .minOfOrNull { reads.read(MemberSince(protagonist, it)) }
+    }
+
+    context(reads: QueryReads<EngineState>)
+    private fun sessionBegan(): Instant? =
+        reads
+            .read(ConnectedSince)
+            .filterKeys { it.protagonist == protagonist }
+            .values
+            // Another engine may have begun the session. Until the first write tells, nobody knows whose turn it is.
+            .minOfOrNull { it.since ?: throw NotLoaded("Since when ${protagonist.principal} is connected") }
+}
+
+/** Who on the network can take a place in [node], as [AudienceContext.considered] says. */
 internal data class Considered(
     val node: ResourceIdentity<AudienceEntry>,
 ) : Query<EngineState, List<AudienceMember>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): List<AudienceMember> {
-        val parents = reads.read(AudienceParents)[node] ?: return reads.read(Players).filter { reads.read(AppliesTo(node, it.protagonist)) }
-        // Sorted before they are told apart, so whoever is in several parents counts from the first they entered.
-        return parents
-            .flatMap { reads.read(Inside(it)) }
-            .sortedWith(LONGEST_FIRST)
-            .distinctBy { it.protagonist }
-            .filter { reads.read(AppliesTo(node, it.protagonist)) }
-    }
+    override fun compute(): List<AudienceMember> = everyone(MayEnterLiveShape().declaration, node) { value: MayEnter -> value.protagonist }
 }
 
 /**
@@ -105,33 +169,30 @@ private class HashedOnce(
     override fun toString(): String = items.toString()
 }
 
-/** The players in [node], the longest there first. */
+/** The players of the network in [node], the longest there first. */
 private data class Inside(
     val node: ResourceIdentity<AudienceEntry>,
 ) : Query<EngineState, List<AudienceMember>> {
     context(reads: QueryReads<EngineState>)
     override fun compute(): List<AudienceMember> =
-        reads
-            .read(Players)
-            .filter { reads.read(LiveValue(InAudienceKey(it.protagonist, node))) is LiveAnswer.Present }
-            .map { it.copy(since = reads.read(MemberSince(it.protagonist, node)).toKotlinInstant()) }
-            .sortedWith(LONGEST_FIRST)
+        everyone(InAudienceLiveShape().declaration, node) { value: InAudience -> value.protagonist }.filter { it.protagonist.plays }
 }
 
-/** Everyone in the game with when their session began, the earliest first. */
-private data object Players : Query<EngineState, List<AudienceMember>> {
-    context(reads: QueryReads<EngineState>)
-    override fun compute(): List<AudienceMember> =
-        reads
-            .read(ConnectedSince)
-            .filterKeys { it.protagonist.principal.kind != PrincipalId.USER }
-            .map { (session, connection) ->
-                // Another engine may have begun the session. Until the first write tells, nobody knows whose turn it is.
-                val since = connection.since ?: throw NotLoaded("Since when ${session.protagonist.principal} is connected")
-                AudienceMember(session.protagonist, since.toKotlinInstant(), here = true)
-            }.sortedWith(LONGEST_FIRST)
-            .distinctBy { it.protagonist }
+/**
+ * Whom the values of the type [declaration] about [node] are about, on every engine. They come in the one order all
+ * engines read them in, and only here is it known who is on this engine.
+ */
+context(reads: QueryReads<EngineState>)
+private fun <T : Live> everyone(
+    declaration: String,
+    node: ResourceIdentity<AudienceEntry>,
+    who: (T) -> Protagonist,
+): List<AudienceMember> {
+    val here = reads.read(ThisEngine).id
+    return reads
+        .read(LiveAll(LiveQuery<T>(declaration, mapOf("node" to node))))
+        .map { AudienceMember(who(it.value), it.since.toKotlinInstant(), here = it.producer == here) }
 }
 
-/** Equal times keep one order on every engine, so the first few are the same everywhere. */
-private val LONGEST_FIRST = compareBy<AudienceMember>({ it.since }, { it.protagonist.principal.toString() })
+/** Whether they are in the game: a panel user takes no place. */
+private val Protagonist.plays: Boolean get() = principal.kind != PrincipalId.USER

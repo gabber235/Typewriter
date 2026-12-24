@@ -241,6 +241,29 @@ describe("grant rule", () => {
     );
   });
 
+  test("a bucket key bound to its writer is written only under that service and read under every one", () => {
+    const parsed = parseManifest(
+      manifestSource(
+        "",
+        [],
+        `  - name: mirrors
+    scope: realm
+    key: [value, "{service}", engine]
+    owner: { role: realm_coordinator }
+    writers: [{ role: realm_participant }]
+    marker_ttl_seconds: 60
+`,
+      ),
+      "routes.yaml",
+    );
+    const writer = bucketGrants(parsed.buckets[0]!, parsed.roles)
+      .filter((grant) => grant.role === "realm_participant")
+      .map((grant) => grantText(grant.tokens));
+    expect(writer.filter((grant) => grant.startsWith("$KV."))).toEqual(["$KV.mirrors_{realm}.*.{service}.*"]);
+    expect(writer).toContain("$JS.API.DIRECT.GET.KV_mirrors_{realm}.$KV.mirrors_{realm}.*.*.*");
+    expect(writer).toContain("$JS.API.CONSUMER.CREATE.KV_mirrors_{realm}.*.$KV.mirrors_{realm}.*.*.*");
+  });
+
   test("persistent updates grant named consumer operations instead of a subscription", () => {
     expect(
       grants(

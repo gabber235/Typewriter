@@ -17,6 +17,9 @@ import com.typewritermc.engine.live.LiveWriters
 import com.typewritermc.engine.live.Producer
 import com.typewritermc.engine.live.Rechecks
 import com.typewritermc.engine.live.WatchedFormulas
+import com.typewritermc.engine.observation.EngineObservation
+import com.typewritermc.engine.observation.ObservationTarget
+import com.typewritermc.engine.observation.OwnAnswers
 import com.typewritermc.engine.session.PresenceFollow
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
@@ -125,6 +128,9 @@ class ValueParts(
  * they emit through [Emitter] is decided and handled in a chain of its own, and a start fired into an entry merges with
  * an equal start still parked.
  *
+ * A shared event of a source here also goes to each engine that observes it, once it was allowed and applied, and a rule
+ * on a shared event this engine has no source of runs on what the engine with one sends ([EngineObservation]).
+ *
  * An occurrence about a subject this engine does not hold ([holding]) runs no handler here. An emitted event runs once on
  * every engine that holds its subject ([EngineDelivery]), on this one without waiting for the others. It is for the
  * connections held when it was emitted: one that quit, moved or connected again before its chain starts drops it, and
@@ -162,6 +168,7 @@ class EventRuntime(
     private val stored: EngineStoredData? = null,
     answerWithin: Duration = 5.milliseconds,
     private val delivery: EngineDelivery? = null,
+    private val observation: EngineObservation? = null,
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks, answerWithin)
     private val dropped = DroppedEvents(openTelemetry)
@@ -183,6 +190,12 @@ class EventRuntime(
             parts.values.live,
         )
 
+    /** Each source's keys, observed so the keys it reads stay demanded. */
+    private val keys =
+        sources.map { source ->
+            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
+        }
+
     /**
      * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no
      * claims: the first hold brings them, so each session arrives once.
@@ -191,10 +204,10 @@ class EventRuntime(
         EngineGraph(
             holding.engine,
             emptyMap(),
-            grace.grace,
+            grace,
             DemandListener(::demandChanged),
-            grace.time,
             producers,
+            observation?.initial(keys),
         )
     private val writers = LiveWriters(graph, producers) { EventAbout(subjectOf(it), identitiesOf(it)) }
     private val rechecks = Rechecks(graph)
@@ -202,13 +215,20 @@ class EventRuntime(
     private val presence = PresenceFollow()
     private val sessions = SessionEvents(graph, parts.handlers, bindings, shapes, ::wants, fire = ::startHere)
 
-    /** Each source's keys, observed so the keys it reads stay demanded. */
-    private val keys =
-        sources.map { source ->
-            ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
-        }
     private val liveEvents = LiveEvents(graph, afters + verdicts, parts.values.live, bindings, shapes, fire = ::tellNow)
-    private val observers = keys.map(graph::observe) + graph.observe(HeldBookConditions)
+
+    /** What the rules here want of the sources of other engines. */
+    private val ruleWants =
+        RuleWants(
+            // A lifecycle rule runs where its value lives, and a subscribed event belongs to the engine that subscribed.
+            afters.filter { it !is StoredHandler<*> && it.subscription == null },
+            parts.shapes.map { it.event }.filter { observation?.wants(it) == true },
+            shapes,
+            bindings,
+        )
+    private val observers =
+        keys.map(graph::observe) + graph.observe(HeldBookConditions) +
+            listOfNotNull(observation).flatMap { listOf(graph.observe(ruleWants), graph.observe(OwnAnswers)) }
 
     init {
         graph.supply = ::sampleHere
@@ -223,6 +243,25 @@ class EventRuntime(
                     guard: suspend () -> Delivered.Failed?,
                 ) = this@EventRuntime.deliver(delivery, guard)
             },
+        )
+    }
+
+    init {
+        observation?.attach(
+            graph,
+            object : ObservationTarget {
+                override fun change(advance: () -> Unit) = this@EventRuntime.change(advance)
+
+                override fun request() = rechecks.request()
+
+                override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
+
+                override fun observed(
+                    event: Event,
+                    origin: Origin?,
+                ) = this@EventRuntime.observed(event, origin)
+            },
+            producers.declarations,
         )
     }
 
@@ -281,7 +320,7 @@ class EventRuntime(
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
         answering = graph.answerOn(scope, rechecks::during)
-        rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle))
+        rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle) + listOfNotNull(observation?.let { it::settle }))
     }
 
     /**
@@ -318,6 +357,7 @@ class EventRuntime(
         keys.forEach { reads.read(it) }
         reads.read(HeldBookConditions)
         sessions.settle(reads)
+        observation?.rulesWant(reads.read(ruleWants))
     }
 
     /**
@@ -368,6 +408,7 @@ class EventRuntime(
         // The rows of a follow that closes go once the reader half reports it closed, in order with what it reported.
         presence.open(opened.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
         presence.close(closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
+        observation?.demandChanged(opened, closed)
         if (writers.demandChanged(opened, closed)) rechecks.request()
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
@@ -641,10 +682,31 @@ class EventRuntime(
                 val decision = decideOn(event, handling)
                 apply(decision.outcome)
                 wrote(decision.outcome)
+                if (subject != null && decision.outcome is Outcome.Allowed) {
+                    observation?.raised(decision.outcome.event, subject, claims, origin, graph.quickly)
+                }
                 if (decision.followUps.isEmpty() && afters.none { it.takes(decision.outcome.event) }) return
                 chains.start(subject, nameOf(event)) { after(handling, decision, lineage) }
             }
         }
+
+    /**
+     * Runs the after handlers here on [event], which a source of another engine raised and allowed, for the connections
+     * of its subject this engine holds. Its live values and its outcome belong to that engine.
+     */
+    private fun observed(
+        event: Event,
+        origin: Origin?,
+    ) {
+        val subject = subjectOf(event) ?: return
+        val claims = holding.select(subject).orEmpty()
+        if (claims.isEmpty()) return dropped.unheld(event, subject)
+        val lineage = Lineage(origin = origin, claims = claims)
+        chains.start(subject, nameOf(event)) {
+            if (!holding.stillHolds(claims)) return@start dropped.disconnected(event, subject)
+            after(checkNotNull(handling(event, lineage)), Decision(Outcome.Allowed(event), emptyList()), lineage)
+        }
+    }
 
     /** Marks the live values an allowed event says something about. */
     private fun wrote(outcome: Outcome<*>) {

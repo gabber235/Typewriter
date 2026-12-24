@@ -99,6 +99,17 @@ routes:
       operation: engine.action
       request: engine.{engine}.action
 
+  # What an event source of another engine raised, sent to an engine that watches it.
+  - name: engine_observe
+    scope: realm_service
+    callers: [{ role: realm_participant }]
+    server: { role: realm_participant }
+    flow:
+      kind: unary
+      method: "editor/v1/watch.skir:ObserveOccurrences"
+      operation: engine.observe
+      request: engine.{engine}.observe.service.{service}
+
   # The realm's panel engine serves this and checks the tab against the user the broker bound.
   - name: event_emit
     scope: realm_actor
@@ -866,6 +877,15 @@ buckets:
   - name: sessions
     scope: realm
     key: [principal_kind, principal_id, session]
+    owner: { role: realm_coordinator }
+    writers: [{ role: realm_participant }]
+    marker_ttl_seconds: 60
+
+  # What every engine can produce, wants to observe and answers the others. The key names the service that
+  # wrote it, so an engine is believed only under its own.
+  - name: observations
+    scope: realm
+    key: [kind, topic, item, "{service}", run]
     owner: { role: realm_coordinator }
     writers: [{ role: realm_participant }]
     marker_ttl_seconds: 60

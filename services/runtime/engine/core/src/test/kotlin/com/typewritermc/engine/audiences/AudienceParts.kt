@@ -30,12 +30,13 @@ internal fun audience(
     criterion: String,
     vararg children: String,
     names: Array<String> = emptyArray(),
+    page: String = "manifest",
 ): PublishedResource =
     PublishedResource(
         id,
         FormulaAudienceEntryDefinition.id.use(),
         FormulaAudienceEntry(
-            page = Ref(ResourceId("manifest")),
+            page = Ref(ResourceId(page)),
             name = id,
             placement = GraphPlacement(),
             children = children.mapTo(linkedSetOf()) { Ref(ResourceId(it)) },
@@ -69,6 +70,8 @@ internal fun audienceParts(
         VigorShape(),
         InAudienceLiveShape(),
         AudienceMembership(),
+        MayEnterLiveShape(),
+        AudiencePlaces(),
         AddedInAudience_enterHandler(),
         RemovedInAudience_leaveHandler(),
         AddedEventShape(),

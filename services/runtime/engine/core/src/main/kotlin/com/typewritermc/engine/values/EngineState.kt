@@ -2,9 +2,11 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
-import com.typewritermc.engine.live.LiveAll
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveValue
+import com.typewritermc.engine.observation.LiveAll
+import com.typewritermc.engine.observation.LiveQuery
+import com.typewritermc.engine.observation.RemoteState
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -57,6 +59,7 @@ data class EngineState(
     val providerVersions: Map<String, Long> = emptyMap(),
     val live: Map<LiveKey<*>, LiveAnswer<*>> = emptyMap(),
     val producers: LiveProducers = LiveProducers.NONE,
+    internal val remote: RemoteState? = null,
     internal val arrivals: Arrivals = Arrivals(engine).after(emptyMap(), claims, 0),
     /** One memory for all states of an engine, which orders what they say by their [moment]. */
     internal val stays: Stays = Stays(),
@@ -121,6 +124,11 @@ internal data object ConnectedSince : InputKey<EngineState, Map<Session, Connect
                 }
             Connection(claim.id, claim.claimed, since)
         }
+}
+
+/** When this run of the engine started. */
+internal data object RunStarted : InputKey<EngineState, Instant> {
+    override fun read(environment: EngineState): Instant = environment.remote?.started ?: Instant.EPOCH
 }
 
 /**
@@ -211,7 +219,7 @@ private class EngineValueReads(
 
     override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = reads.read(LiveValue(key))
 
-    override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(declaration))
+    override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(LiveQuery<T>(declaration))).map { it.value }
 
     override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
 

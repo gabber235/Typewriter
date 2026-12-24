@@ -222,8 +222,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Demand**: per identity and key interest from a reader that could actually run; mirrors and lazy sources only work where there is demand. It is necessity in the `TrackedGraph`: a key is demanded when a path leads from an observer to it. See [live-data.md](live-data.md#demand).
 
-**`demand` and `mirrors` KV buckets**: per realm NATS KV buckets through which a reader on one engine demands a mirror and producers on other engines publish its values. See [live-data.md](live-data.md#demand-across-engines).
-
 **Derive**: a pure function over tracked inputs whose result type decides what it maintains. See [overview.md](overview.md#derive).
 
 **Derived type**: a type built by `bind`, with a content id like a declaration's (`derived(resource, key)`, revision 1), reached through a query and never saved. See [formula-language.md](formula-language.md#bind).
@@ -488,6 +486,8 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`ManualGroupEntry`**: grouping changed only through the `JoinGroup` and `LeaveGroup` actions, so creators build parties with data. See [interactions.md](interactions.md#groupings-and-membership).
 
+**`MayEnter`**: `Live` mirror for a protagonist being able to take a place in an audience node, decided by the engine they are on. See [live-data.md](live-data.md#audiences).
+
 **`MemberContext`**: core formula context evaluated per member, adding `protagonist` to `InteractionContext`. See [formula-language.md](formula-language.md#formula-contexts).
 
 **`MinecraftItem`**: the item form built from an item type, an amount, and a set of components. See [minecraft-types.md](minecraft-types.md#item-forms).
@@ -514,7 +514,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 ## N
 
-**NATS JetStream**: store for short lived data (`sessions`, `demand`, and `mirrors` KV buckets); never holds stored data or `Due`. See [live-data.md](live-data.md#nats-jetstream).
+**NATS JetStream**: store for short lived data (`sessions` and `observations` KV buckets); never holds stored data or `Due`. See [live-data.md](live-data.md#nats-jetstream).
 
 **`NearestNpc`, `NearbyNpcs`**: example finder mirrors; the second shows an entry reference as a parameter key. See [live-data.md](live-data.md#finders-are-mirrors).
 
@@ -533,6 +533,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 ## O
 
 **Objective**: an entry system of its own (display, tracking, progress) whose criteria are formulas. See [live-data.md](live-data.md#audiences).
+
+**`observations` KV bucket**: per realm NATS KV bucket through which a reader on one engine demands a mirror and producers on other engines publish its values. See [live-data.md](live-data.md#demand-across-engines).
 
 **Occurrence**: one real happening that may reach several sources; sources of the same meaning join it. See [events-and-handlers.md](events-and-handlers.md#occurrences-and-dedupe).
 

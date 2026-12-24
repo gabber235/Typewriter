@@ -6,7 +6,7 @@
 //! [`GameEngine`] serves the game suite's Paper: its loader writes its pending registration token
 //! to `<work-dir>/registration-token` when Paper boots, and the binder names that service
 //! `game_paper`, attaches its host to the organization's Realm as the Paper engine, and writes
-//! `<work-dir>/active` once the backend reports that engine active.
+//! its service id to `<work-dir>/active` once the backend reports that engine active.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
 use wasmcloud_utils::SkirType;
-use wasmcloud_utils::skir::base::kernel::v1::record_id::RecordId;
+use wasmcloud_utils::skir::base::kernel::v1::record_id::{RecordId, RecordIdKey};
 use wasmcloud_utils::skir::base::service::v1::organization::{
     UpdateOrganizationServiceRequest, UpdateOrganizationServiceResponse,
 };
@@ -174,7 +174,8 @@ impl GameEngine {
         self.work_dir.join("registration-token")
     }
 
-    /// What the binder writes once the backend reports the game Paper's engine active.
+    /// Where the binder writes the game Paper's service id once the backend reports its engine active.
+    /// The engine writes its reports under that id.
     pub fn active_file(&self) -> PathBuf {
         self.work_dir.join("active")
     }
@@ -223,7 +224,10 @@ impl GameEngine {
             .engine_id
             .clone();
         engine_active(&owner, &engine).await?;
-        std::fs::write(self.active_file(), "")
+        let RecordIdKey::String(service) = &host.service_id.key else {
+            bail!("service {} has no string key", host.service_id);
+        };
+        std::fs::write(self.active_file(), service)
             .with_context(|| format!("cannot write {}", self.active_file().display()))?;
         Ok(change)
     }

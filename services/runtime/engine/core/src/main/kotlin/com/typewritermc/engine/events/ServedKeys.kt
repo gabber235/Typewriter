@@ -1,6 +1,12 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.observation.MirrorsOf
+import com.typewritermc.engine.observation.ObservedSubjects
+import com.typewritermc.engine.observation.SharedHere
+import com.typewritermc.engine.observation.Wanted
+import com.typewritermc.engine.observation.wantedName
+import com.typewritermc.engine.session.HoldsOf
 import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.EngineState
@@ -100,9 +106,55 @@ internal data class ServedKeys(
                         .map { subject -> EventKey(subject, subscription) }
                 }
             }
+        keys += observedElsewhere(held)
         keys.forEach { reads.read(Serves(source, it)) }
         return keys
     }
+
+    /** The keys other engines observe of a shared source, whether or not a handler here could run for them. */
+    context(reads: QueryReads<EngineState>)
+    private fun observedElsewhere(held: Set<Identity>): List<EventKey<Any>> {
+        val event = source.event.wantedName
+        if (source.subscription != Unit::class || event !in reads.read(SharedHere)) return emptyList()
+        val observed = reads.read(ObservedSubjects(event)) intersect held
+        if (observed.isEmpty()) return emptyList()
+        return source
+            .subjectsFor(Unit, held, shape)
+            .filter { it == null || it in observed }
+            .map { EventKey(it, Unit) }
+    }
+}
+
+/**
+ * What the rules of [plans] want of other engines: the [events] no source here raises, each about whom this engine holds
+ * together with another one and a rule could run for.
+ */
+internal data class RuleWants(
+    val plans: List<HandlerPlan<*>>,
+    val events: List<KClass<out Event>>,
+    val shapes: Map<KClass<out Event>, EventShape<*>>,
+    val bindings: EventBindings,
+) : Query<EngineState, Set<Wanted.Events>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Set<Wanted.Events> =
+        events.flatMapTo(linkedSetOf()) { event ->
+            val shape = shapes[event]
+            val kind = shape?.subjectType ?: return@flatMapTo emptyList()
+            reads
+                .read(HeldSubjects)
+                .filter { kind.isInstance(it) && isElsewhere(it) && reads.read(CouldRun(plans, event, it, shape, bindings)) }
+                .map { Wanted.Events(event.wantedName, it) }
+                // Reading the answers is what asks for them.
+                .onEach { wanted -> answerOf { reads.read(MirrorsOf(wanted)) } }
+        }
+
+    context(reads: QueryReads<EngineState>)
+    private fun isElsewhere(subject: Identity): Boolean =
+        (answerOf { reads.read(HoldsOf(subject)) } as? RuleAnswer.Ready)
+            ?.value
+            ?.elsewhere
+            .orEmpty()
+            .isNotEmpty()
 }
 
 @Suppress("UNCHECKED_CAST")

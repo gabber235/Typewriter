@@ -12,6 +12,8 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.ValueParts
+import com.typewritermc.engine.observation.EngineObservation
+import com.typewritermc.engine.observation.Observations
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
@@ -31,6 +33,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.NativeBindingRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.koin.core.KoinApplication
@@ -41,6 +44,7 @@ import org.koin.dsl.binds
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.onClose
+import skirout.editor.v1.watch.ContentReport
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -80,6 +84,9 @@ internal class EngineWiring(
 
     /** The events between this engine and others; its inbox opens at activation, after the previous deployment quiesced. */
     val delivery: EngineDelivery get() = application.koin.get()
+
+    /** What this engine and others observe of each other, from activation on. */
+    val observation: EngineObservation get() = application.koin.get()
 
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
@@ -138,6 +145,21 @@ private fun engineCoreModule(
             exposed = getAll(),
         )
     }
+    single(createdAtStart = true) {
+        EngineObservation(
+            activation = get(),
+            holding = get(),
+            codec = codec,
+            messaging = context.host.messaging,
+            realm = context.identity.realmId,
+            service = context.identity.serviceId,
+            scope = scope,
+            shared = getAll(),
+            sources = getAll(),
+            content = get<EngineContentDelivery>().reports(scope),
+            openTelemetry = context.host.openTelemetry,
+        )
+    } onClose { it?.close() } bind Observations::class
     single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
     single<RealmAuthoring> {
         val connections = context.host.messaging.map { it?.authoring() }
@@ -178,9 +200,22 @@ private fun engineCoreModule(
             ticks = getOrNull(),
             stored = get(),
             delivery = get(),
+            observation = get(),
         )
     } onClose { it?.close() }
 }
+
+/** How far this engine is, as it tells the others. */
+private fun EngineContentDelivery.reports(scope: CoroutineScope): StateFlow<ContentReport> =
+    health.map { it.report() }.stateIn(scope, SharingStarted.Eagerly, health.value.report())
+
+private fun EngineContentDeliveryHealth.report(): ContentReport =
+    when (this) {
+        EngineContentDeliveryHealth.Idle -> ContentReport.IDLE
+        EngineContentDeliveryHealth.Watching -> ContentReport.WAITING
+        is EngineContentDeliveryHealth.Active -> ContentReport.ActiveWrapper(publication)
+        is EngineContentDeliveryHealth.Failed -> ContentReport.FailedWrapper(message)
+    }
 
 private fun HostedMessagingSession.authoring() = AuthoringConnection(organizationId, communicator)
 

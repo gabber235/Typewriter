@@ -22,6 +22,7 @@ import com.typewritermc.identity.SessionId
 import com.typewritermc.identity.minecraftSession
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.WorkSubjects
+import com.typewritermc.protocol.transport.generated.ObservationsBucket
 import com.typewritermc.protocol.transport.generated.SessionsBucket
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
@@ -69,8 +70,11 @@ class SessionHarness(
     /** A Minecraft player's session, of a protagonist whose session id is its UUID. */
     fun player(): Session = minecraftSession(UUID.randomUUID())
 
-    /** Creates the Realm's sessions bucket, as the Realm does when it starts. */
-    suspend fun createBucket() = store.createBucket(SessionsBucket.declaration(realm))
+    /** Creates the Realm's buckets, as the Realm does when it starts. */
+    suspend fun createBucket() {
+        store.createBucket(SessionsBucket.declaration(realm))
+        store.createBucket(ObservationsBucket.declaration(realm))
+    }
 
     /**
      * Starts engine [id] of the Realm on a connection of its own, already having the sessions in [online], each with the

@@ -2,6 +2,8 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
 import com.typewritermc.services.libs.communicator.client.Communicator
+import com.typewritermc.services.libs.communicator.kv.KeyValueBuckets
+import com.typewritermc.services.libs.communicator.kv.NatsKeyValueBuckets
 import com.typewritermc.services.libs.communicator.nats.NatsAuthentication
 import com.typewritermc.services.libs.communicator.nats.NatsConnection
 import com.typewritermc.services.libs.communicator.nats.NatsConnectionConfiguration
@@ -22,6 +24,8 @@ internal class StackConnection private constructor(
     private val connection: NatsConnection,
     val communicator: Communicator,
 ) : AutoCloseable {
+    val buckets: KeyValueBuckets = NatsKeyValueBuckets(connection)
+
     override fun close() {
         runBlocking { connection.shutdown() }
     }

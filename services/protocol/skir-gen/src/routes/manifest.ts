@@ -275,7 +275,9 @@ export const ENVELOPE_HEADROOM_BYTES = 64 * 1024;
 
 /**
  * A JetStream key value bucket, one per realm, named `<name>_<realm id>`. Its owner creates it;
- * its writers read, write and list keys of exactly the declared tokens. Every key carries its own
+ * its writers read, write and list keys of exactly the declared tokens. A token spelled as an identity,
+ * such as `{service}`, binds the key to its writer: a writer writes only keys that carry its own
+ * identity there, reads everyone's, and the owner writes none. Every key carries its own
  * time to live, and an expired key leaves a marker for `markerTtlSeconds`, so a watcher sees it.
  */
 export interface BucketDeclaration {
@@ -311,10 +313,20 @@ const KeyToken = z.string().regex(/^[a-z][a-z0-9_]*$/, {
   error: (issue) => `invalid key token ${JSON.stringify(issue.input)}`,
 });
 
+/** One token of a bucket's keys: what the writer puts there, or the identity the broker binds it to. */
+const BucketKeyToken = z.string().regex(/^([a-z][a-z0-9_]*|\{(organization|realm|service|user)\})$/, {
+  error: (issue) => `invalid key token ${JSON.stringify(issue.input)}`,
+});
+
+/** The identity a bucket key token binds, or undefined for a token its writer chooses. */
+export function boundIdentity(token: string): Identity | undefined {
+  return IDENTITIES.find((identity) => token === `{${identity}}`);
+}
+
 const BucketShape = z.strictObject({
   name: KeyToken,
   scope: z.literal("realm"),
-  key: z.array(KeyToken).min(1),
+  key: z.array(BucketKeyToken).min(1),
   owner: z.strictObject({ role: RoleName }),
   writers: z.array(z.strictObject({ role: RoleName })).min(1),
   marker_ttl_seconds: z.int().positive(),
@@ -423,6 +435,16 @@ const RawManifest = z
           issue(["buckets", index, ...path, "role"], `role ${name} is not bound to one realm, so it cannot reach a realm bucket`);
         }
       }
+      bucket.writers.forEach((writer, position) => {
+        const role = manifest.roles[writer.role];
+        const unbound = bucket.key
+          .map(boundIdentity)
+          .find((identity) => identity && role && role.personal !== identity && !role.tenant.includes(identity));
+        if (unbound) {
+          const message = `role ${writer.role} does not bind {${unbound}} of the bucket's key`;
+          issue(["buckets", index, "writers", position, "role"], message);
+        }
+      });
     });
     for (const component of Object.keys(manifest.components)) {
       if (!used.has(component)) {

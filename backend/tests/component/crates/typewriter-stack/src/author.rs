@@ -136,6 +136,7 @@ impl Author {
                 .with_context(|| format!("realm participants are granted no `{route}`"))?;
             publish.push(subject.clone());
         }
+        publish.extend(self.report_reads(&participant)?);
         Ok(Permissions {
             publish: Permission {
                 allow: publish,
@@ -150,6 +151,33 @@ impl Author {
             },
             resp: None,
         })
+    }
+
+    /// What a participant may publish to follow the producer rows of the observations bucket, which
+    /// hold each engine's report of its publication, and to read no other row.
+    fn report_reads(&self, participant: &GrantSet) -> Result<Vec<String>> {
+        let stream = format!("KV_observations_{}", self.realm);
+        let rows = format!("$KV.observations_{}.", self.realm);
+        let follow = format!("$JS.API.CONSUMER.CREATE.{stream}.*.{rows}");
+        [
+            format!("$JS.API.STREAM.INFO.{stream}"),
+            follow.clone(),
+            format!("$JS.API.CONSUMER.DELETE.{stream}."),
+            format!("$JS.FC.{stream}."),
+        ]
+        .iter()
+        .map(|prefix| {
+            let granted = participant
+                .publish
+                .iter()
+                .find(|subject| subject.starts_with(prefix.as_str()))
+                .with_context(|| format!("realm participants are granted no `{prefix}`"))?;
+            Ok(match granted.strip_prefix(&format!("{follow}*")) {
+                Some(rest) => format!("{follow}producer{rest}"),
+                None => granted.clone(),
+            })
+        })
+        .collect()
     }
 
     fn connection_session(&self) -> Result<ConnectionSession> {
@@ -191,6 +219,10 @@ fn write_minted(state: &Path, minted: &Minted) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use async_nats::jetstream::{self, consumer};
+    use futures_util::StreamExt as _;
     use typewriter_component_test::broker::Connection;
 
     use crate::test_support::AuthoredBroker;
@@ -225,6 +257,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_author_follows_what_the_engines_of_its_realm_report() {
+        const ROW: &str = "$KV.observations_r1.producer._._.engine_one.run";
+        let stack = AuthoredBroker::start().await;
+        let realm = jetstream::new(stack.admin.clone());
+        realm
+            .create_stream(jetstream::stream::Config {
+                name: "KV_observations_r1".into(),
+                subjects: vec!["$KV.observations_r1.>".into()],
+                storage: jetstream::stream::StorageType::Memory,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        realm
+            .publish(ROW, "report".into())
+            .await
+            .unwrap()
+            .await
+            .unwrap();
+        let author = stack.stored_author().await;
+
+        let rows = jetstream::new(author.clone())
+            .get_stream("KV_observations_r1")
+            .await
+            .unwrap()
+            .create_consumer(consumer::push::OrderedConfig {
+                name: Some("reader".into()),
+                deliver_subject: author.new_inbox(),
+                filter_subject: "$KV.observations_r1.producer.*.*.engine_one.*".into(),
+                deliver_policy: consumer::DeliverPolicy::LastPerSubject,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let mut reports = rows.messages().await.unwrap();
+        let report = tokio::time::timeout(Duration::from_secs(10), reports.next())
+            .await
+            .expect("the author hears no report")
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(
+            (&*report.subject, &report.payload[..]),
+            (ROW, &b"report"[..])
+        );
+    }
+
+    #[tokio::test]
     async fn the_broker_refuses_the_author_any_other_route_and_any_other_organizations_realm() {
         let stack = AuthoredBroker::start().await;
         let forbidden = [
@@ -236,6 +316,10 @@ mod tests {
             "service.to.r1.organization.acme.realm.stored.purge",
             "service.to.r2.organization.acme.realm.stored.commit",
             "service.to.r1.organization.globex.realm.stored.follow",
+            "$JS.API.CONSUMER.CREATE.KV_observations_r1.reader.$KV.observations_r1.mirror._._.engine.*",
+            "$JS.API.CONSUMER.CREATE.KV_observations_r2.reader.$KV.observations_r2.producer._._.engine.*",
+            "$JS.API.DIRECT.GET.KV_observations_r1.$KV.observations_r1.producer._._.engine.run",
+            "$KV.observations_r1.producer._._.engine.run",
         ];
 
         for subject in forbidden {

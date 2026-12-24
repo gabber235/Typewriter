@@ -1,5 +1,6 @@
 package com.typewritermc.engine.stored
 
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.StoredRows
@@ -22,7 +23,7 @@ val StoredGraphTest by testSuite {
                 keys = emptyList(),
                 path = ValuePath(segments = emptyList()),
             )
-        val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), DemandGrace(Duration.ZERO))
         shouldThrow<NotLoaded> { graph.read(StoredRows(place)) }
         graph.followStored(StoredView(emptyMap(), emptyMap(), 0, true), setOf(place))
         graph.read(StoredRows(place)) shouldBe emptyMap()

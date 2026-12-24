@@ -198,7 +198,7 @@ interface Serving<S : Any> : AutoCloseable {
 }
 ```
 
-The same key is the row of the cross engine demand bucket ([Demand across engines](#demand-across-engines)).
+The same key names what an engine wants of the others ([Demand across engines](#demand-across-engines)).
 
 ## Finders are mirrors
 
@@ -315,6 +315,11 @@ data class InAudience(
 
 data class Members(@Key val node: AudienceEntry, val value: List<AudienceMember>) : Live
 
+data class MayEnter(
+    @Key val protagonist: Protagonist,
+    @Key val node: AudienceEntry,
+) : Live // they can take a place in the node, so they are in its `considered`
+
 interface AudienceEntry : Entry {
     val children: List<Ref<AudienceEntry>>
     @As(Parent::class) val parents: List<AudienceEntry> // computed from children in published content
@@ -337,7 +342,10 @@ spawn.contains(it.protagonist)                                                  
 ```
 
 - A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; the `info` finding for `All<T>` of a frequently changing mirror flags it.
-- `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session.
+- `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session: the engine that reads works it out, and it is never sent.
+- The engine that holds a player decides whether they can take a place (`MayEnter`) and whether they are in (`InAudience`). `considered` and `members` list those values of every engine, so one player who enters or leaves sends one row, and only while something reads that audience.
+- A player held by two engines during a move is listed once, where they connected last. The move is no leave.
+- An engine that cannot reach the others has no answer for `considered` and `members`, since a list of its own players only would hand out places that are taken.
 - `since` stands on `AudienceMember`, beside `InAudience` and not in it (decided 2026-12-23), so `inAudience(spawn)` reads as true or false and equality never sees a time. The engine that holds the player keeps it.
 - In `considered` at a root, `since` is when the session began, also after a move to another engine. Everywhere else it is when the owning engine first saw the player in the audience, without having seen them leave since.
 - `since` stays while the player remains inside: when a value the criterion reads changes, while one is loading, when the audience is renamed or its criterion edited, and while nothing reads the audience. A leave the engine sees, a new session and taking the audience out of the publication each end it, and whoever comes back enters anew.
@@ -362,20 +370,29 @@ Displays derive from membership: a `SidebarHold` is derived from `InAudience` wi
 
 A reader may demand a value without holding its subject. A remote occurrence rule declares its source interest from its handler plan, even when its engine lacks the source class. Combine authorized remote and local keys before notifying `Serving`. Release only after the last interest ends. Distinguish source interests from mirror reads. An occurrence that fires twice must arrive as two observations, even when its data is equal. Control local platform outcomes on the source engine only.
 
-Demand crosses engines through two KV buckets (decided 2026-11-04), replacing `Indexed`. A reader anywhere creates the demand that publishes a mirror, for one key or for every key of a type.
+Demand crosses engines through one KV bucket per realm, replacing `Indexed`. A reader anywhere creates the demand that publishes a mirror, for one key or for every key of a type.
 
 ```
-demand_<realm id>     <type>.<keys>.<reader engine>    one entry per reader; `_` stands for a free key
-mirrors_<realm id>    <type>.<keys>.<producer>         MirrorEntry { activation, claim, present(value) | absent }
+observations_<realm id>    <kind>.<topic>.<item>.<service>.<run>
+
+producer    what a running engine can produce, and how far it is with the publication
+interest    one thing a reading engine wants: one value, every value with some keys, or the events about a subject
+mirror      a producer's answer: present(value, since) | absent | complete | following(watches) | ...
 ```
 
-- **Leases.** Readers and producers refresh their own rows. Vacate on normal release and expire on lost contact using the existing lease rules. Match the activation and current claim before admitting a value. End tracking on a move and discard stale writes. One producer releasing its row cannot remove a different producer’s answer. Key independent connections by session. A singular read needs one unambiguous owner or an explicit domain aggregation.
+- **Who wrote it.** The broker lets a service write only keys with its own service token. A row counts under the service that wrote the engine's producer row, and an engine two services claim is believed for neither. The run token gives each start of an engine keys of its own, so a late release of the earlier run removes nothing of the next.
+- **Freshness.** Only the producer row is a heartbeat: every 3 seconds with a 10 second TTL. Every other row counts while its engine's producer row lives, so one silent engine takes all its answers with it and quiet values cost no traffic.
+
+- **Leases.** Readers and producers keep their own rows. Vacate on normal release and expire on lost contact using the existing lease rules. Match the activation and current claim before admitting a value. End tracking on a move and discard stale writes. One producer releasing its row cannot remove a different producer’s answer. Key independent connections by session. A singular read needs one unambiguous owner or an explicit domain aggregation.
 - **Reader.** A watch on the key pattern delivers current values, then updates, and sets them as `TrackedGraph` inputs. A current producer reports an explicit `absent` while it still serves a key whose value has disappeared. Only a transition from present to absent under that same claim is `Removed(Value)`. A vacancy, deletion, expiry or change of claim ends tracking. Remove any previous value with `Removed(Tracking)`. A new producer starts fresh. Guard writes and deletes by row revision so a late release cannot erase a replacement. Prove a move never triggers an audience exit.
-- **Producer.** Every engine watches `demand`. A demanded key this engine can produce becomes necessary here, exactly as if a local reader had asked.
+- **Producer.** Every engine watches the interest rows. A wanted key this engine can produce becomes necessary here, exactly as if a local reader had asked.
 - **Rate.** Start remote display reads at four updates per second with the latest answer. Measure interaction latency before choosing a separate preview budget. Render local gestures and clocks locally. Gameplay reads on the producer keep tick precision. Never reconstruct recordings or a trace from this stream.
 - **Browser.** The panel engine is the reader. A tab uses [authorized watches](panel-engine-communication.md#two-way-editing).
-- **Which reads cross** (decided 2026-11-04). `All<T>` of a mirror always means every engine; there is no local variant until a reader needs one. A key read crosses when its subject is not held here. A query without a subject does not cross, because it runs on each owning engine. Live identities and traits never cross, because they have no wire form, and stored values come from the realm. A mirror with a live identity as a key or value has no wire form either, so it stays on its engine: `All<NpcPosition>` is this engine's NPCs, and `NearestNpc` of a protagonist on another engine has no value.
+- **Which reads cross** (decided 2026-11-04). `All<T>` of a mirror always means every engine; there is no local variant until a reader needs one. A key read crosses when its subject is not held here. A query without a subject, and a value whose keys name only content (`Members`), does not cross, because each engine has its own. Live identities and traits never cross, because they have no wire form, and stored values come from the realm. A mirror with a live identity as a key or value has no wire form either, so it stays on its engine: `All<NpcPosition>` is this engine's NPCs, and `NearestNpc` of a protagonist on another engine has no value.
 - **One shot read of a key on another engine** (decided 2026-11-04). An after handler writes the demand and waits up to 1 second for the value, only on a miss (the plan measures this limit). A subject with no session skips at once; a value that does not arrive skips the handler and is logged. A verdict never waits, so KSP rejects a verdict with a non nullable mirror or stored parameter keyed by a field other than the subject; with `Health?` a miss is `null` and the verdict says what it means. A verdict that needs a value every time reads `All<T>`. The demand entry lives out its TTL unrefreshed, so a read soon after is a hit.
+- **Since.** An answer says since when its value holds: as its producer tells it, or else since its owner's session began. Reopened demand never resets it, and a server move does not for a value that dates from the session. Times are compared in milliseconds, as they are sent, so every engine has one order.
+- **Events from elsewhere.** `watchElsewhere` follows a plain source of a `SharedEvent` on another engine. It names a subject. A source that also needs a subscription cannot be opened with a subject alone. The producer uses the source's own key policy, including one global key when the source observes all players together. It confirms the watch only when it serves a matching key.
+- **Occurrence delivery.** The source sends each allowed occurrence directly to the reading engine with its id and the watches it knew at the time. Repeating a batch delivers it once. A later watch hears nothing from that batch. Closing a watch discards queued events and releases demand. The receiving engine verifies the source run and the claims on the subject. An engine can speak for itself without a player session.
 - **Remote values feed the graph.** Reads and derives rerun; lifecycle handlers run only on the engine that owns the mirror, so nothing runs twice.
 
 JetStream is right here though it was rejected for `Changed<T>` (see Lost pushes), because the realm holds the truth for stored values and a read exists. A mirror has no such store: the bucket is that read.
@@ -528,13 +545,13 @@ Short lived data lives on NATS JetStream. This needs NATS 2.11 or newer with Jet
 | Resource | Content | Behaviour |
 | --- | --- | --- |
 | `sessions_<realm id>` KV bucket, one per realm | one key per session, `<protagonist kind>.<protagonist id>.<session id>`, value `SessionEntry { protagonist; since: Instant; state: held { holder: EngineId; connected: Instant } or vacant { last: EngineId } }` | each session is a lease ([Leases](#leases)): while the protagonist is connected, the holding engine rewrites the key every 20 seconds with a 60 second TTL, so an engine that loses NATS for a while ends nothing; on a quit it writes the session vacant with a TTL equal to its engine kind's vacancy and stops. A vacant session is alive, so a server move or a rejoin takes it over, but nobody holds it (decided 2026-11-25); it names the engine that left it (decided 2026-12-04). `connected` is when the holder's connection began, on the holder's clock, and the later connection holds the session (decided 2026-11-24): a server move works in either join and quit order, and a late write of an engine the protagonist already left never displaces the engine it moved to. `since` is when the session began (decided 2026-11-26): a new session begins at its connection instant, the instant its claim carries, however late its engine sees the join; a session whose key expired while the protagonist stayed connected begins again when its engine writes it back, since the old session ended with the key; a rejoin while the session is vacant and a server move keep it. An expired key ends the session, so a crashed engine's sessions end on their own within 60 seconds, and a protagonist who reconnects in that time recovers the session. The realm keeps no vacancy timers; after connecting to NATS it waits 60 seconds before treating a missing key as ended, so engines can write their keys back after an outage |
-| `demand_<realm id>` and `mirrors_<realm id>` KV buckets, one each per realm | what readers demand and the published values ([Demand across engines](#demand-across-engines)) | rewritten every 20 seconds with a 60 second TTL, as for sessions; watched by engines, so they survive realm restarts and outages |
+| `observations_<realm id>` KV bucket, one per realm | what each engine can produce, what readers want and the answers ([Demand across engines](#demand-across-engines)) | the producer row is rewritten every 3 seconds with a 10 second TTL, the other rows every 2 minutes with a 5 minute TTL; watched by engines, so they survive realm restarts and outages |
 
 Not on streams: stored data and `Due` (transactions, exactly once, realm owned) and mirrors no reader on another engine demands.
 
 ### Leases
 
-A lease is one key of a KV bucket that one holder keeps alive (decided 2026-11-24). Sessions are the first leases; mirrors and demand entries are leases too. One primitive, `Leases<H : Comparable<H>, V>` in the messaging platform, generic over the holder id `H`, keeps every guarantee for all of them:
+A lease is one key of a KV bucket that one holder keeps alive (decided 2026-11-24). Sessions are the first leases; the rows of the observations bucket are leases too. One primitive, `Leases<H : Comparable<H>, V>` in the messaging platform, generic over the holder id `H`, keeps every guarantee for all of them:
 
 - **Claim.** A claim returns at once, without NATS, and writes the key held in the background, naming its holder and the instant it was claimed on the holder's clock, with its value; the key is held once that write lands. The caller gives that instant where the claim happens (a session's connection), so a holder that acts on it late still claims at that instant. Every write checks the revision.
 - **Newest claim wins.** Whenever a claim reads the key, also after a conflict, it writes over an absent, unreadable or vacant entry, its own, or an older claim; a newer claim of another holder means the key is lost for good. A refresh that conflicts follows the same rule. Claims at the same instant go to the greater holder id. Engines share a machine or run NTP, and two real connections of one protagonist are at least a server transfer apart, so a wrong order needs clock skew larger than a transfer; a claim read more than the skew bound ahead of the reader's clock is logged and counted (`typewriter.lease.claim.ahead`).

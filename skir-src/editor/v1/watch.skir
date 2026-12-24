@@ -1,0 +1,142 @@
+// What the engines of one realm observe of each other. Every engine keeps its own rows in the realm's
+// observations bucket: what it can produce, what it wants, and its answers to what others want. A row
+// counts only while its engine's producer row is alive, so one heartbeat bounds how old any answer is.
+
+import {
+  ClaimedSession,
+  Session,
+} from "editor/v1/event.skir";
+import {
+  DataValue,
+  PublicationId,
+} from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import { EngineId } from "kernel/v1/session_id.skir";
+
+/// One key of a live value: the role its type declares and the identity.
+struct WatchedKey(84230001) {
+  role: string;
+  identity: DataValue;
+}
+
+struct WatchedValue(84230002) {
+  declaration: string;
+  /// Sorted by role.
+  keys: [WatchedKey];
+}
+
+struct WatchedEvent(84230003) {
+  /// The event's class, the same on every engine of the realm.
+  event: string;
+  subject: DataValue;
+}
+
+/// What an engine wants from the others.
+enum Watched(84230004) {
+  /// The one value with exactly these keys.
+  value: WatchedValue;
+  /// Every value whose keys include these.
+  values: WatchedValue;
+  events: WatchedEvent;
+}
+
+/// How far an engine is with the publication the realm selected.
+enum ContentReport(84230005) {
+  idle;
+  waiting;
+  active: PublicationId;
+  failed: string;
+}
+
+/// What an engine can answer.
+struct ProducerRow(84230006) {
+  /// The live types it has a producer of.
+  values: [string];
+  /// The events it has a source of and shares.
+  events: [string];
+  content: ContentReport;
+}
+
+struct InterestRow(84230007) {
+  watched: Watched;
+  /// The open watches, which each occurrence is stamped with.
+  watches: [string];
+}
+
+struct PresentValue(84230008) {
+  value: DataValue;
+  /// When the value came to hold, as its owner tells it.
+  since: timestamp;
+}
+
+enum MirroredAnswer(84230009) {
+  present: PresentValue;
+  absent;
+  /// The engine holds whom the watched value is about, and has nothing that produces it.
+  unproduced;
+  /// There is a value, and nothing outside the engine could read it.
+  unportable;
+  /// Every value that held when the watch began was written before this.
+  complete;
+  /// The event's source is open, and occurrences are stamped with these watches.
+  following: [string];
+}
+
+struct MirrorRow(84230010) {
+  /// The holds the answer was made under. Once one of them is gone, so is the answer.
+  claims: [ClaimedSession];
+  /// When the newest of those connections began. Of two engines with an answer, the later one counts.
+  connected: timestamp;
+  answer: MirroredAnswer;
+}
+
+enum ObservationRow(84230011) {
+  producer: ProducerRow;
+  interest: InterestRow;
+  mirror: MirrorRow;
+}
+
+/// The value of one key of the observations bucket. The broker binds the key's service token to the
+/// writer, so an engine is believed only under the service that wrote its producer row.
+struct ObservationEntry(84230012) {
+  engine: EngineId;
+  activation: string;
+  claimed: timestamp;
+  claim: string;
+  /// Absent once the engine took the row back.
+  row: ObservationRow?;
+}
+
+struct ObservedOccurrence(84230013) {
+  occurrence: string;
+  watched: WatchedEvent;
+  /// The watches the source knew when the event was raised. A later one never gets it.
+  watches: [string];
+  claims: [ClaimedSession];
+  origin: Session?;
+  event: DataValue;
+}
+
+/// Why a batch was not taken. Repeating it changes nothing.
+enum ObserveRefusal(84230014) {
+  /// Another run of the receiving engine listens.
+  activation_changed;
+  /// The calling service is not the one the source engine runs as.
+  unknown_source;
+}
+
+method ObserveOccurrences(
+  struct {
+    source: EngineId;
+    source_activation: string;
+    activation: string;
+    /// The number of the first occurrence. A source's numbers only grow, so a repeated batch is taken
+    /// once.
+    first: int64;
+    occurrences: [ObservedOccurrence];
+  }
+): enum {
+  taken;
+  refused_error: ObserveRefusal;
+  internal_error: InternalError;
+} = 942301;

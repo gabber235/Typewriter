@@ -101,6 +101,17 @@ interface ExposedEvent<E : Event> : EnginePart {
     ): Boolean
 }
 
+/**
+ * An event from a plain source that other engines may observe as it happens. A subject cannot name an additional
+ * subscription, so only sources with a Unit subscription can serve a watch. An engine with rules and no source
+ * asks the engine that has one and holds the event's subject. That source then opens for them too, and each allowed
+ * occurrence runs their after handlers. It never gives them a say in the outcome. An event without this part never
+ * leaves the engine its source is on. What a rule emits or sends itself needs none.
+ */
+interface SharedEvent<E : Event> : EnginePart {
+    val event: KClass<E>
+}
+
 /** Who asks for an exposed event, through which tab, and whom the event is about. */
 data class ActionRequest(
     val origin: Origin,

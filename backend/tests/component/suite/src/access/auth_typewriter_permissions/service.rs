@@ -243,6 +243,50 @@ async fn an_attached_engine_keeps_sessions_in_its_own_realms_bucket_only(
 }
 
 #[component_test(AuthTypewriterPermissions)]
+async fn an_attached_engine_observes_every_engine_of_its_realm_and_answers_only_as_itself(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    let permissions = service_grants(context, "engine_one", Realm::Attached("quests")).await?;
+    let row =
+        |realm: &str, service: &str| format!("$KV.observations_{realm}.mirror.a.b.{service}.run");
+
+    assert!(permits(&permissions.publish, &row("quests", "engine_one")));
+    assert!(permits(
+        &permissions.publish,
+        &format!(
+            "$JS.API.DIRECT.GET.KV_observations_quests.{}",
+            row("quests", "engine_two")
+        )
+    ));
+    for foreign in [
+        row("quests", "engine_two"),
+        row("foreign_realm", "engine_one"),
+    ] {
+        assert!(
+            !permits(&permissions.publish, &foreign),
+            "the engine writes {foreign}"
+        );
+    }
+
+    let observe = |service: &str| {
+        realm_route(
+            "quests",
+            "acme",
+            &format!("engine.paper.observe.service.{service}"),
+        )
+    };
+    assert!(permits(&permissions.publish, &observe("engine_one")));
+    assert!(!permits(&permissions.publish, &observe("engine_two")));
+    for sender in ["engine_one", "engine_two"] {
+        assert!(
+            permits(&permissions.subscribe, &observe(sender)),
+            "the engine does not hear {sender}"
+        );
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
 async fn an_attached_engine_receives_the_panel_presence_of_its_organization_only(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {
@@ -264,7 +308,7 @@ async fn an_attached_engine_receives_the_panel_presence_of_its_organization_only
 }
 
 #[component_test(AuthTypewriterPermissions)]
-async fn a_realm_host_creates_its_realms_sessions_bucket_only(
+async fn a_realm_host_creates_the_buckets_of_its_realms_engines_only(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {
     let permissions = service_grants(context, "realm_host", Realm::Owned("quests")).await?;
@@ -272,6 +316,15 @@ async fn a_realm_host_creates_its_realms_sessions_bucket_only(
     assert!(permits(
         &permissions.publish,
         "$JS.API.STREAM.CREATE.KV_sessions_quests"
+    ));
+    assert!(permits(
+        &permissions.publish,
+        "$JS.API.STREAM.CREATE.KV_observations_quests"
+    ));
+    // The host may run an engine too, but owning the bucket lets it answer for no other service.
+    assert!(!permits(
+        &permissions.publish,
+        "$KV.observations_quests.mirror.a.b.engine_one.run"
     ));
     // The key value client reads the account's JetStream info before it creates a bucket.
     assert!(permits(&permissions.publish, "$JS.API.INFO"));

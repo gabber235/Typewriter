@@ -7,6 +7,8 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventDefinition
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.IdentityDefinition
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveDefinition
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -36,6 +38,10 @@ class StoredCodec(
     fun encode(value: Identity): DataValue = encode(IdentityDefinition.id, value)
 
     fun encode(value: Event): DataValue = encode(EventDefinition.id, value)
+
+    fun encode(value: Live): DataValue = encode(LiveDefinition.id, value)
+
+    fun live(value: DataValue): Live = decode(LiveDefinition.id, value) as Live
 
     fun event(value: DataValue): Event = decode(EventDefinition.id, value) as Event
 
