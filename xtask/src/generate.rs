@@ -277,11 +277,11 @@ pub const ALL: [&str; 7] = [
     "frame-vectors",
 ];
 
-/// Brings every generated source up to date. Program output goes to `log`, or to the terminal.
+/// Brings the named generators and their dependencies up to date, printing to the terminal.
 /// Takes the heavy lock before the first generator that has to run, so a run with nothing stale
 /// never queues behind another build.
-pub fn generate(ctx: &Context, log: Option<&File>) -> Result<()> {
-    bring_up_to_date(ctx, log, &selection(&ALL)?, Lock::BeforeFirstRun)
+pub fn generate(ctx: &Context, names: &[&str]) -> Result<()> {
+    bring_up_to_date(ctx, None, &selection(names)?, Lock::BeforeFirstRun)
 }
 
 /// What the panel app and its end to end drives compile against: the Skir and build_runner
@@ -292,7 +292,7 @@ pub const PANEL_APP: [&str; 1] = ["panel/testkit"];
 /// Brings only the protocol's generated sources up to date: the Skir types the services and the
 /// backend compile against, all the game suite needs. Takes the heavy lock as [`generate`] does.
 pub fn protocol(ctx: &Context) -> Result<()> {
-    bring_up_to_date(ctx, None, &selection(&["protocol"])?, Lock::BeforeFirstRun)
+    generate(ctx, &["protocol"])
 }
 
 /// The protocol's generated sources, root relative, which the backend's Cargo builds compile

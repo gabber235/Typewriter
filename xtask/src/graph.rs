@@ -743,6 +743,28 @@ fn generators(steps: &[&Step]) -> Vec<&'static str> {
     generators
 }
 
+fn sources(areas: &[Area]) -> Vec<&'static str> {
+    if areas.is_empty() {
+        generate::ALL.to_vec()
+    } else {
+        generators(&select(areas))
+    }
+}
+
+/// Prepares the same sources as the selected checks, or all sources when no area is given.
+pub fn generate(ctx: &Context, areas: &[Area]) -> Result<()> {
+    let sources = sources(areas);
+    if sources.is_empty() {
+        let areas: Vec<_> = areas.iter().map(|area| area.name()).collect();
+        eprintln!(
+            "nothing to generate: {} read no generated sources",
+            areas.join(", ")
+        );
+        return Ok(());
+    }
+    generate::generate(ctx, &sources)
+}
+
 /// The step generating what `steps` read, or `None` when they read no generated source.
 fn generate_for(steps: &[&Step]) -> Option<Step> {
     let generators = generators(steps);
@@ -1183,6 +1205,20 @@ mod tests {
                 "frame-vectors"
             ]
         );
+    }
+
+    #[test]
+    fn only_generating_without_areas_selects_every_source() {
+        assert_eq!(sources(&[]), generate::ALL);
+        assert_eq!(sources(&[Area::Components, Area::Quality]), ["protocol"]);
+        assert!(sources(&[Area::Quality, Area::Docs]).is_empty());
+    }
+
+    #[test]
+    fn generating_for_areas_that_read_no_generated_source_runs_nothing() {
+        let root = TempRoot::new();
+        generate(&root.ctx, &[Area::Quality, Area::Docs]).unwrap();
+        assert!(!root.path(".xtask").exists());
     }
 
     /// Only the seeding jobs save caches, so a cache none of them fills is one every run misses.

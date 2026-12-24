@@ -23,8 +23,8 @@
   results separately from time to green CI, including reruns.
 - Wrap any other heavy build or test in `cargo xtask heavy -- <command>`. All worktrees share its lock, so
   wait in the background when it is taken and never stop the holder.
-- Generated sources are not in Git. When `skirout` or a `.g.dart` file is missing, run
-  `cargo xtask generate`.
+- Checks generate the sources they need. For work outside a check, run `cargo xtask generate <area>...`
+  for the areas you need, such as `cargo xtask generate backend`. Omit the areas to generate everything.
 - Do not commit while a check runs in the same worktree. The commit hook rebuilds xtask, and the steps
   still waiting then fail to start.
 

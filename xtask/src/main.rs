@@ -73,8 +73,8 @@ enum Cli {
     /// Creates the throwaway CI cluster the full tier deploys to.
     #[command(subcommand)]
     Cluster(cluster::ClusterCommand),
-    /// Regenerates the generated sources (Git ignores them) whose inputs changed.
-    Generate,
+    /// Refreshes the sources needed by the given check areas. Omit the areas to refresh everything.
+    Generate { areas: Vec<Area> },
     /// Runs an end to end suite against this worktree's stack and writes its `TestRun`.
     E2e(e2e::E2eArgs),
     /// Runs a command with this worktree's stack up, builds what the stacks build of their own, or
@@ -152,7 +152,7 @@ fn main() -> ExitCode {
             .and_then(|_lock| components::run(&context, &args, None)),
         Cli::Deploy { cluster } => deploy::deploy(&context, cluster),
         Cli::Cluster(command) => cluster::command(&context, command),
-        Cli::Generate => generate::generate(&context, None),
+        Cli::Generate { areas } => graph::generate(&context, &areas),
         Cli::E2e(args) => e2e::run(&context, &args),
         Cli::Stack(command) => stack::command(&context, command),
         Cli::Doctor => doctor::doctor(&context),
