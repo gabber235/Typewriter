@@ -324,8 +324,11 @@ private val boundedProviders: List<FormulaFunction> =
 /** A live number of a player, which `pulse.all` reads for everyone. */
 private val pulse: FormulaFunction =
     provider("pulse", receiver = player, result = int).let { one ->
-        val all = provider("pulse", result = listType(int))
-        FormulaFunction("pulse", emptyList(), one.signature, emptySet(), LiveRead(all), invoke = one.invoke)
+        fun live(
+            signature: FunctionTypeTemplate,
+            all: FormulaFunction? = null,
+        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), LiveRead(all), invoke = one.invoke)
+        live(one.signature, all = live(provider("pulse", result = listType(int)).signature))
     }
 
 private val testFunctions: Map<String, List<FormulaFunction>> =
