@@ -11,12 +11,14 @@ import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.events.EngineParts
+import com.typewritermc.events.LiveRuleHost
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleResultRegistration
 import com.typewritermc.events.RuleResults
@@ -157,9 +159,8 @@ private fun engineCoreModule(
     single {
         Chains(context.host.work, CoroutineScope(scope.coroutineContext + get<EngineStoredData>()), getOrNull())
     } onClose { it?.close() }
-    single<RuleResultRegistration>(createdAtStart = true) {
-        RuleResults(rules = getAll(), policies = getAll()).install(hosts = getAll())
-    } onClose { it?.close() }
+    single { RuleResults(rules = getAll(), policies = getAll()) }
+    single<RuleResultRegistration>(createdAtStart = true) { get<RuleResults>().install(hosts = getAll()) } onClose { it?.close() }
     single(createdAtStart = true) {
         EventRuntime(
             EventParts(
@@ -167,7 +168,7 @@ private fun engineCoreModule(
                 shapes = getAll(),
                 sources = getAll(),
                 providers = getAll<RuleProvider>() + get<RuleResultRegistration>().providers,
-                storedShapes = getAll(),
+                values = ValueParts(getAll(), getAll(), getAll(), derived = get<RuleResults>().forHost(LiveRuleHost::class)),
             ),
             chains = get(),
             holding = get(),

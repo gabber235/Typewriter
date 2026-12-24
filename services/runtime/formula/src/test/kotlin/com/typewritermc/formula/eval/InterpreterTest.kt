@@ -5,6 +5,7 @@ import com.typewritermc.formula.testing.EvaluationWorld
 import com.typewritermc.formula.testing.boolean
 import com.typewritermc.formula.testing.decimal
 import com.typewritermc.formula.testing.double
+import com.typewritermc.formula.testing.evaluationDeferred
 import com.typewritermc.formula.testing.failure
 import com.typewritermc.formula.testing.float
 import com.typewritermc.formula.testing.int
@@ -17,6 +18,7 @@ import com.typewritermc.formula.testing.run
 import com.typewritermc.formula.testing.setType
 import com.typewritermc.formula.testing.string
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import java.math.BigDecimal
 
@@ -195,6 +197,18 @@ val InterpreterTest by testSuite {
 
     test("a provider that swallows a lambda's failure with runCatching still fails with that failure") {
         run("swallow { 1 / 0 }", int).failure shouldBe FormulaFailure.DivisionByZero
+    }
+
+    for ((where, source) in listOf(
+        "a lambda a provider calls" to "[1].sumOf { brokenScores[0] ?: 0 }",
+        "nested lambdas" to "[1].sumOf { a -> [1].sumOf { b -> brokenScores[0] ?: 0 } }",
+        "a lambda whose failure the provider swallows" to "swallow { brokenScores[0] ?: 0 }",
+        "an item a provider is handed" to "brokenScores.sumOf { it }",
+    )) {
+        test("a value still loading in $where leaves the evaluation without an answer") {
+            val loading = EvaluationWorld(deferred = evaluationDeferred.mapValues { NoAnswerYet("The score is not loaded yet.") })
+            shouldThrow<NoAnswerYet> { run(source, int, loading) }
+        }
     }
 
     test("a string template shows a record with its fields as Reward(gold = 5, chest = false)") {

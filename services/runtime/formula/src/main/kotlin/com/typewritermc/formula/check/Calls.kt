@@ -366,6 +366,7 @@ internal fun Checker.callFunctions(
     absorb(trial.trace)
     if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span)
     trace.providers += function.name
+    readsLive(function, span)
     val result = if (safe && receiver?.type?.isNullable == true) trial.result.orNull() else trial.result
     return FunctionCall(function, trial.solved, trial.arguments, safe, result, span)
 }
@@ -401,6 +402,20 @@ private fun Checker.blocked(
         return true
     }
     return false
+}
+
+/** A live value exists on an engine, while the realm runs changes, so changes cannot read one. */
+private fun Checker.readsLive(
+    function: FormulaFunction,
+    span: TextSpan,
+) {
+    if (function.live == null) return
+    trace.live = true
+    if (writable !=
+        null
+    ) {
+        report(span, "formula_live_in_changes", "`${function.name}` is a live value, which changes to stored data cannot read")
+    }
 }
 
 /** The candidate a call keeps, or null when the call failed and its problem is reported. */
@@ -491,6 +506,7 @@ internal fun Checker.functionValue(
     val (function, solved) = fitting.single()
     val result = function.signature.result.applied(solved) ?: return Invalid(ERROR, name.span).also { cannotInferAt(name.span) }
     trace.providers += function.name
+    readsLive(function, name.span)
     val type = TypeUse.createFunction(context = expected.context, parameters = expected.parameters, result = result)
     return FunctionReference(function, solved, type, name.span)
 }

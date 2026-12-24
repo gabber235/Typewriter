@@ -118,7 +118,7 @@ data class Evaluate(
         if (site.computedAtFunction || site.changes) return Evaluation.NotEvaluated
         val checked = reads.read(CheckFormula(site.at, defaultsOf)) ?: return Evaluation.NotEvaluated
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
-        if (checked.reads.stored && !valuesOf(reads).hasStoredValues) return Evaluation.NotEvaluated
+        if (!valuesOf(reads).canAnswer(checked.reads)) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
         val slots = site.expected.context
         if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated

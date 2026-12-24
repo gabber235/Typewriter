@@ -18,6 +18,7 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.library.BookContext
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import kotlin.time.Duration.Companion.seconds
 
 /** Content of a book whose condition does not hold for a protagonist acts as if it did not exist for that protagonist. */
 val BookConditionTest by testSuite {
@@ -116,6 +117,22 @@ val BookConditionTest by testSuite {
 
             said.fire(Said(alex, "hello"))
             said.fire(Said(sam, "hello"))
+
+            ran.subjects shouldContainExactly listOf(sam)
+        }
+    }
+
+    test("the event that brings a protagonist in reaches the books that apply to them") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        EventHarness(said, ran.handler, answerWithin = 5.seconds).use { events ->
+            events.publish(FormulaPublication(*pagedBook("quests", samOnly), saidEntry("greeting", page = "quests page")).content())
+
+            events.owning {
+                events.join(sam)
+                said.keys.map { it.subject } shouldContainExactly listOf(sam)
+                said.fire(Said(sam, "hello"))
+            }
 
             ran.subjects shouldContainExactly listOf(sam)
         }

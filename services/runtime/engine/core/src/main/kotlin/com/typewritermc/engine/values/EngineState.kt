@@ -2,6 +2,9 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.live.LiveAll
+import com.typewritermc.engine.live.LiveProducers
+import com.typewritermc.engine.live.LiveValue
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -21,6 +24,10 @@ import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
+import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
@@ -32,6 +39,7 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Instant
 
 /**
  * What the engine graph reads: the content this engine applied and the sessions bucket as this engine sees it, the
@@ -47,6 +55,12 @@ data class EngineState(
     val stored: StoredView = StoredView(emptyMap(), emptyMap(), 0, false),
     val storedQueries: Set<StoredPlace> = emptySet(),
     val providerVersions: Map<String, Long> = emptyMap(),
+    val live: Map<LiveKey<*>, LiveAnswer<*>> = emptyMap(),
+    val producers: LiveProducers = LiveProducers.NONE,
+    internal val arrivals: Arrivals = Arrivals(engine).after(emptyMap(), claims, 0),
+    /** One memory for all states of an engine, which orders what they say by their [moment]. */
+    internal val stays: Stays = Stays(),
+    internal val moment: Long = 0,
 ) : ValueSource {
     /** The sessions this engine holds: those it claims. */
     val held: Set<Session> get() = claims.keys
@@ -80,12 +94,33 @@ internal data object AppliedContent : InputKey<EngineState, EngineContent> {
 
 /** The subjects this engine holds: each session it claims and each protagonist of one. */
 internal data object HeldSubjects : InputKey<EngineState, Set<Identity>> {
-    override fun read(environment: EngineState): Set<Identity> = environment.held.flatMapTo(linkedSetOf()) { listOf(it, it.protagonist) }
+    override fun read(environment: EngineState): Set<Identity> = environment.arrivals.held
 }
 
 /** The id of this engine's current claim on each session it holds, which changes when it claims a session again. */
 internal data object HeldClaims : InputKey<EngineState, Map<Session, String>> {
     override fun read(environment: EngineState): Map<Session, String> = environment.claims.mapValues { it.value.id }
+}
+
+/** This engine's claim on a session, when its connection began, and since when the session runs, null until a write told. */
+internal data class Connection(
+    val claim: String,
+    val connected: Instant,
+    val since: Instant?,
+)
+
+/** This engine's connections. A session taken over from another engine or a vacancy runs since before this one began. */
+internal data object ConnectedSince : InputKey<EngineState, Map<Session, Connection>> {
+    override fun read(environment: EngineState): Map<Session, Connection> =
+        environment.claims.mapValues { (_, claim) ->
+            val since =
+                when (val found = claim.landed) {
+                    is LeasePrevious.Kept -> found.value.since
+                    LeasePrevious.None, LeasePrevious.Expired -> claim.claimed
+                    null -> null
+                }
+            Connection(claim.id, claim.claimed, since)
+        }
 }
 
 /**
@@ -171,6 +206,12 @@ private class EngineValueReads(
     }
 
     override val hasStoredValues: Boolean get() = true
+
+    override val hasLiveValues: Boolean get() = true
+
+    override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = reads.read(LiveValue(key))
+
+    override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(declaration))
 
     override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
 

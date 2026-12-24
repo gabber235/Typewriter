@@ -69,6 +69,11 @@ val FormulaCheckerTest by testSuite {
         row("unknown_thing", int, problem("formula_unknown_name", at = 0..13)),
         row("twin", int, problem("formula_ambiguous_name")),
         row("needsPlayer()", int, problem("formula_context_unfillable")),
+        row("pulse", int, problem("formula_context_unfillable")),
+        row("pulse.all", listType(int), type(listType(int))), // everyone's, so nobody has to be in scope
+        row("pulse.all.sumOf { it }", int, type(int)),
+        row("let pulse = 1\npulse.all", int, problem("formula_type_mismatch")), // a local name comes first, and no Int has an `all`
+        row("needsPlayer.all", int, problem("formula_context_unfillable")),
         row("{ x -> x }", null, problem("formula_cannot_infer")),
         row("\"Total: \${1 + 2}\"", string, type(string)),
         row("\"Maybe: \${maybe}\"", string, type(string)),

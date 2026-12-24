@@ -27,6 +27,18 @@ data class RuleSlot(
     val effectful: Boolean = false,
 )
 
+/** What whoever asks for an input may do with it, from the most to the least. */
+enum class RuleUse {
+    /** Runs once with its inputs and may act on the game with them. */
+    Handler,
+
+    /** Reads the game as it is now, on the thread that owns it, and acts on nothing. A live writer is one. */
+    Sample,
+
+    /** Works its answer out again whenever a tracked input changes, so it reads nothing that changes untold. */
+    Maintained,
+}
+
 /**
  * An explicit boundary through which external information enters rule resolution. Implementing this interface
  * registers an engine part. Resolution may suspend for availability and must preserve cancellation.
@@ -38,6 +50,12 @@ interface RuleProvider : EnginePart {
 
     /** Whether the answer grants effects and therefore cannot be an input of a pure rule. */
     val effectful: Boolean get() = false
+
+    /**
+     * Whether the answer is the game as it is now, which changes without telling. It grants no effect, so a live writer
+     * may take it, and a maintained rule may not. Its [peek] must answer at once, since a writer never waits.
+     */
+    val sampled: Boolean get() = false
 
     /** Computed rule bodies cannot acquire effect capabilities through otherwise effectful consumers. */
     val pureInputs: Boolean get() = false
@@ -116,10 +134,10 @@ class RuleBindings(
         inputs: List<RuleInput>,
         slots: List<RuleSlot>,
         explicit: Map<String, String> = emptyMap(),
-        pure: Boolean = false,
+        use: RuleUse = RuleUse.Handler,
     ): BoundRuleInputs {
         require(slots.map { it.name }.distinct().size == slots.size) { "Direct rule slot names must be unique" }
-        val linker = Linker(slots, explicit, pure)
+        val linker = Linker(slots, explicit, use)
         return BoundRuleInputs(inputs.map { linker.input(it, emptyList()) })
     }
 
@@ -130,7 +148,7 @@ class RuleBindings(
         inputs: List<RuleInput>,
         slots: List<RuleSlot>,
         explicit: Map<String, String> = emptyMap(),
-        pure: Boolean = false,
+        use: RuleUse = RuleUse.Handler,
     ): BoundRuleInputs {
         require(aliases.size == earlier.inputs.size) { "Every earlier input needs a lexical slot" }
         require(slots.map { it.name }.distinct().size == slots.size) { "Direct rule slot names must be unique" }
@@ -140,34 +158,34 @@ class RuleBindings(
             require(slots.any { it.name == alias.name && it.type.ruleKeyType() == alias.type.ruleKeyType() }) {
                 "Bound slot ${alias.name} must be present in the lexical scope"
             }
-            val binding = input.copy(effectful = input.effectful || alias.effectful)
+            val binding = input.copy(limit = minOf(input.limit, alias.limit))
             val previous = bound.putIfAbsent(alias.name, binding)
             if (previous != null && previous.source != input.source) throw RuleLinkException("Ambiguous bound slot ${alias.name}")
-            if (previous != null) bound[alias.name] = previous.copy(effectful = previous.effectful || binding.effectful)
+            if (previous != null) bound[alias.name] = previous.copy(limit = minOf(previous.limit, binding.limit))
         }
-        val linker = Linker(slots, explicit, pure, bound)
+        val linker = Linker(slots, explicit, use, bound)
         return BoundRuleInputs(earlier.inputs + inputs.map { linker.input(it, emptyList()) })
     }
 
     private inner class Linker(
         val slots: List<RuleSlot>,
         val explicit: Map<String, String>,
-        val pure: Boolean,
+        val use: RuleUse,
         val bound: Map<String, BoundInput> = emptyMap(),
     ) {
         fun input(
             input: RuleInput,
             path: List<String>,
-            pure: Boolean = this.pure,
+            use: RuleUse = this.use,
         ): BoundInput {
             val slot = direct(input)
             if (slot != null) {
                 val previous = bound[slot.name]
-                val effectful = slot.effectful || previous?.effectful == true
-                if (pure && effectful) throw RuleLinkException("Pure rule input ${input.name} requires an effect capability")
-                return BoundInput(previous?.source ?: Direct(slot.name), input.optional, input.type, effectful)
+                val limit = minOf(slot.limit, previous?.limit ?: RuleUse.Maintained)
+                if (use > limit) throw RuleLinkException("${use.subject} input ${input.name} requires ${limit.capability}")
+                return BoundInput(previous?.source ?: Direct(slot.name), input.optional, input.type, limit)
             }
-            return provided(input, path, pure)
+            return provided(input, path, use)
         }
 
         private fun direct(input: RuleInput): RuleSlot? {
@@ -190,14 +208,14 @@ class RuleBindings(
         private fun provided(
             input: RuleInput,
             path: List<String>,
-            pure: Boolean,
+            use: RuleUse,
         ): BoundInput {
             val matching = providers.filter { it.result.supplies(input.type) }
             val linked = mutableListOf<Provided>()
             val failures = mutableListOf<RuleLinkException>()
             for (provider in matching) {
                 try {
-                    linked += linkProvider(provider, input, path, pure)
+                    linked += linkProvider(provider, input, path, use)
                 } catch (failure: RuleLinkException) {
                     failures += failure
                 }
@@ -211,10 +229,11 @@ class RuleBindings(
             }
             if (linked.size == 1) {
                 val source = linked.single()
-                return BoundInput(source, input.optional, input.type, source.provider.effectful || source.inputs.any { it.effectful })
+                val limit = source.inputs.fold(source.provider.limit) { limit, supplied -> minOf(limit, supplied.limit) }
+                return BoundInput(source, input.optional, input.type, limit)
             }
             if (failures.isNotEmpty()) throw (failures.firstOrNull { it !is UnavailableRuleInputException } ?: failures.first())
-            if (input.optional) return BoundInput(Absent, optional = true, type = input.type, effectful = false)
+            if (input.optional) return BoundInput(Absent, optional = true, type = input.type, limit = RuleUse.Maintained)
             throw UnavailableRuleInputException("No provider or direct slot supplies ${input.name}: ${input.type}")
         }
 
@@ -222,11 +241,14 @@ class RuleBindings(
             provider: RuleProvider,
             input: RuleInput,
             path: List<String>,
-            pure: Boolean,
+            use: RuleUse,
         ): Provided {
-            if (pure && provider.effectful) throw RuleLinkException("Pure rule input ${input.name} requires effect provider ${provider.id}")
+            if (use > provider.limit) {
+                throw RuleLinkException("${use.subject} input ${input.name} requires ${provider.limit.given} provider ${provider.id}")
+            }
             if (provider.id in path) throw RuleLinkException("Provider cycle: ${(path + provider.id).joinToString(" -> ")}")
-            return Provided(provider, provider.inputs.map { input(it, path + provider.id, pure || provider.pureInputs) })
+            val inner = if (provider.pureInputs) RuleUse.Maintained else use
+            return Provided(provider, provider.inputs.map { input(it, path + provider.id, inner) })
         }
     }
 }
@@ -317,8 +339,40 @@ internal data class BoundInput(
     val source: BoundSource,
     val optional: Boolean,
     val type: KType,
-    val effectful: Boolean,
+    /** The least use this input still serves. */
+    val limit: RuleUse,
 )
+
+private val RuleProvider.limit: RuleUse
+    get() =
+        when {
+            effectful -> RuleUse.Handler
+            sampled -> RuleUse.Sample
+            else -> RuleUse.Maintained
+        }
+
+private val RuleSlot.limit: RuleUse get() = if (effectful) RuleUse.Handler else RuleUse.Maintained
+
+/** Who asks, in the message of an input it may not have. */
+private val RuleUse.subject: String
+    get() =
+        when (this) {
+            RuleUse.Handler -> "Handler"
+            RuleUse.Sample -> "Live writer"
+            RuleUse.Maintained -> "Pure rule"
+        }
+
+/** What a direct input with this limit is. */
+private val RuleUse.capability: String get() = if (this == RuleUse.Handler) "an effect capability" else "a $given value"
+
+/** What kind of answer an input with this limit gives. */
+private val RuleUse.given: String
+    get() =
+        when (this) {
+            RuleUse.Handler -> "effect"
+            RuleUse.Sample -> "sampled"
+            RuleUse.Maintained -> "tracked"
+        }
 
 internal sealed interface BoundSource
 

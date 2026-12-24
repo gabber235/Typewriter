@@ -42,7 +42,7 @@ internal fun EngineStoredData.sources(
                 subscription: StoredSubscription,
                 held: Set<Identity>,
                 shape: EventShape<E>?,
-            ): Set<Identity?> = declarations.getValue(subscription.declaration).subjects(held)
+            ): Set<Identity?> = declarations[subscription.declaration]?.subjects(held).orEmpty()
 
             override fun open(sink: Sink<E>) =
                 object : Serving<StoredSubscription> {

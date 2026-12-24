@@ -29,41 +29,56 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 
 ### Generic mirrors
 
-When the value type alone says what a mirror means, the mirror needs no record of its own (decided 2026-11-05). Core has one generic `Live` type, and an alias gives it a short name without adding a type. So `Position` is one type, whether stored in content or read live.
+When the value type alone says what a mirror means, the mirror needs no record of its own (decided 2026-11-05). Core has one generic `Live` type, and an alias declares it without adding a type. So `Position` is one type, whether stored in content or read live.
 
 ```kotlin
-data class Mirror<K, V>(@Key val key: K, val value: V) : Live
+data class Mirror<K : Identity, V : Any>(@Key val key: K, val value: V) : Live
 
 typealias PlayerPosition = Mirror<Protagonist, Position>
 typealias NpcPosition = Mirror<Npc, Position>
 ```
 
-A bare value keeps its own record, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
+Each combination of type arguments is a live type of its own. A bare value keeps its own record, and KSP refuses a mirror of one, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
+
+- **The alias declares the mirror to formulas.** Its reader is generated beside the alias, still named after `V`. The alias belongs in the common source part of an extension, since the Realm checks formulas and loads no other part. An alias in another part is an error.
+- **A writer returns the alias**, in whatever part it runs. A rule that returns a bare `Mirror<K, V>` is an error that gives the alias to declare, so a mirror cannot be written that no formula can read.
 
 ### Writers
 
 A mirror is written by handlers that return it. The handler's return type tells KSP which mirror it produces.
 
-A writer copies a small engine property, so it runs on the owner thread at tick end, in step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline), and only for demanded keys (decided 2026-11-04). This copy is the mirror; there is no separate live copy. A writer runs once per tick and key, however many of its events fired, so at most one `Changed` per tick follows from how it runs. KSP rejects `suspend`, stored writes, and effects in a writer. Anything computed belongs in a derive over the copy, which leaves the owner thread. KSP cannot see a slow body, so this rests on writers being tiny. An engine with no tick, such as the panel engine, runs a writer at once on a worker.
+A writer copies a small engine property, so it runs on the owner thread at tick end, in step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline), and only for demanded keys (decided 2026-11-04). This copy is the mirror; there is no separate live copy. A writer runs once per tick and key, however many of its events fired, so at most one `Changed` per tick follows from how it runs. Anything computed belongs in a derive over the copy, which leaves the owner thread. An engine with no tick, such as the panel engine, runs writers on its one recheck worker, so they never overlap.
 
 ```kotlin
 // A tiny value: one writer, polled every tick while demanded.
 @Rule
-fun Tick<EveryTick>.health(player: PaperPlayer): Health = Health(player.protagonist, player.health)
+fun Tick<EveryTick>.health(player: PaperPlayerState): Health = Health(player.protagonist, player.health)
 
-// A big value: a slower poll, plus the events that change it.
-@Rule fun Tick<EverySecond>.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Rule fun InventoryClick.inventory(player: PaperPlayer) = player.inventoryMirror()
-@Rule fun PlayerDropItem.inventory(player: PaperPlayer) = player.inventoryMirror()
+// A big value: a slower poll, plus the events that change it. PaperPlayerState has no inventory yet.
+@Rule fun Tick<EverySecond>.inventory(player: PaperPlayerState) = player.inventoryMirror()
+@Rule fun InventoryClick.inventory(player: PaperPlayerState) = player.inventoryMirror()
+@Rule fun PlayerDropItem.inventory(player: PaperPlayerState) = player.inventoryMirror()
 ```
+
+A writer only reads, so it takes `PaperPlayerState`, what a player is like now, and never `PaperProtagonist`, which can act on the player. A provider of such a reading says `sampled`; one that can act says `effectful`.
+
+| What a writer may not do | Refused by |
+| --- | --- |
+| suspend, take `HasChat`, take a `Live` or `Stored` value | the build |
+| return `null` when its event and parameters do not name every key | the build |
+| be a `Live` record with a `var` property | the build |
+| reach an effect, a live value or a stored value through a provider | the engine, when it links the writer |
+| be slow, act through something it finds in its body, or keep a value that changes later | nothing; keep the body to copying a value |
+
+Several events about one key in one tick are one run, with the last event. When two writers give the same key, the later event decides. Each writer runs on its own, so one that fails is reported once and holds up no other value.
 
 Phase decides which value a reader sees. A writer in the Unit phase (after the event was allowed) records the post event value; verdict handlers on the same event still see the pre event value.
 
-Returning `null` means there is no value for that identity; a handler that asks for it is skipped.
+Returning `null` means there is no value for that one key; the other keys of the same identity keep theirs. A handler that asks for it is skipped.
 
 ### First read
 
-A tick writer also gives the first value (decided 2026-11-04): when a key becomes demanded, core runs the writer once, whatever its poll rate. So no separate first read handler exists. A tick writer is the default, since a poll cannot miss a change that fires no event, such as another plugin's `setHealth`. Event writers are for a big value, as above, or a value only an event carries; a mirror with only event writers has no value until its event fires. The first value starts tracking, so its `Added<T>` carries `because = Tracking`.
+A tick writer also gives the first value (decided 2026-11-04): when a key becomes demanded, core runs the writer once, whatever its poll rate. So no separate first read handler exists. A tick writer is the default, since a poll cannot miss a change that fires no event, such as another plugin's `setHealth`. Event writers are for a big value, as above, or a value only an event carries; a mirror with only event writers has no value until its event fires, and a reader is told so instead of waiting. The first value starts tracking, so its `Added<T>` carries `because = Tracking`.
 
 ### Added, Changed, Removed and Because
 
@@ -88,7 +103,8 @@ fun Removed<InRegion>.leftArena(chat: HasChat) {
 - Equality is defined by the mirror type, so a record chooses its own precision. A `Mirror<K, V>` uses the equality of `V`, so every small move of a `PlayerPosition` is a change. That cost is not measured.
 - At most one `Changed` fires per mirror and identity per tick; the last value in the tick wins.
 - Writers run on the thread that owns the identity. Other threads read the last committed value without a thread hop.
-- A miss on the owner thread runs the writer inline. A handler on a worker that misses waits for the next tick end, which is the one owner visit in the chain limit; it is never silently skipped (decided 2026-11-04). A key whose subject is held on another engine follows [Demand across engines](#demand-across-engines).
+- Someone who leaves and comes back is a new arrival, also inside one tick: their mirrors are `Removed(Tracking)` and then `Added(Tracking)`, even when the new value equals the old one. A sample taken before they left is dropped.
+- A miss on the owner thread runs the writer inline, also for a verdict or a formula nothing read before. Only that thread does this; a worker never touches the platform to fill a miss. A handler on a worker that misses waits for the next tick end, which is the one owner visit in the chain limit; it is never silently skipped (decided 2026-11-04). A key whose subject is held on another engine follows [Demand across engines](#demand-across-engines).
 
 ### Reading a mirror in a formula
 
@@ -107,12 +123,13 @@ live("inRegion", keys = { protagonist: Protagonist, region: RegionEntry }, value
 ```
 health                        // protagonist from scope
 it.protagonist.health         // a dot call fills the first key
-inRegion(arena)              // a key scope cannot fill is an argument
+inRegion(arena)              // a key scope cannot fill is an argument, here an entry by its name
 health.all                    // every key, on every engine
 health.orNull                 // null when there is no value
 ```
 
 - **Shape:** one `value` field gives that value, several fields give a record (`location.x`), keys only gives `Boolean` (does the value exist).
+- **Everyone:** `health.all` is a list of the records, so each says whose it is: `health.all.any { it.protagonist != protagonist && it.value < 5 }`. It needs nobody in scope. While one value is still loading, the list has no answer. Every value in it is demanded. A `Mirror` has no `.all` yet: it is no type of the catalog, so a formula has no name for its records.
 - **Name:** a `Mirror<K, V>` reader is named after `V`, so `Mirror<Protagonist, Position>` gives `protagonist.position` and `Mirror<Npc, Position>` gives `npc.position`.
 - **Read only:** there is no `Settable`, since a mirror has one writer.
 - **Engine only:** a reader also takes `engine` from scope, so a formula on the realm, such as a `ReactionScope` field, gets a normal resolution error.
@@ -157,7 +174,7 @@ data class InRegion(
 ) : Live
 
 @Rule
-fun Tick<EveryTick>.position(player: PaperPlayer) =
+fun Tick<EveryTick>.position(player: PaperPlayerState): PlayerPosition =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
 @Rule
@@ -239,19 +256,21 @@ Formulas read mirrors like any other input. On the engine, evaluation records it
 A formula is evaluated in one of two ways (decided 2026-11-04):
 
 - **Inline.** A chain field, a `Changes` prediction, or a verdict field walks the formula once on the thread that asked, over committed values, and keeps nothing. It never changes the graph, so it needs no lock; where a published result exists for a part's key, it reads that instead of walking. A demand it creates is posted to the next recheck.
-- **On change.** Watched formulas and `Live` and `Hold` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. Only this recheck touches the graph. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. An engine without a game tick rechecks when inputs change; the plan decides how often.
+- **On change.** Watched formulas and `Live` and `Hold` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. A derived value then skips the ticks in between, and its lifecycle events tell only the values it settled at. A handler that reads meanwhile does see the newest samples. Where it needs a criterion that is not worked out for them, a second worker works it out once for everyone who asks at that moment, and the handler suspends. A slow criterion there delays other handlers that need one that is not current, and nobody else. A handler that waited decides on samples of one tick, and starts over when the publication, a session or stored data changed meanwhile. A key without a value yet is the exception: it is written at once, since a reader may wait for it. An engine without a game tick rechecks when inputs change; the plan decides how often.
 
 A watched formula is a mirror (decided 2026-11-04), so it needs no event of its own. Demand, equality, seeding, and `Because` all come from mirrors:
 
 ```kotlin
 data class Watched<T>(
-    @Key val at: BoundPath<Var<T, *>>,
+    @Key val at: BoundPath<out Var<T, *>>,
     @Key val subject: Identity,
     val value: T,
 ) : Live
 
 @Rule // a real change, so old is never null
-fun Changed<Watched<Boolean>>.start(trigger: Candidate<FormulaEventEntry>) { ... }
+suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>) {
+    if (new.value) entry.fire()
+}
 ```
 
 - A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A reaction when a variable crosses a line is an event entry on `Changed<Variable>` or `Changed<Watched<T>>`, not a variable reaction.
@@ -265,7 +284,9 @@ fun Changed<Watched<Boolean>>.start(trigger: Candidate<FormulaEventEntry>) { ...
 
 - A trigger handles `Changed` only, so a formula that is already true at join does not fire; handling `Added` too is an "also at join" option. A crossing while offline is missed; when it must arrive, use owed state ([stored-data.md](stored-data.md#offline-changes)).
 - Like every mirror, at most one `Changed` fires per tick, so a flip and back inside one tick fires nothing. Legacy `FactChangeEventEntry` watched every change.
-- For the plan: how a handler narrows to one entry's field through `Candidate`. Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
+- The handler takes one `Candidate`, and watches the one field of that entry that is a formula of type `T`. KSP refuses an entry with none or with several. A formula that reads its event has nothing to read while nobody asks, so it is never watched. Two paths to the same place that expect the same type are one key.
+- A formula that reads `protagonist` is watched for each protagonist here, any other once for the engine.
+- Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
 PlaceholderAPI is a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it.
 
@@ -290,7 +311,6 @@ data class FormulaAudienceEntry(
 data class InAudience(
     @Key val protagonist: Protagonist,
     @Key val node: AudienceEntry,
-    val since: Instant, // when they entered; core stamps it and equality ignores it
 ) : Live
 
 data class Members(@Key val node: AudienceEntry, val value: List<AudienceMember>) : Live
@@ -310,7 +330,7 @@ fun AudienceEntry.inside(
 
 ```
 health > 5                                                                      // this player
-considered.sortedBy { it.since }.take(5).any { it.protagonist == protagonist }  // first 5, whole network
+considered.take(5).any { it.protagonist == protagonist }                        // first 5, whole network
 considered.filter { it.here }.size < 20                                         // this server only
 spawn.members                                                                   // everyone in spawn, also on other engines
 spawn.contains(it.protagonist)                                                  // one key read
@@ -318,7 +338,14 @@ spawn.contains(it.protagonist)                                                  
 
 - A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; the `info` finding for `All<T>` of a frequently changing mirror flags it.
 - `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session.
+- `since` stands on `AudienceMember`, beside `InAudience` and not in it (decided 2026-12-23), so `inAudience(spawn)` reads as true or false and equality never sees a time. The engine that holds the player keeps it.
+- In `considered` at a root, `since` is when the session began, also after a move to another engine. Everywhere else it is when the owning engine first saw the player in the audience, without having seen them leave since.
+- `since` stays while the player remains inside: when a value the criterion reads changes, while one is loading, when the audience is renamed or its criterion edited, and while nothing reads the audience. A leave the engine sees, a new session and taking the audience out of the publication each end it, and whoever comes back enters anew.
+- An audience nothing reads is not computed. So someone who leaves and returns in that time keeps the earlier `since`, and someone who entered then counts from the first read.
+- `considered` and `spawn.members` list the longest there first. Players with the same `since` keep one order on every engine.
 - `considered` exists only in a criterion. `spawn.members` is a reader usable in any formula. A criterion reading its own node's members, even through other nodes, is an error at publish.
+- That error stands on the criterion that closes the loop. It follows what each checked criterion names: other audiences, definitions, and up to the parents, since being in a child takes being in its parent. An entry type says that its formulas decide its live values with `DecidesLive`, and a relation says that the second end needs the first with `LiveNeeds`, so a text that only shows the members of its own entry is no loop.
+- An audience reached through a field of another entry (`quest.audience.members`) is not followed at publish. If that closes a loop, nobody is in the audience on the engine, since a live value that needs itself has none.
 - `spawn.contains(protagonist)` is a plain definition over the `inAudience` key read: it reads one key, so it does not publish everyone. It replaces `InAudienceFact`.
 - Engines can disagree for a moment on a shared cap such as "first 5"; they converge as `sessions` and `InAudience` arrive.
 - A node is a root when it has no parents. Otherwise it needs at least one parent holding the protagonist, as in legacy (decided 2026-11-04).

@@ -1,6 +1,11 @@
 package com.typewritermc.formula
 
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
+import com.typewritermc.stored.Because
 import com.typewritermc.types.EvaluationValues
+import com.typewritermc.types.nullable
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeTemplate
@@ -21,10 +26,30 @@ class FormulaFunction(
     val typeParameters: List<TypeParameter>,
     val signature: FunctionTypeTemplate,
     val defaulted: Set<String>,
+    /** Set when the function reads a live value, so its answer changes on its own and only a running engine has one. */
+    val live: LiveRead? = null,
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
+    /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
+    val orNull: FormulaFunction? by lazy {
+        if (live == null) return@lazy null
+        val result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable()
+        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, LiveRead()) { arguments ->
+            try {
+                invoke(arguments)
+            } catch (failure: FormulaFailureException) {
+                if (failure.reason is FormulaFailure.NoValue) null else throw failure
+            }
+        }
+    }
+
     override fun toString(): String = "FormulaFunction($name)"
 }
+
+/** How a function reads a live value. [all] reads the values of everyone at once: what `.all` after its name calls. */
+class LiveRead(
+    val all: FormulaFunction? = null,
+)
 
 /** Passed for a parameter a call left out, so the generated call uses the Kotlin default. */
 data object NotProvided
@@ -53,6 +78,12 @@ interface FormulaCall : EvaluationValues {
 
     /** [value] as creator text. */
     fun display(value: Any?): String
+
+    /** What this engine knows of the live value of [key]. A host without live values fails the call. */
+    fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
+
+    /** Every value of the live type [declaration] there is, each with its keys. A host without live values fails the call. */
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
     /** How many steps the evaluation making this call has left; a call outside an evaluation has no bound. */
     val remainingSteps: Int get() = Int.MAX_VALUE
@@ -84,6 +115,11 @@ sealed interface FormulaFailure {
     /** A value needed what is not filled in yet at [at], which has its own finding. */
     data class Unfilled(
         val at: ValueLocation,
+    ) : FormulaFailure
+
+    /** A live value the formula relies on does not exist now, for the reason [because] gives. */
+    data class NoValue(
+        val because: Because,
     ) : FormulaFailure
 
     /** A value read from [on] could not be read, which has its own finding there. */

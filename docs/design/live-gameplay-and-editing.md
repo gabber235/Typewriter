@@ -29,7 +29,7 @@ Use ordinary catalog records. The following Kotlin is the proposed call site, in
 data class Health(@Key val player: Protagonist, val value: Double) : Live
 
 @Rule
-fun Tick<EveryTick>.health(player: PaperPlayer) =
+fun Tick<EveryTick>.health(player: PaperPlayerState) =
     Health(player.protagonist, player.health)
 
 // In a presentation, target is a checked expression for a protagonist.

@@ -4,6 +4,10 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.NativeBindingRegistry
@@ -22,6 +26,16 @@ import skirout.kernel.v1.resource_id.ResourceId
 interface ValueReads {
     /** Whether this source can supply runtime stored answers. Authoring sources only check their declarations. */
     val hasStoredValues: Boolean get() = false
+
+    /** Whether this source has live values, which only a running engine does. */
+    val hasLiveValues: Boolean get() = false
+
+    /** Whether this source has the values that only exist at runtime and that a formula reading [needed] asks for. */
+    fun canAnswer(needed: FormulaReads): Boolean = (!needed.stored || hasStoredValues) && (!needed.live || hasLiveValues)
+
+    fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
+
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
     fun writable(resource: ResourceId): Boolean = false
 

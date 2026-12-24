@@ -40,6 +40,9 @@ import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
@@ -317,7 +320,8 @@ private class Interpreter(
         arguments: List<Any?>,
     ): Any? {
         step()
-        val result = boundary { ProviderCall(function, solved).run(arguments) }
+        val provider = ProviderCall(function, solved)
+        val result = boundary { provider.run(arguments) }
         when (result) {
             is Collection<*> -> charge(result.size)
             is Map<*, *> -> charge(result.size)
@@ -486,7 +490,8 @@ private class Interpreter(
     /**
      * One call of a formula function. It owns the crossing a generated provider uses at its own edge, the first failure
      * or graph signal a lambda raised, and how long its lambdas stay valid. Graph control is a CancellationException,
-     * so a provider could swallow it; the kept signal is rethrown whatever the provider did.
+     * and a value still loading is an ordinary exception, so a provider could swallow either; the kept signal is rethrown
+     * whatever the provider did.
      */
     private inner class ProviderCall(
         private val function: FormulaFunction,
@@ -508,7 +513,7 @@ private class Interpreter(
         override fun intoKotlin(
             value: Any?,
             type: TypeTemplate,
-        ): Any? = into(value, type.concrete())
+        ): Any? = keeping { into(value, type.concrete()) }
 
         override fun fromKotlin(
             value: Any?,
@@ -516,6 +521,17 @@ private class Interpreter(
         ): Any? = from(value, type.concrete())
 
         override fun display(value: Any?): String = environment.display(value)
+
+        override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = keeping { environment.live(key) }
+
+        override fun <T : Live> liveAll(declaration: String): List<T> = keeping { environment.liveAll(declaration) }
+
+        /** Runs [read] for the provider and keeps what no provider may answer for: an inner failure, control flow, or no answer yet. */
+        private inline fun <T> keeping(read: () -> T): T =
+            runCatching(read)
+                .onFailure { raised ->
+                    if (raised is FailedEvaluation || raised is CancellationException || raised is NoAnswerYet) signal = signal ?: raised
+                }.getOrThrow()
 
         override val remainingSteps: Int get() = limits.maxSteps - steps
 
@@ -605,13 +621,12 @@ private class Interpreter(
 
             fun calling(arguments: List<Any?>): Any? {
                 check(open) { "A provider kept a formula lambda past its call." }
-                return runCatching {
+                return keeping {
                     into(
                         enter(lambda, arguments.zip(slots) { argument, slot -> from(argument, slot.type) }),
                         type.result,
                     )
-                }.onFailure { raised -> if (raised is FailedEvaluation || raised is CancellationException) signal = signal ?: raised }
-                    .getOrThrow()
+                }
             }
             val none: () -> Any? = { calling(emptyList()) }
             val one: (Any?) -> Any? = { a -> calling(listOf(a)) }
@@ -639,13 +654,14 @@ private fun Lambda.contextBindings(): List<CheckedBinding> =
         .map { CheckedBinding.Named(it.name, it.type) }
 
 /**
- * Turns what a provider or constructor threw into the evaluation's failure. An inner failure passes unchanged;
+ * Turns what a provider or constructor threw into the evaluation's failure. An inner failure and a read without an
+ * answer yet pass unchanged;
  * cancellation, graph control and fatal JVM errors pass through, while a provider's own LinkageError or stack overflow
  * is its failure.
  */
 private inline fun <T> boundary(body: () -> T): T =
     runExtension(body) { failure ->
-        if (failure is FailedEvaluation) throw failure
+        if (failure is FailedEvaluation || failure is NoAnswerYet) throw failure
         throw FailedEvaluation(extensionFailure(failure), failure)
     }
 

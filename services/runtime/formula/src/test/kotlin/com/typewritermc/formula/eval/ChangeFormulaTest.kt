@@ -2,7 +2,10 @@ package com.typewritermc.formula.eval
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.root
+import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.LiveRead
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkChanges
@@ -17,8 +20,10 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.WriteEvaluation
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ValuePath
 
 @OptIn(GeneratedSdkApi::class)
@@ -98,5 +103,19 @@ val ChangeFormulaTest by testSuite {
     test("a change cannot assign a local name or a value of the wrong type") {
         checked("let total = 5\ntotal = 0").problems.any { it.code == "formula_not_writable" } shouldBe true
         checked("coins = \"many\"").problems.any { it.code == "formula_type_mismatch" } shouldBe true
+    }
+
+    test("a change cannot read a live value, which only a running engine has") {
+        val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = int.toTemplate())
+        val pulse = FormulaFunction("pulse", emptyList(), signature, emptySet(), LiveRead()) { error("Checking runs nothing.") }
+        val engine =
+            object : FormulaEnvironment by world.checking {
+                override fun functions(name: String) = if (name == "pulse") listOf(pulse) else world.checking.functions(name)
+            }
+
+        val source = StoredFormula("coins = pulse", listOf(StoredReference(TextSpan(0, 5), coins)))
+        val problems = with(engine) { source.checkChanges(variables.keys) }.problems
+
+        problems.map { it.code } shouldBe listOf("formula_live_in_changes")
     }
 }

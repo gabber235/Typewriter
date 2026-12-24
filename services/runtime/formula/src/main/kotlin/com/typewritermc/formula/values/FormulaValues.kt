@@ -142,7 +142,8 @@ fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
         }
 
         is Evaluation.Failed -> {
-            throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
+            // No live value is not a fault of the value read, so every reader up the line sees it as it is.
+            throw FailedEvaluation(reason as? FormulaFailure.NoValue ?: FormulaFailure.Dependency(at.resource))
         }
 
         Evaluation.NotEvaluated -> {

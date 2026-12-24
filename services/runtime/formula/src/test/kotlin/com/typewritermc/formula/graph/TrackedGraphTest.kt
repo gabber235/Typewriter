@@ -114,6 +114,30 @@ val TrackedGraphTest by testSuite {
         shouldThrow<StaleRevision> { pinned.read(Cell("a")) }
     }
 
+    test("a read that another one overtook between finding an outdated result and rerunning it gives the new one") {
+        val bench = QueryBench()
+        val onA = bench.query("onA") { read(Cell("a")) }
+        val top = bench.query("top") { read(onA) }
+        val graph = TrackedGraph(cells("a" to 1))
+        graph.read(top)
+        graph.change("a" to 2)
+
+        // Asked after the read found the outdated result and before it claims the query.
+        var overtaken = false
+        val slower =
+            graph.pin(GraphWork()) {
+                if (!overtaken) {
+                    overtaken = true
+                    graph.read(top) shouldBe 2
+                }
+                true
+            }
+
+        slower.read(top) shouldBe 2
+        overtaken shouldBe true
+        bench.runs(top) shouldBe 2
+    }
+
     test("a run overtaken by a new revision leaves no result behind") {
         val bench = QueryBench()
         val gate = Gate()
@@ -160,6 +184,36 @@ val TrackedGraphTest by testSuite {
         checkNotNull(first).getOrThrow() shouldBe 1
         checkNotNull(waited).getOrThrow() shouldBe 1
         bench.runs(held) shouldBe 1
+    }
+
+    test("a read that may not run a query is refused instead of running it or waiting, and stores nothing of it") {
+        val bench = QueryBench()
+        val gate = Gate()
+        val held = bench.heldOnFirstRun("held", gate)
+        val cheap = bench.query("cheap") { read(Cell("b")) ?: 0 }
+        val reader = bench.query("reader") { read(cheap) + read(held) }
+        val graph = TrackedGraph(cells("a" to 1, "b" to 2))
+
+        fun asked(runs: (Query<*, *>) -> Boolean) = runCatching { graph.pin(GraphWork(), runs).read(reader) }
+
+        asked { it != held }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        bench.runs(held) shouldBe 0
+        bench.runs(cheap) shouldBe 1
+
+        val computing = Thread { graph.read(held) }
+        computing.start()
+        gate.awaitHeld()
+        asked { true }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        gate.open()
+        computing.join()
+
+        asked { it != held }.getOrThrow() shouldBe 3
+        bench.runs(held) shouldBe 1
+
+        graph.change("a" to 5)
+        asked { it != held }.exceptionOrNull().shouldBeInstanceOf<RunRefused>()
+        graph.read(held)
+        asked { it != held }.getOrThrow() shouldBe 7
     }
 
     test("a cycle closed across two threads, each computing one member, is reported as a cycle and never deadlocks") {

@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.ContinuationInterceptor
@@ -26,7 +27,13 @@ import kotlin.coroutines.EmptyCoroutineContext
  * When an engine kind's tick ends: Paper at `ServerTickEndEvent`. An engine kind with ticks supplies one, and its parked
  * chains start there; an engine kind without ticks supplies none, and chains start at once.
  */
-fun interface TickEnds {
+interface TickEnds {
+    /**
+     * Whether the calling thread is the one ticks end on, which owns the players. It is known before the first tick, so
+     * a decision made inside that tick can already sample them.
+     */
+    val owned: Boolean
+
     /** Calls [ended] at the end of every tick from now on, on the thread that ends it, until the handle closes. */
     fun each(ended: () -> Unit): AutoCloseable
 }
@@ -57,7 +64,25 @@ class Chains(
 
     /** Set once [close] dropped the parked chains; a start after it parks nothing, so no work item outlives the engine. */
     private var closed = false
-    private val ticking: AutoCloseable? = ticks?.each(::pickup)
+    private val before = CopyOnWriteArrayList<() -> Unit>()
+    private val ticking: AutoCloseable? =
+        ticks?.each {
+            // The chains start even when that work fails: one broken part must not hold up every event.
+            try {
+                before.forEach { it() }
+            } finally {
+                pickup()
+            }
+        }
+
+    /** Whether this engine kind has ticks. */
+    val ticked: Boolean get() = ticking != null
+
+    /** Calls [run] at the end of every tick just before the parked chains start, so what it parks starts with them. */
+    fun beforeStart(run: () -> Unit): AutoCloseable {
+        before += run
+        return AutoCloseable { before -= run }
+    }
 
     /**
      * Parks a chain [name] for [subject] that runs [run] in [context] once the tick ends. With a [key] equal to a chain
@@ -76,6 +101,24 @@ class Chains(
             parked += Parked(key, subjects, work.begin("chain $name", subjects), name, context, run)
         }
         if (ticking == null) pickup()
+    }
+
+    /**
+     * Starts a chain at once, also inside a tick, for what a worker found out after the tick it belongs to ended. Waiting
+     * for the next tick would only make it late.
+     */
+    fun startNow(
+        subject: Identity?,
+        name: String,
+        run: suspend () -> Unit,
+    ) {
+        val subjects = subject?.workSubjects
+        val chain =
+            synchronized(parked) {
+                if (closed) return
+                Parked(null, subjects, work.begin("chain $name", subjects), name, EmptyCoroutineContext, run)
+            }
+        chain.launch()
     }
 
     /** Starts every parked chain: the engine kind's tick ended. */

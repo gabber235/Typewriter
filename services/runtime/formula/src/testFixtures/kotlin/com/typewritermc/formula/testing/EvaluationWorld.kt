@@ -18,6 +18,7 @@ import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
 import com.typewritermc.formula.eval.EvaluationLimits
 import com.typewritermc.formula.eval.FailedEvaluation
+import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
@@ -246,7 +247,10 @@ class EvaluationWorld(
     val evaluating: EvaluationEnvironment =
         object : CatalogEvaluationEnvironment(evaluationCatalog, evaluationBindings) {
             override fun evaluateDeferred(value: Deferred): Any? =
-                deferred.getValue(value).also { if (it is FormulaFailure) throw FailedEvaluation(it) }
+                deferred.getValue(value).also {
+                    if (it is FormulaFailure) throw FailedEvaluation(it)
+                    if (it is NoAnswerYet) throw it
+                }
 
             override fun fieldOf(
                 resource: ResourceId,

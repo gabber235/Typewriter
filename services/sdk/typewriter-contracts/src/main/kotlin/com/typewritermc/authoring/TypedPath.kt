@@ -102,10 +102,17 @@ class TypedPath<Owner, Value> internal constructor(
     internal val expected: TypeUse,
 ) : FieldPath
 
+/** One value of one resource. Two paths to the same place that expect the same type are equal. */
 class BoundPath<Value> internal constructor(
     val location: ValueLocation,
     val expected: TypeUse,
-)
+) {
+    override fun equals(other: Any?): Boolean = other is BoundPath<*> && location == other.location && expected == other.expected
+
+    override fun hashCode(): Int = 31 * location.hashCode() + expected.hashCode()
+
+    override fun toString(): String = "${location.resource.value}.${location.path.text}"
+}
 
 class BoundCollectionPath internal constructor(
     val location: ValueLocation,

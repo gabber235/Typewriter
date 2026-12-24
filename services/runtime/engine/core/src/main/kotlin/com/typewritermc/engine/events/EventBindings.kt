@@ -3,15 +3,22 @@ package com.typewritermc.engine.events
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.Candidate
+import com.typewritermc.events.Event
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.HandlerPlan
+import com.typewritermc.events.HandlerSubscription
+import com.typewritermc.events.LiveWriter
 import com.typewritermc.events.Param
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
+import com.typewritermc.events.RuleLinkException
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.RuleUse
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.Triggered
+import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.UnavailableRuleInputException
 import com.typewritermc.events.Values
 import com.typewritermc.events.ruleKeyType
@@ -20,6 +27,7 @@ import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.live.LiveReads
 import com.typewritermc.stored.StoredReads
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
@@ -57,6 +65,7 @@ internal class EventBindings(
     ): Layout =
         layouts.getOrPut(plan to shape) {
             val selected = requirements(plan)
+            val use = if (plan is LiveWriter<*>) RuleUse.Sample else RuleUse.Handler
             val scopes = scopedInputs(plan)
             val eventSlots = occurrenceSlots(shape, scopes)
             val identityInputs = selected.filter { plan.params[it.first] is Param.Identity }
@@ -68,14 +77,21 @@ internal class EventBindings(
                     }.toMap()
             val identityPopulation = population(identityInputs.map { it.second }, eventSlots)
             val identitySlots = eventSlots + identityPopulation.map { it.slot }
-            val identities = registry.link(identityInputs.map { it.second }, identitySlots, explicit)
+            val identities = registry.link(identityInputs.map { it.second }, identitySlots, explicit, use)
             val aliases = identityInputs.map { (_, input) -> RuleSlot(input.name, input.type.ruleKeyType(), distance = -1) }
             val valueSlots = aliases.distinct() + identitySlots.filter { outer -> aliases.none { it.name == outer.name } }
             val valuePopulation = population(valueInputs.map { it.second }, valueSlots)
             val allSlots = valueSlots + valuePopulation.map { it.slot }
+            val bound = registry.linkAfter(identities, aliases, valueInputs.map { it.second }, allSlots, use = use)
+            if (plan is LiveWriter<*> && bound.slotNames.any { it == LiveReads.slot.name || it == StoredReads.slot.name }) {
+                throw RuleLinkException(
+                    "The live writer ${plan::class.simpleName} reads a live or stored value, which it would not be told changed. " +
+                        "Work one value out from others in a derive.",
+                )
+            }
             Layout(
                 identityInputs.map { it.first } + valueInputs.map { it.first },
-                registry.linkAfter(identities, aliases, valueInputs.map { it.second }, allSlots),
+                bound,
                 identityPopulation + valuePopulation,
                 shape,
                 scopes,
@@ -132,7 +148,7 @@ internal class EventBindings(
                 .orEmpty()
                 .filterKeys { name -> scopedSlots.none { it.name == name } }
                 .map { (role, type) -> RuleSlot(role, type, distance = 1) } +
-            listOf(RuleSlot(ENGINE, Engine::class.ruleType(), distance = 2), StoredReads.slot) +
+            listOf(RuleSlot(ENGINE, Engine::class.ruleType(), distance = 2), *RunReads.slots) +
             listOfNotNull(shape?.event?.let { RuleSlot(OCCURRENCE, it.ruleType(), distance = 1) }) +
             listOfNotNull(
                 shape?.subjectType?.takeIf { "subject" !in shape.identityTypes }?.let { RuleSlot("subject", it.ruleType(), distance = 2) },
@@ -163,6 +179,9 @@ internal class EventBindings(
         val providerIds: Set<String> get() = bound.providerIds
 
         fun possible(values: Map<String, Any?>): Boolean = bound.possible(values)
+
+        /** The inputs as far as they are known now, without waiting for any. */
+        fun peek(values: Map<String, Any?>): RuleAnswer<List<Any?>?> = bound.peek(values)
 
         suspend fun resolve(values: Map<String, Any?>): List<Any?>? {
             val resolution = bound.awaitTracked(values)
@@ -201,7 +220,7 @@ internal class EventBindings(
             subject: Identity?,
             held: Set<Identity>,
             engine: Engine,
-            stored: StoredReads,
+            reads: RunReads,
             occurrence: Any? = null,
             fields: Map<String, Identity>? = null,
         ): List<BindingContext> =
@@ -209,7 +228,7 @@ internal class EventBindings(
                 val values = combination.toMutableMap()
                 values[ENGINE] = engine
                 if (shape?.subjectType != null && "subject" !in shape.identityTypes) values["subject"] = subject
-                values[StoredReads.slot.name] = stored
+                values += reads.slots
                 if (occurrence != null) values[OCCURRENCE] = occurrence
                 if (fields != null) {
                     shape?.identityTypes?.keys?.forEach { values[it] = fields[it] }
@@ -272,6 +291,20 @@ internal class EventBindings(
     }
 }
 
+/** The subscription [event] was raised for, when it is of the kind this parameter asks. */
+internal fun Param.Subscription.valueFor(event: Event): Any? = (event as? SubscribedEvent<*>)?.subscription?.takeIf(type::isInstance)
+
+/** Whether this handler takes [event]: its class, its subscription, and for a step handler the entry it fired into. */
+internal fun HandlerPlan<*>.takes(event: Event): Boolean {
+    if (!this.event.isInstance(event)) return false
+    val selected = (event as? SubscribedEvent<*>)?.subscription
+    val wanted = subscription
+    if (wanted != null && !wanted.type.isInstance(selected)) return false
+    if (wanted is HandlerSubscription.Object && wanted.instance != selected) return false
+    val entry = entry ?: return true
+    return event is TriggeredEvent<*> && entry.isInstance(event.entry)
+}
+
 /** Candidate enumeration is shared by source projection and occurrence dispatch. */
 internal fun HandlerPlan<*>.candidateCombinations(find: (Param.Candidate) -> List<PublishedEntry<*>>): List<Map<Int, PublishedEntry<*>?>> {
     var result = listOf(emptyMap<Int, PublishedEntry<*>?>())
@@ -283,4 +316,17 @@ internal fun HandlerPlan<*>.candidateCombinations(find: (Param.Candidate) -> Lis
         }
     }
     return result
+}
+
+/** Where one run reads stored and live values from. Asking which handlers could run reads no live value. */
+internal class RunReads(
+    stored: StoredReads,
+    live: LiveReads = LiveReads.Unasked,
+) {
+    /** What fills [RunReads.Companion.slots], by slot name. */
+    val slots: Map<String, Any> = mapOf(StoredReads.slot.name to stored, LiveReads.slot.name to live)
+
+    companion object {
+        val slots: Array<RuleSlot> = arrayOf(StoredReads.slot, LiveReads.slot)
+    }
 }

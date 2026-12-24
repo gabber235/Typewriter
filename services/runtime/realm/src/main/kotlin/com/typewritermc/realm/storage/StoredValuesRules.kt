@@ -13,6 +13,7 @@ import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleSlot
+import com.typewritermc.events.RuleUse
 import com.typewritermc.events.Values
 import com.typewritermc.events.ruleType
 import com.typewritermc.events.suppliesRuleInput
@@ -92,12 +93,12 @@ internal class StoredValuesRules(
                     input
                 }
         val slots = listOf(resourceSlot, receiverSlot, StoredReads.slot) + free.map { RuleSlot(it.name, it.type) }
-        val inputs = linker.link(rule.inputs, slots, pure = true)
+        val inputs = linker.link(rule.inputs, slots, use = RuleUse.Maintained)
         val output =
             checkNotNull(shapes.singleOrNull { it.type.classifier == rule.result.classifier }) {
                 "A stored rule requires a concrete addressable result: ${rule.result}"
             } as StoredShape<Stored>
-        val outputKeys = RuleBindings(emptyList()).link(output.inputs, slots, pure = true)
+        val outputKeys = RuleBindings(emptyList()).link(output.inputs, slots, use = RuleUse.Maintained)
         val declaration = codec.wire(Place(output.declaration, emptyMap(), ValuePath.root)).address().declaration
         keySpace.register(rule.id, declaration, setOf("resource") + free.map { it.name }, outputKeys)
         return Linked(rule, free, inputs, output, outputKeys)

@@ -4,6 +4,9 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaLimits
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
+import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveKey
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
@@ -43,6 +46,15 @@ class FailedEvaluation(
 ) : RuntimeException(reason.toString(), cause, false, false)
 
 /**
+ * A read that has no answer yet. It stops the evaluation without a result, so nobody can take a value that is still
+ * loading for a failure, null or false. It passes every provider call unchanged, also one that catches what its lambda
+ * throws.
+ */
+open class NoAnswerYet(
+    message: String,
+) : IllegalStateException(message)
+
+/**
  * A function value: a lambda, a local function, a function Definition's body or a provider function used as a value.
  * It holds no graph frame: its body runs in the environment of whoever calls it, so that caller records the body's
  * reads and reruns when they change. Plain data, so it compares by value for early cutoff. A local function names
@@ -75,6 +87,12 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /** What naming [resource] gives: its exported value, or a Ref to it when it exports nothing. */
     fun exported(resource: ResourceId): Any?
+
+    /** What this engine knows of the live value of [key]. */
+    fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
+
+    /** Every value of the live type [declaration] there is. */
+    fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
     /** The native binding of an applied type. */
     fun binding(type: TypeUse): NativeBinding<*>

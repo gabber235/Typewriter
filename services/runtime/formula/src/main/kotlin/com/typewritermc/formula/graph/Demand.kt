@@ -85,10 +85,13 @@ internal class DemandState(
     /**
      * Hands what the graph decided so far to the listener, each call one net change: an input opened and closed again
      * since the last call is left out. A change the listener itself causes reaches it in a next call, once this one
-     * returned. Called with no graph lock held.
+     * returned. Another thread may be handing over what this one decided, so it returns only once that is done too:
+     * whoever demanded a key can count on its source being open. Called with no graph lock held.
      */
     fun deliver() {
-        if (outbox.isEmpty() || deliverer === Thread.currentThread()) return
+        if (deliverer === Thread.currentThread()) return
+        // The outbox is looked at first: a change that left it did so with a deliverer set, until the listener has it.
+        if (outbox.isEmpty() && deliverer == null) return
         synchronized(delivery) {
             deliverer = Thread.currentThread()
             try {

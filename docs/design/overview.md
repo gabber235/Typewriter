@@ -78,7 +78,7 @@ Local values that are never saved. A `Runtime` is a mutable object on one server
 data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 
 @Rule
-fun EntityDamage.health(player: PaperPlayer): Health = ...
+fun EntityDamage.health(player: PaperPlayerState): Health = ...
 ```
 
 See [live-data.md](live-data.md) for mirrors, sessions, and routing, and [interactions.md](interactions.md) for `Runtime` objects tied to holds.

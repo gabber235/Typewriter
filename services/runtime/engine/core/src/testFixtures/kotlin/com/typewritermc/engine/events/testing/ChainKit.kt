@@ -29,13 +29,15 @@ class ChainKit(
     ticked: Boolean = true,
 ) : AutoCloseable {
     val work = InFlightWork()
-    private val ticks = ManualTicks()
+
+    /** The ticks of this engine kind, or null when it has none. */
+    val ticks: ManualTicks? = if (ticked) ManualTicks() else null
     val runtime = work.of(WorkRuntime("engine"))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(runtime, "engine task"))
-    val chains = Chains(runtime, scope, if (ticked) ticks else null)
+    val chains = Chains(runtime, scope, ticks)
 
     /** Ends the current tick on the engine kind's thread, as Paper's tick end does. */
-    fun tickEnds() = ticks.end()
+    fun tickEnds() = checkNotNull(ticks) { "This engine kind has no ticks." }.end()
 
     /** Waits, on the wall clock, until no engine task is left: every chain ran or is parked. */
     suspend fun settled() =
@@ -62,14 +64,28 @@ class ChainKit(
     }
 }
 
-/** An engine kind's ticks that end only when the test calls [end], on the test's thread. */
+/** An engine kind's ticks that end only when the test calls [end]. The test's thread owns the players in [end] and [owning]. */
 class ManualTicks : TickEnds {
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val owner = ThreadLocal.withInitial { false }
+
+    override val owned: Boolean get() = owner.get()
 
     override fun each(ended: () -> Unit): AutoCloseable {
         listeners += ended
         return AutoCloseable { listeners -= ended }
     }
 
-    fun end() = listeners.forEach { it() }
+    fun end() = owning { listeners.forEach { it() } }
+
+    /** Runs [block] as the platform does inside a tick, on the thread that owns the players. */
+    fun <T> owning(block: () -> T): T {
+        val outer = owner.get()
+        owner.set(true)
+        return try {
+            block()
+        } finally {
+            owner.set(outer)
+        }
+    }
 }

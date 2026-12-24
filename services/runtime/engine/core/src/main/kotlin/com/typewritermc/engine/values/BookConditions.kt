@@ -14,7 +14,6 @@ import com.typewritermc.library.Book
 import com.typewritermc.library.BookFields
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toSkir
-import com.typewritermc.types.toValueAny
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -34,22 +33,15 @@ internal data object ThisEngine : InputKey<EngineState, Engine> {
 data class BookApplies(
     val book: ResourceIdentity<Book>,
     val protagonist: Protagonist,
-) : Query<EngineState, Boolean> {
+) : Query<EngineState, Boolean>,
+    MayBeSlow {
     context(reads: QueryReads<EngineState>)
     override fun compute(): Boolean {
         if (reads.read(PublishedRecord(book.resource.toSkir())) == null) return false
-        val engine = reads.read(ThisEngine)
         val at = ValueLocation.of(book.resource.toSkir()).append(BookFields.condition.path)
         return try {
-            valueAt(at, reads, "the book ${book.resource.value}") { parameter, environment ->
-                val value =
-                    when (parameter.name) {
-                        PROTAGONIST -> protagonist
-                        ENGINE -> engine
-                        else -> throw FormulaReadException("A book's condition reads ${parameter.name}, which a book does not have.")
-                    }
-                bindingOf(parameter.type).toValueAny(value, environment)
-            } as Boolean? ?: true
+            val owner = "the book ${book.resource.value}"
+            valueAt(at, reads, owner, contextOf = askedOf(protagonist, owner)) as Boolean? ?: true
         } catch (failure: FormulaReadException) {
             log.log(Level.WARNING, "The condition of the book ${book.resource.value} applies to nobody: ${failure.message}", failure)
             false
@@ -57,8 +49,6 @@ data class BookApplies(
     }
 
     private companion object {
-        const val PROTAGONIST = "protagonist"
-        const val ENGINE = "engine"
         val log: Logger = Logger.getLogger(BookApplies::class.java.name)
     }
 }

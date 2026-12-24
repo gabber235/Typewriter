@@ -1,11 +1,15 @@
 package com.typewritermc.engine.values
 
 import com.typewritermc.engine.events.EngineContent
+import com.typewritermc.engine.live.LiveProducers
+import com.typewritermc.engine.live.LiveRow
+import com.typewritermc.engine.live.LiveSample
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleAnswer
+import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.GraphDemand
 import com.typewritermc.formula.graph.GraphKey
@@ -13,15 +17,22 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.RunRefused
 import com.typewritermc.formula.graph.StaleRevision
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.valueChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
+import com.typewritermc.live.LiveKey
+import com.typewritermc.types.Resource
+import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -29,6 +40,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import skirout.editor.v1.stored.StoredPlace
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -51,14 +63,36 @@ class EngineGraph(
     grace: Duration,
     listener: DemandListener = DemandListener { _, _ -> },
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
-) {
+    producers: LiveProducers = LiveProducers.NONE,
+) : GraphReader {
     @Volatile
-    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims)
+    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers)
         private set
 
+    /** The live values something reads, and those let go since the last advance, whose rows go with the next one. */
+    private val openRows = ConcurrentHashMap.newKeySet<LiveKey<*>>()
+    private val closedRows = ConcurrentHashMap.newKeySet<LiveKey<*>>()
+
+    /**
+     * Asked when a run needs a value that has no answer: gives what this thread can find out at once, and tells whether
+     * the graph changed. The thread that owns the players would otherwise wait for the end of its own tick.
+     */
+    @Volatile
+    internal var supply: () -> Boolean = { false }
+
+    /** Samples of ended ticks that reach the graph once the worker finished what it is working out ([writeWaiting]). */
+    @Volatile
+    private var waiting: Map<LiveKey<*>, LiveSample> = emptyMap()
+
+    /** The view with [waiting] of the current revision, until either changes. */
+    private var ahead: ReadView? = null
+
+    /** Resumed by any advance. */
+    private val anyChange = linkedSetOf<CompletableDeferred<Unit>>()
     private val waiters = mutableMapOf<GraphKey<*>, MutableSet<CompletableDeferred<Unit>>>()
     private val notifications = linkedSetOf<CompletableDeferred<Unit>>()
-    private val graph = TrackedGraph(state, demand = GraphDemand(grace, listener, forgets = true, time = time))
+    private val graph = TrackedGraph(state, demand = GraphDemand(grace, following(listener), forgets = true, time = time))
+    private val now = ReadView(graph, null, 0)
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
     val reader: ResourceReader = readerIn(EmptyCoroutineContext)
@@ -87,6 +121,7 @@ class EngineGraph(
             changed += ContentTypes
             val earlier = before.records
             val later = next.records
+            before.stays.forget((earlier.keys - later.keys).mapTo(linkedSetOf()) { ResourceIdentity<Resource>(it.toResourceId()) })
             (earlier.keys + later.keys).forEach { resource ->
                 val was = earlier[resource]
                 val now = later[resource]
@@ -126,7 +161,69 @@ class EngineGraph(
     /** Makes [claims] the sessions the engine claims; unchanged claims start no revision. */
     fun hold(claims: Map<Session, SessionClaim>) =
         mutate {
-            if (claims != state.claims) advance(state.copy(claims = claims), setOf(HeldSubjects, HeldClaims))
+            if (claims == state.claims) return@mutate
+            val arrivals = state.arrivals.after(state.claims, claims, revision + 1)
+            val moved = state.arrivals.changed(arrivals)
+            // Whoever comes back is a new connection, so nothing said of them before they left still holds.
+            val gone = state.live.keys.filterTo(linkedSetOf()) { key -> key.identities.values.any { it in moved } }
+            val changed = linkedSetOf<InputKey<EngineState, *>>(HeldSubjects, HeldClaims, ConnectedSince)
+            moved.mapTo(changed) { Arrival(it) }
+            gone.mapTo(changed) { LiveRow(it) }
+            state.stays.forget(moved)
+            advance(state.copy(claims = claims, arrivals = arrivals, live = state.live - gone), changed)
+        }
+
+    /**
+     * Puts what writers said of [samples] in one advance. A sample of a value nothing reads any more, or of someone who
+     * left or came back since it was taken, is dropped.
+     */
+    internal fun writeLive(samples: Map<LiveKey<*>, LiveSample>) =
+        mutate {
+            val changed = applicable(samples)
+            if (changed.isNotEmpty()) advance(state.with(changed), changed.keys.mapTo(linkedSetOf()) { LiveRow(it) })
+            if (waiting.isNotEmpty()) {
+                waiting = waiting - samples.keys
+                ahead = null
+            }
+        }
+
+    /**
+     * Keeps [samples] for [writeWaiting], the last of each key. An advance would make what the worker is working out start
+     * over. Readers do see them: they read at a view that has them ([newest]).
+     */
+    internal fun writeLater(samples: Map<LiveKey<*>, LiveSample>) =
+        synchronized(this) {
+            waiting = waiting + samples
+            ahead = null
+        }
+
+    /** Puts what waited in one advance. False when nothing did. */
+    internal fun writeWaiting(): Boolean {
+        val samples = waiting
+        writeLive(samples)
+        return samples.isNotEmpty()
+    }
+
+    /** Whether samples wait for the worker. */
+    internal val holdsSamples: Boolean get() = waiting.isNotEmpty()
+
+    private fun applicable(samples: Map<LiveKey<*>, LiveSample>): Map<LiveKey<*>, LiveSample> =
+        samples.filter { (key, sample) ->
+            val current = state.arrivals.holds(key) && state.arrivals.of(key.identities.values) == sample.arrivals
+            current && key in openRows && state.live[key] != sample.answer
+        }
+
+    private fun EngineState.with(samples: Map<LiveKey<*>, LiveSample>) = copy(live = live + samples.mapValues { it.value.answer })
+
+    /** Follows which live values are read before telling [listener]. */
+    private fun following(listener: DemandListener) =
+        DemandListener { opened, closed ->
+            closed.filterIsInstance<LiveRow<*>>().forEach {
+                openRows -= it.key
+                closedRows += it.key
+            }
+            opened.filterIsInstance<LiveRow<*>>().forEach { openRows += it.key }
+            listener.changed(opened, closed)
         }
 
     /**
@@ -178,10 +275,28 @@ class EngineGraph(
         next: EngineState,
         changed: Set<InputKey<EngineState, *>>,
     ) {
-        state = next
+        step(next, changed)
+        // An advance is where a value nobody reads is let go. What it said is not kept: whoever reads it next would take
+        // it for the value now. Someone who already does so again gets a new one.
+        while (closedRows.isNotEmpty()) {
+            val gone = closedRows.toSet()
+            closedRows -= gone
+            val written = gone.filter { it in state.live }
+            if (written.isNotEmpty()) step(state.copy(live = state.live - written.toSet()), written.mapTo(linkedSetOf()) { LiveRow(it) })
+        }
+    }
+
+    private fun step(
+        next: EngineState,
+        changed: Set<InputKey<EngineState, *>>,
+    ) {
+        state = next.copy(moment = state.moment + 1)
+        ahead = null
+        notifications += anyChange
+        anyChange.clear()
         GraphWork.counted(record = { work ->
             work.invalidated().forEach { key -> waiters.remove(key)?.let(notifications::addAll) }
-        }, listKeys = true) { work -> graph.advance(next, changed, work) }
+        }, listKeys = true) { work -> graph.advance(state, changed, work) }
     }
 
     /** Resumes readers after a mutation has released the graph's monitor. */
@@ -206,24 +321,39 @@ class EngineGraph(
 
     /** Only resolving prerequisites is replayable. The action consuming them runs once outside this scope. */
     internal suspend fun <T> resolveInputs(resolve: suspend () -> T): T {
+        var at: ReadView? = null
         while (true) {
             currentCoroutineContext().ensureActive()
-            val answer = InputReads(this).use { it.evaluate(resolve) }
+            val inputs = InputReads(this, at)
+            val answer = inputs.use { it.evaluate(resolve) }
             if (answer is RuleAnswer.Ready) return answer.value
+            at = inputs.next
             yield()
         }
     }
 
-    /** Retain observed answers, never a graph pin, across a suspension. Check all answers on one revision. */
+    /**
+     * Retain observed answers, never a graph pin, across a suspension. All answers are of one moment: they still hold
+     * together at the current revision, or they were read at one [view], which holds until anything but a sample changed.
+     */
     private class InputReads(
         val owner: EngineGraph,
+        /** Where every read of this attempt happens, or null while that is the current revision. */
+        @Volatile var view: ReadView?,
     ) : AbstractCoroutineContextElement(Key),
         AutoCloseable {
         companion object Key : CoroutineContext.Key<InputReads>
 
-        private val checks = linkedMapOf<GraphKey<*>, (QueryReads<EngineState>) -> Boolean>()
+        private val checks = linkedMapOf<PendingRead<*>, (QueryReads<EngineState>) -> Boolean>()
         private val retained = mutableListOf<AutoCloseable>()
         private val external = mutableListOf<() -> Boolean>()
+
+        /** Where the next attempt reads, once an answer of this one did not fit the earlier ones. */
+        var next: ReadView? = null
+            private set
+
+        @Volatile
+        private var misfit = false
 
         fun validate(current: () -> Boolean) {
             synchronized(owner) { external += current }
@@ -231,18 +361,42 @@ class EngineGraph(
 
         private var changed = CompletableDeferred<Unit>()
 
-        fun <T> track(
+        /** What this attempt read so far, which an answer worked out elsewhere has to fit. */
+        fun asked(): List<PendingRead<*>> = synchronized(owner) { checks.keys.toList() }
+
+        fun where(): ReadView = view ?: if (asked().isEmpty()) owner.newest() else owner.now
+
+        suspend fun <T> track(
             query: PendingRead<T>,
-            answer: RuleAnswer.Ready<T>,
+            read: Answered<T>,
             demand: AutoCloseable,
-            revision: Long,
         ) {
+            synchronized(owner) { retained += demand }
+            val at = read.view.takeIf { it !== owner.now }
+            if (at !== view && asked().isNotEmpty() && (at == null || !holdsAt(at))) startOver(at)
+            view = at
             synchronized(owner) {
-                retained += demand
-                checks[query] = { it.read(query) == answer }
-                owner.waiters.getOrPut(query) { linkedSetOf() }.add(changed)
+                checks[query] = { it.read(query) == read.answer }
+                listen(query)
             }
-            if (revision != owner.revision) changed.complete(Unit)
+            if (at == null && read.revision != owner.revision) changed.complete(Unit)
+        }
+
+        private fun holdsAt(at: ReadView): Boolean {
+            val fields = synchronized(owner) { checks.values.toList() }
+            return owner.quickly(at) { reads -> fields.all { it(reads) } } == true
+        }
+
+        private suspend fun startOver(at: ReadView?): Nothing {
+            next = at
+            misfit = true
+            synchronized(owner) { changed }.complete(Unit)
+            awaitCancellation()
+        }
+
+        /** Called under the graph's monitor. An answer of a view is not known to the current revision, so any change counts. */
+        private fun listen(query: PendingRead<*>) {
+            if (view == null) owner.waiters.getOrPut(query) { linkedSetOf() }.add(changed) else owner.anyChange.add(changed)
         }
 
         suspend fun <T> evaluate(resolve: suspend () -> T): RuleAnswer<T> =
@@ -252,7 +406,7 @@ class EngineGraph(
                     val invalidated =
                         select {
                             result.onJoin { false }
-                            changed.onAwait { true }
+                            synchronized(owner) { changed }.onAwait { true }
                         }
                     if (invalidated && !current()) {
                         result.cancel()
@@ -264,40 +418,37 @@ class EngineGraph(
             }
 
         private fun current(): Boolean {
+            if (misfit) return false
             val observed =
                 synchronized(owner) {
                     if (changed.isCompleted) {
-                        val previous = changed
+                        unlisten()
                         changed = CompletableDeferred()
-                        checks.keys.forEach { key ->
-                            val listeners = owner.waiters.getOrPut(key) { linkedSetOf() }
-                            listeners.remove(previous)
-                            listeners.add(changed)
-                        }
+                        checks.keys.forEach(::listen)
                     }
                     checks.values.toList() to external.toList()
                 }
             val (fields, sources) = observed
             if (fields.isEmpty()) return sources.all { it() }
-            try {
-                return GraphWork.counted(record = {}) { work ->
-                    val reads = owner.graph.pin(work)
-                    fields.all { it(reads) } && sources.all { it() } && reads.revision == owner.revision
+            view?.let { at -> return at.differsOnlyInSamples(owner.state) && sources.all { it() } }
+            return owner.quickly(owner.now) { reads ->
+                fields.all { it(reads) } && sources.all { it() } && reads.revision == owner.revision
+            } == true
+        }
+
+        /** Called under the graph's monitor. */
+        private fun unlisten() {
+            owner.anyChange -= changed
+            checks.keys.forEach { key ->
+                owner.waiters[key]?.let { listeners ->
+                    listeners.remove(changed)
+                    if (listeners.isEmpty()) owner.waiters.remove(key)
                 }
-            } catch (_: StaleRevision) {
-                return false
             }
         }
 
         override fun close() {
-            synchronized(owner) {
-                checks.keys.forEach { key ->
-                    owner.waiters[key]?.let { listeners ->
-                        listeners.remove(changed)
-                        if (listeners.isEmpty()) owner.waiters.remove(key)
-                    }
-                }
-            }
+            synchronized(owner) { unlisten() }
             retained.forEach { it.close() }
         }
     }
@@ -305,6 +456,10 @@ class EngineGraph(
     /** Keeps a missing input demanded while the caller suspends in place. */
     suspend fun <T> await(key: GraphKey<T>): T = awaitRead { it.read(key) }
 
+    /**
+     * Reads at the newest samples, also those that wait for the worker to finish ([writeLater]). A creator's formula that
+     * has to run first runs on the worker that answers readers, and the caller suspends meanwhile.
+     */
     private suspend fun <T> awaitRead(body: (QueryReads<EngineState>) -> T): T {
         val pin = currentCoroutineContext()[PublicationPin]
         // Reading what is applied makes a new publication wake a read that waits for data.
@@ -318,57 +473,174 @@ class EngineGraph(
         var retained = false
         try {
             while (true) {
-                val answer: Pair<RuleAnswer<T>, Long> =
-                    try {
-                        GraphWork.counted(record = {}) { work ->
-                            val reads = graph.pin(work)
-                            reads.read(query) to reads.revision
-                        }
-                    } catch (_: StaleRevision) {
-                        continue
-                    }
-                when (val value = answer.first) {
+                val read = readHere(query, inputs?.where() ?: newest()) ?: readElsewhere(query, inputs?.asked().orEmpty())
+                when (val answer = read.answer) {
                     is RuleAnswer.Ready -> {
-                        inputs?.track(query, value, demand, answer.second)
                         retained = inputs != null
-                        return value.value
+                        inputs?.track(query, read, demand)
+                        return answer.value
                     }
 
                     RuleAnswer.Pending -> {
-                        Unit
+                        if (supply()) continue
                     }
                 }
-                val changed = CompletableDeferred<Unit>()
-                synchronized(this) {
-                    if (answer.second != graph.revision) {
-                        changed.complete(Unit)
-                    } else {
-                        waiters.getOrPut(query) { linkedSetOf() }.add(changed)
-                    }
-                }
-                try {
-                    changed.await()
-                } finally {
-                    synchronized(this) {
-                        waiters[query]?.let { pending -> if (pending.remove(changed) && pending.isEmpty()) waiters.remove(query) }
-                    }
-                    changed.cancel()
-                }
+                changeAfter(read.revision, query)
             }
         } finally {
             if (!retained) demand.close()
         }
     }
 
-    /** Reads [key] at the newest revision, stored, as the engine's own queries are. */
-    fun <T> read(key: GraphKey<T>): T {
-        while (true) {
-            try {
-                return GraphWork.counted(record = {}) { work -> graph.pin(work).read(key) }
-            } catch (_: StaleRevision) {
-                // An advance overtook the read: read the newest.
-                continue
+    private suspend fun changeAfter(
+        revision: Long,
+        query: PendingRead<*>,
+    ) {
+        val changed = CompletableDeferred<Unit>()
+        synchronized(this) {
+            if (revision != graph.revision) {
+                changed.complete(Unit)
+            } else {
+                waiters.getOrPut(query) { linkedSetOf() }.add(changed)
             }
+        }
+        try {
+            changed.await()
+        } finally {
+            synchronized(this) {
+                waiters[query]?.let { pending -> if (pending.remove(changed) && pending.isEmpty()) waiters.remove(query) }
+            }
+            changed.cancel()
+        }
+    }
+
+    /** What [query] gives at [view] without running a creator's formula, or null when one has to run. */
+    private fun <T> readHere(
+        query: PendingRead<T>,
+        view: ReadView,
+    ): Answered<T>? {
+        if (view !== now) {
+            val ahead = quickly(view) { Answered(it.read(query), view, it.revision) } ?: return null
+            if (ahead.answer is RuleAnswer.Ready) return ahead
+        }
+        // Only what the current revision reads is demanded, so what has no answer yet is asked there.
+        return quickly(now) { Answered(it.read(query), now, it.revision) }
+    }
+
+    /** As [readHere], running whatever it needs. */
+    private fun <T> readFully(
+        query: PendingRead<T>,
+        view: ReadView,
+    ): Answered<T> {
+        if (view !== now) {
+            val ahead = pinned(view) { Answered(it.read(query), view, it.revision) }
+            if (ahead.answer is RuleAnswer.Ready) return ahead
+        }
+        return pinned(now) { Answered(it.read(query), now, it.revision) }
+    }
+
+    private suspend fun <T> readElsewhere(
+        query: PendingRead<T>,
+        beside: List<PendingRead<*>>,
+    ): Answered<T> {
+        if (!answers.started) return readFully(query, newest())
+        return elsewhere { view ->
+            // What the caller read before is brought up to date with it, so the two can be compared at one moment.
+            beside.forEach { earlier -> runCatching { readFully(earlier, view) } }
+            readFully(query, view)
+        }.let { (read, settled) -> if (read.view === now && read.revision == settled.revision) read.at(settled) else read }
+    }
+
+    /**
+     * Runs [work] on the worker that answers readers, with the view to read at, and gives what the graph was right after.
+     * The caller suspends, so the thread that owns the players waits no longer than it wants to.
+     */
+    internal suspend fun <T> elsewhere(work: (ReadView) -> T): Pair<T, ReadView> = answers.ask(work)
+
+    private val answers = AnswerWorker(::newest, ::snapshot)
+
+    /** From now on readers never run a creator's formula themselves: one worker in [scope] does, inside [during]. */
+    internal fun answerOn(
+        scope: CoroutineScope,
+        during: (() -> Unit) -> Unit,
+    ): AutoCloseable = answers.start(scope, during)
+
+    /** Where readers read: the current revision, or that with the samples that wait. */
+    private fun newest(): ReadView {
+        if (waiting.isEmpty()) return now
+        return synchronized(this) {
+            ahead ?: run {
+                val samples = applicable(waiting)
+                if (samples.isEmpty()) {
+                    now
+                } else {
+                    fork(
+                        state.with(samples).copy(moment = state.moment + 1),
+                        samples.keys.mapTo(linkedSetOf()) { LiveRow(it) },
+                    )
+                }
+            }.also { ahead = it }
+        }
+    }
+
+    /** The current revision as it is, which no later change reaches. */
+    private fun snapshot(): ReadView = synchronized(this) { fork(state, emptySet()) }
+
+    private fun fork(
+        next: EngineState,
+        changed: Set<InputKey<EngineState, *>>,
+    ) = ReadView(graph.fork(next, changed), next, graph.revision)
+
+    /** Reads [key] at the newest revision, stored, as the engine's own queries are. */
+    override fun <T> read(key: GraphKey<T>): T = pinned(now) { it.read(key) }
+
+    /** Reads as [read] does, and throws [RunRefused] when a creator's formula would have to run first. */
+    internal val quickly: GraphReader =
+        object : GraphReader {
+            override fun <T> read(key: GraphKey<T>): T = pinned(now, ONLY_QUICK) { it.read(key) }
+        }
+
+    /** What [of] makes of [key] where readers read, or no answer while it is not worked out. */
+    internal fun <T, R> peek(
+        key: GraphKey<T>,
+        of: (T) -> R,
+    ): RuleAnswer<R> = quickly(newest()) { answerOf { of(it.read(key)) } } ?: RuleAnswer.Pending
+
+    /** What [read] gives at [view], or null when it needs a formula to run or another thread to finish. */
+    private fun <T : Any> quickly(
+        view: ReadView,
+        read: (QueryReads<EngineState>) -> T,
+    ): T? {
+        try {
+            return pinned(view, ONLY_QUICK, read)
+        } catch (_: RunRefused) {
+            return null
+        }
+    }
+
+    /** Runs [read] at one revision of [view]; an advance that overtakes it makes it read the newest. */
+    private fun <T> pinned(
+        view: ReadView,
+        runs: ((Query<*, *>) -> Boolean)? = null,
+        read: (QueryReads<EngineState>) -> T,
+    ): T {
+        while (true) {
+            atOneRevision(view, runs, read)?.let { return it.value }
+        }
+    }
+
+    /** What [read] gives, or null when an advance overtook it. */
+    private fun <T> atOneRevision(
+        view: ReadView,
+        runs: ((Query<*, *>) -> Boolean)?,
+        read: (QueryReads<EngineState>) -> T,
+    ): RuleAnswer.Ready<T>? {
+        try {
+            return GraphWork.counted(record = {}) { work ->
+                RuleAnswer.Ready(read(if (runs == null) view.graph.pin(work) else view.graph.pin(work, runs)))
+            }
+        } catch (_: StaleRevision) {
+            return null
         }
     }
 
@@ -379,19 +651,11 @@ class EngineGraph(
     fun expire() = mutate { advance(state, emptySet()) }
 }
 
-/** A pure leaf evaluation. Missing data stays inside the reader, outside extension exception handlers. */
-private class PendingRead<T>(
-    val body: (QueryReads<EngineState>) -> T,
-) : Query<EngineState, RuleAnswer<T>> {
-    context(reads: QueryReads<EngineState>)
-    override fun compute(): RuleAnswer<T> = answerOf { body(reads) }
-}
-
 /** Recovers only missing data. Actual failures remain failures and actual null remains a ready answer. */
 internal inline fun <T> answerOf(read: () -> T): RuleAnswer<T> {
     try {
         return RuleAnswer.Ready(read())
-    } catch (_: NotLoaded) {
+    } catch (_: NoAnswerYet) {
         return RuleAnswer.Pending
     }
 }

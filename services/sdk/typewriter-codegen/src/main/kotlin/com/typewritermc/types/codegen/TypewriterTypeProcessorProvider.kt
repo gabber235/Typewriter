@@ -13,6 +13,7 @@ import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
@@ -59,6 +60,7 @@ import com.typewritermc.events.codegen.EventShapeEmitter
 import com.typewritermc.events.codegen.HandlerPlanProcessor
 import com.typewritermc.formula.codegen.DynamicProviderProcessor
 import com.typewritermc.formula.codegen.FormulaProviderProcessor
+import com.typewritermc.live.codegen.LiveProcessor
 import com.typewritermc.presentation.codegen.CollectionProjectionProviderProcessor
 import com.typewritermc.stored.codegen.StoredProcessor
 import com.typewritermc.types.Color
@@ -182,14 +184,14 @@ private class TypewriterTypeProcessor(
     private val collectionProjectionProviders = CollectionProjectionProviderProcessor(output, logger)
     private val capabilityProviders = CapabilityProviderProcessor(output, owners, logger, options[SOURCE_PART_OPTION].orEmpty())
     private val formulaProviders =
-        FormulaProviderProcessor(output, owners, logger) {
-            it.qualifiedName?.asString() in
-                explicitlyImportedTypes
+        FormulaProviderProcessor(output, owners, logger) { type ->
+            type.qualifiedName?.asString().let { it in explicitlyImportedTypes || it in generatedTypes }
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)
     private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
-    private val handlerPlans = HandlerPlanProcessor(output, engineParts, logger, apiFeatures)
+    private val live = LiveProcessor(output, owners, logger, engineParts, options[SOURCE_PART_OPTION].orEmpty())
+    private val handlerPlans = HandlerPlanProcessor(output, engineParts, live, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true
     private var optionsValidated = false
@@ -260,6 +262,11 @@ private class TypewriterTypeProcessor(
         deferred += dynamicProviders.process(resolver)
         deferred += stored.process(resolver)
         deferred += handlerPlans.process(resolver)
+        resolver
+            .getAllFiles()
+            .flatMap { it.declarations }
+            .filterIsInstance<KSTypeAlias>()
+            .forEach { live.alias(it) }
         // Events and engine parts are found by supertype: every class of this compilation's own sources.
         resolver
             .getAllFiles()
@@ -268,6 +275,8 @@ private class TypewriterTypeProcessor(
             .forEach { declaration ->
                 eventShapes.emit(declaration)
                 stored.record(declaration)
+                // Its keys may name content whose references another round generates; the type above is deferred for the same reason.
+                if (declaration.implements(TypewriterApi.Live) && declaration.isTypeGraphReady()) live.record(declaration)
                 engineParts.provide(declaration)
             }
         return deferred.distinct()
@@ -1117,7 +1126,7 @@ private fun KSClassDeclaration.isTypeGraphReady(visited: MutableSet<KSClassDecla
 }
 
 /** Star projections count as resolved, so the converter reports them at their declaration instead of deferring forever. */
-private fun KSType.isResolvedTypeGraph(visited: MutableSet<KSClassDeclaration>): Boolean =
+internal fun KSType.isResolvedTypeGraph(visited: MutableSet<KSClassDeclaration> = mutableSetOf()): Boolean =
     !isError &&
         (declaration as? KSClassDeclaration)?.let { source ->
             source.origin.name != "KOTLIN" || source.isTypeGraphReady(visited)

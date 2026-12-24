@@ -19,6 +19,9 @@ object Bad {
     suspend fun later(): Int = 1 // error: A formula provider function cannot suspend.
 
     fun spread(vararg values: Int): Int = 0 // error: A formula provider function cannot take a vararg.
+
+    context(text: String)
+    fun scoped(): Int = 0 // error: A formula provider function can only take the FormulaCall as a context parameter.
 }
 
 @TypewriterFormulaProvider

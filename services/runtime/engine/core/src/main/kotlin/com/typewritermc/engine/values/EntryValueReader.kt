@@ -141,6 +141,29 @@ internal fun valueAt(
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
 ): Any? = entryField(at, owner)?.evaluate(facts, instance = instance, contextOf = contextOf)
 
+/**
+ * What a formula reads that is asked of someone rather than by a chain, such as a book's condition or an audience's
+ * criterion: that [protagonist], when there is one, this engine, and what [more] gives for any other parameter, already
+ * as a formula takes it. [owner] names what the formula belongs to.
+ */
+context(values: QueryReads<EngineState>)
+internal fun askedOf(
+    protagonist: Protagonist?,
+    owner: String,
+    more: (FunctionParameterUse) -> Any? = { null },
+): (FunctionParameterUse, SourceEvaluationEnvironment) -> Any? =
+    { parameter, environment ->
+        val known =
+            when (parameter.name) {
+                PROTAGONIST -> protagonist
+                ENGINE -> values.read(ThisEngine)
+                else -> null
+            }
+        known?.let { bindingOf(parameter.type).toValueAny(it, environment) }
+            ?: more(parameter)
+            ?: throw FormulaReadException("The formula of $owner reads ${parameter.name}, which it does not have.")
+    }
+
 context(values: QueryReads<EngineState>)
 private fun entryField(
     at: ValueLocation,
@@ -248,7 +271,7 @@ internal class FieldRead(
             }
 
             is Evaluation.Failed -> {
-                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.")
+                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.", reason = result.reason)
             }
 
             Evaluation.NotEvaluated -> {
@@ -281,7 +304,7 @@ private fun RecordRoot.stored(path: ValuePath): DataValue? =
 
 private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 
-private fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
+internal fun DataValue.isEmpty(): Boolean = this == DataValue.UNFILLED || this == DataValue.NULL
 
 private tailrec fun DataValue.unwrapped(): DataValue = if (this is DataValue.NamedWrapper) value.payload.unwrapped() else this
 
@@ -321,4 +344,7 @@ private fun Values<*>.contextValue(
 }
 
 /** The context parameter a formula reads the protagonist it runs for through. */
-private const val PROTAGONIST = "protagonist"
+internal const val PROTAGONIST = "protagonist"
+
+/** The context parameter a formula reads the engine it runs on through. */
+private const val ENGINE = "engine"

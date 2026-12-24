@@ -1,9 +1,11 @@
 package com.typewritermc.events
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.TypedPath
 import com.typewritermc.elements.Entry
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.live.Live
 import com.typewritermc.types.ResourceId
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -14,7 +16,8 @@ import kotlin.reflect.KType
  * Marks a function as a rule. An event or [Triggered] receiver selects an occurrence. A [Values] or stored receiver
  * selects a maintained computation, whose eligible bindings and result lifetime belong to its result policy.
  * Parameters say when and where it runs, and an occurrence rule's return type says its phase. A [Verdict] decides before the source
- * returns; `Unit` runs after the outcome was applied and may suspend. KSP generates a [HandlerPlan] for it. The body
+ * returns; `Unit` runs after the outcome was applied and may suspend; a [Live] value is what the event says of it.
+ * KSP generates a [HandlerPlan] for it. The body
  * reads entry values through the generated accessors: bare on a [Triggered] receiver, on the candidate otherwise.
  *
  * ```kotlin
@@ -62,7 +65,8 @@ sealed interface Param {
      * One run per published entry of [entry] that applies to the subject. With [ofEvent], the entry's type argument is
      * the event, so `Candidate<CancelableEventEntry<E>>` only finds entries about the occurring event. With [ofSubscription],
      * the entry is the subscribed event's subscription type, so `Candidate<IntervalEventEntry>` on
-     * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for.
+     * `Tick<IntervalEventEntry>` only finds the entry the occurrence was emitted for. On a
+     * watched formula, [watches] is the field of the entry it is about.
      */
     data class Candidate(
         val entryType: KType,
@@ -70,6 +74,7 @@ sealed interface Param {
         val ofSubscription: Boolean = false,
         override val optional: Boolean = false,
         val name: String? = null,
+        val watches: TypedPath<*, *>? = null,
     ) : Param {
         val entry: KClass<out Entry> get() = entryType.entryClass()
     }
@@ -151,6 +156,25 @@ interface VerdictHandler<E : Event> : HandlerPlan<E> {
         event: E,
         values: List<Any?>,
     ): Verdict
+}
+
+/**
+ * A rule that returns a live value: what the event says of it, or null for no value. It runs on the thread that owns
+ * the players at the end of the tick its event came in, once per key something reads, so it neither waits nor acts.
+ *
+ * The build refuses `suspend`, a parameter that acts on the game such as [HasChat], and one that is a live or stored
+ * value: a value worked out from others belongs in a derive. It refuses null from a writer whose event and parameters do
+ * not name every key, since nothing would say whose value is gone. The engine refuses the same when a provider between
+ * them would lead there. What neither can see is the body: keep it to copying a value, since every player waits for it.
+ */
+interface LiveWriter<E : Event> : HandlerPlan<E> {
+    /** The declaration id of the live type it writes. */
+    val declaration: String
+
+    fun write(
+        event: E,
+        values: List<Any?>,
+    ): Live?
 }
 
 /** The realm commits the returned transaction and work completion atomically. */

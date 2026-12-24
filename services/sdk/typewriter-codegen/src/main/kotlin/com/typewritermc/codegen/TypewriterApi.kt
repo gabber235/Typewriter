@@ -21,15 +21,19 @@ internal object TypewriterApi {
     private const val EXPRESSION = "com.typewritermc.expression"
     private const val FORMULA = "com.typewritermc.formula"
     private const val IDENTITY = "com.typewritermc.identity"
+    private const val LIVE = "com.typewritermc.live"
     private const val OPERATIONS = "com.typewritermc.operations"
     private const val PRESENTATION = "com.typewritermc.presentation"
     private const val SETUP = "com.typewritermc.setup"
+    private const val STORED = "com.typewritermc.stored"
     private const val TYPES = "com.typewritermc.types"
 
     // Formula
     val BindParameter = ClassName(FORMULA, "BindParameter")
     val Formula = ClassName(FORMULA, "Formula")
     val FormulaCall = ClassName(FORMULA, "FormulaCall")
+    val ContentReferencesSource = ClassName(FORMULA, "ContentReferences", "Source")
+    val LiveRead = ClassName(FORMULA, "LiveRead")
     val FormulaFunction = ClassName(FORMULA, "FormulaFunction")
     val GeneratedFormulaProvider = ClassName(FORMULA, "GeneratedFormulaProvider")
     val GeneratedDynamicProvider = ClassName(FORMULA, "GeneratedDynamicProvider")
@@ -200,6 +204,23 @@ internal object TypewriterApi {
     val mapValue = MemberName(AUTHORING, "mapValue", isExtension = true)
     val Entry = ClassName(ELEMENTS, "Entry")
     val Identity = ClassName(IDENTITY, "Identity")
+    val ResourceIdentity = ClassName(IDENTITY, "ResourceIdentity")
+    val LiveWriter = ClassName(EVENTS, "LiveWriter")
+    val HasChat = ClassName(EVENTS, "HasChat")
+    val Engine = ClassName(IDENTITY, "Engine")
+    val RuleInput = ClassName(EVENTS, "RuleInput")
+
+    // Live and stored values
+    val Key = ClassName(STORED, "Key")
+    val Stored = ClassName(STORED, "Stored")
+    val Live = ClassName(LIVE, "Live")
+    val LiveKey = ClassName(LIVE, "LiveKey")
+    val LiveShape = ClassName(LIVE, "LiveShape")
+    val Mirror = ClassName(LIVE, "Mirror")
+    val Watched = ClassName(LIVE, "Watched")
+    val liveExists = MemberName(LIVE, "exists", isExtension = true)
+    val livePresent = MemberName(LIVE, "present", isExtension = true)
+    val liveReader = MemberName(LIVE, "liveReader")
 
     // Expression
     val Expr = ClassName(EXPRESSION, "Expr")
@@ -274,6 +295,7 @@ internal object TypewriterApi {
     val GeneratedRecordNativeBinding = ClassName(TYPES, "GeneratedRecordNativeBinding")
     val GeneratedScalarNativeBinding = ClassName(TYPES, "GeneratedScalarNativeBinding")
     val NativeBinding = ClassName(TYPES, "NativeBinding")
+    val Ref = ClassName(TYPES, "Ref")
     val NativeBindingException = ClassName(TYPES, "NativeBindingException")
     val NativeBindingFactory = ClassName(TYPES, "NativeBindingFactory")
 }

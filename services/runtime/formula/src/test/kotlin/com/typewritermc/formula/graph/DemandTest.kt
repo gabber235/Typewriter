@@ -17,8 +17,11 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -53,6 +56,33 @@ val DemandTest by testSuite {
         time += 10.seconds
         graph.change("b" to 1)
         demand.open.shouldBeEmpty()
+    }
+
+    test("a demanded key was told to the listener once its observer returns, also when another thread is telling it") {
+        val telling = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val told = AtomicBoolean()
+        val listener =
+            DemandListener { _, _ ->
+                telling.countDown()
+                check(release.await(5, TimeUnit.SECONDS)) { "The test never let the listener go on." }
+                told.set(true)
+            }
+        val graph = TrackedGraph(cells("a" to 1), demand = GraphDemand(grace = 10.seconds, listener = listener))
+        val first = thread { graph.observe(Cell("a")) }
+        check(telling.await(5, TimeUnit.SECONDS)) { "The listener was never told." }
+
+        val toldAtReturn = AtomicBoolean()
+        val second =
+            thread {
+                graph.observe(Cell("a"))
+                toldAtReturn.set(told.get())
+            }
+        while (second.state != Thread.State.TERMINATED && second.state != Thread.State.BLOCKED) Thread.onSpinWait()
+        release.countDown()
+        listOf(first, second).forEach { it.join() }
+
+        toldAtReturn.get() shouldBe true
     }
 
     test("demand follows what an observed reader reads now: a key it stops reading closes after its grace") {

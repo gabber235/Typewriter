@@ -1,6 +1,8 @@
 package com.typewritermc.extensions.basic.entries.sequence
 
 import com.typewritermc.authoring.of
+import com.typewritermc.engine.audiences.FormulaAudienceEntryDefinition
+import com.typewritermc.engine.audiences.TriggerAudienceEntryDefinition
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
@@ -86,5 +88,10 @@ val EntryCreationTest by testSuite {
         for (entry in listOf(SimpleActionEntryDefinition.id, IntervalEventEntryDefinition.id, VariableEventEntryDefinition.id)) {
             create(entry).getValue("changes") shouldNotBe DataValue.UNFILLED
         }
+    }
+
+    test("an audience entry starts holding everyone, and its trigger counts joining as entering") {
+        create(FormulaAudienceEntryDefinition.id).literal("criterion") shouldBe DataValue.BooleanWrapper(true)
+        create(TriggerAudienceEntryDefinition.id).literal("fireOnJoin") shouldBe DataValue.BooleanWrapper(true)
     }
 }

@@ -2,6 +2,8 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedConfigurationUse
+import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -46,6 +48,8 @@ class PublishedValues(
 class FormulaReadException(
     message: String,
     cause: Throwable? = null,
+    /** What the evaluation failed with, when it ran. */
+    val reason: FormulaFailure? = null,
 ) : IllegalStateException(message, cause)
 
 /**
@@ -54,4 +58,4 @@ class FormulaReadException(
  */
 class NotLoaded(
     what: String,
-) : IllegalStateException("$what is not loaded yet.")
+) : NoAnswerYet("$what is not loaded yet.")
