@@ -9,8 +9,12 @@ import com.typewritermc.engine.live.VigorWriter
 import com.typewritermc.engine.live.vigorFormulas
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.testing.FormulaPublication
+import com.typewritermc.engine.values.testing.TestClock
+import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.stored.Because
@@ -20,6 +24,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import kotlin.time.Duration.Companion.seconds
 
 /** Audience membership follows live values, and its triggers tell a real change from tracking. */
 val AudienceMembershipTest by testSuite {
@@ -70,6 +75,37 @@ val AudienceMembershipTest by testSuite {
             reached.names shouldContainExactly listOf("entered")
 
             events.beatAt(beats, writer, 20.0)
+            reached.names shouldContainExactly listOf("entered", "left")
+        }
+    }
+
+    test("a criterion that reads the clock lets in and out as its times come") {
+        val clock = TestClock()
+        val opening = clock.evaluationTime() + 2.seconds
+        val reached = StepsReached()
+        EventHarness(*audienceParts(Beats(), VigorWriter(alex to 20.0), reached), clock = clock).use { events ->
+            events.publish(
+                FormulaPublication(
+                    definition("opening", instant, Var.Value(opening)),
+                    definition("closing", instant, Var.Value(opening + 2.seconds)),
+                    audience("evening", "now >= opening && now < closing", "reaction", names = arrayOf("opening", "closing")),
+                    reaction(fireOnJoin = false),
+                    *steps,
+                ).content(vigorFormulas),
+            )
+
+            suspend fun afterTwoSeconds() {
+                clock += 2.seconds
+                events.second()
+                repeat(3) { events.tick() }
+            }
+            repeat(3) { events.tick() }
+            reached.names shouldBe emptyList()
+
+            afterTwoSeconds()
+            reached.names shouldContainExactly listOf("entered")
+
+            afterTwoSeconds()
             reached.names shouldContainExactly listOf("entered", "left")
         }
     }

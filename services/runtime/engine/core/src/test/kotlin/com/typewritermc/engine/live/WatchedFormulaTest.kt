@@ -10,11 +10,15 @@ import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.TestClock
+import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.stored.AddedEventShape
 import com.typewritermc.stored.ChangedEventShape
 import com.typewritermc.stored.RemovedEventShape
@@ -25,6 +29,12 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** An entry that starts [next] when [source] becomes true. */
 internal fun onceTrue(
@@ -54,6 +64,7 @@ val WatchedFormulaTest by testSuite {
 
     class Watching(
         vigor: Double,
+        clock: TestClock = TestClock(),
     ) : AutoCloseable {
         val beats = Beats()
         val writer = VigorWriter(alex to vigor)
@@ -71,6 +82,7 @@ val WatchedFormulaTest by testSuite {
                 ChangedEventShape(),
                 RemovedEventShape(),
                 reached.handler,
+                clock = clock,
             )
 
         fun publish(vararg resources: PublishedResource) = events.publish(FormulaPublication(*resources).content(vigorFormulas))
@@ -159,6 +171,31 @@ val WatchedFormulaTest by testSuite {
             watching.events.tick()
             watching.events.afterGrace()
             watching.beats.open shouldBe false
+        }
+    }
+
+    test("a formula that reads the clock starts its entry when its time comes, by the runtime's own ticks") {
+        val clock = TestClock()
+        Watching(vigor = 20.0, clock).use { watching ->
+            watching.publish(
+                definition("opening", instant, Var.Value(clock.evaluationTime() + 2.seconds)),
+                onceTrue("open", "now >= opening", next = "rest", names = arrayOf("opening")),
+                step("rest"),
+            )
+            repeat(3) { watching.events.tick() }
+            watching.reached.names.shouldBeEmpty()
+
+            // Nothing else changes the graph, so only the clock the formula demands can start the entry.
+            clock += 2.seconds
+            withContext(Dispatchers.Default) {
+                withTimeout(10.seconds) {
+                    while (watching.reached.names.isEmpty()) {
+                        delay(20.milliseconds)
+                        watching.events.tick()
+                    }
+                }
+            }
+            watching.reached.names shouldContainExactly listOf("rest")
         }
     }
 }
